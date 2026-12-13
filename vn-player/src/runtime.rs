@@ -4558,10 +4558,11 @@ mod tests {
             &theme.choices.button.sounds,
         ] {
             assert_eq!(sounds.hover, None);
-            assert_eq!(sounds.click.as_deref(), Some("assets/audio/ui_click.wav"));
+            assert_eq!(sounds.click.as_deref(), Some("assets/audio/ui_click.ogg"));
         }
-        let wav = include_bytes!("../../examples/demo/assets/audio/ui_click.wav");
-        assert!(wav.len() < 8_000, "UI click stays tiny (45 ms mono)");
+        let click = include_bytes!("../../examples/demo/assets/audio/ui_click.ogg");
+        assert!(click.starts_with(b"OggS"), "recorded Ogg click");
+        assert!(click.len() < 20_000, "UI click stays tiny (56 ms)");
     }
 
     #[test]
