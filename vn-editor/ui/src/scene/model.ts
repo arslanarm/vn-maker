@@ -93,6 +93,12 @@ export function createStep(
   const firstCharacter = Object.keys(project.characters)[0] ?? "";
   const firstVariable = project.meta.variables[0];
   switch (type) {
+    case "jump":
+      return {
+        type,
+        id,
+        to: Object.keys(project.scenes).find((sceneId) => sceneId !== scene.id) ?? scene.id,
+      };
     case "background":
       return { type, id, asset: "" };
     case "show":
@@ -257,6 +263,8 @@ export function stepSummary(step: Step): string {
       return step.asset || "no image";
     case "show":
       return `${step.character || "?"} · ${step.expression || "?"}`;
+    case "jump":
+      return `→ ${step.to}${step.when ? " [if]" : ""}`;
     case "hide":
       return step.character || "?";
     case "line":
