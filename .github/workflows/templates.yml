@@ -92,6 +92,8 @@ jobs:
           cp vn-player/assets/font/OFL.txt dist/templates/windows/OFL.txt
           cargo run -q -p vn-export --bin vn-export-cli -- notices \
             --target x86_64-pc-windows-msvc --out dist/templates/windows/THIRD_PARTY.txt
+          cargo run -q -p vn-export --bin vn-export-cli -- template-meta \
+            --out dist/templates/windows/template.json
       - name: Cache the full Noto CJK font
         uses: actions/cache@v4
         with:
@@ -129,6 +131,8 @@ jobs:
           cp vn-player/assets/font/OFL.txt dist/templates/macos/OFL.txt
           cargo run -q -p vn-export --bin vn-export-cli -- notices \
             --target aarch64-apple-darwin --out dist/templates/macos/THIRD_PARTY.txt
+          cargo run -q -p vn-export --bin vn-export-cli -- template-meta \
+            --out dist/templates/macos/template.json
       - name: Cache the full Noto CJK font
         uses: actions/cache@v4
         with:

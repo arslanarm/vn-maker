@@ -15,7 +15,10 @@ use std::path::{Path, PathBuf};
 
 use vn_core::model::{Exit, Project, Step};
 
-pub use export::{export, ExportError, ExportOptions, ExportReport, ExportTarget};
+pub use export::{
+    export, ExportError, ExportOptions, ExportReport, ExportTarget, TemplateMeta,
+    TEMPLATE_META_FILE,
+};
 pub use font::{coverable_codepoints, UI_TEXT};
 pub use vn_core::bundle::{
     Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION, FONT_LICENSE_PATH, FONT_PATH,

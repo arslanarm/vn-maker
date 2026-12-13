@@ -12,6 +12,14 @@ WHAT="${1:-all}"
 
 size() { du -h "$1" | cut -f1; }
 
+# Metadata the exporter uses to refuse players that cannot open the project.
+template_meta() {
+    local target="$1"
+    cargo run -q -p vn-export --bin vn-export-cli -- template-meta \
+        --out "$OUT/$target/template.json"
+    echo "    $OUT/$target/template.json"
+}
+
 # Third-party notices for every crate compiled into the player for this target.
 notices() {
     local triple="$1" target="$2"
@@ -31,6 +39,7 @@ build_linux() {
     cp target/x86_64-unknown-linux-gnu/release/vn-player "$OUT/linux/vn-player"
     echo "    $OUT/linux/vn-player: $(size "$OUT/linux/vn-player") (links the build machine's glibc; see how-to-run)"
     notices x86_64-unknown-linux-gnu linux
+    template_meta linux
 }
 
 build_web() {
@@ -47,6 +56,7 @@ build_web() {
     fi
     echo "    $OUT/web/vn-player.wasm: $(size "$OUT/web/vn-player.wasm")"
     notices wasm32-unknown-unknown web
+    template_meta web
 }
 
 build_windows() {
@@ -57,6 +67,7 @@ build_windows() {
     cp target/x86_64-pc-windows-gnu/release/vn-player.exe "$OUT/windows/vn-player.exe"
     echo "    $OUT/windows/vn-player.exe: $(size "$OUT/windows/vn-player.exe")"
     notices x86_64-pc-windows-gnu windows
+    template_meta windows
     if command -v x86_64-w64-mingw32-objdump >/dev/null 2>&1; then
         echo "    DLL imports:"
         x86_64-w64-mingw32-objdump -p "$OUT/windows/vn-player.exe" \

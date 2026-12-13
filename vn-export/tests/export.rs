@@ -39,12 +39,16 @@ fn minimal_project(root: &Path, scene_steps: &str) {
 }
 
 fn fake_templates(root: &Path) {
-    for target in ["linux", "windows", "web"] {
+    for target in ["linux", "windows", "web", "macos"] {
         write(
             &root.join(target).join("THIRD_PARTY.txt"),
             b"third party notices",
         );
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
+        write(
+            &root.join(target).join("template.json"),
+            br#"{"format_version":2,"player_version":"test"}"#,
+        );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
     write(&root.join("windows/vn-player.exe"), b"windows-exe-bytes");
@@ -66,6 +70,51 @@ fn fake_templates(root: &Path) {
         &root.join("macos/vn-player.app/Contents/Info.plist"),
         br#"<?xml version="1.0"?><plist><dict><key>CFBundleExecutable</key><string>vn-player</string><key>CFBundleName</key><string>VN-Maker Game</string></dict></plist>"#,
     );
+}
+
+#[test]
+fn outdated_or_missing_template_metadata_is_a_plain_error() {
+    let dir = temp_dir("template-meta");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":0,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(error, ExportError::OutdatedTemplate { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("outdated"), "{error}");
+    assert!(error.to_string().contains("build-player.sh"), "{error}");
+
+    std::fs::remove_file(templates.join("linux/template.json")).unwrap();
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(error, ExportError::OutdatedTemplate { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("missing"), "{error}");
+    std::fs::remove_dir_all(dir).ok();
 }
 
 fn zip_entries(path: &Path) -> zip::ZipArchive<std::fs::File> {

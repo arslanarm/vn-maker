@@ -19,9 +19,29 @@ use std::fs;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 use crate::{collect_files, discover_font_paths, load_project, FontSource, PackOptions};
+
+/// Metadata written next to each prebuilt player by `scripts/build-player.sh`.
+pub const TEMPLATE_META_FILE: &str = "template.json";
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TemplateMeta {
+    /// Highest project format version this player can open.
+    pub format_version: u32,
+    pub player_version: String,
+}
+
+impl TemplateMeta {
+    pub fn current() -> Self {
+        TemplateMeta {
+            format_version: vn_core::FORMAT_VERSION,
+            player_version: env!("CARGO_PKG_VERSION").to_string(),
+        }
+    }
+}
 
 /// Where a build runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +125,12 @@ pub enum ExportError {
     Project(vn_core::FormatError),
     /// A custom theme font is missing, unreadable or not a valid font.
     Font { path: String, message: String },
+    /// The prebuilt player is older than the project format.
+    OutdatedTemplate {
+        target: ExportTarget,
+        path: PathBuf,
+        message: String,
+    },
 }
 
 impl fmt::Display for ExportError {
@@ -134,6 +160,14 @@ impl fmt::Display for ExportError {
             ExportError::Archive { message } => write!(f, "cannot create the archive: {message}"),
             ExportError::Project(error) => write!(f, "{error}"),
             ExportError::Font { path, message } => write!(f, "font `{path}`: {message}"),
+            ExportError::OutdatedTemplate {
+                target, message, ..
+            } => write!(
+                f,
+                "Export template for {} is outdated ({}). Rebuild it with scripts/build-player.sh.",
+                target.display_name(),
+                message
+            ),
         }
     }
 }
@@ -259,6 +293,7 @@ pub fn export(
             path: template_file,
         });
     }
+    check_template(templates_dir, target, project.meta.format_version)?;
 
     say("Packing the game bundle");
     let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
@@ -679,6 +714,38 @@ fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
                 .file(vn_core::bundle::FONT_LICENSE_PATH)
                 .map(<[u8]>::to_vec)
         })
+}
+
+/// Refuse players without metadata or older than the project format.
+pub fn check_template(
+    templates_dir: &Path,
+    target: ExportTarget,
+    project_version: u32,
+) -> Result<(), ExportError> {
+    let template_dir = templates_dir.join(target.as_str());
+    let path = template_dir.join(TEMPLATE_META_FILE);
+    let message = match fs::read_to_string(&path) {
+        Ok(text) => match serde_json::from_str::<TemplateMeta>(&text) {
+            Ok(meta) if meta.format_version < project_version => Some(format!(
+                "it supports format v{} but the project is v{}; player {}",
+                meta.format_version, project_version, meta.player_version
+            )),
+            Ok(_) => None,
+            Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Some(format!("`{}` is missing", path.display()))
+        }
+        Err(error) => Some(format!("cannot read `{}`: {error}", path.display())),
+    };
+    match message {
+        Some(message) => Err(ExportError::OutdatedTemplate {
+            target,
+            path,
+            message,
+        }),
+        None => Ok(()),
+    }
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> ExportError {
