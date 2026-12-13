@@ -74,6 +74,47 @@ describe("editor store", () => {
     expect(store.getState().error).toContain("disk full");
   });
 
+  it("marks dirty, validates after edits and refuses to delete the last scene", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().renameScene("start", "Renamed");
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().snapshot?.project.scenes.start.title).toBe("Renamed");
+    await store.getState().validateNow();
+    expect(client.validateProject).toHaveBeenCalledOnce();
+
+    store.getState().deleteScene("start");
+    expect(store.getState().error).toContain("at least one scene");
+    expect(store.getState().snapshot?.project.scenes.start).toBeTruthy();
+  });
+
+  it("adds, updates, moves and deletes steps and scenes", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().addStep("start", "line");
+    let scene = store.getState().snapshot!.project.scenes.start;
+    expect(scene.steps).toHaveLength(1);
+    const step = scene.steps[0];
+    if (step.type === "line") {
+      store.getState().updateStep("start", 0, { ...step, text: "Hello" });
+    }
+    scene = store.getState().snapshot!.project.scenes.start;
+    expect(scene.steps[0].type === "line" && scene.steps[0].text).toBe("Hello");
+
+    store.getState().duplicateAt("start", 0);
+    expect(store.getState().snapshot!.project.scenes.start.steps).toHaveLength(2);
+    store.getState().moveStepAt("start", 0, 1);
+    store.getState().removeStep("start", 0);
+    expect(store.getState().snapshot!.project.scenes.start.steps).toHaveLength(1);
+
+    const sceneId = store.getState().addScene();
+    expect(store.getState().snapshot!.project.scenes[sceneId]).toBeTruthy();
+    store.getState().deleteScene(sceneId);
+    expect(store.getState().snapshot!.project.scenes[sceneId]).toBeFalsy();
+  });
+
   it("creates a new project and selects its start scene", async () => {
     const client = api();
     const store = createEditorStore(client);

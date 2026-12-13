@@ -1,5 +1,6 @@
 import type { Tab } from "../state/editor";
 import { useEditor } from "../store";
+import { SceneEditor } from "./SceneEditor";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "scenes", label: "Scenes" },
@@ -73,45 +74,7 @@ export function Shell() {
         </nav>
 
         <main className="content">
-          {tab === "scenes" && (
-            <div className="scenes">
-              <section className="list">
-                <h2>Scenes</h2>
-                <ul>
-                  {scenes.map((scene) => (
-                    <li key={scene.id}>
-                      <button
-                        className={scene.id === sceneId ? "scene active" : "scene"}
-                        onClick={() => selectScene(scene.id)}
-                      >
-                        <span>{scene.title}</span>
-                        <span className="muted">{scene.id}</span>
-                        {scene.id === project.meta.start_scene && (
-                          <span className="badge">start</span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-              <section className="panel grow">
-                {selected ? (
-                  <>
-                    <h2>{selected.title}</h2>
-                    <p className="muted">
-                      {selected.steps.length} step{selected.steps.length === 1 ? "" : "s"} · exit:{" "}
-                      {selected.exit.type}
-                    </p>
-                    <p className="placeholder">
-                      The step forms and exit editor arrive in W5-3. The scene is selected and ready.
-                    </p>
-                  </>
-                ) : (
-                  <p className="muted">Select a scene.</p>
-                )}
-              </section>
-            </div>
-          )}
+          {tab === "scenes" && <SceneEditor />}
 
           {tab === "characters" && (
             <Placeholder

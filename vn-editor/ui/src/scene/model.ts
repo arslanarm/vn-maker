@@ -1,0 +1,270 @@
+import type { BranchCase } from "../gen/BranchCase";
+import type { ChoiceOption } from "../gen/ChoiceOption";
+import type { CompareOp } from "../gen/CompareOp";
+import type { Comparison } from "../gen/Comparison";
+import type { Condition } from "../gen/Condition";
+import type { Effect } from "../gen/Effect";
+import type { Exit } from "../gen/Exit";
+import type { Project } from "../gen/Project";
+import type { Scene } from "../gen/Scene";
+import type { Step } from "../gen/Step";
+import type { Variable } from "../gen/Variable";
+import type { Theme } from "../api/types";
+
+export type Value = boolean | number | string;
+export type StepType = Step["type"];
+
+export const STEP_TYPES: { type: StepType; label: string }[] = [
+  { type: "background", label: "Background" },
+  { type: "show", label: "Show character" },
+  { type: "hide", label: "Hide character" },
+  { type: "line", label: "Dialogue line" },
+  { type: "music", label: "Music" },
+  { type: "sound", label: "Sound effect" },
+  { type: "set", label: "Set variable" },
+];
+
+export const EXIT_TYPES: { type: Exit["type"]; label: string }[] = [
+  { type: "goto", label: "Go to scene" },
+  { type: "choice", label: "Choice" },
+  { type: "branch", label: "Branch on flags" },
+  { type: "end", label: "End" },
+];
+
+export const COMPARE_OPS: { op: CompareOp; label: string }[] = [
+  { op: "eq", label: "=" },
+  { op: "ne", label: "≠" },
+  { op: "lt", label: "<" },
+  { op: "le", label: "≤" },
+  { op: "gt", label: ">" },
+  { op: "ge", label: "≥" },
+];
+
+let nextId = 1;
+
+function slug(value: string): string {
+  const id = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return id || "item";
+}
+
+export function freshStepId(scene: Scene): string {
+  let id = `step_${nextId++}`;
+  const used = new Set(scene.steps.map((step) => step.id));
+  while (used.has(id)) id = `step_${nextId++}`;
+  return id;
+}
+
+export function defaultFor(variable: Variable | undefined): Value {
+  return variable?.default ?? false;
+}
+
+export function coerceValue(kind: "bool" | "int" | "text" | undefined, raw: string): Value {
+  if (kind === "int") {
+    const value = Number.parseInt(raw, 10);
+    return Number.isFinite(value) ? value : 0;
+  }
+  if (kind === "bool") return raw === "true";
+  return raw;
+}
+
+export function createStep(
+  type: StepType,
+  project: Project,
+  scene: Scene,
+): Step {
+  const id = freshStepId(scene);
+  const firstCharacter = Object.keys(project.characters)[0] ?? "";
+  const firstVariable = project.meta.variables[0];
+  switch (type) {
+    case "background":
+      return { type, id, asset: "" };
+    case "show":
+      return {
+        type,
+        id,
+        character: firstCharacter,
+        expression: firstCharacter
+          ? Object.keys(project.characters[firstCharacter]?.expressions ?? {})[0] ?? "neutral"
+          : "neutral",
+        position: "center",
+      };
+    case "hide":
+      return { type, id, character: firstCharacter };
+    case "line":
+      return { type, id, speaker: null, text: "" };
+    case "music":
+      return { type, id, asset: null, loop: false };
+    case "sound":
+      return { type, id, asset: "" };
+    case "set":
+      return {
+        type,
+        id,
+        variable: firstVariable?.id ?? "",
+        value: defaultFor(firstVariable),
+      };
+  }
+}
+
+export function duplicateStep(scene: Scene, index: number): Scene {
+  const source = scene.steps[index];
+  if (!source) return scene;
+  const copy = structuredClone(source) as Step;
+  copy.id = freshStepId(scene);
+  const steps = [...scene.steps];
+  steps.splice(index + 1, 0, copy);
+  return { ...scene, steps };
+}
+
+export function moveStep(scene: Scene, index: number, delta: number): Scene {
+  const target = index + delta;
+  if (target < 0 || target >= scene.steps.length) return scene;
+  const steps = [...scene.steps];
+  const [step] = steps.splice(index, 1);
+  steps.splice(target, 0, step);
+  return { ...scene, steps };
+}
+
+export function replaceScene(project: Project, scene: Scene): Project {
+  return {
+    ...project,
+    scenes: { ...project.scenes, [scene.id]: scene },
+  };
+}
+
+export function updateScene(
+  project: Project,
+  sceneId: string,
+  mutator: (scene: Scene) => Scene,
+): Project {
+  const scene = project.scenes[sceneId];
+  if (!scene) return project;
+  return replaceScene(project, mutator(scene));
+}
+
+export function createScene(project: Project): Scene {
+  let index = 1;
+  let id = "scene_1";
+  while (project.scenes[id]) id = `scene_${++index}`;
+  return {
+    id,
+    title: "New Scene",
+    graph_pos: { x: 0, y: 0 },
+    steps: [],
+    exit: { type: "end" },
+  };
+}
+
+export function removeScene(project: Project, sceneId: string): Project | null {
+  if (Object.keys(project.scenes).length <= 1) return null;
+  const scenes = { ...project.scenes };
+  delete scenes[sceneId];
+  return { ...project, scenes };
+}
+
+export function emptyCondition(): Condition {
+  return { all: [] };
+}
+
+export function defaultComparison(variables: Variable[]): Comparison {
+  const variable = variables[0];
+  return {
+    variable: variable?.id ?? "",
+    op: "eq",
+    value: defaultFor(variable),
+  };
+}
+
+export function defaultEffect(variables: Variable[]): Effect {
+  const variable = variables[0];
+  return {
+    type: "set",
+    variable: variable?.id ?? "",
+    value: defaultFor(variable),
+  };
+}
+
+export function createExit(
+  type: Exit["type"],
+  project: Project,
+  sceneId: string,
+): Exit {
+  const targets = Object.keys(project.scenes).filter((id) => id !== sceneId);
+  const target = targets[0] ?? sceneId;
+  switch (type) {
+    case "goto":
+      return { type, scene: target };
+    case "choice":
+      return { type, options: [] };
+    case "branch":
+      return { type, cases: [], default: target };
+    case "end":
+      return { type };
+  }
+}
+
+export function createChoiceOption(project: Project, sceneId: string): ChoiceOption {
+  const target = Object.keys(project.scenes).find((id) => id !== sceneId) ?? sceneId;
+  return { text: "", target };
+}
+
+export function createBranchCase(project: Project, sceneId: string): BranchCase {
+  const target = Object.keys(project.scenes).find((id) => id !== sceneId) ?? sceneId;
+  return { condition: emptyCondition(), target };
+}
+
+export function stepSummary(step: Step): string {
+  switch (step.type) {
+    case "background":
+      return step.asset || "no image";
+    case "show":
+      return `${step.character || "?"} · ${step.expression || "?"}`;
+    case "hide":
+      return step.character || "?";
+    case "line":
+      return step.text ? `${step.speaker ?? "narration"}: ${step.text.slice(0, 40)}` : "empty line";
+    case "music":
+      return step.asset ? `${step.asset}${step.loop ? " (loop)" : ""}` : "stop music";
+    case "sound":
+      return step.asset || "no sound";
+    case "set":
+      return `${step.variable || "?"} = ${String(step.value)}`;
+  }
+}
+
+/// Rough pagination estimate for the line form. Uses the theme's dialogue box
+/// width and text size; it is a preview, not the player's real font metrics.
+export function paginationEstimate(text: string, theme: Theme | null): {
+  lines: number;
+  pages: number;
+  columns: number;
+} {
+  const dialogue = (theme?.dialogue ?? {}) as Record<string, unknown>;
+  const box = (dialogue.box ?? {}) as Record<string, unknown>;
+  const layout = (box.layout ?? {}) as Record<string, unknown>;
+  const textStyle = (dialogue.text ?? {}) as Record<string, unknown>;
+  const screen = (theme?.screen ?? {}) as Record<string, unknown>;
+  const baseWidth = Number(screen.base_width ?? 1280);
+  const marginLeft = Number(layout.margin_left ?? 24);
+  const marginRight = Number(layout.margin_right ?? 24);
+  const size = Math.max(8, Number(textStyle.size ?? 30));
+  const width =
+    layout.width != null ? Number(layout.width) : baseWidth - marginLeft - marginRight;
+  const columns = Math.max(10, Math.floor(width / (size * 0.58)));
+  const lines = text
+    .split("\n")
+    .map((line) => Math.max(1, Math.ceil(line.length / columns)))
+    .reduce((sum, count) => sum + count, 0);
+  const perPage = 3;
+  return { lines, pages: Math.max(1, Math.ceil(lines / perPage)), columns };
+}
+
+export function sceneIssueCount(
+  issues: { scene?: string | null }[],
+  sceneId: string,
+): number {
+  return issues.filter((issue) => issue.scene === sceneId).length;
+}

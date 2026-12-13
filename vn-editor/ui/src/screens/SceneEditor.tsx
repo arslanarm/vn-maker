@@ -1,0 +1,876 @@
+import { useEffect, useMemo, useState } from "react";
+import type { BranchCase } from "../gen/BranchCase";
+import type { ChoiceOption } from "../gen/ChoiceOption";
+import type { CompareOp } from "../gen/CompareOp";
+import type { Comparison } from "../gen/Comparison";
+import type { Condition } from "../gen/Condition";
+import type { Effect } from "../gen/Effect";
+import type { Exit } from "../gen/Exit";
+import type { Scene } from "../gen/Scene";
+import type { Project } from "../gen/Project";
+import type { Step } from "../gen/Step";
+import type { Variable } from "../gen/Variable";
+import type { AssetEntry, Theme } from "../api/types";
+import { useEditor } from "../store";
+import {
+  COMPARE_OPS,
+  EXIT_TYPES,
+  STEP_TYPES,
+  coerceValue,
+  createBranchCase,
+  createChoiceOption,
+  createExit,
+  defaultComparison,
+  defaultEffect,
+  defaultFor,
+  emptyCondition,
+  paginationEstimate,
+  sceneIssueCount,
+  stepSummary,
+  type Value,
+} from "../scene/model";
+
+export function SceneEditor() {
+  const snapshot = useEditor((state) => state.snapshot);
+  const sceneId = useEditor((state) => state.sceneId);
+  const selectScene = useEditor((state) => state.selectScene);
+  const addScene = useEditor((state) => state.addScene);
+  const deleteScene = useEditor((state) => state.deleteScene);
+  const renameScene = useEditor((state) => state.renameScene);
+  const setStartScene = useEditor((state) => state.setStartScene);
+  const addStep = useEditor((state) => state.addStep);
+  const moveStepAt = useEditor((state) => state.moveStepAt);
+  const duplicateAt = useEditor((state) => state.duplicateAt);
+  const removeStep = useEditor((state) => state.removeStep);
+  const updateStep = useEditor((state) => state.updateStep);
+  const setExit = useEditor((state) => state.setExit);
+  const [stepIndex, setStepIndex] = useState(0);
+
+  const scenes = useMemo(
+    () =>
+      snapshot
+        ? Object.values(snapshot.project.scenes).sort((a, b) =>
+            a.id.localeCompare(b.id),
+          )
+        : [],
+    [snapshot],
+  );
+  const scene = snapshot && sceneId ? snapshot.project.scenes[sceneId] : undefined;
+  const step = scene?.steps[stepIndex];
+
+  useEffect(() => {
+    setStepIndex(0);
+  }, [sceneId]);
+
+  if (!snapshot) return null;
+
+  return (
+    <div className="scenes">
+      <section className="list scene-list">
+        <div className="row spread">
+          <h2>Scenes</h2>
+          <button className="small" onClick={() => addScene()}>
+            + Scene
+          </button>
+        </div>
+        <ul>
+          {scenes.map((item) => {
+            const warnings = sceneIssueCount(snapshot.issues, item.id);
+            return (
+              <li key={item.id}>
+                <button
+                  className={item.id === sceneId ? "scene active" : "scene"}
+                  onClick={() => selectScene(item.id)}
+                >
+                  <span>{item.title}</span>
+                  <span className="muted">{item.id}</span>
+                  <span className="scene-meta">
+                    {item.id === snapshot.project.meta.start_scene && (
+                      <span className="badge">start</span>
+                    )}
+                    {warnings > 0 && <span className="badge warn">{warnings}</span>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="panel grow scene-panel">
+        {scene ? (
+          <>
+            <div className="row spread">
+              <input
+                className="scene-title"
+                aria-label="Scene title"
+                value={scene.title}
+                onChange={(event) => renameScene(scene.id, event.target.value)}
+              />
+              <span className="muted">id: {scene.id}</span>
+            </div>
+            <div className="row scene-actions">
+              <button
+                className="small"
+                disabled={scene.id === snapshot.project.meta.start_scene}
+                onClick={() => setStartScene(scene.id)}
+              >
+                {scene.id === snapshot.project.meta.start_scene
+                  ? "Start scene"
+                  : "Set as start"}
+              </button>
+              <button
+                className="small danger"
+                disabled={Object.keys(snapshot.project.scenes).length <= 1}
+                onClick={() => deleteScene(scene.id)}
+              >
+                Delete scene
+              </button>
+            </div>
+
+            <div className="step-columns">
+              <div className="steps">
+                <h3>Steps</h3>
+                <ol>
+                  {scene.steps.map((item, index) => (
+                    <li key={item.id}>
+                      <button
+                        className={index === stepIndex ? "step active" : "step"}
+                        onClick={() => setStepIndex(index)}
+                      >
+                        <span className="step-kind">{item.type}</span>
+                        <span>{stepSummary(item)}</span>
+                      </button>
+                      <div className="step-buttons">
+                        <button className="icon" title="Move up" onClick={() => { moveStepAt(scene.id, index, -1); if (index === stepIndex) setStepIndex(index - 1); }}>
+                          ↑
+                        </button>
+                        <button className="icon" title="Move down" onClick={() => { moveStepAt(scene.id, index, 1); if (index === stepIndex) setStepIndex(index + 1); }}>
+                          ↓
+                        </button>
+                        <button className="icon" title="Duplicate" onClick={() => duplicateAt(scene.id, index)}>⧉</button>
+                        <button className="icon danger" title="Delete" onClick={() => { removeStep(scene.id, index); setStepIndex(Math.max(0, index - 1)); }}>×</button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <AddStep onAdd={(type) => { addStep(scene.id, type); setStepIndex(scene.steps.length); }} />
+              </div>
+
+              <div className="inspector">
+                <h3>Step</h3>
+                {step ? (
+                  <StepForm
+                    key={`${scene.id}-${step.id}`}
+                    project={snapshot.project}
+                    step={step}
+                    assets={snapshot.assets}
+                    theme={snapshot.theme}
+                    onChange={(next) => updateStep(scene.id, stepIndex, next)}
+                  />
+                ) : (
+                  <p className="muted">Add a step or select one.</p>
+                )}
+
+                <h3>After the last step</h3>
+                <ExitForm
+                  project={snapshot.project}
+                  scene={scene}
+                  exit={scene.exit}
+                  onChange={(next) => setExit(scene.id, next)}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="muted">Select a scene.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
+  const [type, setType] = useState<Step["type"]>("line");
+  return (
+    <div className="row add-step">
+      <select value={type} onChange={(event) => setType(event.target.value as Step["type"])}>
+        {STEP_TYPES.map((item) => (
+          <option key={item.type} value={item.type}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      <button onClick={() => onAdd(type)}>Add step</button>
+    </div>
+  );
+}
+
+interface StepFormProps {
+  project: Project;
+  step: Step;
+  assets: AssetEntry[];
+  theme: Theme | null;
+  onChange: (step: Step) => void;
+}
+
+function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
+  const characters = Object.values(project.characters);
+  const variables = project.meta.variables;
+  const update = (patch: Partial<Step>) => onChange({ ...step, ...patch } as Step);
+
+  switch (step.type) {
+    case "background":
+      return (
+        <div className="form">
+          <AssetField
+            label="Background image"
+            kind="image"
+            assets={assets}
+            value={step.asset}
+            onChange={(asset) => update({ asset })}
+          />
+        </div>
+      );
+    case "show": {
+      const character = project.characters[step.character];
+      return (
+        <div className="form">
+          <CharacterField
+            value={step.character}
+            characters={characters}
+            onChange={(value) => {
+              const expressions = Object.keys(project.characters[value]?.expressions ?? {});
+              update({ character: value, expression: expressions[0] ?? "neutral" });
+            }}
+          />
+          <label>
+            Expression
+            <select
+              value={step.expression}
+              onChange={(event) => update({ expression: event.target.value })}
+            >
+              {Object.keys(character?.expressions ?? {}).map((expression) => (
+                <option key={expression} value={expression}>
+                  {expression}
+                </option>
+              ))}
+              {Object.keys(character?.expressions ?? {}).length === 0 && (
+                <option value={step.expression}>{step.expression || "none"}</option>
+              )}
+            </select>
+          </label>
+          <label>
+            Position
+            <select
+              value={typeof step.position === "string" ? step.position : "center"}
+              onChange={(event) => {
+                const value = event.target.value;
+                update({
+                  position:
+                    value === "left" || value === "center" || value === "right"
+                      ? value
+                      : { x: 0.5 },
+                });
+              }}
+            >
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+        </div>
+      );
+    }
+    case "hide":
+      return (
+        <div className="form">
+          <CharacterField
+            value={step.character}
+            characters={characters}
+            onChange={(value) => update({ character: value })}
+          />
+        </div>
+      );
+    case "line": {
+      const estimate = paginationEstimate(step.text, theme);
+      return (
+        <div className="form">
+          <label>
+            Speaker
+            <select
+              value={step.speaker ?? ""}
+              onChange={(event) =>
+                update({
+                  speaker: event.target.value === "" ? null : event.target.value,
+                })
+              }
+            >
+              <option value="">Narration</option>
+              {characters.map((character) => (
+                <option key={character.id} value={character.id}>
+                  {character.display_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Text
+            <textarea
+              rows={5}
+              value={step.text}
+              onChange={(event) => update({ text: event.target.value })}
+            />
+          </label>
+          <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
+            {step.text || "Dialogue preview"}
+          </div>
+          <p className="muted">
+            ≈ {estimate.pages} page{estimate.pages === 1 ? "" : "s"} · {estimate.lines} line
+            {estimate.lines === 1 ? "" : "s"} · {estimate.columns} characters per line
+            (theme box estimate)
+          </p>
+        </div>
+      );
+    }
+    case "music":
+      return (
+        <div className="form">
+          <AssetField
+            label="Music"
+            kind="audio"
+            assets={assets}
+            value={step.asset ?? ""}
+            allowEmpty
+            emptyLabel="Stop music"
+            onChange={(asset) => update({ asset: asset || null })}
+          />
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={step.loop}
+              onChange={(event) => update({ loop: event.target.checked })}
+            />
+            Loop
+          </label>
+        </div>
+      );
+    case "sound":
+      return (
+        <div className="form">
+          <AssetField
+            label="Sound effect"
+            kind="audio"
+            assets={assets}
+            value={step.asset}
+            onChange={(asset) => update({ asset })}
+          />
+        </div>
+      );
+    case "set":
+      return (
+        <div className="form">
+          <label>
+            Variable
+            <VariableSelect
+              variables={variables}
+              value={step.variable}
+              onChange={(variable) =>
+                update({ variable, value: defaultFor(findVariable(variables, variable)) })
+              }
+            />
+          </label>
+          <ValueField
+            variables={variables}
+            variable={step.variable}
+            value={step.value}
+            onChange={(value) => update({ value })}
+          />
+        </div>
+      );
+  }
+  return null;
+}
+
+function findVariable(variables: Variable[], id: string): Variable | undefined {
+  return variables.find((variable) => variable.id === id);
+}
+
+function VariableSelect({
+  variables,
+  value,
+  onChange,
+}: {
+  variables: Variable[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value)}>
+      {variables.length === 0 && <option value="">No variables declared</option>}
+      {variables.map((variable) => (
+        <option key={variable.id} value={variable.id}>
+          {variable.id} ({variable.kind})
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ValueField({
+  variables,
+  variable,
+  value,
+  onChange,
+}: {
+  variables: Variable[];
+  variable: string;
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  const kind = findVariable(variables, variable)?.kind ?? "text";
+  if (kind === "bool") {
+    return (
+      <label>
+        Value
+        <select
+          value={String(value)}
+          onChange={(event) => onChange(event.target.value === "true")}
+        >
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select>
+      </label>
+    );
+  }
+  if (kind === "int") {
+    return (
+      <label>
+        Value
+        <input
+          type="number"
+          value={Number(value)}
+          onChange={(event) => onChange(coerceValue("int", event.target.value))}
+        />
+      </label>
+    );
+  }
+  return (
+    <label>
+      Value
+      <input value={String(value)} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
+
+function CharacterField({
+  value,
+  characters,
+  onChange,
+}: {
+  value: string;
+  characters: { id: string; display_name: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label>
+      Character
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {characters.length === 0 && <option value="">No characters yet</option>}
+        {characters.map((character) => (
+          <option key={character.id} value={character.id}>
+            {character.display_name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AssetField({
+  label,
+  kind,
+  assets,
+  value,
+  onChange,
+  allowEmpty = false,
+  emptyLabel = "None",
+}: {
+  label: string;
+  kind: AssetEntry["kind"];
+  assets: AssetEntry[];
+  value: string;
+  onChange: (value: string) => void;
+  allowEmpty?: boolean;
+  emptyLabel?: string;
+}) {
+  const matching = assets.filter((asset) => asset.kind === kind);
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {(allowEmpty || matching.length === 0) && <option value="">{emptyLabel}</option>}
+        {matching.map((asset) => (
+          <option key={asset.path} value={asset.path}>
+            {asset.path.split("/").pop()}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function ExitForm({
+  project,
+  scene,
+  exit,
+  onChange,
+}: {
+  project: Project;
+  scene: Scene;
+  exit: Exit;
+  onChange: (exit: Exit) => void;
+}) {
+  const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
+  return (
+    <div className="form">
+      <label>
+        Exit type
+        <select
+          value={exit.type}
+          onChange={(event) =>
+            onChange(createExit(event.target.value as Exit["type"], project, scene.id))
+          }
+        >
+          {EXIT_TYPES.map((item) => (
+            <option key={item.type} value={item.type}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {exit.type === "goto" && (
+        <label>
+          Target scene
+          <SceneSelect
+            scenes={scenes}
+            value={exit.scene}
+            onChange={(target) => onChange({ ...exit, scene: target })}
+          />
+        </label>
+      )}
+      {exit.type === "choice" && (
+        <ChoiceEditor project={project} scene={scene} exit={exit} onChange={onChange} />
+      )}
+      {exit.type === "branch" && (
+        <BranchEditor project={project} scene={scene} exit={exit} onChange={onChange} />
+      )}
+    </div>
+  );
+}
+
+function SceneSelect({
+  scenes,
+  value,
+  onChange,
+}: {
+  scenes: Scene[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value)}>
+      {scenes.map((scene) => (
+        <option key={scene.id} value={scene.id}>
+          {scene.title} ({scene.id})
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ChoiceEditor({
+  project,
+  scene,
+  exit,
+  onChange,
+}: {
+  project: Project;
+  scene: Scene;
+  exit: Extract<Exit, { type: "choice" }>;
+  onChange: (exit: Exit) => void;
+}) {
+  const scenes = Object.values(project.scenes).sort((a: Scene, b: Scene) => a.id.localeCompare(b.id));
+  const update = (index: number, option: ChoiceOption) => {
+    onChange({
+      ...exit,
+      options: exit.options.map((current, currentIndex) =>
+        currentIndex === index ? option : current,
+      ),
+    });
+  };
+  return (
+    <div className="nested">
+      {exit.options.map((option, index) => (
+        <div className="nested-item" key={index}>
+          <div className="row spread">
+            <strong>Option {index + 1}</strong>
+            <button
+              className="icon danger"
+              onClick={() =>
+                onChange({ ...exit, options: exit.options.filter((_, i) => i !== index) })
+              }
+            >
+              ×
+            </button>
+          </div>
+          <label>
+            Label
+            <input
+              value={option.text}
+              onChange={(event) => update(index, { ...option, text: event.target.value })}
+            />
+          </label>
+          <label>
+            Target scene
+            <SceneSelect
+              scenes={scenes}
+              value={option.target}
+              onChange={(target) => update(index, { ...option, target })}
+            />
+          </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={Boolean(option.condition)}
+              onChange={(event) =>
+                update(index, {
+                  ...option,
+                  condition: event.target.checked
+                    ? emptyCondition()
+                    : null,
+                })
+              }
+            />
+            Only show when conditions hold
+          </label>
+          {option.condition && (
+            <ConditionsEditor
+              variables={project.meta.variables}
+              condition={option.condition}
+              onChange={(condition) => update(index, { ...option, condition })}
+            />
+          )}
+          <EffectsEditor
+            variables={project.meta.variables}
+            effects={option.effects ?? []}
+            onChange={(effects) => update(index, { ...option, effects })}
+          />
+        </div>
+      ))}
+      <button
+        className="small"
+        onClick={() =>
+          onChange({ ...exit, options: [...exit.options, createChoiceOption(project, scene.id)] })
+        }
+      >
+        + Option
+      </button>
+    </div>
+  );
+}
+
+function BranchEditor({
+  project,
+  scene,
+  exit,
+  onChange,
+}: {
+  project: Project;
+  scene: Scene;
+  exit: Extract<Exit, { type: "branch" }>;
+  onChange: (exit: Exit) => void;
+}) {
+  const scenes = Object.values(project.scenes).sort((a: Scene, b: Scene) => a.id.localeCompare(b.id));
+  const update = (index: number, branchCase: BranchCase) => {
+    onChange({
+      ...exit,
+      cases: exit.cases.map((current, currentIndex) =>
+        currentIndex === index ? branchCase : current,
+      ),
+    });
+  };
+  return (
+    <div className="nested">
+      {exit.cases.map((branchCase, index) => (
+        <div className="nested-item" key={index}>
+          <div className="row spread">
+            <strong>Case {index + 1}</strong>
+            <button
+              className="icon danger"
+              onClick={() =>
+                onChange({ ...exit, cases: exit.cases.filter((_, i) => i !== index) })
+              }
+            >
+              ×
+            </button>
+          </div>
+          <ConditionsEditor
+            variables={project.meta.variables}
+            condition={branchCase.condition}
+            onChange={(condition) => update(index, { ...branchCase, condition })}
+          />
+          <label>
+            Target scene
+            <SceneSelect
+              scenes={scenes}
+              value={branchCase.target}
+              onChange={(target) => update(index, { ...branchCase, target })}
+            />
+          </label>
+        </div>
+      ))}
+      <button
+        className="small"
+        onClick={() =>
+          onChange({ ...exit, cases: [...exit.cases, createBranchCase(project, scene.id)] })
+        }
+      >
+        + Case
+      </button>
+      <label>
+        Default target
+        <SceneSelect
+          scenes={scenes}
+          value={exit.default}
+          onChange={(target) => onChange({ ...exit, default: target })}
+        />
+      </label>
+    </div>
+  );
+}
+
+function ConditionsEditor({
+  variables,
+  condition,
+  onChange,
+}: {
+  variables: Variable[];
+  condition: Condition;
+  onChange: (condition: Condition) => void;
+}) {
+  const update = (index: number, comparison: Comparison) => {
+    onChange({
+      all: condition.all.map((current, currentIndex) =>
+        currentIndex === index ? comparison : current,
+      ),
+    });
+  };
+  return (
+    <div className="nested">
+      <span className="muted">All of these must be true:</span>
+      {condition.all.map((comparison, index) => (
+        <div className="condition-row" key={index}>
+          <VariableSelect
+            variables={variables}
+            value={comparison.variable}
+            onChange={(variable) =>
+              update(index, {
+                ...comparison,
+                variable,
+                value: defaultFor(findVariable(variables, variable)),
+              })
+            }
+          />
+          <select
+            value={comparison.op}
+            onChange={(event) =>
+              update(index, { ...comparison, op: event.target.value as CompareOp })
+            }
+          >
+            {COMPARE_OPS.map((item) => (
+              <option key={item.op} value={item.op}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          <ValueField
+            variables={variables}
+            variable={comparison.variable}
+            value={comparison.value}
+            onChange={(value) => update(index, { ...comparison, value })}
+          />
+          <button
+            className="icon danger"
+            title="Remove condition"
+            onClick={() =>
+              onChange({ all: condition.all.filter((_, i) => i !== index) })
+            }
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <button
+        className="small"
+        onClick={() => onChange({ all: [...condition.all, defaultComparison(variables)] })}
+      >
+        + Condition
+      </button>
+    </div>
+  );
+}
+
+function EffectsEditor({
+  variables,
+  effects,
+  onChange,
+}: {
+  variables: Variable[];
+  effects: Effect[];
+  onChange: (effects: Effect[]) => void;
+}) {
+  const update = (index: number, effect: Effect) => {
+    onChange(effects.map((current, currentIndex) => (currentIndex === index ? effect : current)));
+  };
+  return (
+    <div className="nested">
+      <span className="muted">When chosen, set:</span>
+      {effects.map((effect, index) => (
+        <div className="condition-row" key={index}>
+          <VariableSelect
+            variables={variables}
+            value={effect.variable}
+            onChange={(variable) =>
+              update(index, {
+                type: "set",
+                variable,
+                value: defaultFor(findVariable(variables, variable)),
+              })
+            }
+          />
+          <span>=</span>
+          <ValueField
+            variables={variables}
+            variable={effect.variable}
+            value={effect.value}
+            onChange={(value) => update(index, { type: "set", variable: effect.variable, value })}
+          />
+          <button
+            className="icon danger"
+            title="Remove effect"
+            onClick={() => onChange(effects.filter((_, i) => i !== index))}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <button
+        className="small"
+        onClick={() => onChange([...effects, defaultEffect(variables)])}
+      >
+        + Effect
+      </button>
+    </div>
+  );
+}

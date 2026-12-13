@@ -1,6 +1,20 @@
 import { create } from "zustand";
 import type { ProjectSnapshot, RecentProject } from "../api/types";
 import type { EditorApi } from "../api/types";
+import type { Project } from "../gen/Project";
+import type { Exit } from "../gen/Exit";
+import type { Scene } from "../gen/Scene";
+import type { Step } from "../gen/Step";
+import {
+  createExit,
+  createScene,
+  createStep,
+  duplicateStep,
+  moveStep,
+  removeScene,
+  updateScene,
+} from "../scene/model";
+import type { StepType } from "../scene/model";
 
 export type Tab = "scenes" | "characters" | "assets" | "theme" | "problems" | "export";
 
@@ -29,6 +43,28 @@ export interface EditorState {
   selectScene(id: string): void;
   setTab(tab: Tab): void;
   clearNotices(): void;
+  mutateProject(mutator: (project: Project) => Project): void;
+  validateNow(): Promise<void>;
+  addScene(): string;
+  deleteScene(sceneId: string): void;
+  renameScene(sceneId: string, title: string): void;
+  setStartScene(sceneId: string): void;
+  addStep(sceneId: string, type: StepType): void;
+  updateStep(sceneId: string, index: number, step: Step): void;
+  removeStep(sceneId: string, index: number): void;
+  duplicateAt(sceneId: string, index: number): void;
+  moveStepAt(sceneId: string, index: number, delta: number): void;
+  setExit(sceneId: string, exit: Exit): void;
+}
+
+let validateTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleValidation(get: () => EditorState) {
+  if (validateTimer) clearTimeout(validateTimer);
+  validateTimer = setTimeout(() => {
+    validateTimer = null;
+    void get().validateNow();
+  }, 300);
 }
 
 export function createEditorStore(api: EditorApi) {
@@ -105,6 +141,136 @@ export function createEditorStore(api: EditorApi) {
       } catch (error) {
         set({ saving: false, error: String(error) });
       }
+    },
+    mutateProject(mutator) {
+      const { snapshot } = get();
+      if (!snapshot) return;
+      const project = mutator(snapshot.project);
+      if (project === snapshot.project) return;
+      set({
+        snapshot: { ...snapshot, project },
+        dirty: true,
+        notice: null,
+        error: null,
+      });
+      scheduleValidation(get);
+    },
+    async validateNow() {
+      const { snapshot, api } = get();
+      if (!snapshot) return;
+      if (validateTimer) {
+        clearTimeout(validateTimer);
+        validateTimer = null;
+      }
+      try {
+        const report = await api.validateProject({
+          project: snapshot.project,
+          theme: snapshot.theme,
+        });
+        const current = get().snapshot;
+        if (!current || current.project !== snapshot.project) return;
+        set({
+          snapshot: {
+            ...current,
+            issues: [...report.issues, ...report.theme_issues],
+          },
+        });
+      } catch (error) {
+        set({ error: String(error) });
+      }
+    },
+    addScene() {
+      const { snapshot } = get();
+      if (!snapshot) return "";
+      const scene = createScene(snapshot.project);
+      set({
+        snapshot: {
+          ...snapshot,
+          project: {
+            ...snapshot.project,
+            scenes: { ...snapshot.project.scenes, [scene.id]: scene },
+          },
+        },
+        sceneId: scene.id,
+        dirty: true,
+        notice: null,
+      });
+      scheduleValidation(get);
+      return scene.id;
+    },
+    deleteScene(sceneId) {
+      const { snapshot } = get();
+      if (!snapshot) return;
+      const project = removeScene(snapshot.project, sceneId);
+      if (!project) {
+        set({ error: "A project needs at least one scene." });
+        return;
+      }
+      const nextScene = Object.keys(project.scenes)[0] ?? null;
+      set({
+        snapshot: { ...snapshot, project },
+        sceneId: get().sceneId === sceneId ? nextScene : get().sceneId,
+        dirty: true,
+        notice: null,
+      });
+      scheduleValidation(get);
+    },
+    renameScene(sceneId, title) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => ({ ...scene, title })),
+      );
+    },
+    setStartScene(sceneId) {
+      get().mutateProject((project) => ({
+        ...project,
+        meta: { ...project.meta, start_scene: sceneId },
+      }));
+    },
+    addStep(sceneId, type) {
+      const { snapshot } = get();
+      if (!snapshot) return;
+      const scene = snapshot.project.scenes[sceneId];
+      if (!scene) return;
+      const step = createStep(type, snapshot.project, scene);
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => ({
+          ...scene,
+          steps: [...scene.steps, step],
+        })),
+      );
+    },
+    updateStep(sceneId, index, step) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => ({
+          ...scene,
+          steps: scene.steps.map((current, currentIndex) =>
+            currentIndex === index ? step : current,
+          ),
+        })),
+      );
+    },
+    removeStep(sceneId, index) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => ({
+          ...scene,
+          steps: scene.steps.filter((_, currentIndex) => currentIndex !== index),
+        })),
+      );
+    },
+    duplicateAt(sceneId, index) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => duplicateStep(scene, index)),
+      );
+    },
+    moveStepAt(sceneId, index, delta) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => moveStep(scene, index, delta)),
+      );
+    },
+    setExit(sceneId, exit) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => ({ ...scene, exit })),
+      );
     },
     selectScene(id) {
       set({ sceneId: id });
