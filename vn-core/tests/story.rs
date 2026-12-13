@@ -377,8 +377,9 @@ fn demo_walk_say_hello() {
     let end = loop {
         match story.advance() {
             Event::Hide { character } => {
-                assert_eq!(character, "anna");
-                saw_hide = true;
+                if character == "anna" {
+                    saw_hide = true;
+                }
             }
             Event::Music { asset, looping } => {
                 assert_eq!(asset, None);
@@ -408,8 +409,17 @@ fn demo_walk_leave_quietly() {
     story.choose(1).unwrap();
     assert_eq!(story.variable("met_anna"), Some(&Value::Bool(false)));
     assert_eq!(story.current_scene(), "hallway");
-    assert!(matches!(story.advance(), Event::Line { .. }));
-    assert!(matches!(story.advance(), Event::End));
+    // hallway now sets its own background and hides both sprites first.
+    let mut saw_line = false;
+    loop {
+        match story.advance() {
+            Event::Line { .. } => saw_line = true,
+            Event::End => break,
+            Event::Choice { .. } => panic!("unexpected choice"),
+            _ => {}
+        }
+    }
+    assert!(saw_line);
 }
 
 #[test]
