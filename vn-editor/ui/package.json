@@ -1,0 +1,36 @@
+{
+  "name": "vn-editor-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "seed": "node scripts/seed-demo.mjs",
+    "predev": "npm run seed",
+    "dev": "node scripts/vite.mjs dev",
+    "prebuild": "npm run seed",
+    "build": "tsc --noEmit && vite build",
+    "build:mock": "npm run build",
+    "preview": "node scripts/vite.mjs preview",
+    "test": "vitest run",
+    "e2e": "npm run build:mock && playwright test",
+    "tauri:dev": "node scripts/tauri-dev.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "zustand": "4.5.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "22.10.2",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.3.4",
+    "jsdom": "25.0.1",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
+  }
+}
