@@ -9,5 +9,8 @@ Regenerate after changing `vn_core::Project`, `Step` or `validate::Issue`:
 cargo test -p vn-core --features ts
 ```
 
-The test writes every exported type here; `scripts/check.sh` also runs
-`cargo check -p vn-core --features ts` so the feature cannot rot.
+The test **overwrites** every exported type here. After changing `vn-core`
+models, rerun it and commit the updated files. `scripts/check.sh` also runs
+`cargo check -p vn-core --features ts` so the feature itself cannot rot; it does
+not detect generated-file drift, so do not treat a green check as proof that
+the bindings are current.

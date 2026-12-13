@@ -85,6 +85,30 @@ fn project_wire_form_matches_the_per_file_json() {
 }
 
 #[test]
+fn project_wire_rejects_unsafe_or_mismatched_map_keys() {
+    let base = serde_json::to_value(from_files(project_files()).unwrap()).unwrap();
+
+    let mut evil = base.clone();
+    let scenes = evil["scenes"].as_object_mut().unwrap();
+    let start = scenes.remove("start").unwrap();
+    scenes.insert("../evil".into(), start);
+    let error = serde_json::from_value::<Project>(evil)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("../evil"), "error names the key: {error}");
+
+    let mut mismatched = base;
+    let scenes = mismatched["scenes"].as_object_mut().unwrap();
+    let start = scenes.remove("start").unwrap();
+    scenes.insert("other".into(), start);
+    let error = serde_json::from_value::<Project>(mismatched)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("other"), "error names the key: {error}");
+    assert!(error.contains("does not match"), "clear cause: {error}");
+}
+
+#[test]
 fn issue_wire_shape_is_snake_case_and_omits_absent_location() {
     let issue = Issue {
         severity: Severity::Error,

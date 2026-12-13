@@ -17,8 +17,11 @@ use serde::{Deserialize, Serialize};
 pub const FORMAT_VERSION: u32 = 2;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+///
+/// The wire form is deserialised through [`ProjectWire`] so map keys must be
+/// slugs that equal the entity's own `id`; otherwise `to_files` would write
+/// paths outside `characters/`/`scenes/` or entities that cannot be loaded.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Project {
@@ -28,6 +31,46 @@ pub struct Project {
     pub characters: BTreeMap<String, Character>,
     /// `scenes/<id>.json`, keyed by id.
     pub scenes: BTreeMap<String, Scene>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectWire {
+    meta: ProjectMeta,
+    characters: BTreeMap<String, Character>,
+    scenes: BTreeMap<String, Scene>,
+}
+
+impl<'de> Deserialize<'de> for Project {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let wire = ProjectWire::deserialize(deserializer)?;
+        for (key, character) in &wire.characters {
+            check_entity_key::<D::Error>("character", key, &character.id)?;
+        }
+        for (key, scene) in &wire.scenes {
+            check_entity_key::<D::Error>("scene", key, &scene.id)?;
+        }
+        Ok(Project {
+            meta: wire.meta,
+            characters: wire.characters,
+            scenes: wire.scenes,
+        })
+    }
+}
+
+/// A map key is both the file name and the id; reject anything else up front.
+fn check_entity_key<D: de::Error>(kind: &str, key: &str, id: &str) -> std::result::Result<(), D> {
+    if !is_valid_id(key) {
+        return Err(D::custom(format!(
+            "invalid {kind} key `{key}`: expected a slug ([a-z0-9_]+)"
+        )));
+    }
+    if key != id {
+        return Err(D::custom(format!(
+            "invalid {kind} key `{key}`: does not match its id `{id}`"
+        )));
+    }
+    Ok(())
 }
 
 impl Project {
