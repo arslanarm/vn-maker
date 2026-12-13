@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-asset-preview"
+description = "Enables the asset_preview command without any pre-configured scope."
+commands.allow = ["asset_preview"]
+
+[[permission]]
+identifier = "deny-asset-preview"
+description = "Denies the asset_preview command without any pre-configured scope."
+commands.deny = ["asset_preview"]

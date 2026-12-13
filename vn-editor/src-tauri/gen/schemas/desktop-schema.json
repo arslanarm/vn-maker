@@ -177,6 +177,282 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the asset_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-asset-preview",
+          "markdownDescription": "Enables the asset_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the assets_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-assets-delete",
+          "markdownDescription": "Enables the assets_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the assets_import command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-assets-import",
+          "markdownDescription": "Enables the assets_import command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the assets_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-assets-list",
+          "markdownDescription": "Enables the assets_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the assets_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-assets-rename",
+          "markdownDescription": "Enables the assets_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dialog_pick_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dialog-pick-folder",
+          "markdownDescription": "Enables the dialog_pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dialog_pick_import_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dialog-pick-import-files",
+          "markdownDescription": "Enables the dialog_pick_import_files command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dialog_pick_save_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dialog-pick-save-folder",
+          "markdownDescription": "Enables the dialog_pick_save_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the editor_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-editor-info",
+          "markdownDescription": "Enables the editor_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-project",
+          "markdownDescription": "Enables the export_project command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_reveal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-reveal",
+          "markdownDescription": "Enables the export_reveal command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_targets command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-targets",
+          "markdownDescription": "Enables the export_targets command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the font_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-font-status",
+          "markdownDescription": "Enables the font_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_error command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-error",
+          "markdownDescription": "Enables the preview_error command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-start",
+          "markdownDescription": "Enables the preview_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_stuck command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-stuck",
+          "markdownDescription": "Enables the preview_stuck command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-create",
+          "markdownDescription": "Enables the project_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-open",
+          "markdownDescription": "Enables the project_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_reveal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-reveal",
+          "markdownDescription": "Enables the project_reveal command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-save",
+          "markdownDescription": "Enables the project_save command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recent_projects command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recent-projects",
+          "markdownDescription": "Enables the recent_projects command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recent_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recent-remove",
+          "markdownDescription": "Enables the recent_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the validate_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-validate-project",
+          "markdownDescription": "Enables the validate_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the asset_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-asset-preview",
+          "markdownDescription": "Denies the asset_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the assets_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-assets-delete",
+          "markdownDescription": "Denies the assets_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the assets_import command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-assets-import",
+          "markdownDescription": "Denies the assets_import command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the assets_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-assets-list",
+          "markdownDescription": "Denies the assets_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the assets_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-assets-rename",
+          "markdownDescription": "Denies the assets_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dialog_pick_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dialog-pick-folder",
+          "markdownDescription": "Denies the dialog_pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dialog_pick_import_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dialog-pick-import-files",
+          "markdownDescription": "Denies the dialog_pick_import_files command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dialog_pick_save_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dialog-pick-save-folder",
+          "markdownDescription": "Denies the dialog_pick_save_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the editor_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-editor-info",
+          "markdownDescription": "Denies the editor_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-project",
+          "markdownDescription": "Denies the export_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_reveal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-reveal",
+          "markdownDescription": "Denies the export_reveal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_targets command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-targets",
+          "markdownDescription": "Denies the export_targets command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the font_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-font-status",
+          "markdownDescription": "Denies the font_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_error command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-error",
+          "markdownDescription": "Denies the preview_error command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-start",
+          "markdownDescription": "Denies the preview_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_stuck command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-stuck",
+          "markdownDescription": "Denies the preview_stuck command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-create",
+          "markdownDescription": "Denies the project_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-open",
+          "markdownDescription": "Denies the project_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_reveal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-reveal",
+          "markdownDescription": "Denies the project_reveal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-save",
+          "markdownDescription": "Denies the project_save command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recent_projects command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recent-projects",
+          "markdownDescription": "Denies the recent_projects command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recent_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recent-remove",
+          "markdownDescription": "Denies the recent_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the validate_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-validate-project",
+          "markdownDescription": "Denies the validate_project command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",

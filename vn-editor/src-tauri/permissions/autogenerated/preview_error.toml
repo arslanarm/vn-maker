@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-error"
+description = "Enables the preview_error command without any pre-configured scope."
+commands.allow = ["preview_error"]
+
+[[permission]]
+identifier = "deny-preview-error"
+description = "Denies the preview_error command without any pre-configured scope."
+commands.deny = ["preview_error"]
