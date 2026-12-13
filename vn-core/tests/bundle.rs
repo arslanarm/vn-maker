@@ -197,3 +197,31 @@ fn broken_project_is_refused_at_pack_time() {
     let error = pack(&files).unwrap_err();
     assert!(matches!(error, BundleError::Project(_)), "got {error:?}");
 }
+
+#[test]
+fn pack_refuses_validation_errors() {
+    let mut files = demo_files();
+    files.insert(
+        "scenes/rooftop.json".into(),
+        br#"{"id":"rooftop","title":"Rooftop","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"ghost"}}"#
+            .to_vec(),
+    );
+    match pack(&files).unwrap_err() {
+        BundleError::Invalid { issues } => assert!(issues
+            .iter()
+            .any(|issue| issue.kind == vn_core::IssueKind::DeadEnd)),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+}
+
+#[test]
+fn pack_refuses_missing_assets() {
+    let mut files = demo_files();
+    files.remove("assets/images/bg_rooftop.png");
+    match pack(&files).unwrap_err() {
+        BundleError::Invalid { issues } => assert!(issues
+            .iter()
+            .any(|issue| issue.kind == vn_core::IssueKind::MissingAsset)),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+}

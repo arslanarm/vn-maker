@@ -1,0 +1,518 @@
+//! Validation tests: one per issue kind, plus `examples/demo` must be clean.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use vn_core::{
+    validate, AssetIndex, ChoiceOption, CompareOp, Comparison, Condition, Exit, Issue, IssueKind,
+    Project, Severity, Value,
+};
+
+fn base_files() -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{
+            "format_version": 1,
+            "title": "Test",
+            "start_scene": "start",
+            "variables": [
+                {"id": "flag", "kind": "bool", "default": false},
+                {"id": "score", "kind": "int", "default": 0},
+                {"id": "name", "kind": "text", "default": "Ann"}
+            ]
+        }"#
+        .into(),
+    );
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#
+            .into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [
+                {"type": "background", "asset": "assets/images/bg.png"},
+                {"type": "show", "character": "anna", "expression": "neutral", "position": "center"},
+                {"type": "line", "speaker": "anna", "text": "Hi"},
+                {"type": "sound", "asset": "assets/audio/blip.wav"},
+                {"type": "set", "variable": "flag", "value": true}
+            ],
+            "exit": {"type": "goto", "scene": "end"}
+        }"#
+        .into(),
+    );
+    files.insert(
+        "scenes/end.json".into(),
+        r#"{
+            "id": "end", "title": "End", "graph_pos": {"x": 1.0, "y": 0.0},
+            "steps": [{"type": "line", "text": "Bye"}],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    files
+}
+
+fn base_project() -> Project {
+    Project::from_files(base_files()).unwrap()
+}
+
+fn base_assets() -> AssetIndex {
+    AssetIndex::from_paths([
+        "assets/images/bg.png",
+        "assets/images/anna.png",
+        "assets/audio/blip.wav",
+    ])
+}
+
+fn check_issues(project: &Project) -> Vec<Issue> {
+    validate(project, &base_assets())
+}
+
+fn has(issues: &[Issue], kind: IssueKind, scene: Option<&str>, field: &str) -> bool {
+    issues
+        .iter()
+        .any(|issue| issue.kind == kind && issue.scene.as_deref() == scene && issue.field == field)
+}
+
+#[test]
+fn clean_project_has_no_issues() {
+    assert!(check_issues(&base_project()).is_empty());
+}
+
+#[test]
+fn missing_start_scene_is_an_error() {
+    let mut project = base_project();
+    project.meta.start_scene = "ghost".into();
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::MissingStartScene,
+        None,
+        "start_scene"
+    ));
+    assert!(issues
+        .iter()
+        .any(|i| i.severity == Severity::Error && i.kind == IssueKind::MissingStartScene));
+    // No noisy unreachable warnings while the start scene is broken.
+    assert!(!issues.iter().any(|i| i.kind == IssueKind::UnreachableScene));
+}
+
+#[test]
+fn unreachable_scene_is_a_warning() {
+    let mut project = base_project();
+    let mut orphan = project.scene("end").unwrap().clone();
+    orphan.id = "orphan".into();
+    orphan.title = "Orphan".into();
+    project.scenes.insert("orphan".into(), orphan);
+
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::UnreachableScene,
+        Some("orphan"),
+        "scene"
+    ));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::UnreachableScene && i.severity == Severity::Warning));
+}
+
+#[test]
+fn missing_goto_target_is_a_dead_end_with_a_stable_message() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Goto {
+        scene: "ghost".into(),
+    };
+
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::DeadEnd, Some("start"), "target"));
+    let issue = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::DeadEnd && i.field == "target")
+        .unwrap();
+    assert_eq!(issue.severity, Severity::Error);
+    assert_eq!(
+        issue.message,
+        "Scene \"Start\" jumps to \"ghost\", which does not exist. Fix the target or add that scene."
+    );
+}
+
+#[test]
+fn choice_with_no_options_is_an_error() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Choice { options: vec![] };
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::DeadEnd, Some("start"), "options"));
+    assert!(issues.iter().any(|i| i.kind == IssueKind::DeadEnd
+        && i.field == "options"
+        && i.severity == Severity::Error));
+}
+
+#[test]
+fn choice_with_only_conditions_is_a_warning() {
+    let mut project = base_project();
+    let condition = condition("flag", CompareOp::Eq, Value::Bool(true));
+    project.scenes.get_mut("start").unwrap().exit = Exit::Choice {
+        options: vec![ChoiceOption {
+            text: "Go".into(),
+            target: "end".into(),
+            condition: Some(condition),
+            effects: vec![],
+        }],
+    };
+    let issues = check_issues(&project);
+    assert!(issues.iter().any(|i| i.kind == IssueKind::DeadEnd
+        && i.field == "options"
+        && i.severity == Severity::Warning));
+}
+
+#[test]
+fn silent_cycle_is_flagged() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{"type": "set", "variable": "flag", "value": true}],
+            "exit": {"type": "goto", "scene": "end"}
+        }"#
+        .into(),
+    );
+    files.insert(
+        "scenes/end.json".into(),
+        r#"{
+            "id": "end", "title": "End", "graph_pos": {"x": 1.0, "y": 0.0},
+            "steps": [],
+            "exit": {"type": "goto", "scene": "start"}
+        }"#
+        .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::Cycle, Some("start"), "exit"));
+    assert!(has(&issues, IssueKind::Cycle, Some("end"), "exit"));
+}
+
+#[test]
+fn missing_step_asset_is_a_warning() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        asset: "assets/images/gone.png".into(),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::MissingAsset,
+        Some("start"),
+        "asset"
+    ));
+    assert!(issues.iter().any(|i| i.kind == IssueKind::MissingAsset
+        && i.step == Some(0)
+        && i.severity == Severity::Warning));
+}
+
+#[test]
+fn unknown_character_and_expression_are_errors() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[1] = vn_core::Step::Show {
+        character: "bob".into(),
+        expression: "neutral".into(),
+        position: vn_core::Position::Preset(vn_core::PositionPreset::Center),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::UnknownCharacter,
+        Some("start"),
+        "character"
+    ));
+
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[1] = vn_core::Step::Show {
+        character: "anna".into(),
+        expression: "sad".into(),
+        position: vn_core::Position::Preset(vn_core::PositionPreset::Center),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::UnknownExpression,
+        Some("start"),
+        "expression"
+    ));
+}
+
+#[test]
+fn missing_character_expression_asset_is_flagged() {
+    let project = base_project();
+    let assets = AssetIndex::from_paths(["assets/images/bg.png", "assets/audio/blip.wav"]);
+    let issues = validate(&project, &assets);
+    assert!(issues.iter().any(|i| i.kind == IssueKind::MissingAsset
+        && i.scene.is_none()
+        && i.field == "characters/anna.expressions.neutral"));
+}
+
+#[test]
+fn unknown_variable_and_type_mismatch_in_set() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[4] = vn_core::Step::Set {
+        variable: "nope".into(),
+        value: Value::Bool(true),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::UnknownVariable,
+        Some("start"),
+        "variable"
+    ));
+
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[4] = vn_core::Step::Set {
+        variable: "flag".into(),
+        value: Value::Text("yes".into()),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        Some("start"),
+        "value"
+    ));
+}
+
+#[test]
+fn conditions_report_precise_fields() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Choice {
+        options: vec![
+            ChoiceOption {
+                text: "A".into(),
+                target: "end".into(),
+                condition: Some(condition("nope", CompareOp::Eq, Value::Bool(true))),
+                effects: vec![],
+            },
+            ChoiceOption {
+                text: "B".into(),
+                target: "end".into(),
+                condition: Some(condition("score", CompareOp::Eq, Value::Bool(true))),
+                effects: vec![vn_core::Effect::Set {
+                    variable: "flag".into(),
+                    value: Value::Text("x".into()),
+                }],
+            },
+        ],
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::UnknownVariable,
+        Some("start"),
+        "options[0].condition.all[0].variable"
+    ));
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        Some("start"),
+        "options[1].condition.all[0].value"
+    ));
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        Some("start"),
+        "options[1].effects[0].value"
+    ));
+}
+
+#[test]
+fn duplicate_and_invalid_ids_are_errors() {
+    let mut project = base_project();
+    let mut duplicate = project.meta.variables[0].clone();
+    duplicate.id = "flag".into();
+    project.meta.variables.push(duplicate);
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::DuplicateId,
+        None,
+        "variables[3].id"
+    ));
+
+    let mut project = base_project();
+    let scene = project.scene("end").unwrap().clone();
+    let mut bad = scene.clone();
+    bad.id = "Bad".into();
+    project.scenes.insert("Bad".into(), bad);
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::InvalidId, Some("Bad"), "id"));
+}
+
+#[test]
+fn branch_targets_are_checked() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Branch {
+        cases: vec![vn_core::BranchCase {
+            condition: condition("flag", CompareOp::Eq, Value::Bool(true)),
+            target: "ghost".into(),
+        }],
+        default: "end".into(),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::DeadEnd,
+        Some("start"),
+        "cases[0].target"
+    ));
+}
+
+fn condition(variable: &str, op: CompareOp, value: Value) -> Condition {
+    Condition {
+        all: vec![Comparison {
+            variable: variable.into(),
+            op,
+            value,
+        }],
+    }
+}
+
+fn demo_files() -> BTreeMap<String, String> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+    let mut files = BTreeMap::new();
+    collect_json(&root, &root, &mut files);
+    files
+}
+
+fn collect_json(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect_json(&path, root, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            let relative = path.strip_prefix(root).unwrap();
+            let key = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.insert(key, std::fs::read_to_string(&path).unwrap());
+        }
+    }
+}
+
+fn demo_assets() -> AssetIndex {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo/assets");
+    let mut paths = Vec::new();
+    collect_files(&assets, &assets, &mut paths);
+    AssetIndex::from_paths(paths)
+}
+
+fn collect_files(dir: &Path, root: &Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect_files(&path, root, out);
+        } else {
+            let relative = path.strip_prefix(root.parent().unwrap()).unwrap();
+            out.push(
+                relative
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/"),
+            );
+        }
+    }
+}
+
+#[test]
+fn demo_has_no_issues() {
+    let project = Project::from_files(demo_files()).unwrap();
+    let issues = validate(&project, &demo_assets());
+    assert!(issues.is_empty(), "demo issues: {issues:#?}");
+}
+
+#[test]
+fn variable_default_type_is_checked() {
+    let mut project = base_project();
+    project.meta.variables[0].default = Value::Text("yes".into());
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        None,
+        "variables[0].default"
+    ));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::TypeMismatch && i.severity == Severity::Error));
+}
+
+#[test]
+fn cycle_of_scenes_without_lines_is_flagged() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{"type": "background", "asset": "assets/images/bg.png"}],
+            "exit": {"type": "goto", "scene": "end"}
+        }"#
+        .into(),
+    );
+    files.insert(
+        "scenes/end.json".into(),
+        r#"{
+            "id": "end", "title": "End", "graph_pos": {"x": 1.0, "y": 0.0},
+            "steps": [{"type": "background", "asset": "assets/images/bg.png"}],
+            "exit": {"type": "goto", "scene": "start"}
+        }"#
+        .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::Cycle, Some("start"), "exit"));
+    assert!(has(&issues, IssueKind::Cycle, Some("end"), "exit"));
+}
+
+#[test]
+fn ordering_comparison_on_bool_is_flagged() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Choice {
+        options: vec![ChoiceOption {
+            text: "A".into(),
+            target: "end".into(),
+            condition: Some(condition("flag", CompareOp::Lt, Value::Bool(false))),
+            effects: vec![],
+        }],
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        Some("start"),
+        "options[0].condition.all[0].op"
+    ));
+}
+
+#[test]
+fn unsafe_asset_paths_are_flagged() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        asset: "..\\x.png".into(),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::InvalidAssetPath,
+        Some("start"),
+        "asset"
+    ));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::InvalidAssetPath && i.severity == Severity::Error));
+}
