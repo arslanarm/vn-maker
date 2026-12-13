@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Issue } from "../gen/Issue";
 import type { ProjectSnapshot, RecentProject } from "../api/types";
 import type { EditorApi } from "../api/types";
 import type { Project } from "../gen/Project";
@@ -39,9 +40,11 @@ export interface EditorState {
     base_width: number;
     base_height: number;
   }): Promise<void>;
-  save(): Promise<void>;
+  save(): Promise<boolean>;
+  saveIfDirty(): Promise<boolean>;
   selectScene(id: string): void;
   setTab(tab: Tab): void;
+  addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
   validateNow(): Promise<void>;
@@ -130,7 +133,7 @@ export function createEditorStore(api: EditorApi) {
     },
     async save() {
       const { snapshot, api } = get();
-      if (!snapshot) return;
+      if (!snapshot) return false;
       set({ saving: true, error: null, notice: null });
       try {
         await api.projectSave({
@@ -138,9 +141,15 @@ export function createEditorStore(api: EditorApi) {
           theme: snapshot.theme,
         });
         set({ saving: false, dirty: false, notice: "Saved" });
+        return true;
       } catch (error) {
         set({ saving: false, error: String(error) });
+        return false;
       }
+    },
+    async saveIfDirty() {
+      const { dirty } = get();
+      return dirty ? get().save() : true;
     },
     mutateProject(mutator) {
       const { snapshot } = get();
@@ -281,6 +290,29 @@ export function createEditorStore(api: EditorApi) {
     },
     setTab(tab) {
       set({ tab });
+    },
+    addIssues(issues) {
+      const { snapshot } = get();
+      if (!snapshot || issues.length === 0) return;
+      const key = (issue: Issue) =>
+        [
+          issue.severity,
+          issue.kind,
+          issue.scene ?? "",
+          issue.step ?? "",
+          issue.field,
+          issue.message,
+        ].join("|");
+      const seen = new Set(snapshot.issues.map(key));
+      const added = issues.filter((issue) => {
+        const id = key(issue);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      if (added.length > 0) {
+        set({ snapshot: { ...snapshot, issues: [...snapshot.issues, ...added] } });
+      }
     },
     clearNotices() {
       set({ error: null, notice: null });

@@ -44,6 +44,16 @@ function api(): EditorApi {
     pickFolder: vi.fn(async () => null),
     pickImportFiles: vi.fn(async () => []),
     pickSaveFolder: vi.fn(async () => null),
+    exportTargets: vi.fn(async () => []),
+    fontStatus: vi.fn(async () => ({ source: "missing" as const })),
+    exportProject: vi.fn(async () => ({
+      target: "web" as const,
+      output: "/tmp/out",
+      game_name: "Test",
+      bundle_size: 1,
+      warnings: [],
+    })),
+    revealExport: vi.fn(async () => undefined),
   };
 }
 
@@ -127,5 +137,29 @@ describe("editor store", () => {
     expect(store.getState().snapshot).not.toBeNull();
     expect(store.getState().sceneId).toBe("start");
     expect(store.getState().saving).toBe(false);
+  });
+});
+
+describe("save before export", () => {
+  it("saves a dirty project before the export proceeds", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.setState({ dirty: true });
+    await expect(store.getState().saveIfDirty()).resolves.toBe(true);
+    expect(client.projectSave).toHaveBeenCalledOnce();
+    expect(store.getState().dirty).toBe(false);
+  });
+
+  it("keeps export blocked when the pre-export save fails", async () => {
+    const client = api();
+    client.projectSave = vi.fn(async () => {
+      throw new Error("disk full");
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.setState({ dirty: true });
+    await expect(store.getState().saveIfDirty()).resolves.toBe(false);
+    expect(store.getState().error).toContain("disk full");
   });
 });

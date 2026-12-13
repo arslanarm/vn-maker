@@ -10,6 +10,11 @@ validate_project(projectJson: string, assets: string[]): string
 validate_theme(themeJson: string, assets: string[]): string
 ```
 
+The generated web module (default export = `init`, named = the two functions)
+ships with `vn-editor/ui/src/wasm/package.json`, so the mock can either
+`import init, { validate_project } from "./wasm/vn_core_wasm.js"` and `await init()`,
+or import the package name `vn-core-wasm` if the bundler resolves it.
+
 Success is a JSON array of `Issue` (`[]` = clean). Invalid input returns
 `{"error": "..."}` rather than throwing. `projectJson` is the wire `Project`
 (`{meta, characters, scenes}`); empty or `"null"` theme means no theme.

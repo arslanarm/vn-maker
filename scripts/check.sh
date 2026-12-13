@@ -24,6 +24,12 @@ python3 scripts/check-licenses.py vn-player --features runtime
 python3 scripts/check-licenses.py vn-export --allow-mpl
 python3 scripts/check-licenses.py vn-editor --allow-mpl
 
+echo "==> editor THIRD_PARTY.txt is current"
+notices_tmp="$(mktemp)"
+trap 'rm -f "$notices_tmp"' EXIT
+scripts/editor-notices.sh "$notices_tmp" >/dev/null
+diff -u vn-editor/THIRD_PARTY.txt "$notices_tmp"
+
 echo "==> cargo test (vn-core editor DTOs with the ts feature)"
 cargo test -p vn-core --features ts
 echo "==> generated TS bindings are committed and current"
