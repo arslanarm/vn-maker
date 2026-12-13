@@ -34,6 +34,8 @@ export interface EditorState {
   sceneView: SceneView;
   sceneId: string | null;
   requestedStep: { sceneId: string; step: number } | null;
+  requestedField: string | null;
+  runtimeIssues: Issue[];
   loadRecent(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
@@ -50,6 +52,8 @@ export interface EditorState {
   setSceneView(view: SceneView): void;
   focusIssue(issue: Issue): void;
   clearRequestedStep(): void;
+  clearRequestedField(): void;
+  setRuntimeIssues(issues: Issue[]): void;
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
@@ -91,6 +95,8 @@ export function createEditorStore(api: EditorApi) {
     sceneView: "editor",
     sceneId: null,
     requestedStep: null,
+    requestedField: null,
+    runtimeIssues: [],
     async loadRecent() {
       try {
         const [recent, info] = await Promise.all([
@@ -314,13 +320,20 @@ export function createEditorStore(api: EditorApi) {
           sceneId: issue.scene,
           requestedStep:
             issue.step == null ? null : { sceneId: issue.scene, step: issue.step },
+          requestedField: issue.field || null,
         });
         return;
       }
-      set({ tab: "scenes", sceneView: "editor" });
+      set({ tab: "scenes", sceneView: "editor", requestedField: issue.field || null });
     },
     clearRequestedStep() {
       set({ requestedStep: null });
+    },
+    clearRequestedField() {
+      set({ requestedField: null });
+    },
+    setRuntimeIssues(issues) {
+      set({ runtimeIssues: issues });
     },
     addIssues(issues) {
       const { snapshot } = get();

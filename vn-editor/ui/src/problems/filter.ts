@@ -11,9 +11,17 @@ export function issueCategory(issue: Issue): "story" | "theme" | "runtime" {
   return "story";
 }
 
-export function filterIssues(issues: Issue[], tab: ProblemTab): Issue[] {
+export function filterIssues(
+  issues: Issue[],
+  tab: ProblemTab,
+  runtimeIssues: Issue[] = [],
+): Issue[] {
   const filtered =
-    tab === "all" ? issues : issues.filter((issue) => issueCategory(issue) === tab);
+    tab === "all"
+      ? [...issues, ...runtimeIssues]
+      : tab === "runtime"
+        ? runtimeIssues
+        : issues.filter((issue) => issueCategory(issue) === tab);
   return [...filtered].sort((left, right) => {
     if (left.severity !== right.severity) {
       return left.severity === "error" ? -1 : 1;
@@ -22,11 +30,14 @@ export function filterIssues(issues: Issue[], tab: ProblemTab): Issue[] {
   });
 }
 
-export function problemCounts(issues: Issue[]): Record<ProblemTab, number> {
+export function problemCounts(
+  issues: Issue[],
+  runtimeIssues: Issue[] = [],
+): Record<ProblemTab, number> {
   return {
-    all: issues.length,
+    all: issues.length + runtimeIssues.length,
     story: issues.filter((issue) => issueCategory(issue) === "story").length,
     theme: issues.filter((issue) => issueCategory(issue) === "theme").length,
-    runtime: issues.filter((issue) => issueCategory(issue) === "runtime").length,
+    runtime: runtimeIssues.length,
   };
 }

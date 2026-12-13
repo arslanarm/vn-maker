@@ -197,6 +197,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .badge.error { background: #a5495b; }
 .react-flow__edge-text { fill: #dbe6ff; font-size: 11px; }
 .react-flow__edge-path { stroke: #6f95dd; }
+.graph-edge.conditional .react-flow__edge-path { stroke: #d6a64c; }
+.graph-edge.missing .react-flow__edge-path { stroke: #a5495b; stroke-dasharray: 6 4; }
+.graph-node.missing { border-color: #a5495b; border-style: dashed; }
+.issue-focus { outline: 2px solid #ffd27a; outline-offset: 2px; }
 
 /* Problems panel */
 .problems-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.9rem; }

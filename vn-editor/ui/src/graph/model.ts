@@ -15,6 +15,9 @@ export interface GraphEdge {
   target: string;
   label?: string;
   kind: GraphEdgeKind;
+  /// True when the edge is guarded by a condition (choice option condition or
+  /// any branch case).
+  conditional: boolean;
 }
 
 export interface GraphModel {
@@ -50,6 +53,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
         source: scene.id,
         target: exit.scene,
         kind: "goto",
+        conditional: false,
       });
     } else if (exit.type === "choice") {
       exit.options.forEach((option, index) => {
@@ -59,6 +63,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           target: option.target,
           label: option.text || `Option ${index + 1}`,
           kind: "choice",
+          conditional: Boolean(option.condition),
         });
       });
     } else if (exit.type === "branch") {
@@ -69,6 +74,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           target: branchCase.target,
           label: `case ${index + 1}`,
           kind: "case",
+          conditional: true,
         });
       });
       edges.push({
@@ -77,6 +83,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
         target: exit.default,
         label: "default",
         kind: "default",
+        conditional: false,
       });
     }
   }

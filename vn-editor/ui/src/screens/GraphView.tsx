@@ -24,12 +24,19 @@ interface SceneNodeData extends Record<string, unknown> {
   start: boolean;
   errors: number;
   warnings: number;
+  missing?: boolean;
 }
 
 type SceneNode = Node<SceneNodeData, "scene">;
 
 function SceneNodeView({ data }: NodeProps<SceneNode>) {
-  const severity = data.errors > 0 ? "error" : data.warnings > 0 ? "warning" : "";
+  const severity = data.missing
+    ? "missing"
+    : data.errors > 0
+      ? "error"
+      : data.warnings > 0
+        ? "warning"
+        : "";
   return (
     <div className={`graph-node ${severity}`} data-testid={`scene-node-${data.sceneId}`}>
       <Handle type="target" position={Position.Top} className="graph-handle" />
@@ -75,30 +82,55 @@ function GraphCanvas({
     [snapshot.project, snapshot.issues],
   );
 
-  const initialNodes: SceneNode[] = useMemo(
-    () =>
-      model.nodes.map((node) => ({
-        id: node.id,
+  const initialNodes: SceneNode[] = useMemo(() => {
+    const nodes: SceneNode[] = model.nodes.map((node) => ({
+      id: node.id,
+      type: "scene" as const,
+      position: node.position,
+      data: { ...node.data, sceneId: node.id },
+    }));
+    const scenes = new Set(Object.keys(snapshot.project.scenes));
+    const missing = new Set(
+      model.edges
+        .map((edge) => edge.target)
+        .filter((target) => !scenes.has(target)),
+    );
+    let index = 0;
+    for (const target of missing) {
+      nodes.push({
+        id: `missing:${target}`,
         type: "scene" as const,
-        position: node.position,
-        data: { ...node.data, sceneId: node.id },
-      })),
-    [model.nodes],
-  );
+        position: { x: 720 + (index % 3) * 220, y: Math.floor(index / 3) * 140 },
+        data: {
+          title: `Missing: ${target}`,
+          sceneId: target,
+          start: false,
+          errors: 1,
+          warnings: 0,
+          missing: true,
+        },
+      });
+      index += 1;
+    }
+    return nodes;
+  }, [model.nodes, model.edges, snapshot.project.scenes]);
   const initialEdges: Edge[] = useMemo(() => {
     const scenes = new Set(Object.keys(snapshot.project.scenes));
-    return model.edges
-      .filter((edge) => scenes.has(edge.target))
-      .map((edge) => ({
+    return model.edges.map((edge) => {
+      const missing = !scenes.has(edge.target);
+      return {
         id: edge.id,
         source: edge.source,
-        target: edge.target,
-        label: edge.label,
+        target: missing ? `missing:${edge.target}` : edge.target,
+        label: missing ? `missing: ${edge.target}` : edge.label,
         labelStyle: { fill: "#e8eefc", fontSize: 12 },
         labelBgStyle: { fill: "#1b2334", fillOpacity: 0.92 },
         markerEnd: { type: MarkerType.ArrowClosed },
-        className: `graph-edge ${edge.kind}`,
-      }));
+        className: `graph-edge ${edge.kind}${edge.conditional ? " conditional" : ""}${
+          missing ? " missing" : ""
+        }`,
+      };
+    });
   }, [model.edges, snapshot.project.scenes]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<SceneNode>(initialNodes);
@@ -117,16 +149,26 @@ function GraphCanvas({
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onNodeClick={(_event, node) => selectScene(node.id)}
-        onEdgeClick={(_event, edge) => selectScene(edge.target)}
-        onNodeDragStop={(_event, node) =>
+        onNodeClick={(_event, node) => {
+          if (!node.id.startsWith("missing:")) selectScene(node.id);
+        }}
+        onEdgeClick={(_event, edge) => {
+          if (!edge.target.startsWith("missing:")) selectScene(edge.target);
+        }}
+        onNodeDragStop={(_event, _node, dragged) => {
+          const moved = dragged.filter((item) => !item.id.startsWith("missing:"));
+          if (moved.length === 0) return;
           mutateProject((project) =>
-            updateScene(project, node.id, (scene) => ({
-              ...scene,
-              graph_pos: { x: node.position.x, y: node.position.y },
-            })),
-          )
-        }
+            moved.reduce(
+              (next, item) =>
+                updateScene(next, item.id, (scene) => ({
+                  ...scene,
+                  graph_pos: { x: item.position.x, y: item.position.y },
+                })),
+              project,
+            ),
+          );
+        }}
         fitView
         minZoom={0.2}
         maxZoom={2}

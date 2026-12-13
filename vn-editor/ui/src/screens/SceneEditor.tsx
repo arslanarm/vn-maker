@@ -49,7 +49,9 @@ export function SceneEditor() {
   const updateStep = useEditor((state) => state.updateStep);
   const setExit = useEditor((state) => state.setExit);
   const requestedStep = useEditor((state) => state.requestedStep);
+  const requestedField = useEditor((state) => state.requestedField);
   const clearRequestedStep = useEditor((state) => state.clearRequestedStep);
+  const clearRequestedField = useEditor((state) => state.clearRequestedField);
   const [stepIndex, setStepIndex] = useState(0);
 
   const scenes = useMemo(
@@ -69,11 +71,38 @@ export function SceneEditor() {
   }, [sceneId]);
 
   useEffect(() => {
-    if (!requestedStep || requestedStep.sceneId !== sceneId || !scene) return;
-    const last = Math.max(0, scene.steps.length - 1);
-    setStepIndex(Math.min(requestedStep.step, last));
-    clearRequestedStep();
-  }, [requestedStep, sceneId, scene, clearRequestedStep]);
+    if (!requestedStep && !requestedField) return;
+    if (requestedStep && requestedStep.sceneId === sceneId && scene) {
+      const last = Math.max(0, scene.steps.length - 1);
+      setStepIndex(Math.min(requestedStep.step, last));
+    }
+    const field = requestedField;
+    let first = 0;
+    let second = 0;
+    first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        const root = document.querySelector(".inspector");
+        const exact = field?.replace(/"/g, '\\"');
+        const target =
+          (exact
+            ? root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`)
+            : null) ??
+          root?.querySelector<HTMLElement>("input, select, textarea");
+        if (target) {
+          target.scrollIntoView({ block: "center" });
+          target.focus();
+          target.classList.add("issue-focus");
+          window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
+        }
+        clearRequestedStep();
+        clearRequestedField();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [requestedStep, requestedField, sceneId, scene, clearRequestedStep, clearRequestedField]);
 
   if (!snapshot) return null;
 
@@ -264,6 +293,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
       return (
         <div className="form">
           <AssetField
+            field="asset"
             label="Background image"
             kind="image"
             assets={assets}
@@ -277,6 +307,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
       return (
         <div className="form">
           <CharacterField
+            field="character"
             value={step.character}
             characters={characters}
             onChange={(value) => {
@@ -287,6 +318,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           <label>
             Expression
             <select
+              data-issue-field="expression"
               value={step.expression}
               onChange={(event) => update({ expression: event.target.value })}
             >
@@ -303,6 +335,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           <label>
             Position
             <select
+              data-issue-field="position"
               value={positionMode(step.position)}
               onChange={(event) => {
                 const value = event.target.value;
@@ -353,6 +386,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
       return (
         <div className="form">
           <CharacterField
+            field="character"
             value={step.character}
             characters={characters}
             onChange={(value) => update({ character: value })}
@@ -366,6 +400,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           <label>
             Speaker
             <select
+              data-issue-field="speaker"
               value={step.speaker ?? ""}
               onChange={(event) =>
                 update({
@@ -384,6 +419,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           <label>
             Text
             <textarea
+              data-issue-field="text"
               rows={5}
               value={step.text}
               onChange={(event) => update({ text: event.target.value })}
@@ -404,6 +440,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
       return (
         <div className="form">
           <AssetField
+            field="asset"
             label="Music"
             kind="audio"
             assets={assets}
@@ -426,6 +463,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
       return (
         <div className="form">
           <AssetField
+            field="asset"
             label="Sound effect"
             kind="audio"
             assets={assets}
@@ -440,6 +478,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           <label>
             Variable
             <VariableSelect
+              field="variable"
               variables={variables}
               value={step.variable}
               onChange={(variable) =>
@@ -448,6 +487,7 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
             />
           </label>
           <ValueField
+            field="value"
             variables={variables}
             variable={step.variable}
             value={step.value}
@@ -466,14 +506,20 @@ function findVariable(variables: Variable[], id: string): Variable | undefined {
 function VariableSelect({
   variables,
   value,
+  field,
   onChange,
 }: {
   variables: Variable[];
   value: string;
+  field?: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <select value={value} onChange={(event) => onChange(event.target.value)}>
+    <select
+      data-issue-field={field}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
       {variables.length === 0 && <option value="">No variables declared</option>}
       {variables.map((variable) => (
         <option key={variable.id} value={variable.id}>
@@ -488,11 +534,13 @@ function ValueField({
   variables,
   variable,
   value,
+  field,
   onChange,
 }: {
   variables: Variable[];
   variable: string;
   value: Value;
+  field?: string;
   onChange: (value: Value) => void;
 }) {
   const kind = findVariable(variables, variable)?.kind ?? "text";
@@ -501,6 +549,7 @@ function ValueField({
       <label>
         Value
         <select
+          data-issue-field={field}
           value={String(value)}
           onChange={(event) => onChange(event.target.value === "true")}
         >
@@ -515,6 +564,7 @@ function ValueField({
       <label>
         Value
         <input
+          data-issue-field={field}
           type="number"
           value={Number(value)}
           onChange={(event) => onChange(coerceValue("int", event.target.value))}
@@ -525,7 +575,11 @@ function ValueField({
   return (
     <label>
       Value
-      <input value={String(value)} onChange={(event) => onChange(event.target.value)} />
+      <input
+        data-issue-field={field}
+        value={String(value)}
+        onChange={(event) => onChange(event.target.value)}
+      />
     </label>
   );
 }
@@ -533,16 +587,22 @@ function ValueField({
 function CharacterField({
   value,
   characters,
+  field,
   onChange,
 }: {
   value: string;
   characters: { id: string; display_name: string }[];
+  field?: string;
   onChange: (value: string) => void;
 }) {
   return (
     <label>
       Character
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select
+        data-issue-field={field}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
         {characters.length === 0 && <option value="">No characters yet</option>}
         {characters.map((character) => (
           <option key={character.id} value={character.id}>
@@ -559,6 +619,7 @@ function AssetField({
   kind,
   assets,
   value,
+  field,
   onChange,
   allowEmpty = false,
   emptyLabel = "None",
@@ -567,6 +628,7 @@ function AssetField({
   kind: AssetEntry["kind"];
   assets: AssetEntry[];
   value: string;
+  field?: string;
   onChange: (value: string) => void;
   allowEmpty?: boolean;
   emptyLabel?: string;
@@ -575,7 +637,11 @@ function AssetField({
   return (
     <label>
       {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select
+        data-issue-field={field}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
         {(allowEmpty || matching.length === 0) && <option value="">{emptyLabel}</option>}
         {matching.map((asset) => (
           <option key={asset.path} value={asset.path}>
@@ -604,6 +670,7 @@ function ExitForm({
       <label>
         Exit type
         <select
+          data-issue-field="exit"
           value={exit.type}
           onChange={(event) =>
             onChange(createExit(event.target.value as Exit["type"], project, scene.id))
@@ -620,6 +687,7 @@ function ExitForm({
         <label>
           Target scene
           <SceneSelect
+            field="target"
             scenes={scenes}
             value={exit.scene}
             onChange={(target) => onChange({ ...exit, scene: target })}
@@ -639,14 +707,20 @@ function ExitForm({
 function SceneSelect({
   scenes,
   value,
+  field,
   onChange,
 }: {
   scenes: Scene[];
   value: string;
+  field?: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <select value={value} onChange={(event) => onChange(event.target.value)}>
+    <select
+      data-issue-field={field}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
       {scenes.map((scene) => (
         <option key={scene.id} value={scene.id}>
           {scene.title} ({scene.id})
@@ -694,6 +768,7 @@ function ChoiceEditor({
           <label>
             Label
             <input
+              data-issue-field={`options[${index}].text`}
               value={option.text}
               onChange={(event) => update(index, { ...option, text: event.target.value })}
             />
@@ -701,6 +776,7 @@ function ChoiceEditor({
           <label>
             Target scene
             <SceneSelect
+              field={`options[${index}].target`}
               scenes={scenes}
               value={option.target}
               onChange={(target) => update(index, { ...option, target })}
@@ -790,6 +866,7 @@ function BranchEditor({
           <label>
             Target scene
             <SceneSelect
+              field={`cases[${index}].target`}
               scenes={scenes}
               value={branchCase.target}
               onChange={(target) => update(index, { ...branchCase, target })}
@@ -808,6 +885,7 @@ function BranchEditor({
       <label>
         Default target
         <SceneSelect
+          field="default"
           scenes={scenes}
           value={exit.default}
           onChange={(target) => onChange({ ...exit, default: target })}

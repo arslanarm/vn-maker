@@ -20,11 +20,12 @@ const EMPTY: Record<ProblemTab, string> = {
 export function ProblemsPanel() {
   const snapshot = useEditor((state) => state.snapshot);
   const focusIssue = useEditor((state) => state.focusIssue);
+  const runtimeIssues = useEditor((state) => state.runtimeIssues);
   const [tab, setTab] = useState<ProblemTab>("all");
   if (!snapshot) return null;
 
-  const counts = problemCounts(snapshot.issues);
-  const issues = filterIssues(snapshot.issues, tab);
+  const counts = problemCounts(snapshot.issues, runtimeIssues);
+  const issues = filterIssues(snapshot.issues, tab, runtimeIssues);
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.filter((issue) => issue.severity === "warning");
 
