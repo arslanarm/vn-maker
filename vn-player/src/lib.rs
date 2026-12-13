@@ -10,6 +10,11 @@
 
 pub mod headless;
 
+pub mod audio;
+#[cfg(not(target_arch = "wasm32"))]
+mod audio_probe;
+pub mod layout;
+
 #[cfg(feature = "runtime")]
 pub mod runtime;
 

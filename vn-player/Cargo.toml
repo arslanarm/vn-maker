@@ -28,3 +28,10 @@ image = { version = "0.24", default-features = false, features = ["jpeg", "webp"
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Validate audio bytes before quad-snd/audrey, which panics on a corrupt or
+# unrecognised file. These are the same decoders audrey uses (OGG Vorbis and
+# WAV); both permissive (lewton MIT/Apache-2.0, hound Apache-2.0).
+lewton = "0.9"
+hound = "3"
+

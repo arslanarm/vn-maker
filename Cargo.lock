@@ -551,7 +551,9 @@ dependencies = [
 name = "vn-player"
 version = "0.1.0"
 dependencies = [
+ "hound",
  "image",
+ "lewton",
  "macroquad",
  "serde",
  "serde_json",

@@ -12,6 +12,9 @@ use vn_core::bundle::Bundle;
 use vn_core::story::{ChoiceView, Event, Story};
 use vn_core::{Position, PositionPreset, Settings};
 
+use crate::audio::is_supported;
+use crate::layout::{text_max_lines, BOX_HEIGHT, LINE_HEIGHT, TEXT_TOP_PAD};
+
 /// Bundled default font: Noto Sans CJK SC (SIL OFL 1.1) subset covering the
 /// demo's Latin/Cyrillic/CJK text. Full per-project subsetting is wave 4.
 const FONT_BYTES: &[u8] = include_bytes!("../assets/font/NotoSansCJKsc-subset.otf");
@@ -19,10 +22,7 @@ const FONT_BYTES: &[u8] = include_bytes!("../assets/font/NotoSansCJKsc-subset.ot
 const TEXT_SIZE: u16 = 30;
 const SPEAKER_SIZE: u16 = 28;
 const BOX_MARGIN: f32 = 24.0;
-const BOX_HEIGHT: f32 = 210.0;
-const LINE_HEIGHT: f32 = 40.0;
 const TEXT_LEFT_PAD: f32 = 24.0;
-const TEXT_TOP_PAD: f32 = 20.0;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -251,9 +251,6 @@ fn pump(
     font: &Font,
 ) {
     let max_width = screen_width() - BOX_MARGIN * 2.0 - TEXT_LEFT_PAD * 2.0;
-    let max_lines = ((BOX_HEIGHT - TEXT_TOP_PAD * 2.0) / LINE_HEIGHT)
-        .floor()
-        .max(1.0) as usize;
 
     loop {
         match story.advance() {
@@ -270,6 +267,7 @@ fn pump(
                 text,
                 ..
             } => {
+                let max_lines = text_max_lines(speaker_name.is_some());
                 *screen = Screen::Line(Dialogue::new(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
@@ -523,18 +521,16 @@ fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
         text_y += LINE_HEIGHT;
     }
 
-    // A small "more" marker while the line is still being typed or has pages.
+    // A small "more" marker while the line is fully shown. Drawn as a shape so
+    // it does not depend on the font subset covering a triangle glyph.
     if dialogue.fully_revealed() {
-        draw_text_ex(
-            "\u{25BC}",
-            box_x + box_w - 42.0,
-            box_y + BOX_HEIGHT - 22.0,
-            TextParams {
-                font: Some(font),
-                font_size: 22,
-                color: Color::from_rgba(180, 200, 240, 255),
-                ..Default::default()
-            },
+        let cx = box_x + box_w - 30.0;
+        let cy = box_y + BOX_HEIGHT - 20.0;
+        draw_triangle(
+            vec2(cx - 8.0, cy - 5.0),
+            vec2(cx + 8.0, cy - 5.0),
+            vec2(cx, cy + 5.0),
+            Color::from_rgba(180, 200, 240, 255),
         );
     }
 }
@@ -815,43 +811,29 @@ impl Audio {
     }
 }
 
-/// Extension of an audio path, if it is one we recognise at all.
-fn audio_extension(path: &str) -> Option<String> {
-    let extension = path.rsplit('.').next()?.to_ascii_lowercase();
-    matches!(
-        extension.as_str(),
-        "ogg" | "wav" | "mp3" | "flac" | "m4a" | "aac"
-    )
-    .then_some(extension)
-}
-
-/// Formats the platform decoder can play. Native (audrey) has no MP3 decoder
-/// and panics on it, so MP3 is never loaded there; the exporter converts MP3 to
-/// OGG (see `decisions`).
-fn audio_supported(path: &str) -> bool {
-    match audio_extension(path).as_deref() {
-        Some("ogg") | Some("wav") => true,
-        Some("mp3") => cfg!(target_arch = "wasm32"),
-        _ => false,
-    }
-}
-
 async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
     let mut sounds = HashMap::new();
     let paths: Vec<String> = bundle
         .paths()
-        .filter(|path| audio_extension(path).is_some())
+        .filter(|path| crate::audio::extension(path).is_some())
         .map(str::to_string)
         .collect();
 
     for path in paths {
-        if !audio_supported(&path) {
+        if !is_supported(&path) {
             eprintln!("unsupported audio format `{path}`: this platform cannot play it");
             continue;
         }
         let Some(bytes) = bundle.asset(&path) else {
             continue;
         };
+        // quad-snd/audrey panics on an unrecognised or corrupt file, so fully
+        // decode-check native audio before handing the bytes over.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(reason) = crate::audio_probe::probe(&path, bytes) {
+            eprintln!("could not load audio `{path}`: {reason}");
+            continue;
+        }
         match load_sound_from_bytes(bytes).await {
             Ok(sound) => {
                 sounds.insert(path, sound);

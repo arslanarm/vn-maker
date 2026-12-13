@@ -208,12 +208,17 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
 fn require_asset(bundle: &Bundle, path: &str) -> Result<(), String> {
-    if bundle.asset(path).is_some() {
-        Ok(())
-    } else {
-        Err(format!("missing asset `{path}` in the game bundle"))
+    let Some(bytes) = bundle.asset(path) else {
+        return Err(format!("missing asset `{path}` in the game bundle"));
+    };
+    if crate::audio::extension(path).is_some() {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::audio_probe::probe(path, bytes)
+            .map_err(|error| format!("audio `{path}` cannot be played: {error}"))?;
     }
+    Ok(())
 }
 
 fn start_story<'a>(
