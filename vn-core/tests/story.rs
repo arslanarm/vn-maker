@@ -662,3 +662,42 @@ fn step_id_tracks_the_next_step_during_advance() {
     assert!(matches!(story.advance(), Event::Music { .. }));
     assert_eq!(story.state().step_id.as_deref(), Some("s3"));
 }
+
+#[test]
+fn conditional_jump_leaves_the_scene_mid_steps() {
+    use vn_core::{CompareOp, Comparison, Condition};
+    let mut project = Project::from_files(fixture_files()).unwrap();
+    let start = project.scenes.get_mut("start").unwrap();
+    let insert_at = start
+        .steps
+        .iter()
+        .position(|step| matches!(step, Step::Set { .. }))
+        .unwrap()
+        + 1;
+    start.steps.insert(
+        insert_at,
+        Step::Jump {
+            id: "jump".into(),
+            to: "middle".into(),
+            when: Some(Condition {
+                all: vec![Comparison {
+                    variable: "flag".into(),
+                    op: CompareOp::Eq,
+                    value: Value::Bool(true),
+                }],
+            }),
+        },
+    );
+    let mut story = Story::new(&project).unwrap();
+    loop {
+        match story.advance() {
+            Event::Hide { character } => {
+                assert_eq!(character, "anna");
+                break;
+            }
+            Event::End => panic!("jump did not enter middle"),
+            _ => {}
+        }
+    }
+    assert_eq!(story.current_scene(), "middle");
+}
