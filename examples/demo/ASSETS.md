@@ -12,7 +12,7 @@ Add a row per file: relative path, where it came from, and its licence.
 | `assets/images/mira_neutral.png` | Generated placeholder (solid figure) | CC0 |
 | `assets/images/mira_smile.png` | Generated placeholder (solid figure) | CC0 |
 | `assets/audio/theme.ogg` | **“Crystal Cave”** by cynicmusic, 49.6 s loop; source `https://opengameart.org/content/crystal-cave-song18` (`song18.mp3`, 128 kbps). Transcoded MP3→OGG by `vn-export` (no other edits). | CC0 |
-| `assets/audio/chime.mp3` | **“Completion Sound”** by Brandon Morris (submitted by HaelDB); source `https://opengameart.org/content/completion-sound` (`completetask_0.mp3`, 192 kbps 44.1 kHz). Kept as MP3 so the demo exercises the export MP3→OGG path. | CC0 |
+| `assets/audio/chime.mp3` | **“Completion Sound”** by Brandon Morris (submitted by HaelDB); source `https://opengameart.org/content/completion-sound` (`completetask_0.mp3`, 192 kbps 44.1 kHz). Kept as MP3 so the demo exercises the export MP3→OGG path. The page is dual-licensed **OGA-BY 3.0 / CC0**; used here under **CC0**. | CC0 |
 | `assets/audio/door_open.ogg` | From **“100 CC0 SFX”** by rubberduck, `door_open.ogg`; source `https://opengameart.org/content/100-cc0-sfx` (`100-CC0-SFX.zip`). | CC0 |
 | `assets/audio/door_close.ogg` | Same pack: `door_close_01.ogg`; source `https://opengameart.org/content/100-cc0-sfx`. | CC0 |
 

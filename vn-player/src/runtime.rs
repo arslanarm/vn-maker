@@ -75,7 +75,14 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
     };
 
     let project = bundle.project();
-    let store = Store::for_title(&project.meta.title);
+    let store = Store::for_project(
+        bundle
+            .manifest()
+            .game_id
+            .as_deref()
+            .or(project.meta.game_id.as_deref()),
+        &project.meta.title,
+    );
     let mut persistent = store.load_persistent();
 
     let sounds = load_audio(&bundle).await;

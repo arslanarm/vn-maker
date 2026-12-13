@@ -1,6 +1,7 @@
 {
   "format_version": 1,
   "title": "Крыша",
+  "game_id": "krysha_demo",
   "start_scene": "rooftop",
   "variables": [
     {

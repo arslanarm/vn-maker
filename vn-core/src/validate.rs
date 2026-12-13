@@ -39,6 +39,7 @@ impl fmt::Display for Severity {
 pub enum IssueKind {
     MissingStartScene,
     InvalidId,
+    InvalidGameId,
     DuplicateId,
     UnreachableScene,
     DeadEnd,
@@ -56,6 +57,7 @@ impl IssueKind {
         match self {
             IssueKind::MissingStartScene => "missing_start_scene",
             IssueKind::InvalidId => "invalid_id",
+            IssueKind::InvalidGameId => "invalid_game_id",
             IssueKind::DuplicateId => "duplicate_id",
             IssueKind::UnreachableScene => "unreachable_scene",
             IssueKind::DeadEnd => "dead_end",
@@ -218,6 +220,23 @@ impl<'a> Validator<'a> {
     }
 
     fn check_ids_and_variables(&mut self) {
+        if let Some(game_id) = &self.project.meta.game_id {
+            // Empty/absent is fine (the player falls back); a non-empty id that
+            // is not a slug is an error so packing refuses it.
+            if !game_id.is_empty() && !is_valid_id(game_id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidGameId,
+                    None,
+                    None,
+                    "game_id",
+                    format!(
+                        "The game id \"{game_id}\" may only contain a-z, 0-9 and _. Fix it or leave it out so the editor generates one."
+                    ),
+                );
+            }
+        }
+
         if !is_valid_id(&self.project.meta.start_scene) {
             self.push(
                 Severity::Error,

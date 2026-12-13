@@ -516,3 +516,25 @@ fn unsafe_asset_paths_are_flagged() {
         .iter()
         .any(|i| i.kind == IssueKind::InvalidAssetPath && i.severity == Severity::Error));
 }
+
+#[test]
+fn invalid_game_id_is_an_error_but_empty_is_fine() {
+    let mut project = base_project();
+    project.meta.game_id = Some("Bad Game Id".into());
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::InvalidGameId, None, "game_id"));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::InvalidGameId && i.severity == Severity::Error));
+
+    project.meta.game_id = Some("valid_game_id".into());
+    assert!(!check_issues(&project)
+        .iter()
+        .any(|i| i.kind == IssueKind::InvalidGameId));
+
+    // Empty behaves like absent: the player falls back to the title id.
+    project.meta.game_id = Some(String::new());
+    assert!(!check_issues(&project)
+        .iter()
+        .any(|i| i.kind == IssueKind::InvalidGameId));
+}
