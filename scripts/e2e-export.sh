@@ -4,25 +4,21 @@
 #   scripts/e2e-export.sh                 # linux windows web (builds missing templates)
 #   scripts/e2e-export.sh linux web       # only the given targets
 #
+# The exporter auto-discovers the full font cached by scripts/fetch-font.sh (or
+# falls back to the committed placeholder), so run fetch-font.sh first for the
+# real pipeline.
+#
 # Linux: unpacks `<Game>-linux.tar.gz`, checks the 0755 mode, runs the player
 # `--headless` for both demo branches (on a non-Linux host the binary is only
 # inspected). Windows: unpacks the zip and runs it natively or under Wine when
 # available. macOS: needs a CI-built `dist/templates/macos/vn-player.app`; runs
 # its binary on macOS, otherwise checks the .app layout. web: checks the zip
 # layout and that `<title>` is the game title.
-#
-# Uses the full Noto font from scripts/fetch-font.sh when present, else the
-# repo's placeholder subset.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 OUT="dist/e2e-export"
-PLACEHOLDER="vn-player/assets/font/NotoSansCJKsc-subset.otf"
-FULL_FONT="dist/fonts/NotoSansCJKsc-Regular.otf"
-LICENSE="vn-player/assets/font/OFL.txt"
-if [ -f "$FULL_FONT" ]; then FONT="$FULL_FONT"; else FONT="$PLACEHOLDER"; fi
-
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
     TARGETS=(linux windows web)
@@ -70,8 +66,7 @@ mkdir -p "$OUT"
 
 for target in "${TARGETS[@]}"; do
     echo "==> export: $target"
-    "$CLI" examples/demo --target "$target" --templates dist/templates --out "$OUT" \
-        --font "$FONT" --license "$LICENSE"
+    "$CLI" examples/demo --target "$target" --templates dist/templates --out "$OUT"
 done
 
 GAME=$(find "$OUT" -maxdepth 1 \( -name '*-linux.tar.gz' -o -name '*-windows.zip' \

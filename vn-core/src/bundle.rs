@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::FormatError;
 use crate::files::from_files;
-use crate::model::{is_valid_id, Project};
+use crate::model::{is_valid_game_id, Project};
 use crate::validate::{validate, AssetIndex, Issue, Severity};
 
 /// Version of the bundle/manifest layout.
@@ -273,7 +273,7 @@ pub fn validate_entry_path(path: &str) -> Result<(), BundleError> {
 pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
     let project = load_project(files)?;
     if let Some(game_id) = &project.meta.game_id {
-        if !game_id.is_empty() && !is_valid_id(game_id) {
+        if !game_id.is_empty() && !is_valid_game_id(game_id) {
             return Err(BundleError::InvalidGameId {
                 id: game_id.clone(),
             });
@@ -387,7 +387,7 @@ impl Bundle {
         verify_entries(&manifest, &raw)?;
 
         if let Some(game_id) = &manifest.game_id {
-            if !game_id.is_empty() && !is_valid_id(game_id) {
+            if !game_id.is_empty() && !is_valid_game_id(game_id) {
                 return Err(BundleError::InvalidGameId {
                     id: game_id.clone(),
                 });

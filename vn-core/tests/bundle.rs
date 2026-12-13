@@ -271,3 +271,15 @@ fn unsafe_game_ids_are_refused() {
         BundleError::InvalidGameId { .. }
     ));
 }
+
+#[test]
+fn windows_reserved_game_ids_are_refused() {
+    let files = demo_files();
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    manifest.game_id = Some("con".into());
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::InvalidGameId { .. }
+    ));
+}
