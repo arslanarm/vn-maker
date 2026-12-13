@@ -7,12 +7,7 @@ name: Editor installers
 on:
   workflow_dispatch:
   push:
-    branches: [main, "swarm/dev-core"]
-    paths:
-      - "vn-editor/**"
-      - "vn-player/**"
-      - "vn-export/**"
-      - ".github/workflows/editor.yml"
+    tags: ["v*"]
 
 env:
   CARGO_TERM_COLOR: always

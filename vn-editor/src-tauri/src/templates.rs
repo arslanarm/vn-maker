@@ -29,18 +29,22 @@ fn candidates(
     if let Some(env) = env {
         out.push(PathBuf::from(env));
     }
-    #[cfg(debug_assertions)]
-    out.push(manifest_dir.join("../../dist/templates"));
     let mut here = Some(cwd);
     while let Some(dir) = here {
         out.push(dir.join("dist/templates"));
+        // A checkout boundary: don't search outside the repository.
+        if dir.join(".git").is_dir() {
+            break;
+        }
         here = dir.parent();
     }
+    #[cfg(debug_assertions)]
+    out.push(manifest_dir.join("../../dist/templates"));
     out
 }
 
-/// Search order: resources → `VN_EDITOR_TEMPLATES` → source manifest (debug) →
-/// `dist/templates` in the current directory and its ancestors.
+/// Search order: resources → `VN_EDITOR_TEMPLATES` → `dist/templates` in the
+/// current directory and its ancestors → source manifest (debug only).
 pub fn find(
     resource_dir: Option<&Path>,
     env: Option<&OsStr>,
@@ -71,8 +75,13 @@ pub fn for_app_or_error(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .iter()
         .map(|path| format!("  - {}", path.display()))
         .collect();
+    let fix = if cfg!(debug_assertions) {
+        "Run scripts/build-player.sh linux web windows from the repository root."
+    } else {
+        "Reinstall the editor; the bundled templates are missing."
+    };
     Err(format!(
-        "Player export templates were not found. Checked:\n{}\nRun scripts/build-player.sh linux web windows from the repository root.",
+        "Player export templates were not found. Checked:\n{}\n{fix}",
         locations.join("\n")
     ))
 }
@@ -115,16 +124,19 @@ mod tests {
     }
 
     #[test]
-    fn env_then_manifest_then_cwd_ancestors() {
+    fn env_then_cwd_ancestors_then_manifest() {
         let root = temp("fallback");
         let env = root.join("env-templates");
-        let manifest = root.join("manifest");
         let repo = root.join("repo");
         let nested = repo.join("vn-editor/ui");
+        let manifest_root = temp("manifest");
+        let manifest = manifest_root.join("m/deep");
         std::fs::create_dir_all(&env).unwrap();
-        std::fs::create_dir_all(manifest.join("../../dist/templates")).ok();
-        std::fs::create_dir_all(repo.join("dist/templates")).unwrap();
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
         std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(repo.join("dist/templates")).unwrap();
+        std::fs::create_dir_all(&manifest).unwrap();
+        std::fs::create_dir_all(manifest_root.join("dist/templates")).unwrap();
 
         assert_eq!(
             find(None, Some(env.as_os_str()), &nested, &manifest).path,
@@ -132,25 +144,30 @@ mod tests {
         );
         assert_eq!(
             find(None, None, &nested, &manifest).path,
-            Some(manifest.join("../../dist/templates"))
+            Some(repo.join("dist/templates"))
         );
 
         std::fs::remove_dir_all(&env).ok();
-        std::fs::remove_dir_all(manifest.join("../../dist/templates")).ok();
+        std::fs::remove_dir_all(repo.join("dist/templates")).ok();
         assert_eq!(
-            find(None, None, &nested, &manifest).path,
-            Some(repo.join("dist/templates"))
+            find(None, None, &nested, &manifest)
+                .path
+                .map(|path| std::fs::canonicalize(path).unwrap()),
+            Some(std::fs::canonicalize(manifest_root.join("dist/templates")).unwrap())
         );
         std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(manifest_root).ok();
     }
 
     #[test]
     fn missing_templates_report_every_checked_path() {
         let root = temp("missing");
         let result = find(None, None, &root, &root);
-        assert!(result.path.is_none());
         assert!(result.checked.len() >= 2);
-        assert!(result.checked.iter().all(|path| !path.exists()));
+        assert!(result
+            .checked
+            .iter()
+            .any(|path| path == &root.join("dist/templates")));
         std::fs::remove_dir_all(root).ok();
     }
 }

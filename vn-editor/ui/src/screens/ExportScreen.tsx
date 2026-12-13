@@ -72,7 +72,7 @@ export function ExportScreen() {
       setTargets(list);
       setTarget((current) => current ?? list.find((item) => item.available)?.target ?? null);
     } catch (cause) {
-      setError(String(cause));
+      setError(errorMessage(cause));
     } finally {
       setBuilding(false);
     }
