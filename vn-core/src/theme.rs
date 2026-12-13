@@ -1004,6 +1004,8 @@ pub struct MenuStrings {
     pub backlog: String,
     pub title: String,
     pub back: String,
+    /// Label for an empty save slot in the save/load list (not the toast).
+    pub empty_slot: String,
 }
 
 impl Default for MenuStrings {
@@ -1019,6 +1021,7 @@ impl Default for MenuStrings {
             backlog: "Backlog".into(),
             title: "Title".into(),
             back: "Back".into(),
+            empty_slot: "— empty —".into(),
         }
     }
 }
@@ -1603,7 +1606,7 @@ impl<'a> Validator<'a> {
     }
 
     fn strings(&mut self, strings: &Strings) {
-        let fields: [(&str, &String); 42] = [
+        let fields: [(&str, &String); 43] = [
             ("menu.new_game", &strings.menu.new_game),
             ("menu.continue", &strings.menu.r#continue),
             ("menu.load", &strings.menu.load),
@@ -1614,6 +1617,7 @@ impl<'a> Validator<'a> {
             ("menu.backlog", &strings.menu.backlog),
             ("menu.title", &strings.menu.title),
             ("menu.back", &strings.menu.back),
+            ("menu.empty_slot", &strings.menu.empty_slot),
             ("quick.backlog", &strings.quick.backlog),
             ("quick.skip", &strings.quick.skip),
             ("quick.auto", &strings.quick.auto),
@@ -1690,6 +1694,11 @@ mod tests {
             Theme::default().to_json().unwrap(),
             "{\"theme_version\": 1}\n"
         );
+    }
+
+    #[test]
+    fn empty_slot_list_label_has_the_pre_theme_default() {
+        assert_eq!(Theme::default().strings.menu.empty_slot, "— empty —");
     }
 
     #[test]

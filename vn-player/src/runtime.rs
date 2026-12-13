@@ -663,7 +663,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, false);
+            let items = slot_items(slots, false, theme);
             match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
@@ -678,7 +678,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, true);
+            let items = slot_items(slots, true, theme);
             match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
@@ -889,7 +889,7 @@ fn pause_items(theme: &Theme) -> Vec<(String, bool)> {
     .collect()
 }
 
-fn slot_items(slots: &[Option<SaveSlot>], load: bool) -> Vec<(String, bool)> {
+fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(String, bool)> {
     slots
         .iter()
         .enumerate()
@@ -904,7 +904,10 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool) -> Vec<(String, bool)> {
                 ),
                 true,
             ),
-            None => (format!("{}. — empty —", i + 1), !load),
+            None => (
+                format!("{}. {}", i + 1, theme.strings.menu.empty_slot),
+                !load,
+            ),
         })
         .collect()
 }
@@ -1769,7 +1772,7 @@ fn draw_all(
             &theme.strings.headings.save_game,
             *selected,
             *scroll,
-            &slot_items(slots, false),
+            &slot_items(slots, false, theme),
             Some(&theme.strings.hints.save),
             &fonts.ui,
             sw,
@@ -1784,7 +1787,7 @@ fn draw_all(
             &theme.strings.headings.load_game,
             *selected,
             *scroll,
-            &slot_items(slots, true),
+            &slot_items(slots, true, theme),
             Some(&theme.strings.hints.load),
             &fonts.ui,
             sw,
@@ -3542,6 +3545,21 @@ mod tests {
         for pair in rects.windows(2) {
             assert!((pair[1].y - pair[0].y - (52.0 * 0.8 + 20.0 * 0.8)).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn horizontal_title_rects_are_centered_and_gapped() {
+        let mut theme = Theme::default();
+        theme.title.button_layout = vn_core::theme::LayoutDirection::Horizontal;
+        theme.title.button_width = 300.0;
+        theme.title.button_gap = 10.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let rects = title_rects(&theme, &layout, 3);
+        let total = 3.0 * 300.0 + 2.0 * 10.0;
+        assert!((rects[0].x - (1280.0 - total) / 2.0).abs() < 1e-4);
+        assert!((rects[0].y - (360.0 - 26.0)).abs() < 1e-4);
+        assert!((rects[1].x - (rects[0].x + 310.0)).abs() < 1e-4);
+        assert!((rects[2].x - (rects[0].x + 620.0)).abs() < 1e-4);
     }
 
     #[test]
