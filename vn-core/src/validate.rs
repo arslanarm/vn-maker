@@ -8,13 +8,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::model::{
     is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value,
     VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum Severity {
     Warning,
     Error,
@@ -36,7 +41,10 @@ impl fmt::Display for Severity {
 }
 
 /// The kind of problem, for grouping/filtering in the editor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum IssueKind {
     MissingStartScene,
     InvalidId,
@@ -93,13 +101,17 @@ impl fmt::Display for IssueKind {
 }
 
 /// One validation problem, located precisely enough for the editor to jump to it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Issue {
     pub severity: Severity,
     pub kind: IssueKind,
     /// Scene id, when the issue belongs to a scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
     /// Index into `scene.steps`, when it points at a step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<usize>,
     /// Field path inside the scene (`asset`, `options[1].target`,
     /// `variables[2].id`, …).
