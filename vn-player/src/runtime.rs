@@ -17,8 +17,8 @@ use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
 use crate::layout::{
-    dialogue_width, text_max_lines, BOX_HEIGHT, BOX_MARGIN, LINE_HEIGHT, TEXT_LEFT_PAD, TEXT_SIZE,
-    TEXT_TOP_PAD,
+    dialogue_width, paginate_with, text_max_lines, BOX_HEIGHT, BOX_MARGIN, LINE_HEIGHT,
+    TEXT_LEFT_PAD, TEXT_SIZE, TEXT_TOP_PAD,
 };
 use crate::storage::{self, Store, SLOT_COUNT};
 
@@ -1054,15 +1054,9 @@ impl Dialogue {
 
     fn relayout(&mut self, font: &Font, max_width: f32, max_lines: usize) {
         let absolute = self.starts.get(self.page).copied().unwrap_or(0) + self.revealed as usize;
-        let wrapped = wrap(&self.text, Some(font), TEXT_SIZE, max_width);
-        let max_lines = max_lines.max(1);
-        self.pages = wrapped
-            .chunks(max_lines)
-            .map(|chunk| chunk.join("\n"))
-            .collect();
-        if self.pages.is_empty() {
-            self.pages.push(String::new());
-        }
+        self.pages = paginate_with(&self.text, max_width, max_lines, |text| {
+            measure_text(text, Some(font), TEXT_SIZE, 1.0).width
+        });
         self.starts.clear();
         let mut acc = 0;
         for page in &self.pages {
@@ -1829,6 +1823,11 @@ fn yes_no(value: bool) -> &'static str {
 // Assets: textures and audio
 // ---------------------------------------------------------------------------
 
+/// Per-run texture cache. Textures are kept for the whole session and never
+/// deleted explicitly: macroquad defers deletion to its per-frame GC, and the
+/// web browser destroys the GL context on unload. (Some Chromium builds log
+/// "glBindTexture ... already deleted texture ID" from that teardown; see
+/// `vn-player/web/README.md` — it is not app-side.)
 #[derive(Default)]
 struct Textures {
     cache: HashMap<String, Option<Texture2D>>,
