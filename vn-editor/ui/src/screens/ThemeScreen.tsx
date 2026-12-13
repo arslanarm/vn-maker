@@ -1,26 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
-import {
-  clone,
-  defaultAt,
-  getPath,
-  setPath,
-  themeForEditing,
-} from "../theme/defaults";
-
-const SECTION_LABELS: Record<string, string> = {
-  screen: "Screen",
-  fonts: "Fonts",
-  dialogue: "Dialogue",
-  title: "Title screen",
-  menus: "Menus",
-  quick_bar: "Quick bar",
-  choices: "Choices",
-  save_slots: "Save slots",
-  transitions: "Transitions",
-  strings: "UI strings",
-};
+import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
+import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
+import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
 
 const IMAGE_KEYS = new Set(["image", "logo", "background", "icon", "knob_image", "off_image", "on_image"]);
 
@@ -31,6 +14,20 @@ function labelFor(key: string): string {
     .replace(/^./, (character) => character.toUpperCase());
 }
 
+function isImagePath(path: string): boolean {
+  return path.startsWith("menus.background_images.") || IMAGE_KEYS.has(path.split(".").pop() ?? "");
+}
+
+function isAudioPath(path: string): boolean {
+  return (
+    path === "title.music" ||
+    path.includes(".sounds.hover") ||
+    path.includes(".sounds.click") ||
+    path === "dialogue.typewriter_sound.path"
+  );
+}
+
+
 export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
   const path = useEditor((state) => state.path);
@@ -38,6 +35,11 @@ export function ThemeScreen() {
   const assets = snapshot?.assets ?? [];
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
+  const [search, setSearch] = useState("");
+  const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -52,6 +54,8 @@ export function ThemeScreen() {
     };
   }, [theme]);
 
+  const grouped = useMemo(() => groupedFields(theme), [theme]);
+
   function change(path: string, value: unknown) {
     setTheme((current) => {
       const next = setPath(current, path, value) as Theme;
@@ -64,7 +68,18 @@ export function ThemeScreen() {
     change(path, defaultAt(path));
   }
 
+  function resetGroup(paths: string[]) {
+    setTheme((current) => {
+      let next = current;
+      for (const field of paths) next = setPath(next, field, defaultAt(field)) as Theme;
+      updateTheme(next);
+      return next;
+    });
+  }
+
   const issues = snapshot?.issues ?? [];
+  const query = search.trim().toLowerCase();
+  const ctx: RenderContext = { theme, assets, change, reset };
 
   return (
     <div className="theme-layout">
@@ -82,6 +97,14 @@ export function ThemeScreen() {
             Reset all
           </button>
         </div>
+        <input
+          className="theme-search"
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search theme settings"
+          aria-label="Search theme settings"
+        />
         <p className="muted">
           Every field falls back to the built-in default. Leave a field alone to keep the current
           look. Font coverage warnings are reported at export time.
@@ -89,26 +112,65 @@ export function ThemeScreen() {
         {issues.length > 0 && (
           <p className="muted">{issues.length} validation problem(s) — see Problems.</p>
         )}
-        {Object.entries(theme)
-          .filter(([key]) => key !== "theme_version")
-          .map(([key, value]) =>
-            key === "fonts" ? (
-              <FontsEditor
-                key={key}
-                fonts={value as Record<string, any>}
-                assets={assets}
-                onChange={(fonts) => change("fonts", fonts)}
-                onReset={() => reset("fonts")}
-              />
-            ) : (
-              <details key={key} open={key !== "strings"}>
-                <summary>{SECTION_LABELS[key] ?? labelFor(key)}</summary>
-                {renderGroup(`${key}`, value, { theme, assets, change, reset })}
-              </details>
-            ),
-          )}
+        {THEME_GROUPS.map((group) => {
+          const all = grouped.get(group.id) ?? [];
+          const fields = query
+            ? [
+                ...new Set(
+                  all
+                    .filter(
+                      (field) =>
+                        field.toLowerCase().includes(query) ||
+                        labelFor(field).toLowerCase().includes(query) ||
+                        group.title.toLowerCase().includes(query),
+                    )
+                    .flatMap((field) => compositeFor(field, theme)?.paths ?? [field]),
+                ),
+              ]
+            : all;
+          if (fields.length === 0) return null;
+          const open = Boolean(query) || openSections[group.id];
+          return (
+            <details
+              className="theme-section"
+              key={group.id}
+              open={open}
+              onToggle={(event) => {
+                const isOpen = event.currentTarget.open;
+                setOpenSections((current) =>
+                  current[group.id] === isOpen ? current : { ...current, [group.id]: isOpen },
+                );
+                if (isOpen) setPreviewMode(group.id);
+              }}
+            >
+              <summary onClick={() => setPreviewMode(group.id)}>{group.title}</summary>
+              <div className="theme-section-body">
+                {group.id === "fonts" ? (
+                  <FontsEditor
+                    fonts={theme.fonts}
+                    assets={assets}
+                    onChange={(fonts) => change("fonts", fonts)}
+                  />
+                ) : (
+                  <GroupFields paths={fields} ctx={ctx} />
+                )}
+                <button
+                  type="button"
+                  className="small theme-reset-section"
+                  onClick={() => resetGroup(all)}
+                >
+                  Reset section
+                </button>
+              </div>
+            </details>
+          );
+        })}
       </section>
-      <ThemePreview theme={previewTheme} title={snapshot?.project.meta.title ?? "Your novel"} />
+      <ThemePreview
+        theme={previewTheme}
+        title={snapshot?.project.meta.title ?? "Your novel"}
+        mode={previewMode}
+      />
     </div>
   );
 }
@@ -120,91 +182,179 @@ interface RenderContext {
   reset: (path: string) => void;
 }
 
-function renderGroup(path: string, value: any, ctx: RenderContext): React.ReactNode {
-  if (value === null || value === undefined) {
-    return renderSpecial(path, value, ctx);
-  }
-  if (Array.isArray(value)) {
-    if (path.endsWith(".buttons")) return <ButtonsEditor path={path} items={value} ctx={ctx} />;
-    return <span className="muted">Unsupported list</span>;
-  }
-  if (typeof value === "object") {
-    if (path.endsWith("background_images")) {
-      return Object.entries(value).map(([name, asset]) => (
-        <AssetControl
-          key={name}
-          label={labelFor(name)}
-          kind="image"
-          value={asset as string | null}
-          assets={ctx.assets}
-          onChange={(next) => ctx.change(`${path}.${name}`, next)}
-          onReset={() => ctx.reset(`${path}.${name}`)}
-        />
-      ));
-    }
-    return (
-      <div className="theme-group">
-        {Object.entries(value).map(([key, child]) => {
-          const childPath = `${path}.${key}`;
-          if (key === "typewriter_sound") {
-            return (
-              <TypewriterEditor
-                key={key}
-                value={child as any}
-                assets={ctx.assets}
-                onChange={(next) => ctx.change(childPath, next)}
-                onReset={() => ctx.reset(childPath)}
-              />
-            );
-          }
-          if (child !== null && typeof child === "object") {
-            return (
-              <div className="theme-subgroup" key={key}>
-                <span className="theme-subtitle">{labelFor(key)}</span>
-                {renderGroup(childPath, child, ctx)}
-              </div>
-            );
-          }
+function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
+  const handled = new Set<string>();
+  return (
+    <>
+      {paths.map((path) => {
+        if (handled.has(path)) return null;
+        const value = getPath(ctx.theme, path);
+
+        if (path === "dialogue.typewriter_sound") {
+          handled.add(path);
           return (
-            <Field
-              key={key}
-              path={childPath}
-              label={labelFor(key)}
-              value={child}
-              ctx={ctx}
+            <TypewriterEditor
+              key={path}
+              value={value}
+              assets={ctx.assets}
+              onChange={(next) => ctx.change(path, next)}
+              onReset={() => ctx.reset(path)}
             />
           );
-        })}
+        }
+        if (path.endsWith(".buttons")) {
+          handled.add(path);
+          return <ButtonsEditor key={path} path={path} items={value ?? []} ctx={ctx} />;
+        }
+
+        const composite = compositeFor(path, ctx.theme);
+        if (composite) {
+          composite.paths.forEach((item) => handled.add(item));
+          return <CompositeControl key={path} composite={composite} ctx={ctx} />;
+        }
+
+        handled.add(path);
+        return (
+          <Field
+            key={path}
+            path={path}
+            label={labelFor(path.split(".").pop() ?? path)}
+            value={value}
+            ctx={ctx}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function CompositeControl({ composite, ctx }: { composite: Composite; ctx: RenderContext }) {
+  const values = composite.paths.map((path) => getPath(ctx.theme, path));
+  const rootLabel = labelFor(composite.root.split(".").pop() ?? composite.root);
+  const set = (index: number, value: unknown) => {
+    ctx.change(composite.paths[index], value);
+  };
+
+  if (composite.kind === "position") {
+    return (
+      <div className="theme-field theme-composite" data-theme-path={composite.root}>
+        <span>{rootLabel}</span>
+        <div className="theme-composite-row">
+          {["X", "Y"].map((label, index) => (
+            <label key={label} className="theme-axis">
+              <span>{label}</span>
+              <input
+                type="number"
+                value={Number(values[index] ?? 0)}
+                step={0.01}
+                onChange={(event) => set(index, Number(event.target.value))}
+              />
+            </label>
+          ))}
+        </div>
       </div>
     );
   }
-  return renderSpecial(path, value, ctx);
+
+  if (composite.kind === "padding") {
+    return <PaddingControl composite={composite} values={values} onChange={set} />;
+  }
+
+  if (composite.kind === "colorOpacity") {
+    return (
+      <div className="theme-field theme-composite" data-theme-path={composite.root}>
+        <span>{rootLabel}</span>
+        <div className="theme-composite-row">
+          <ColorControl value={values[0] as string | null} onChange={(next) => set(0, next)} />
+          <label className="theme-axis">
+            <span>Opacity</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={Number(values[1] ?? 1)}
+              onChange={(event) => set(1, Number(event.target.value))}
+            />
+            <input
+              type="number"
+              min={0}
+              max={1}
+              step={0.01}
+              value={Number(values[1] ?? 1)}
+              onChange={(event) => set(1, Number(event.target.value))}
+            />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="theme-composite theme-image-slice">
+      <AssetControl
+        label={rootLabel}
+        kind="image"
+        value={values[0] as string | null}
+        assets={ctx.assets}
+        onChange={(next) => set(0, next)}
+        onReset={() => ctx.reset(composite.paths[0])}
+      />
+      <div className="theme-slice">
+        {["left", "right", "top", "bottom"].map((side, index) => (
+          <label key={side} className="theme-axis">
+            <span>{side}</span>
+            <input
+              type="number"
+              min={0}
+              value={Number(values[index + 1] ?? 0)}
+              onChange={(event) => set(index + 1, Number(event.target.value))}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
 }
 
-function renderSpecial(path: string, value: any, ctx: RenderContext): React.ReactNode {
-  if (path.startsWith("menus.background_images.")) {
-    return (
-      <AssetControl
-        label={labelFor(path.split(".").pop() ?? "background")}
-        kind="image"
-        value={value as string | null}
-        assets={ctx.assets}
-        onChange={(next) => ctx.change(path, next)}
-        onReset={() => ctx.reset(path)}
-      />
-    );
-  }
-  if (path === "dialogue.typewriter_sound") {
-    return (
-      <TypewriterEditor
-        value={value}
-        assets={ctx.assets}
-        onChange={(next) => ctx.change(path, next)}
-        onReset={() => ctx.reset(path)}
-      />
-    );
-  }
-  return <Field path={path} label={labelFor(path.split(".").pop() ?? path)} value={value} ctx={ctx} />;
+function PaddingControl({
+  composite,
+  values,
+  onChange,
+}: {
+  composite: Composite;
+  values: unknown[];
+  onChange: (index: number, value: unknown) => void;
+}) {
+  const [locked, setLocked] = useState(() => paddingLocked(values));
+  const sides = ["Left", "Top", "Right", "Bottom"];
+  return (
+    <div className="theme-field theme-composite" data-theme-path={composite.root}>
+      <span className="theme-composite-title">
+        {labelFor(composite.root.split(".").pop() ?? "padding")}
+        <label className="checkbox">
+          <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
+          link
+        </label>
+      </span>
+      <div className="theme-composite-row">
+        {sides.map((side, index) => (
+          <label key={side} className="theme-axis">
+            <span>{side}</span>
+            <input
+              type="number"
+              value={Number(values[index] ?? 0)}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (locked) sides.forEach((_, other) => onChange(other, value));
+                else onChange(index, value);
+              }}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function Field({
@@ -215,44 +365,54 @@ function Field({
 }: {
   path: string;
   label: string;
-  value: any;
+  value: unknown;
   ctx: RenderContext;
 }) {
   const key = path.split(".").pop() ?? "";
   const set = (next: unknown) => ctx.change(path, next);
+  const numericValue = typeof value === "number" ? value : 0;
+  const range = typeof value === "number" ? sliderRange(path, value) : null;
 
   let control: React.ReactNode;
   if (typeof value === "boolean") {
     control = (
       <input type="checkbox" checked={value} onChange={(event) => set(event.target.checked)} />
     );
+  } else if (range) {
+    control = (
+      <div className="theme-slider">
+        <input
+          type="range"
+          min={range[0]}
+          max={range[1]}
+          step={range[2]}
+          value={numericValue}
+          onChange={(event) => set(Number(event.target.value))}
+        />
+        <input
+          type="number"
+          min={range[0]}
+          max={range[1]}
+          step={range[2]}
+          value={numericValue}
+          onChange={(event) => set(Number(event.target.value))}
+        />
+      </div>
+    );
   } else if (typeof value === "number") {
-    const step = path.includes("opacity")
-      ? 0.01
-      : path.includes("position") || path.endsWith(".width") && value <= 1
-        ? 0.01
-        : Number.isInteger(value)
-          ? 1
-          : 0.01;
-    const min = path.includes("opacity") || path.includes("position") ? 0 : undefined;
-    const max = path.includes("opacity") || path.includes("position") ? 1 : undefined;
     control = (
       <input
         type="number"
         value={value}
-        step={step}
-        min={min}
-        max={max}
+        step={Number.isInteger(value) ? 1 : 0.01}
         onChange={(event) => set(Number(event.target.value))}
       />
     );
-  } else if (key.endsWith("color")) {
-    control = <ColorControl value={value as string | null} onChange={set} />;
-  } else if (IMAGE_KEYS.has(key)) {
+  } else if (isImagePath(path)) {
     control = (
       <AssetControl
         label={label}
-        kind={key === "icon" ? "image" : "image"}
+        kind="image"
         value={value as string | null}
         assets={ctx.assets}
         onChange={set}
@@ -260,7 +420,7 @@ function Field({
         hideLabel
       />
     );
-  } else if (key === "music" || path.endsWith(".sounds.hover") || path.endsWith(".sounds.click")) {
+  } else if (isAudioPath(path)) {
     control = (
       <AssetControl
         label={label}
@@ -272,6 +432,8 @@ function Field({
         hideLabel
       />
     );
+  } else if (key.endsWith("color")) {
+    control = <ColorControl value={value as string | null} onChange={set} />;
   } else if (key === "window_title") {
     control = (
       <input
@@ -291,20 +453,15 @@ function Field({
       </select>
     );
   } else {
-    control = <input value={String(value)} onChange={(event) => set(event.target.value)} />;
+    control = <input value={String(value ?? "")} onChange={(event) => set(event.target.value)} />;
   }
 
   return (
-    <label className="theme-field">
+    <label className="theme-field" data-theme-path={path}>
       <span>{label}</span>
       <div className="theme-control">
         {control}
-        <button
-          type="button"
-          className="icon"
-          title={`Reset ${label}`}
-          onClick={() => ctx.reset(path)}
-        >
+        <button type="button" className="icon" title={`Reset ${label}`} onClick={() => ctx.reset(path)}>
           ↺
         </button>
       </div>
@@ -337,11 +494,7 @@ function ColorControl({
 }) {
   return (
     <div className="row">
-      <input
-        type="color"
-        value={value ?? "#000000"}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <input type="color" value={value ?? "#000000"} onChange={(event) => onChange(event.target.value)} />
       <input
         className="hex"
         value={value ?? ""}
@@ -373,10 +526,38 @@ function AssetControl({
   hideLabel?: boolean;
 }) {
   const matching = assets.filter((asset) => asset.kind === kind);
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!value) {
+      setPreview(null);
+      return;
+    }
+    void useEditor.getState().api.assetPreview(value).then((url) => {
+      if (alive) setPreview(url);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [value]);
+
   return (
-    <label className="theme-field">
+    <div className={`theme-field theme-asset${hideLabel ? " compact" : ""}`}>
       {!hideLabel && <span>{label}</span>}
       <div className="theme-control">
+        {kind === "image" && preview && <img className="theme-thumb" src={preview} alt="" />}
+        {kind === "audio" && preview && (
+          <button
+            type="button"
+            className="icon"
+            title={`Play ${label}`}
+            onClick={() => {
+              void new Audio(preview).play().catch(() => undefined);
+            }}
+          >
+            ▶
+          </button>
+        )}
         <select value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
           <option value="">None</option>
           {matching.map((asset) => (
@@ -389,7 +570,7 @@ function AssetControl({
           ↺
         </button>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -397,18 +578,15 @@ function FontsEditor({
   fonts,
   assets,
   onChange,
-  onReset,
 }: {
   fonts: Record<string, any>;
   assets: AssetEntry[];
   onChange: (next: Record<string, any>) => void;
-  onReset: () => void;
 }) {
   const fontAssets = assets.filter((asset) => asset.kind === "font");
   const licenceAssets = assets.filter((asset) => asset.kind === "licence");
   return (
-    <details open>
-      <summary>Fonts</summary>
+    <div className="theme-group">
       {(["dialogue", "name", "ui"] as const).map((role) => {
         const spec = fonts[role];
         return (
@@ -459,10 +637,7 @@ function FontsEditor({
           </div>
         );
       })}
-      <button type="button" className="small" onClick={onReset}>
-        Reset fonts
-      </button>
-    </details>
+    </div>
   );
 }
 
@@ -510,14 +685,24 @@ function TypewriterEditor({
           />
           <label className="theme-field">
             <span>Volume</span>
-            <input
-              type="number"
-              min={0}
-              max={1}
-              step={0.01}
-              value={value.volume}
-              onChange={(event) => onChange({ ...value, volume: Number(event.target.value) })}
-            />
+            <div className="theme-slider">
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={value.volume}
+                onChange={(event) => onChange({ ...value, volume: Number(event.target.value) })}
+              />
+              <input
+                type="number"
+                min={0}
+                max={1}
+                step={0.01}
+                value={value.volume}
+                onChange={(event) => onChange({ ...value, volume: Number(event.target.value) })}
+              />
+            </div>
           </label>
           <label className="theme-field">
             <span>Every N characters</span>
@@ -531,15 +716,28 @@ function TypewriterEditor({
           </label>
           <label className="theme-field">
             <span>Minimum interval (ms)</span>
-            <input
-              type="number"
-              min={0}
-              max={1000}
-              value={value.min_interval_ms}
-              onChange={(event) =>
-                onChange({ ...value, min_interval_ms: Number(event.target.value) })
-              }
-            />
+            <div className="theme-slider">
+              <input
+                type="range"
+                min={0}
+                max={1000}
+                step={10}
+                value={value.min_interval_ms}
+                onChange={(event) =>
+                  onChange({ ...value, min_interval_ms: Number(event.target.value) })
+                }
+              />
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                step={10}
+                value={value.min_interval_ms}
+                onChange={(event) =>
+                  onChange({ ...value, min_interval_ms: Number(event.target.value) })
+                }
+              />
+            </div>
           </label>
         </>
       )}
@@ -550,15 +748,7 @@ function TypewriterEditor({
 const TITLE_ACTIONS = ["new_game", "continue", "load", "settings", "quit"];
 const QUICK_ACTIONS = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"];
 
-function ButtonsEditor({
-  path,
-  items,
-  ctx,
-}: {
-  path: string;
-  items: any[];
-  ctx: RenderContext;
-}) {
+function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: RenderContext }) {
   const actions = path.startsWith("title.") ? TITLE_ACTIONS : QUICK_ACTIONS;
   const update = (index: number, next: any) =>
     ctx.change(path, items.map((item, current) => (current === index ? next : item)));
@@ -601,7 +791,12 @@ function ButtonsEditor({
           >
             ↑
           </button>
-          <button type="button" className="icon danger" title="Remove" onClick={() => ctx.change(path, items.filter((_, i) => i !== index))}>
+          <button
+            type="button"
+            className="icon danger"
+            title="Remove"
+            onClick={() => ctx.change(path, items.filter((_, i) => i !== index))}
+          >
             ×
           </button>
         </div>
@@ -621,7 +816,7 @@ function ButtonsEditor({
   );
 }
 
-function ThemePreview({ theme, title }: { theme: Theme; title: string }) {
+function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mode: ThemeGroupId | "dialogue" }) {
   const dialogue = theme.dialogue ?? {};
   const box = dialogue.box ?? {};
   const layout = box.layout ?? {};
@@ -632,48 +827,71 @@ function ThemePreview({ theme, title }: { theme: Theme; title: string }) {
   const subtitle = theme.strings?.title?.subtitle ?? "VN-Maker";
   const opacity = Math.round((box.opacity ?? 0.88) * 255).toString(16).padStart(2, "0");
   const quickLabels = ["Backlog", "Skip", "Auto", "Save", "Load", "Q.Save", "Q.Load", "Settings"];
+  const showTitle = mode === "title";
+  const showChoices = mode === "choices";
+  const showMenu = mode === "menus" || mode === "controls" || mode === "saves";
+
   return (
     <section className="panel theme-preview">
       <div className="row spread">
         <h3>Live preview</h3>
         <span className="muted">~300 ms after the last edit</span>
       </div>
-      <div
-        className="preview-title"
-        style={{ backgroundColor: theme.title?.background_color ?? "#0a0e1a" }}
-      >
-        <div style={{ color: titleStyle.color, fontSize: `${(titleStyle.size ?? 64) / 3}px` }}>
-          {title}
+      {showTitle && (
+        <div className="preview-title" style={{ backgroundColor: theme.title?.background_color ?? "#0a0e1a" }}>
+          <div style={{ color: titleStyle.color, fontSize: `${(titleStyle.size ?? 64) / 3}px` }}>{title}</div>
+          <div style={{ color: subtitleStyle.color, fontSize: `${(subtitleStyle.size ?? 24) / 2}px` }}>{subtitle}</div>
         </div>
-        <div style={{ color: subtitleStyle.color, fontSize: `${(subtitleStyle.size ?? 24) / 2}px` }}>
-          {subtitle}
-        </div>
-      </div>
-      <div
-        className="preview-dialogue"
-        style={{
-          ["--box-color" as string]: `${box.color ?? "#080a12"}${opacity}`,
-          borderColor: box.border?.color ?? undefined,
-          borderWidth: `${box.border?.width ?? 0}px`,
-          padding: `${Math.max(4, (box.padding?.top ?? 20) / 4)}px`,
-        }}
-      >
-        <div style={{ color: name.color ?? "#96beff", fontSize: `${(name.size ?? 28) / 2}px` }}>
-          Анна
-        </div>
-        <div style={{ color: text.color ?? "#ffffff", fontSize: `${(text.size ?? 30) / 2}px` }}>
-          Nice view, isn&apos;t it?
-        </div>
-        <div className="preview-quick">
-          {quickLabels.map((label) => (
-            <span key={label}>{label}</span>
+      )}
+      {showChoices && (
+        <div className="preview-choices">
+          {["Say hello", "Walk away"].map((choice) => (
+            <div key={choice} style={{ borderColor: theme.choices?.button?.normal?.border?.color }}>
+              {choice}
+            </div>
           ))}
         </div>
-      </div>
-      <p className="muted">
-        Box {Math.round((layout.width ?? 0) ? Number(layout.width) : Number(theme.screen?.base_width ?? 1280))}
-        {" "}× {layout.height ?? 250}; this is a CSS approximation, export preview uses the player.
-      </p>
+      )}
+      {showMenu && (
+        <div className="preview-menu">
+          <h4 style={{ color: theme.menus?.heading?.color }}>{theme.strings?.headings?.pause ?? "Paused"}</h4>
+          <label className="checkbox">
+            <input type="checkbox" checked={false} readOnly /> {theme.strings?.settings?.skip_unread ?? "Skip unread"}
+          </label>
+          <div className="preview-slider" style={{ background: theme.menus?.slider?.track_color }} />
+        </div>
+      )}
+      {!showTitle && !showChoices && !showMenu && (
+        <>
+          <div className="preview-title" style={{ backgroundColor: theme.title?.background_color ?? "#0a0e1a" }}>
+            <div style={{ color: titleStyle.color, fontSize: `${(titleStyle.size ?? 64) / 3}px` }}>{title}</div>
+            <div style={{ color: subtitleStyle.color, fontSize: `${(subtitleStyle.size ?? 24) / 2}px` }}>{subtitle}</div>
+          </div>
+          <div
+            className="preview-dialogue"
+            style={{
+              ["--box-color" as string]: `${box.color ?? "#080a12"}${opacity}`,
+              borderColor: box.border?.color ?? undefined,
+              borderWidth: `${box.border?.width ?? 0}px`,
+              padding: `${Math.max(4, (box.padding?.top ?? 20) / 4)}px`,
+            }}
+          >
+            <div style={{ color: name.color ?? "#96beff", fontSize: `${(name.size ?? 28) / 2}px` }}>Анна</div>
+            <div style={{ color: text.color ?? "#ffffff", fontSize: `${(text.size ?? 30) / 2}px` }}>
+              Nice view, isn&apos;t it?
+            </div>
+            <div className="preview-quick">
+              {quickLabels.map((label) => (
+                <span key={label}>{label}</span>
+              ))}
+            </div>
+          </div>
+          <p className="muted">
+            Box {Math.round((layout.width ?? 0) ? Number(layout.width) : Number(theme.screen?.base_width ?? 1280))}
+            {" "}× {layout.height ?? 250}; this is a CSS approximation, export preview uses the player.
+          </p>
+        </>
+      )}
     </section>
   );
 }
