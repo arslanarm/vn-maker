@@ -16,17 +16,22 @@ the same directory once it starts, so the served folder needs `index.html`,
 ## Vendored JavaScript
 
 `mq_js_bundle.js` is vendored from **macroquad 0.4.16**
-(<https://github.com/not-fl3/macroquad>), MIT/Apache-2.0. One local patch was
-applied in the quad-net plugin:
+(<https://github.com/not-fl3/macroquad>), MIT/Apache-2.0. Two local patches were
+applied (also recorded in the file header; keep them when upgrading macroquad):
 
-```diff
-- register_plugin = function (importObject) { … }
-+ window.register_plugin = function (importObject) { … }
-```
-
-Without it the strict-mode script throws `ReferenceError: register_plugin is not
-defined`. The same note is at the top of the file; keep it when upgrading
-macroquad and re-apply the patch.
+1. quad-net plugin:
+   ```diff
+   - register_plugin = function (importObject) { … }
+   + window.register_plugin = function (importObject) { … }
+   ```
+   Without it the strict-mode script throws `ReferenceError: register_plugin is
+   not defined`.
+2. No blocking JavaScript alert dialogs: every upstream `alert` is now
+   `console.warn`/`console.error`. Most importantly, a missing
+   `WEBGL_depth_texture` extension only warns — the player does not need depth
+   textures, but WebKitGTK (the Tauri preview) does not expose it, and the modal
+   used to freeze the first preview. `scripts/check-web-alerts.sh` (run by
+   `scripts/check.sh`) fails if any `alert(` returns to `vn-player/web/*.js`.
 
 `vn_localstorage.js` exists because `quad-storage`'s JS glue does not match
 macroquad 0.4.16's bundle (see `reports/macroquad-spike`). Web saves go to
