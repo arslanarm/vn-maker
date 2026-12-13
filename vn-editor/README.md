@@ -24,5 +24,14 @@ dev URL via `tauri dev --config '{"build":{"devUrl":"http://127.0.0.1:<port>"}}'
 A bare `cargo tauri dev` fails on the placeholder instead of silently binding a
 shared port.
 
+## Linux / Wayland
+
+On Linux the host sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` before WebKitGTK
+starts, unless you already set that variable. It avoids the known DMA-BUF
+renderer crash on Wayland (`Gdk-Message: Error 71 (Protocol error) dispatching to
+Wayland display.`, often on NVIDIA) and does nothing on X11. Set your own value
+(e.g. `WEBKIT_DISABLE_DMABUF_RENDERER=0`) to override it. If the window still
+fails on Wayland, run through XWayland with `GDK_BACKEND=x11`.
+
 Browser mock (QA): see `how-to-run` → Editor (`npm run dev`, `npm run build:mock`,
 `SWARM_PORT_BASE=... npm run e2e`).

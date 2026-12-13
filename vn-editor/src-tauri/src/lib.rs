@@ -8,7 +8,31 @@ pub mod project;
 
 use commands::AppState;
 
+/// Environment defaults applied before GTK/WebKitGTK is initialised on Linux.
+///
+/// WebKitGTK's DMA-BUF renderer aborts with `Gdk-Message: Error 71 (Protocol
+/// error) dispatching to Wayland display.` on some Wayland setups (typically
+/// with NVIDIA). Disabling it is the documented workaround and it is inert on
+/// X11. A value the user already set (even `0`) always wins, so the workaround
+/// can be turned off or changed without a rebuild.
+#[cfg(target_os = "linux")]
+fn linux_env_defaults(user_set: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str)> {
+    let mut defaults = Vec::new();
+    if !user_set("WEBKIT_DISABLE_DMABUF_RENDERER") {
+        defaults.push(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"));
+    }
+    defaults
+}
+
+fn apply_linux_env_defaults() {
+    #[cfg(target_os = "linux")]
+    for (key, value) in linux_env_defaults(|key| std::env::var_os(key).is_some()) {
+        std::env::set_var(key, value);
+    }
+}
+
 pub fn run() {
+    apply_linux_env_defaults();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("vnprev", |_app, request| {
@@ -43,4 +67,26 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running the VN-Maker editor");
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::linux_env_defaults;
+
+    #[test]
+    fn dmabuf_renderer_default_only_when_unset() {
+        assert_eq!(
+            linux_env_defaults(|_| false),
+            vec![("WEBKIT_DISABLE_DMABUF_RENDERER", "1")]
+        );
+
+        let user_set = |key: &str| key == "WEBKIT_DISABLE_DMABUF_RENDERER";
+        assert!(
+            linux_env_defaults(user_set).is_empty(),
+            "a user-set value (including 0) must win"
+        );
+
+        let other_set = |key: &str| key == "SOMETHING_ELSE";
+        assert_eq!(linux_env_defaults(other_set).len(), 1);
+    }
 }
