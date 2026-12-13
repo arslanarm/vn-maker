@@ -12,11 +12,13 @@ pub mod error;
 pub mod files;
 pub mod migrate;
 pub mod model;
+pub mod save;
 pub mod story;
 
 pub use error::{FormatError, Result};
 pub use files::{from_files, to_files};
 pub use model::*;
+pub use save::*;
 pub use story::*;
 
 /// Crate version, used by smoke checks and the player's `--version` stub.

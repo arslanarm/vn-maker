@@ -1,0 +1,409 @@
+//! Save slots and the persistent (global) player data.
+//!
+//! I/O-free like the rest of `vn-core`: the player stores the returned text in a
+//! file (native) or localStorage (web). Both blobs are versioned JSON with
+//! migrations, so an older save keeps loading after the format changes.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::model::{Exit, Project, Step};
+use crate::story::{
+    evaluate_condition, LineKey, PendingChoice, Story, StoryError, StoryState, MAX_BACKLOG,
+};
+
+/// Version of the [`SaveSlot`] JSON.
+pub const SAVE_FORMAT_VERSION: u32 = 1;
+/// Version of the [`Persistent`] JSON.
+pub const PERSISTENT_FORMAT_VERSION: u32 = 1;
+
+/// A problem loading or saving player data.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SaveError {
+    /// The JSON did not parse or did not match the expected shape.
+    Parse { message: String },
+    /// Written by a newer version of the game.
+    UnsupportedVersion { found: u32, supported: u32 },
+    /// The save points at a scene the project no longer has.
+    SceneMissing { scene: String },
+    /// The story layer rejected the restored state.
+    Story(StoryError),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::Parse { message } => write!(f, "invalid player data: {message}"),
+            SaveError::UnsupportedVersion { found, supported } => write!(
+                f,
+                "save version {found} is newer than supported version {supported}"
+            ),
+            SaveError::SceneMissing { scene } => {
+                write!(f, "saved scene `{scene}` no longer exists in the project")
+            }
+            SaveError::Story(error) => write!(f, "story: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl From<StoryError> for SaveError {
+    fn from(error: StoryError) -> Self {
+        SaveError::Story(error)
+    }
+}
+
+/// One save slot: the complete story state plus a little metadata for the
+/// save/load menu.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SaveSlot {
+    pub format_version: u32,
+    pub story_state: StoryState,
+    /// Title of the saved scene (menu label).
+    #[serde(default)]
+    pub scene_title: String,
+    /// Last shown line, for the menu preview.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_preview: Option<String>,
+    /// Caller-provided (e.g. Unix seconds); the core never reads a clock.
+    pub timestamp: i64,
+    /// Optional reference to a thumbnail the player stored separately.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+impl SaveSlot {
+    /// Serialise to pretty, versioned JSON (with a trailing newline).
+    pub fn to_json(&self) -> Result<String, SaveError> {
+        to_pretty(self)
+    }
+
+    /// Parse JSON, migrating older save shapes to the current version.
+    pub fn from_json(text: &str) -> Result<SaveSlot, SaveError> {
+        let value = parse(text)?;
+        let from = read_version(&value)?;
+        let value = migrate_save(value, from)?;
+        let slot: SaveSlot = serde_json::from_value(value).map_err(|e| SaveError::Parse {
+            message: e.to_string(),
+        })?;
+        if slot.format_version != SAVE_FORMAT_VERSION {
+            return Err(SaveError::UnsupportedVersion {
+                found: slot.format_version,
+                supported: SAVE_FORMAT_VERSION,
+            });
+        }
+        Ok(slot)
+    }
+}
+
+impl<'a> Story<'a> {
+    /// Build a save slot at the current position. `timestamp` is supplied by the
+    /// caller (the core has no clock).
+    pub fn to_save(&self, timestamp: i64) -> SaveSlot {
+        let state = self.state();
+        let scene_title = self
+            .project()
+            .scene(&state.scene)
+            .map(|scene| scene.title.clone())
+            .unwrap_or_default();
+        let line_preview = state
+            .visual
+            .current_line
+            .as_ref()
+            .map(|line| line.text.clone())
+            .or_else(|| state.backlog.last().map(|line| line.text.clone()));
+        SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: state.clone(),
+            scene_title,
+            line_preview,
+            timestamp,
+            thumbnail: None,
+        }
+    }
+
+    /// Restore a story from a save slot.
+    ///
+    /// The saved state is reconciled with the current project: see
+    /// `spec/project-format` (saves) for the fallback policy.
+    pub fn from_save(project: &'a Project, slot: &SaveSlot) -> Result<Story<'a>, SaveError> {
+        if slot.format_version != SAVE_FORMAT_VERSION {
+            return Err(SaveError::UnsupportedVersion {
+                found: slot.format_version,
+                supported: SAVE_FORMAT_VERSION,
+            });
+        }
+        let mut state = slot.story_state.clone();
+        if project.scene(&state.scene).is_none() {
+            return Err(SaveError::SceneMissing {
+                scene: state.scene.clone(),
+            });
+        }
+        reconcile(project, &mut state);
+        Story::from_state(project, state).map_err(SaveError::from)
+    }
+}
+
+/// Player settings, saved globally (not per slot).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Characters revealed per second.
+    pub text_speed: f32,
+    pub auto_advance: bool,
+    /// Seconds to wait on a line in auto-advance mode.
+    pub auto_delay: f32,
+    /// Skip lines the player has not read yet (default false).
+    pub skip_unread: bool,
+    /// 0.0..=1.0.
+    pub music_volume: f32,
+    /// 0.0..=1.0.
+    pub sound_volume: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            text_speed: 40.0,
+            auto_advance: false,
+            auto_delay: 2.0,
+            skip_unread: false,
+            music_volume: 0.8,
+            sound_volume: 0.8,
+        }
+    }
+}
+
+/// Global, cross-slot data: seen lines (for skip-read-text) and settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Persistent {
+    pub format_version: u32,
+    #[serde(default)]
+    pub seen_lines: BTreeSet<LineKey>,
+    #[serde(default)]
+    pub settings: Settings,
+}
+
+impl Default for Persistent {
+    fn default() -> Self {
+        Persistent {
+            format_version: PERSISTENT_FORMAT_VERSION,
+            seen_lines: BTreeSet::new(),
+            settings: Settings::default(),
+        }
+    }
+}
+
+impl Persistent {
+    pub fn to_json(&self) -> Result<String, SaveError> {
+        to_pretty(self)
+    }
+
+    pub fn from_json(text: &str) -> Result<Persistent, SaveError> {
+        let value = parse(text)?;
+        let from = read_version(&value)?;
+        let value = migrate_persistent(value, from)?;
+        let persistent: Persistent =
+            serde_json::from_value(value).map_err(|e| SaveError::Parse {
+                message: e.to_string(),
+            })?;
+        if persistent.format_version != PERSISTENT_FORMAT_VERSION {
+            return Err(SaveError::UnsupportedVersion {
+                found: persistent.format_version,
+                supported: PERSISTENT_FORMAT_VERSION,
+            });
+        }
+        Ok(persistent)
+    }
+
+    pub fn mark_seen(&mut self, key: LineKey) {
+        self.seen_lines.insert(key);
+    }
+
+    pub fn is_seen(&self, key: &LineKey) -> bool {
+        self.seen_lines.contains(key)
+    }
+}
+
+/// Bring saved story state in line with the current project.
+///
+/// Policy (documented in `spec/project-format`): the scene must still exist;
+/// otherwise loading fails. A `step` past the (shrunk) scene falls back to the
+/// scene start. A stale current line is cleared. Pending choice options are
+/// filtered to those that still exist, still satisfy their conditions under the
+/// saved variables and still point at an existing scene; if none remain the
+/// pending choice is cleared and the next `advance` re-evaluates the scene exit.
+/// Newly declared variables get their defaults; the backlog is capped.
+fn reconcile(project: &Project, state: &mut StoryState) {
+    let Some(scene) = project.scene(&state.scene) else {
+        return;
+    };
+
+    if state.step > scene.steps.len() {
+        state.step = 0;
+        state.visual.current_line = None;
+        state.pending = None;
+    }
+
+    if let Some(line) = state.visual.current_line.clone() {
+        let still_there = line.key.scene == state.scene
+            && scene
+                .steps
+                .get(line.key.step)
+                .is_some_and(|step| matches!(step, Step::Line { text, .. } if *text == line.text));
+        if !still_there {
+            state.visual.current_line = None;
+        }
+    }
+
+    if let Some(pending) = state.pending.clone() {
+        match project.scene(&pending.scene).map(|scene| &scene.exit) {
+            Some(Exit::Choice { options }) => {
+                let valid: Vec<usize> = pending
+                    .options
+                    .iter()
+                    .copied()
+                    .filter(|&index| {
+                        options.get(index).is_some_and(|option| {
+                            option
+                                .condition
+                                .as_ref()
+                                .is_none_or(|c| evaluate_condition(&state.variables, c))
+                                && project.scene(&option.target).is_some()
+                        })
+                    })
+                    .collect();
+                state.pending = if valid.is_empty() {
+                    None
+                } else {
+                    Some(PendingChoice {
+                        scene: pending.scene,
+                        options: valid,
+                    })
+                };
+            }
+            _ => state.pending = None,
+        }
+    }
+
+    for variable in &project.meta.variables {
+        state
+            .variables
+            .entry(variable.id.clone())
+            .or_insert_with(|| variable.default.clone());
+    }
+
+    if state.backlog.len() > MAX_BACKLOG {
+        let excess = state.backlog.len() - MAX_BACKLOG;
+        state.backlog.drain(0..excess);
+    }
+}
+
+fn parse(text: &str) -> Result<Value, SaveError> {
+    serde_json::from_str(text).map_err(|e| SaveError::Parse {
+        message: e.to_string(),
+    })
+}
+
+fn to_pretty<T: Serialize>(value: &T) -> Result<String, SaveError> {
+    let mut text = serde_json::to_string_pretty(value).map_err(|e| SaveError::Parse {
+        message: e.to_string(),
+    })?;
+    text.push('\n');
+    Ok(text)
+}
+
+fn read_version(value: &Value) -> Result<u32, SaveError> {
+    match value.get("format_version") {
+        None => Ok(0),
+        Some(raw) => raw
+            .as_u64()
+            .map(|n| n.min(u32::MAX as u64) as u32)
+            .ok_or_else(|| SaveError::Parse {
+                message: format!(
+                    "field `format_version` must be a non-negative integer, got {raw}"
+                ),
+            }),
+    }
+}
+
+fn migrate_save(value: Value, from: u32) -> Result<Value, SaveError> {
+    if from > SAVE_FORMAT_VERSION {
+        return Err(SaveError::UnsupportedVersion {
+            found: from,
+            supported: SAVE_FORMAT_VERSION,
+        });
+    }
+    let mut value = value;
+    let mut version = from;
+    while version < SAVE_FORMAT_VERSION {
+        value = match version {
+            0 => migrate_save_0_to_1(value)?,
+            other => {
+                return Err(SaveError::Parse {
+                    message: format!("no save migration from version {other}"),
+                })
+            }
+        };
+        version += 1;
+    }
+    Ok(value)
+}
+
+/// v0 saves had `state` instead of `story_state` and no `format_version`.
+fn migrate_save_0_to_1(value: Value) -> Result<Value, SaveError> {
+    let Value::Object(mut map) = value else {
+        return Err(SaveError::Parse {
+            message: "a save slot must be a JSON object".into(),
+        });
+    };
+    if let Some(state) = map.remove("state") {
+        map.insert("story_state".into(), state);
+    }
+    map.insert("format_version".into(), Value::from(SAVE_FORMAT_VERSION));
+    Ok(Value::Object(map))
+}
+
+fn migrate_persistent(value: Value, from: u32) -> Result<Value, SaveError> {
+    if from > PERSISTENT_FORMAT_VERSION {
+        return Err(SaveError::UnsupportedVersion {
+            found: from,
+            supported: PERSISTENT_FORMAT_VERSION,
+        });
+    }
+    let mut value = value;
+    let mut version = from;
+    while version < PERSISTENT_FORMAT_VERSION {
+        value = match version {
+            0 => migrate_persistent_0_to_1(value)?,
+            other => {
+                return Err(SaveError::Parse {
+                    message: format!("no persistent-data migration from version {other}"),
+                })
+            }
+        };
+        version += 1;
+    }
+    Ok(value)
+}
+
+/// v0 persistent data had `seen` and no `format_version`.
+fn migrate_persistent_0_to_1(value: Value) -> Result<Value, SaveError> {
+    let Value::Object(mut map) = value else {
+        return Err(SaveError::Parse {
+            message: "persistent data must be a JSON object".into(),
+        });
+    };
+    if let Some(seen) = map.remove("seen") {
+        map.insert("seen_lines".into(), seen);
+    }
+    map.insert(
+        "format_version".into(),
+        Value::from(PERSISTENT_FORMAT_VERSION),
+    );
+    Ok(Value::Object(map))
+}

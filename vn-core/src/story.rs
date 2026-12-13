@@ -23,7 +23,7 @@ use crate::model::{
 const MAX_TRANSITIONS_PER_ADVANCE: usize = 1_000;
 
 /// Keep save slots small: only the most recent lines are kept.
-const MAX_BACKLOG: usize = 200;
+pub const MAX_BACKLOG: usize = 200;
 
 /// The next thing the player should show or play.
 #[derive(Clone, Debug, PartialEq)]
@@ -239,6 +239,11 @@ impl<'a> Story<'a> {
     /// Current resumable state.
     pub fn state(&self) -> &StoryState {
         &self.state
+    }
+
+    /// The project this story runs on.
+    pub fn project(&self) -> &'a Project {
+        self.project
     }
 
     pub fn current_scene(&self) -> &str {

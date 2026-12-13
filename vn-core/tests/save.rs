@@ -1,0 +1,276 @@
+//! Save slot / persistent data tests: versioned JSON round-trips, migrations,
+//! and the project-change fallback policy when loading.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use vn_core::{
+    BacklogLine, Event, LineKey, Persistent, Project, SaveError, SaveSlot, Story, Value,
+};
+
+fn demo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo")
+}
+
+fn collect_json(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect_json(&path, root, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            let relative = path.strip_prefix(root).unwrap();
+            let key = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.insert(key, std::fs::read_to_string(&path).unwrap());
+        }
+    }
+}
+
+fn demo_project() -> Project {
+    let root = demo_root();
+    let mut files = BTreeMap::new();
+    collect_json(&root, &root, &mut files);
+    Project::from_files(files).unwrap()
+}
+
+fn story_at_first_line(project: &Project) -> Story<'_> {
+    let mut story = Story::new(project).unwrap();
+    for _ in 0..100 {
+        if matches!(story.advance(), Event::Line { .. }) {
+            return story;
+        }
+    }
+    panic!("no line");
+}
+
+fn story_at_choice(project: &Project) -> Story<'_> {
+    let mut story = Story::new(project).unwrap();
+    for _ in 0..100 {
+        if matches!(story.advance(), Event::Choice { .. }) {
+            return story;
+        }
+    }
+    panic!("no choice");
+}
+
+#[test]
+fn save_json_round_trip_is_byte_identical() {
+    let project = demo_project();
+    let story = story_at_first_line(&project);
+    let slot = story.to_save(1_700_000_000);
+
+    assert_eq!(slot.scene_title, "Rooftop");
+    assert_eq!(slot.line_preview.as_deref(), Some("Nice view, isn't it?"));
+    assert_eq!(slot.timestamp, 1_700_000_000);
+
+    let json = slot.to_json().unwrap();
+    let back = SaveSlot::from_json(&json).unwrap();
+    assert_eq!(back, slot);
+    assert_eq!(back.to_json().unwrap(), json);
+}
+
+#[test]
+fn from_save_restores_position_screen_and_continues() {
+    let project = demo_project();
+    let story = story_at_first_line(&project);
+    let slot = story.to_save(0);
+
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(resumed.state(), &slot.story_state);
+    assert_eq!(resumed.current_scene(), "rooftop");
+    assert_eq!(
+        resumed.visual().current_line.as_ref().unwrap().text,
+        "Nice view, isn't it?"
+    );
+
+    // Continues with the next line, not from the start.
+    assert!(matches!(
+        resumed.advance(),
+        Event::Line { ref text, .. } if text == "The wind carries the smell of rain."
+    ));
+}
+
+#[test]
+fn missing_scene_is_a_clear_error() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    slot.story_state.scene = "deleted".into();
+
+    assert_eq!(
+        Story::from_save(&project, &slot).unwrap_err(),
+        SaveError::SceneMissing {
+            scene: "deleted".into()
+        }
+    );
+}
+
+#[test]
+fn step_past_shrunk_scene_falls_back_to_scene_start() {
+    let project = demo_project();
+    let mut slot = story_at_choice(&project).to_save(0);
+    slot.story_state.step = 999;
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(resumed.state().step, 0);
+    assert_eq!(resumed.current_scene(), "rooftop");
+    assert!(resumed.state().pending.is_none());
+    assert!(resumed.visual().current_line.is_none());
+}
+
+#[test]
+fn stale_current_line_is_cleared() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    if let Some(line) = slot.story_state.visual.current_line.as_mut() {
+        line.text = "text that is no longer in the project".into();
+    }
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert!(resumed.visual().current_line.is_none());
+}
+
+#[test]
+fn pending_options_are_reconciled_with_the_project() {
+    let project = demo_project();
+
+    // A valid option plus one that index no longer exists.
+    let mut slot = story_at_choice(&project).to_save(0);
+    slot.story_state.pending.as_mut().unwrap().options = vec![0, 99];
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(resumed.state().pending.as_ref().unwrap().options, vec![0]);
+
+    // No valid options left: the pending choice is dropped and the exit is
+    // re-evaluated on the next advance.
+    let mut slot = story_at_choice(&project).to_save(0);
+    slot.story_state.pending.as_mut().unwrap().options = vec![99];
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    assert!(resumed.state().pending.is_none());
+    assert!(matches!(resumed.advance(), Event::Choice { options } if options.len() == 2));
+}
+
+#[test]
+fn new_variables_get_their_defaults_on_load() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    slot.story_state.variables.remove("met_anna");
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(resumed.variable("met_anna"), Some(&Value::Bool(false)));
+}
+
+#[test]
+fn backlog_is_capped_on_load() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    for i in 0..250 {
+        slot.story_state.backlog.push(BacklogLine {
+            speaker: None,
+            text: format!("old {i}"),
+            key: LineKey::new("old", i),
+        });
+    }
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(resumed.backlog().len(), 200);
+    assert_eq!(resumed.backlog().last().unwrap().text, "old 249");
+}
+
+#[test]
+fn newer_versions_are_refused() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    slot.format_version = 99;
+    assert_eq!(
+        Story::from_save(&project, &slot).unwrap_err(),
+        SaveError::UnsupportedVersion {
+            found: 99,
+            supported: 1
+        }
+    );
+
+    let json = r#"{"format_version":2,"story_state":{},"timestamp":0}"#;
+    assert!(matches!(
+        SaveSlot::from_json(json).unwrap_err(),
+        SaveError::UnsupportedVersion {
+            found: 2,
+            supported: 1
+        }
+    ));
+}
+
+#[test]
+fn v0_save_is_migrated() {
+    let project = demo_project();
+    let slot = story_at_first_line(&project).to_save(42);
+
+    // Pretend an old save: `state` instead of `story_state`, no version/metadata.
+    let mut value = serde_json::to_value(&slot).unwrap();
+    let object = value.as_object_mut().unwrap();
+    object.remove("format_version");
+    let state = object.remove("story_state").unwrap();
+    object.insert("state".into(), state);
+    object.remove("scene_title");
+    object.remove("line_preview");
+    object.remove("thumbnail");
+    let text = serde_json::to_string(&value).unwrap();
+
+    let loaded = SaveSlot::from_json(&text).unwrap();
+    assert_eq!(loaded.format_version, 1);
+    assert_eq!(loaded.story_state, slot.story_state);
+    assert_eq!(loaded.scene_title, "");
+    assert_eq!(loaded.line_preview, None);
+    assert_eq!(loaded.timestamp, 42);
+    // And it still loads into a story.
+    assert!(Story::from_save(&project, &loaded).is_ok());
+}
+
+#[test]
+fn settings_have_defaults() {
+    let settings = vn_core::Settings::default();
+    assert_eq!(settings.text_speed, 40.0);
+    assert!(!settings.auto_advance);
+    assert_eq!(settings.auto_delay, 2.0);
+    assert!(!settings.skip_unread, "skip-read-text defaults to off");
+    assert_eq!(settings.music_volume, 0.8);
+    assert_eq!(settings.sound_volume, 0.8);
+}
+
+#[test]
+fn persistent_round_trips_and_tracks_seen_lines() {
+    let mut persistent = Persistent::default();
+    let key = LineKey::new("rooftop", 3);
+    assert!(!persistent.is_seen(&key));
+    persistent.mark_seen(key.clone());
+    assert!(persistent.is_seen(&key));
+
+    let json = persistent.to_json().unwrap();
+    let back = Persistent::from_json(&json).unwrap();
+    assert_eq!(back, persistent);
+    assert_eq!(back.to_json().unwrap(), json);
+}
+
+#[test]
+fn v0_persistent_is_migrated() {
+    let v0 = r#"{
+        "seen": [{"scene": "s", "step": 1}],
+        "settings": {
+            "text_speed": 30.0,
+            "auto_advance": true,
+            "auto_delay": 1.5,
+            "music_volume": 0.5,
+            "sound_volume": 0.6
+        }
+    }"#;
+
+    let persistent = Persistent::from_json(v0).unwrap();
+    assert_eq!(persistent.format_version, 1);
+    assert!(persistent.seen_lines.contains(&LineKey::new("s", 1)));
+    assert_eq!(persistent.settings.text_speed, 30.0);
+    assert!(
+        !persistent.settings.skip_unread,
+        "missing field uses default"
+    );
+}
