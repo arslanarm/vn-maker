@@ -46,7 +46,7 @@ describe("buildGraph", () => {
     expect(edges).toEqual([
       { id: "a:choice:0", source: "a", target: "b", label: "Go b", kind: "choice", conditional: false },
       { id: "a:choice:1", source: "a", target: "missing", label: "Option 2", kind: "choice", conditional: false },
-      { id: "b:cases:0", source: "b", target: "a", label: "case 1", kind: "case", conditional: true },
+      { id: "b:cases:0", source: "b", target: "a", label: "case 1", kind: "case", conditional: false },
       { id: "b:default", source: "b", target: "b", label: "default", kind: "default", conditional: false },
     ]);
   });
@@ -59,7 +59,11 @@ describe("buildGraph", () => {
         a: {
           ...project.scenes.a,
           exit: { type: "choice", options: [
-            { text: "cond", target: "b", condition: { all: [] } },
+            {
+              text: "cond",
+              target: "b",
+              condition: { all: [{ variable: "trust", op: "ge", value: 2 }] },
+            },
             { text: "open", target: "b" },
           ] },
         },
@@ -67,6 +71,7 @@ describe("buildGraph", () => {
     } as unknown as Project;
     const { edges } = buildGraph(conditionalProject, []);
     expect(edges.map((edge) => edge.conditional)).toEqual([true, false]);
+    expect(edges[0].label).toBe("cond · trust ≥ 2");
   });
 
   it("keeps edges to missing scenes and lists the missing targets", () => {

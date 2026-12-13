@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "preview_start",
     "preview_stuck",
     "preview_error",
+    "preview_warning",
     "export_targets",
     "font_status",
     "export_project",

@@ -279,6 +279,12 @@
           "markdownDescription": "Enables the preview_stuck command without any pre-configured scope."
         },
         {
+          "description": "Enables the preview_warning command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-warning",
+          "markdownDescription": "Enables the preview_warning command without any pre-configured scope."
+        },
+        {
           "description": "Enables the project_create command without any pre-configured scope.",
           "type": "string",
           "const": "allow-project-create",
@@ -421,6 +427,12 @@
           "type": "string",
           "const": "deny-preview-stuck",
           "markdownDescription": "Denies the preview_stuck command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_warning command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-warning",
+          "markdownDescription": "Denies the preview_warning command without any pre-configured scope."
         },
         {
           "description": "Denies the project_create command without any pre-configured scope.",

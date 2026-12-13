@@ -27,6 +27,7 @@ let wasmReady: Promise<unknown> | null = null;
 let snapshot: ProjectSnapshot | null = null;
 let recent: RecentProject[] = [];
 let lastPath: string | null = null;
+let savedProject: Project | null = null;
 const previews = new Map<string, string>();
 const contents = new Map<string, number[]>();
 
@@ -211,6 +212,7 @@ export const mockApi: EditorApi = {
   },
   async projectSave(req) {
     if (!snapshot) fail("not_found", "Open a project first.");
+    savedProject = req.project;
     snapshot = {
       ...snapshot,
       project: req.project,
@@ -376,8 +378,13 @@ export function resetMock() {
   snapshot = null;
   recent = [];
   lastPath = null;
+  savedProject = null;
   previews.clear();
   contents.clear();
+}
+
+export function mockSavedProject(): Project | null {
+  return savedProject;
 }
 
 export function mockAssetText(path: string): string | null {

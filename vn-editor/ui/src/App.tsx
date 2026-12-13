@@ -17,6 +17,7 @@ export function App() {
     if (!("__TAURI_INTERNALS__" in window)) return;
     let unlistenStuck: (() => void) | undefined;
     let unlistenError: (() => void) | undefined;
+    let unlistenWarning: (() => void) | undefined;
     let disposed = false;
     void import("@tauri-apps/api/event").then(async ({ listen }) => {
       const stuck = await listen<{ scene: string }>(
@@ -42,11 +43,25 @@ export function App() {
         return;
       }
       unlistenError = error;
+      const warning = await listen<{ message: string }>(
+        "preview://warning",
+        (event) => {
+          useEditor.getState().previewWarning(event.payload.message);
+        },
+      );
+      if (disposed) {
+        warning();
+        error();
+        stuck();
+        return;
+      }
+      unlistenWarning = warning;
     });
     return () => {
       disposed = true;
       unlistenStuck?.();
       unlistenError?.();
+      unlistenWarning?.();
     };
   }, []);
 

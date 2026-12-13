@@ -11,6 +11,7 @@ export function MockPreview() {
   const snapshot = useEditor((state) => state.snapshot);
   const previewStuck = useEditor((state) => state.previewStuck);
   const previewFailed = useEditor((state) => state.previewFailed);
+  const previewWarning = useEditor((state) => state.previewWarning);
   const markPreviewEnded = useEditor((state) => state.markPreviewEnded);
   const closePreview = useEditor((state) => state.closePreview);
   const openProblems = useEditor((state) => state.setTab);
@@ -26,11 +27,16 @@ export function MockPreview() {
         markPreviewEnded();
       } else if (data.type === "vn-preview-error" && typeof data.message === "string") {
         previewFailed(data.message);
+      } else if (
+        data.type === "vn-preview-audio-warning" &&
+        typeof data.message === "string"
+      ) {
+        previewWarning(data.message);
       }
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [markPreviewEnded, previewFailed, previewStuck]);
+  }, [markPreviewEnded, previewFailed, previewStuck, previewWarning]);
 
   if (!preview) return null;
   const scene = sceneId ?? snapshot?.project.meta.start_scene ?? "";

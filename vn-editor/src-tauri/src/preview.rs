@@ -111,6 +111,11 @@ window.addEventListener("message", (event) => {{
     }}
   }} else if (data.type === "vn-preview-ended") {{
     show("The End");
+  }} else if (data.type === "vn-preview-audio-warning") {{
+    show(data.message);
+    if (window.__TAURI__?.core?.invoke) {{
+      window.__TAURI__.core.invoke("preview_warning", {{ message: data.message }}).catch(() => {{}});
+    }}
   }} else if (data.type === "vn-preview-error") {{
     show("Preview error: " + data.message);
     if (window.__TAURI__?.core?.invoke) {{
@@ -195,6 +200,8 @@ mod tests {
         assert!(index_html.contains("vn-preview-stuck"));
         assert!(index_html.contains("vn-preview-error"));
         assert!(index_html.contains("preview_error"));
+        assert!(index_html.contains("preview_warning"));
+        assert!(index_html.contains("vn-preview-audio-warning"));
         assert!(cache.join("player.html").is_file());
         let index = response(&cache, "/index.html");
         assert_eq!(index.status(), 200);

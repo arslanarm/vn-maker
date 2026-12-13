@@ -1,4 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import type { BranchCase } from "../gen/BranchCase";
 import type { ChoiceOption } from "../gen/ChoiceOption";
 import type { CompareOp } from "../gen/CompareOp";
@@ -12,6 +26,7 @@ import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
+import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import {
   COMPARE_OPS,
   EXIT_TYPES,
@@ -28,6 +43,7 @@ import {
   paginationEstimate,
   positionMode,
   positionX,
+  reorderItems,
   sceneIssueCount,
   sceneReferences,
   stepSummary,
@@ -38,12 +54,13 @@ export function SceneEditor() {
   const snapshot = useEditor((state) => state.snapshot);
   const sceneId = useEditor((state) => state.sceneId);
   const selectScene = useEditor((state) => state.selectScene);
+  const showSceneOnGraph = useEditor((state) => state.showSceneOnGraph);
   const addScene = useEditor((state) => state.addScene);
   const deleteScene = useEditor((state) => state.deleteScene);
   const renameScene = useEditor((state) => state.renameScene);
   const setStartScene = useEditor((state) => state.setStartScene);
   const addStep = useEditor((state) => state.addStep);
-  const moveStepAt = useEditor((state) => state.moveStepAt);
+  const reorderStep = useEditor((state) => state.reorderStep);
   const duplicateAt = useEditor((state) => state.duplicateAt);
   const removeStep = useEditor((state) => state.removeStep);
   const updateStep = useEditor((state) => state.updateStep);
@@ -53,6 +70,9 @@ export function SceneEditor() {
   const clearRequestedStep = useEditor((state) => state.clearRequestedStep);
   const clearRequestedField = useEditor((state) => state.clearRequestedField);
   const [stepIndex, setStepIndex] = useState(0);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+  );
 
   const scenes = useMemo(
     () =>
@@ -109,6 +129,16 @@ export function SceneEditor() {
     });
     return () => cancelAnimationFrame(frame);
   }, [requestedField, targetStep, stepIndex, scene, clearRequestedStep, clearRequestedField]);
+
+  function moveStep(from: number, to: number) {
+    if (!scene || from === to) return;
+    const selectedId = scene.steps[stepIndex]?.id;
+    reorderStep(scene.id, from, to);
+    if (selectedId) {
+      const next = arrayMove(scene.steps, from, to).findIndex((item) => item.id === selectedId);
+      setStepIndex(next >= 0 ? next : 0);
+    }
+  }
 
   if (!snapshot) return null;
 
@@ -168,6 +198,13 @@ export function SceneEditor() {
                   : "Set as start"}
               </button>
               <button
+                className="small"
+                title="Show this scene on the branching graph"
+                onClick={() => showSceneOnGraph(scene.id)}
+              >
+                Show on graph
+              </button>
+              <button
                 className="small danger"
                 disabled={
                   Object.keys(snapshot.project.scenes).length <= 1 ||
@@ -206,29 +243,39 @@ export function SceneEditor() {
             <div className="step-columns">
               <div className="steps">
                 <h3>Steps</h3>
-                <ol>
-                  {scene.steps.map((item, index) => (
-                    <li key={item.id}>
-                      <button
-                        className={index === stepIndex ? "step active" : "step"}
-                        onClick={() => setStepIndex(index)}
-                      >
-                        <span className="step-kind">{item.type}</span>
-                        <span>{stepSummary(item)}</span>
-                      </button>
-                      <div className="step-buttons">
-                        <button className="icon" title="Move up" onClick={() => { moveStepAt(scene.id, index, -1); if (index === stepIndex) setStepIndex(index - 1); }}>
-                          ↑
-                        </button>
-                        <button className="icon" title="Move down" onClick={() => { moveStepAt(scene.id, index, 1); if (index === stepIndex) setStepIndex(index + 1); }}>
-                          ↓
-                        </button>
-                        <button className="icon" title="Duplicate" onClick={() => duplicateAt(scene.id, index)}>⧉</button>
-                        <button className="icon danger" title="Delete" onClick={() => { removeStep(scene.id, index); setStepIndex(Math.max(0, index - 1)); }}>×</button>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={(event) => {
+                    const from = scene.steps.findIndex((item) => item.id === event.active.id);
+                    const to = scene.steps.findIndex((item) => item.id === event.over?.id);
+                    if (from < 0 || to < 0 || from === to) return;
+                    moveStep(from, to);
+                  }}
+                >
+                  <SortableContext
+                    items={scene.steps.map((item) => item.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <ol>
+                      {scene.steps.map((item, index) => (
+                        <SortableStep
+                          key={item.id}
+                          step={item}
+                          index={index}
+                          active={index === stepIndex}
+                          onSelect={() => setStepIndex(index)}
+                          onMove={moveStep}
+                          onDuplicate={() => duplicateAt(scene.id, index)}
+                          onRemove={() => {
+                            removeStep(scene.id, index);
+                            setStepIndex(Math.max(0, index - 1));
+                          }}
+                        />
+                      ))}
+                    </ol>
+                  </SortableContext>
+                </DndContext>
                 <AddStep onAdd={(type) => { addStep(scene.id, type); setStepIndex(scene.steps.length); }} />
               </div>
 
@@ -262,6 +309,70 @@ export function SceneEditor() {
         )}
       </section>
     </div>
+  );
+}
+
+function SortableStep({
+  step,
+  index,
+  active,
+  onSelect,
+  onMove,
+  onDuplicate,
+  onRemove,
+}: {
+  step: Step;
+  index: number;
+  active: boolean;
+  onSelect: () => void;
+  onMove: (from: number, to: number) => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
+    id: step.id,
+  });
+  const style = {
+    transform: transform
+      ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
+      : undefined,
+    transition,
+    opacity: isDragging ? 0.55 : undefined,
+  };
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`${isDragging ? "sortable-dragging " : ""}${isOver ? "drop-target" : ""}`.trim() || undefined}
+    >
+      <button
+        type="button"
+        className="drag-handle"
+        title="Drag to reorder; Alt+Up/Down"
+        aria-label={`Reorder ${step.type} step`}
+        {...attributes}
+        {...listeners}
+        onKeyDown={(event) => {
+          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          event.preventDefault();
+          onMove(index, index + (event.key === "ArrowUp" ? -1 : 1));
+        }}
+      >
+        ⋮⋮
+      </button>
+      <button className={active ? "step active" : "step"} onClick={onSelect}>
+        <span className="step-kind">{step.type}</span>
+        <span>{stepSummary(step)}</span>
+      </button>
+      <div className="step-buttons">
+        <button className="icon" title="Duplicate" onClick={onDuplicate}>
+          ⧉
+        </button>
+        <button className="icon danger" title="Delete" onClick={onRemove}>
+          ×
+        </button>
+      </div>
+    </li>
   );
 }
 
@@ -321,23 +432,12 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
               update({ character: value, expression: expressions[0] ?? "neutral" });
             }}
           />
-          <label>
-            Expression
-            <select
-              data-issue-field="expression"
-              value={step.expression}
-              onChange={(event) => update({ expression: event.target.value })}
-            >
-              {Object.keys(character?.expressions ?? {}).map((expression) => (
-                <option key={expression} value={expression}>
-                  {expression}
-                </option>
-              ))}
-              {Object.keys(character?.expressions ?? {}).length === 0 && (
-                <option value={step.expression}>{step.expression || "none"}</option>
-              )}
-            </select>
-          </label>
+          <ExpressionField
+            field="expression"
+            character={character}
+            value={step.expression}
+            onChange={(expression) => update({ expression })}
+          />
           <label>
             Position
             <select
@@ -620,6 +720,52 @@ function CharacterField({
   );
 }
 
+function ExpressionField({
+  field,
+  character,
+  value,
+  onChange,
+}: {
+  field?: string;
+  character: import("../gen/Character").Character | undefined;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const expressions = Object.entries(character?.expressions ?? {});
+  const current = expressions.find(([name]) => name === value);
+  return (
+    <div className="expression-picker" data-issue-field={field} tabIndex={0}>
+      <span>Expression</span>
+      <div className="expression-picker-current">
+        {current ? (
+          <AssetThumb asset={{ path: current[1], kind: "image", bytes: 0 }} />
+        ) : (
+          <span className="asset-thumb kind" aria-hidden="true">
+            ?
+          </span>
+        )}
+        <strong>{value || "none"}</strong>
+      </div>
+      <div className="expression-picker-options">
+        {expressions.map(([name, path]) => (
+          <button
+            key={name}
+            type="button"
+            className={name === value ? "active" : undefined}
+            aria-pressed={name === value}
+            aria-label={`Expression ${name}`}
+            onClick={() => onChange(name)}
+          >
+            <AssetThumb asset={{ path, kind: "image", bytes: 0 }} />
+            <span>{name}</span>
+          </button>
+        ))}
+        {expressions.length === 0 && <span className="muted">No expressions defined.</span>}
+      </div>
+    </div>
+  );
+}
+
 function AssetField({
   label,
   kind,
@@ -628,7 +774,6 @@ function AssetField({
   field,
   onChange,
   allowEmpty = false,
-  emptyLabel = "None",
 }: {
   label: string;
   kind: AssetEntry["kind"];
@@ -639,23 +784,16 @@ function AssetField({
   allowEmpty?: boolean;
   emptyLabel?: string;
 }) {
-  const matching = assets.filter((asset) => asset.kind === kind);
   return (
-    <label>
-      {label}
-      <select
-        data-issue-field={field}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {(allowEmpty || matching.length === 0) && <option value="">{emptyLabel}</option>}
-        {matching.map((asset) => (
-          <option key={asset.path} value={asset.path}>
-            {asset.path.split("/").pop()}
-          </option>
-        ))}
-      </select>
-    </label>
+    <AssetPicker
+      label={label}
+      kind={kind as "image" | "audio"}
+      assets={assets}
+      value={value || null}
+      field={field}
+      allowEmpty={allowEmpty}
+      onChange={(path) => onChange(path ?? "")}
+    />
   );
 }
 
@@ -748,6 +886,9 @@ function ChoiceEditor({
   onChange: (exit: Exit) => void;
 }) {
   const scenes = Object.values(project.scenes).sort((a: Scene, b: Scene) => a.id.localeCompare(b.id));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+  );
   const update = (index: number, option: ChoiceOption) => {
     onChange({
       ...exit,
@@ -756,67 +897,49 @@ function ChoiceEditor({
       ),
     });
   };
+  const move = (from: number, to: number) => {
+    onChange({ ...exit, options: reorderItems(exit.options, from, to) });
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          `[aria-label="Reorder option ${to + 1}"]`,
+        )
+        ?.focus();
+    });
+  };
   return (
     <div className="nested">
-      {exit.options.map((option, index) => (
-        <div className="nested-item" key={index}>
-          <div className="row spread">
-            <strong>Option {index + 1}</strong>
-            <button
-              className="icon danger"
-              onClick={() =>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={(event) => {
+          const from = Number(String(event.active.id).replace("choice-", ""));
+          const to = Number(String(event.over?.id ?? "").replace("choice-", ""));
+          if (Number.isNaN(from) || Number.isNaN(to) || from === to) return;
+          move(from, to);
+        }}
+      >
+        <SortableContext
+          items={exit.options.map((_, index) => `choice-${index}`)}
+          strategy={verticalListSortingStrategy}
+        >
+          {exit.options.map((option, index) => (
+            <SortableChoice
+              key={`choice-${index}`}
+              option={option}
+              index={index}
+              project={project}
+              scene={scene}
+              scenes={scenes}
+              onUpdate={(next) => update(index, next)}
+              onRemove={() =>
                 onChange({ ...exit, options: exit.options.filter((_, i) => i !== index) })
               }
-            >
-              ×
-            </button>
-          </div>
-          <label>
-            Label
-            <input
-              data-issue-field={`options[${index}].text`}
-              value={option.text}
-              onChange={(event) => update(index, { ...option, text: event.target.value })}
+              onMove={move}
             />
-          </label>
-          <label>
-            Target scene
-            <SceneSelect
-              field={`options[${index}].target`}
-              scenes={scenes}
-              value={option.target}
-              onChange={(target) => update(index, { ...option, target })}
-            />
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={Boolean(option.condition)}
-              onChange={(event) =>
-                update(index, {
-                  ...option,
-                  condition: event.target.checked
-                    ? emptyCondition()
-                    : null,
-                })
-              }
-            />
-            Only show when conditions hold
-          </label>
-          {option.condition && (
-            <ConditionsEditor
-              variables={project.meta.variables}
-              condition={option.condition}
-              onChange={(condition) => update(index, { ...option, condition })}
-            />
-          )}
-          <EffectsEditor
-            variables={project.meta.variables}
-            effects={option.effects ?? []}
-            onChange={(effects) => update(index, { ...option, effects })}
-          />
-        </div>
-      ))}
+          ))}
+        </SortableContext>
+      </DndContext>
       <button
         className="small"
         onClick={() =>
@@ -825,6 +948,107 @@ function ChoiceEditor({
       >
         + Option
       </button>
+    </div>
+  );
+}
+
+function SortableChoice({
+  option,
+  index,
+  project,
+  scene,
+  scenes,
+  onUpdate,
+  onRemove,
+  onMove,
+}: {
+  option: ChoiceOption;
+  index: number;
+  project: Project;
+  scene: Scene;
+  scenes: Scene[];
+  onUpdate: (option: ChoiceOption) => void;
+  onRemove: () => void;
+  onMove: (from: number, to: number) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
+    id: `choice-${index}`,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`nested-item sortable-option${isOver ? " drop-target" : ""}`}
+      style={{
+        transform: transform
+          ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
+          : undefined,
+        transition,
+        opacity: isDragging ? 0.55 : undefined,
+      }}
+    >
+      <button
+        type="button"
+        className="drag-handle"
+        title="Drag to reorder; Alt+Up/Down"
+        aria-label={`Reorder option ${index + 1}`}
+        {...attributes}
+        {...listeners}
+        onKeyDown={(event) => {
+          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          event.preventDefault();
+          onMove(index, index + (event.key === "ArrowUp" ? -1 : 1));
+        }}
+      >
+        ⋮⋮
+      </button>
+      <div className="row spread">
+        <strong>Option {index + 1}</strong>
+        <button className="icon danger" onClick={onRemove}>
+          ×
+        </button>
+      </div>
+      <label>
+        Label
+        <input
+          data-issue-field={`options[${index}].text`}
+          value={option.text}
+          onChange={(event) => onUpdate({ ...option, text: event.target.value })}
+        />
+      </label>
+      <label>
+        Target scene
+        <SceneSelect
+          field={`options[${index}].target`}
+          scenes={scenes}
+          value={option.target}
+          onChange={(target) => onUpdate({ ...option, target })}
+        />
+      </label>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={Boolean(option.condition)}
+          onChange={(event) =>
+            onUpdate({
+              ...option,
+              condition: event.target.checked ? emptyCondition() : null,
+            })
+          }
+        />
+        Only show when conditions hold
+      </label>
+      {option.condition && (
+        <ConditionsEditor
+          variables={project.meta.variables}
+          condition={option.condition}
+          onChange={(condition) => onUpdate({ ...option, condition })}
+        />
+      )}
+      <EffectsEditor
+        variables={project.meta.variables}
+        effects={option.effects ?? []}
+        onChange={(effects) => onUpdate({ ...option, effects })}
+      />
     </div>
   );
 }

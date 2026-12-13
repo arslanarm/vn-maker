@@ -16,8 +16,9 @@ the same directory once it starts, so the served folder needs `index.html`,
 ## Vendored JavaScript
 
 `mq_js_bundle.js` is vendored from **macroquad 0.4.16**
-(<https://github.com/not-fl3/macroquad>), MIT/Apache-2.0. Two local patches were
-applied (also recorded in the file header; keep them when upgrading macroquad):
+(<https://github.com/not-fl3/macroquad>), MIT/Apache-2.0. Three local patches
+were applied (also recorded in the file header; keep them when upgrading
+macroquad):
 
 1. quad-net plugin:
    ```diff
@@ -32,6 +33,14 @@ applied (also recorded in the file header; keep them when upgrading macroquad):
    textures, but WebKitGTK (the Tauri preview) does not expose it, and the modal
    used to freeze the first preview. `scripts/check-web-alerts.sh` (run by
    `scripts/check.sh`) fails if any `alert(` returns to `vn-player/web/*.js`.
+3. macroquad_audio: a failed `decodeAudioData` no longer hangs startup. WebKitGTK
+   without the GStreamer OGG decoder calls the error callback and never loads the
+   buffer; quad-snd's `while !is_loaded` then waited forever before the first
+   frame (a black preview). The patch marks failed buffers loaded, skips playing
+   them with `console.warn`, and counts failures in
+   `window.__VN_AUDIO_FAILURE_COUNT`. The Rust player uses that counter (via the
+   preview bridge) and a 3 s per-file / 6 s total load timeout to continue
+   without sound and warn the editor.
 
 `vn_localstorage.js` exists because `quad-storage`'s JS glue does not match
 macroquad 0.4.16's bundle (see `reports/macroquad-spike`). Web saves go to
@@ -86,12 +95,20 @@ The wasm player imports these functions from this plugin:
 - `vn_preview_end()` — called on a normal ending.
 - `vn_preview_error(message)` — called when the requested scene/step cannot
   start; the editor shows the message instead of an empty preview.
+- `vn_preview_audio_failed_count()` — number of buffers the browser failed to
+  decode (missing OGG/GStreamer plugin, no audio output).
+- `vn_preview_audio(message)` — non-fatal audio warning; the editor lists it in
+  Problems → Runtime and the game keeps running.
 
 The plugin forwards them to the parent frame as
 `postMessage({type:"vn-preview-stuck", scene})` / `{type:"vn-preview-ended"}` /
-`{type:"vn-preview-error", message}` and also calls
-`window.__VN_PREVIEW_ON_STUCK?.(scene)` / `window.__VN_PREVIEW_ON_END?.()` /
-`window.__VN_PREVIEW_ON_ERROR?.(message)` for the wrapper. Exported games with no
+`{type:"vn-preview-error", message}` / `{type:"vn-preview-audio-warning", message}`
+and also calls `window.__VN_PREVIEW_ON_STUCK?.(scene)` /
+`window.__VN_PREVIEW_ON_END?.()` / `window.__VN_PREVIEW_ON_ERROR?.(message)` /
+`window.__VN_PREVIEW_ON_AUDIO_WARNING?.(message)` for the wrapper. When a
+`?scene=` preview has no WebGL context the plugin reports a readable
+`vn-preview-error` instead of leaving a black window. Exported games with no
 query string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
-`window.vnPreviewNotifyEnd()` / `window.vnPreviewNotifyError(message)` are
-exposed so tests can drive the bridge directly.
+`window.vnPreviewNotifyEnd()` / `window.vnPreviewNotifyError(message)` /
+`window.vnPreviewNotifyAudioWarning(message)` are exposed so tests can drive the
+bridge directly.

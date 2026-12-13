@@ -18,11 +18,12 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByLabel("New expression name").fill("logo");
-  await page.getByLabel("New expression image").selectOption("assets/images/e2e.png");
+  await page.getByRole("button", { name: "Choose New expression image" }).click();
+  await page.getByRole("option", { name: "e2e.png" }).dblclick();
   await page.getByRole("button", { name: "Add expression" }).click();
   await expect(page.locator(".sprite-preview")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   const card = page.locator(".asset-card", { hasText: "e2e.png" });

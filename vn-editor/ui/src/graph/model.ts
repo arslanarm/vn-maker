@@ -1,5 +1,6 @@
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
+import { caseLabel, choiceLabel, formatCondition } from "./condition";
 
 export interface GraphNode {
   id: string;
@@ -64,9 +65,9 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           id: `${scene.id}:choice:${index}`,
           source: scene.id,
           target: option.target,
-          label: option.text || `Option ${index + 1}`,
+          label: choiceLabel(option.text || `Option ${index + 1}`, option.condition),
           kind: "choice",
-          conditional: Boolean(option.condition),
+          conditional: formatCondition(option.condition) !== "",
         });
       });
     } else if (exit.type === "branch") {
@@ -75,9 +76,9 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           id: `${scene.id}:cases:${index}`,
           source: scene.id,
           target: branchCase.target,
-          label: `case ${index + 1}`,
+          label: caseLabel(index, branchCase.condition),
           kind: "case",
-          conditional: true,
+          conditional: formatCondition(branchCase.condition) !== "",
         });
       });
       edges.push({

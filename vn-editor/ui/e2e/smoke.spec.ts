@@ -20,7 +20,7 @@ test("open the demo, see scenes, save", async ({ page }) => {
   await title.fill("Rooftop revised");
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
   await expect(save).toBeDisabled();
 });
 
@@ -67,7 +67,7 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
     });
   });
   await page.getByRole("button", { name: "Play from here" }).click();
-  const status = page.getByRole("status");
+  const status = page.locator(".error[role=\"status\"]");
   await expect(status).toContainText(/scene "missing" was not found/i);
   await expect(status).not.toContainText("[object Object]");
 });
@@ -129,7 +129,39 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await expect(page.getByText(/cannot be reached/i)).toBeVisible();
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+});
+
+test("theme search and slider update the live preview", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  const search = page.getByLabel("Search theme settings");
+  await search.fill("opacity");
+  await expect(page.getByText("Window title", { exact: true })).toBeHidden();
+  const opacity = page.locator(
+    '[data-theme-path="dialogue.box"] input[type="range"]',
+  );
+  await expect(opacity).toBeVisible();
+  await opacity.evaluate((element: HTMLInputElement) => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(element, "0.5");
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.locator('[data-theme-path="dialogue.box"] input[type="number"]').first(),
+  ).toHaveValue("0.5");
+  await page.waitForTimeout(400);
+  const previewColor = await page
+    .locator(".preview-dialogue")
+    .evaluate((element) => getComputedStyle(element).getPropertyValue("--box-color"));
+  expect(previewColor).toContain("80");
+  await search.fill("");
+  await expect(page.getByText("Window title", { exact: true })).toBeVisible();
 });
 
 test("theme tab and mock preview bridge: ended, stuck and error", async ({ page }) => {
@@ -141,7 +173,7 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await color.fill("#ff0000");
   await expect(page.getByText("Live preview")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 
   await page.getByRole("button", { name: "Play from here" }).click();
   await expect(page.getByRole("dialog", { name: "Mock preview" })).toBeVisible();
@@ -154,12 +186,15 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await player.getByRole("button", { name: "Play to end" }).click();
   await expect(page.getByRole("heading", { name: "The End" })).toBeVisible();
   await player.getByRole("button", { name: "Force stuck" }).click();
+  await player.getByRole("button", { name: "No audio" }).click();
   await page.getByRole("button", { name: "Open Problems" }).click();
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
+  await expect(page.getByText(/no OGG decoder/i)).toBeVisible();
   await player.getByRole("button", { name: "Unknown scene" }).click();
   await expect(page.getByRole("alert")).toContainText(/Could not start the story/);
   await page.getByRole("button", { name: "Close preview" }).click();
   // ProblemsPanel's Runtime tab reads the separate runtimeIssues list.
   await page.locator(".problems-tabs").getByRole("button", { name: /^Runtime/ }).click();
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
+  await expect(page.getByText(/no OGG decoder/i)).toBeVisible();
 });

@@ -1,0 +1,54 @@
+import type { CompareOp } from "../gen/CompareOp";
+import type { Comparison } from "../gen/Comparison";
+import type { Condition } from "../gen/Condition";
+
+/// Symbols shown to the artist; kept close to maths notation so `trust ≥ 2`
+/// reads the same in a scene form and on a graph edge.
+export const OP_SYMBOLS: Record<CompareOp, string> = {
+  eq: "=",
+  ne: "≠",
+  lt: "<",
+  le: "≤",
+  gt: ">",
+  ge: "≥",
+};
+
+export function formatValue(value: boolean | number | string): string {
+  return typeof value === "string" ? JSON.stringify(value) : String(value);
+}
+
+export function formatComparison(comparison: Comparison): string {
+  return `${comparison.variable} ${OP_SYMBOLS[comparison.op]} ${formatValue(
+    comparison.value,
+  )}`;
+}
+
+/// Readable one-line form of a condition. `all: []` means "always true" and
+/// therefore has no text.
+export function formatCondition(condition: Condition | null | undefined): string {
+  if (!condition || condition.all.length === 0) return "";
+  return condition.all.map(formatComparison).join(" and ");
+}
+
+/// Label for a choice edge: option text, then the condition when there is one.
+export function choiceLabel(text: string | undefined, condition: Condition | null | undefined): string {
+  const conditionText = formatCondition(condition);
+  const base = text?.trim() || "Choice";
+  return conditionText ? `${base} · ${conditionText}` : base;
+}
+
+/// Label for a branch case: the condition is the useful part; an unconditional
+/// case keeps its index.
+export function caseLabel(
+  index: number,
+  condition: Condition | null | undefined,
+): string {
+  const conditionText = formatCondition(condition);
+  return conditionText ? `case ${index + 1}: ${conditionText}` : `case ${index + 1}`;
+}
+
+/// Shorten edge labels on the canvas; the full text stays in the tooltip.
+export function truncateLabel(text: string, max = 48): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+}

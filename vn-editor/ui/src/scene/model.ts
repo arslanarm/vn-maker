@@ -134,12 +134,33 @@ export function duplicateStep(scene: Scene, index: number): Scene {
 }
 
 export function moveStep(scene: Scene, index: number, delta: number): Scene {
-  const target = index + delta;
-  if (target < 0 || target >= scene.steps.length) return scene;
+  return reorderStep(scene, index, index + delta);
+}
+
+export function reorderStep(scene: Scene, from: number, to: number): Scene {
+  if (
+    from === to ||
+    from < 0 ||
+    to < 0 ||
+    from >= scene.steps.length ||
+    to >= scene.steps.length
+  ) {
+    return scene;
+  }
   const steps = [...scene.steps];
-  const [step] = steps.splice(index, 1);
-  steps.splice(target, 0, step);
+  const [step] = steps.splice(from, 1);
+  steps.splice(to, 0, step);
   return { ...scene, steps };
+}
+
+export function reorderItems<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) {
+    return items;
+  }
+  const next = [...items];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
 }
 
 export function replaceScene(project: Project, scene: Scene): Project {

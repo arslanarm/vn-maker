@@ -22,7 +22,7 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
     .getByLabel("Licence files")
     .setInputFiles({ name: "OFL.txt", mimeType: "text/plain", buffer: Buffer.from("SIL OFL 1.1") });
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("licences 1");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("licences 1");
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".asset-card", { hasText: "qa_font.otf" })).toBeVisible();
   await expect(page.locator(".asset-card", { hasText: "qa_font_LICENSE.txt" })).toBeVisible();

@@ -19,6 +19,7 @@ import {
   duplicateStep,
   moveStep,
   removeScene,
+  reorderStep,
   updateScene,
 } from "../scene/model";
 import type { StepType } from "../scene/model";
@@ -39,6 +40,9 @@ export interface EditorState {
   tab: Tab;
   sceneView: SceneView;
   sceneId: string | null;
+  /// Incremented when the graph must centre the selected node (scene editor →
+  /// "Show on graph"); the view consumes it once.
+  graphFocus: { sceneId: string; seq: number } | null;
   requestedStep: { sceneId: string; step: number } | null;
   requestedField: string | null;
   runtimeIssues: Issue[];
@@ -57,6 +61,8 @@ export interface EditorState {
   save(): Promise<boolean>;
   saveIfDirty(): Promise<boolean>;
   selectScene(id: string): void;
+  openSceneInEditor(id: string): void;
+  showSceneOnGraph(id: string): void;
   setTab(tab: Tab): void;
   setSceneView(view: SceneView): void;
   focusIssue(issue: Issue): void;
@@ -76,12 +82,14 @@ export interface EditorState {
   removeStep(sceneId: string, index: number): void;
   duplicateAt(sceneId: string, index: number): void;
   moveStepAt(sceneId: string, index: number, delta: number): void;
+  reorderStep(sceneId: string, from: number, to: number): void;
   setExit(sceneId: string, exit: Exit): void;
   updateTheme(theme: Theme): void;
   startPreview(): Promise<void>;
   closePreview(): void;
   previewStuck(scene: string): void;
   previewFailed(message: string): void;
+  previewWarning(message: string): void;
   markPreviewEnded(): void;
 }
 
@@ -109,6 +117,7 @@ export function createEditorStore(api: EditorApi) {
     tab: "scenes",
     sceneView: "editor",
     sceneId: null,
+    graphFocus: null,
     requestedStep: null,
     requestedField: null,
     runtimeIssues: [],
@@ -140,6 +149,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
+          graphFocus: null,
         });
         await get().loadRecent();
       } catch (error) {
@@ -157,6 +167,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
+          graphFocus: null,
         });
         await get().loadRecent();
       } catch (error) {
@@ -312,6 +323,11 @@ export function createEditorStore(api: EditorApi) {
         updateScene(project, sceneId, (scene) => moveStep(scene, index, delta)),
       );
     },
+    reorderStep(sceneId, from, to) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => reorderStep(scene, from, to)),
+      );
+    },
     setExit(sceneId, exit) {
       get().mutateProject((project) =>
         updateScene(project, sceneId, (scene) => ({ ...scene, exit })),
@@ -368,11 +384,34 @@ export function createEditorStore(api: EditorApi) {
         error: state.preview ? state.error : `Preview failed: ${message}`,
       }));
     },
+    previewWarning(message) {
+      const issue: Issue = {
+        severity: "warning",
+        kind: "missing_asset",
+        scene: null,
+        step: null,
+        field: "runtime",
+        message,
+      };
+      set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
+    },
     markPreviewEnded() {
       set({ previewEnded: true });
     },
     selectScene(id) {
       set({ sceneId: id });
+    },
+    openSceneInEditor(id) {
+      set({ tab: "scenes", sceneView: "editor", sceneId: id });
+    },
+    showSceneOnGraph(id) {
+      const seq = (get().graphFocus?.seq ?? 0) + 1;
+      set({
+        tab: "scenes",
+        sceneView: "graph",
+        sceneId: id,
+        graphFocus: { sceneId: id, seq },
+      });
     },
     setTab(tab) {
       set({ tab });

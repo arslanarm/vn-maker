@@ -90,6 +90,22 @@ describe("editor store", () => {
     expect(store.getState().error).toContain("disk full");
   });
 
+  it("shows a preview audio warning as a runtime warning", async () => {
+    const store = createEditorStore(api());
+    await store.getState().openPath("demo");
+    store.getState().previewWarning(
+      "Sound is unavailable: this system has no OGG decoder (GStreamer) or audio output.",
+    );
+    const warnings = store.getState().runtimeIssues;
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({
+      severity: "warning",
+      field: "runtime",
+      kind: "missing_asset",
+    });
+    expect(warnings[0].message).toContain("GStreamer");
+  });
+
   it("marks dirty, validates after edits and refuses to delete the last scene", async () => {
     const client = api();
     const store = createEditorStore(client);
