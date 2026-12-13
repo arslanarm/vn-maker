@@ -18,7 +18,7 @@ use vn_core::{Position, PositionPreset};
 use crate::audio::is_supported;
 use crate::layout::{
     dialogue_width, paginate_with, text_max_lines, BOX_HEIGHT, BOX_MARGIN, LINE_HEIGHT,
-    TEXT_LEFT_PAD, TEXT_SIZE, TEXT_TOP_PAD,
+    QUICK_MENU_HEIGHT, TEXT_LEFT_PAD, TEXT_SIZE, TEXT_TOP_PAD,
 };
 use crate::storage::{self, Store, SLOT_COUNT};
 
@@ -31,6 +31,12 @@ const SPEAKER_SIZE: u16 = 28;
 const MENU_ITEM_H: f32 = 52.0;
 const MENU_GAP: f32 = 12.0;
 const TOAST_SECONDS: f64 = 3.0;
+
+/// Height of one settings row (label + value + slider track).
+const SETTINGS_ROW_H: f32 = 64.0;
+const SETTINGS_GAP: f32 = 10.0;
+/// Number of settings rows, including the "Back" button.
+const SETTINGS_COUNT: usize = 7;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -126,6 +132,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
                 &persistent.settings,
                 dt,
                 &mut ui.auto_wait,
+                &mut ui.skip_mode,
             ),
         };
 
@@ -165,6 +172,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &ui.story_screen,
             ui.menu.as_ref(),
             &persistent,
+            ui.skip_mode,
             ui.toast.as_ref(),
             &font,
             &bundle,
@@ -223,6 +231,8 @@ struct Ui {
     toast: Option<(String, f64)>,
     last_width: f32,
     auto_wait: f64,
+    /// Quick-menu Skip toggle (separate from hold-to-skip with Ctrl).
+    skip_mode: bool,
     dirty_persistent: bool,
 }
 
@@ -235,6 +245,7 @@ impl Ui {
             toast: None,
             last_width: width,
             auto_wait: 0.0,
+            skip_mode: false,
             dirty_persistent: false,
         }
     }
@@ -271,27 +282,53 @@ enum Menu {
     Save {
         selected: usize,
         slots: Vec<Option<SaveSlot>>,
+        scroll: usize,
+        back: Back,
     },
     Load {
         selected: usize,
         slots: Vec<Option<SaveSlot>>,
+        scroll: usize,
         back: Back,
     },
     Backlog {
         scroll: usize,
+        back: Back,
     },
     Settings {
         selected: usize,
         back: Back,
+        /// Slider being dragged with the mouse, if any.
+        drag: Option<usize>,
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Back {
+    /// Opened from the always-visible quick menu (or the game); closing returns
+    /// straight to the game.
+    Game,
     Pause,
     Title,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Destination {
+    Game,
+    Pause,
+    Title,
+}
+
+/// Where closing a menu opened from `back` leads.
+fn close_destination(back: Back) -> Destination {
+    match back {
+        Back::Game => Destination::Game,
+        Back::Pause => Destination::Pause,
+        Back::Title => Destination::Title,
+    }
+}
+
+#[derive(Debug, PartialEq)]
 enum Intent {
     None,
     Advance,
@@ -299,16 +336,20 @@ enum Intent {
     NewGame,
     Continue,
     OpenPause,
-    OpenSave,
+    OpenSave(Back),
     OpenLoad(Back),
-    OpenBacklog,
+    OpenBacklog(Back),
     OpenSettings(Back),
     Resume,
     GoTitle,
     Quit,
     PickSlot(usize),
     AdjustSetting(usize, i32),
+    SetSetting(usize, f32),
     ToggleSetting(usize),
+    ToggleSkip,
+    QuickSave,
+    QuickLoad,
     CloseMenu,
 }
 
@@ -330,9 +371,30 @@ fn story_input(
     settings: &Settings,
     dt: f32,
     auto_wait: &mut f64,
+    skip_mode: &mut bool,
 ) -> Intent {
+    if is_key_pressed(KeyCode::F5) {
+        return Intent::QuickSave;
+    }
+    if is_key_pressed(KeyCode::F9) {
+        return Intent::QuickLoad;
+    }
     if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
         return Intent::OpenPause;
+    }
+
+    // The quick menu sits inside the dialogue box; a click there must act on the
+    // button and never also advance the text.
+    if matches!(screen, StoryScreen::Line(_)) {
+        let rects = quick_menu_rects(screen_width(), screen_height());
+        if let Some(index) = clicked(&rects) {
+            return quick_menu_intent(index);
+        }
+        // Wheel-up in the game opens the backlog, as VN players expect.
+        let (_, wheel) = mouse_wheel();
+        if wheel > 0.0 {
+            return Intent::OpenBacklog(Back::Game);
+        }
     }
 
     let confirm = is_mouse_button_pressed(MouseButton::Left)
@@ -343,7 +405,8 @@ fn story_input(
 
     match screen {
         StoryScreen::Line(dialogue) => {
-            if should_skip(ctrl, settings.skip_unread, dialogue.was_seen) {
+            let skipping = should_skip(ctrl || *skip_mode, settings.skip_unread, dialogue.was_seen);
+            if skipping {
                 return Intent::Advance;
             }
             dialogue.tick(dt, settings.text_speed);
@@ -396,6 +459,22 @@ fn story_input(
     }
 }
 
+/// Map the index of a quick-menu button to its action. Order is the order drawn
+/// by [`quick_menu_rects`].
+fn quick_menu_intent(index: usize) -> Intent {
+    match index {
+        0 => Intent::OpenBacklog(Back::Game),
+        1 => Intent::ToggleSkip,
+        2 => Intent::ToggleSetting(1),
+        3 => Intent::OpenSave(Back::Game),
+        4 => Intent::OpenLoad(Back::Game),
+        5 => Intent::QuickSave,
+        6 => Intent::QuickLoad,
+        7 => Intent::OpenSettings(Back::Game),
+        _ => Intent::None,
+    }
+}
+
 /// Ctrl-skip fast-forwards only lines the player has read already, unless the
 /// settings opt into skipping unread lines too.
 fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
@@ -431,20 +510,25 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             }
             match list_input(selected, &pause_items()) {
                 Intent::Choose(0) => Intent::Resume,
-                Intent::Choose(1) => Intent::OpenSave,
+                Intent::Choose(1) => Intent::OpenSave(Back::Pause),
                 Intent::Choose(2) => Intent::OpenLoad(Back::Pause),
-                Intent::Choose(3) => Intent::OpenBacklog,
+                Intent::Choose(3) => Intent::OpenBacklog(Back::Pause),
                 Intent::Choose(4) => Intent::OpenSettings(Back::Pause),
                 Intent::Choose(5) => Intent::GoTitle,
                 _ => Intent::None,
             }
         }
-        Menu::Save { selected, slots } => {
+        Menu::Save {
+            selected,
+            slots,
+            scroll,
+            back: _,
+        } => {
             if back_pressed {
                 return Intent::CloseMenu;
             }
             let items = slot_items(slots, false);
-            match list_input(selected, &items) {
+            match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
             }
@@ -452,21 +536,21 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
         Menu::Load {
             selected,
             slots,
+            scroll,
             back: _,
         } => {
             if back_pressed {
                 return Intent::CloseMenu;
             }
             let items = slot_items(slots, true);
-            match list_input(selected, &items) {
+            match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
                 }
-                Intent::Choose(_) => Intent::None,
                 _ => Intent::None,
             }
         }
-        Menu::Backlog { scroll } => {
+        Menu::Backlog { scroll, back: _ } => {
             if back_pressed
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
@@ -499,42 +583,59 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             }
             Intent::None
         }
-        Menu::Settings { selected, .. } => {
-            let count = 7;
+        Menu::Settings { selected, drag, .. } => {
             if back_pressed {
                 return Intent::CloseMenu;
             }
+            let rects = settings_rects(screen_width(), screen_height());
+            let tracks = settings_track_rects(&rects);
+
             if is_key_pressed(KeyCode::Down) {
-                *selected = (*selected + 1) % count;
+                *selected = (*selected + 1) % SETTINGS_COUNT;
             }
             if is_key_pressed(KeyCode::Up) {
-                *selected = (*selected + count - 1) % count;
+                *selected = (*selected + SETTINGS_COUNT - 1) % SETTINGS_COUNT;
             }
-            let rects = centered_rects(count, screen_width(), screen_height());
             if let Some(index) = hovered(&rects) {
                 *selected = index;
             }
-            if *selected == 6 {
-                if is_key_pressed(KeyCode::Enter)
-                    || is_key_pressed(KeyCode::Space)
-                    || clicked(&rects).is_some()
-                {
-                    return Intent::CloseMenu;
+
+            // A press starts a slider drag, flips a toggle, or presses Back.
+            if is_mouse_button_pressed(MouseButton::Left) {
+                if let Some(index) = hovered(&rects) {
+                    if index == SETTINGS_COUNT - 1 {
+                        return Intent::CloseMenu;
+                    }
+                    if let Some(spec) = setting_spec(index) {
+                        *drag = Some(index);
+                        let (x, _) = mouse_position();
+                        return Intent::SetSetting(index, spec.value_at_x(x, tracks[index]));
+                    }
+                    return Intent::ToggleSetting(index);
                 }
-                return Intent::None;
             }
-            let is_bool = matches!(*selected, 1 | 3);
-            if is_bool {
-                if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
-                    return Intent::ToggleSetting(*selected);
+            // Keep following the mouse while the button is held down.
+            if let Some(index) = *drag {
+                if is_mouse_button_down(MouseButton::Left) {
+                    if let Some(spec) = setting_spec(index) {
+                        let (x, _) = mouse_position();
+                        return Intent::SetSetting(index, spec.value_at_x(x, tracks[index]));
+                    }
+                } else {
+                    *drag = None;
                 }
-                if let Some(index) = clicked(&rects) {
-                    if index == *selected {
-                        return Intent::ToggleSetting(*selected);
+            }
+
+            // Mouse wheel over a slider changes it in small steps.
+            let (_, wheel) = mouse_wheel();
+            if wheel.abs() > 0.0 {
+                if let Some(index) = hovered(&rects) {
+                    if setting_spec(index).is_some() {
+                        return Intent::AdjustSetting(index, if wheel > 0.0 { 1 } else { -1 });
                     }
                 }
-                return Intent::None;
             }
+
             let mut direction = 0;
             if is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D) {
                 direction = 1;
@@ -542,18 +643,21 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A) {
                 direction = -1;
             }
-            if let Some((x, _)) = mouse_position_opt() {
-                if is_mouse_button_pressed(MouseButton::Left) {
-                    if let Some(index) = hovered(&rects) {
-                        if index == *selected {
-                            let rect = rects[index];
-                            direction = if x >= rect.x + rect.w * 0.5 { 1 } else { -1 };
-                        }
-                    }
+            if direction != 0 {
+                if setting_spec(*selected).is_some() {
+                    return Intent::AdjustSetting(*selected, direction);
+                }
+                if matches!(*selected, 1 | 3) {
+                    return Intent::ToggleSetting(*selected);
                 }
             }
-            if direction != 0 {
-                return Intent::AdjustSetting(*selected, direction);
+
+            if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
+                match *selected {
+                    i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
+                    1 | 3 => return Intent::ToggleSetting(*selected),
+                    _ => {}
+                }
             }
             Intent::None
         }
@@ -600,30 +704,6 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool) -> Vec<(String, bool)> {
         .collect()
 }
 
-fn settings_items(settings: &Settings) -> Vec<(String, bool)> {
-    vec![
-        (format!("Text speed: {:.0} cps", settings.text_speed), true),
-        (
-            format!("Auto-advance: {}", on_off(settings.auto_advance)),
-            true,
-        ),
-        (format!("Auto delay: {:.1} s", settings.auto_delay), true),
-        (
-            format!("Skip unread: {}", yes_no(settings.skip_unread)),
-            true,
-        ),
-        (
-            format!("Music volume: {:.0}%", settings.music_volume * 100.0),
-            true,
-        ),
-        (
-            format!("Sound volume: {:.0}%", settings.sound_volume * 100.0),
-            true,
-        ),
-        ("Back".to_string(), true),
-    ]
-}
-
 /// Shared list navigation: Up/Down, mouse hover and click. Returns
 /// `Intent::Choose(index)` on a confirmed enabled item.
 fn list_input(selected: &mut usize, items: &[(String, bool)]) -> Intent {
@@ -641,6 +721,61 @@ fn list_input(selected: &mut usize, items: &[(String, bool)]) -> Intent {
         *selected = index;
     }
     if let Some(index) = clicked(&rects) {
+        if items.get(index).is_some_and(|(_, enabled)| *enabled) {
+            return Intent::Choose(index);
+        }
+    }
+    let confirm = is_key_pressed(KeyCode::Space)
+        || is_key_pressed(KeyCode::Enter)
+        || is_key_pressed(KeyCode::KpEnter);
+    if confirm && items.get(*selected).is_some_and(|(_, enabled)| *enabled) {
+        return Intent::Choose(*selected);
+    }
+    Intent::None
+}
+
+/// How many list rows fit on screen without clipping.
+fn list_visible_count(sh: f32) -> usize {
+    (((sh - 100.0) / (MENU_ITEM_H + MENU_GAP)).floor() as usize).max(1)
+}
+
+/// List navigation with a scroll window (save/load): Up/Down, mouse wheel,
+/// hover and click. `selected`/`scroll` are absolute indices into `items`.
+fn scroll_list_input(selected: &mut usize, scroll: &mut usize, items: &[(String, bool)]) -> Intent {
+    if items.is_empty() {
+        *selected = 0;
+        *scroll = 0;
+        return Intent::None;
+    }
+    let visible = list_visible_count(screen_height()).min(items.len());
+    let max_scroll = items.len().saturating_sub(visible);
+
+    if is_key_pressed(KeyCode::Down) {
+        *selected = (*selected + 1) % items.len();
+    }
+    if is_key_pressed(KeyCode::Up) {
+        *selected = (*selected + items.len() - 1) % items.len();
+    }
+    let (_, wheel) = mouse_wheel();
+    if wheel.abs() > 0.0 {
+        let delta = -wheel.signum() as i32;
+        *scroll = (*scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
+    }
+    // Keep the selected row inside the visible window.
+    if *selected < *scroll {
+        *scroll = *selected;
+    }
+    if *selected >= *scroll + visible {
+        *scroll = *selected + 1 - visible;
+    }
+    *scroll = (*scroll).min(max_scroll);
+
+    let rects = centered_rects(visible, screen_width(), screen_height());
+    if let Some(local) = hovered(&rects) {
+        *selected = *scroll + local;
+    }
+    if let Some(local) = clicked(&rects) {
+        let index = *scroll + local;
         if items.get(index).is_some_and(|(_, enabled)| *enabled) {
             return Intent::Choose(index);
         }
@@ -738,27 +873,38 @@ fn apply<'a>(
             }
         }
         Intent::OpenPause => ui.menu = Some(Menu::Pause { selected: 0 }),
-        Intent::OpenSave => {
+        Intent::OpenSave(back) => {
             let slots = read_slots(store);
-            ui.menu = Some(Menu::Save { selected: 0, slots });
+            ui.menu = Some(Menu::Save {
+                selected: 0,
+                slots,
+                scroll: 0,
+                back,
+            });
         }
         Intent::OpenLoad(back) => {
             let slots = read_slots(store);
             ui.menu = Some(Menu::Load {
                 selected: 0,
                 slots,
+                scroll: 0,
                 back,
             });
         }
-        Intent::OpenBacklog => {
+        Intent::OpenBacklog(back) => {
             let visible = backlog_visible_lines(screen_height());
             let len = story.backlog().len();
             ui.menu = Some(Menu::Backlog {
                 scroll: len.saturating_sub(visible),
+                back,
             });
         }
         Intent::OpenSettings(back) => {
-            ui.menu = Some(Menu::Settings { selected: 0, back });
+            ui.menu = Some(Menu::Settings {
+                selected: 0,
+                back,
+                drag: None,
+            });
         }
         Intent::Resume => ui.menu = None,
         Intent::GoTitle => {
@@ -784,10 +930,13 @@ fn apply<'a>(
                         if let Some(Menu::Save {
                             selected,
                             slots: current,
+                            scroll,
+                            ..
                         }) = &mut ui.menu
                         {
                             *current = slots;
                             *selected = (index - 1).min(SLOT_COUNT - 1);
+                            *scroll = 0;
                         }
                     }
                     Err(error) => ui.say(error.to_string()),
@@ -805,21 +954,56 @@ fn apply<'a>(
                 ui.say(error.to_string());
             }
         }
-        Intent::ToggleSetting(index) => {
-            toggle_setting(&mut persistent.settings, index);
+        Intent::SetSetting(index, value) => {
+            set_setting(&mut persistent.settings, index, value);
+            audio.set_music_volume(persistent.settings.music_volume);
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
         }
+        Intent::ToggleSetting(index) => {
+            toggle_setting(&mut persistent.settings, index);
+            if index == 1 {
+                ui.auto_wait = 0.0;
+            }
+            if let Err(error) = store.save_persistent(persistent) {
+                ui.say(error.to_string());
+            }
+        }
+        Intent::ToggleSkip => ui.skip_mode = !ui.skip_mode,
+        Intent::QuickSave => {
+            let slot = story.to_save(storage::now_seconds());
+            match store.save_quick(&slot) {
+                Ok(()) => ui.say("Quick saved"),
+                Err(error) => ui.say(error.to_string()),
+            }
+        }
+        Intent::QuickLoad => match store.load_quick() {
+            Some(slot) => {
+                load_slot(story, bundle, ui, audio, persistent, &slot, font);
+                ui.say("Loaded quick save");
+            }
+            None => ui.say("Nothing to load"),
+        },
         Intent::CloseMenu => {
+            let close_from = match &ui.menu {
+                Some(Menu::Save { back, .. })
+                | Some(Menu::Load { back, .. })
+                | Some(Menu::Backlog { back, .. })
+                | Some(Menu::Settings { back, .. }) => Some(*back),
+                _ => None,
+            };
             ui.menu = match ui.menu.take() {
-                Some(Menu::Load { back, .. }) | Some(Menu::Settings { back, .. }) => match back {
-                    Back::Pause => Some(Menu::Pause { selected: 0 }),
-                    Back::Title => Some(open_title(store)),
+                Some(
+                    Menu::Save { .. }
+                    | Menu::Load { .. }
+                    | Menu::Backlog { .. }
+                    | Menu::Settings { .. },
+                ) => match close_from.map(close_destination) {
+                    Some(Destination::Game) => None,
+                    Some(Destination::Pause) => Some(Menu::Pause { selected: 0 }),
+                    Some(Destination::Title) | None => Some(open_title(store)),
                 },
-                Some(Menu::Save { .. }) | Some(Menu::Backlog { .. }) => {
-                    Some(Menu::Pause { selected: 0 })
-                }
                 other => other,
             };
         }
@@ -878,17 +1062,136 @@ fn read_slots(store: &Store) -> Vec<Option<SaveSlot>> {
         .collect()
 }
 
-fn adjust_setting(settings: &mut Settings, index: usize, direction: i32) {
-    let step = direction as f32;
-    match index {
-        0 => {
-            settings.text_speed = (settings.text_speed + step * 5.0)
-                .clamp(Settings::TEXT_SPEED_MIN, Settings::TEXT_SPEED_MAX)
+/// How one settings slider maps pixels to values. Pure maths so the mapping is
+/// unit-tested without a window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SliderSpec {
+    min: f32,
+    max: f32,
+    /// Value change per wheel notch / arrow key press.
+    step: f32,
+}
+
+impl SliderSpec {
+    fn clamp(&self, value: f32) -> f32 {
+        if value.is_finite() {
+            value.clamp(self.min, self.max)
+        } else {
+            self.min
         }
-        2 => settings.auto_delay = (settings.auto_delay + step * 0.25).max(0.0),
-        4 => settings.music_volume = (settings.music_volume + step * 0.05).clamp(0.0, 1.0),
-        5 => settings.sound_volume = (settings.sound_volume + step * 0.05).clamp(0.0, 1.0),
+    }
+
+    /// Snap a value to the slider's step grid and clamp it to the range.
+    fn quantize(&self, value: f32) -> f32 {
+        let value = self.clamp(value);
+        let steps = ((value - self.min) / self.step).round();
+        self.clamp(self.min + steps * self.step)
+    }
+
+    /// Value at a fraction along the track (`0.0` = left, `1.0` = right).
+    fn value_at_fraction(&self, fraction: f32) -> f32 {
+        let fraction = if fraction.is_finite() {
+            fraction.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.quantize(self.min + fraction * (self.max - self.min))
+    }
+
+    /// Fraction along the track for a value (for drawing knob and fill).
+    fn fraction_of(&self, value: f32) -> f32 {
+        ((self.clamp(value) - self.min) / (self.max - self.min)).clamp(0.0, 1.0)
+    }
+
+    /// Value at an absolute screen `x` over `track` (click / drag mapping).
+    fn value_at_x(&self, x: f32, track: Rect) -> f32 {
+        if track.w <= 0.0 {
+            return self.min;
+        }
+        self.value_at_fraction((x - track.x) / track.w)
+    }
+
+    /// One step up (`direction > 0`) or down from `value`.
+    fn nudged(&self, value: f32, direction: i32) -> f32 {
+        if direction == 0 {
+            return self.quantize(value);
+        }
+        self.quantize(self.clamp(value) + direction.signum() as f32 * self.step)
+    }
+}
+
+/// The slider specification for a settings row, or `None` for toggles/Back.
+fn setting_spec(index: usize) -> Option<SliderSpec> {
+    let spec = match index {
+        0 => SliderSpec {
+            min: 10.0,
+            max: 200.0,
+            step: 5.0,
+        },
+        2 => SliderSpec {
+            min: 0.5,
+            max: 10.0,
+            step: 0.25,
+        },
+        4 | 5 => SliderSpec {
+            min: 0.0,
+            max: 1.0,
+            step: 0.05,
+        },
+        _ => return None,
+    };
+    Some(spec)
+}
+
+fn setting_value(settings: &Settings, index: usize) -> f32 {
+    match index {
+        0 => settings.text_speed,
+        2 => settings.auto_delay,
+        4 => settings.music_volume,
+        5 => settings.sound_volume,
+        _ => 0.0,
+    }
+}
+
+fn set_setting(settings: &mut Settings, index: usize, value: f32) {
+    let Some(spec) = setting_spec(index) else {
+        return;
+    };
+    let value = spec.quantize(value);
+    match index {
+        0 => settings.text_speed = value,
+        2 => settings.auto_delay = value,
+        4 => settings.music_volume = value,
+        5 => settings.sound_volume = value,
         _ => {}
+    }
+}
+
+fn adjust_setting(settings: &mut Settings, index: usize, direction: i32) {
+    let Some(spec) = setting_spec(index) else {
+        return;
+    };
+    set_setting(
+        settings,
+        index,
+        spec.nudged(setting_value(settings, index), direction),
+    );
+}
+
+/// Human-readable value shown at the right of a settings row.
+fn setting_value_text(settings: &Settings, index: usize) -> String {
+    // Older settings may sit outside the UI's slider range (the core allows
+    // text speed 1..=1000). Clamp the label to the same range as the knob so
+    // the two always agree.
+    let Some(spec) = setting_spec(index) else {
+        return String::new();
+    };
+    let value = spec.clamp(setting_value(settings, index));
+    match index {
+        0 => format!("{value:.0} chars/s"),
+        2 => format!("{value:.2} s"),
+        4 | 5 => format!("{:.0}%", value * 100.0),
+        _ => String::new(),
     }
 }
 
@@ -1105,6 +1408,7 @@ fn draw_all(
     story_screen: &StoryScreen,
     menu: Option<&Menu>,
     persistent: &Persistent,
+    skip_mode: bool,
     toast: Option<&(String, f64)>,
     font: &Font,
     bundle: &Bundle,
@@ -1132,39 +1436,48 @@ fn draw_all(
         Some(Menu::Pause { selected }) => {
             draw_menu_overlay("Paused", *selected, &pause_items(), None, font, sw, sh)
         }
-        Some(Menu::Save { selected, slots }) => draw_menu_overlay(
+        Some(Menu::Save {
+            selected,
+            slots,
+            scroll,
+            ..
+        }) => draw_scroll_overlay(
             "Save game",
             *selected,
+            *scroll,
             &slot_items(slots, false),
-            Some("Click a slot; Esc/right-click to go back"),
+            Some("Click a slot; wheel to scroll; Esc/right-click to go back"),
             font,
             sw,
             sh,
         ),
         Some(Menu::Load {
-            selected, slots, ..
-        }) => draw_menu_overlay(
+            selected,
+            slots,
+            scroll,
+            ..
+        }) => draw_scroll_overlay(
             "Load game",
             *selected,
+            *scroll,
             &slot_items(slots, true),
-            Some("Click a saved slot; Esc/right-click to go back"),
+            Some("Click a saved slot; wheel to scroll; Esc/right-click to go back"),
             font,
             sw,
             sh,
         ),
-        Some(Menu::Backlog { scroll }) => {
+        Some(Menu::Backlog { scroll, .. }) => {
             draw_backlog(story, *scroll, font, sw, sh);
         }
-        Some(Menu::Settings { selected, .. }) => draw_menu_overlay(
-            "Settings",
-            *selected,
-            &settings_items(&persistent.settings),
-            Some("Left/Right or click a row's halves to change; Esc to go back"),
-            font,
-            sw,
-            sh,
-        ),
-        None => {}
+        Some(Menu::Settings { selected, drag, .. }) => {
+            draw_settings(&persistent.settings, *selected, *drag, font, sw, sh);
+        }
+        None => {
+            if matches!(story_screen, StoryScreen::Line(_)) {
+                draw_quick_menu(&persistent.settings, skip_mode, font, sw, sh);
+            }
+            draw_status_indicators(&persistent.settings, skip_mode, font, sw);
+        }
     }
 
     if let Some((message, _)) = toast {
@@ -1319,7 +1632,7 @@ fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
 
     if dialogue.page_fully_revealed() {
         let cx = box_x + box_w - 30.0;
-        let cy = box_y + BOX_HEIGHT - 20.0;
+        let cy = box_y + BOX_HEIGHT - QUICK_MENU_HEIGHT - 12.0;
         draw_triangle(
             vec2(cx - 8.0, cy - 5.0),
             vec2(cx + 8.0, cy - 5.0),
@@ -1511,17 +1824,412 @@ fn draw_menu_overlay(
     }
 }
 
+fn draw_list_item(rect: Rect, label: &str, enabled: bool, selected: bool, font: &Font) {
+    let background = if selected {
+        Color::from_rgba(60, 90, 150, 240)
+    } else if enabled {
+        Color::from_rgba(20, 26, 40, 225)
+    } else {
+        Color::from_rgba(16, 18, 26, 200)
+    };
+    draw_rectangle(rect.x, rect.y, rect.w, rect.h, background);
+    draw_rectangle_lines(
+        rect.x,
+        rect.y,
+        rect.w,
+        rect.h,
+        2.0,
+        if selected {
+            Color::from_rgba(170, 200, 255, 255)
+        } else {
+            Color::from_rgba(70, 90, 130, 255)
+        },
+    );
+    let color = if enabled {
+        WHITE
+    } else {
+        Color::from_rgba(110, 120, 140, 255)
+    };
+    let font_size = 24;
+    let width = measure_text(label, Some(font), font_size, 1.0).width;
+    draw_text_ex(
+        label,
+        rect.x + (rect.w - width) / 2.0,
+        rect.y + rect.h / 2.0 + font_size as f32 / 3.0,
+        TextParams {
+            font: Some(font),
+            font_size,
+            color,
+            ..Default::default()
+        },
+    );
+}
+
 fn draw_item_list(items: &[(String, bool)], selected: usize, font: &Font, _sw: f32, _sh: f32) {
     let rects = centered_rects(items.len(), screen_width(), screen_height());
     for (index, (label, enabled)) in items.iter().enumerate() {
+        draw_list_item(
+            rects[index],
+            label,
+            *enabled,
+            index == selected && *enabled,
+            font,
+        );
+    }
+}
+
+/// Draw only the rows of a scrolled save/load list that fit on screen.
+fn draw_scroll_list(
+    items: &[(String, bool)],
+    selected: usize,
+    scroll: usize,
+    font: &Font,
+    sw: f32,
+    sh: f32,
+) {
+    let visible = list_visible_count(sh).min(items.len());
+    if visible == 0 {
+        return;
+    }
+    let rects = centered_rects(visible, sw, sh);
+    for (local, rect) in rects.iter().enumerate() {
+        let index = scroll + local;
+        if let Some((label, enabled)) = items.get(index) {
+            draw_list_item(*rect, label, *enabled, index == selected && *enabled, font);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_scroll_overlay(
+    heading: &str,
+    selected: usize,
+    scroll: usize,
+    items: &[(String, bool)],
+    hint: Option<&str>,
+    font: &Font,
+    sw: f32,
+    sh: f32,
+) {
+    draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 200));
+    draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
+    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    draw_text_ex(
+        heading,
+        (sw - width) / 2.0,
+        sh * 0.1,
+        TextParams {
+            font: Some(font),
+            font_size: 34,
+            color: WHITE,
+            ..Default::default()
+        },
+    );
+    draw_scroll_list(items, selected, scroll, font, sw, sh);
+    if let Some(hint) = hint {
+        let width = measure_text(hint, Some(font), 18, 1.0).width;
+        draw_text_ex(
+            hint,
+            (sw - width) / 2.0,
+            sh - 28.0,
+            TextParams {
+                font: Some(font),
+                font_size: 18,
+                color: Color::from_rgba(150, 170, 210, 255),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Settings sliders
+// ---------------------------------------------------------------------------
+
+fn settings_row_labels() -> [&'static str; SETTINGS_COUNT] {
+    [
+        "Text speed",
+        "Auto-advance",
+        "Auto delay",
+        "Skip unread",
+        "Music volume",
+        "Sound volume",
+        "Back",
+    ]
+}
+
+fn settings_rects(sw: f32, sh: f32) -> Vec<Rect> {
+    let w = (sw * 0.72).min(820.0);
+    let total = SETTINGS_COUNT as f32 * (SETTINGS_ROW_H + SETTINGS_GAP) - SETTINGS_GAP;
+    let x = (sw - w) / 2.0;
+    let mut y = (sh - total) / 2.0;
+    let mut rects = Vec::with_capacity(SETTINGS_COUNT);
+    for _ in 0..SETTINGS_COUNT {
+        rects.push(Rect {
+            x,
+            y,
+            w,
+            h: SETTINGS_ROW_H,
+        });
+        y += SETTINGS_ROW_H + SETTINGS_GAP;
+    }
+    rects
+}
+
+/// Horizontal slider track inside each settings row.
+fn settings_track_rects(rows: &[Rect]) -> Vec<Rect> {
+    rows.iter()
+        .map(|row| Rect {
+            x: row.x + 18.0,
+            y: row.y + row.h - 20.0,
+            w: (row.w - 36.0).max(1.0),
+            h: 8.0,
+        })
+        .collect()
+}
+
+fn draw_settings(
+    settings: &Settings,
+    selected: usize,
+    drag: Option<usize>,
+    font: &Font,
+    sw: f32,
+    sh: f32,
+) {
+    draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 210));
+    draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
+    let heading = "Settings";
+    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    draw_text_ex(
+        heading,
+        (sw - width) / 2.0,
+        sh * 0.1,
+        TextParams {
+            font: Some(font),
+            font_size: 34,
+            color: WHITE,
+            ..Default::default()
+        },
+    );
+
+    let rows = settings_rects(sw, sh);
+    let tracks = settings_track_rects(&rows);
+    let labels = settings_row_labels();
+    for index in 0..SETTINGS_COUNT {
+        let row = rows[index];
+        let is_selected = index == selected;
+        draw_rectangle(
+            row.x,
+            row.y,
+            row.w,
+            row.h,
+            if is_selected {
+                Color::from_rgba(34, 50, 80, 235)
+            } else {
+                Color::from_rgba(18, 24, 38, 220)
+            },
+        );
+        draw_rectangle_lines(
+            row.x,
+            row.y,
+            row.w,
+            row.h,
+            2.0,
+            if is_selected {
+                Color::from_rgba(140, 180, 250, 255)
+            } else {
+                Color::from_rgba(60, 80, 120, 255)
+            },
+        );
+
+        let label_size = 22;
+        if index == SETTINGS_COUNT - 1 {
+            // The Back row is a button: centre its label.
+            let width = measure_text(labels[index], Some(font), label_size, 1.0).width;
+            draw_text_ex(
+                labels[index],
+                row.x + (row.w - width) / 2.0,
+                row.y + row.h / 2.0 + 8.0,
+                TextParams {
+                    font: Some(font),
+                    font_size: label_size,
+                    color: WHITE,
+                    ..Default::default()
+                },
+            );
+            continue;
+        }
+
+        draw_text_ex(
+            labels[index],
+            row.x + 18.0,
+            row.y + 28.0,
+            TextParams {
+                font: Some(font),
+                font_size: label_size,
+                color: Color::from_rgba(210, 225, 250, 255),
+                ..Default::default()
+            },
+        );
+
+        match setting_spec(index) {
+            Some(spec) => {
+                let value = setting_value(settings, index);
+                let value_text = setting_value_text(settings, index);
+                let text_width = measure_text(&value_text, Some(font), 20, 1.0).width;
+                draw_text_ex(
+                    &value_text,
+                    row.x + row.w - 18.0 - text_width,
+                    row.y + 28.0,
+                    TextParams {
+                        font: Some(font),
+                        font_size: 20,
+                        color: Color::from_rgba(180, 205, 250, 255),
+                        ..Default::default()
+                    },
+                );
+
+                let track = tracks[index];
+                draw_rectangle(
+                    track.x,
+                    track.y,
+                    track.w,
+                    track.h,
+                    Color::from_rgba(40, 50, 70, 255),
+                );
+                let fraction = spec.fraction_of(value);
+                draw_rectangle(
+                    track.x,
+                    track.y,
+                    track.w * fraction,
+                    track.h,
+                    if is_selected || drag == Some(index) {
+                        Color::from_rgba(120, 170, 245, 255)
+                    } else {
+                        Color::from_rgba(80, 120, 180, 255)
+                    },
+                );
+                let knob_x = track.x + track.w * fraction;
+                draw_circle(
+                    knob_x,
+                    track.y + track.h / 2.0,
+                    9.0,
+                    if is_selected || drag == Some(index) {
+                        Color::from_rgba(210, 230, 255, 255)
+                    } else {
+                        Color::from_rgba(160, 190, 235, 255)
+                    },
+                );
+            }
+            None => {
+                // Toggle switch (Auto-advance / Skip unread).
+                let on = if index == 1 {
+                    settings.auto_advance
+                } else {
+                    settings.skip_unread
+                };
+                let switch = Rect {
+                    x: row.x + row.w - 18.0 - 54.0,
+                    y: row.y + row.h / 2.0 - 14.0,
+                    w: 54.0,
+                    h: 28.0,
+                };
+                draw_rectangle(
+                    switch.x,
+                    switch.y,
+                    switch.w,
+                    switch.h,
+                    if on {
+                        Color::from_rgba(70, 130, 200, 255)
+                    } else {
+                        Color::from_rgba(45, 55, 75, 255)
+                    },
+                );
+                let knob_x = if on {
+                    switch.x + switch.w - 14.0
+                } else {
+                    switch.x + 14.0
+                };
+                draw_circle(
+                    knob_x,
+                    switch.y + switch.h / 2.0,
+                    10.0,
+                    Color::from_rgba(225, 235, 255, 255),
+                );
+            }
+        }
+    }
+
+    let hint = "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back";
+    let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
+    draw_text_ex(
+        hint,
+        (sw - hint_width) / 2.0,
+        sh - 24.0,
+        TextParams {
+            font: Some(font),
+            font_size: 18,
+            color: Color::from_rgba(150, 170, 210, 255),
+            ..Default::default()
+        },
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Quick menu
+// ---------------------------------------------------------------------------
+
+/// Quick-menu buttons and their hover tooltips (label, tooltip).
+const QUICK_MENU: [(&str, &str); 8] = [
+    ("Backlog", "Backlog (wheel up)"),
+    ("Skip", "Skip read text (hold Ctrl)"),
+    ("Auto", "Auto-advance"),
+    ("Save", "Save game"),
+    ("Load", "Load game"),
+    ("Q.Save", "Quick save (F5)"),
+    ("Q.Load", "Quick load (F9)"),
+    ("Settings", "Settings (Esc)"),
+];
+
+fn quick_menu_rects(sw: f32, sh: f32) -> Vec<Rect> {
+    let box_x = BOX_MARGIN;
+    let box_w = sw - BOX_MARGIN * 2.0;
+    let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
+    let y = box_y + BOX_HEIGHT - QUICK_MENU_HEIGHT + 4.0;
+    let h = QUICK_MENU_HEIGHT - 8.0;
+    let inner_x = box_x + 8.0;
+    let inner_w = box_w - 16.0;
+    let gap = 6.0;
+    let count = QUICK_MENU.len() as f32;
+    let w = (inner_w - gap * (count - 1.0)) / count;
+    (0..QUICK_MENU.len())
+        .map(|index| Rect {
+            x: inner_x + index as f32 * (w + gap),
+            y,
+            w,
+            h,
+        })
+        .collect()
+}
+
+fn draw_quick_menu(settings: &Settings, skip_mode: bool, font: &Font, sw: f32, sh: f32) {
+    let rects = quick_menu_rects(sw, sh);
+    for (index, (label, _)) in QUICK_MENU.iter().enumerate() {
         let rect = rects[index];
-        let is_selected = index == selected && *enabled;
-        let background = if is_selected {
-            Color::from_rgba(60, 90, 150, 240)
-        } else if *enabled {
-            Color::from_rgba(20, 26, 40, 225)
+        let active = match index {
+            1 => skip_mode,
+            2 => settings.auto_advance,
+            _ => false,
+        };
+        let is_hovered = mouse_position_opt()
+            .map(|(x, y)| point_in_rect(x, y, rect))
+            .unwrap_or(false);
+        let background = if active {
+            Color::from_rgba(70, 130, 200, 240)
+        } else if is_hovered {
+            Color::from_rgba(50, 70, 110, 235)
         } else {
-            Color::from_rgba(16, 18, 26, 200)
+            Color::from_rgba(24, 32, 50, 230)
         };
         draw_rectangle(rect.x, rect.y, rect.w, rect.h, background);
         draw_rectangle_lines(
@@ -1529,32 +2237,94 @@ fn draw_item_list(items: &[(String, bool)], selected: usize, font: &Font, _sw: f
             rect.y,
             rect.w,
             rect.h,
-            2.0,
-            if is_selected {
-                Color::from_rgba(170, 200, 255, 255)
+            1.0,
+            if active {
+                Color::from_rgba(190, 220, 255, 255)
             } else {
-                Color::from_rgba(70, 90, 130, 255)
+                Color::from_rgba(80, 100, 140, 255)
             },
         );
-        let color = if *enabled {
-            WHITE
-        } else {
-            Color::from_rgba(110, 120, 140, 255)
-        };
-        let font_size = 24;
+        let font_size = 16;
         let width = measure_text(label, Some(font), font_size, 1.0).width;
         draw_text_ex(
             label,
             rect.x + (rect.w - width) / 2.0,
-            rect.y + rect.h / 2.0 + font_size as f32 / 3.0,
+            rect.y + rect.h / 2.0 + 6.0,
             TextParams {
                 font: Some(font),
                 font_size,
-                color,
+                color: if active {
+                    WHITE
+                } else {
+                    Color::from_rgba(205, 220, 245, 255)
+                },
                 ..Default::default()
             },
         );
     }
+
+    // Hotkey tooltip on hover.
+    if let Some(index) = hovered(&rects) {
+        let tip = QUICK_MENU[index].1;
+        let size = 18;
+        let width = measure_text(tip, Some(font), size, 1.0).width;
+        let rect = rects[index];
+        let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
+        let x = (rect.x + rect.w / 2.0 - width / 2.0 - 8.0)
+            .max(8.0)
+            .min((sw - width - 24.0).max(8.0));
+        // Never cover the dialogue text: draw the tooltip above the box.
+        let y = box_top - 34.0;
+        draw_rectangle(x, y, width + 16.0, 28.0, Color::from_rgba(12, 18, 30, 240));
+        draw_text_ex(
+            tip,
+            x + 8.0,
+            y + 20.0,
+            TextParams {
+                font: Some(font),
+                font_size: size,
+                color: Color::from_rgba(220, 235, 255, 255),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+/// A small top-right badge while Skip/Auto are active.
+fn draw_status_indicators(settings: &Settings, skip_mode: bool, font: &Font, sw: f32) {
+    let mut parts: Vec<&str> = Vec::new();
+    if skip_mode {
+        parts.push("SKIP ▶▶");
+    }
+    if settings.auto_advance {
+        parts.push("AUTO ▶");
+    }
+    if parts.is_empty() {
+        return;
+    }
+    let text = parts.join("   ");
+    let size = 20;
+    let width = measure_text(&text, Some(font), size, 1.0).width;
+    let pad = 12.0;
+    let x = sw - width - pad * 2.0 - 16.0;
+    draw_rectangle(
+        x,
+        12.0,
+        width + pad * 2.0,
+        32.0,
+        Color::from_rgba(20, 40, 70, 235),
+    );
+    draw_text_ex(
+        &text,
+        x + pad,
+        34.0,
+        TextParams {
+            font: Some(font),
+            font_size: size,
+            color: Color::from_rgba(180, 220, 255, 255),
+            ..Default::default()
+        },
+    );
 }
 
 fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
@@ -1636,7 +2406,10 @@ fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
     let width = measure_text(&text, Some(font), 22, 1.0).width;
     let pad = 18.0;
     let x = (sw - width) / 2.0 - pad;
-    let y = sh * 0.86;
+    // Above the dialogue box (and above the quick-menu tooltip strip), so the
+    // message never covers the line being read.
+    let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
+    let y = (box_top - 52.0).max(56.0);
     draw_rectangle(
         x,
         y - 26.0,
@@ -1759,22 +2532,6 @@ fn clip(text: &str, max_chars: usize) -> String {
     let mut clipped: String = text.chars().take(max_chars.saturating_sub(1)).collect();
     clipped.push('…');
     clipped
-}
-
-fn on_off(value: bool) -> &'static str {
-    if value {
-        "on"
-    } else {
-        "off"
-    }
-}
-
-fn yes_no(value: bool) -> &'static str {
-    if value {
-        "yes"
-    } else {
-        "no"
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1975,6 +2732,113 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
+    }
+
+    #[test]
+    fn slider_maps_pixels_to_values_and_clamps() {
+        let spec = SliderSpec {
+            min: 0.0,
+            max: 1.0,
+            step: 0.05,
+        };
+        let track = Rect {
+            x: 100.0,
+            y: 0.0,
+            w: 200.0,
+            h: 8.0,
+        };
+        // Left/right ends map to min/max; clicks outside the track clamp.
+        assert_eq!(spec.value_at_x(100.0, track), 0.0);
+        assert_eq!(spec.value_at_x(300.0, track), 1.0);
+        assert_eq!(spec.value_at_x(20.0, track), 0.0);
+        assert_eq!(spec.value_at_x(900.0, track), 1.0);
+        assert!((spec.value_at_x(200.0, track) - 0.5).abs() < 1e-4);
+
+        // The text-speed slider maps its midpoint to 105 cps.
+        let text = setting_spec(0).expect("text speed is a slider");
+        assert!((text.value_at_fraction(0.5) - 105.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn slider_wheel_steps_and_clamps() {
+        let mut settings = Settings::default();
+        adjust_setting(&mut settings, 4, -1);
+        assert!((settings.music_volume - 0.75).abs() < 1e-5);
+        for _ in 0..100 {
+            adjust_setting(&mut settings, 4, -1);
+        }
+        assert_eq!(settings.music_volume, 0.0);
+        for _ in 0..100 {
+            adjust_setting(&mut settings, 4, 1);
+        }
+        assert_eq!(settings.music_volume, 1.0);
+
+        let mut settings = Settings {
+            text_speed: 10.0,
+            ..Default::default()
+        };
+        adjust_setting(&mut settings, 0, -1);
+        assert_eq!(settings.text_speed, 10.0);
+        settings.text_speed = 200.0;
+        adjust_setting(&mut settings, 0, 1);
+        assert_eq!(settings.text_speed, 200.0);
+    }
+
+    #[test]
+    fn set_setting_quantizes_to_the_step() {
+        let mut settings = Settings::default();
+        set_setting(&mut settings, 0, 123.0);
+        assert_eq!(settings.text_speed, 125.0);
+        set_setting(&mut settings, 4, 0.37);
+        assert!((settings.music_volume - 0.35).abs() < 1e-5);
+        set_setting(&mut settings, 5, 5.0);
+        assert_eq!(settings.sound_volume, 1.0);
+    }
+
+    #[test]
+    fn out_of_range_legacy_settings_show_the_clamped_value() {
+        let settings = Settings {
+            text_speed: 300.0,
+            auto_delay: 50.0,
+            music_volume: 1.5,
+            ..Default::default()
+        };
+        assert_eq!(setting_value_text(&settings, 0), "200 chars/s");
+        assert_eq!(setting_value_text(&settings, 2), "10.00 s");
+        assert_eq!(setting_value_text(&settings, 4), "100%");
+    }
+
+    #[test]
+    fn quick_menu_menus_close_back_to_the_game() {
+        // Backlog, Save, Load, Settings opened from the quick menu return to the
+        // game, not to a Pause menu that needs a second "Resume" click.
+        assert_eq!(quick_menu_intent(0), Intent::OpenBacklog(Back::Game));
+        assert_eq!(quick_menu_intent(3), Intent::OpenSave(Back::Game));
+        assert_eq!(quick_menu_intent(4), Intent::OpenLoad(Back::Game));
+        assert_eq!(quick_menu_intent(7), Intent::OpenSettings(Back::Game));
+    }
+
+    #[test]
+    fn closing_a_menu_returns_to_where_it_was_opened() {
+        assert_eq!(close_destination(Back::Game), Destination::Game);
+        assert_eq!(close_destination(Back::Pause), Destination::Pause);
+        assert_eq!(close_destination(Back::Title), Destination::Title);
+    }
+
+    #[test]
+    fn quick_menu_has_eight_non_overlapping_buttons_in_the_box() {
+        let sw = 1280.0;
+        let sh = 720.0;
+        let rects = quick_menu_rects(sw, sh);
+        assert_eq!(rects.len(), QUICK_MENU.len());
+        let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
+        for rect in &rects {
+            assert!(rect.y >= box_y);
+            assert!(rect.y + rect.h <= box_y + BOX_HEIGHT);
+        }
+        for pair in rects.windows(2) {
+            assert!(pair[0].x + pair[0].w <= pair[1].x + 0.01);
+        }
     }
 
     #[test]

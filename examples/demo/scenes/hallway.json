@@ -19,6 +19,10 @@
       "character": "mira"
     },
     {
+      "type": "sound",
+      "asset": "assets/audio/door_close.ogg"
+    },
+    {
       "type": "line",
       "text": "The bell rings. Time for class."
     }
