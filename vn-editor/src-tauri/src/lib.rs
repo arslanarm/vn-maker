@@ -27,6 +27,7 @@ pub fn run() {
             commands::validate_project,
             commands::preview_start,
             commands::preview_stuck,
+            commands::preview_error,
             commands::export_targets,
             commands::font_status,
             commands::export_project,

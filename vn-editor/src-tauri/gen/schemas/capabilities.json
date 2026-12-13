@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Editor window: core events + dialog plugin only (no fs).","local":true,"windows":["main"],"permissions":["core:default","dialog:default"]}}
+{"default":{"identifier":"default","description":"Editor window: core events + dialog plugin only (no fs).","local":true,"windows":["main"],"permissions":["core:default","dialog:default"]},"preview":{"identifier":"preview","description":"Preview window: app commands only, no dialog, no fs, no plugin permissions.","local":true,"windows":["preview"],"permissions":[]}}

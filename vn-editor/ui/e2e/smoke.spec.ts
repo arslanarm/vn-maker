@@ -46,7 +46,7 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await expect(page.getByRole("status")).toContainText("Saved");
 });
 
-test("theme tab and mock preview with stuck problem", async ({ page }) => {
+test("theme tab and mock preview bridge: ended, stuck and error", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Theme", exact: true }).click();
@@ -59,8 +59,18 @@ test("theme tab and mock preview with stuck problem", async ({ page }) => {
 
   await page.getByRole("button", { name: "Play from here" }).click();
   await expect(page.getByRole("dialog", { name: "Mock preview" })).toBeVisible();
-  await page.getByRole("button", { name: "Simulate stuck" }).click();
+  await expect(page.locator('iframe[title="Mock player"]')).toHaveAttribute(
+    "src",
+    /\/mock-player\/index\.html\?scene=/,
+  );
+  const player = page.frameLocator('iframe[title="Mock player"]');
+  await expect(player.getByText(/Scene:/)).toBeVisible();
+  await player.getByRole("button", { name: "Play to end" }).click();
+  await expect(page.getByRole("heading", { name: "The End" })).toBeVisible();
+  await player.getByRole("button", { name: "Force stuck" }).click();
   await page.getByRole("button", { name: "Open Problems" }).click();
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
+  await player.getByRole("button", { name: "Unknown scene" }).click();
+  await expect(page.getByRole("alert")).toContainText(/Could not start the story/);
   await page.getByRole("button", { name: "Close preview" }).click();
 });

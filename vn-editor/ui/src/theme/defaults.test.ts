@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import fixture from "./default-theme.json";
 import {
   DEFAULT_THEME,
   clone,
@@ -10,6 +11,10 @@ import {
 } from "./defaults";
 
 describe("theme defaults/form helpers", () => {
+  it("matches the vn-core Theme::default() fixture exactly", () => {
+    expect(DEFAULT_THEME).toEqual(fixture);
+  });
+
   it("merges defaults with a partial theme without mutating defaults", () => {
     const pristine = clone(DEFAULT_THEME);
     const theme = themeForEditing({

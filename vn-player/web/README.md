@@ -73,16 +73,20 @@ compositor messages, unrelated to the player. Neither affects behaviour.
 
 ## Editor preview bridge (`vn_preview.js`)
 
-The wasm player imports four functions from this plugin:
+The wasm player imports these functions from this plugin:
 
 - `vn_preview_query_len` / `vn_preview_query` — the page's `location.search`;
   Rust parses `?scene=<id>` and optional `?step=<stable step id>`.
 - `vn_preview_stuck(scene)` — called when `Story::stuck_at()` stops the story.
 - `vn_preview_end()` — called on a normal ending.
+- `vn_preview_error(message)` — called when the requested scene/step cannot
+  start; the editor shows the message instead of an empty preview.
 
 The plugin forwards them to the parent frame as
-`postMessage({type:"vn-preview-stuck", scene})` / `{type:"vn-preview-ended"}` and
-also calls `window.__VN_PREVIEW_ON_STUCK?.(scene)` /
-`window.__VN_PREVIEW_ON_END?.()` for the wrapper. Exported games with no query
-string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
-`window.vnPreviewNotifyEnd()` are exposed so tests can drive the bridge directly.
+`postMessage({type:"vn-preview-stuck", scene})` / `{type:"vn-preview-ended"}` /
+`{type:"vn-preview-error", message}` and also calls
+`window.__VN_PREVIEW_ON_STUCK?.(scene)` / `window.__VN_PREVIEW_ON_END?.()` /
+`window.__VN_PREVIEW_ON_ERROR?.(message)` for the wrapper. Exported games with no
+query string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
+`window.vnPreviewNotifyEnd()` / `window.vnPreviewNotifyError(message)` are
+exposed so tests can drive the bridge directly.

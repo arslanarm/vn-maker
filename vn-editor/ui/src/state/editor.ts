@@ -39,6 +39,7 @@ export interface EditorState {
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
+  previewError: string | null;
   loadRecent(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
@@ -70,6 +71,7 @@ export interface EditorState {
   startPreview(): Promise<void>;
   closePreview(): void;
   previewStuck(scene: string): void;
+  previewFailed(message: string): void;
   markPreviewEnded(): void;
 }
 
@@ -99,6 +101,7 @@ export function createEditorStore(api: EditorApi) {
     runtimeIssues: [],
     preview: null,
     previewEnded: false,
+    previewError: null,
     async loadRecent() {
       try {
         const [recent, info] = await Promise.all([
@@ -321,14 +324,19 @@ export function createEditorStore(api: EditorApi) {
       try {
         const info = await get().api.previewStart({ start_scene: scene });
         if (info.mock) {
-          set({ preview: info, previewEnded: false, runtimeIssues: [] });
+          set({
+            preview: info,
+            previewEnded: false,
+            previewError: null,
+            runtimeIssues: [],
+          });
         }
       } catch (error) {
         set({ error: String(error) });
       }
     },
     closePreview() {
-      set({ preview: null, previewEnded: false });
+      set({ preview: null, previewEnded: false, previewError: null });
     },
     previewStuck(scene) {
       const issue: Issue = {
@@ -340,6 +348,12 @@ export function createEditorStore(api: EditorApi) {
         message: `The story got stuck in scene "${scene}": it loops forever without dialogue or a choice.`,
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
+    },
+    previewFailed(message) {
+      set((state) => ({
+        previewError: message,
+        error: state.preview ? state.error : `Preview failed: ${message}`,
+      }));
     },
     markPreviewEnded() {
       set({ previewEnded: true });

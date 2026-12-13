@@ -45,21 +45,12 @@ pub fn prepare(
     std::fs::write(cache_dir.join("player.html"), index).map_err(|error| error.to_string())?;
     for name in TEMPLATE_FILES {
         let source = web.join(name);
-        if source.is_file() {
-            std::fs::copy(&source, cache_dir.join(name)).map_err(|error| error.to_string())?;
-        } else if name == "vn_preview.js" {
-            // Templates built before the preview hooks don't have it yet.
-            let fallback = Path::new("vn-player/web/vn_preview.js");
-            if fallback.is_file() {
-                std::fs::copy(fallback, cache_dir.join(name)).map_err(|error| error.to_string())?;
-            } else {
-                return Err(
-                    "Preview bridge `vn_preview.js` is missing from the web template.".into(),
-                );
-            }
-        } else {
-            return Err(format!("Web template is missing `{name}`."));
+        if !source.is_file() {
+            return Err(format!(
+                "Web template is missing `{name}`. Run scripts/build-player.sh web."
+            ));
         }
+        std::fs::copy(&source, cache_dir.join(name)).map_err(|error| error.to_string())?;
     }
     Ok(cache_dir.to_path_buf())
 }
@@ -84,6 +75,19 @@ fn font_options() -> FontOptions {
     }
 }
 
+/// The URL the preview window loads. On Windows and Android custom protocols
+/// are served as `http://<scheme>.localhost`; Linux/macOS keep `vnprev://`.
+pub fn url() -> &'static str {
+    #[cfg(any(windows, target_os = "android"))]
+    {
+        "http://vnprev.localhost/index.html"
+    }
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        "vnprev://localhost/index.html"
+    }
+}
+
 /// Write the wrapper page with the preview iframe and bridge forwarding.
 pub fn write_wrapper(cache_dir: &Path, scene: &str) -> Result<(), String> {
     let scene_json = serde_json::to_string(scene).map_err(|error| error.to_string())?;
@@ -103,10 +107,15 @@ window.addEventListener("message", (event) => {{
   if (data.type === "vn-preview-stuck") {{
     show("Story stuck in scene " + data.scene);
     if (window.__TAURI__?.core?.invoke) {{
-      window.__TAURI__.core.invoke("preview_stuck", {{ scene: data.scene, at: 0 }}).catch(() => {{}});
+      window.__TAURI__.core.invoke("preview_stuck", {{ scene: data.scene }}).catch(() => {{}});
     }}
   }} else if (data.type === "vn-preview-ended") {{
     show("The End");
+  }} else if (data.type === "vn-preview-error") {{
+    show("Preview error: " + data.message);
+    if (window.__TAURI__?.core?.invoke) {{
+      window.__TAURI__.core.invoke("preview_error", {{ message: data.message }}).catch(() => {{}});
+    }}
   }}
 }});
 </script></body></html>"#
@@ -182,9 +191,10 @@ mod tests {
         prepare(&project, &templates, &cache).unwrap();
         write_wrapper(&cache, "s").unwrap();
         assert!(cache.join("game.vnb").is_file());
-        assert!(std::fs::read_to_string(cache.join("index.html"))
-            .unwrap()
-            .contains("vn-preview-stuck"));
+        let index_html = std::fs::read_to_string(cache.join("index.html")).unwrap();
+        assert!(index_html.contains("vn-preview-stuck"));
+        assert!(index_html.contains("vn-preview-error"));
+        assert!(index_html.contains("preview_error"));
         assert!(cache.join("player.html").is_file());
         let index = response(&cache, "/index.html");
         assert_eq!(index.status(), 200);

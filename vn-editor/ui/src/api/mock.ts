@@ -256,7 +256,7 @@ export const mockApi: EditorApi = {
   async previewStart(req) {
     const scene = encodeURIComponent(req.start_scene);
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
-    return { url: `/?preview=1&scene=${scene}${step}`, mock: true };
+    return { url: `/mock-player/index.html?scene=${scene}${step}`, mock: true };
   },
 };
 

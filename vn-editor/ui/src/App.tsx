@@ -15,13 +15,39 @@ export function App() {
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
-    let unlisten: (() => void) | undefined;
+    let unlistenStuck: (() => void) | undefined;
+    let unlistenError: (() => void) | undefined;
+    let disposed = false;
     void import("@tauri-apps/api/event").then(async ({ listen }) => {
-      unlisten = await listen<{ scene: string; at: number }>("preview://stuck", (event) => {
-        useEditor.getState().previewStuck(event.payload.scene);
-      });
+      const stuck = await listen<{ scene: string }>(
+        "preview://stuck",
+        (event) => {
+          useEditor.getState().previewStuck(event.payload.scene);
+        },
+      );
+      if (disposed) {
+        stuck();
+        return;
+      }
+      unlistenStuck = stuck;
+      const error = await listen<{ message: string }>(
+        "preview://error",
+        (event) => {
+          useEditor.getState().previewFailed(event.payload.message);
+        },
+      );
+      if (disposed) {
+        error();
+        stuck();
+        return;
+      }
+      unlistenError = error;
     });
-    return () => unlisten?.();
+    return () => {
+      disposed = true;
+      unlistenStuck?.();
+      unlistenError?.();
+    };
   }, []);
 
   return (

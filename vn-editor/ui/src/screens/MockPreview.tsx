@@ -1,16 +1,37 @@
+import { useEffect, useRef } from "react";
 import { useEditor } from "../store";
 
-/// The browser mock has no wasm player window; this overlay plays the role of
-/// the preview window and simulates the vn-preview bridge events.
+/// The browser mock has no wasm player window; the iframe stands in for the
+/// `vnprev://` player and reports through the same postMessage bridge.
 export function MockPreview() {
   const preview = useEditor((state) => state.preview);
   const ended = useEditor((state) => state.previewEnded);
+  const previewError = useEditor((state) => state.previewError);
   const sceneId = useEditor((state) => state.sceneId);
   const snapshot = useEditor((state) => state.snapshot);
   const previewStuck = useEditor((state) => state.previewStuck);
+  const previewFailed = useEditor((state) => state.previewFailed);
   const markPreviewEnded = useEditor((state) => state.markPreviewEnded);
   const closePreview = useEditor((state) => state.closePreview);
   const openProblems = useEditor((state) => state.setTab);
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.source !== frame.current?.contentWindow) return;
+      const data = event.data ?? {};
+      if (data.type === "vn-preview-stuck" && typeof data.scene === "string") {
+        previewStuck(data.scene);
+      } else if (data.type === "vn-preview-ended") {
+        markPreviewEnded();
+      } else if (data.type === "vn-preview-error" && typeof data.message === "string") {
+        previewFailed(data.message);
+      }
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [markPreviewEnded, previewFailed, previewStuck]);
+
   if (!preview) return null;
   const scene = sceneId ?? snapshot?.project.meta.start_scene ?? "";
   const title = snapshot?.project.scenes[scene]?.title ?? scene;
@@ -21,16 +42,20 @@ export function MockPreview() {
           <strong>Preview — {title}</strong>
           <span className="badge">mock</span>
         </header>
-        <div className="preview-stage">
-          <p className="muted">Mock preview — edits are not rendered by the player here.</p>
-          <p>
-            Scene: <code>{scene}</code> · {snapshot?.project.scenes[scene]?.steps.length ?? 0} steps
+        {previewError ? (
+          <p className="error" role="alert">
+            Preview failed: {previewError}
           </p>
-          {ended ? <h3>The End</h3> : <p className="preview-line">Nice view, isn&apos;t it?</p>}
-        </div>
+        ) : ended ? (
+          <h3>The End</h3>
+        ) : null}
+        <iframe
+          ref={frame}
+          className="preview-player"
+          title="Mock player"
+          src={preview.url}
+        />
         <div className="row">
-          <button onClick={() => previewStuck(scene)}>Simulate stuck</button>
-          <button onClick={() => markPreviewEnded()}>End preview</button>
           <button
             onClick={() => {
               openProblems("problems");
