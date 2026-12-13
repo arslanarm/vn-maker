@@ -49,3 +49,34 @@ test("show step expression picker shows and changes thumbnails", async ({ page }
     .poll(async () => current.getAttribute("src"))
     .not.toBe(before);
 });
+
+
+test("successive imports keep earlier mock thumbnails valid", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+
+  for (const name of ["first.png", "second.png"]) {
+    await page.getByRole("button", { name: "Choose Background image" }).click();
+    const dialog = page.getByRole("dialog", { name: "Choose image" });
+    const chooser = page.waitForEvent("filechooser");
+    await dialog.getByRole("button", { name: "Import…" }).click();
+    await (await chooser).setFiles({ name, mimeType: "image/png", buffer: PNG });
+    await expect(dialog.getByRole("option", { name })).toBeVisible();
+    await dialog.locator(".asset-modal-preview").getByRole("button", { name: "Close" }).click();
+  }
+
+  await page.getByRole("button", { name: "Choose Background image" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose image" });
+  for (const name of ["first.png", "second.png"]) {
+    await expect
+      .poll(async () =>
+        dialog
+          .getByRole("option", { name })
+          .locator("img")
+          .evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+  }
+});
