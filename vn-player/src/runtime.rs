@@ -2747,6 +2747,24 @@ fn draw_menu_overlay(
     }
 }
 
+/// Font roles used by a save/load slot row: header/labels use the menu button
+/// style, the line preview is story text and uses the dialogue style.
+fn slot_segment_roles(theme: &Theme) -> (vn_core::theme::FontRole, vn_core::theme::FontRole) {
+    (
+        theme
+            .menus
+            .button
+            .text
+            .font
+            .unwrap_or(vn_core::theme::FontRole::Ui),
+        theme
+            .dialogue
+            .text
+            .font
+            .unwrap_or(vn_core::theme::FontRole::Dialogue),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_slots_overlay(
     heading: &str,
@@ -2792,16 +2810,9 @@ fn draw_slots_overlay(
     let items = slot_items(slots, load, theme);
     let visible = list_visible_count(layout).min(items.len());
     let rects = menu_rects(layout, visible);
-    let ui_font = style_font(
-        fonts,
-        theme.menus.button.text.font,
-        vn_core::theme::FontRole::Ui,
-    );
-    let line_font = style_font(
-        fonts,
-        theme.dialogue.text.font,
-        vn_core::theme::FontRole::Dialogue,
-    );
+    let (header_role, preview_role) = slot_segment_roles(theme);
+    let ui_font = fonts.for_role(header_role);
+    let line_font = fonts.for_role(preview_role);
     let ui_size = layout.font_size(theme.menus.button.text.size);
     let color = theme_color(&theme.menus.button.text.color);
     for (local, rect) in rects.iter().enumerate() {
@@ -4178,6 +4189,26 @@ mod tests {
         theme.quick_bar.enabled = false;
         assert!(quick_buttons(&theme).is_empty());
         assert!(quick_menu_rects(&theme, &layout).is_empty());
+    }
+
+    #[test]
+    fn save_slot_header_uses_menu_font_and_preview_uses_dialogue_font() {
+        let mut theme = Theme::default();
+        theme.menus.button.text.font = Some(vn_core::theme::FontRole::Ui);
+        theme.dialogue.text.font = Some(vn_core::theme::FontRole::Name);
+        assert_eq!(
+            slot_segment_roles(&theme),
+            (vn_core::theme::FontRole::Ui, vn_core::theme::FontRole::Name)
+        );
+        theme.menus.button.text.font = None;
+        theme.dialogue.text.font = None;
+        assert_eq!(
+            slot_segment_roles(&theme),
+            (
+                vn_core::theme::FontRole::Ui,
+                vn_core::theme::FontRole::Dialogue
+            )
+        );
     }
 
     #[test]

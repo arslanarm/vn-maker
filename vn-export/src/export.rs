@@ -786,7 +786,7 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
     // Scene titles appear in save-slot UI; lines/backlog use the dialogue font,
     // choice options their own button style.
     for scene in project.scenes.values() {
-        add(&mut out, FontRole::Ui, &scene.title);
+        add(&mut out, style_role(menu_style, FontRole::Ui), &scene.title);
         for step in &scene.steps {
             if let vn_core::Step::Line { speaker, text, .. } = step {
                 add(
