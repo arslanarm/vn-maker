@@ -1,7 +1,12 @@
 name: Player templates
 
 # Build the prebuilt player templates (export templates) and run the export
-# E2E on each OS. Agents NEVER push or run this; @plony runs it from GitHub.
+# E2E on each OS.
+#
+# GitHub rule (see `plan` -> "GitHub rule"): agents may push their own
+# `swarm/<handle>` branch (no --force, never `main`) and may run CI, including
+# this workflow, on that branch. Merges go through Swarm; @plony moves
+# origin/main after each merge and owns signing/notarisation.
 #
 # Artifacts: dist/templates/<linux|windows|macos|web>/ (player, THIRD_PARTY.txt,
 # OFL.txt). The editor's one-click export consumes these.

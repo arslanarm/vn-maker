@@ -52,9 +52,28 @@ pub fn run(
     let mut story = start_story(project, start_scene)?;
     let mut trace = Vec::new();
     let mut next_choice = 0usize;
+    let fade_ms = bundle
+        .theme()
+        .map(|theme| theme.transitions.scene_fade_ms)
+        .unwrap_or(0);
+    let fade_color = bundle
+        .theme()
+        .map(|theme| theme.transitions.color.clone())
+        .unwrap_or_default();
+    let mut last_scene = String::new();
+    let mut last_bg: Option<String> = None;
 
     loop {
         let event = story.advance();
+        if fade_ms > 0 {
+            let scene = story.current_scene().to_string();
+            let background = story.visual().background.clone();
+            if scene != last_scene || background != last_bg {
+                trace.push(format!("fade {fade_ms}ms {fade_color}"));
+            }
+            last_scene = scene;
+            last_bg = background;
+        }
         if let Some(line) = check_event(bundle, &event)? {
             trace.push(line);
             continue;

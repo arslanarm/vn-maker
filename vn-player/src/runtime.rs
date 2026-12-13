@@ -10,10 +10,13 @@ use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
 use macroquad::prelude::*;
+use macroquad::texture::get_screen_data;
 use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
-use vn_core::theme::{LayoutDirection, QuickAction, QuickButton, Theme, TitleAction};
+use vn_core::theme::{
+    LayoutDirection, QuickAction, QuickButton, SaveLayout, Theme, Thumbnail, TitleAction,
+};
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
@@ -120,6 +123,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         start_title_music(&theme, &mut audio, persistent.settings.music_volume);
     }
 
+    let mut last_scene = story.current_scene().to_string();
+    let mut last_bg = story.visual().background.clone();
     loop {
         let dt = get_frame_time();
         let sw = screen_width();
@@ -228,27 +233,64 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             ui.dirty_persistent = false;
         }
 
+        let scene_now = story.current_scene().to_string();
+        let bg_now = story.visual().background.clone();
+        if scene_now != last_scene || bg_now != last_bg {
+            if theme.transitions.scene_fade_ms > 0 {
+                ui.fade = Some(Fade {
+                    start: get_time(),
+                    duration: theme.transitions.scene_fade_ms as f32 / 1000.0,
+                    color: theme_color(&theme.transitions.color),
+                });
+            }
+            last_scene = scene_now;
+            last_bg = bg_now;
+        }
+        let fade_now = ui.fade.and_then(|fade| {
+            let elapsed = (get_time() - fade.start) as f32;
+            if elapsed >= fade.duration {
+                None
+            } else {
+                Some((fade_alpha(elapsed, fade.duration), fade.color))
+            }
+        });
+        if fade_now.is_none() {
+            ui.fade = None;
+        }
+
         if let Some((_, until)) = &ui.toast {
             if *until < get_time() {
                 ui.toast = None;
             }
         }
 
+        let capture_now = ui.capture_game_frame;
+        let (draw_fade, draw_toast) = if capture_now {
+            (None, None)
+        } else {
+            (fade_now, ui.toast.as_ref())
+        };
         draw_all(
             &story,
             &ui.story_screen,
             ui.menu.as_ref(),
             &persistent,
             ui.skip_mode,
-            ui.toast.as_ref(),
+            draw_toast,
             &fonts,
             &bundle,
             &mut ui.textures,
             &theme,
             &layout,
+            draw_fade,
+            capture_now,
             sw,
             sh,
         );
+        if capture_now {
+            ui.game_thumbnail = capture_thumbnail(theme.save_slots.thumbnail);
+            ui.capture_game_frame = false;
+        }
 
         next_frame().await;
     }
@@ -373,6 +415,23 @@ struct Ui {
     /// Last hovered (section, index) for hover sounds.
     last_hover: Option<(u8, usize)>,
     dirty_persistent: bool,
+    fade: Option<Fade>,
+    game_thumbnail: Option<Vec<u8>>,
+    capture_game_frame: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Fade {
+    start: f64,
+    duration: f32,
+    color: Color,
+}
+
+fn fade_alpha(elapsed: f32, duration: f32) -> f32 {
+    if duration <= 0.0 {
+        return 0.0;
+    }
+    (1.0 - elapsed / duration).clamp(0.0, 1.0)
 }
 
 impl Ui {
@@ -388,6 +447,9 @@ impl Ui {
             skip_mode: false,
             last_hover: None,
             dirty_persistent: false,
+            fade: None,
+            game_thumbnail: None,
+            capture_game_frame: false,
         }
     }
 
@@ -423,12 +485,14 @@ enum Menu {
     Save {
         selected: usize,
         slots: Vec<Option<SaveSlot>>,
+        thumbs: Vec<Option<Texture2D>>,
         scroll: usize,
         back: Back,
     },
     Load {
         selected: usize,
         slots: Vec<Option<SaveSlot>>,
+        thumbs: Vec<Option<Texture2D>>,
         scroll: usize,
         back: Back,
     },
@@ -672,14 +736,14 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
         Menu::Save {
             selected,
             slots,
+            thumbs: _,
             scroll,
             back: _,
         } => {
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, false, theme);
-            match scroll_list_input(selected, scroll, &items, layout) {
+            match slot_menu_input(selected, scroll, slots, false, theme, layout) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
             }
@@ -687,14 +751,14 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
         Menu::Load {
             selected,
             slots,
+            thumbs: _,
             scroll,
             back: _,
         } => {
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, true, theme);
-            match scroll_list_input(selected, scroll, &items, layout) {
+            match slot_menu_input(selected, scroll, slots, true, theme, layout) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
                 }
@@ -1020,6 +1084,125 @@ fn scroll_list_input(
     Intent::None
 }
 
+fn slot_menu_input(
+    selected: &mut usize,
+    scroll: &mut usize,
+    slots: &[Option<SaveSlot>],
+    load: bool,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Intent {
+    if theme.save_slots.layout == SaveLayout::Grid {
+        slot_grid_input(selected, scroll, slots, load, theme, layout)
+    } else {
+        let items = slot_items(slots, load, theme);
+        scroll_list_input(selected, scroll, &items, layout)
+    }
+}
+
+fn slot_grid_input(
+    selected: &mut usize,
+    scroll: &mut usize,
+    slots: &[Option<SaveSlot>],
+    load: bool,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Intent {
+    let count = slots.len();
+    if count == 0 {
+        return Intent::None;
+    }
+    let columns = slot_columns(theme);
+    let visible = (slot_visible_rows(theme, layout) * columns).min(count);
+    let max_scroll = count.saturating_sub(visible);
+
+    if is_key_pressed(KeyCode::Down) {
+        *selected = (*selected + columns).min(count - 1);
+    }
+    if is_key_pressed(KeyCode::Up) {
+        *selected = selected.saturating_sub(columns);
+    }
+    if is_key_pressed(KeyCode::Right) {
+        *selected = (*selected + 1).min(count - 1);
+    }
+    if is_key_pressed(KeyCode::Left) {
+        *selected = selected.saturating_sub(1);
+    }
+    let (_, wheel) = mouse_wheel();
+    if wheel.abs() > 0.0 {
+        let delta = -wheel.signum() as i32 * columns as i32;
+        *scroll = (*scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
+    }
+    if *selected < *scroll {
+        *scroll = *selected;
+    }
+    if *selected >= *scroll + visible {
+        *scroll = *selected + 1 - visible;
+    }
+    *scroll = (*scroll).min(max_scroll);
+
+    let rects = slot_grid_rects(theme, layout, visible);
+    if let Some(local) = hovered(&rects) {
+        *selected = *scroll + local;
+    }
+    if let Some(local) = clicked(&rects) {
+        let index = *scroll + local;
+        if !load || slots.get(index).is_some_and(Option::is_some) {
+            return Intent::Choose(index);
+        }
+    }
+    let confirm = is_key_pressed(KeyCode::Space)
+        || is_key_pressed(KeyCode::Enter)
+        || is_key_pressed(KeyCode::KpEnter);
+    if confirm && (!load || slots.get(*selected).is_some_and(Option::is_some)) {
+        return Intent::Choose(*selected);
+    }
+    Intent::None
+}
+
+fn slot_columns(theme: &Theme) -> usize {
+    theme.save_slots.columns.clamp(1, 3) as usize
+}
+
+fn slot_card_height(theme: &Theme, layout: &UiLayout) -> f32 {
+    match theme.save_slots.thumbnail {
+        Thumbnail::Off => layout.h(104.0),
+        Thumbnail::Small => layout.h(156.0),
+        Thumbnail::Large => layout.h(210.0),
+    }
+}
+
+fn slot_visible_rows(theme: &Theme, layout: &UiLayout) -> usize {
+    let card = slot_card_height(theme, layout);
+    let gap = layout.h(12.0);
+    (((layout.area.h * 0.74) + gap) / (card + gap))
+        .floor()
+        .max(1.0) as usize
+}
+
+fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect> {
+    let columns = slot_columns(theme);
+    let card_h = slot_card_height(theme, layout);
+    let gap = layout.h(12.0);
+    let area = layout.area;
+    let grid_w = (area.w * 0.78).min(layout.w(920.0));
+    let card_w = (grid_w - columns.saturating_sub(1) as f32 * gap) / columns as f32;
+    let x0 = area.x + (area.w - grid_w) * 0.5;
+    let y0 = area.y + area.h * 0.16;
+    (0..visible)
+        .map(|local| {
+            let row = local / columns;
+            let column = local % columns;
+            Rect {
+                x: x0 + column as f32 * (card_w + gap),
+                y: y0 + row as f32 * (card_h + gap),
+                w: card_w,
+                h: card_h,
+            }
+        })
+        .collect()
+}
+
 // ---------------------------------------------------------------------------
 // Applying intents
 // ---------------------------------------------------------------------------
@@ -1086,6 +1269,8 @@ fn apply<'a>(
         Intent::NewGame => match Story::new(bundle.project()) {
             Ok(fresh) => {
                 *story = fresh;
+                ui.game_thumbnail = None;
+                ui.capture_game_frame = false;
                 ui.story_screen = StoryScreen::Blank;
                 ui.menu = None;
                 ui.auto_wait = 0.0;
@@ -1113,21 +1298,33 @@ fn apply<'a>(
                 ui.say(theme.strings.toasts.no_saved_game.clone());
             }
         }
-        Intent::OpenPause => ui.menu = Some(Menu::Pause { selected: 0 }),
+        Intent::OpenPause => {
+            if theme.save_slots.thumbnail != Thumbnail::Off {
+                ui.capture_game_frame = true;
+            }
+            ui.menu = Some(Menu::Pause { selected: 0 });
+        }
         Intent::OpenSave(back) => {
+            if theme.save_slots.thumbnail != Thumbnail::Off {
+                ui.capture_game_frame = true;
+            }
             let slots = read_slots(store);
+            let thumbs = load_thumbs(store, theme);
             ui.menu = Some(Menu::Save {
                 selected: 0,
                 slots,
+                thumbs,
                 scroll: 0,
                 back,
             });
         }
         Intent::OpenLoad(back) => {
             let slots = read_slots(store);
+            let thumbs = load_thumbs(store, theme);
             ui.menu = Some(Menu::Load {
                 selected: 0,
                 slots,
+                thumbs,
                 scroll: 0,
                 back,
             });
@@ -1166,6 +1363,18 @@ fn apply<'a>(
                 let slot = story.to_save(storage::now_seconds());
                 match store.save_slot(index, &slot) {
                     Ok(()) => {
+                        if theme.save_slots.thumbnail == Thumbnail::Off {
+                            store.clear_thumbnail(index);
+                        } else {
+                            match ui.game_thumbnail.clone() {
+                                Some(png) => {
+                                    if let Err(error) = store.save_thumbnail(index, &png) {
+                                        ui.say(error.to_string());
+                                    }
+                                }
+                                None => store.clear_thumbnail(index),
+                            }
+                        }
                         ui.say(
                             theme
                                 .strings
@@ -1174,14 +1383,17 @@ fn apply<'a>(
                                 .replace("{slot}", &index.to_string()),
                         );
                         let slots = read_slots(store);
+                        let thumbs = load_thumbs(store, theme);
                         if let Some(Menu::Save {
                             selected,
                             slots: current,
+                            thumbs: current_thumbs,
                             scroll,
                             ..
                         }) = &mut ui.menu
                         {
                             *current = slots;
+                            *current_thumbs = thumbs;
                             *selected = (index - 1).min(SLOT_COUNT - 1);
                             *scroll = 0;
                         }
@@ -1283,6 +1495,8 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             ui.menu = None;
+            ui.game_thumbnail = None;
+            ui.capture_game_frame = false;
             ui.auto_wait = 0.0;
             if let Some(music) = story.visual().music.as_ref() {
                 audio.set_music(
@@ -1324,6 +1538,64 @@ fn load_slot<'a>(
         }
         Err(error) => ui.say(format!("cannot load: {error}")),
     }
+}
+
+fn decode_thumbnail(bytes: &[u8]) -> Option<Texture2D> {
+    let image = Image::from_file_with_format(bytes, Some(ImageFormat::Png)).ok()?;
+    Some(Texture2D::from_image(&image))
+}
+
+fn load_thumbs(store: &Store, theme: &Theme) -> Vec<Option<Texture2D>> {
+    if theme.save_slots.thumbnail == Thumbnail::Off {
+        return (0..SLOT_COUNT).map(|_| None).collect();
+    }
+    (1..=SLOT_COUNT)
+        .map(|index| {
+            store
+                .load_thumbnail(index)
+                .and_then(|bytes| decode_thumbnail(&bytes))
+        })
+        .collect()
+}
+
+/// Flip an RGBA image vertically. macroquad's `get_screen_data` returns rows
+/// bottom-up (GL), so encode after this to get a normal PNG.
+fn flip_vertical(bytes: &[u8], width: usize, height: usize) -> Vec<u8> {
+    let row = width * 4;
+    let mut out = Vec::with_capacity(bytes.len());
+    for y in (0..height).rev() {
+        let start = y * row;
+        out.extend_from_slice(&bytes[start..start + row]);
+    }
+    out
+}
+
+/// Grab the current framebuffer and encode a small/large PNG thumbnail.
+fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
+    let width = match size {
+        Thumbnail::Off => return None,
+        Thumbnail::Small => 160,
+        Thumbnail::Large => 320,
+    };
+    let screen = get_screen_data();
+    let source_w = screen.width as u32;
+    let source_h = screen.height as u32;
+    if source_w == 0 || source_h == 0 {
+        return None;
+    }
+    let flipped = flip_vertical(&screen.bytes, source_w as usize, source_h as usize);
+    let rgba = image::RgbaImage::from_raw(source_w, source_h, flipped)?;
+    let height = ((width as u64 * source_h as u64 / source_w as u64) as u32).max(1);
+    let resized =
+        image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Triangle);
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(resized)
+        .write_to(
+            &mut std::io::Cursor::new(&mut out),
+            image::ImageOutputFormat::Png,
+        )
+        .ok()?;
+    Some(out)
 }
 
 fn read_slots(store: &Store) -> Vec<Option<SaveSlot>> {
@@ -1740,9 +2012,12 @@ fn draw_all(
     textures: &mut Textures,
     theme: &Theme,
     layout: &UiLayout,
+    fade: Option<(f32, Color)>,
+    hide_menu: bool,
     sw: f32,
     sh: f32,
 ) {
+    let menu = if hide_menu { None } else { menu };
     let title_only = matches!(menu, Some(Menu::Title { .. }));
     if !title_only {
         draw_world(
@@ -1794,6 +2069,7 @@ fn draw_all(
         Some(Menu::Save {
             selected,
             slots,
+            thumbs,
             scroll,
             ..
         }) => draw_slots_overlay(
@@ -1801,6 +2077,7 @@ fn draw_all(
             *selected,
             *scroll,
             slots,
+            thumbs,
             false,
             Some(&theme.strings.hints.save),
             theme,
@@ -1815,6 +2092,7 @@ fn draw_all(
         Some(Menu::Load {
             selected,
             slots,
+            thumbs,
             scroll,
             ..
         }) => draw_slots_overlay(
@@ -1822,6 +2100,7 @@ fn draw_all(
             *selected,
             *scroll,
             slots,
+            thumbs,
             true,
             Some(&theme.strings.hints.load),
             theme,
@@ -1872,6 +2151,9 @@ fn draw_all(
 
     if let Some((message, _)) = toast {
         draw_toast(message, &fonts.ui, sw, sh);
+    }
+    if let Some((alpha, color)) = fade {
+        draw_rectangle(0.0, 0.0, sw, sh, with_opacity(color, alpha as f64));
     }
 }
 
@@ -2766,11 +3048,143 @@ fn slot_row_roles(theme: &Theme) -> (vn_core::theme::FontRole, vn_core::theme::F
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_slot_grid_cards(
+    selected: usize,
+    scroll: usize,
+    slots: &[Option<SaveSlot>],
+    thumbs: &[Option<Texture2D>],
+    load: bool,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let columns = slot_columns(theme);
+    let rows = slot_visible_rows(theme, layout);
+    let visible = (rows * columns).min(slots.len().saturating_sub(scroll));
+    if visible == 0 {
+        return;
+    }
+    let rects = slot_grid_rects(theme, layout, visible);
+    let (header_role, preview_role) = slot_row_roles(theme);
+    let header_font = fonts.for_role(header_role);
+    let preview_font = fonts.for_role(preview_role);
+    let title_size = layout.font_size(theme.menus.button.text.size);
+    let small_size = layout.font_size(15.0);
+    let base_color = theme_color(&theme.menus.button.text.color);
+    let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
+
+    for local in 0..visible {
+        let index = scroll + local;
+        let slot = slots.get(index).and_then(Option::as_ref);
+        let enabled = !load || slot.is_some();
+        let rect = rects[local];
+        let active = index == selected && enabled;
+        let style = if active {
+            &theme.menus.button.hover
+        } else {
+            &theme.menus.button.normal
+        };
+        draw_state_style(
+            rect,
+            style,
+            if enabled { 1.0 } else { 0.6 },
+            layout,
+            bundle,
+            textures,
+        );
+
+        let pad = layout.w(10.0);
+        let mut text_y = rect.y + layout.h(14.0);
+        if show_thumbs {
+            let image_area_w = rect.w - pad * 2.0;
+            let image_area_h = rect.h * 0.58;
+            if let Some(Some(texture)) = thumbs.get(index) {
+                let scale = (image_area_w / texture.width()).min(image_area_h / texture.height());
+                let width = texture.width() * scale;
+                let height = texture.height() * scale;
+                draw_texture_ex(
+                    texture,
+                    rect.x + (rect.w - width) * 0.5,
+                    rect.y + layout.h(8.0),
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(width, height)),
+                        ..Default::default()
+                    },
+                );
+            }
+            text_y = rect.y + layout.h(8.0) + image_area_h + layout.h(18.0);
+        }
+
+        let color = if enabled {
+            base_color
+        } else {
+            with_opacity(base_color, 0.5)
+        };
+        match slot {
+            Some(slot) => {
+                draw_text_ex(
+                    &clip(&slot.scene_title, 30),
+                    rect.x + pad,
+                    text_y,
+                    TextParams {
+                        font: Some(header_font),
+                        font_size: title_size,
+                        color,
+                        ..Default::default()
+                    },
+                );
+                if let Some(preview) = slot.line_preview.as_deref() {
+                    draw_text_ex(
+                        &clip(preview, 44),
+                        rect.x + pad,
+                        text_y + layout.h(22.0),
+                        TextParams {
+                            font: Some(preview_font),
+                            font_size: small_size,
+                            color: with_opacity(color, 0.85),
+                            ..Default::default()
+                        },
+                    );
+                }
+                draw_text_ex(
+                    &storage::format_timestamp(slot.timestamp),
+                    rect.x + pad,
+                    text_y + layout.h(42.0),
+                    TextParams {
+                        font: Some(header_font),
+                        font_size: small_size,
+                        color: with_opacity(color, 0.7),
+                        ..Default::default()
+                    },
+                );
+            }
+            None => {
+                draw_text_ex(
+                    &theme.strings.menu.empty_slot,
+                    rect.x + pad,
+                    text_y,
+                    TextParams {
+                        font: Some(header_font),
+                        font_size: title_size,
+                        color,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_slots_overlay(
     heading: &str,
     selected: usize,
     scroll: usize,
     slots: &[Option<SaveSlot>],
+    thumbs: &[Option<Texture2D>],
     load: bool,
     hint: Option<&str>,
     theme: &Theme,
@@ -2807,6 +3221,22 @@ fn draw_slots_overlay(
         layout.area.y + layout.area.h * 0.1,
     );
 
+    if theme.save_slots.layout == SaveLayout::Grid {
+        draw_slot_grid_cards(
+            selected, scroll, slots, thumbs, load, theme, fonts, layout, bundle, textures,
+        );
+        if let Some(hint) = hint {
+            draw_menu_text(
+                hint,
+                &theme.menus.hint,
+                fonts,
+                layout,
+                layout.area.y + layout.area.h - layout.h(24.0),
+            );
+        }
+        return;
+    }
+
     let items = slot_items(slots, load, theme);
     let visible = list_visible_count(layout).min(items.len());
     let rects = menu_rects(layout, visible);
@@ -2815,6 +3245,7 @@ fn draw_slots_overlay(
     let line_font = fonts.for_role(preview_role);
     let ui_size = layout.font_size(theme.menus.button.text.size);
     let color = theme_color(&theme.menus.button.text.color);
+    let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
     for (local, rect) in rects.iter().enumerate() {
         let index = scroll + local;
         let Some(slot) = slots.get(index) else {
@@ -2853,7 +3284,24 @@ fn draw_slots_overlay(
             &theme.menus.button.normal
         };
         draw_state_style(*rect, style, 1.0, layout, bundle, textures);
-        let pad = layout.w(12.0);
+        let mut pad = layout.w(12.0);
+        if show_thumbs {
+            if let Some(Some(texture)) = thumbs.get(index) {
+                let height = rect.h - layout.h(8.0);
+                let width = height * texture.width() / texture.height();
+                draw_texture_ex(
+                    texture,
+                    rect.x + layout.w(8.0),
+                    rect.y + layout.h(4.0),
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(width, height)),
+                        ..Default::default()
+                    },
+                );
+                pad = layout.w(8.0) + width + layout.w(10.0);
+            }
+        }
         let baseline = rect.y + rect.h / 2.0 + ui_size as f32 / 3.0;
         let prefix = format!("{}. {} — ", index + 1, clip(&slot.scene_title, 28));
         let prefix_w = measure_text(&prefix, Some(ui_font), ui_size, 1.0).width;
@@ -4280,6 +4728,27 @@ mod tests {
         assert!(should_skip(true, true, false));
         // Ctrl not held: never skip.
         assert!(!should_skip(false, true, true));
+    }
+
+    #[test]
+    fn flip_vertical_moves_the_bottom_row_to_the_top() {
+        // Two 2-pixel rows, bottom row first (GL order).
+        let bytes = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        let flipped = flip_vertical(&bytes, 2, 2);
+        assert_eq!(
+            flipped,
+            [9, 10, 11, 12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6, 7, 8]
+        );
+        assert_eq!(flip_vertical(&flipped, 2, 2), bytes);
+    }
+
+    #[test]
+    fn fade_alpha_starts_opaque_and_clears() {
+        assert_eq!(fade_alpha(0.0, 0.5), 1.0);
+        assert_eq!(fade_alpha(0.25, 0.5), 0.5);
+        assert_eq!(fade_alpha(0.5, 0.5), 0.0);
+        assert_eq!(fade_alpha(1.0, 0.5), 0.0);
+        assert_eq!(fade_alpha(0.0, 0.0), 0.0);
     }
 
     #[test]
