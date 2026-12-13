@@ -12,7 +12,10 @@ self-made or OFL-licensed, so it may be committed and shown in the task thread.
 
 The full, unsubsetted Noto Sans CJK SC Regular OTF is ~16 MB and is **not**
 committed; the subset is 60 KB. Both licences permit bundling in commercial
-games as long as the OFL text ships alongside (see `OFL.txt`). Noto declares no
-Reserved Font Name, so subsetting/renaming is allowed.
+games as long as the OFL text ships alongside (see `OFL.txt`). Noto Sans CJK SC
+is derived from Source Han Sans, and the OFL copyright reserves the name
+"Source" (see the first line of `OFL.txt`). The "Noto Sans CJK SC" name itself is
+unaffected, so shipping and subsetting this face is allowed as long as the
+copyright + OFL text ship with it.
 
 No files here are GPL/LGPL.

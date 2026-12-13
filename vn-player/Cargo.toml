@@ -9,9 +9,9 @@ description = "VN-Maker game runtime (macroquad, native + wasm32). Loads a bundl
 [features]
 default = []
 # The macroquad runtime. Off by default so `cargo test`/clippy for the whole
-# workspace do not need ALSA headers on CI; the player and the wave-1 spike
-# enable it. Native builds additionally need the ALSA link workaround (see
-# wiki `how-to-run`).
+# workspace do not need macroquad's native audio libraries; the player and the
+# wave-1 spike enable it. The Linux dev packages (libasound2-dev etc.) are
+# already installed on the build machine.
 runtime = [
     "dep:macroquad",
     "dep:image",
