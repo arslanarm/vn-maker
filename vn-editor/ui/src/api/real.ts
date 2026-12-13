@@ -34,6 +34,16 @@ export const tauriApi: EditorApi = {
   pickImportFiles: (kind) => invoke("dialog_pick_import_files", { kind }),
   pickSaveFolder: (title) => invoke("dialog_pick_save_folder", { title }),
   exportTargets: () => invoke("export_targets"),
+  async buildTemplates(targets, onProgress) {
+    const unlisten = await listen<{ message: string }>("edit://templates-progress", (event) => {
+      onProgress?.(event.payload.message);
+    });
+    try {
+      await invoke("build_templates", { targets });
+    } finally {
+      unlisten();
+    }
+  },
   fontStatus: () => invoke("font_status"),
   async exportProject(req, onProgress) {
     const unlisten = await listen<{ run_id: string; message: string }>(

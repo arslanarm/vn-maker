@@ -62,6 +62,7 @@ export interface EditorInfo {
   data_dir: string;
   templates_dir: string;
   mock: boolean;
+  can_build_templates?: boolean;
 }
 
 export interface RecentProject {
@@ -120,6 +121,7 @@ export interface EditorApi {
   pickImportFiles(kind: string): Promise<string[]>;
   pickSaveFolder(title: string): Promise<string | null>;
   exportTargets(): Promise<TargetInfo[]>;
+  buildTemplates(targets: string[], onProgress?: (message: string) => void): Promise<void>;
   fontStatus(): Promise<FontStatus>;
   exportProject(
     req: ExportRequest,

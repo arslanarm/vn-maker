@@ -324,6 +324,9 @@ export const mockApi: EditorApi = {
   async pickSaveFolder() {
     return null;
   },
+  async buildTemplates() {
+    throw new Error("Building templates is only available when running the real editor from source.");
+  },
   async exportTargets() {
     return [
       { target: "linux", available: false, reason: "Export template for Linux is missing (mock)." },

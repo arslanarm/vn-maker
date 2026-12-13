@@ -17,6 +17,7 @@ pub struct AppState {
     active: Mutex<Option<ActiveProject>>,
     exporting: Mutex<()>,
     last_export: Mutex<Option<PathBuf>>,
+    building_templates: Mutex<()>,
 }
 
 struct ActiveProject {
@@ -62,6 +63,8 @@ pub struct EditorInfo {
     pub data_dir: String,
     pub templates_dir: String,
     pub mock: bool,
+    /// True only in a source checkout debug build: the UI may offer "Build templates".
+    pub can_build_templates: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -95,14 +98,38 @@ pub(crate) fn data_dir() -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("vn-maker-editor"))
 }
 
-fn templates_dir() -> PathBuf {
-    std::env::var_os("VN_EDITOR_TEMPLATES")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::current_dir()
-                .unwrap_or_default()
-                .join("dist/templates")
-        })
+/// Template search: production resources, explicit env, then dev checkouts.
+pub fn templates_dir(app: &tauri::AppHandle) -> PathBuf {
+    if let Ok(resources) = app.path().resource_dir() {
+        let bundled = resources.join("templates");
+        if bundled.is_dir() {
+            return bundled;
+        }
+    }
+    if let Some(env) = std::env::var_os("VN_EDITOR_TEMPLATES") {
+        return PathBuf::from(env);
+    }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    for candidate in [cwd.join("dist/templates"), cwd.join("../dist/templates")] {
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../dist/templates")
+}
+
+fn repo_root() -> Option<PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    for candidate in [cwd.clone(), cwd.join("..")] {
+        if candidate.join("scripts/build-player.sh").is_file() {
+            return Some(candidate);
+        }
+    }
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    manifest
+        .join("scripts/build-player.sh")
+        .is_file()
+        .then_some(manifest)
 }
 
 fn now_seconds() -> i64 {
@@ -167,12 +194,13 @@ fn active_root(state: &State<'_, AppState>) -> CommandResult<PathBuf> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn editor_info() -> EditorInfo {
+pub fn editor_info(app: tauri::AppHandle) -> EditorInfo {
     EditorInfo {
         version: vn_core::VERSION.to_string(),
         data_dir: data_dir().to_string_lossy().to_string(),
-        templates_dir: templates_dir().to_string_lossy().to_string(),
+        templates_dir: templates_dir(&app).to_string_lossy().to_string(),
         mock: false,
+        can_build_templates: cfg!(debug_assertions) && repo_root().is_some(),
     }
 }
 
@@ -361,8 +389,83 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn export_targets() -> Vec<TargetInfo> {
-    export::target_infos(&templates_dir())
+pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
+    export::target_infos(&templates_dir(&app))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TemplatesProgress {
+    pub message: String,
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn build_templates(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    targets: Vec<String>,
+) -> CommandResult<()> {
+    if !cfg!(debug_assertions) {
+        return Err(CommandError::new(
+            "unsupported",
+            "Building templates is only available when running the editor from source.",
+        ));
+    }
+    let allowed = ["linux", "windows", "web", "macos"];
+    if targets.is_empty()
+        || targets
+            .iter()
+            .any(|target| !allowed.contains(&target.as_str()))
+    {
+        return Err(CommandError::new("unsupported", "Unknown template target."));
+    }
+    if targets.iter().any(|target| target == "macos") {
+        return Err(CommandError::new(
+            "unsupported",
+            "The macOS template is built in CI (universal app), not locally.",
+        ));
+    }
+    let root = repo_root().ok_or_else(|| {
+        CommandError::new(
+            "not_found",
+            "Cannot find scripts/build-player.sh next to the editor sources.",
+        )
+    })?;
+    let _guard = state
+        .building_templates
+        .try_lock()
+        .map_err(|_| CommandError::new("conflict", "A template build is already running."))?;
+
+    let progress = |message: &str| {
+        let _ = app.emit(
+            "edit://templates-progress",
+            TemplatesProgress {
+                message: message.to_string(),
+            },
+        );
+    };
+    progress(&format!("Building templates: {}", targets.join(", ")));
+    let output = std::process::Command::new(root.join("scripts/build-player.sh"))
+        .args(&targets)
+        .current_dir(&root)
+        .output()
+        .map_err(|error| CommandError::new("io", format!("Cannot start the build: {error}")))?;
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        progress(line);
+    }
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        progress(line);
+    }
+    if !output.status.success() {
+        return Err(CommandError::new(
+            "export",
+            format!(
+                "Template build failed ({}). See the log above.",
+                output.status
+            ),
+        ));
+    }
+    progress("Templates built.");
+    Ok(())
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -408,7 +511,7 @@ pub fn export_project(
     let report = export::run_export(
         &root,
         target,
-        &templates_dir(),
+        &templates_dir(&app),
         Path::new(&out_dir),
         font.as_deref(),
         licence.as_deref(),
@@ -476,7 +579,7 @@ pub fn preview_start(
     if let Some(window) = &existing {
         let _ = window.hide();
     }
-    let prepared = crate::preview::prepare(&root, &templates_dir(), &cache)
+    let prepared = crate::preview::prepare(&root, &templates_dir(&app), &cache)
         .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene));
     if let Err(error) = prepared {
         if let Some(window) = &existing {

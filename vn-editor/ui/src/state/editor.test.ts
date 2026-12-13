@@ -49,6 +49,7 @@ function api(): EditorApi {
     pickImportFiles: vi.fn(async () => []),
     pickSaveFolder: vi.fn(async () => null),
     exportTargets: vi.fn(async () => []),
+    buildTemplates: vi.fn(async () => undefined),
     fontStatus: vi.fn(async () => ({ source: "missing" as const })),
     exportProject: vi.fn(async () => ({
       target: "web" as const,

@@ -26,11 +26,18 @@ export function ExportScreen() {
   const [log, setLog] = useState<string[]>([]);
   const [report, setReport] = useState<ExportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [canBuild, setCanBuild] = useState(false);
+  const [building, setBuilding] = useState(false);
 
   useEffect(() => {
     void (async () => {
       try {
-        const [list, status] = await Promise.all([api.exportTargets(), api.fontStatus()]);
+        const [list, status, info] = await Promise.all([
+          api.exportTargets(),
+          api.fontStatus(),
+          api.info(),
+        ]);
+        setCanBuild(Boolean(info.can_build_templates));
         setTargets(list);
         setFont(status);
         setTarget(list.find((item) => item.available)?.target ?? list[0]?.target ?? null);
@@ -44,10 +51,31 @@ export function ExportScreen() {
   const selected = targets.find((item) => item.target === target);
   const errors = snapshot.issues.filter((issue) => issue.severity === "error").length;
   const canRun = !running && Boolean(target) && Boolean(selected?.available) && outDir.trim() !== "";
+  const staleTargets = targets
+    .filter((item) => !item.available && item.target !== "macos")
+    .map((item) => item.target);
 
   async function pickFolder() {
     const picked = await api.pickSaveFolder("Choose the export folder");
     if (picked) setOutDir(picked);
+  }
+
+  async function buildTemplates() {
+    if (staleTargets.length === 0) return;
+    setBuilding(true);
+    setError(null);
+    try {
+      await api.buildTemplates(staleTargets, (message) =>
+        setLog((lines) => [...lines, message]),
+      );
+      const list = await api.exportTargets();
+      setTargets(list);
+      setTarget((current) => current ?? list.find((item) => item.available)?.target ?? null);
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBuilding(false);
+    }
   }
 
   async function runExport() {
@@ -125,6 +153,11 @@ export function ExportScreen() {
       )}
 
       <div className="row">
+        {canBuild && staleTargets.length > 0 && (
+          <button disabled={building || running} onClick={() => void buildTemplates()}>
+            {building ? "Building templates…" : "Build templates"}
+          </button>
+        )}
         <button className="primary" disabled={!canRun} onClick={() => void runExport()}>
           {running ? "Exporting…" : "Start export"}
         </button>
