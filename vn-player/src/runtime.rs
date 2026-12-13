@@ -265,19 +265,24 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
 
         let capture_now = ui.capture_game_frame;
+        let (draw_fade, draw_toast) = if capture_now {
+            (None, None)
+        } else {
+            (fade_now, ui.toast.as_ref())
+        };
         draw_all(
             &story,
             &ui.story_screen,
             ui.menu.as_ref(),
             &persistent,
             ui.skip_mode,
-            ui.toast.as_ref(),
+            draw_toast,
             &fonts,
             &bundle,
             &mut ui.textures,
             &theme,
             &layout,
-            fade_now,
+            draw_fade,
             capture_now,
             sw,
             sh,
@@ -1264,6 +1269,8 @@ fn apply<'a>(
         Intent::NewGame => match Story::new(bundle.project()) {
             Ok(fresh) => {
                 *story = fresh;
+                ui.game_thumbnail = None;
+                ui.capture_game_frame = false;
                 ui.story_screen = StoryScreen::Blank;
                 ui.menu = None;
                 ui.auto_wait = 0.0;
@@ -1358,9 +1365,14 @@ fn apply<'a>(
                     Ok(()) => {
                         if theme.save_slots.thumbnail == Thumbnail::Off {
                             store.clear_thumbnail(index);
-                        } else if let Some(png) = ui.game_thumbnail.clone() {
-                            if let Err(error) = store.save_thumbnail(index, &png) {
-                                ui.say(error.to_string());
+                        } else {
+                            match ui.game_thumbnail.clone() {
+                                Some(png) => {
+                                    if let Err(error) = store.save_thumbnail(index, &png) {
+                                        ui.say(error.to_string());
+                                    }
+                                }
+                                None => store.clear_thumbnail(index),
                             }
                         }
                         ui.say(
@@ -1483,6 +1495,8 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             ui.menu = None;
+            ui.game_thumbnail = None;
+            ui.capture_game_frame = false;
             ui.auto_wait = 0.0;
             if let Some(music) = story.visual().music.as_ref() {
                 audio.set_music(
@@ -1544,6 +1558,18 @@ fn load_thumbs(store: &Store, theme: &Theme) -> Vec<Option<Texture2D>> {
         .collect()
 }
 
+/// Flip an RGBA image vertically. macroquad's `get_screen_data` returns rows
+/// bottom-up (GL), so encode after this to get a normal PNG.
+fn flip_vertical(bytes: &[u8], width: usize, height: usize) -> Vec<u8> {
+    let row = width * 4;
+    let mut out = Vec::with_capacity(bytes.len());
+    for y in (0..height).rev() {
+        let start = y * row;
+        out.extend_from_slice(&bytes[start..start + row]);
+    }
+    out
+}
+
 /// Grab the current framebuffer and encode a small/large PNG thumbnail.
 fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let width = match size {
@@ -1557,7 +1583,8 @@ fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     if source_w == 0 || source_h == 0 {
         return None;
     }
-    let rgba = image::RgbaImage::from_raw(source_w, source_h, screen.bytes)?;
+    let flipped = flip_vertical(&screen.bytes, source_w as usize, source_h as usize);
+    let rgba = image::RgbaImage::from_raw(source_w, source_h, flipped)?;
     let height = ((width as u64 * source_h as u64 / source_w as u64) as u32).max(1);
     let resized =
         image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Triangle);
@@ -4701,6 +4728,18 @@ mod tests {
         assert!(should_skip(true, true, false));
         // Ctrl not held: never skip.
         assert!(!should_skip(false, true, true));
+    }
+
+    #[test]
+    fn flip_vertical_moves_the_bottom_row_to_the_top() {
+        // Two 2-pixel rows, bottom row first (GL order).
+        let bytes = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        let flipped = flip_vertical(&bytes, 2, 2);
+        assert_eq!(
+            flipped,
+            [9, 10, 11, 12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6, 7, 8]
+        );
+        assert_eq!(flip_vertical(&flipped, 2, 2), bytes);
     }
 
     #[test]
