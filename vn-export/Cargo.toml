@@ -8,3 +8,11 @@ description = "Packs a VN-Maker project into a bundle and combines it with a pre
 
 [dependencies]
 vn-core = { workspace = true }
+puremp3 = { workspace = true }
+chelys-vorbis = { workspace = true }
+chelys-ogg = { workspace = true }
+skera = { workspace = true }
+read-fonts = { workspace = true }
+
+[dev-dependencies]
+lewton = { workspace = true }
