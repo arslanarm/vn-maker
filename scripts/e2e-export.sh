@@ -23,6 +23,7 @@ fi
 echo "==> building vn-export-cli"
 cargo build -q -p vn-export --bin vn-export-cli
 CLI="target/debug/vn-export-cli"
+export VN_EXPORT_ROOT="$(pwd)"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"

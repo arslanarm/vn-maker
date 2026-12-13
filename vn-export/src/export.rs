@@ -170,14 +170,14 @@ pub fn export(
     let mut owned_license: Option<Vec<u8>> = None;
     let mut font_warning: Option<Issue> = None;
     if options.font.is_none() {
-        match discover_font_paths() {
+        match discover_font_paths(crate::export_root()) {
             Some((FontSource::Full, font, licence)) => {
-                owned_font = Some(read_font_file(font)?);
-                owned_license = Some(read_font_file(licence)?);
+                owned_font = Some(read_font_file(&font)?);
+                owned_license = Some(read_font_file(&licence)?);
             }
             Some((FontSource::Placeholder, font, licence)) => {
-                owned_font = Some(read_font_file(font)?);
-                owned_license = Some(read_font_file(licence)?);
+                owned_font = Some(read_font_file(&font)?);
+                owned_license = Some(read_font_file(&licence)?);
                 font_warning = Some(font_fallback(
                     "The full Noto CJK font is not available; this export uses the small placeholder subset and cannot show arbitrary CJK text. Run scripts/fetch-font.sh before exporting.",
                 ));
@@ -266,9 +266,9 @@ pub fn export(
     })
 }
 
-fn read_font_file(path: &str) -> Result<Vec<u8>, ExportError> {
+fn read_font_file(path: &Path) -> Result<Vec<u8>, ExportError> {
     std::fs::read(path).map_err(|error| ExportError::Io {
-        path: PathBuf::from(path),
+        path: path.to_path_buf(),
         message: error.to_string(),
     })
 }

@@ -283,3 +283,58 @@ fn windows_reserved_game_ids_are_refused() {
         BundleError::InvalidGameId { .. }
     ));
 }
+
+#[test]
+fn theme_is_packed_and_exposed() {
+    let mut files = demo_files();
+    assert!(
+        Bundle::open(&pack(&files).unwrap())
+            .unwrap()
+            .theme()
+            .is_none(),
+        "no theme.json -> defaults"
+    );
+
+    files.insert(
+        "theme.json".into(),
+        br##"{"dialogue":{"box":{"color":"#112233"}}}"##.to_vec(),
+    );
+    let bytes = pack(&files).unwrap();
+    let bundle = Bundle::open(&bytes).unwrap();
+    let theme = bundle.theme().expect("parsed theme");
+    assert_eq!(theme.dialogue.r#box.color, "#112233");
+    assert_eq!(
+        bundle.file("theme.json"),
+        Some(files["theme.json"].as_slice())
+    );
+}
+
+#[test]
+fn broken_theme_is_refused_on_pack_and_open() {
+    let mut files = demo_files();
+    files.insert("theme.json".into(), b"{ not json".to_vec());
+    assert!(matches!(pack(&files).unwrap_err(), BundleError::Theme(_)));
+
+    // write_archive does not parse; open must reject it.
+    let manifest = manifest_for(&files, BUNDLE_VERSION);
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::Theme(_)
+    ));
+}
+
+#[test]
+fn theme_validation_errors_refuse_packing() {
+    let mut files = demo_files();
+    files.insert(
+        "theme.json".into(),
+        br##"{"dialogue":{"box":{"color":"red"}}}"##.to_vec(),
+    );
+    match pack(&files).unwrap_err() {
+        BundleError::Invalid { issues } => assert!(issues
+            .iter()
+            .any(|issue| issue.kind == vn_core::IssueKind::ThemeValue)),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+}
