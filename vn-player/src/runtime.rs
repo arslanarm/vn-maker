@@ -283,6 +283,7 @@ enum Menu {
         selected: usize,
         slots: Vec<Option<SaveSlot>>,
         scroll: usize,
+        back: Back,
     },
     Load {
         selected: usize,
@@ -292,6 +293,7 @@ enum Menu {
     },
     Backlog {
         scroll: usize,
+        back: Back,
     },
     Settings {
         selected: usize,
@@ -301,12 +303,32 @@ enum Menu {
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Back {
+    /// Opened from the always-visible quick menu (or the game); closing returns
+    /// straight to the game.
+    Game,
     Pause,
     Title,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Destination {
+    Game,
+    Pause,
+    Title,
+}
+
+/// Where closing a menu opened from `back` leads.
+fn close_destination(back: Back) -> Destination {
+    match back {
+        Back::Game => Destination::Game,
+        Back::Pause => Destination::Pause,
+        Back::Title => Destination::Title,
+    }
+}
+
+#[derive(Debug, PartialEq)]
 enum Intent {
     None,
     Advance,
@@ -314,9 +336,9 @@ enum Intent {
     NewGame,
     Continue,
     OpenPause,
-    OpenSave,
+    OpenSave(Back),
     OpenLoad(Back),
-    OpenBacklog,
+    OpenBacklog(Back),
     OpenSettings(Back),
     Resume,
     GoTitle,
@@ -371,7 +393,7 @@ fn story_input(
         // Wheel-up in the game opens the backlog, as VN players expect.
         let (_, wheel) = mouse_wheel();
         if wheel > 0.0 {
-            return Intent::OpenBacklog;
+            return Intent::OpenBacklog(Back::Game);
         }
     }
 
@@ -441,14 +463,14 @@ fn story_input(
 /// by [`quick_menu_rects`].
 fn quick_menu_intent(index: usize) -> Intent {
     match index {
-        0 => Intent::OpenBacklog,
+        0 => Intent::OpenBacklog(Back::Game),
         1 => Intent::ToggleSkip,
         2 => Intent::ToggleSetting(1),
-        3 => Intent::OpenSave,
-        4 => Intent::OpenLoad(Back::Pause),
+        3 => Intent::OpenSave(Back::Game),
+        4 => Intent::OpenLoad(Back::Game),
         5 => Intent::QuickSave,
         6 => Intent::QuickLoad,
-        7 => Intent::OpenSettings(Back::Pause),
+        7 => Intent::OpenSettings(Back::Game),
         _ => Intent::None,
     }
 }
@@ -488,9 +510,9 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             }
             match list_input(selected, &pause_items()) {
                 Intent::Choose(0) => Intent::Resume,
-                Intent::Choose(1) => Intent::OpenSave,
+                Intent::Choose(1) => Intent::OpenSave(Back::Pause),
                 Intent::Choose(2) => Intent::OpenLoad(Back::Pause),
-                Intent::Choose(3) => Intent::OpenBacklog,
+                Intent::Choose(3) => Intent::OpenBacklog(Back::Pause),
                 Intent::Choose(4) => Intent::OpenSettings(Back::Pause),
                 Intent::Choose(5) => Intent::GoTitle,
                 _ => Intent::None,
@@ -500,6 +522,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             selected,
             slots,
             scroll,
+            back: _,
         } => {
             if back_pressed {
                 return Intent::CloseMenu;
@@ -527,7 +550,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
                 _ => Intent::None,
             }
         }
-        Menu::Backlog { scroll } => {
+        Menu::Backlog { scroll, back: _ } => {
             if back_pressed
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
@@ -850,12 +873,13 @@ fn apply<'a>(
             }
         }
         Intent::OpenPause => ui.menu = Some(Menu::Pause { selected: 0 }),
-        Intent::OpenSave => {
+        Intent::OpenSave(back) => {
             let slots = read_slots(store);
             ui.menu = Some(Menu::Save {
                 selected: 0,
                 slots,
                 scroll: 0,
+                back,
             });
         }
         Intent::OpenLoad(back) => {
@@ -867,11 +891,12 @@ fn apply<'a>(
                 back,
             });
         }
-        Intent::OpenBacklog => {
+        Intent::OpenBacklog(back) => {
             let visible = backlog_visible_lines(screen_height());
             let len = story.backlog().len();
             ui.menu = Some(Menu::Backlog {
                 scroll: len.saturating_sub(visible),
+                back,
             });
         }
         Intent::OpenSettings(back) => {
@@ -906,6 +931,7 @@ fn apply<'a>(
                             selected,
                             slots: current,
                             scroll,
+                            ..
                         }) = &mut ui.menu
                         {
                             *current = slots;
@@ -960,14 +986,24 @@ fn apply<'a>(
             None => ui.say("Nothing to load"),
         },
         Intent::CloseMenu => {
+            let close_from = match &ui.menu {
+                Some(Menu::Save { back, .. })
+                | Some(Menu::Load { back, .. })
+                | Some(Menu::Backlog { back, .. })
+                | Some(Menu::Settings { back, .. }) => Some(*back),
+                _ => None,
+            };
             ui.menu = match ui.menu.take() {
-                Some(Menu::Load { back, .. }) | Some(Menu::Settings { back, .. }) => match back {
-                    Back::Pause => Some(Menu::Pause { selected: 0 }),
-                    Back::Title => Some(open_title(store)),
+                Some(
+                    Menu::Save { .. }
+                    | Menu::Load { .. }
+                    | Menu::Backlog { .. }
+                    | Menu::Settings { .. },
+                ) => match close_from.map(close_destination) {
+                    Some(Destination::Game) => None,
+                    Some(Destination::Pause) => Some(Menu::Pause { selected: 0 }),
+                    Some(Destination::Title) | None => Some(open_title(store)),
                 },
-                Some(Menu::Save { .. }) | Some(Menu::Backlog { .. }) => {
-                    Some(Menu::Pause { selected: 0 })
-                }
                 other => other,
             };
         }
@@ -1398,6 +1434,7 @@ fn draw_all(
             selected,
             slots,
             scroll,
+            ..
         }) => draw_scroll_overlay(
             "Save game",
             *selected,
@@ -1423,7 +1460,7 @@ fn draw_all(
             sw,
             sh,
         ),
-        Some(Menu::Backlog { scroll }) => {
+        Some(Menu::Backlog { scroll, .. }) => {
             draw_backlog(story, *scroll, font, sw, sh);
         }
         Some(Menu::Settings { selected, drag, .. }) => {
@@ -2743,6 +2780,23 @@ mod tests {
         assert!((settings.music_volume - 0.35).abs() < 1e-5);
         set_setting(&mut settings, 5, 5.0);
         assert_eq!(settings.sound_volume, 1.0);
+    }
+
+    #[test]
+    fn quick_menu_menus_close_back_to_the_game() {
+        // Backlog, Save, Load, Settings opened from the quick menu return to the
+        // game, not to a Pause menu that needs a second "Resume" click.
+        assert_eq!(quick_menu_intent(0), Intent::OpenBacklog(Back::Game));
+        assert_eq!(quick_menu_intent(3), Intent::OpenSave(Back::Game));
+        assert_eq!(quick_menu_intent(4), Intent::OpenLoad(Back::Game));
+        assert_eq!(quick_menu_intent(7), Intent::OpenSettings(Back::Game));
+    }
+
+    #[test]
+    fn closing_a_menu_returns_to_where_it_was_opened() {
+        assert_eq!(close_destination(Back::Game), Destination::Game);
+        assert_eq!(close_destination(Back::Pause), Destination::Pause);
+        assert_eq!(close_destination(Back::Title), Destination::Title);
     }
 
     #[test]
