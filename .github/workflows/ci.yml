@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, clippy, tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: System audio dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Full check
+        run: scripts/check.sh
+
+  # TODO(wave 5): editor UI job once vn-editor/ui exists:
+  #   cd vn-editor/ui && npm ci && npx tsc --noEmit && npx vitest run
+  # plus a Tauri build job for Linux/Windows/macOS.

@@ -160,6 +160,11 @@ fn resolve_bundle_path(explicit: Option<&str>) -> std::path::PathBuf {
             if candidate.exists() {
                 return candidate;
             }
+            // macOS .app bundle: Contents/MacOS/<exe> -> Contents/Resources/game.vnb
+            let bundled = dir.join("../Resources/game.vnb");
+            if bundled.exists() {
+                return bundled;
+            }
         }
     }
     std::path::PathBuf::from("game.vnb")

@@ -187,7 +187,10 @@ pub fn export(
 
     let template_dir = templates_dir.join(target.as_str());
     let template_file = match target {
-        ExportTarget::Linux | ExportTarget::Macos => template_dir.join("vn-player"),
+        ExportTarget::Linux => template_dir.join("vn-player"),
+        ExportTarget::Macos => template_dir
+            .join("vn-player.app")
+            .join("Contents/MacOS/vn-player"),
         ExportTarget::Windows => template_dir.join("vn-player.exe"),
         ExportTarget::Web => template_dir.join("vn-player.wasm"),
     };
@@ -213,7 +216,7 @@ pub fn export(
     say(&format!("Writing the {} build", target.display_name()));
     let output = match target {
         ExportTarget::Linux => export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle)?,
-        ExportTarget::Macos => export_folder(target, &template_dir, out_dir, &game_name, &bundle)?,
+        ExportTarget::Macos => export_macos_app(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Windows => export_windows_zip(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Web => export_web_zip(
             &template_dir,
@@ -291,36 +294,90 @@ fn archive_io_error(error: std::io::Error) -> ExportError {
     }
 }
 
-fn export_folder(
-    target: ExportTarget,
+/// macOS build: a `<Game>-macos/` folder containing `<Game>.app`. The template
+/// is `vn-player.app` (built by CI); the executable is renamed to the game, the
+/// game name is written into `Info.plist`, and `game.vnb` + licences go into
+/// `Contents/Resources` (the player looks there, see `resolve_bundle_path`).
+fn export_macos_app(
     template_dir: &Path,
     out_dir: &Path,
     game_name: &str,
     bundle: &[u8],
 ) -> Result<PathBuf, ExportError> {
-    let folder = out_dir.join(format!("{game_name}-{}", target.as_str()));
-    if folder.exists() {
-        fs::remove_dir_all(&folder).map_err(|error| io_error(&folder, error))?;
+    let out_root = out_dir.join(format!("{game_name}-macos"));
+    if out_root.exists() {
+        fs::remove_dir_all(&out_root).map_err(|error| io_error(&out_root, error))?;
     }
-    fs::create_dir_all(&folder).map_err(|error| io_error(&folder, error))?;
+    let app = out_root.join(format!("{game_name}.app"));
+    copy_dir(&template_dir.join("vn-player.app"), &app)?;
 
-    let binary_dest = folder.join(game_name);
-    fs::copy(template_dir.join("vn-player"), &binary_dest)
-        .map_err(|error| io_error(&binary_dest, error))?;
+    let macos_dir = app.join("Contents/MacOS");
+    let old_binary = macos_dir.join("vn-player");
+    let binary = macos_dir.join(game_name);
+    fs::rename(&old_binary, &binary).map_err(|error| io_error(&binary, error))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut permissions = fs::metadata(&binary_dest)
-            .map_err(|error| io_error(&binary_dest, error))?
+        let mut permissions = fs::metadata(&binary)
+            .map_err(|error| io_error(&binary, error))?
             .permissions();
         permissions.set_mode(0o755);
-        fs::set_permissions(&binary_dest, permissions)
-            .map_err(|error| io_error(&binary_dest, error))?;
+        fs::set_permissions(&binary, permissions).map_err(|error| io_error(&binary, error))?;
     }
 
-    write_file(&folder.join("game.vnb"), bundle)?;
-    write_licenses(&folder.join("licenses"), template_dir, bundle)?;
-    Ok(folder)
+    let resources = app.join("Contents/Resources");
+    fs::create_dir_all(&resources).map_err(|error| io_error(&resources, error))?;
+    write_file(&resources.join("game.vnb"), bundle)?;
+    write_licenses(&resources.join("licenses"), template_dir, bundle)?;
+
+    let plist_path = app.join("Contents/Info.plist");
+    if plist_path.is_file() {
+        let plist =
+            fs::read_to_string(&plist_path).map_err(|error| io_error(&plist_path, error))?;
+        let plist = set_plist_string(&plist, "CFBundleExecutable", game_name);
+        let plist = set_plist_string(&plist, "CFBundleName", game_name);
+        write_file(&plist_path, plist.as_bytes())?;
+    }
+    Ok(out_root)
+}
+
+/// Recursively copy a directory tree (files and dirs; no symlink handling).
+fn copy_dir(src: &Path, dst: &Path) -> Result<(), ExportError> {
+    fs::create_dir_all(dst).map_err(|error| io_error(dst, error))?;
+    let entries = fs::read_dir(src).map_err(|error| io_error(src, error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| io_error(src, error))?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir(&path, &target)?;
+        } else {
+            fs::copy(&path, &target).map_err(|error| io_error(&target, error))?;
+        }
+    }
+    Ok(())
+}
+
+/// Replace the `<string>` value that follows `<key>key</key>` in an XML plist.
+pub fn set_plist_string(plist: &str, key: &str, value: &str) -> String {
+    let key_tag = format!("<key>{key}</key>");
+    let Some(key_pos) = plist.find(&key_tag) else {
+        return plist.to_string();
+    };
+    let after_key = key_pos + key_tag.len();
+    let Some(open_rel) = plist[after_key..].find("<string>") else {
+        return plist.to_string();
+    };
+    let open = after_key + open_rel + "<string>".len();
+    let Some(close_rel) = plist[open..].find("</string>") else {
+        return plist.to_string();
+    };
+    let close = open + close_rel;
+    let mut out = String::with_capacity(plist.len() + value.len());
+    out.push_str(&plist[..open]);
+    out.push_str(&escape_html(value));
+    out.push_str(&plist[close..]);
+    out
 }
 
 fn export_windows_zip(
@@ -555,6 +612,19 @@ mod tests {
             "<head><title>A &amp; B</title></head>"
         );
         assert_eq!(set_html_title("<head></head>", "X"), "<head></head>");
+    }
+
+    #[test]
+    fn plist_string_values_are_replaced() {
+        let plist = "<plist><dict>\
+            <key>CFBundleExecutable</key><string>vn-player</string>\
+            <key>CFBundleName</key><string>VN-Maker Game</string>\
+            </dict></plist>";
+        let out = set_plist_string(plist, "CFBundleExecutable", "My Game");
+        assert!(out.contains("<key>CFBundleExecutable</key><string>My Game</string>"));
+        let out = set_plist_string(&out, "CFBundleName", "A & B");
+        assert!(out.contains("<key>CFBundleName</key><string>A &amp; B</string>"));
+        assert_eq!(set_plist_string(plist, "Missing", "x"), plist);
     }
 
     #[test]

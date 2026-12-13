@@ -1,0 +1,119 @@
+name: Player templates
+
+# Build the prebuilt player templates (export templates) and run the export
+# E2E on each OS. Agents NEVER push or run this; @plony runs it from GitHub.
+#
+# Artifacts: dist/templates/<linux|windows|macos|web>/ (player, THIRD_PARTY.txt,
+# OFL.txt). The editor's one-click export consumes these.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  linux:
+    name: Linux template + export E2E
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Fetch full Noto CJK font
+        run: scripts/fetch-font.sh
+      - name: Build template and run export E2E
+        run: scripts/e2e-export.sh linux
+      - name: Record glibc baseline
+        run: |
+          max=$(objdump -T dist/templates/linux/vn-player | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -n 1)
+          echo "Linux template maximum glibc symbol: ${max:-none}"
+          ldd dist/templates/linux/vn-player || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: templates-linux
+          path: dist/templates/linux/
+
+  web:
+    name: Web template + export E2E
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install binaryen (wasm-opt) and audio deps
+        run: sudo apt-get update && sudo apt-get install -y binaryen libasound2-dev pkg-config
+      - name: Fetch full Noto CJK font
+        run: scripts/fetch-font.sh
+      - name: Build template and run export E2E
+        run: scripts/e2e-export.sh web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: templates-web
+          path: dist/templates/web/
+
+  windows:
+    name: Windows template + export E2E
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build player template (MSVC)
+        run: |
+          cargo build -p vn-player --features runtime --release
+          mkdir -p dist/templates/windows
+          cp target/release/vn-player.exe dist/templates/windows/
+          cp vn-player/assets/font/OFL.txt dist/templates/windows/OFL.txt
+          cargo run -q -p vn-export --bin vn-export-cli -- notices \
+            --target x86_64-pc-windows-msvc --out dist/templates/windows/THIRD_PARTY.txt
+      - name: Fetch full Noto CJK font
+        run: scripts/fetch-font.sh
+      - name: Run export E2E (native Windows player)
+        run: scripts/e2e-export.sh windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: templates-windows
+          path: dist/templates/windows/
+
+  macos:
+    name: macOS universal template + export E2E
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build universal player and .app template
+        run: |
+          cargo build -p vn-player --features runtime --release --target aarch64-apple-darwin
+          cargo build -p vn-player --features runtime --release --target x86_64-apple-darwin
+          mkdir -p dist/templates/macos/vn-player.app/Contents/MacOS
+          mkdir -p dist/templates/macos/vn-player.app/Contents/Resources
+          lipo -create \
+            target/aarch64-apple-darwin/release/vn-player \
+            target/x86_64-apple-darwin/release/vn-player \
+            -output dist/templates/macos/vn-player.app/Contents/MacOS/vn-player
+          chmod +x dist/templates/macos/vn-player.app/Contents/MacOS/vn-player
+          cp vn-player/macos/Info.plist dist/templates/macos/vn-player.app/Contents/Info.plist
+          cp vn-player/assets/font/OFL.txt dist/templates/macos/OFL.txt
+          cargo run -q -p vn-export --bin vn-export-cli -- notices \
+            --target aarch64-apple-darwin --out dist/templates/macos/THIRD_PARTY.txt
+      - name: Fetch full Noto CJK font
+        run: scripts/fetch-font.sh
+      - name: Run export E2E (native macOS .app)
+        run: scripts/e2e-export.sh macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: templates-macos
+          path: dist/templates/macos/

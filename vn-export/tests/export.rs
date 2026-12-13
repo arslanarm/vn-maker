@@ -53,6 +53,16 @@ fn fake_templates(root: &Path) {
         &root.join("web/index.html"),
         br#"<html><head><title>old</title></head><body><script>load("vn-player.wasm")</script></body></html>"#,
     );
+    write(&root.join("macos/OFL.txt"), b"OFL licence text");
+    write(&root.join("macos/THIRD_PARTY.txt"), b"third party notices");
+    write(
+        &root.join("macos/vn-player.app/Contents/MacOS/vn-player"),
+        b"macos-player-bytes",
+    );
+    write(
+        &root.join("macos/vn-player.app/Contents/Info.plist"),
+        br#"<?xml version="1.0"?><plist><dict><key>CFBundleExecutable</key><string>vn-player</string><key>CFBundleName</key><string>VN-Maker Game</string></dict></plist>"#,
+    );
 }
 
 fn zip_entries(path: &Path) -> zip::ZipArchive<std::fs::File> {
@@ -248,6 +258,55 @@ fn ships_both_font_licenses() {
         .read_to_end(&mut game_ofl)
         .unwrap();
     assert_eq!(game_ofl, marker);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn exports_macos_app_bundle() {
+    let dir = temp_dir("macos");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Macos,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export macos");
+    assert_eq!(report.output, out.join("Test_Game-macos"));
+
+    let app = out.join("Test_Game-macos/Test_Game.app");
+    let binary = app.join("Contents/MacOS/Test_Game");
+    assert_eq!(std::fs::read(&binary).unwrap(), b"macos-player-bytes");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&binary).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+    let bundle = vn_core::bundle::Bundle::open(
+        &std::fs::read(app.join("Contents/Resources/game.vnb")).unwrap(),
+    )
+    .expect("bundle opens");
+    assert_eq!(bundle.project().meta.title, "Test Game");
+    assert!(app
+        .join("Contents/Resources/licenses/OFL-player-font.txt")
+        .is_file());
+    let plist = std::fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
+    assert!(
+        plist.contains("<key>CFBundleExecutable</key><string>Test_Game</string>"),
+        "{plist}"
+    );
+    assert!(
+        plist.contains("<key>CFBundleName</key><string>Test_Game</string>"),
+        "{plist}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
