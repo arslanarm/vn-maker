@@ -1,0 +1,419 @@
+//! Save slots and persistent player data (settings, seen lines).
+//!
+//! I/O lives here (the core is I/O-free): native builds write JSON files in a
+//! per-user data directory computed without `dirs`; web builds use localStorage
+//! through the small `vn_localstorage.js` plugin. Both store the versioned JSON
+//! from `vn_core::save`.
+
+use vn_core::save::{Persistent, SaveSlot};
+
+/// Number of save slots (the UI shows 9).
+pub const SLOT_COUNT: usize = 9;
+
+/// A storage failure the UI should show to the player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreError {
+    /// The filesystem or localStorage rejected the write (e.g. quota).
+    Write { message: String },
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StoreError::Write { message } => write!(f, "{message}"),
+        }
+    }
+}
+
+/// Turn a project title into a filesystem- and key-safe, stable game id: a
+/// lowercased slug plus a short hash of the original title so two titles that
+/// slugify the same (`"A B"` / `"a-b"`) do not share saves.
+pub fn game_id(title: &str) -> String {
+    let mut slug = String::new();
+    for character in title.chars() {
+        if character.is_ascii_alphanumeric() {
+            slug.push(character.to_ascii_lowercase());
+        } else if !slug.ends_with('_') {
+            slug.push('_');
+        }
+        if slug.len() >= 40 {
+            break;
+        }
+    }
+    let slug = slug.trim_matches('_');
+    let slug = if slug.is_empty() { "game" } else { slug };
+    let hash = vn_core::bundle::content_hash(title.as_bytes());
+    format!("{slug}-{}", &hash[..8])
+}
+
+/// File name of a save slot (native). Slots are 1-based.
+pub fn slot_file_name(index: usize) -> String {
+    format!("slot_{index:02}.json")
+}
+
+/// localStorage key of a save slot (web).
+pub fn slot_storage_key(game_id: &str, index: usize) -> String {
+    format!("vn:{game_id}:slot_{index:02}")
+}
+
+/// localStorage key of the persistent data (settings + seen lines).
+pub fn persistent_storage_key(game_id: &str) -> String {
+    format!("vn:{game_id}:persistent")
+}
+
+/// Save slots and persistent data for one game.
+#[derive(Clone, Debug)]
+pub struct Store {
+    game_id: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    dir: std::path::PathBuf,
+}
+
+impl Store {
+    /// Store for the game with the given project title, in the platform's
+    /// per-user data directory.
+    pub fn for_title(title: &str) -> Self {
+        let game_id = game_id(title);
+        Store {
+            #[cfg(not(target_arch = "wasm32"))]
+            dir: native_base_dir().join(&game_id),
+            game_id,
+        }
+    }
+
+    /// Store rooted at an explicit directory (tests / tools).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn at(dir: impl Into<std::path::PathBuf>, game_id: impl Into<String>) -> Self {
+        Store {
+            game_id: game_id.into(),
+            dir: dir.into(),
+        }
+    }
+
+    pub fn game_id(&self) -> &str {
+        &self.game_id
+    }
+
+    /// Load one slot, or `None` if it is empty or unreadable.
+    pub fn load_slot(&self, index: usize) -> Option<SaveSlot> {
+        let text = self.read(&self.slot_location(index))?;
+        SaveSlot::from_json(&text).ok()
+    }
+
+    /// Write one slot. `index` is 1-based.
+    pub fn save_slot(&self, index: usize, slot: &SaveSlot) -> Result<(), StoreError> {
+        let json = slot.to_json().map_err(|error| StoreError::Write {
+            message: format!("cannot save: {error}"),
+        })?;
+        self.write(&self.slot_location(index), &json)
+    }
+
+    /// All non-empty slots, sorted by slot index.
+    pub fn list_slots(&self) -> Vec<(usize, SaveSlot)> {
+        (1..=SLOT_COUNT)
+            .filter_map(|index| self.load_slot(index).map(|slot| (index, slot)))
+            .collect()
+    }
+
+    /// The most recently written slot (for "Continue").
+    pub fn latest_slot(&self) -> Option<(usize, SaveSlot)> {
+        self.list_slots()
+            .into_iter()
+            .max_by_key(|(_, slot)| slot.timestamp)
+    }
+
+    /// Persistent data; missing or corrupt data falls back to defaults.
+    pub fn load_persistent(&self) -> Persistent {
+        self.read(&self.persistent_location())
+            .and_then(|text| Persistent::from_json(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Persist settings and seen lines.
+    pub fn save_persistent(&self, persistent: &Persistent) -> Result<(), StoreError> {
+        let json = persistent.to_json().map_err(|error| StoreError::Write {
+            message: format!("cannot save settings: {error}"),
+        })?;
+        self.write(&self.persistent_location(), &json)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slot_location(&self, index: usize) -> String {
+        slot_file_name(index)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn slot_location(&self, index: usize) -> String {
+        slot_storage_key(&self.game_id, index)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn persistent_location(&self) -> String {
+        "persistent.json".to_string()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn persistent_location(&self) -> String {
+        persistent_storage_key(&self.game_id)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir.join(name)).ok()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write(&self, name: &str, value: &str) -> Result<(), StoreError> {
+        std::fs::create_dir_all(&self.dir).map_err(|error| StoreError::Write {
+            message: format!("cannot create save folder: {error}"),
+        })?;
+        std::fs::write(self.dir.join(name), value).map_err(|error| StoreError::Write {
+            message: format!("cannot write save file: {error}"),
+        })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn read(&self, key: &str) -> Option<String> {
+        web_storage::get(key)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn write(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        web_storage::set(key, value)
+    }
+}
+
+/// Platform per-user data directory, computed without `dirs` (which pulls an
+/// MPL dependency; see `decisions`).
+#[cfg(not(target_arch = "wasm32"))]
+fn native_base_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+
+    if cfg!(target_os = "windows") {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join("vn-maker");
+        }
+    }
+    if cfg!(target_os = "macos") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("vn-maker");
+        }
+    }
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("vn-maker");
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("vn-maker");
+    }
+    std::env::temp_dir().join("vn-maker")
+}
+
+/// Seconds since the Unix epoch, for save timestamps.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn now_seconds() -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_secs() as i64,
+        Err(_) => 0,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn now_seconds() -> i64 {
+    (web_storage::now_millis() / 1000.0) as i64
+}
+
+/// Format a Unix timestamp as `YYYY-MM-DD HH:MM` (UTC). The core has no clock;
+/// the player formats the `i64` it stored.
+pub fn format_timestamp(seconds: i64) -> String {
+    let seconds = seconds.max(0);
+    let days = seconds / 86_400;
+    let rem = seconds % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    let hour = rem / 3600;
+    let minute = (rem % 3600) / 60;
+    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}")
+}
+
+/// Howard Hinnant's days-from-civil inverse: civil date from days since
+/// 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = if month <= 2 { year + 1 } else { year };
+    (year, month, day)
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web_storage {
+    //! Binding to `web/vn_localstorage.js`. Keys/values cross as raw UTF-8
+    //! pointers into wasm memory.
+
+    use super::StoreError;
+
+    extern "C" {
+        fn vn_local_len(key_ptr: *const u8, key_len: u32) -> i32;
+        fn vn_local_get(key_ptr: *const u8, key_len: u32, out_ptr: *mut u8, out_cap: u32) -> i32;
+        fn vn_local_set(key_ptr: *const u8, key_len: u32, val_ptr: *const u8, val_len: u32) -> i32;
+        fn vn_now_ms() -> f64;
+    }
+
+    pub fn get(key: &str) -> Option<String> {
+        // Ask the JS side for the byte length first, then allocate exactly that
+        // much and read it — no fixed 8 KB buffer.
+        let len = unsafe { vn_local_len(key.as_ptr(), key.len() as u32) };
+        if len < 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len as usize];
+        if buf.is_empty() {
+            return Some(String::new());
+        }
+        let written = unsafe {
+            vn_local_get(
+                key.as_ptr(),
+                key.len() as u32,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+            )
+        };
+        if written < 0 {
+            return None;
+        }
+        buf.truncate(written as usize);
+        String::from_utf8(buf).ok()
+    }
+
+    pub fn set(key: &str, value: &str) -> Result<(), StoreError> {
+        let status = unsafe {
+            vn_local_set(
+                key.as_ptr(),
+                key.len() as u32,
+                value.as_ptr(),
+                value.len() as u32,
+            )
+        };
+        if status == 0 {
+            Ok(())
+        } else {
+            Err(StoreError::Write {
+                message: "browser storage is full; delete an old save to continue".into(),
+            })
+        }
+    }
+
+    pub fn now_millis() -> f64 {
+        unsafe { vn_now_ms() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
+    use vn_core::story::StoryState;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("vn-store-{tag}-{}-{nanos}", std::process::id()))
+    }
+
+    fn slot(timestamp: i64, preview: &str) -> SaveSlot {
+        SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: StoryState {
+                scene: "s".into(),
+                step: 0,
+                variables: Default::default(),
+                visual: Default::default(),
+                backlog: Vec::new(),
+                pending: None,
+                finished: false,
+                stuck: None,
+            },
+            scene_title: "Scene".into(),
+            line_preview: Some(preview.into()),
+            timestamp,
+            thumbnail: None,
+        }
+    }
+
+    #[test]
+    fn game_id_is_safe_and_stable() {
+        let id = game_id("The Rooftop!");
+        assert!(id.starts_with("the_rooftop-"));
+        assert!(!id.contains('!') && !id.contains('/') && !id.contains(' '));
+        assert_eq!(id, game_id("The Rooftop!"));
+        assert_ne!(game_id("A B"), game_id("a-b"));
+        assert!(game_id("").starts_with("game-"));
+    }
+
+    #[test]
+    fn slot_names_are_stable() {
+        assert_eq!(slot_file_name(1), "slot_01.json");
+        assert_eq!(slot_file_name(9), "slot_09.json");
+        assert_eq!(slot_storage_key("g", 3), "vn:g:slot_03");
+    }
+
+    #[test]
+    fn saves_round_trip_on_disk() {
+        let dir = temp_dir("roundtrip");
+        let store = Store::at(&dir, "g");
+        assert!(store.load_slot(1).is_none());
+        store.save_slot(1, &slot(100, "first")).unwrap();
+        store.save_slot(2, &slot(200, "second")).unwrap();
+
+        let loaded = store.load_slot(1).expect("slot 1 loads");
+        assert_eq!(loaded.line_preview.as_deref(), Some("first"));
+        let slots = store.list_slots();
+        assert_eq!(slots.len(), 2);
+        assert_eq!(store.latest_slot().unwrap().0, 2);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn persistent_round_trips_settings_and_seen_lines() {
+        let dir = temp_dir("persistent");
+        let store = Store::at(&dir, "g");
+        let mut persistent = store.load_persistent();
+        assert_eq!(persistent.settings, vn_core::save::Settings::default());
+
+        persistent.settings.text_speed = 123.0;
+        persistent.settings.auto_advance = true;
+        persistent.mark_seen(vn_core::story::LineKey::new("s", 2));
+        store.save_persistent(&persistent).unwrap();
+
+        let loaded = store.load_persistent();
+        assert_eq!(loaded.settings.text_speed, 123.0);
+        assert!(loaded.settings.auto_advance);
+        assert!(loaded.is_seen(&vn_core::story::LineKey::new("s", 2)));
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn formats_timestamps() {
+        assert_eq!(format_timestamp(0), "1970-01-01 00:00");
+        assert_eq!(format_timestamp(1_700_000_000), "2023-11-14 22:13");
+    }
+}
