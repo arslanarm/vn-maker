@@ -143,8 +143,8 @@
         "line_spacing": 0
       },
       "sounds": {
-        "hover": "assets/audio/door_open.ogg",
-        "click": "assets/audio/door_close.ogg"
+        "hover": null,
+        "click": "assets/audio/ui_click.wav"
       }
     }
   },
@@ -261,8 +261,8 @@
         "line_spacing": 0
       },
       "sounds": {
-        "hover": "assets/audio/door_open.ogg",
-        "click": "assets/audio/door_close.ogg"
+        "hover": null,
+        "click": "assets/audio/ui_click.wav"
       }
     },
     "slider": {
@@ -337,8 +337,8 @@
         "line_spacing": 0
       },
       "sounds": {
-        "hover": "assets/audio/door_open.ogg",
-        "click": "assets/audio/door_close.ogg"
+        "hover": null,
+        "click": "assets/audio/ui_click.wav"
       }
     }
   },
@@ -396,8 +396,8 @@
         "line_spacing": 0
       },
       "sounds": {
-        "hover": "assets/audio/door_open.ogg",
-        "click": "assets/audio/door_close.ogg"
+        "hover": null,
+        "click": "assets/audio/ui_click.wav"
       }
     }
   },

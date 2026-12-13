@@ -1,0 +1,221 @@
+import { useEffect, useState } from "react";
+import type { Character } from "../gen/Character";
+import { useEditor } from "../store";
+
+function slug(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "character";
+}
+
+function characterReferences(project: import("../gen/Project").Project, id: string): string[] {
+  const refs: string[] = [];
+  for (const [sceneId, scene] of Object.entries(project.scenes)) {
+    scene.steps.forEach((step, index) => {
+      if (("character" in step && step.character === id) || ("speaker" in step && step.speaker === id)) {
+        refs.push(`scene \`${sceneId}\`, step ${index + 1} (${step.type})`);
+      }
+    });
+  }
+  return refs;
+}
+
+function Sprite({ path }: { path: string | undefined }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!path) {
+      setUrl(null);
+      return;
+    }
+    void api.assetPreview(path).then((value) => alive && setUrl(value));
+    return () => {
+      alive = false;
+    };
+  }, [api, path]);
+  return url ? <img className="sprite-preview" src={url} alt="" /> : <div className="sprite-preview" />;
+}
+
+export function CharactersScreen() {
+  const { snapshot, mutateProject } = useEditor();
+  const [selected, setSelected] = useState<string | null>(null);
+
+  if (!snapshot) return null;
+  const project = snapshot.project;
+  const characters = Object.values(project.characters).sort((a, b) => a.id.localeCompare(b.id));
+  const currentId = selected && project.characters[selected] ? selected : characters[0]?.id ?? null;
+  const current = currentId ? project.characters[currentId] : undefined;
+  const images = snapshot.assets.filter((asset) => asset.kind === "image");
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; refs: string[] } | null>(null);
+
+  function update(id: string, change: (character: Character) => Character) {
+    mutateProject((project) => ({
+      ...project,
+      characters: {
+        ...project.characters,
+        [id]: change(project.characters[id]),
+      },
+    }));
+  }
+
+  function addCharacter() {
+    const base = "character";
+    let id = base;
+    let index = 2;
+    while (project.characters[id]) id = `${base}_${index++}`;
+    const character: Character = {
+      id,
+      display_name: "New character",
+      name_color: undefined,
+      expressions: {},
+    };
+    mutateProject((project) => ({
+      ...project,
+      characters: { ...project.characters, [id]: character },
+    }));
+    setSelected(id);
+  }
+
+  function removeCharacter(id: string, force: boolean) {
+    const references = characterReferences(project, id);
+    if (references.length > 0 && !force) {
+      setPendingDelete({ id, refs: references });
+      return;
+    }
+    setPendingDelete(null);
+    mutateProject((project) => {
+      const characters = { ...project.characters };
+      delete characters[id];
+      return { ...project, characters };
+    });
+    setSelected(null);
+  }
+
+  function setExpression(id: string, name: string, path: string) {
+    update(id, (character) => ({
+      ...character,
+      expressions: { ...character.expressions, [name]: path },
+    }));
+  }
+
+  function renameExpression(id: string, from: string, to: string) {
+    if (!to || from === to) return;
+    update(id, (character) => {
+      const entries = Object.entries(character.expressions).map(([name, path]) =>
+        name === from ? [to, path] : [name, path],
+      );
+      return { ...character, expressions: Object.fromEntries(entries) };
+    });
+  }
+
+  function removeExpression(id: string, name: string) {
+    update(id, (character) => {
+      const expressions = { ...character.expressions };
+      delete expressions[name];
+      return { ...character, expressions };
+    });
+  }
+
+  return (
+    <section className="characters">
+      <aside className="panel list character-list">
+        <div className="row spread">
+          <h2>Characters</h2>
+          <button className="small" onClick={addCharacter}>Add</button>
+        </div>
+        {characters.length === 0 ? (
+          <p className="muted">Add a character.</p>
+        ) : (
+          <ul>
+            {characters.map((character) => (
+              <li key={character.id}>
+                <button className={`scene ${character.id === currentId ? "active" : ""}`} onClick={() => setSelected(character.id)}>
+                  <span>{character.display_name}</span>
+                  <span className="muted">{character.id}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+
+      <section className="panel grow character-detail">
+        {!current ? (
+          <p className="muted">Select or add a character.</p>
+        ) : (
+          <>
+            <div className="row spread">
+              <h2>{current.display_name}</h2>
+              <button className="danger small" onClick={() => removeCharacter(current.id, false)}>Delete</button>
+            </div>
+            <div className="form">
+              <label>
+                Id (immutable)
+                <input value={current.id} readOnly />
+              </label>
+              <label>
+                Display name
+                <input value={current.display_name} onChange={(event) => update(current.id, (character) => ({ ...character, display_name: event.target.value }))} />
+              </label>
+              <label>
+                Name colour
+                <input type="color" value={current.name_color ?? "#e8eefc"} onChange={(event) => update(current.id, (character) => ({ ...character, name_color: event.target.value }))} />
+              </label>
+            </div>
+
+            <div className="character-body">
+              <div>
+                <h3>Expressions</h3>
+                <table className="expressions">
+                  <tbody>
+                    {Object.entries(current.expressions).map(([name, path]) => (
+                      <tr key={name}>
+                        <td><input defaultValue={name} onBlur={(event) => renameExpression(current.id, name, event.target.value)} aria-label={`Expression name ${name}`} /></td>
+                        <td>
+                          <select value={path} onChange={(event) => setExpression(current.id, name, event.target.value)} aria-label={`Image for ${name}`}>
+                            <option value={path}>{path}</option>
+                            {images.filter((asset) => asset.path !== path).map((asset) => (
+                              <option key={asset.path} value={asset.path}>{asset.path}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td><button className="small danger" onClick={() => removeExpression(current.id, name)}>Remove</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <ExpressionAdder onAdd={(name, path) => setExpression(current.id, name, path)} images={images.map((asset) => asset.path)} />
+                {pendingDelete?.id === current.id && (
+                  <div className="reference-warning">
+                    <p>Used by:</p>
+                    <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
+                    <button className="danger" onClick={() => removeCharacter(current.id, true)}>Delete character anyway</button>
+                    <button onClick={() => setPendingDelete(null)}>Keep</button>
+                  </div>
+                )}
+              </div>
+              <div>
+                <h3>Preview</h3>
+                <Sprite path={Object.values(current.expressions)[0]} />
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    </section>
+  );
+}
+
+function ExpressionAdder({ images, onAdd }: { images: string[]; onAdd: (name: string, path: string) => void }) {
+  const [name, setName] = useState("");
+  const [path, setPath] = useState(images[0] ?? "");
+  return (
+    <div className="row add-expression">
+      <input placeholder="expression name" value={name} onChange={(event) => setName(event.target.value)} aria-label="New expression name" />
+      <select value={path} onChange={(event) => setPath(event.target.value)} aria-label="New expression image">
+        <option value="">Choose image…</option>
+        {images.map((image) => <option key={image} value={image}>{image}</option>)}
+      </select>
+      <button className="small" disabled={!name || !path} onClick={() => { onAdd(slug(name), path); setName(""); }}>Add expression</button>
+    </div>
+  );
+}

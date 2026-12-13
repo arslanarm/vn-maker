@@ -19,6 +19,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 echo "==> cargo test (workspace)"
 cargo test --workspace
 
+echo "==> cargo test (player runtime layout/audio)"
+cargo test -p vn-player --features runtime
+
 echo "==> dependency licences (SPDX; vn-player: no GPL/LGPL/MPL; vn-export/editor: MPL ok)"
 python3 scripts/check-licenses.py vn-player --features runtime
 python3 scripts/check-licenses.py vn-export --allow-mpl

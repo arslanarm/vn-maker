@@ -1,5 +1,6 @@
 //! VN-Maker editor host: Tauri commands over `vn-core`.
 
+pub mod assets;
 pub mod commands;
 pub mod export;
 pub mod project;
@@ -19,6 +20,10 @@ pub fn run() {
             commands::project_save,
             commands::project_reveal,
             commands::assets_list,
+            commands::assets_import,
+            commands::assets_delete,
+            commands::assets_rename,
+            commands::asset_preview,
             commands::validate_project,
             commands::export_targets,
             commands::font_status,
