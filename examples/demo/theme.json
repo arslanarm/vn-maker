@@ -1,0 +1,153 @@
+{
+  "theme_version": 1,
+  "screen": {
+    "base_width": 1280,
+    "base_height": 720,
+    "scaling": "native",
+    "letterbox_color": "#000000"
+  },
+  "dialogue": {
+    "box": {
+      "color": "#2a1420",
+      "opacity": 0.92,
+      "image": "assets/images/theme_panel.png",
+      "slice": {
+        "left": 24,
+        "right": 24,
+        "top": 24,
+        "bottom": 24
+      },
+      "border": {
+        "color": "#e0a060",
+        "width": 2
+      },
+      "padding": {
+        "left": 30,
+        "top": 22,
+        "right": 30,
+        "bottom": 60
+      }
+    },
+    "text": {
+      "color": "#fbe8d0",
+      "size": 30,
+      "line_spacing": 10
+    },
+    "name": {
+      "offset": {
+        "x": 30,
+        "y": 22
+      },
+      "plate": {
+        "color": "#3a1e2a",
+        "opacity": 0.95,
+        "border": {
+          "color": "#e0a060",
+          "width": 2
+        },
+        "padding": {
+          "x": 10,
+          "y": 4
+        }
+      },
+      "text": {
+        "font": "name",
+        "color": "#ffd27a",
+        "size": 28,
+        "line_spacing": 0
+      }
+    },
+    "continue_indicator": {
+      "color": "#ffcf8a",
+      "size": 18
+    },
+    "typewriter_sound": {
+      "path": "assets/audio/door_close.ogg",
+      "volume": 0.12,
+      "every_chars": 10,
+      "min_interval_ms": 120
+    }
+  },
+  "title": {
+    "background": "assets/images/bg_rooftop.png",
+    "background_color": "#1a0e18",
+    "music": "assets/audio/theme.ogg",
+    "title_text": {
+      "font": "ui",
+      "color": "#2a1420",
+      "size": 72,
+      "line_spacing": 0
+    },
+    "subtitle_text": {
+      "font": "ui",
+      "color": "#5a2a1e",
+      "size": 26,
+      "line_spacing": 0
+    },
+    "button_position": {
+      "x": 0.5,
+      "y": 0.62
+    },
+    "button_width": 760,
+    "button_gap": 16
+  },
+  "strings": {
+    "menu": {
+      "new_game": "Новая игра",
+      "continue": "Продолжить",
+      "load": "Загрузить",
+      "settings": "Настройки",
+      "quit": "Выход",
+      "resume": "Продолжить",
+      "save": "Сохранить",
+      "backlog": "История",
+      "title": "В меню",
+      "back": "Назад",
+      "empty_slot": "— пусто —"
+    },
+    "quick": {
+      "backlog": "История",
+      "skip": "Пропуск",
+      "auto": "Авто",
+      "save": "Сохранить",
+      "load": "Загрузить",
+      "quicksave": "Б.сохр.",
+      "quickload": "Б.загр.",
+      "settings": "Настройки"
+    },
+    "headings": {
+      "pause": "Пауза",
+      "save_game": "Сохранить игру",
+      "load_game": "Загрузить игру",
+      "settings": "Настройки",
+      "backlog": "История",
+      "the_end": "Конец"
+    },
+    "settings": {
+      "text_speed": "Скорость текста",
+      "auto_advance": "Автопрокрутка",
+      "auto_delay": "Задержка",
+      "skip_unread": "Пропускать непрочитанное",
+      "music_volume": "Музыка",
+      "sound_volume": "Звуки"
+    },
+    "toasts": {
+      "quick_saved": "Быстро сохранено",
+      "nothing_to_load": "Нечего загружать",
+      "loaded_quick_save": "Быстрая загрузка",
+      "no_saved_game": "Сохранений пока нет",
+      "saved_slot": "Сохранено в слот {slot}",
+      "empty_slot": "Слот {slot} пуст"
+    },
+    "title": {
+      "subtitle": "Демо VN-Maker"
+    },
+    "hints": {
+      "backlog": "Колесо или вверх/вниз — прокрутка; Esc — назад",
+      "save": "Выберите слот; колесо — прокрутка; Esc — назад",
+      "load": "Выберите сохранение; колесо — прокрутка; Esc — назад",
+      "settings": "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc — назад",
+      "end": "Клик или Enter — вернуться в меню"
+    }
+  }
+}
