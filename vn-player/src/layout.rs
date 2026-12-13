@@ -7,7 +7,7 @@ pub const BOX_MARGIN: f32 = 24.0;
 /// Horizontal padding inside the dialogue box in pixels.
 pub const TEXT_LEFT_PAD: f32 = 24.0;
 /// Height of the dialogue box in pixels.
-pub const BOX_HEIGHT: f32 = 210.0;
+pub const BOX_HEIGHT: f32 = 250.0;
 /// Height of one text line (and the speaker-name line) in pixels.
 pub const LINE_HEIGHT: f32 = 40.0;
 /// Padding above the speaker/text in pixels.
@@ -15,6 +15,8 @@ pub const TEXT_TOP_PAD: f32 = 20.0;
 /// Padding below the last text line in pixels (room for descenders and the
 /// "more" marker).
 pub const BOX_BOTTOM_PAD: f32 = 20.0;
+/// Height of the always-visible quick-menu strip along the bottom of the box.
+pub const QUICK_MENU_HEIGHT: f32 = 38.0;
 
 /// Width available for dialogue text in a window `screen_width` px wide.
 pub fn dialogue_width(screen_width: f32) -> f32 {
@@ -25,7 +27,8 @@ pub fn dialogue_width(screen_width: f32) -> f32 {
 /// drawn above the text. The speaker line occupies its own [`LINE_HEIGHT`], so
 /// a named line fits one fewer text line than narration.
 pub fn text_max_lines(speaker: bool) -> usize {
-    let reserved = TEXT_TOP_PAD + BOX_BOTTOM_PAD + if speaker { LINE_HEIGHT } else { 0.0 };
+    let reserved =
+        TEXT_TOP_PAD + BOX_BOTTOM_PAD + QUICK_MENU_HEIGHT + if speaker { LINE_HEIGHT } else { 0.0 };
     (((BOX_HEIGHT - reserved) / LINE_HEIGHT).floor()).max(1.0) as usize
 }
 
@@ -99,7 +102,7 @@ mod tests {
                 TEXT_TOP_PAD + LINE_HEIGHT + if speaker { LINE_HEIGHT } else { 0.0 };
             let last_baseline = first_baseline + (lines - 1.0) * LINE_HEIGHT;
             assert!(
-                last_baseline <= BOX_HEIGHT - BOX_BOTTOM_PAD,
+                last_baseline <= BOX_HEIGHT - BOX_BOTTOM_PAD - QUICK_MENU_HEIGHT,
                 "speaker={speaker}: last baseline {last_baseline} below the text area"
             );
         }
