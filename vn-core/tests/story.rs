@@ -695,3 +695,30 @@ fn conditional_jump_leaves_the_scene_mid_steps() {
     }
     assert_eq!(story.current_scene(), "middle");
 }
+
+#[test]
+fn save_and_load_before_a_jump_still_takes_it() {
+    let project = demo_project();
+    let mut story = Story::new(&project).unwrap();
+    advance_to_choice(&mut story);
+    story.choose(0).unwrap();
+    loop {
+        match story.advance() {
+            Event::Line { text, .. } if text.starts_with("You came up here too?") => break,
+            Event::End => panic!("reached the end before Anna's first talk line"),
+            _ => {}
+        }
+    }
+    let slot = story.to_save(0);
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    let _ = resumed.advance();
+    assert_eq!(resumed.current_scene(), "hallway");
+    while resumed.advance() != Event::End {}
+    assert!(
+        !resumed
+            .backlog()
+            .iter()
+            .any(|line| line.text == "Привет, Анна."),
+        "loaded jump skipped the remaining talk lines"
+    );
+}
