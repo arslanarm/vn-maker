@@ -11,5 +11,6 @@ const config = JSON.stringify({ build: { beforeBuildCommand: "" } });
 const child = spawn(tauriBin, ["build", "--config", config, ...process.argv.slice(2)], {
   cwd: join(ui, "../src-tauri"),
   stdio: "inherit",
+  shell: process.platform === "win32",
 });
 child.on("exit", (code) => process.exit(code ?? 1));
