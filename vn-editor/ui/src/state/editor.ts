@@ -40,6 +40,9 @@ export interface EditorState {
   tab: Tab;
   sceneView: SceneView;
   sceneId: string | null;
+  /// Incremented when the graph must centre the selected node (scene editor →
+  /// "Show on graph"); the view consumes it once.
+  graphFocus: { sceneId: string; seq: number } | null;
   requestedStep: { sceneId: string; step: number } | null;
   requestedField: string | null;
   runtimeIssues: Issue[];
@@ -58,6 +61,8 @@ export interface EditorState {
   save(): Promise<boolean>;
   saveIfDirty(): Promise<boolean>;
   selectScene(id: string): void;
+  openSceneInEditor(id: string): void;
+  showSceneOnGraph(id: string): void;
   setTab(tab: Tab): void;
   setSceneView(view: SceneView): void;
   focusIssue(issue: Issue): void;
@@ -84,6 +89,7 @@ export interface EditorState {
   closePreview(): void;
   previewStuck(scene: string): void;
   previewFailed(message: string): void;
+  previewWarning(message: string): void;
   markPreviewEnded(): void;
 }
 
@@ -111,6 +117,7 @@ export function createEditorStore(api: EditorApi) {
     tab: "scenes",
     sceneView: "editor",
     sceneId: null,
+    graphFocus: null,
     requestedStep: null,
     requestedField: null,
     runtimeIssues: [],
@@ -142,6 +149,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
+          graphFocus: null,
         });
         await get().loadRecent();
       } catch (error) {
@@ -159,6 +167,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
+          graphFocus: null,
         });
         await get().loadRecent();
       } catch (error) {
@@ -375,11 +384,34 @@ export function createEditorStore(api: EditorApi) {
         error: state.preview ? state.error : `Preview failed: ${message}`,
       }));
     },
+    previewWarning(message) {
+      const issue: Issue = {
+        severity: "warning",
+        kind: "missing_asset",
+        scene: null,
+        step: null,
+        field: "runtime",
+        message,
+      };
+      set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
+    },
     markPreviewEnded() {
       set({ previewEnded: true });
     },
     selectScene(id) {
       set({ sceneId: id });
+    },
+    openSceneInEditor(id) {
+      set({ tab: "scenes", sceneView: "editor", sceneId: id });
+    },
+    showSceneOnGraph(id) {
+      const seq = (get().graphFocus?.seq ?? 0) + 1;
+      set({
+        tab: "scenes",
+        sceneView: "graph",
+        sceneId: id,
+        graphFocus: { sceneId: id, seq },
+      });
     },
     setTab(tab) {
       set({ tab });

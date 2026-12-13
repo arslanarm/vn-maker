@@ -7,6 +7,7 @@
   ],
   "permissions": [
     "allow-preview-error",
+    "allow-preview-warning",
     "allow-preview-stuck"
   ]
 }

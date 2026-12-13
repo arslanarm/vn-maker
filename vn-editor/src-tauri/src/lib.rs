@@ -57,6 +57,7 @@ pub fn run() {
             commands::preview_start,
             commands::preview_stuck,
             commands::preview_error,
+            commands::preview_warning,
             commands::export_targets,
             commands::font_status,
             commands::export_project,

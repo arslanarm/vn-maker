@@ -19,6 +19,7 @@
       <p class="row">
         <button id="end" type="button">Play to end</button>
         <button id="stuck" type="button">Force stuck</button>
+        <button id="audio" type="button">No audio</button>
         <button id="error" type="button">Unknown scene</button>
       </p>
       <p id="status">Waiting for the story.</p>
@@ -46,9 +47,18 @@
       }
       window.vnPreviewNotifyStuck = notifyStuck;
       window.vnPreviewNotifyEnd = notifyEnd;
+      function notifyAudioWarning(message) {
+        status.textContent = "Audio warning: " + message;
+        post("vn-preview-audio-warning", { message: message });
+      }
       window.vnPreviewNotifyError = notifyError;
+      window.vnPreviewNotifyAudioWarning = notifyAudioWarning;
       document.getElementById("end").onclick = () => notifyEnd();
       document.getElementById("stuck").onclick = () => notifyStuck(scene);
+      document.getElementById("audio").onclick = () =>
+        notifyAudioWarning(
+          "Sound is unavailable: this system has no OGG decoder (GStreamer) or audio output. The game continues without sound.",
+        );
       document.getElementById("error").onclick = () =>
         notifyError('Could not start the story: unknown scene "' + scene + '"');
     </script>

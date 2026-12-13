@@ -17,10 +17,14 @@ fn permissions(file: &str) -> Vec<String> {
 }
 
 #[test]
-fn preview_window_only_gets_the_two_bridge_commands() {
+fn preview_window_only_gets_the_bridge_commands() {
     assert_eq!(
         permissions("preview.json"),
-        ["allow-preview-error", "allow-preview-stuck"]
+        [
+            "allow-preview-error",
+            "allow-preview-stuck",
+            "allow-preview-warning"
+        ]
     );
 }
 

@@ -24,6 +24,7 @@
     "allow-preview-start",
     "allow-preview-stuck",
     "allow-preview-error",
+    "allow-preview-warning",
     "allow-export-targets",
     "allow-font-status",
     "allow-export-project",

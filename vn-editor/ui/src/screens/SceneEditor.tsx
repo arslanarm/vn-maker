@@ -54,6 +54,7 @@ export function SceneEditor() {
   const snapshot = useEditor((state) => state.snapshot);
   const sceneId = useEditor((state) => state.sceneId);
   const selectScene = useEditor((state) => state.selectScene);
+  const showSceneOnGraph = useEditor((state) => state.showSceneOnGraph);
   const addScene = useEditor((state) => state.addScene);
   const deleteScene = useEditor((state) => state.deleteScene);
   const renameScene = useEditor((state) => state.renameScene);
@@ -195,6 +196,13 @@ export function SceneEditor() {
                 {scene.id === snapshot.project.meta.start_scene
                   ? "Start scene"
                   : "Set as start"}
+              </button>
+              <button
+                className="small"
+                title="Show this scene on the branching graph"
+                onClick={() => showSceneOnGraph(scene.id)}
+              >
+                Show on graph
               </button>
               <button
                 className="small danger"
