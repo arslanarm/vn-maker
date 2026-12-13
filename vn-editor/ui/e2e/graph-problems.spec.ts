@@ -9,7 +9,7 @@ test("branching graph: nodes, choice labels, node click selects the scene", asyn
   await expect(page.getByTestId("scene-node-hallway")).toBeVisible();
   await expect(page.locator(".react-flow__edge")).toHaveCount(3);
   await expect(
-    page.locator(".react-flow__edge-text").filter({ hasText: "Say hello" }),
+    page.locator(".graph-edge-label").filter({ hasText: "Say hello" }),
   ).toHaveCount(1);
 
   await page.getByTestId("scene-node-hallway").click();
@@ -56,7 +56,7 @@ test("graph: drag persists position, edge click selects target, controls visible
   await expect(page.locator(".dirty")).toBeVisible();
 
   // Click the "Say hello" edge: it selects the target scene (Talk).
-  await page.locator(".react-flow__edge", { hasText: "Say hello" }).click();
+  await page.locator(".graph-edge-label", { hasText: "Say hello" }).click();
   await page.getByRole("button", { name: "Scene editor" }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
@@ -131,4 +131,74 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   await tabs.getByRole("button", { name: /^Runtime/ }).click();
   await page.locator(".issue-row", { hasText: "Runtime stuck test" }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
+});
+
+test("graph and scene editor navigate to each other, keeping the selection", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Branching graph" }).click();
+
+  // Double-click a node opens that scene in the scene editor.
+  await page.getByTestId("scene-node-talk").dblclick();
+  await expect(page.getByRole("button", { name: "Scene editor" })).toHaveClass(/active/);
+  await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
+
+  // "Show on graph" switches back, centres and selects the same node.
+  await page.getByRole("button", { name: "Show on graph" }).click();
+  await expect(page.getByRole("button", { name: "Branching graph" })).toHaveClass(/active/);
+  await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
+  await expect(page.getByTestId("scene-node-talk")).toHaveClass(/selected/);
+  await expect(page.getByRole("button", { name: "Open scene" })).toBeVisible();
+
+  // The node's own button opens the scene too.
+  await page.getByRole("button", { name: "Open scene" }).click();
+  await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
+});
+
+test("graph: condition on a choice edge is readable, long text is truncated with a tooltip", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => {
+          snapshot: { project: { scenes: Record<string, unknown> } };
+          setExit: (scene: string, exit: unknown) => void;
+        };
+      };
+    }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const scene = state.snapshot.project.scenes.rooftop as {
+      exit: { type: string; options: { text: string; target: string }[] };
+    };
+    state.setExit("rooftop", {
+      type: "choice",
+      options: scene.exit.options.map((option, index) =>
+        index === 0
+          ? {
+              ...option,
+              condition: { all: [{ variable: "trust", op: "ge", value: 2 }] },
+            }
+          : option,
+      ),
+    });
+  });
+
+  await page.getByRole("button", { name: "Branching graph" }).click();
+  const label = page
+    .locator(".graph-edge-label")
+    .filter({ hasText: "Say hello · trust ≥ 2" });
+  await expect(label).toHaveCount(1);
+  await expect(page.locator(".react-flow__edge.conditional")).toHaveCount(1);
+  const caption = page.locator(".graph-edge-label", { hasText: "Say hello" });
+  await expect(caption).toHaveAttribute("title", "Say hello · trust ≥ 2");
+
+  // Arrange keeps the graph usable and saves positions.
+  await page.getByRole("button", { name: "Arrange" }).click();
+  await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
+  await expect(page.locator(".dirty")).toBeVisible();
 });

@@ -180,9 +180,15 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .scene-workspace { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; flex: 1; }
 .view-toggle { display: flex; gap: 0.4rem; }
 .view-toggle button.active { background: #28406b; border-color: #aac8ff; }
-.graph-view { height: calc(100vh - 260px); min-height: 420px; border: 1px solid #2a354b; border-radius: 12px; overflow: hidden; background: #0f1420; }
+.graph-shell { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; flex: 1; }
+.graph-toolbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.graph-toolbar .muted { font-size: 0.8rem; }
+.graph-view { height: calc(100vh - 300px); min-height: 420px; border: 1px solid #2a354b; border-radius: 12px; overflow: hidden; background: #0f1420; }
 .graph-node {
-  min-width: 150px;
+  width: 220px;
+  min-height: 96px;
+  box-sizing: border-box;
+  position: relative;
   padding: 0.55rem 0.7rem;
   border-radius: 10px;
   border: 2px solid #465a82;
@@ -191,6 +197,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 }
 .graph-node.warning { border-color: #d6a64c; }
 .graph-node.error { border-color: #a5495b; }
+.graph-node.selected { box-shadow: 0 0 0 3px #aac8ff; }
+.graph-open-scene { margin-top: 0.35rem; font-size: 0.72rem; padding: 0.15rem 0.4rem; }
 .graph-node-title { font-weight: 600; }
 .graph-node-id { color: #8ea1c4; font-size: 0.75rem; }
 .graph-node-badges { display: flex; gap: 0.2rem; margin-top: 0.25rem; }
@@ -199,6 +207,22 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .react-flow__edge-path { stroke: #6f95dd; }
 .graph-edge.conditional .react-flow__edge-path { stroke: #d6a64c; }
 .graph-edge.missing .react-flow__edge-path { stroke: #a5495b; stroke-dasharray: 6 4; }
+.graph-edge.back .react-flow__edge-path { stroke: #e08a5b; stroke-dasharray: 5 4; }
+.graph-edge-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #1b2334;
+  color: #dbe6ff;
+  font-size: 11px;
+  pointer-events: all;
+}
+.graph-edge-label.conditional { border: 1px solid #d6a64c; }
+.graph-edge-label.back { border: 1px dashed #e08a5b; }
+.graph-edge-label.missing { border: 1px solid #a5495b; }
 .graph-node.missing { border-color: #a5495b; border-style: dashed; }
 .issue-focus { outline: 2px solid #ffd27a; outline-offset: 2px; }
 
