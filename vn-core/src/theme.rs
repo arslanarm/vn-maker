@@ -3,7 +3,7 @@
 //! See `spec/theme` for the contract. The theme never changes story behaviour:
 //! saves and the story state machine are untouched. Every field is optional and
 //! layered over built-in defaults; canonical output omits fields equal to their
-//! default, so an all-default theme is exactly `{"theme_version":1}\n`.
+//! default, so an all-default theme is exactly `{"theme_version":2}\n`.
 
 use std::collections::BTreeSet;
 
@@ -13,8 +13,8 @@ use serde_json::{Map, Value};
 use crate::error::{FormatError, Result};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
-/// Current theme format version (missing in JSON means 1).
-pub const THEME_VERSION: u32 = 1;
+/// Current theme format version. v1 themes are read and saved as v2.
+pub const THEME_VERSION: u32 = 2;
 /// File name inside the project folder and bundle.
 pub const THEME_FILE: &str = "theme.json";
 
@@ -60,7 +60,7 @@ impl Theme {
             .get("theme_version")
             .and_then(Value::as_u64)
             .map(|v| v.min(u32::MAX as u64) as u32)
-            .unwrap_or(THEME_VERSION);
+            .unwrap_or(1);
         if version > THEME_VERSION {
             return Err(FormatError::UnsupportedVersion {
                 found: version,
@@ -128,7 +128,7 @@ struct CanonicalTheme {
     rest: Map<String, Value>,
 }
 
-/// Migration hook; v0 simply gains `theme_version: 1`.
+/// Migration hook: older themes gain `theme_version` and default new fields.
 pub fn migrate(mut value: Value, from: u32) -> Result<Value> {
     if from > THEME_VERSION {
         return Err(FormatError::UnsupportedVersion {
@@ -1731,7 +1731,7 @@ mod tests {
     fn default_theme_is_just_the_version() {
         assert_eq!(
             Theme::default().to_json().unwrap(),
-            "{\"theme_version\": 1}\n"
+            "{\"theme_version\": 2}\n"
         );
     }
 
@@ -1819,7 +1819,7 @@ mod tests {
         }"##;
         let theme = Theme::from_json(input).unwrap();
         let json = theme.to_json().unwrap();
-        assert!(json.starts_with("{\n  \"theme_version\": 1,"), "{json}");
+        assert!(json.starts_with("{\n  \"theme_version\": 2,"), "{json}");
         assert!(json.contains("\"opacity\": 0.9"), "{json}");
         assert!(json.contains("\"x\": 0.3"), "{json}");
         assert!(json.contains("\"width\": 0.7"), "{json}");
@@ -1837,7 +1837,13 @@ mod tests {
     fn v0_theme_is_migrated() {
         let theme =
             Theme::from_json(r#"{"theme_version":0,"screen":{"base_width":1920}}"#).unwrap();
-        assert_eq!(theme.theme_version, 1);
+        assert_eq!(theme.theme_version, 2);
+        // v1 themes still load and are saved as v2.
+        let old = Theme::from_json(r#"{"theme_version":1,"screen":{"base_width":1600}}"#).unwrap();
+        assert_eq!(old.screen.base_width, 1600);
+        assert_eq!(old.theme_version, 2);
+        let text = old.to_json().unwrap();
+        assert!(text.starts_with("{\n  \"theme_version\": 2,"), "{text}");
         assert_eq!(theme.screen.base_width, 1920);
     }
 }

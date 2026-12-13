@@ -4,7 +4,7 @@
 export type Theme = Record<string, any>;
 
 export const DEFAULT_THEME: Theme = {
-  theme_version: 1,
+  theme_version: 2,
   screen: {
     base_width: 1280,
     base_height: 720,

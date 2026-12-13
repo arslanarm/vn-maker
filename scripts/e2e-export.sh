@@ -56,12 +56,23 @@ template_problem() {
             [ -f "dist/templates/macos/vn-player.app/Contents/Info.plist" ] || { echo "macOS Info.plist is missing"; return 1; }
             ;;
     esac
-    "$PY" - "examples/demo/project.json" "dist/templates/$target/template.json" <<'PYEOF'
-import json, sys
+    "$PY" - "examples/demo/project.json" "examples/demo/theme.json" "dist/templates/$target/template.json" <<'PYEOF'
+import json, os, sys
 project = int(json.load(open(sys.argv[1])).get("format_version", 0))
-template = int(json.load(open(sys.argv[2])).get("format_version", 0))
-if template < project:
-    print(f"template.json supports format v{template}, project is v{project}")
+theme = 0
+if os.path.exists(sys.argv[2]):
+    theme = int(json.load(open(sys.argv[2])).get("theme_version", 1))
+template = json.load(open(sys.argv[3]))
+format_version = int(template.get("format_version", 0))
+if "theme_version" not in template:
+    print("template.json has no theme_version")
+    sys.exit(1)
+theme_version = int(template["theme_version"])
+if format_version < project:
+    print(f"template.json supports format v{format_version}, project is v{project}")
+    sys.exit(1)
+if theme_version < theme:
+    print(f"template.json supports theme v{theme_version}, project theme is v{theme}")
     sys.exit(1)
 PYEOF
 }
