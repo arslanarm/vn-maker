@@ -194,4 +194,24 @@ describe("scene model", () => {
       ),
     ).toBe(2);
   });
+
+  it("summarises jump steps and counts jump references", () => {
+    const jump: Scene = {
+      ...project.scenes.start,
+      steps: [
+        {
+          type: "jump",
+          id: "s1",
+          to: "next",
+          when: { all: [{ variable: "score", op: "ge", value: 2 }] },
+        },
+      ],
+    };
+    expect(stepSummary(jump.steps[0])).toBe("→ next [if score ≥ 2]");
+    const projectWithJump: Project = {
+      ...project,
+      scenes: { ...project.scenes, start: jump },
+    };
+    expect(sceneReferences(projectWithJump, "next")).toContain("Start → step 1 jump");
+  });
 });

@@ -7,7 +7,7 @@ test("branching graph: nodes, choice labels, node click selects the scene", asyn
 
   await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
   await expect(page.getByTestId("scene-node-hallway")).toBeVisible();
-  await expect(page.locator(".react-flow__edge")).toHaveCount(3);
+  await expect(page.locator(".react-flow__edge")).toHaveCount(4);
   await expect(
     page.locator(".graph-edge-label").filter({ hasText: "Say hello" }),
   ).toHaveCount(1);
@@ -193,7 +193,7 @@ test("graph: condition on a choice edge is readable, long text is truncated with
     .locator(".graph-edge-label")
     .filter({ hasText: "Say hello · trust ≥ 2" });
   await expect(label).toHaveCount(1);
-  await expect(page.locator(".react-flow__edge.conditional")).toHaveCount(1);
+  await expect(page.locator(".react-flow__edge.conditional")).toHaveCount(2);
   const caption = page.locator(".graph-edge-label", { hasText: "Say hello" });
   await expect(caption).toHaveAttribute("title", "Say hello · trust ≥ 2");
 
@@ -239,4 +239,26 @@ test("Arrange fits once: later selection and drag keep the user's zoom and pan",
   await page.mouse.up();
   await page.waitForTimeout(350);
   expect(await viewport.getAttribute("style")).toBe(zoomed);
+});
+
+test("jump step with a condition appears on the graph", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+
+  await page.locator(".add-step select").selectOption("jump");
+  await page.getByRole("button", { name: "Add step" }).click();
+  const inspector = page.locator(".inspector");
+  const jumpForm = inspector.locator("div.form").first();
+  await jumpForm.getByLabel("Target scene").selectOption("talk");
+  await jumpForm.getByLabel("Only when conditions hold").check();
+  await jumpForm.getByRole("button", { name: "+ Condition" }).click();
+  await expect(jumpForm.locator(".condition-row")).toHaveCount(1);
+  await expect(page.locator(".steps .step", { hasText: "→ talk [if" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Branching graph" }).click();
+  await expect(
+    page.locator(".graph-edge-label.jump").filter({ hasText: "met_anna" }),
+  ).toHaveCount(2);
 });

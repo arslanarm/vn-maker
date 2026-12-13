@@ -578,6 +578,37 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           />
         </div>
       );
+    case "jump":
+      return (
+        <div className="form">
+          <label>
+            Target scene
+            <SceneSelect
+              field="to"
+              scenes={Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id))}
+              value={step.to}
+              onChange={(to) => update({ to })}
+            />
+          </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={Boolean(step.when)}
+              onChange={(event) =>
+                update({ when: event.target.checked ? emptyCondition() : null })
+              }
+            />
+            Only when conditions hold
+          </label>
+          {step.when && (
+            <ConditionsEditor
+              variables={variables}
+              condition={step.when}
+              onChange={(when) => update({ when })}
+            />
+          )}
+        </div>
+      );
     case "set":
       return (
         <div className="form">

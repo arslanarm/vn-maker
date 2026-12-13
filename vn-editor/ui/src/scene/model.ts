@@ -10,6 +10,7 @@ import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
+import { formatCondition } from "../graph/condition";
 
 export type Value = boolean | number | string;
 export type StepType = Step["type"];
@@ -35,6 +36,7 @@ export const STEP_TYPES: { type: StepType; label: string }[] = [
   { type: "line", label: "Dialogue line" },
   { type: "music", label: "Music" },
   { type: "sound", label: "Sound effect" },
+  { type: "jump", label: "Jump to scene" },
   { type: "set", label: "Set variable" },
 ];
 
@@ -263,8 +265,10 @@ export function stepSummary(step: Step): string {
       return step.asset || "no image";
     case "show":
       return `${step.character || "?"} · ${step.expression || "?"}`;
-    case "jump":
-      return `→ ${step.to}${step.when ? " [if]" : ""}`;
+    case "jump": {
+      const condition = formatCondition(step.when);
+      return `→ ${step.to}${condition ? ` [if ${condition}]` : ""}`;
+    }
     case "hide":
       return step.character || "?";
     case "line":
@@ -312,6 +316,11 @@ export function sceneReferences(project: Project, sceneId: string): string[] {
   const references: string[] = [];
   for (const scene of Object.values(project.scenes)) {
     if (scene.id === sceneId) continue;
+    scene.steps.forEach((step, index) => {
+      if (step.type === "jump" && step.to === sceneId) {
+        references.push(`${scene.title} → step ${index + 1} jump`);
+      }
+    });
     const exit = scene.exit;
     if (exit.type === "goto" && exit.scene === sceneId) {
       references.push(`${scene.title} → Go to scene`);
