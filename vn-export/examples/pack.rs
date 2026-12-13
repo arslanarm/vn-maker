@@ -27,15 +27,15 @@ fn main() -> ExitCode {
         return usage();
     }
     if font_path.is_none() {
-        if let Some((source, font, licence)) = discover_font_paths() {
+        if let Some((source, font, licence)) = discover_font_paths(vn_export::export_root()) {
             if source == FontSource::Placeholder {
                 eprintln!(
                     "warning: full Noto CJK font not found; using the small placeholder subset.\n\
                      Run `scripts/fetch-font.sh` so exported games can show arbitrary CJK text."
                 );
             }
-            font_path = Some(font.to_string());
-            licence_path = Some(licence.to_string());
+            font_path = Some(font.to_string_lossy().into_owned());
+            licence_path = Some(licence.to_string_lossy().into_owned());
         }
     }
 
