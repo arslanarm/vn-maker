@@ -13,23 +13,38 @@ const APACHE_TEXT: &str = include_str!("notices/apache-2.0.txt");
 /// Write third-party notices for the `vn-player` dependency graph built for
 /// `target_triple` (e.g. `x86_64-unknown-linux-gnu`) to `out`.
 pub fn generate(target_triple: &str, out: &Path) -> Result<(), String> {
+    generate_for("vn-player", &["runtime"], target_triple, out)
+}
+
+/// Write notices for an arbitrary workspace package's normal dependency graph.
+/// Used for the editor (`vn-editor`, no features), whose Tauri tree contains
+/// MPL-2.0 crates (allowed only there, with these notices).
+pub fn generate_for(
+    package: &str,
+    features: &[&str],
+    target_triple: &str,
+    out: &Path,
+) -> Result<(), String> {
     let root = workspace_root();
-    let tree = cargo(
-        &root,
-        &[
-            "tree",
-            "-p",
-            "vn-player",
-            "--features",
-            "runtime",
+    let mut args = vec!["tree".to_string(), "-p".to_string(), package.to_string()];
+    if !features.is_empty() {
+        args.push("--features".into());
+        args.push(features.join(","));
+    }
+    args.extend(
+        [
             "--target",
             target_triple,
             "-e",
             "normal",
             "--prefix",
             "none",
-        ],
-    )?;
+        ]
+        .into_iter()
+        .map(str::to_string),
+    );
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let tree = cargo(&root, &arg_refs)?;
 
     let mut wanted: BTreeSet<(String, String)> = BTreeSet::new();
     for line in tree.lines() {
@@ -106,8 +121,8 @@ pub fn generate(target_triple: &str, out: &Path) -> Result<(), String> {
     let mut list = String::new();
     let _ = writeln!(
         list,
-        "Third-party notices for the VN-Maker player ({target_triple})\n\
-         Generated from `cargo tree -p vn-player --features runtime --target {target_triple}` \
+        "Third-party notices for {package} ({target_triple})\n\
+         Generated from `cargo tree -p {package} --target {target_triple}` \
          and `cargo metadata`.\n"
     );
 

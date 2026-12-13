@@ -1,9 +1,28 @@
-# VN-Maker editor (placeholder)
+# VN-Maker editor (wave 5)
 
-The desktop editor joins the Cargo workspace in **wave 5** as a Tauri 2 app:
+Tauri 2 desktop editor: `src-tauri/` (Rust commands over `vn-core`/`vn-export`,
+active-project state, dialog plugin only) and `ui/` (React + TypeScript + Vite +
+Zustand). The same UI runs in a plain browser against a mocked command layer
+seeded from `examples/demo` and the real `vn-core` wasm validator.
 
-- `vn-editor/src-tauri/` — Rust commands that call `vn-core` / `vn-export`.
-- `vn-editor/ui/` — React + TypeScript UI (xyflow branching graph), also runs in a
-  plain browser against a mocked command layer for headless QA.
+See `spec/editor` for the contract and `how-to-run` for the commands.
 
-Nothing here yet; this file only marks the intended location.
+## Dev server ports
+
+`src-tauri/tauri.conf.json` has a **non-routable** `devUrl` placeholder
+(`http://127.0.0.1:0`). It exists only so a debug `tauri::generate_context!`
+builds on a clean checkout where the gitignored `ui/dist` is absent.
+
+Always start the desktop app with:
+
+```
+SWARM_PORT_BASE=... npm run tauri:dev
+```
+
+That script starts Vite on `SWARM_PORT_BASE` with `strictPort` and overrides the
+dev URL via `tauri dev --config '{"build":{"devUrl":"http://127.0.0.1:<port>"}}'`.
+A bare `cargo tauri dev` fails on the placeholder instead of silently binding a
+shared port.
+
+Browser mock (QA): see `how-to-run` → Editor (`npm run dev`, `npm run build:mock`,
+`SWARM_PORT_BASE=... npm run e2e`).
