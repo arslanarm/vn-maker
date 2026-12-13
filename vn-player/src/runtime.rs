@@ -1540,7 +1540,7 @@ fn draw_all(
             sh,
         ),
         Some(Menu::Backlog { scroll, .. }) => {
-            draw_backlog(story, *scroll, &fonts.ui, sw, sh);
+            draw_backlog(story, *scroll, &fonts.dialogue, &fonts.ui, sw, sh);
         }
         Some(Menu::Settings { selected, drag, .. }) => {
             draw_settings(&persistent.settings, *selected, *drag, &fonts.ui, sw, sh);
@@ -1872,13 +1872,13 @@ fn draw_menu_overlay(
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 200));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
-    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -1990,13 +1990,13 @@ fn draw_scroll_overlay(
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 200));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
-    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -2076,13 +2076,13 @@ fn draw_settings(
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 210));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
     let heading = "Settings";
-    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -2238,7 +2238,7 @@ fn draw_settings(
     }
 
     let hint = "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back";
-    let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
+    let hint_width = measure_text(hint, Some(ui_font), 18, 1.0).width;
     draw_text_ex(
         hint,
         (sw - hint_width) / 2.0,
@@ -2404,16 +2404,16 @@ fn draw_status_indicators(settings: &Settings, skip_mode: bool, font: &Font, sw:
     );
 }
 
-fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
+fn draw_backlog(story: &Story, scroll: usize, line_font: &Font, ui_font: &Font, sw: f32, sh: f32) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 235));
     let heading = "Backlog";
-    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -2441,7 +2441,7 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
                 BOX_MARGIN + 8.0,
                 y,
                 TextParams {
-                    font: Some(font),
+                    font: Some(line_font),
                     font_size: 22,
                     color,
                     ..Default::default()
@@ -2454,7 +2454,7 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
             BOX_MARGIN + 8.0,
             y + 26.0,
             TextParams {
-                font: Some(font),
+                font: Some(line_font),
                 font_size: 22,
                 color: WHITE,
                 ..Default::default()
@@ -2464,13 +2464,13 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
     }
 
     let hint = "Up/Down or wheel to scroll; Esc/right-click to go back";
-    let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
+    let hint_width = measure_text(hint, Some(ui_font), 18, 1.0).width;
     draw_text_ex(
         hint,
         (sw - hint_width) / 2.0,
         sh - 24.0,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 18,
             color: Color::from_rgba(150, 170, 210, 255),
             ..Default::default()
