@@ -31,6 +31,10 @@ use crate::validate::{validate, AssetIndex, Issue, Severity};
 pub const BUNDLE_VERSION: u32 = 1;
 /// Name of the manifest entry inside the archive.
 pub const MANIFEST_PATH: &str = "manifest.json";
+/// Where the exporter puts the subset dialogue/UI font (see `spec/bundle-format`).
+pub const FONT_PATH: &str = "assets/fonts/game.otf";
+/// The OFL licence text shipped next to [`FONT_PATH`].
+pub const FONT_LICENSE_PATH: &str = "assets/fonts/OFL.txt";
 /// Upper bound for one unpacked entry. A crafted/broken header cannot make us
 /// allocate absurd amounts on wasm32 (where `usize` is 32 bits).
 pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
@@ -81,12 +85,23 @@ pub enum BundleError {
     HashMismatch {
         path: String,
     },
+    /// A file is too large for the player's per-entry limit.
+    EntryTooLarge {
+        path: String,
+        size: u64,
+        limit: u64,
+    },
     /// Manifest metadata disagrees with the packed project.
     InconsistentManifest {
         message: String,
     },
     /// The packed project itself is invalid.
     Project(FormatError),
+    /// The media pipeline (MP3→OGG, font subsetting) failed.
+    Media {
+        path: String,
+        message: String,
+    },
     /// Validation found blocking problems (errors, or missing assets, which
     /// would show an empty screen in the exported game).
     Invalid {
@@ -143,10 +158,17 @@ impl fmt::Display for BundleError {
                     "`{path}` does not match its manifest hash (corrupted bundle)"
                 )
             }
+            BundleError::EntryTooLarge { path, size, limit } => write!(
+                f,
+                "file \"{path}\" is too large ({:.1} MB, limit {:.0} MB); convert it to OGG or shrink the image",
+                *size as f64 / 1_048_576.0,
+                *limit as f64 / 1_048_576.0
+            ),
             BundleError::InconsistentManifest { message } => {
                 write!(f, "bundle manifest disagrees with the project: {message}")
             }
             BundleError::Project(error) => write!(f, "project in bundle: {error}"),
+            BundleError::Media { path, message } => write!(f, "media \"{path}\": {message}"),
             BundleError::Invalid { issues } => {
                 let first: Vec<&str> = issues
                     .iter()
@@ -269,11 +291,12 @@ pub fn write_archive(
         }
         validate_entry_path(&entry.path)?;
     }
-    for path in files.keys() {
+    for (path, bytes) in files {
         validate_entry_path(path)?;
         if path == MANIFEST_PATH {
             return Err(BundleError::InvalidPath { path: path.clone() });
         }
+        check_entry_size(path, bytes.len() as u64, MAX_ENTRY_BYTES)?;
     }
 
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -467,6 +490,18 @@ fn verify_entries(
     Ok(())
 }
 
+fn check_entry_size(path: &str, size: u64, limit: u64) -> Result<(), BundleError> {
+    if size > limit {
+        Err(BundleError::EntryTooLarge {
+            path: path.to_string(),
+            size,
+            limit,
+        })
+    } else {
+        Ok(())
+    }
+}
+
 fn archive_error(error: impl fmt::Display) -> BundleError {
     BundleError::Archive {
         message: error.to_string(),
@@ -529,6 +564,15 @@ mod tests {
         assert!(matches!(
             read_entry(Cursor::new(data), "big", 4).unwrap_err(),
             BundleError::Archive { .. }
+        ));
+    }
+
+    #[test]
+    fn oversized_entries_are_refused() {
+        assert!(check_entry_size("ok", 10, 10).is_ok());
+        assert!(matches!(
+            check_entry_size("big", 11, 10).unwrap_err(),
+            BundleError::EntryTooLarge { .. }
         ));
     }
 

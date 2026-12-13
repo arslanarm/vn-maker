@@ -728,7 +728,7 @@ impl<'a> Validator<'a> {
                     None,
                     "exit",
                     format!(
-                        "Scene \"{}\" can loop forever without showing anything. Add a line, a choice or an ending to break the loop.",
+                        "Scene \"{}\" loops forever without any dialogue or choice. Add a line, a choice or an ending to break the loop.",
                         self.label(id)
                     ),
                 );
@@ -831,7 +831,7 @@ fn value_matches(value: &Value, kind: VariableKind) -> bool {
 
 fn kind_name(kind: VariableKind) -> &'static str {
     match kind {
-        VariableKind::Bool => "a bool variable",
+        VariableKind::Bool => "a yes/no variable",
         VariableKind::Int => "an integer variable",
         VariableKind::Text => "a text variable",
     }
