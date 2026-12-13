@@ -11,18 +11,26 @@ use std::process::ExitCode;
 
 use vn_export::export::{export, ExportOptions, ExportTarget};
 
-fn usage() -> ExitCode {
-    eprintln!(
+fn print_usage() {
+    println!(
         "usage:\n  \
          vn-export-cli <project-dir> --target linux|windows|web|macos \\\n    \
          --templates <dir> --out <dir> [--font <.otf> --license <.txt>]\n  \
          vn-export-cli notices --target <rust-triple> --out <THIRD_PARTY.txt>"
     );
+}
+
+fn usage() -> ExitCode {
+    print_usage();
     ExitCode::from(2)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        print_usage();
+        return ExitCode::SUCCESS;
+    }
     let result = match args.first().map(String::as_str) {
         Some("notices") => notices(&args[1..]),
         Some("-h" | "--help") => return usage(),
@@ -72,7 +80,6 @@ fn run_export(args: &[String]) -> Result<(), String> {
             "--out" => out = Some(PathBuf::from(value(&mut iter, "--out")?)),
             "--font" => font = Some(PathBuf::from(value(&mut iter, "--font")?)),
             "--license" => license = Some(PathBuf::from(value(&mut iter, "--license")?)),
-            "--help" | "-h" => return Ok(()),
             other if other.starts_with("--") => return Err(format!("unknown option `{other}`")),
             other => {
                 if project.is_some() {

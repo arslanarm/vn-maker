@@ -360,21 +360,28 @@ fn write_licenses(dir: &Path, template_dir: &Path, bundle: &[u8]) -> Result<(), 
     Ok(())
 }
 
-/// Licence files to ship: the font OFL text (from the bundle) and the player
-/// third-party notices (generated next to the template at build time).
+/// Licence files to ship. A build can contain two OFL fonts (the player's
+/// built-in placeholder and the project's subset), so each gets its own licence
+/// file with its own copyright line:
+/// - `OFL-player-font.txt` from the template (the built-in font);
+/// - `OFL-game-font.txt` from the bundle, when the project supplied a font.
+///
+/// Plus the player `THIRD_PARTY.txt` notices generated at template build time.
 fn license_files(
     template_dir: &Path,
     bundle: &[u8],
 ) -> Result<Vec<(String, Vec<u8>)>, ExportError> {
     let mut files = Vec::new();
-    let ofl_path = template_dir.join("OFL.txt");
-    if ofl_path.is_file() {
+
+    let player_ofl = template_dir.join("OFL.txt");
+    if player_ofl.is_file() {
         files.push((
-            "OFL.txt".to_string(),
-            fs::read(&ofl_path).map_err(|error| io_error(&ofl_path, error))?,
+            "OFL-player-font.txt".to_string(),
+            fs::read(&player_ofl).map_err(|error| io_error(&player_ofl, error))?,
         ));
-    } else if let Some(bytes) = bundle_font_license(bundle) {
-        files.push(("OFL.txt".to_string(), bytes));
+    }
+    if let Some(bytes) = bundle_font_license(bundle) {
+        files.push(("OFL-game-font.txt".to_string(), bytes));
     }
 
     let notices = template_dir.join("THIRD_PARTY.txt");
@@ -425,8 +432,18 @@ pub fn safe_file_name(title: &str) -> String {
             name.push(character);
         }
     }
-    let name = name.trim_matches('_');
-    if name.is_empty() {
+    // Windows rejects trailing dots/spaces and reserved device names.
+    let name = name.trim_matches('_').trim_end_matches(['.', ' ']);
+    let reserved = {
+        let upper = name.to_ascii_uppercase();
+        let base = upper.split('.').next().unwrap_or("");
+        matches!(base, "CON" | "PRN" | "AUX" | "NUL")
+            || (base.len() == 4
+                && (base.starts_with("COM") || base.starts_with("LPT"))
+                && base.as_bytes()[3].is_ascii_digit()
+                && base.as_bytes()[3] != b'0')
+    };
+    if name.is_empty() || name == "." || name == ".." || reserved {
         "Game".to_string()
     } else {
         name.to_string()
@@ -468,6 +485,12 @@ mod tests {
         assert_eq!(safe_file_name("a/b:c"), "a_b_c");
         assert_eq!(safe_file_name("   "), "Game");
         assert_eq!(safe_file_name("Крыша"), "Крыша");
+        assert_eq!(safe_file_name(".."), "Game");
+        assert_eq!(safe_file_name("."), "Game");
+        assert_eq!(safe_file_name("CON"), "Game");
+        assert_eq!(safe_file_name("con.txt"), "Game");
+        assert_eq!(safe_file_name("NUL "), "Game");
+        assert_eq!(safe_file_name("Game..."), "Game");
     }
 
     #[test]

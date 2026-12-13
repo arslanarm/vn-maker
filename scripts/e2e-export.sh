@@ -52,7 +52,8 @@ echo "game name: $BASE"
 game_vnb="$GAME_DIR/game.vnb"
 licenses="$GAME_DIR/licenses"
 [ -f "$game_vnb" ] || { echo "missing game.vnb in $GAME_DIR" >&2; exit 1; }
-[ -f "$licenses/OFL.txt" ] || { echo "missing licenses/OFL.txt" >&2; exit 1; }
+[ -f "$licenses/OFL-player-font.txt" ] || { echo "missing licenses/OFL-player-font.txt" >&2; exit 1; }
+[ -f "$licenses/OFL-game-font.txt" ] || { echo "missing licenses/OFL-game-font.txt" >&2; exit 1; }
 [ -f "$licenses/THIRD_PARTY.txt" ] || { echo "missing licenses/THIRD_PARTY.txt" >&2; exit 1; }
 
 for choice in 0 1; do
@@ -82,7 +83,8 @@ title = json.load(open(project_json, encoding="utf-8"))["title"]
 with zipfile.ZipFile(archive) as z:
     names = set(z.namelist())
     for required in ["index.html", "mq_js_bundle.js", "vn_localstorage.js",
-                     "vn-player.wasm", "game.vnb", "licenses/OFL.txt",
+                     "vn-player.wasm", "game.vnb", "licenses/OFL-player-font.txt",
+                     "licenses/OFL-game-font.txt",
                      "licenses/THIRD_PARTY.txt"]:
         assert required in names, f"web zip missing {required}"
     html = z.read("index.html").decode("utf-8")

@@ -88,7 +88,10 @@ fn exports_linux_folder() {
     let bundle = vn_core::bundle::Bundle::open(&std::fs::read(folder.join("game.vnb")).unwrap())
         .expect("bundle opens");
     assert_eq!(bundle.project().meta.title, "Test Game");
-    assert!(folder.join("licenses/OFL.txt").is_file());
+    assert_eq!(
+        std::fs::read(folder.join("licenses/OFL-player-font.txt")).unwrap(),
+        b"OFL licence text"
+    );
     assert_eq!(
         std::fs::read(folder.join("licenses/THIRD_PARTY.txt")).unwrap(),
         b"third party notices"
@@ -123,7 +126,7 @@ fn exports_windows_zip() {
     for required in [
         "Test_Game.exe",
         "game.vnb",
-        "licenses/OFL.txt",
+        "licenses/OFL-player-font.txt",
         "licenses/THIRD_PARTY.txt",
     ] {
         assert!(
@@ -172,10 +175,55 @@ fn exports_web_zip_with_game_title() {
         "vn_localstorage.js",
         "vn-player.wasm",
         "game.vnb",
-        "licenses/OFL.txt",
+        "licenses/OFL-player-font.txt",
     ] {
         assert!(archive.by_name(required).is_ok(), "missing {required}");
     }
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn ships_both_font_licenses() {
+    let dir = temp_dir("licenses");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    let font = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vn-player/assets/font/NotoSansCJKsc-subset.otf"),
+    )
+    .expect("placeholder font");
+    let marker = b"GAME-FONT-OFL-MARKER";
+    let options = ExportOptions {
+        font: Some(&font),
+        font_license: Some(marker),
+        progress: None,
+    };
+
+    export(&project, ExportTarget::Linux, &templates, &out, options).expect("export linux");
+    let folder = out.join("Test_Game-linux");
+    assert_eq!(
+        std::fs::read(folder.join("licenses/OFL-game-font.txt")).unwrap(),
+        marker
+    );
+    assert_eq!(
+        std::fs::read(folder.join("licenses/OFL-player-font.txt")).unwrap(),
+        b"OFL licence text"
+    );
+
+    export(&project, ExportTarget::Web, &templates, &out, options).expect("export web");
+    let mut archive = zip_entries(&out.join("Test_Game-web.zip"));
+    let mut game_ofl = Vec::new();
+    archive
+        .by_name("licenses/OFL-game-font.txt")
+        .unwrap()
+        .read_to_end(&mut game_ofl)
+        .unwrap();
+    assert_eq!(game_ofl, marker);
 
     std::fs::remove_dir_all(&dir).ok();
 }
