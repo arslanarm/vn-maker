@@ -85,7 +85,7 @@ impl Theme {
 
     /// Canonical pretty JSON: defaults omitted, stable order, trailing newline.
     pub fn to_json(&self) -> Result<String> {
-        let mut value = serde_json::to_value(self).map_err(|error| FormatError::Serialize {
+        let value = serde_json::to_value(self).map_err(|error| FormatError::Serialize {
             path: THEME_FILE.into(),
             message: error.to_string(),
         })?;
@@ -94,22 +94,38 @@ impl Theme {
                 path: THEME_FILE.into(),
                 message: error.to_string(),
             })?;
-        if let (Value::Object(values), Value::Object(defaults)) = (&mut value, &default) {
-            prune_object(values, defaults);
+        let Value::Object(mut values) = value else {
+            return Err(FormatError::Serialize {
+                path: THEME_FILE.into(),
+                message: "theme did not serialise as an object".into(),
+            });
+        };
+        if let Value::Object(defaults) = &default {
+            prune_object(&mut values, defaults);
         }
-        let only_version = matches!(&value, Value::Object(values)
-            if values.len() == 1 && values.contains_key("theme_version"));
-        if only_version {
+        values.remove("theme_version");
+        if values.is_empty() {
             return Ok(format!("{{\"theme_version\": {THEME_VERSION}}}\n"));
         }
+        let canonical = CanonicalTheme {
+            theme_version: THEME_VERSION,
+            rest: values,
+        };
         let mut text =
-            serde_json::to_string_pretty(&value).map_err(|error| FormatError::Serialize {
+            serde_json::to_string_pretty(&canonical).map_err(|error| FormatError::Serialize {
                 path: THEME_FILE.into(),
                 message: error.to_string(),
             })?;
         text.push('\n');
         Ok(text)
     }
+}
+
+#[derive(Serialize)]
+struct CanonicalTheme {
+    theme_version: u32,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
 }
 
 /// Migration hook; v0 simply gains `theme_version: 1`.
@@ -320,7 +336,7 @@ pub struct Slice {
 #[serde(default, deny_unknown_fields)]
 pub struct BorderStyle {
     pub color: Option<String>,
-    pub width: f32,
+    pub width: f64,
 }
 
 impl Default for BorderStyle {
@@ -333,7 +349,7 @@ impl Default for BorderStyle {
 }
 
 impl BorderStyle {
-    fn solid(color: &str, width: f32) -> Self {
+    fn solid(color: &str, width: f64) -> Self {
         BorderStyle {
             color: Some(color.into()),
             width,
@@ -344,31 +360,31 @@ impl BorderStyle {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Padding {
-    pub left: f32,
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PaddingXY {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Offset {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -376,8 +392,8 @@ pub struct Point {
 pub struct TextStyle {
     pub font: Option<FontRole>,
     pub color: String,
-    pub size: f32,
-    pub line_spacing: f32,
+    pub size: f64,
+    pub line_spacing: f64,
 }
 
 impl Default for TextStyle {
@@ -391,7 +407,7 @@ impl Default for TextStyle {
     }
 }
 
-fn text_style(font: FontRole, color: &str, size: f32) -> TextStyle {
+fn text_style(font: FontRole, color: &str, size: f64) -> TextStyle {
     TextStyle {
         font: Some(font),
         color: color.into(),
@@ -404,11 +420,11 @@ fn text_style(font: FontRole, color: &str, size: f32) -> TextStyle {
 #[serde(default, deny_unknown_fields)]
 pub struct BoxLayout {
     pub anchor: Anchor,
-    pub margin_left: f32,
-    pub margin_right: f32,
-    pub bottom: f32,
-    pub width: Option<f32>,
-    pub height: f32,
+    pub margin_left: f64,
+    pub margin_right: f64,
+    pub bottom: f64,
+    pub width: Option<f64>,
+    pub height: f64,
     pub align: Align,
 }
 
@@ -431,7 +447,7 @@ impl Default for BoxLayout {
 pub struct BoxStyle {
     pub layout: BoxLayout,
     pub color: String,
-    pub opacity: f32,
+    pub opacity: f64,
     pub image: Option<String>,
     pub slice: Slice,
     pub border: BorderStyle,
@@ -461,7 +477,7 @@ impl Default for BoxStyle {
 #[serde(default, deny_unknown_fields)]
 pub struct PlateStyle {
     pub color: Option<String>,
-    pub opacity: f32,
+    pub opacity: f64,
     pub image: Option<String>,
     pub slice: Slice,
     pub border: BorderStyle,
@@ -504,7 +520,7 @@ impl Default for NameStyle {
 pub struct ContinueIndicator {
     pub image: Option<String>,
     pub color: String,
-    pub size: f32,
+    pub size: f64,
 }
 
 impl Default for ContinueIndicator {
@@ -521,7 +537,7 @@ impl Default for ContinueIndicator {
 #[serde(default, deny_unknown_fields)]
 pub struct TypewriterSound {
     pub path: String,
-    pub volume: f32,
+    pub volume: f64,
     pub every_chars: u32,
     pub min_interval_ms: u32,
 }
@@ -555,7 +571,7 @@ pub struct Dialogue {
 #[serde(default, deny_unknown_fields)]
 pub struct StateStyle {
     pub color: String,
-    pub opacity: f32,
+    pub opacity: f64,
     pub image: Option<String>,
     pub slice: Slice,
     pub border: BorderStyle,
@@ -573,7 +589,7 @@ impl Default for StateStyle {
     }
 }
 
-fn state(color: &str, border: &str, width: f32) -> StateStyle {
+fn state(color: &str, border: &str, width: f64) -> StateStyle {
     StateStyle {
         color: color.into(),
         opacity: 1.0,
@@ -606,7 +622,7 @@ impl Default for ButtonStyle {
     }
 }
 
-fn standard_button(normal_border: &str, font: FontRole, size: f32) -> ButtonStyle {
+fn standard_button(normal_border: &str, font: FontRole, size: f64) -> ButtonStyle {
     ButtonStyle {
         normal: state("#141a28", normal_border, 2.0),
         hover: state("#3c5a96", "#aac8ff", 2.0),
@@ -665,8 +681,8 @@ pub struct Title {
     pub subtitle_text: TextStyle,
     pub button_layout: LayoutDirection,
     pub button_position: Point,
-    pub button_width: f32,
-    pub button_gap: f32,
+    pub button_width: f64,
+    pub button_gap: f64,
     pub button: ButtonStyle,
     pub buttons: Vec<TitleButton>,
 }
@@ -734,10 +750,10 @@ pub struct MenuImages {
 #[serde(default, deny_unknown_fields)]
 pub struct SliderStyle {
     pub track_color: String,
-    pub track_height: f32,
+    pub track_height: f64,
     pub fill_color: String,
     pub knob_color: String,
-    pub knob_size: f32,
+    pub knob_size: f64,
     pub knob_image: Option<String>,
 }
 
@@ -760,8 +776,8 @@ pub struct CheckboxStyle {
     pub off_color: String,
     pub on_color: String,
     pub knob_color: String,
-    pub width: f32,
-    pub height: f32,
+    pub width: f64,
+    pub height: f64,
     pub off_image: Option<String>,
     pub on_image: Option<String>,
 }
@@ -784,7 +800,7 @@ impl Default for CheckboxStyle {
 #[serde(default, deny_unknown_fields)]
 pub struct Menus {
     pub background_color: String,
-    pub background_opacity: f32,
+    pub background_opacity: f64,
     pub background_images: MenuImages,
     pub heading: TextStyle,
     pub hint: TextStyle,
@@ -857,8 +873,8 @@ pub struct QuickBar {
     pub enabled: bool,
     pub position: QuickPosition,
     pub align: Align,
-    pub margin: f32,
-    pub gap: f32,
+    pub margin: f64,
+    pub gap: f64,
     pub button: ButtonStyle,
     pub buttons: Vec<QuickButton>,
 }
@@ -899,10 +915,10 @@ impl Default for QuickBar {
 pub struct Choices {
     pub layout: LayoutDirection,
     pub position: Point,
-    pub width: f32,
-    pub max_width: f32,
-    pub height: f32,
-    pub gap: f32,
+    pub width: f64,
+    pub max_width: f64,
+    pub height: f64,
+    pub gap: f64,
     pub button: ButtonStyle,
 }
 
@@ -1201,7 +1217,7 @@ impl<'a> Validator<'a> {
         self.issue(Severity::Error, kind, field, message);
     }
 
-    fn number(&mut self, field: &str, value: f32, min: f32, max: f32) {
+    fn number(&mut self, field: &str, value: f64, min: f64, max: f64) {
         if !value.is_finite() || value < min || value > max {
             self.error(
                 IssueKind::ThemeValue,
@@ -1211,7 +1227,7 @@ impl<'a> Validator<'a> {
         }
     }
 
-    fn unit(&mut self, field: &str, value: f32) {
+    fn unit(&mut self, field: &str, value: f64) {
         self.number(field, value, 0.0, 1.0);
     }
 
@@ -1302,7 +1318,7 @@ impl<'a> Validator<'a> {
                 "screen.base_height must be between 360 and 2160.".into(),
             );
         }
-        let ratio = screen.base_width as f32 / screen.base_height.max(1) as f32;
+        let ratio = screen.base_width as f64 / screen.base_height.max(1) as f64;
         if (ratio - 16.0 / 9.0).abs() > 0.1 && (ratio - 4.0 / 3.0).abs() > 0.1 {
             self.issue(
                 Severity::Warning,
@@ -1744,6 +1760,29 @@ mod tests {
         assert!(kinds.contains(&IssueKind::ThemeInvalidAssetPath));
         assert!(kinds.contains(&IssueKind::ThemeMissingFontLicense));
         assert!(issues.iter().any(|i| i.field == "dialogue.box.color"));
+    }
+
+    #[test]
+    fn fractional_values_and_key_order_are_canonical() {
+        let input = r##"{
+          "theme_version": 1,
+          "choices": {"position": {"x": 0.3, "y": 0.55}, "width": 0.7},
+          "dialogue": {"box": {"opacity": 0.9}, "text": {"line_spacing": 1.5}}
+        }"##;
+        let theme = Theme::from_json(input).unwrap();
+        let json = theme.to_json().unwrap();
+        assert!(json.starts_with("{\n  \"theme_version\": 1,"), "{json}");
+        assert!(json.contains("\"opacity\": 0.9"), "{json}");
+        assert!(json.contains("\"x\": 0.3"), "{json}");
+        assert!(json.contains("\"width\": 0.7"), "{json}");
+        assert!(json.contains("\"line_spacing\": 1.5"), "{json}");
+        assert!(!json.contains("0.899"), "f32 noise: {json}");
+        assert!(!json.contains("0.6999"), "f32 noise: {json}");
+        assert_eq!(
+            json,
+            Theme::from_json(&json).unwrap().to_json().unwrap(),
+            "load->save must be byte-identical"
+        );
     }
 
     #[test]
