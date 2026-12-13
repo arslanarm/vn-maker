@@ -1,3 +1,217 @@
+//! `vn-player` executable: plays a packed `game.vnb` game.
+//!
+//! Native: takes an optional path to `game.vnb` (default: next to the
+//! executable, else the current directory). Web: fetches `game.vnb` next to
+//! `index.html`. `--headless` runs the story without a window (tests / CI).
+
+#[cfg(feature = "runtime")]
 fn main() {
-    println!("vn-player {} (wave 1 stub)", vn_player::VERSION);
+    let args = match Args::parse(std::env::args().skip(1)) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("{message}");
+            eprintln!();
+            print_help();
+            std::process::exit(2);
+        }
+    };
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if args.headless {
+            match run_headless(&args) {
+                Ok(code) => std::process::exit(code),
+                Err(message) => {
+                    eprintln!("error: {message}");
+                    std::process::exit(1);
+                }
+            }
+        }
+
+        let bytes = match load_bundle_native(args.bundle.as_deref()) {
+            Ok(bytes) => bytes,
+            Err(message) => {
+                eprintln!("error: {message}");
+                std::process::exit(1);
+            }
+        };
+        macroquad::Window::from_config(
+            window_conf(),
+            vn_player::runtime::run_native(bytes, args.start_scene),
+        );
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = &args.bundle;
+        macroquad::Window::from_config(
+            window_conf(),
+            vn_player::runtime::run_web(args.start_scene),
+        );
+    }
+}
+
+#[cfg(not(feature = "runtime"))]
+fn main() {
+    println!(
+        "vn-player {}: build with `--features runtime` to play a game",
+        vn_player::VERSION
+    );
+}
+
+#[cfg(feature = "runtime")]
+#[allow(dead_code)]
+struct Args {
+    /// Path to `game.vnb` (native only).
+    bundle: Option<String>,
+    /// Start at this scene instead of `start_scene` (editor "play from here").
+    start_scene: Option<String>,
+    /// Run without a window and print the event trace.
+    headless: bool,
+    /// Choice indices to pick in order in headless mode.
+    choices: Vec<usize>,
+}
+
+#[cfg(feature = "runtime")]
+impl Args {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut parsed = Args {
+            bundle: None,
+            start_scene: None,
+            headless: false,
+            choices: Vec::new(),
+        };
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--headless" => parsed.headless = true,
+                "--start-scene" => {
+                    parsed.start_scene = Some(args.next().ok_or("--start-scene needs a scene id")?);
+                }
+                "--choices" => {
+                    let value = args.next().ok_or("--choices needs a value like 0,1,0")?;
+                    parsed.choices = parse_choices(&value)?;
+                }
+                "--bundle" => {
+                    parsed.bundle = Some(args.next().ok_or("--bundle needs a path")?);
+                }
+                "--help" | "-h" => {
+                    print_help();
+                    std::process::exit(0);
+                }
+                other if other.starts_with("--") => {
+                    return Err(format!("unknown option `{other}`"));
+                }
+                other => {
+                    if parsed.bundle.is_some() {
+                        return Err(format!("unexpected extra argument `{other}`"));
+                    }
+                    parsed.bundle = Some(other.to_string());
+                }
+            }
+        }
+        Ok(parsed)
+    }
+}
+
+#[cfg(feature = "runtime")]
+fn parse_choices(value: &str) -> Result<Vec<usize>, String> {
+    let mut choices = Vec::new();
+    for part in value.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let index: usize = part
+            .parse()
+            .map_err(|_| format!("`{part}` is not a choice number"))?;
+        choices.push(index);
+    }
+    Ok(choices)
+}
+
+#[cfg(feature = "runtime")]
+fn print_help() {
+    println!(
+        "vn-player {} — play a VN-Maker game\n\
+         \n\
+         Usage: vn-player [game.vnb] [options]\n\
+         \n\
+         Options:\n\
+           --bundle <path>      path to game.vnb (default: next to the executable)\n\
+           --start-scene <id>   start at a scene (editor preview)\n\
+           --headless           run without a window and print the event trace\n\
+           --choices 0,1,...    choices to pick in order (headless only)\n\
+           -h, --help           show this help",
+        vn_player::VERSION
+    );
+}
+
+#[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
+fn resolve_bundle_path(explicit: Option<&str>) -> std::path::PathBuf {
+    if let Some(path) = explicit {
+        return std::path::PathBuf::from(path);
+    }
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(dir) = executable.parent() {
+            let candidate = dir.join("game.vnb");
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    std::path::PathBuf::from("game.vnb")
+}
+
+#[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
+fn load_bundle_native(explicit: Option<&str>) -> Result<Vec<u8>, String> {
+    let path = resolve_bundle_path(explicit);
+    std::fs::read(&path).map_err(|error| {
+        format!(
+            "cannot read game bundle `{}`: {error}\n\
+             Pass the path to game.vnb as an argument or run the player next to it.",
+            path.display()
+        )
+    })
+}
+
+#[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
+fn run_headless(args: &Args) -> Result<i32, String> {
+    use vn_core::bundle::Bundle;
+    use vn_player::headless::{run, Outcome};
+
+    let path = resolve_bundle_path(args.bundle.as_deref());
+    let bytes = std::fs::read(&path)
+        .map_err(|error| format!("cannot read game bundle `{}`: {error}", path.display()))?;
+    let bundle = Bundle::open(&bytes)
+        .map_err(|error| format!("cannot open game bundle `{}`: {error}", path.display()))?;
+
+    let report = run(&bundle, args.start_scene.as_deref(), &args.choices)?;
+    for line in &report.trace {
+        println!("{line}");
+    }
+    match report.outcome {
+        Outcome::End => {
+            println!("ok: reached the end");
+            Ok(0)
+        }
+        Outcome::Stuck(scene) => {
+            eprintln!("error: the story got stuck in scene `{scene}`");
+            Ok(1)
+        }
+    }
+}
+
+#[cfg(feature = "runtime")]
+fn window_conf() -> macroquad::conf::Conf {
+    macroquad::conf::Conf {
+        miniquad_conf: macroquad::miniquad::conf::Conf {
+            window_title: "VN-Maker".to_string(),
+            window_width: 1280,
+            window_height: 720,
+            high_dpi: true,
+            window_resizable: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

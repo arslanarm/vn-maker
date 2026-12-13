@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <link rel="icon" href="data:," />
-    <title>VN-Maker — macroquad spike</title>
+    <title>VN-Maker</title>
     <style>
       html,
       body,
@@ -25,7 +25,8 @@
     <!-- Tiny localStorage bridge (vn_local_get / vn_local_set imports). -->
     <script src="vn_localstorage.js"></script>
     <script>
-      load("spike.wasm");
+      // The player fetches `game.vnb` itself once it starts.
+      load("vn-player.wasm");
     </script>
   </body>
 </html>

@@ -9,15 +9,14 @@ description = "VN-Maker game runtime (macroquad, native + wasm32). Loads a bundl
 [features]
 default = []
 # The macroquad runtime. Off by default so `cargo test`/clippy for the whole
-# workspace do not need macroquad's native audio libraries; the player and the
-# wave-1 spike enable it. The Linux dev packages (libasound2-dev etc.) are
-# already installed on the build machine.
+# workspace do not need macroquad's native audio libraries; the player binary
+# and the headless tests do not need it. The Linux dev packages (libasound2-dev
+# etc.) are already installed on the build machine.
 runtime = [
     "dep:macroquad",
     "dep:image",
     "dep:serde",
     "dep:serde_json",
-    "dep:dirs",
 ]
 
 [dependencies]
@@ -30,9 +29,9 @@ serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# Per-user save directory for native builds.
-dirs = { version = "5", optional = true }
+# Validate audio bytes before quad-snd/audrey, which panics on a corrupt or
+# unrecognised file. These are the same decoders audrey uses (OGG Vorbis and
+# WAV); both permissive (lewton MIT/Apache-2.0, hound Apache-2.0).
+lewton = "0.9"
+hound = "3"
 
-[[example]]
-name = "spike"
-required-features = ["runtime"]
