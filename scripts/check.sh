@@ -16,6 +16,9 @@ cargo fmt --all --check
 echo "==> cargo clippy (workspace, all targets, warnings as errors)"
 cargo clippy --workspace --all-targets -- -D warnings
 
+echo "==> web bundle has no blocking alert()"
+scripts/check-web-alerts.sh
+
 echo "==> cargo test (workspace)"
 cargo test --workspace
 
