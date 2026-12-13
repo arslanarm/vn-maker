@@ -38,8 +38,11 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        // The window is created before the bundle is opened: read just the
+        // manifest so the desktop window shows the game title.
+        let title = vn_player::window_title_from_bundle(&bytes);
         macroquad::Window::from_config(
-            window_conf(),
+            window_conf(title),
             vn_player::runtime::run_native(bytes, args.start_scene),
         );
     }
@@ -47,8 +50,9 @@ fn main() {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = &args.bundle;
+        // The web page title/favicon come from the exported index.html.
         macroquad::Window::from_config(
-            window_conf(),
+            window_conf("VN-Maker".to_string()),
             vn_player::runtime::run_web(args.start_scene),
         );
     }
@@ -210,10 +214,10 @@ fn run_headless(args: &Args) -> Result<i32, String> {
 }
 
 #[cfg(feature = "runtime")]
-fn window_conf() -> macroquad::conf::Conf {
+fn window_conf(window_title: String) -> macroquad::conf::Conf {
     macroquad::conf::Conf {
         miniquad_conf: macroquad::miniquad::conf::Conf {
-            window_title: "VN-Maker".to_string(),
+            window_title,
             window_width: 1280,
             window_height: 720,
             high_dpi: true,

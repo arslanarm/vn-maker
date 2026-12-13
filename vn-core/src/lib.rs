@@ -15,6 +15,7 @@ pub mod migrate;
 pub mod model;
 pub mod save;
 pub mod story;
+pub mod theme;
 pub mod validate;
 
 pub use bundle::*;

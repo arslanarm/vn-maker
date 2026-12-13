@@ -11,7 +11,7 @@ mod media;
 pub mod notices;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use vn_core::model::{Exit, Project, Step};
 
@@ -40,20 +40,32 @@ pub enum FontSource {
     Placeholder,
 }
 
-/// Pick the font the exporter should subset: the cached full font when
-/// available, else the committed placeholder. `None` if neither exists.
+/// Where the CLI/export runs from: `VN_EXPORT_ROOT` if set, else the current
+/// directory. The font cache and the committed placeholder live under it.
+pub fn export_root() -> std::path::PathBuf {
+    std::env::var_os("VN_EXPORT_ROOT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+}
+
+/// Pick the font the exporter should subset under `base`: the cached full font
+/// when available, else the committed placeholder. `None` if neither exists.
 ///
-/// Paths are **relative to the repository root**, so the CLI/scripts call this
-/// from there. The editor (wave 5) should pass explicit font bytes instead.
-pub fn discover_font_paths() -> Option<(FontSource, &'static str, &'static str)> {
-    let exists = |path: &str| Path::new(path).exists();
-    if exists(FULL_FONT_PATH) && exists(FULL_FONT_LICENSE_PATH) {
-        Some((FontSource::Full, FULL_FONT_PATH, FULL_FONT_LICENSE_PATH))
-    } else if exists(PLACEHOLDER_FONT_PATH) && exists(PLACEHOLDER_LICENSE_PATH) {
+/// Callers pass their repo root (the CLI/e2e use [`export_root`]; the editor in
+/// wave 5 will pass its own path or explicit font bytes).
+pub fn discover_font_paths(base: impl AsRef<Path>) -> Option<(FontSource, PathBuf, PathBuf)> {
+    let base = base.as_ref();
+    let full_font = base.join(FULL_FONT_PATH);
+    let full_license = base.join(FULL_FONT_LICENSE_PATH);
+    let placeholder_font = base.join(PLACEHOLDER_FONT_PATH);
+    let placeholder_license = base.join(PLACEHOLDER_LICENSE_PATH);
+    if full_font.exists() && full_license.exists() {
+        Some((FontSource::Full, full_font, full_license))
+    } else if placeholder_font.exists() && placeholder_license.exists() {
         Some((
             FontSource::Placeholder,
-            PLACEHOLDER_FONT_PATH,
-            PLACEHOLDER_LICENSE_PATH,
+            placeholder_font,
+            placeholder_license,
         ))
     } else {
         None
@@ -294,6 +306,7 @@ fn relative_path(root: &Path, path: &Path) -> Result<String, BundleError> {
 
 fn should_pack(path: &str) -> bool {
     path == "project.json"
+        || path == "theme.json"
         || path.starts_with("characters/")
         || path.starts_with("scenes/")
         || path.starts_with("assets/")

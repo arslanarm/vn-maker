@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::FormatError;
 use crate::files::from_files;
 use crate::model::{is_valid_game_id, Project};
+use crate::theme::{self, Theme};
 use crate::validate::{validate, AssetIndex, Issue, Severity};
 
 /// Version of the bundle/manifest layout.
@@ -97,6 +98,8 @@ pub enum BundleError {
     },
     /// The packed project itself is invalid.
     Project(FormatError),
+    /// `theme.json` is present but cannot be parsed.
+    Theme(FormatError),
     /// A `game_id` (project or manifest) is not a safe `[a-z0-9_]+` slug.
     InvalidGameId {
         id: String,
@@ -172,6 +175,7 @@ impl fmt::Display for BundleError {
                 write!(f, "bundle manifest disagrees with the project: {message}")
             }
             BundleError::Project(error) => write!(f, "project in bundle: {error}"),
+            BundleError::Theme(error) => write!(f, "theme in bundle: {error}"),
             BundleError::InvalidGameId { id } => write!(
                 f,
                 "invalid game_id \"{id}\": use lowercase letters, digits and underscores"
@@ -285,10 +289,24 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
             .filter(|path| path.starts_with("assets/"))
             .cloned(),
     );
-    let blocking: Vec<Issue> = validate(&project, &assets)
+    let mut blocking: Vec<Issue> = validate(&project, &assets)
         .into_iter()
         .filter(|issue| issue.severity == Severity::Error)
         .collect();
+    if let Some(bytes) = files.get(crate::theme::THEME_FILE) {
+        let text = std::str::from_utf8(bytes).map_err(|_| {
+            BundleError::Theme(FormatError::Parse {
+                path: crate::theme::THEME_FILE.into(),
+                message: "theme.json is not valid UTF-8".into(),
+            })
+        })?;
+        let theme = Theme::from_json(text).map_err(BundleError::Theme)?;
+        blocking.extend(
+            theme::validate(&theme, &assets)
+                .into_iter()
+                .filter(|issue| issue.severity == Severity::Error),
+        );
+    }
     if !blocking.is_empty() {
         return Err(BundleError::Invalid { issues: blocking });
     }
@@ -347,7 +365,38 @@ pub fn write_archive(
 pub struct Bundle {
     manifest: BundleManifest,
     project: Project,
+    theme: Option<Theme>,
     files: BTreeMap<String, Vec<u8>>,
+}
+
+/// Read only `manifest.json` from a bundle, before opening (and decompressing)
+/// everything. Cheap enough to resolve the native window title at startup.
+///
+/// Validates the archive shape, the entry path/size bound and the bundle
+/// version, but does not verify payload hashes or the project.
+pub fn read_manifest(bytes: &[u8]) -> Result<BundleManifest, BundleError> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(archive_error)?;
+    let mut manifest_bytes = None;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(archive_error)?;
+        if entry.is_dir() || entry.name() != MANIFEST_PATH {
+            continue;
+        }
+        manifest_bytes = Some(read_entry(entry, MANIFEST_PATH, MAX_ENTRY_BYTES)?);
+        break;
+    }
+    let manifest_bytes = manifest_bytes.ok_or(BundleError::MissingManifest)?;
+    let manifest: BundleManifest =
+        serde_json::from_slice(&manifest_bytes).map_err(|error| BundleError::InvalidManifest {
+            message: error.to_string(),
+        })?;
+    if manifest.bundle_version != BUNDLE_VERSION {
+        return Err(BundleError::UnsupportedBundleVersion {
+            found: manifest.bundle_version,
+            supported: BUNDLE_VERSION,
+        });
+    }
+    Ok(manifest)
 }
 
 impl Bundle {
@@ -421,9 +470,23 @@ impl Bundle {
             }
         }
 
+        let theme = match raw.get(crate::theme::THEME_FILE) {
+            Some(bytes) => {
+                let text = std::str::from_utf8(bytes).map_err(|_| {
+                    BundleError::Theme(FormatError::Parse {
+                        path: crate::theme::THEME_FILE.into(),
+                        message: "theme.json is not valid UTF-8".into(),
+                    })
+                })?;
+                Some(Theme::from_json(text).map_err(BundleError::Theme)?)
+            }
+            None => None,
+        };
+
         Ok(Bundle {
             manifest,
             project,
+            theme,
             files: raw,
         })
     }
@@ -434,6 +497,11 @@ impl Bundle {
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// Parsed `theme.json`, or `None` for the built-in default look.
+    pub fn theme(&self) -> Option<&Theme> {
+        self.theme.as_ref()
     }
 
     /// Raw bytes of any packed file (asset or project JSON).
@@ -610,6 +678,49 @@ mod tests {
         assert!(matches!(
             check_entry_size("big", 11, 10).unwrap_err(),
             BundleError::EntryTooLarge { .. }
+        ));
+    }
+
+    fn zip_with(files: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (path, bytes) in files {
+            writer
+                .start_file(*path, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn read_manifest_returns_the_project_title_without_opening_the_bundle() {
+        let project = r#"{"format_version":1,"title":"Тест","start_scene":"s"}"#;
+        let scene = br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#;
+        let mut files = BTreeMap::new();
+        files.insert("project.json".to_string(), project.as_bytes().to_vec());
+        files.insert("scenes/s.json".to_string(), scene.to_vec());
+        let bytes = pack(&files).unwrap();
+        assert_eq!(read_manifest(&bytes).unwrap().project_title, "Тест");
+    }
+
+    #[test]
+    fn read_manifest_rejects_missing_broken_or_newer_manifests() {
+        assert!(matches!(
+            read_manifest(&zip_with(&[("project.json", b"{}")])).unwrap_err(),
+            BundleError::MissingManifest
+        ));
+        assert!(matches!(
+            read_manifest(&zip_with(&[(MANIFEST_PATH, b"not json")])).unwrap_err(),
+            BundleError::InvalidManifest { .. }
+        ));
+        let manifest = format!(
+            r#"{{"bundle_version":{},"project_title":"x","format_version":1,"entries":[]}}"#,
+            BUNDLE_VERSION + 1
+        );
+        assert!(matches!(
+            read_manifest(&zip_with(&[(MANIFEST_PATH, manifest.as_bytes())])).unwrap_err(),
+            BundleError::UnsupportedBundleVersion { .. }
         ));
     }
 
