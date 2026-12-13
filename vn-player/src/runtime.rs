@@ -65,14 +65,15 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
     };
 
-    let font = match load_font(&bundle) {
-        Ok(font) => font,
+    let fonts = match load_font_roles(&bundle) {
+        Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
             error_screen(&error).await;
             return;
         }
     };
+    let font = &fonts.dialogue;
 
     let project = bundle.project();
     let store = Store::for_project(
@@ -214,17 +215,72 @@ async fn error_screen(message: &str) {
     }
 }
 
-fn load_font(bundle: &Bundle) -> Result<Font, String> {
-    if let Some(bytes) = bundle.asset(FONT_PATH) {
-        match load_ttf_font_from_bytes(bytes) {
-            Ok(font) => return Ok(font),
-            Err(error) => {
-                eprintln!("bundle font `{FONT_PATH}` failed to load ({error}); using built-in");
+struct FontRoles {
+    dialogue: Font,
+    #[allow(dead_code)] // applied by the theme rendering task (step 5)
+    name: Font,
+    #[allow(dead_code)]
+    ui: Font,
+}
+
+/// Load the role fonts from the theme, each with whole-font fallback to the
+/// built-in subset (macroquad has no per-glyph fallback).
+fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
+    let builtin = || {
+        load_ttf_font_from_bytes(FONT_BYTES)
+            .map_err(|error| format!("The built-in font could not be loaded: {error}"))
+    };
+    let bundle_font = || {
+        if let Some(bytes) = bundle.asset(FONT_PATH) {
+            match load_ttf_font_from_bytes(bytes) {
+                Ok(font) => return Ok(font),
+                Err(error) => {
+                    eprintln!("bundle font `{FONT_PATH}` failed to load ({error}); using built-in");
+                }
             }
         }
-    }
-    load_ttf_font_from_bytes(FONT_BYTES)
-        .map_err(|error| format!("The built-in font could not be loaded: {error}"))
+        builtin()
+    };
+    let load_role = |spec: Option<&vn_core::theme::FontSpec>| -> Result<Font, String> {
+        match spec {
+            Some(spec) => match bundle.asset(&spec.path) {
+                Some(bytes) => match load_ttf_font_from_bytes(bytes) {
+                    Ok(font) => Ok(font),
+                    Err(error) => {
+                        eprintln!(
+                            "theme font `{}` failed to load ({error}); falling back to the built-in font",
+                            spec.path
+                        );
+                        builtin()
+                    }
+                },
+                None => {
+                    eprintln!(
+                        "theme font `{}` is missing from the bundle; falling back to the built-in font",
+                        spec.path
+                    );
+                    builtin()
+                }
+            },
+            None => bundle_font(),
+        }
+    };
+
+    let theme = bundle.theme();
+    let dialogue_spec = theme.and_then(|t| t.fonts.dialogue.as_ref());
+    let name_spec = theme.and_then(|t| t.fonts.name.as_ref());
+    let ui_spec = theme.and_then(|t| t.fonts.ui.as_ref());
+    let dialogue = load_role(dialogue_spec)?;
+    // name/ui inherit dialogue when null.
+    let name = match name_spec {
+        Some(_) => load_role(name_spec)?,
+        None => dialogue.clone(),
+    };
+    let ui = match ui_spec {
+        Some(_) => load_role(ui_spec)?,
+        None => dialogue.clone(),
+    };
+    Ok(FontRoles { dialogue, name, ui })
 }
 
 // ---------------------------------------------------------------------------

@@ -105,6 +105,19 @@ pub fn pack_project_with(
         }
     }
 
+    let theme = match files.get(vn_core::theme::THEME_FILE) {
+        Some(bytes) => Some(
+            vn_core::theme::Theme::from_json(std::str::from_utf8(bytes).map_err(|_| {
+                BundleError::Theme(vn_core::FormatError::Parse {
+                    path: vn_core::theme::THEME_FILE.into(),
+                    message: "theme.json is not valid UTF-8".into(),
+                })
+            })?)
+            .map_err(BundleError::Theme)?,
+        ),
+        None => None,
+    };
+
     if let Some(font_bytes) = options.font {
         let Some(license) = options.font_license else {
             return Err(BundleError::Media {
@@ -112,7 +125,7 @@ pub fn pack_project_with(
                 message: "the OFL licence text is required when embedding the font".into(),
             });
         };
-        let text = font_text(&project);
+        let text = collect_font_text_with_theme(&project, theme.as_ref());
         let subset = font::subset_font_for_text(font_bytes, &text).map_err(|message| {
             BundleError::Media {
                 path: FONT_PATH.into(),
@@ -202,6 +215,60 @@ fn rewrite_audio_paths(project: &mut Project, renamed: &BTreeMap<String, String>
 /// names, lines, choices) plus [`font::UI_TEXT`]. Used by the tests too.
 pub fn collect_font_text(project: &Project) -> String {
     font_text(project)
+}
+
+/// Text rendered with theme-controlled styles: every UI string and button
+/// label in the theme.
+pub fn collect_theme_text(theme: &vn_core::theme::Theme) -> String {
+    let mut text = String::new();
+    if let Ok(value) = serde_json::to_value(&theme.strings) {
+        append_json_strings(&value, &mut text);
+    }
+    for button in &theme.title.buttons {
+        if let Some(label) = &button.label {
+            text.push_str(label);
+            text.push('\n');
+        }
+    }
+    for button in &theme.quick_bar.buttons {
+        if let Some(label) = &button.label {
+            text.push_str(label);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+fn append_json_strings(value: &serde_json::Value, out: &mut String) {
+    match value {
+        serde_json::Value::String(s) => {
+            out.push_str(s);
+            out.push('\n');
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                append_json_strings(item, out);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for item in map.values() {
+                append_json_strings(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// [`collect_font_text`] plus the theme's UI strings.
+pub fn collect_font_text_with_theme(
+    project: &Project,
+    theme: Option<&vn_core::theme::Theme>,
+) -> String {
+    let mut text = font_text(project);
+    if let Some(theme) = theme {
+        text.push_str(&collect_theme_text(theme));
+    }
+    text
 }
 
 fn font_text(project: &Project) -> String {

@@ -101,6 +101,8 @@ pub enum ExportError {
     Archive { message: String },
     /// A project could not be loaded for validation.
     Project(vn_core::FormatError),
+    /// A custom theme font is missing, unreadable or not a valid font.
+    Font { path: String, message: String },
 }
 
 impl fmt::Display for ExportError {
@@ -129,6 +131,7 @@ impl fmt::Display for ExportError {
             }
             ExportError::Archive { message } => write!(f, "cannot create the archive: {message}"),
             ExportError::Project(error) => write!(f, "{error}"),
+            ExportError::Font { path, message } => write!(f, "font `{path}`: {message}"),
         }
     }
 }
@@ -163,6 +166,18 @@ pub fn export(
     let mut files = BTreeMap::new();
     collect_files(project_dir, project_dir, &mut files)?;
     let project = load_project(&files)?;
+    let theme = match files.get(vn_core::theme::THEME_FILE) {
+        Some(bytes) => {
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                ExportError::Project(vn_core::FormatError::Parse {
+                    path: vn_core::theme::THEME_FILE.into(),
+                    message: "theme.json is not valid UTF-8".into(),
+                })
+            })?;
+            Some(vn_core::theme::Theme::from_json(text).map_err(ExportError::Project)?)
+        }
+        None => None,
+    };
 
     // Resolve the font the same way the pack CLI does: explicit options win,
     // otherwise the fetched full font, then the committed placeholder.
@@ -199,12 +214,15 @@ pub fn export(
             .filter(|path| path.starts_with("assets/"))
             .cloned(),
     );
-    let issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
+    let mut issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
         Some(coverable) => {
             vn_core::validate::validate_with_coverage(&project, &assets, Some(&coverable))
         }
         None => vn_core::validate::validate(&project, &assets),
     };
+    if let Some(theme) = &theme {
+        issues.extend(vn_core::theme::validate(theme, &assets));
+    }
     let errors: Vec<Issue> = issues
         .iter()
         .filter(|issue| issue.severity == Severity::Error)
@@ -219,6 +237,9 @@ pub fn export(
         .collect();
     if let Some(warning) = font_warning {
         warnings.push(warning);
+    }
+    if let Some(theme) = &theme {
+        warnings.extend(subset_theme_fonts(&mut files, theme, &project)?);
     }
 
     let template_dir = templates_dir.join(target.as_str());
@@ -486,14 +507,77 @@ fn license_files(
         files.push(("OFL-game-font.txt".to_string(), bytes));
     }
 
+    // One licence per distinct custom theme font, named from the font stem.
+    let mut notices_extra: Vec<String> = Vec::new();
+    if let Ok(opened) = vn_core::bundle::Bundle::open(bundle) {
+        if let Some(theme) = opened.theme() {
+            let mut by_path: std::collections::BTreeMap<
+                String,
+                (vn_core::theme::FontSpec, Vec<&'static str>),
+            > = std::collections::BTreeMap::new();
+            for (role, spec) in [
+                ("dialogue", &theme.fonts.dialogue),
+                ("name", &theme.fonts.name),
+                ("ui", &theme.fonts.ui),
+            ] {
+                if let Some(spec) = spec {
+                    by_path
+                        .entry(spec.path.clone())
+                        .or_insert_with(|| (spec.clone(), Vec::new()))
+                        .1
+                        .push(role);
+                }
+            }
+            let mut used_names = std::collections::BTreeSet::new();
+            for (path, (spec, roles)) in by_path {
+                let licence = opened
+                    .file(&spec.license)
+                    .ok_or_else(|| ExportError::Font {
+                        path: spec.license.clone(),
+                        message: "licence asset is missing from the bundle".into(),
+                    })?;
+                let name = unique_font_licence_name(&path, &mut used_names);
+                notices_extra.push(format!(
+                    "font {path} — {name} — roles: {}",
+                    roles.join(", ")
+                ));
+                files.push((name, licence.to_vec()));
+            }
+        }
+    }
+
     let notices = template_dir.join("THIRD_PARTY.txt");
     if notices.is_file() {
-        files.push((
-            "THIRD_PARTY.txt".to_string(),
-            fs::read(&notices).map_err(|error| io_error(&notices, error))?,
-        ));
+        let mut bytes = fs::read(&notices).map_err(|error| io_error(&notices, error))?;
+        if !notices_extra.is_empty() {
+            bytes.extend_from_slice(b"\nTheme fonts:\n");
+            for line in notices_extra {
+                bytes.extend_from_slice(line.as_bytes());
+                bytes.push(b'\n');
+            }
+        }
+        files.push(("THIRD_PARTY.txt".to_string(), bytes));
     }
     Ok(files)
+}
+
+fn unique_font_licence_name(path: &str, used: &mut std::collections::BTreeSet<String>) -> String {
+    let stem = Path::new(path)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("");
+    let mut base = safe_file_name(stem);
+    if base == "Game" {
+        base = "font".to_string();
+    }
+    let mut name = format!("font-{base}.txt");
+    let mut suffix = 2;
+    while used.contains(&name) {
+        name = format!("font-{base}-{suffix}.txt");
+        suffix += 1;
+    }
+    used.insert(name.clone());
+    name
 }
 
 fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
@@ -575,6 +659,123 @@ fn escape_html(text: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// Subset every custom theme font in `files` to the characters rendered with it.
+/// Returns glyph-coverage warnings (missing characters still render blank).
+fn subset_theme_fonts(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    theme: &vn_core::theme::Theme,
+    project: &vn_core::Project,
+) -> Result<Vec<Issue>, ExportError> {
+    use std::collections::BTreeSet;
+
+    let dialogue = theme.fonts.dialogue.as_ref();
+    let name = theme.fonts.name.as_ref().or(dialogue);
+    let ui = theme.fonts.ui.as_ref().or(dialogue);
+
+    let mut per_font: BTreeMap<String, (BTreeSet<char>, BTreeSet<&'static str>)> = BTreeMap::new();
+    let mut add = |spec: Option<&vn_core::theme::FontSpec>, role: &'static str, text: &str| {
+        if let Some(spec) = spec {
+            let entry = per_font
+                .entry(spec.path.clone())
+                .or_insert_with(|| (BTreeSet::new(), BTreeSet::new()));
+            entry.0.extend(text.chars().filter(|c| !c.is_control()));
+            entry.1.insert(role);
+        }
+    };
+
+    // Dialogue role: lines and choice option texts (backlog repeats lines).
+    let mut dialogue_text = String::new();
+    for scene in project.scenes.values() {
+        for step in &scene.steps {
+            if let vn_core::Step::Line { text, .. } = step {
+                dialogue_text.push_str(text);
+                dialogue_text.push('\n');
+            }
+        }
+        if let vn_core::Exit::Choice { options } = &scene.exit {
+            for option in options {
+                dialogue_text.push_str(&option.text);
+                dialogue_text.push('\n');
+            }
+        }
+    }
+    add(dialogue, "dialogue", &dialogue_text);
+
+    // Name role: character display names and free-form speakers.
+    let mut name_text = String::new();
+    for character in project.characters.values() {
+        name_text.push_str(&character.display_name);
+        name_text.push('\n');
+    }
+    for scene in project.scenes.values() {
+        for step in &scene.steps {
+            if let vn_core::Step::Line {
+                speaker: Some(speaker),
+                ..
+            } = step
+            {
+                if project.character(speaker).is_none() {
+                    name_text.push_str(speaker);
+                    name_text.push('\n');
+                }
+            }
+        }
+    }
+    add(name, "name", &name_text);
+
+    // UI role: theme strings/labels plus the fixed UI set.
+    let mut ui_text = crate::collect_theme_text(theme);
+    ui_text.push_str(crate::UI_TEXT);
+    add(ui, "ui", &ui_text);
+
+    let mut warnings = Vec::new();
+    for (path, (chars, roles)) in per_font {
+        let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
+            path: path.clone(),
+            message: "theme references a font that is not in the project assets".into(),
+        })?;
+        let coverable =
+            crate::coverable_codepoints(bytes).map_err(|message| ExportError::Font {
+                path: path.clone(),
+                message,
+            })?;
+        let mut missing: Vec<char> = chars
+            .iter()
+            .copied()
+            .filter(|c| !coverable.contains(&(*c as u32)))
+            .collect();
+        missing.sort_unstable();
+        missing.dedup();
+        if !missing.is_empty() {
+            let roles = roles.into_iter().collect::<Vec<_>>().join(", ");
+            let list: Vec<String> = missing.iter().take(8).map(|c| format!("\"{c}\"")).collect();
+            warnings.push(Issue {
+                severity: Severity::Warning,
+                kind: IssueKind::UnrenderableCharacters,
+                scene: None,
+                step: None,
+                field: "fonts".into(),
+                message: format!(
+                    "Custom font \"{path}\" (roles: {roles}) cannot render: {}{}",
+                    list.join(", "),
+                    if missing.len() > 8 { "…" } else { "" }
+                ),
+            });
+        }
+
+        let mut text: String = chars.into_iter().collect();
+        text.push_str(crate::UI_TEXT);
+        let subset = crate::font::subset_font_for_text(bytes, &text).map_err(|message| {
+            ExportError::Font {
+                path: path.clone(),
+                message,
+            }
+        })?;
+        files.insert(path, subset);
+    }
+    Ok(warnings)
 }
 
 #[cfg(test)]

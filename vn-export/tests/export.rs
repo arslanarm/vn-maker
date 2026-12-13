@@ -349,3 +349,205 @@ fn export_warns_about_choices_the_font_cannot_render() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+fn repo_path(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
+}
+
+fn write_theme_font_project(root: &Path, steps: &str, font: &[u8], licence: &[u8]) {
+    minimal_project(root, steps);
+    write(&root.join("assets/fonts/MyFont.otf"), font);
+    write(&root.join("assets/fonts/MyFont-LICENSE.txt"), licence);
+    write(
+        &root.join("theme.json"),
+        br##"{"fonts":{"dialogue":{"path":"assets/fonts/MyFont.otf","license":"assets/fonts/MyFont-LICENSE.txt"}},"choices":{"button":{"text":{"font":"dialogue"}}}}"##,
+    );
+}
+
+#[test]
+fn custom_theme_font_is_subset_and_licensed() {
+    let dir = temp_dir("custom-font");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    let font = std::fs::read(repo_path("vn-player/assets/font/NotoSansCJKsc-subset.otf")).unwrap();
+    let licence = std::fs::read(repo_path("vn-player/assets/font/OFL.txt")).unwrap();
+    write_theme_font_project(
+        &project,
+        r#"{"type":"line","text":"ZZZ hello"}"#,
+        &font,
+        &licence,
+    );
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export with a custom font");
+
+    let entries = tar_entries(&report.output);
+    let bundle_bytes = &find_entry(&entries, "Test_Game-linux/game.vnb").2;
+    let bundle = vn_core::bundle::Bundle::open(bundle_bytes).unwrap();
+    let subset = bundle
+        .asset("assets/fonts/MyFont.otf")
+        .expect("custom font");
+    assert!(subset.len() < font.len());
+    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let cmap = read_fonts::TableProvider::cmap(&font_ref).unwrap();
+    for character in "ZZZ hello".chars() {
+        assert!(
+            cmap.map_codepoint(character).is_some(),
+            "missing {character}"
+        );
+    }
+    let (_, _, licence_out) = find_entry(&entries, "Test_Game-linux/licenses/font-MyFont.txt");
+    assert_eq!(licence_out, &licence);
+    let notices = String::from_utf8(
+        find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt")
+            .2
+            .clone(),
+    )
+    .unwrap();
+    assert!(notices.contains("font assets/fonts/MyFont.otf — font-MyFont.txt — roles: dialogue"));
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn broken_custom_font_is_a_pack_error() {
+    let dir = temp_dir("broken-font");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    write_theme_font_project(
+        &project,
+        r#"{"type":"line","text":"hi"}"#,
+        b"not a font",
+        b"OFL",
+    );
+    fake_templates(&templates);
+
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(matches!(error, ExportError::Font { .. }), "{error:?}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn missing_custom_font_licence_is_refused() {
+    let dir = temp_dir("font-licence");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    let font = std::fs::read(repo_path("vn-player/assets/font/NotoSansCJKsc-subset.otf")).unwrap();
+    write_theme_font_project(&project, r#"{"type":"line","text":"hi"}"#, &font, b"OFL");
+    // Point the licence at a non-existent asset (theme validation catches it).
+    write(
+        &project.join("theme.json"),
+        br##"{"fonts":{"dialogue":{"path":"assets/fonts/MyFont.otf","license":"assets/fonts/missing.txt"}}}"##,
+    );
+    fake_templates(&templates);
+
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(matches!(error, ExportError::Validation { .. }), "{error:?}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn custom_font_coverage_warning_names_missing_glyphs() {
+    let dir = temp_dir("font-coverage");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    let font = std::fs::read(repo_path("vn-player/assets/font/NotoSansCJKsc-subset.otf")).unwrap();
+    let licence = std::fs::read(repo_path("vn-player/assets/font/OFL.txt")).unwrap();
+    write_theme_font_project(&project, r#"{"type":"line","text":"龍"}"#, &font, &licence);
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export still succeeds with a coverage warning");
+    assert!(report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters
+            && warning.message.contains("MyFont.otf")
+            && warning.message.contains("龍")
+    }));
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn custom_font_licences_dedupe_by_path_and_suffix_stem_collisions() {
+    let dir = temp_dir("font-names");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    let font = std::fs::read(repo_path("vn-player/assets/font/NotoSansCJKsc-subset.otf")).unwrap();
+    let licence = b"OFL";
+    write(&project.join("assets/fonts/a/Font.otf"), &font);
+    write(&project.join("assets/fonts/a/Font-LICENSE.txt"), licence);
+    write(&project.join("assets/fonts/b/Font.otf"), &font);
+    write(&project.join("assets/fonts/b/Font-LICENSE.txt"), licence);
+    write(
+        &project.join("theme.json"),
+        br##"{"fonts":{"dialogue":{"path":"assets/fonts/a/Font.otf","license":"assets/fonts/a/Font-LICENSE.txt"},"name":{"path":"assets/fonts/b/Font.otf","license":"assets/fonts/b/Font-LICENSE.txt"},"ui":{"path":"assets/fonts/a/Font.otf","license":"assets/fonts/a/Font-LICENSE.txt"}}}"##,
+    );
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export with two same-stem fonts");
+    let entries = tar_entries(&report.output);
+    let names: Vec<&str> = entries
+        .iter()
+        .map(|(path, _, _)| path.as_str())
+        .filter(|path| path.starts_with("Test_Game-linux/licenses/font-"))
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "Test_Game-linux/licenses/font-Font.txt",
+            "Test_Game-linux/licenses/font-Font-2.txt"
+        ]
+    );
+    let notices = String::from_utf8(
+        find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt")
+            .2
+            .clone(),
+    )
+    .unwrap();
+    assert!(notices.contains("roles: dialogue, ui"), "{notices}");
+    assert!(notices.contains("roles: name"), "{notices}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
