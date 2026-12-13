@@ -38,11 +38,11 @@ fn main() {
                 std::process::exit(1);
             }
         };
-        // The window is created before the bundle is opened: read just the
-        // manifest so the desktop window shows the game title.
-        let title = vn_player::window_title_from_bundle(&bytes);
+        // The window is created before the runtime opens the bundle: read the
+        // title/icon from it (theme `screen.window_title` / `screen.icon`).
+        let (title, icon) = window_settings(&bytes);
         macroquad::Window::from_config(
-            window_conf(title),
+            window_conf(title, icon),
             vn_player::runtime::run_native(bytes, args.start_scene),
         );
     }
@@ -52,7 +52,7 @@ fn main() {
         let _ = &args.bundle;
         // The web page title/favicon come from the exported index.html.
         macroquad::Window::from_config(
-            window_conf("VN-Maker".to_string()),
+            window_conf("VN-Maker".to_string(), None),
             vn_player::runtime::run_web(args.start_scene),
         );
     }
@@ -214,7 +214,10 @@ fn run_headless(args: &Args) -> Result<i32, String> {
 }
 
 #[cfg(feature = "runtime")]
-fn window_conf(window_title: String) -> macroquad::conf::Conf {
+fn window_conf(
+    window_title: String,
+    icon: Option<macroquad::miniquad::conf::Icon>,
+) -> macroquad::conf::Conf {
     macroquad::conf::Conf {
         miniquad_conf: macroquad::miniquad::conf::Conf {
             window_title,
@@ -222,8 +225,41 @@ fn window_conf(window_title: String) -> macroquad::conf::Conf {
             window_height: 720,
             high_dpi: true,
             window_resizable: true,
+            icon,
             ..Default::default()
         },
         ..Default::default()
     }
+}
+
+/// The theme's window icon, decoded for the three miniquad icon sizes.
+#[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
+fn window_settings(bundle_bytes: &[u8]) -> (String, Option<macroquad::miniquad::conf::Icon>) {
+    let title = vn_player::window_title_from_bundle(bundle_bytes);
+    let icon = window_icon(bundle_bytes);
+    (title, icon)
+}
+
+#[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
+fn window_icon(bundle_bytes: &[u8]) -> Option<macroquad::miniquad::conf::Icon> {
+    use vn_core::bundle::Bundle;
+
+    let bundle = Bundle::open(bundle_bytes).ok()?;
+    let path = bundle.theme()?.screen.icon.as_deref()?;
+    let bytes = bundle.asset(path)?;
+    let image = image::load_from_memory(bytes).ok()?;
+
+    fn channel(image: &image::DynamicImage, size: u32) -> Option<Vec<u8>> {
+        let resized = image.resize_exact(size, size, image::imageops::FilterType::Triangle);
+        Some(resized.to_rgba8().into_raw())
+    }
+    fn fixed<const N: usize>(bytes: Vec<u8>) -> Option<[u8; N]> {
+        bytes.try_into().ok()
+    }
+
+    Some(macroquad::miniquad::conf::Icon {
+        small: fixed(channel(&image, 16)?)?,
+        medium: fixed(channel(&image, 32)?)?,
+        big: fixed(channel(&image, 64)?)?,
+    })
 }

@@ -29,6 +29,20 @@ pub const VERSION: &str = vn_core::VERSION;
 /// created with the right title. A theme's `screen.window_title` can override
 /// this later (see `spec/theme`).
 pub fn window_title_from_bundle(bundle_bytes: &[u8]) -> String {
+    if let Ok(bundle) = vn_core::bundle::Bundle::open(bundle_bytes) {
+        if let Some(title) = bundle
+            .theme()
+            .and_then(|theme| theme.screen.window_title.as_deref())
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+        {
+            return title.to_string();
+        }
+        let title = bundle.project().meta.title.trim();
+        if !title.is_empty() {
+            return title.to_string();
+        }
+    }
     vn_core::bundle::read_manifest(bundle_bytes)
         .ok()
         .map(|manifest| manifest.project_title)
@@ -62,6 +76,26 @@ mod tests {
     #[test]
     fn window_title_comes_from_the_manifest() {
         assert_eq!(window_title_from_bundle(&tiny_bundle("Крыша")), "Крыша");
+    }
+
+    #[test]
+    fn window_title_prefers_the_theme_override() {
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":1,"title":"Project","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#
+                .to_vec(),
+        );
+        files.insert(
+            "theme.json".to_string(),
+            br#"{"theme_version":1,"screen":{"window_title":"Themed Window"}}"#.to_vec(),
+        );
+        let bundle = vn_core::bundle::pack(&files).unwrap();
+        assert_eq!(window_title_from_bundle(&bundle), "Themed Window");
     }
 
     #[test]

@@ -11,7 +11,6 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 # Internal crates (path deps; crates.io versions once published).
 vn-core = { path = "vn-core" }
-vn-player = { path = "vn-player" }
 vn-export = { path = "vn-export" }
 
 # Format / serialisation. vn-core uses only these + std.
