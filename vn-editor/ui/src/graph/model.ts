@@ -23,6 +23,9 @@ export interface GraphEdge {
 export interface GraphModel {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /// Targets referenced by an exit but not present in the project (shown as
+  /// ghost nodes; not saved).
+  missingTargets: string[];
 }
 
 /// Build the branching graph from the project snapshot and validation issues.
@@ -88,5 +91,10 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
     }
   }
 
-  return { nodes, edges };
+  const sceneIds = new Set(scenes.map((scene) => scene.id));
+  const missingTargets = [...new Set(edges.map((edge) => edge.target))]
+    .filter((target) => !sceneIds.has(target))
+    .sort();
+
+  return { nodes, edges, missingTargets };
 }

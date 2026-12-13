@@ -30,11 +30,12 @@ export function Shell() {
     save,
     clearNotices,
     infoMock,
+    runtimeIssues,
   } = useEditor();
   if (!snapshot) return null;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
-  const problems = snapshot.issues.length;
+  const problems = snapshot.issues.length + runtimeIssues.length;
 
   return (
     <div className="shell">
@@ -119,7 +120,9 @@ export function Shell() {
       </div>
 
       <footer className="status">
-        <span>{snapshot.issues.length} problem(s)</span>
+        <span>
+          {snapshot.issues.length + runtimeIssues.length} problem(s)
+        </span>
         <span>{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span>
       </footer>
     </div>

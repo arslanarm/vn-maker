@@ -69,9 +69,10 @@ describe("buildGraph", () => {
     expect(edges.map((edge) => edge.conditional)).toEqual([true, false]);
   });
 
-  it("keeps edges to missing scenes so they can be shown as broken", () => {
-    const { edges } = buildGraph(project, issues);
-    expect(edges.some((edge) => edge.target === "missing")).toBe(true);
+  it("keeps edges to missing scenes and lists the missing targets", () => {
+    const model = buildGraph(project, issues);
+    expect(model.edges.some((edge) => edge.target === "missing")).toBe(true);
+    expect(model.missingTargets).toEqual(["missing"]);
   });
 
   it("has no edges for an end exit", () => {

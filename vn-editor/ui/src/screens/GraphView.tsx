@@ -58,12 +58,24 @@ export function GraphView() {
   const snapshot = useEditor((state) => state.snapshot);
   const selectScene = useEditor((state) => state.selectScene);
   const mutateProject = useEditor((state) => state.mutateProject);
+  const focusIssue = useEditor((state) => state.focusIssue);
+  const setTab = useEditor((state) => state.setTab);
   if (!snapshot) return null;
+
+  const openMissing = (target: string) => {
+    const issue = snapshot.issues.find(
+      (item) => item.message.includes(target) || item.field.includes(target),
+    );
+    if (issue) focusIssue(issue);
+    else setTab("problems");
+  };
+
   return (
     <GraphCanvas
       snapshot={snapshot}
       selectScene={selectScene}
       mutateProject={mutateProject}
+      openMissing={openMissing}
     />
   );
 }
@@ -72,10 +84,12 @@ function GraphCanvas({
   snapshot,
   selectScene,
   mutateProject,
+  openMissing,
 }: {
   snapshot: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>;
   selectScene: (id: string) => void;
   mutateProject: ReturnType<typeof useEditor.getState>["mutateProject"];
+  openMissing: (target: string) => void;
 }) {
   const model = useMemo(
     () => buildGraph(snapshot.project, snapshot.issues),
@@ -90,19 +104,14 @@ function GraphCanvas({
       data: { ...node.data, sceneId: node.id },
     }));
     const scenes = new Set(Object.keys(snapshot.project.scenes));
-    const missing = new Set(
-      model.edges
-        .map((edge) => edge.target)
-        .filter((target) => !scenes.has(target)),
-    );
     let index = 0;
-    for (const target of missing) {
+    for (const target of model.missingTargets) {
       nodes.push({
         id: `missing:${target}`,
         type: "scene" as const,
         position: { x: 720 + (index % 3) * 220, y: Math.floor(index / 3) * 140 },
         data: {
-          title: `Missing: ${target}`,
+          title: `⚠ missing: ${target}`,
           sceneId: target,
           start: false,
           errors: 1,
@@ -113,7 +122,7 @@ function GraphCanvas({
       index += 1;
     }
     return nodes;
-  }, [model.nodes, model.edges, snapshot.project.scenes]);
+  }, [model.nodes, model.missingTargets, snapshot.project.scenes]);
   const initialEdges: Edge[] = useMemo(() => {
     const scenes = new Set(Object.keys(snapshot.project.scenes));
     return model.edges.map((edge) => {
@@ -150,7 +159,8 @@ function GraphCanvas({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={(_event, node) => {
-          if (!node.id.startsWith("missing:")) selectScene(node.id);
+          if (node.id.startsWith("missing:")) openMissing(node.id.slice("missing:".length));
+          else selectScene(node.id);
         }}
         onEdgeClick={(_event, edge) => {
           if (!edge.target.startsWith("missing:")) selectScene(edge.target);
