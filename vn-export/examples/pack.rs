@@ -2,15 +2,14 @@
 //! `pack <project-dir> <game.vnb> [font.otf ofl.txt]`.
 //!
 //! Font + licence run the media pipeline and embed the subset font at
-//! `vn_core::bundle::FONT_PATH`. When neither is given, the repo's placeholder
-//! font (`vn-player/assets/font/`) is used if present, so packing the demo from
-//! the repo root exercises the whole pipeline by default.
+//! `vn_core::bundle::FONT_PATH`. When neither is given, the exporter prefers
+//! the full font cached by `scripts/fetch-font.sh`, then the committed small
+//! placeholder (with a warning), so packing the demo from the repo root
+//! exercises the whole pipeline by default.
 
-use std::path::Path;
 use std::process::ExitCode;
 
-const DEFAULT_FONT: &str = "vn-player/assets/font/NotoSansCJKsc-subset.otf";
-const DEFAULT_LICENSE: &str = "vn-player/assets/font/OFL.txt";
+use vn_export::{discover_font_paths, FontSource};
 
 fn usage() -> ExitCode {
     eprintln!("usage: pack <project-dir> <game.vnb> [font.otf ofl.txt]");
@@ -27,12 +26,17 @@ fn main() -> ExitCode {
     if args.next().is_some() || font_path.is_some() != licence_path.is_some() {
         return usage();
     }
-    if font_path.is_none()
-        && Path::new(DEFAULT_FONT).exists()
-        && Path::new(DEFAULT_LICENSE).exists()
-    {
-        font_path = Some(DEFAULT_FONT.to_string());
-        licence_path = Some(DEFAULT_LICENSE.to_string());
+    if font_path.is_none() {
+        if let Some((source, font, licence)) = discover_font_paths() {
+            if source == FontSource::Placeholder {
+                eprintln!(
+                    "warning: full Noto CJK font not found; using the small placeholder subset.\n\
+                     Run `scripts/fetch-font.sh` so exported games can show arbitrary CJK text."
+                );
+            }
+            font_path = Some(font.to_string());
+            licence_path = Some(licence.to_string());
+        }
     }
 
     let font = match &font_path {

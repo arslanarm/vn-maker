@@ -6,9 +6,11 @@
 //! is never committed to the repo; the caller supplies its bytes (see
 //! `spec/bundle-format`).
 
+use std::collections::BTreeSet;
+
 use read_fonts::collections::IntSet;
 use read_fonts::types::{GlyphId, NameId, Tag};
-use read_fonts::FontRef;
+use read_fonts::{FontRef, TableProvider};
 use skera::{subset_font, Plan, SubsetFlags};
 
 /// Extra characters the player's own UI needs, independent of project text:
@@ -23,6 +25,17 @@ pub const UI_TEXT: &str = concat!(
     " New Game Quit Volume Music Sound Text speed On Off Yes No Next",
     " Previous Return",
 );
+
+/// Every Unicode code point the font maps to a glyph (its best cmap subtable).
+/// Used to feed `vn_core::validate_with_coverage`; an unreadable font is an error.
+pub fn coverable_codepoints(font: &[u8]) -> Result<BTreeSet<u32>, String> {
+    let font_ref = FontRef::new(font).map_err(|error| error.to_string())?;
+    let cmap = font_ref.cmap().map_err(|error| error.to_string())?;
+    let Some((_, _, subtable)) = cmap.best_subtable() else {
+        return Ok(BTreeSet::new());
+    };
+    Ok(subtable.iter().map(|(codepoint, _)| codepoint).collect())
+}
 
 /// Subset `font` to the characters in `text` (and [`UI_TEXT`]).
 pub fn subset_font_for_text(font: &[u8], text: &str) -> Result<Vec<u8>, String> {

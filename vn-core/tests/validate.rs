@@ -1,11 +1,11 @@
 //! Validation tests: one per issue kind, plus `examples/demo` must be clean.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use vn_core::{
-    validate, AssetIndex, ChoiceOption, CompareOp, Comparison, Condition, Exit, Issue, IssueKind,
-    Project, Severity, Value,
+    validate, validate_with_coverage, AssetIndex, ChoiceOption, CompareOp, Comparison, Condition,
+    Exit, Issue, IssueKind, Project, Severity, Value,
 };
 
 fn base_files() -> BTreeMap<String, String> {
@@ -352,6 +352,30 @@ fn duplicate_and_invalid_ids_are_errors() {
 }
 
 #[test]
+fn unrenderable_characters_are_a_warning_with_coverage() {
+    let project = base_project();
+    let assets = base_assets();
+    assert!(!validate(&project, &assets)
+        .iter()
+        .any(|i| i.kind == IssueKind::UnrenderableCharacters));
+
+    let mut coverable = BTreeSet::new();
+    coverable.insert(u32::from('H'));
+    let issues = validate_with_coverage(&project, &assets, Some(&coverable));
+    let issue = issues
+        .iter()
+        .find(|i| {
+            i.kind == IssueKind::UnrenderableCharacters && i.scene.as_deref() == Some("start")
+        })
+        .expect("warning for the missing 'i'");
+    assert_eq!(issue.severity, Severity::Warning);
+    assert_eq!(issue.scene.as_deref(), Some("start"));
+    assert_eq!(issue.step, Some(2));
+    assert_eq!(issue.field, "text");
+    assert!(issue.message.contains("\"i\""), "{}", issue.message);
+}
+
+#[test]
 fn branch_targets_are_checked() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().exit = Exit::Branch {
@@ -531,6 +555,13 @@ fn invalid_game_id_is_an_error_but_empty_is_fine() {
     assert!(!check_issues(&project)
         .iter()
         .any(|i| i.kind == IssueKind::InvalidGameId));
+
+    // Windows device names are not safe file names either.
+    project.meta.game_id = Some("con".into());
+    let issues = check_issues(&project);
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::InvalidGameId && i.severity == Severity::Error));
 
     // Empty behaves like absent: the player falls back to the title id.
     project.meta.game_id = Some(String::new());

@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::model::{
-    is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value, VariableKind,
+    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value,
+    VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
@@ -50,6 +51,7 @@ pub enum IssueKind {
     UnknownExpression,
     UnknownVariable,
     TypeMismatch,
+    UnrenderableCharacters,
 }
 
 impl IssueKind {
@@ -68,6 +70,7 @@ impl IssueKind {
             IssueKind::UnknownExpression => "unknown_expression",
             IssueKind::UnknownVariable => "unknown_variable",
             IssueKind::TypeMismatch => "type_mismatch",
+            IssueKind::UnrenderableCharacters => "unrenderable_characters",
         }
     }
 }
@@ -137,7 +140,19 @@ impl AssetIndex {
 /// Validate a project. Returns issues sorted by location, so the editor panel is
 /// stable across runs.
 pub fn validate(project: &Project, assets: &AssetIndex) -> Vec<Issue> {
-    let mut validator = Validator::new(project, assets);
+    validate_with_coverage(project, assets, None)
+}
+
+/// Like [`validate`], but also checks dialogue text against the code points the
+/// game font can render. The caller provides the set (e.g. from the font's cmap);
+/// `None` skips the check. Unrenderable characters are a **warning**, one issue
+/// per line, because the game still runs (with tofu/blank glyphs).
+pub fn validate_with_coverage(
+    project: &Project,
+    assets: &AssetIndex,
+    coverable: Option<&BTreeSet<u32>>,
+) -> Vec<Issue> {
+    let mut validator = Validator::new(project, assets, coverable);
     validator.run();
     let mut issues = validator.issues;
     issues.sort_by(|a, b| {
@@ -162,15 +177,21 @@ pub fn validate(project: &Project, assets: &AssetIndex) -> Vec<Issue> {
 struct Validator<'a> {
     project: &'a Project,
     assets: &'a AssetIndex,
+    coverable: Option<&'a BTreeSet<u32>>,
     variables: BTreeMap<&'a str, VariableKind>,
     issues: Vec<Issue>,
 }
 
 impl<'a> Validator<'a> {
-    fn new(project: &'a Project, assets: &'a AssetIndex) -> Self {
+    fn new(
+        project: &'a Project,
+        assets: &'a AssetIndex,
+        coverable: Option<&'a BTreeSet<u32>>,
+    ) -> Self {
         Validator {
             project,
             assets,
+            coverable,
             variables: BTreeMap::new(),
             issues: Vec::new(),
         }
@@ -223,7 +244,7 @@ impl<'a> Validator<'a> {
         if let Some(game_id) = &self.project.meta.game_id {
             // Empty/absent is fine (the player falls back); a non-empty id that
             // is not a slug is an error so packing refuses it.
-            if !game_id.is_empty() && !is_valid_id(game_id) {
+            if !game_id.is_empty() && !is_valid_game_id(game_id) {
                 self.push(
                     Severity::Error,
                     IssueKind::InvalidGameId,
@@ -231,7 +252,7 @@ impl<'a> Validator<'a> {
                     None,
                     "game_id",
                     format!(
-                        "The game id \"{game_id}\" may only contain a-z, 0-9 and _. Fix it or leave it out so the editor generates one."
+                        "The game id \"{game_id}\" may only contain a-z, 0-9 and _ and must not be a Windows device name (con, prn, aux, nul, com1-9, lpt1-9). Fix it or leave it out so the editor generates one."
                     ),
                 );
             }
@@ -433,7 +454,9 @@ impl<'a> Validator<'a> {
                         );
                     }
                 }
-                Step::Line { .. } => {}
+                Step::Line { text, .. } => {
+                    self.check_renderable(scene_id, index, text);
+                }
                 Step::Music { asset, .. } => {
                     if let Some(asset) = asset {
                         self.check_asset(scene_id, Some(index), "asset", asset);
@@ -455,6 +478,45 @@ impl<'a> Validator<'a> {
         }
 
         self.check_exit(scene);
+    }
+
+    fn check_renderable(&mut self, scene: &str, step: usize, text: &str) {
+        let Some(coverable) = self.coverable else {
+            return;
+        };
+        let mut missing: Vec<char> = Vec::new();
+        let mut truncated = false;
+        for character in text.chars() {
+            if character.is_control() {
+                continue;
+            }
+            if !coverable.contains(&(character as u32)) && !missing.contains(&character) {
+                if missing.len() == 8 {
+                    truncated = true;
+                    break;
+                }
+                missing.push(character);
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        let mut list: Vec<String> = missing.iter().map(|c| format!("\"{c}\"")).collect();
+        if truncated {
+            list.push("…".into());
+        }
+        self.push(
+            Severity::Warning,
+            IssueKind::UnrenderableCharacters,
+            Some(scene),
+            Some(step),
+            "text",
+            format!(
+                "Scene \"{}\" uses characters the game font can't show: {}. Add a different font or change the text.",
+                self.label(scene),
+                list.join(", ")
+            ),
+        );
     }
 
     fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {

@@ -13,11 +13,46 @@ use std::path::Path;
 
 use vn_core::model::{Exit, Project, Step};
 
-pub use font::UI_TEXT;
+pub use font::{coverable_codepoints, UI_TEXT};
 pub use vn_core::bundle::{
     Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION, FONT_LICENSE_PATH, FONT_PATH,
     MANIFEST_PATH,
 };
+
+/// Pinned full font cached by `scripts/fetch-font.sh` (gitignored).
+pub const FULL_FONT_PATH: &str = "assets-cache/fonts/NotoSansCJKsc-Regular.otf";
+/// SIL OFL 1.1 text for [`FULL_FONT_PATH`].
+pub const FULL_FONT_LICENSE_PATH: &str = "assets-cache/fonts/LICENSE";
+/// Committed placeholder subset, used when the full font is not cached.
+pub const PLACEHOLDER_FONT_PATH: &str = "vn-player/assets/font/NotoSansCJKsc-subset.otf";
+/// Licence text for [`PLACEHOLDER_FONT_PATH`].
+pub const PLACEHOLDER_LICENSE_PATH: &str = "vn-player/assets/font/OFL.txt";
+
+/// Where the subset font input came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontSource {
+    /// Full Noto Sans CJK SC from `scripts/fetch-font.sh` (preferred).
+    Full,
+    /// Committed small placeholder (cannot render arbitrary CJK).
+    Placeholder,
+}
+
+/// Pick the font the exporter should subset: the cached full font when
+/// available, else the committed placeholder. `None` if neither exists.
+pub fn discover_font_paths() -> Option<(FontSource, &'static str, &'static str)> {
+    let exists = |path: &str| Path::new(path).exists();
+    if exists(FULL_FONT_PATH) && exists(FULL_FONT_LICENSE_PATH) {
+        Some((FontSource::Full, FULL_FONT_PATH, FULL_FONT_LICENSE_PATH))
+    } else if exists(PLACEHOLDER_FONT_PATH) && exists(PLACEHOLDER_LICENSE_PATH) {
+        Some((
+            FontSource::Placeholder,
+            PLACEHOLDER_FONT_PATH,
+            PLACEHOLDER_LICENSE_PATH,
+        ))
+    } else {
+        None
+    }
+}
 
 /// Optional media inputs for [`pack_project_with`].
 #[derive(Clone, Copy, Debug, Default)]
