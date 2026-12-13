@@ -80,10 +80,12 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
     };
 
     let mut screen = Screen::default();
+    let mut sprite_order: Vec<String> = Vec::new();
     pump(
         &mut story,
         &bundle,
         &mut screen,
+        &mut sprite_order,
         &mut audio,
         &settings,
         &font,
@@ -96,7 +98,15 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             dialogue.tick(dt, settings.text_speed);
         }
 
-        draw(&story, &screen, &settings, &font, &bundle, &mut textures);
+        draw(
+            &story,
+            &screen,
+            &sprite_order,
+            &settings,
+            &font,
+            &bundle,
+            &mut textures,
+        );
 
         let action = handle_input(&mut screen, &mut audio, &settings, &font, screen_width());
         match action {
@@ -105,6 +115,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
                 &mut story,
                 &bundle,
                 &mut screen,
+                &mut sprite_order,
                 &mut audio,
                 &settings,
                 &font,
@@ -117,6 +128,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
                     &mut story,
                     &bundle,
                     &mut screen,
+                    &mut sprite_order,
                     &mut audio,
                     &settings,
                     &font,
@@ -246,6 +258,7 @@ fn pump(
     story: &mut Story,
     _bundle: &Bundle,
     screen: &mut Screen,
+    sprite_order: &mut Vec<String>,
     audio: &mut Audio,
     settings: &Settings,
     font: &Font,
@@ -254,7 +267,9 @@ fn pump(
 
     loop {
         match story.advance() {
-            Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
+            Event::Background { .. } => {}
+            Event::Show { character, .. } => raise_sprite(sprite_order, &character),
+            Event::Hide { character } => hide_sprite(sprite_order, &character),
             Event::Music { asset, looping } => {
                 audio.set_music(asset.as_deref(), looping, settings.music_volume);
             }
@@ -382,6 +397,7 @@ fn point_in_rect(x: f32, y: f32, rect: Rect) -> bool {
 fn draw(
     story: &Story,
     screen: &Screen,
+    sprite_order: &[String],
     _settings: &Settings,
     font: &Font,
     bundle: &Bundle,
@@ -399,7 +415,7 @@ fn draw(
         }
     }
 
-    draw_sprites(visual, sw, sh, bundle, textures);
+    draw_sprites(visual, sprite_order, sw, sh, bundle, textures);
 
     match screen {
         Screen::Line(dialogue) => {
@@ -429,40 +445,72 @@ fn draw_cover(texture: &Texture2D, sw: f32, sh: f32) {
     );
 }
 
+/// Move `id` to the top of the draw order (a later `show` draws on top). A
+/// re-shown character also comes to the front.
+fn raise_sprite(order: &mut Vec<String>, id: &str) {
+    order.retain(|existing| existing != id);
+    order.push(id.to_string());
+}
+
+fn hide_sprite(order: &mut Vec<String>, id: &str) {
+    order.retain(|existing| existing != id);
+}
+
 fn draw_sprites(
     visual: &vn_core::story::VisualState,
+    sprite_order: &[String],
     sw: f32,
     sh: f32,
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    for sprite in visual.sprites.values() {
-        let Some(asset) = &sprite.asset else {
-            continue;
-        };
-        let Some(texture) = textures.get(bundle, asset) else {
-            continue;
-        };
-        let height = sh * 0.8;
-        let width = height * (texture.width() / texture.height());
-        let x = match sprite.position {
-            Position::Preset(PositionPreset::Left) => sw * 0.18 - width / 2.0,
-            Position::Preset(PositionPreset::Center) => sw * 0.5 - width / 2.0,
-            Position::Preset(PositionPreset::Right) => sw * 0.82 - width / 2.0,
-            Position::Free { x } => sw * x as f32 - width / 2.0,
-        };
-        let y = sh * 0.92 - height;
-        draw_texture_ex(
-            &texture,
-            x,
-            y,
-            Color::new(1.0, 1.0, 1.0, 0.98),
-            DrawTextureParams {
-                dest_size: Some(vec2(width, height)),
-                ..Default::default()
-            },
-        );
+    // Draw in `show` order so the last shown sprite is on top. Sprites missing
+    // from the tracked order (e.g. a restored state) are drawn afterwards so
+    // nothing disappears.
+    for id in sprite_order {
+        if let Some(sprite) = visual.sprites.get(id) {
+            draw_sprite(sprite, sw, sh, bundle, textures);
+        }
     }
+    for (id, sprite) in &visual.sprites {
+        if !sprite_order.iter().any(|ordered| ordered == id) {
+            draw_sprite(sprite, sw, sh, bundle, textures);
+        }
+    }
+}
+
+fn draw_sprite(
+    sprite: &vn_core::story::SpriteState,
+    sw: f32,
+    sh: f32,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let Some(asset) = &sprite.asset else {
+        return;
+    };
+    let Some(texture) = textures.get(bundle, asset) else {
+        return;
+    };
+    let height = sh * 0.8;
+    let width = height * (texture.width() / texture.height());
+    let x = match sprite.position {
+        Position::Preset(PositionPreset::Left) => sw * 0.18 - width / 2.0,
+        Position::Preset(PositionPreset::Center) => sw * 0.5 - width / 2.0,
+        Position::Preset(PositionPreset::Right) => sw * 0.82 - width / 2.0,
+        Position::Free { x } => sw * x as f32 - width / 2.0,
+    };
+    let y = sh * 0.92 - height;
+    draw_texture_ex(
+        &texture,
+        x,
+        y,
+        Color::new(1.0, 1.0, 1.0, 0.98),
+        DrawTextureParams {
+            dest_size: Some(vec2(width, height)),
+            ..Default::default()
+        },
+    );
 }
 
 fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
@@ -844,4 +892,30 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
         }
     }
     sounds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raise_moves_a_re_shown_sprite_to_the_top() {
+        let mut order = vec!["anna".to_string(), "bob".to_string()];
+        raise_sprite(&mut order, "anna");
+        assert_eq!(order, ["bob", "anna"]);
+    }
+
+    #[test]
+    fn raise_appends_a_new_sprite() {
+        let mut order = vec!["anna".to_string()];
+        raise_sprite(&mut order, "bob");
+        assert_eq!(order, ["anna", "bob"]);
+    }
+
+    #[test]
+    fn hide_removes_the_sprite() {
+        let mut order = vec!["anna".to_string(), "bob".to_string()];
+        hide_sprite(&mut order, "anna");
+        assert_eq!(order, ["bob"]);
+    }
 }
