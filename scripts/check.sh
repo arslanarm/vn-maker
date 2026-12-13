@@ -19,6 +19,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 echo "==> cargo test (workspace)"
 cargo test --workspace
 
+echo "==> dependency licences (SPDX; vn-player: no GPL/LGPL/MPL; vn-export/editor: MPL ok)"
+python3 scripts/check-licenses.py vn-player --features runtime
+python3 scripts/check-licenses.py vn-export --allow-mpl
+python3 scripts/check-licenses.py vn-editor --allow-mpl
+
 echo "==> cargo test (vn-core editor DTOs with the ts feature)"
 cargo test -p vn-core --features ts
 echo "==> generated TS bindings are committed and current"
