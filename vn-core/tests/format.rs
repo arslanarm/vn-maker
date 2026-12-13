@@ -136,7 +136,7 @@ fn output_is_stable_and_sorted() {
     );
 
     let project_json = &files["project.json"];
-    assert!(project_json.starts_with("{\n  \"format_version\": 1,\n  \"title\":"));
+    assert!(project_json.starts_with("{\n  \"format_version\": 2,\n  \"title\":"));
     let title = project_json.find("\"title\"").unwrap();
     let start = project_json.find("\"start_scene\"").unwrap();
     assert!(title < start, "declaration order is preserved");
@@ -191,7 +191,7 @@ fn v0_project_is_migrated() {
     );
 
     let project = Project::from_files(files).unwrap();
-    assert_eq!(project.meta.format_version, 1);
+    assert_eq!(project.meta.format_version, 2);
     let scene = project.scene("old").unwrap();
     assert_eq!(scene.graph_pos.x, 0.0);
     assert_eq!(scene.graph_pos.y, 0.0);
@@ -202,14 +202,14 @@ fn future_version_is_refused() {
     let mut files = base_files();
     files.insert(
         "project.json".into(),
-        r#"{"format_version":2,"title":"T","start_scene":"start"}"#.into(),
+        r#"{"format_version":3,"title":"T","start_scene":"start"}"#.into(),
     );
     let err = Project::from_files(files).unwrap_err();
     assert!(matches!(
         err,
         vn_core::FormatError::UnsupportedVersion {
-            found: 2,
-            supported: 1
+            found: 3,
+            supported: 2
         }
     ));
 }
@@ -261,16 +261,16 @@ fn canonical_fixture_is_byte_identical() {
     let mut files: BTreeMap<String, String> = BTreeMap::new();
     files.insert(
         "project.json".into(),
-        r#"{"format_version":1,"title":"Canon","start_scene":"s"}"#.into(),
+        r#"{"format_version":2,"title":"Canon","start_scene":"s"}"#.into(),
     );
     files.insert(
         "scenes/s.json".into(),
         r#"{
           "id": "s", "title": "S", "graph_pos": {"x": 1.0, "y": 2.0},
           "steps": [
-            {"type": "music", "asset": null},
-            {"type": "music", "asset": "assets/audio/a.ogg", "loop": true},
-            {"type": "line", "text": "hi"}
+            {"type": "music", "id": "s1", "asset": null},
+            {"type": "music", "id": "s2", "asset": "assets/audio/a.ogg", "loop": true},
+            {"type": "line", "id": "s3", "text": "hi"}
           ],
           "exit": {"type": "choice", "options": [{"text": "Go", "target": "s"}]}
         }"#
@@ -290,15 +290,18 @@ fn canonical_fixture_is_byte_identical() {
   "steps": [
     {
       "type": "music",
+      "id": "s1",
       "asset": null
     },
     {
       "type": "music",
+      "id": "s2",
       "asset": "assets/audio/a.ogg",
       "loop": true
     },
     {
       "type": "line",
+      "id": "s3",
       "text": "hi"
     }
   ],
@@ -403,4 +406,27 @@ fn unexpected_file_in_entity_folder_is_reported() {
     let err = Project::from_files(files).unwrap_err();
     assert!(matches!(err, vn_core::FormatError::UnexpectedFile { .. }));
     assert!(err.to_string().contains("scenes/sub/extra.json"));
+}
+
+#[test]
+fn v1_project_gains_deterministic_step_ids() {
+    let files: BTreeMap<String, String> = BTreeMap::from([
+        (
+            "project.json".to_string(),
+            r#"{"format_version":1,"title":"T","start_scene":"s"}"#.to_string(),
+        ),
+        (
+            "scenes/s.json".to_string(),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","text":"a"},{"type":"background","asset":"assets/x.png"}],"exit":{"type":"end"}}"#.to_string(),
+        ),
+    ]);
+    let first = Project::from_files(files.clone()).unwrap();
+    let second = Project::from_files(files).unwrap();
+    assert_eq!(first.meta.format_version, 2);
+    let steps = &first.scene("s").unwrap().steps;
+    assert_eq!(steps[0].id(), "s1");
+    assert_eq!(steps[1].id(), "s2");
+    assert_eq!(first, second, "migration is deterministic");
+    let out = first.to_files().unwrap();
+    assert!(out["scenes/s.json"].contains(r#""id": "s1""#));
 }

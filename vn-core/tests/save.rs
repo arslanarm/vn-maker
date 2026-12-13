@@ -514,3 +514,69 @@ fn old_save_without_sprite_order_falls_back_to_id_order() {
         .collect();
     assert_eq!(ids, ["anna", "mira"], "fallback is id order");
 }
+
+#[test]
+fn v1_save_maps_step_index_to_stable_id() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    // Simulate a v1 save: no stable step id anywhere.
+    slot.story_state.step_id = None;
+    for line in &mut slot.story_state.backlog {
+        line.key.id.clear();
+    }
+    if let Some(line) = slot.story_state.visual.current_line.as_mut() {
+        line.key.id.clear();
+    }
+
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    assert!(resumed
+        .state()
+        .step_id
+        .as_deref()
+        .is_some_and(|id| !id.is_empty()));
+    assert_eq!(
+        resumed.backlog().last().unwrap().key.id,
+        "s4",
+        "index 3 in rooftop is step s4"
+    );
+    assert!(matches!(
+        resumed.advance(),
+        Event::Line { ref text, .. } if text.starts_with("Привет!")
+    ));
+}
+
+#[test]
+fn v1_persistent_seen_keys_are_reconciled_to_ids() {
+    let project = demo_project();
+    let mut persistent = Persistent::default();
+    // v1 saw "Nice view…", step index 3 in rooftop (now stable id s4).
+    persistent.mark_seen(LineKey::new("rooftop", 3));
+    persistent.reconcile(&project);
+
+    assert!(persistent.is_seen(&LineKey::with_id("rooftop", "s4", 3)));
+}
+
+#[test]
+fn v2_save_keeps_current_line_when_an_earlier_step_was_inserted() {
+    let project = demo_project();
+    let slot = story_at_first_line(&project).to_save(0);
+
+    let mut modified = project.clone();
+    modified.scenes.get_mut("rooftop").unwrap().steps.insert(
+        0,
+        vn_core::Step::Sound {
+            id: "s0".into(),
+            asset: "assets/audio/chime.mp3".into(),
+        },
+    );
+
+    let resumed = Story::from_save(&modified, &slot).unwrap();
+    let line = resumed
+        .visual()
+        .current_line
+        .as_ref()
+        .expect("text box restored by step id");
+    assert_eq!(line.text, "Nice view, isn't it?");
+    assert_eq!(line.key.id, "s4");
+    assert_eq!(line.key.step, 4, "index cache updated after the insert");
+}
