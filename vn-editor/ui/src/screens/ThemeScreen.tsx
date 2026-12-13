@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
+import { AssetPicker } from "../components/AssetPicker";
+import type { PickerKind } from "../assets/filter";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
@@ -518,58 +520,27 @@ function AssetControl({
   hideLabel = false,
 }: {
   label: string;
-  kind: "image" | "audio" | "font" | "licence";
+  kind: PickerKind;
   value: string | null;
   assets: AssetEntry[];
   onChange: (next: string | null) => void;
   onReset: () => void;
   hideLabel?: boolean;
 }) {
-  const matching = assets.filter((asset) => asset.kind === kind);
-  const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    if (!value) {
-      setPreview(null);
-      return;
-    }
-    void useEditor.getState().api.assetPreview(value).then((url) => {
-      if (alive) setPreview(url);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [value]);
-
   return (
-    <div className={`theme-field theme-asset${hideLabel ? " compact" : ""}`}>
-      {!hideLabel && <span>{label}</span>}
-      <div className="theme-control">
-        {kind === "image" && preview && <img className="theme-thumb" src={preview} alt="" />}
-        {kind === "audio" && preview && (
-          <button
-            type="button"
-            className="icon"
-            title={`Play ${label}`}
-            onClick={() => {
-              void new Audio(preview).play().catch(() => undefined);
-            }}
-          >
-            ▶
-          </button>
-        )}
-        <select value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
-          <option value="">None</option>
-          {matching.map((asset) => (
-            <option key={asset.path} value={asset.path}>
-              {asset.path.split("/").pop()}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="icon" title={`Reset ${label}`} onClick={onReset}>
-          ↺
-        </button>
-      </div>
+    <div className="theme-asset">
+      <AssetPicker
+        label={label}
+        kind={kind}
+        assets={assets}
+        value={value}
+        onChange={(next) => {
+          if (next === null) onReset();
+          else onChange(next);
+        }}
+        hideLabel={hideLabel}
+        allowEmpty
+      />
     </div>
   );
 }

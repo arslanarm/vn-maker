@@ -26,6 +26,7 @@ import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
+import { AssetPicker } from "../components/AssetPicker";
 import {
   COMPARE_OPS,
   EXIT_TYPES,
@@ -320,7 +321,7 @@ function SortableStep({
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: step.id,
   });
   const style = {
@@ -331,7 +332,11 @@ function SortableStep({
     opacity: isDragging ? 0.55 : undefined,
   };
   return (
-    <li ref={setNodeRef} style={style} className={isDragging ? "sortable-dragging" : undefined}>
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`${isDragging ? "sortable-dragging " : ""}${isOver ? "drop-target" : ""}`.trim() || undefined}
+    >
       <button
         type="button"
         className="drag-handle"
@@ -726,7 +731,6 @@ function AssetField({
   field,
   onChange,
   allowEmpty = false,
-  emptyLabel = "None",
 }: {
   label: string;
   kind: AssetEntry["kind"];
@@ -737,23 +741,16 @@ function AssetField({
   allowEmpty?: boolean;
   emptyLabel?: string;
 }) {
-  const matching = assets.filter((asset) => asset.kind === kind);
   return (
-    <label>
-      {label}
-      <select
-        data-issue-field={field}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {(allowEmpty || matching.length === 0) && <option value="">{emptyLabel}</option>}
-        {matching.map((asset) => (
-          <option key={asset.path} value={asset.path}>
-            {asset.path.split("/").pop()}
-          </option>
-        ))}
-      </select>
-    </label>
+    <AssetPicker
+      label={label}
+      kind={kind as "image" | "audio"}
+      assets={assets}
+      value={value || null}
+      field={field}
+      allowEmpty={allowEmpty}
+      onChange={(path) => onChange(path ?? "")}
+    />
   );
 }
 
@@ -859,6 +856,13 @@ function ChoiceEditor({
   };
   const move = (from: number, to: number) => {
     onChange({ ...exit, options: reorderItems(exit.options, from, to) });
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          `[aria-label="Reorder option ${to + 1}"]`,
+        )
+        ?.focus();
+    });
   };
   return (
     <div className="nested">
@@ -924,13 +928,13 @@ function SortableChoice({
   onRemove: () => void;
   onMove: (from: number, to: number) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: `choice-${index}`,
   });
   return (
     <div
       ref={setNodeRef}
-      className="nested-item sortable-option"
+      className={`nested-item sortable-option${isOver ? " drop-target" : ""}`}
       style={{
         transform: transform
           ? `translate3d(${transform.x}px, ${transform.y}px, 0)`

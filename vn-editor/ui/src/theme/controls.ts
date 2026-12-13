@@ -1,4 +1,4 @@
-import type { Theme } from "../api/types";
+import type { Theme } from "./defaults";
 import { getPath } from "./defaults";
 
 export type CompositeKind = "position" | "padding" | "colorOpacity" | "imageSlice";

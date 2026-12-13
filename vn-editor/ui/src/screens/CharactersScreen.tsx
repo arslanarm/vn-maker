@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Character } from "../gen/Character";
+import type { AssetEntry } from "../api/types";
+import { AssetPicker } from "../components/AssetPicker";
 import { useEditor } from "../store";
 
 function slug(value: string): string {
@@ -44,7 +46,6 @@ export function CharactersScreen() {
   const characters = Object.values(project.characters).sort((a, b) => a.id.localeCompare(b.id));
   const currentId = selected && project.characters[selected] ? selected : characters[0]?.id ?? null;
   const current = currentId ? project.characters[currentId] : undefined;
-  const images = snapshot.assets.filter((asset) => asset.kind === "image");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; refs: string[] } | null>(null);
 
   function update(id: string, change: (character: Character) => Character) {
@@ -171,19 +172,25 @@ export function CharactersScreen() {
                       <tr key={name}>
                         <td><input defaultValue={name} onBlur={(event) => renameExpression(current.id, name, event.target.value)} aria-label={`Expression name ${name}`} /></td>
                         <td>
-                          <select value={path} onChange={(event) => setExpression(current.id, name, event.target.value)} aria-label={`Image for ${name}`}>
-                            <option value={path}>{path}</option>
-                            {images.filter((asset) => asset.path !== path).map((asset) => (
-                              <option key={asset.path} value={asset.path}>{asset.path}</option>
-                            ))}
-                          </select>
+                          <AssetPicker
+                            label={`Image for ${name}`}
+                            kind="image"
+                            assets={snapshot.assets}
+                            value={path}
+                            field={`expressions.${name}`}
+                            onChange={(next) => setExpression(current.id, name, next ?? "")}
+                            hideLabel
+                          />
                         </td>
                         <td><button className="small danger" onClick={() => removeExpression(current.id, name)}>Remove</button></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <ExpressionAdder onAdd={(name, path) => setExpression(current.id, name, path)} images={images.map((asset) => asset.path)} />
+                <ExpressionAdder
+                  onAdd={(name, path) => setExpression(current.id, name, path)}
+                  assets={snapshot.assets}
+                />
                 {pendingDelete?.id === current.id && (
                   <div className="reference-warning">
                     <p>Used by:</p>
@@ -205,17 +212,41 @@ export function CharactersScreen() {
   );
 }
 
-function ExpressionAdder({ images, onAdd }: { images: string[]; onAdd: (name: string, path: string) => void }) {
+function ExpressionAdder({
+  assets,
+  onAdd,
+}: {
+  assets: AssetEntry[];
+  onAdd: (name: string, path: string) => void;
+}) {
   const [name, setName] = useState("");
-  const [path, setPath] = useState(images[0] ?? "");
+  const [path, setPath] = useState("");
   return (
     <div className="row add-expression">
-      <input placeholder="expression name" value={name} onChange={(event) => setName(event.target.value)} aria-label="New expression name" />
-      <select value={path} onChange={(event) => setPath(event.target.value)} aria-label="New expression image">
-        <option value="">Choose image…</option>
-        {images.map((image) => <option key={image} value={image}>{image}</option>)}
-      </select>
-      <button className="small" disabled={!name || !path} onClick={() => { onAdd(slug(name), path); setName(""); }}>Add expression</button>
+      <input
+        placeholder="expression name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        aria-label="New expression name"
+      />
+      <AssetPicker
+        label="New expression image"
+        kind="image"
+        assets={assets}
+        value={path || null}
+        onChange={(next) => setPath(next ?? "")}
+      />
+      <button
+        className="small"
+        disabled={!name || !path}
+        onClick={() => {
+          onAdd(slug(name), path);
+          setName("");
+          setPath("");
+        }}
+      >
+        Add expression
+      </button>
     </div>
   );
 }

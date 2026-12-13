@@ -88,4 +88,23 @@ test("steps and choice options reorder by drag and keyboard", async ({ page }) =
   await page.getByRole("button", { name: "Reorder option 2" }).scrollIntoViewIfNeeded();
   await dragHandle(page, "Reorder option 2", "Reorder option 1");
   await expect.poll(options).toEqual(["好的 — уйти", "Say hello"]);
+
+  await page.getByRole("button", { name: "Reorder option 1" }).focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(page.getByRole("button", { name: "Reorder option 2" })).toBeFocused();
+  await expect.poll(options).toEqual(["Say hello", "好的 — уйти"]);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  const savedOrder = await page.evaluate(() => {
+    const saved = (
+      window as unknown as {
+        __VN_MOCK_SAVED_PROJECT__?: () => {
+          scenes: Record<string, { steps: { type: string }[] }>;
+        } | null;
+      }
+    ).__VN_MOCK_SAVED_PROJECT__?.();
+    return saved?.scenes.rooftop.steps.map((step) => step.type);
+  });
+  expect(savedOrder).toEqual(["show", "music", "background", "line", "line", "sound"]);
 });
