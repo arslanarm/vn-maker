@@ -18,7 +18,7 @@ Add a row per file: relative path, where it came from, and its licence.
 | `assets/audio/door_open.ogg` | From **“100 CC0 SFX”** by rubberduck, `door_open.ogg`; source `https://opengameart.org/content/100-cc0-sfx` (`100-CC0-SFX.zip`). | CC0 |
 | `assets/audio/door_close.ogg` | Same pack: `door_close_01.ogg`; source `https://opengameart.org/content/100-cc0-sfx`. | CC0 |
 | `assets/audio/ui_click.ogg` | **Kenney “UI Audio”** pack (`Audio/click2.ogg`, 0.056 s, recorded sample); source `https://kenney.nl/assets/ui-audio` (download pack), file renamed only. Pack licence: `assets/audio/Kenney-UI-Audio-LICENSE.txt`. Used by the theme's button `click` sounds; hover is silent. | CC0 |
-| `assets/fonts/LiberationSerif-Regular.ttf` | **Liberation Serif 2.1.5** (Digitized data © 2010 Google for Arimo/Tinos/Cousine, © 2012 Red Hat for Liberation), from https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5. Included as a serif example, but the demo theme now uses the player default Noto Sans CJK for all roles (dialogue/name/ui), so it is not referenced by `theme.json`. | SIL OFL 1.1 (`assets/fonts/LiberationSerif-LICENSE.txt`, upstream LICENSE) |
+| `assets/fonts/LiberationSerif-Regular.ttf` | **Liberation Serif 2.1.5** (Digitized data © 2010 Google for Arimo/Tinos/Cousine, © 2012 Red Hat for Liberation), from https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5. Used as the demo theme `ui`+`name` font (Latin + Cyrillic). | SIL OFL 1.1 (`assets/fonts/LiberationSerif-LICENSE.txt`, upstream LICENSE) |
 
 The image placeholders were generated locally (Python standard library `zlib`);
 they contain no third-party material. The audio comes from OpenGameArt CC0
