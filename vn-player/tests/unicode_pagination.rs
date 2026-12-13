@@ -52,7 +52,7 @@ fn demo_long_unicode_line_paginates_with_the_bundled_font() {
     let units_per_em = font.head().unwrap().units_per_em() as f32;
     let cmap = font.cmap().unwrap();
     let hmtx = font.hmtx().unwrap();
-    let scale = 30.0 / units_per_em; // runtime TEXT_SIZE
+    let scale = layout::TEXT_SIZE as f32 / units_per_em;
     let measure = |text: &str| -> f32 {
         text.chars()
             .map(|character| match cmap.map_codepoint(character) {
@@ -63,7 +63,7 @@ fn demo_long_unicode_line_paginates_with_the_bundled_font() {
     };
 
     // Runtime dialogue width at the default 1280 px window.
-    let max_width = 1280.0 - 24.0 * 2.0 - 24.0 * 2.0;
+    let max_width = layout::dialogue_width(1280.0);
     let max_lines = layout::text_max_lines(true);
     assert_eq!(max_lines, 3, "a named line fits 3 text lines");
 

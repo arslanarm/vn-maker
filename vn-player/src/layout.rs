@@ -1,5 +1,11 @@
 //! Dialogue-box layout maths, kept free of macroquad so it is unit-testable.
 
+/// Dialogue text size in pixels.
+pub const TEXT_SIZE: u16 = 30;
+/// Outer margin of the dialogue box in pixels.
+pub const BOX_MARGIN: f32 = 24.0;
+/// Horizontal padding inside the dialogue box in pixels.
+pub const TEXT_LEFT_PAD: f32 = 24.0;
 /// Height of the dialogue box in pixels.
 pub const BOX_HEIGHT: f32 = 210.0;
 /// Height of one text line (and the speaker-name line) in pixels.
@@ -9,6 +15,11 @@ pub const TEXT_TOP_PAD: f32 = 20.0;
 /// Padding below the last text line in pixels (room for descenders and the
 /// "more" marker).
 pub const BOX_BOTTOM_PAD: f32 = 20.0;
+
+/// Width available for dialogue text in a window `screen_width` px wide.
+pub fn dialogue_width(screen_width: f32) -> f32 {
+    screen_width - BOX_MARGIN * 2.0 - TEXT_LEFT_PAD * 2.0
+}
 
 /// How many text lines fit in the box, given whether a speaker-name line is
 /// drawn above the text. The speaker line occupies its own [`LINE_HEIGHT`], so

@@ -9,6 +9,7 @@
 //!   wasm32.
 
 pub mod headless;
+pub mod storage;
 
 pub mod audio;
 #[cfg(not(target_arch = "wasm32"))]

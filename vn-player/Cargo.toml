@@ -15,8 +15,6 @@ default = []
 runtime = [
     "dep:macroquad",
     "dep:image",
-    "dep:serde",
-    "dep:serde_json",
 ]
 
 [dependencies]
@@ -25,9 +23,6 @@ macroquad = { version = "0.4", features = ["audio"], optional = true }
 # macroquad only enables png + tga by default; the VN brief needs jpeg and
 # webp too. Feature unification turns them on inside macroquad's own image dep.
 image = { version = "0.24", default-features = false, features = ["jpeg", "webp"], optional = true }
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Validate audio bytes before quad-snd/audrey, which panics on a corrupt or
 # unrecognised file. These are the same decoders audrey uses (OGG Vorbis and
