@@ -7,6 +7,7 @@ import { ExportScreen } from "./ExportScreen";
 import { GraphView } from "./GraphView";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { SceneEditor } from "./SceneEditor";
+import { ThemeScreen } from "./ThemeScreen";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "scenes", label: "Scenes" },
@@ -33,6 +34,7 @@ export function Shell() {
     save,
     clearNotices,
     infoMock,
+    startPreview,
     runtimeIssues,
   } = useEditor();
 
@@ -56,7 +58,8 @@ export function Shell() {
   if (!snapshot) return null;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
-  const problems = snapshot.issues.length + runtimeIssues.length;
+  const allIssues = [...snapshot.issues, ...runtimeIssues];
+  const problems = allIssues.length;
 
   return (
     <div className="shell">
@@ -70,7 +73,11 @@ export function Shell() {
           <button className="primary" disabled={saving} onClick={() => void save()}>
             {saving ? "Saving…" : "Save"}
           </button>
-          <button disabled title="Preview arrives in W5-5">
+          <button
+            disabled={saving}
+            title="Save and play from this scene"
+            onClick={() => void startPreview()}
+          >
             Play from here
           </button>
         </div>
@@ -122,29 +129,16 @@ export function Shell() {
 
           {tab === "characters" && <CharactersScreen />}
           {tab === "assets" && <AssetsScreen />}
-          {tab === "theme" && (
-            <Placeholder title="Theme" text="Theme forms and live preview arrive in W5-5." />
-          )}
+          {tab === "theme" && <ThemeScreen />}
           {tab === "problems" && <ProblemsPanel />}
           {tab === "export" && <ExportScreen />}
         </main>
       </div>
 
       <footer className="status">
-        <span>
-          {snapshot.issues.length + runtimeIssues.length} problem(s)
-        </span>
+        <span>{allIssues.length} problem(s)</span>
         <span>{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span>
       </footer>
     </div>
-  );
-}
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <section className="panel grow">
-      <h2>{title}</h2>
-      <p className="muted">{text}</p>
-    </section>
   );
 }

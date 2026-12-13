@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "preview",
+  "description": "Preview window: app commands only, no dialog, no fs, no plugin permissions.",
+  "windows": ["preview"],
+  "permissions": []
+}

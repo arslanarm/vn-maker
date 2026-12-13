@@ -58,6 +58,7 @@ function api(): EditorApi {
       warnings: [],
     })),
     revealExport: vi.fn(async () => undefined),
+    previewStart: vi.fn(async () => ({ url: "/?preview=1&scene=start", mock: true })),
   };
 }
 

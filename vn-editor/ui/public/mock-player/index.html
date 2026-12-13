@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mock player</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b101a; color: #e7eefc; font: 14px system-ui, sans-serif; }
+      main { box-sizing: border-box; min-height: 100%; display: grid; place-content: center; gap: .6rem; padding: 1rem; text-align: center; }
+      code { color: #9fc3ff; }
+      .row { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+      button { padding: .35rem .6rem; border-radius: 6px; border: 1px solid #3c5a96; background: #1b263a; color: inherit; }
+      #status { min-height: 1.2em; color: #9fb4d8; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Mock player</h1>
+      <p>Scene: <code id="scene"></code></p>
+      <p class="row">
+        <button id="end" type="button">Play to end</button>
+        <button id="stuck" type="button">Force stuck</button>
+        <button id="error" type="button">Unknown scene</button>
+      </p>
+      <p id="status">Waiting for the story.</p>
+    </main>
+    <script>
+      const scene = new URLSearchParams(location.search).get("scene") || "";
+      document.getElementById("scene").textContent = scene;
+      const status = document.getElementById("status");
+      function post(type, extra) {
+        const message = Object.assign({ type }, extra || {});
+        if (window.parent && window.parent !== window) window.parent.postMessage(message, "*");
+        return message;
+      }
+      function notifyStuck(current) {
+        status.textContent = "Stuck in " + current;
+        post("vn-preview-stuck", { scene: current });
+      }
+      function notifyEnd() {
+        status.textContent = "The End";
+        post("vn-preview-ended");
+      }
+      function notifyError(message) {
+        status.textContent = "Preview error: " + message;
+        post("vn-preview-error", { message });
+      }
+      window.vnPreviewNotifyStuck = notifyStuck;
+      window.vnPreviewNotifyEnd = notifyEnd;
+      window.vnPreviewNotifyError = notifyError;
+      document.getElementById("end").onclick = () => notifyEnd();
+      document.getElementById("stuck").onclick = () => notifyStuck(scene);
+      document.getElementById("error").onclick = () =>
+        notifyError('Could not start the story: unknown scene "' + scene + '"');
+    </script>
+  </body>
+</html>
