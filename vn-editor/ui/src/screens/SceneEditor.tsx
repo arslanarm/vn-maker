@@ -26,6 +26,7 @@ import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
+import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import {
   COMPARE_OPS,
   EXIT_TYPES,
@@ -320,7 +321,7 @@ function SortableStep({
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: step.id,
   });
   const style = {
@@ -331,7 +332,11 @@ function SortableStep({
     opacity: isDragging ? 0.55 : undefined,
   };
   return (
-    <li ref={setNodeRef} style={style} className={isDragging ? "sortable-dragging" : undefined}>
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`${isDragging ? "sortable-dragging " : ""}${isOver ? "drop-target" : ""}`.trim() || undefined}
+    >
       <button
         type="button"
         className="drag-handle"
@@ -419,23 +424,12 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
               update({ character: value, expression: expressions[0] ?? "neutral" });
             }}
           />
-          <label>
-            Expression
-            <select
-              data-issue-field="expression"
-              value={step.expression}
-              onChange={(event) => update({ expression: event.target.value })}
-            >
-              {Object.keys(character?.expressions ?? {}).map((expression) => (
-                <option key={expression} value={expression}>
-                  {expression}
-                </option>
-              ))}
-              {Object.keys(character?.expressions ?? {}).length === 0 && (
-                <option value={step.expression}>{step.expression || "none"}</option>
-              )}
-            </select>
-          </label>
+          <ExpressionField
+            field="expression"
+            character={character}
+            value={step.expression}
+            onChange={(expression) => update({ expression })}
+          />
           <label>
             Position
             <select
@@ -718,6 +712,52 @@ function CharacterField({
   );
 }
 
+function ExpressionField({
+  field,
+  character,
+  value,
+  onChange,
+}: {
+  field?: string;
+  character: import("../gen/Character").Character | undefined;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const expressions = Object.entries(character?.expressions ?? {});
+  const current = expressions.find(([name]) => name === value);
+  return (
+    <div className="expression-picker" data-issue-field={field} tabIndex={0}>
+      <span>Expression</span>
+      <div className="expression-picker-current">
+        {current ? (
+          <AssetThumb asset={{ path: current[1], kind: "image", bytes: 0 }} />
+        ) : (
+          <span className="asset-thumb kind" aria-hidden="true">
+            ?
+          </span>
+        )}
+        <strong>{value || "none"}</strong>
+      </div>
+      <div className="expression-picker-options">
+        {expressions.map(([name, path]) => (
+          <button
+            key={name}
+            type="button"
+            className={name === value ? "active" : undefined}
+            aria-pressed={name === value}
+            aria-label={`Expression ${name}`}
+            onClick={() => onChange(name)}
+          >
+            <AssetThumb asset={{ path, kind: "image", bytes: 0 }} />
+            <span>{name}</span>
+          </button>
+        ))}
+        {expressions.length === 0 && <span className="muted">No expressions defined.</span>}
+      </div>
+    </div>
+  );
+}
+
 function AssetField({
   label,
   kind,
@@ -726,7 +766,6 @@ function AssetField({
   field,
   onChange,
   allowEmpty = false,
-  emptyLabel = "None",
 }: {
   label: string;
   kind: AssetEntry["kind"];
@@ -737,23 +776,16 @@ function AssetField({
   allowEmpty?: boolean;
   emptyLabel?: string;
 }) {
-  const matching = assets.filter((asset) => asset.kind === kind);
   return (
-    <label>
-      {label}
-      <select
-        data-issue-field={field}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {(allowEmpty || matching.length === 0) && <option value="">{emptyLabel}</option>}
-        {matching.map((asset) => (
-          <option key={asset.path} value={asset.path}>
-            {asset.path.split("/").pop()}
-          </option>
-        ))}
-      </select>
-    </label>
+    <AssetPicker
+      label={label}
+      kind={kind as "image" | "audio"}
+      assets={assets}
+      value={value || null}
+      field={field}
+      allowEmpty={allowEmpty}
+      onChange={(path) => onChange(path ?? "")}
+    />
   );
 }
 
@@ -859,6 +891,13 @@ function ChoiceEditor({
   };
   const move = (from: number, to: number) => {
     onChange({ ...exit, options: reorderItems(exit.options, from, to) });
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          `[aria-label="Reorder option ${to + 1}"]`,
+        )
+        ?.focus();
+    });
   };
   return (
     <div className="nested">
@@ -924,13 +963,13 @@ function SortableChoice({
   onRemove: () => void;
   onMove: (from: number, to: number) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: `choice-${index}`,
   });
   return (
     <div
       ref={setNodeRef}
-      className="nested-item sortable-option"
+      className={`nested-item sortable-option${isOver ? " drop-target" : ""}`}
       style={{
         transform: transform
           ? `translate3d(${transform.x}px, ${transform.y}px, 0)`

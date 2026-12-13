@@ -1,0 +1,426 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { AssetEntry, AssetSource } from "../api/types";
+import { filterAssets, type PickerKind } from "../assets/filter";
+import { invalidateAllPreviews, previewFor } from "../assets/preview";
+import { errorMessage } from "../errors";
+import { useEditor } from "../store";
+
+export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [visible, setVisible] = useState(!lazy);
+  const image = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (!lazy || visible) return;
+    const element = image.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [lazy, visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    void previewFor(asset.path).then((value) => {
+      if (alive) setUrl(value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [visible, asset.path]);
+
+  if (asset.kind === "audio") return <span className="asset-thumb kind">♪</span>;
+  return (
+    <img
+      ref={image}
+      className="asset-thumb"
+      src={url ?? undefined}
+      alt=""
+      loading="lazy"
+    />
+  );
+}
+
+export function AssetPreview({ path }: { path: string | null }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!path) {
+      setUrl(null);
+      return;
+    }
+    void previewFor(path).then((value) => {
+      if (alive) setUrl(value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [path]);
+  if (!path) return <span className="muted">None</span>;
+  if (!url) return <span className="muted">Loading preview…</span>;
+  if (/\.(png|jpe?g|webp|gif)$/i.test(path)) return <img className="asset-preview-image" src={url} alt="" />;
+  return (
+    <button
+      type="button"
+      className="small"
+      onClick={() => {
+        void new Audio(url).play().catch(() => undefined);
+      }}
+    >
+      ▶ Play
+    </button>
+  );
+}
+
+export function assetFileName(path: string | null): string {
+  if (!path) return "None";
+  return path.split("/").pop() ?? path;
+}
+
+export function AssetPicker({
+  label,
+  kind,
+  assets,
+  value,
+  field,
+  onChange,
+  allowEmpty = false,
+  hideLabel = false,
+}: {
+  label: string;
+  kind: PickerKind;
+  assets: AssetEntry[];
+  value: string | null;
+  field?: string;
+  onChange: (path: string | null) => void;
+  allowEmpty?: boolean;
+  hideLabel?: boolean;
+}) {
+  const infoMock = useEditor((state) => state.infoMock);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [folder, setFolder] = useState("");
+  const [selected, setSelected] = useState<string | null>(value);
+  const [error, setError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [previewInfo, setPreviewInfo] = useState<{ width?: number; height?: number; duration?: number }>({});
+  const dialog = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const folders = useMemo(
+    () => [...new Set(assets.filter((asset) => asset.kind === kind).map((asset) => asset.path.split("/").slice(0, -1).join("/")))].sort(),
+    [assets, kind],
+  );
+  const visible = filterAssets(assets, kind, query, folder);
+
+  useEffect(() => {
+    if (!open) return;
+    setSelected(value);
+    setQuery("");
+    setFolder("");
+    setError(null);
+    const frame = requestAnimationFrame(() => search.current?.focus());
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const nodes = dialog.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
+      );
+      if (!nodes || nodes.length === 0) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, value]);
+
+  useEffect(() => {
+    let alive = true;
+    setPreviewInfo({});
+    if (!selected) return;
+    if (kind === "audio") {
+      void previewFor(selected).then((value) => {
+        if (!alive || !value) return;
+        const audio = new Audio(value);
+        audio.onloadedmetadata = () => {
+          if (alive) setPreviewInfo({ duration: audio.duration });
+        };
+      });
+      return () => {
+        alive = false;
+      };
+    }
+    void previewFor(selected).then((url) => {
+      if (!alive || !url) return;
+      const image = new Image();
+      image.onload = () => {
+        if (alive) setPreviewInfo({ width: image.naturalWidth, height: image.naturalHeight });
+      };
+      image.src = url;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selected, kind]);
+
+  async function importAssets(sources: AssetSource[]) {
+    setImporting(true);
+    setError(null);
+    try {
+      const report = await useEditor.getState().api.assetsImport({ kind, sources });
+      invalidateAllPreviews();
+      if (report.errors.length > 0) setError(report.errors.join(" "));
+      const current = useEditor.getState().snapshot;
+      if (current) {
+        const nextAssets = await useEditor.getState().api.assetsList();
+        useEditor.setState({ snapshot: { ...current, assets: nextAssets } });
+      }
+      if (report.imported.length > 0) {
+        setSelected(report.imported[0]);
+        onChange(report.imported[0]);
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function importSources(): Promise<AssetSource[]> {
+    if (!infoMock) {
+      const paths = await useEditor.getState().api.pickImportFiles(kind);
+      return paths.map((path) => ({ kind: "path" as const, path }));
+    }
+    return new Promise((resolve) => {
+      const input = fileInput.current;
+      if (!input) return resolve([]);
+      input.onchange = async () => {
+        const files = Array.from(input.files ?? []);
+        resolve(
+          await Promise.all(
+            files.map(async (file) => ({
+              kind: "bytes" as const,
+              name: file.name,
+              bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+            })),
+          ),
+        );
+      };
+      input.click();
+    });
+  }
+
+  async function startImport() {
+    if (infoMock) {
+      const sources = await importSources();
+      if (sources.length > 0) await importAssets(sources);
+      return;
+    }
+    const sources = await importSources();
+    if (sources.length > 0) await importAssets(sources);
+  }
+
+  function choose(path: string | null) {
+    onChange(path);
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <label className={`asset-picker-field${hideLabel ? " compact" : ""}`} data-issue-field={field}>
+        {!hideLabel && <span>{label}</span>}
+        <div className="asset-picker-value">
+          {value && kind === "image" && <AssetThumb asset={{ path: value, kind, bytes: 0 }} />}
+          {value && kind === "audio" && <span className="asset-thumb kind">♪</span>}
+          <span className="asset-name">{assetFileName(value)}</span>
+          <button
+            type="button"
+            className="small"
+            aria-label={`Choose ${label}`}
+            onClick={() => setOpen(true)}
+          >
+            Choose…
+          </button>
+          {allowEmpty && value && (
+            <button
+              type="button"
+              className="icon"
+              title="Clear"
+              aria-label={`Clear ${label}`}
+              onClick={() => choose(null)}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </label>
+
+      {open && (
+        <div
+          className="asset-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Choose ${kind}`}
+        >
+          <div className="panel asset-modal-panel" ref={dialog}>
+            <div className="row spread">
+              <h2>Choose {kind}</h2>
+              <button className="icon" aria-label="Close" onClick={() => setOpen(false)}>
+                ×
+              </button>
+            </div>
+            <div className="row">
+              <input
+                ref={search}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search assets"
+                aria-label="Search assets"
+              />
+              <select value={folder} onChange={(event) => setFolder(event.target.value)} aria-label="Filter by folder">
+                <option value="">All folders</option>
+                {folders.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="small" disabled={importing} onClick={() => void startImport()}>
+                {importing ? "Importing…" : "Import…"}
+              </button>
+              <input ref={fileInput} type="file" accept={kind === "image" ? "image/*" : "audio/*"} multiple hidden />
+            </div>
+            {error && <p className="error" role="alert">{error}</p>}
+            <div className="asset-modal-body">
+              <div className="asset-modal-list">
+                {visible.length === 0 ? (
+                  <p className="muted">No {kind} assets match.</p>
+                ) : kind === "image" ? (
+                  <div
+                    className="asset-picker-grid"
+                    role="listbox"
+                    aria-label={`${kind} assets`}
+                    onKeyDown={(event) => {
+                      if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                      const buttons = Array.from(
+                        event.currentTarget.querySelectorAll<HTMLButtonElement>(".asset-picker-tile"),
+                      );
+                      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                      if (index < 0) return;
+                      event.preventDefault();
+                      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                        const delta = event.key === "ArrowRight" ? 1 : -1;
+                        buttons[Math.max(0, Math.min(buttons.length - 1, index + delta))]?.focus();
+                      } else {
+                        const rows = [...new Set(buttons.map((button) => button.offsetTop))];
+                        const row = rows.indexOf(buttons[index].offsetTop);
+                        const nextRow = row + (event.key === "ArrowDown" ? 1 : -1);
+                        const first = buttons.find(
+                          (button) => button.offsetTop === rows[nextRow],
+                        );
+                        first?.focus();
+                      }
+                    }}
+                  >
+                    {visible.map((asset) => (
+                      <button
+                        key={asset.path}
+                        type="button"
+                        role="option"
+                        aria-selected={selected === asset.path}
+                        className={`asset-picker-tile${selected === asset.path ? " selected" : ""}`}
+                        onClick={() => setSelected(asset.path)}
+                        onDoubleClick={() => choose(asset.path)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") choose(asset.path);
+                        }}
+                      >
+                        <AssetThumb asset={asset} lazy />
+                        <span>{assetFileName(asset.path)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <ul className="asset-audio-list">
+                    {visible.map((asset) => (
+                      <li key={asset.path} className={selected === asset.path ? "selected" : ""}>
+                        <button type="button" className="small" onClick={() => setSelected(asset.path)} onDoubleClick={() => choose(asset.path)}>
+                          {assetFileName(asset.path)}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon"
+                          title="Play"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setSelected(asset.path);
+                            void previewFor(asset.path).then((url) => {
+                              if (url) void new Audio(url).play().catch(() => undefined);
+                            });
+                          }}
+                        >
+                          ▶
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <aside className="asset-modal-preview">
+                <h3>Preview</h3>
+                <AssetPreview path={selected} />
+                <p className="muted">
+                  {selected ? selected : "Select an asset"}
+                  {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
+                  {previewInfo.duration ? ` · ${previewInfo.duration.toFixed(1)} s` : ""}
+                </p>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={!selected}
+                    onClick={() => choose(selected)}
+                  >
+                    Use selected
+                  </button>
+                  <button type="button" onClick={() => setOpen(false)}>
+                    Close
+                  </button>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

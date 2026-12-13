@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
+import { invalidateAllPreviews } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
@@ -61,6 +62,7 @@ export function AssetsScreen() {
 
   async function refresh() {
     const assets = await api.assetsList();
+    invalidateAllPreviews();
     const current = useEditor.getState().snapshot;
     if (current) useEditor.setState({ snapshot: { ...current, assets } });
   }
