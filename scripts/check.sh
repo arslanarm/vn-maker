@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Full CI-shaped check for VN-Maker. This must pass before a task goes to review
+# and is exactly what CI runs.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# Use sccache for faster rebuilds when it is installed; never require it.
+if command -v sccache >/dev/null 2>&1; then
+    export RUSTC_WRAPPER=sccache
+fi
+
+echo "==> cargo fmt --check"
+cargo fmt --all --check
+
+echo "==> cargo clippy (workspace, all targets, warnings as errors)"
+cargo clippy --workspace --all-targets -- -D warnings
+
+echo "==> cargo test (workspace)"
+cargo test --workspace
+
+# Editor UI joins in wave 5; run its checks only once it exists.
+if [ -f vn-editor/ui/package.json ]; then
+    echo "==> editor UI (npm ci + tsc + vitest)"
+    (
+        cd vn-editor/ui
+        npm ci
+        npx tsc --noEmit
+        npx vitest run
+    )
+fi
+
+echo "==> all checks passed"
