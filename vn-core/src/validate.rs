@@ -54,6 +54,10 @@ pub enum IssueKind {
     UnrenderableCharacters,
     /// Export-only: the exporter fell back to a font that cannot render all text.
     FontFallback,
+    ThemeValue,
+    ThemeMissingAsset,
+    ThemeInvalidAssetPath,
+    ThemeMissingFontLicense,
 }
 
 impl IssueKind {
@@ -74,6 +78,10 @@ impl IssueKind {
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
             IssueKind::FontFallback => "font_fallback",
+            IssueKind::ThemeValue => "theme_value",
+            IssueKind::ThemeMissingAsset => "theme_missing_asset",
+            IssueKind::ThemeInvalidAssetPath => "theme_invalid_asset_path",
+            IssueKind::ThemeMissingFontLicense => "theme_missing_font_license",
         }
     }
 }
