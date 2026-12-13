@@ -839,8 +839,14 @@ fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
         return Vec::new();
     }
     let mut rects = Vec::with_capacity(count);
+    let native_cap = matches!(theme.screen.scaling, vn_core::theme::Scaling::Native);
     if vertical {
-        let w = layout.w(theme.title.button_width).min(area.w * 0.7);
+        let cap = if native_cap {
+            area.w * 0.7
+        } else {
+            area.w * 0.92
+        };
+        let w = layout.w(theme.title.button_width).min(cap);
         let total = count as f32 * h + (count - 1) as f32 * gap;
         let x = center_x - w / 2.0;
         let mut y = center_y - total / 2.0;
@@ -851,7 +857,9 @@ fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     } else {
         let gap_total = (count - 1) as f32 * gap;
         let mut w = layout.w(theme.title.button_width);
-        w = w.min(area.w * 0.7);
+        if native_cap {
+            w = w.min(area.w * 0.7);
+        }
         if w * count as f32 + gap_total > area.w * 0.92 {
             w = ((area.w * 0.92 - gap_total) / count as f32).max(1.0);
         }
@@ -2332,6 +2340,11 @@ fn draw_title(
         if let Some(texture) = textures.get(bundle, background) {
             draw_cover(&texture, layout.window_w, layout.window_h);
         }
+    }
+    if layout.area.x > 0.0 || layout.area.y > 0.0 {
+        // The full-window background covered the bars drawn before the menu;
+        // restore them so the fit title matches the other screens.
+        draw_letterbox(theme, layout, layout.window_w, layout.window_h);
     }
 
     let title_font = style_font(
