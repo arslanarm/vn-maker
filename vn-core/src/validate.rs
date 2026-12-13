@@ -342,7 +342,7 @@ impl<'a> Validator<'a> {
                     );
                 } else if !self.assets.contains(path) {
                     self.push(
-                        Severity::Warning,
+                        Severity::Error,
                         IssueKind::MissingAsset,
                         None,
                         None,
@@ -453,7 +453,7 @@ impl<'a> Validator<'a> {
             );
         } else if !self.assets.contains(asset) {
             self.push(
-                Severity::Warning,
+                Severity::Error,
                 IssueKind::MissingAsset,
                 Some(scene),
                 step,
