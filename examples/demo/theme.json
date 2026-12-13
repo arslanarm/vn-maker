@@ -11,22 +11,56 @@
       "color": "#2a1420",
       "opacity": 0.92,
       "image": "assets/images/theme_panel.png",
-      "slice": { "left": 24, "right": 24, "top": 24, "bottom": 24 },
-      "border": { "color": "#e0a060", "width": 2 },
-      "padding": { "left": 30, "top": 22, "right": 30, "bottom": 60 }
+      "slice": {
+        "left": 24,
+        "right": 24,
+        "top": 24,
+        "bottom": 24
+      },
+      "border": {
+        "color": "#e0a060",
+        "width": 2
+      },
+      "padding": {
+        "left": 30,
+        "top": 22,
+        "right": 30,
+        "bottom": 60
+      }
     },
-    "text": { "color": "#fbe8d0", "size": 30, "line_spacing": 10 },
+    "text": {
+      "color": "#fbe8d0",
+      "size": 30,
+      "line_spacing": 10
+    },
     "name": {
-      "offset": { "x": 30, "y": 22 },
+      "offset": {
+        "x": 30,
+        "y": 22
+      },
       "plate": {
         "color": "#3a1e2a",
         "opacity": 0.95,
-        "border": { "color": "#e0a060", "width": 2 },
-        "padding": { "x": 10, "y": 4 }
+        "border": {
+          "color": "#e0a060",
+          "width": 2
+        },
+        "padding": {
+          "x": 10,
+          "y": 4
+        }
       },
-      "text": { "font": "name", "color": "#ffd27a", "size": 28, "line_spacing": 0 }
+      "text": {
+        "font": "name",
+        "color": "#ffd27a",
+        "size": 28,
+        "line_spacing": 0
+      }
     },
-    "continue_indicator": { "color": "#ffcf8a", "size": 18 },
+    "continue_indicator": {
+      "color": "#ffcf8a",
+      "size": 18
+    },
     "typewriter_sound": {
       "path": "assets/audio/door_close.ogg",
       "volume": 0.12,
@@ -38,9 +72,22 @@
     "background": "assets/images/bg_rooftop.png",
     "background_color": "#1a0e18",
     "music": "assets/audio/theme.ogg",
-    "title_text": { "font": "ui", "color": "#ffe3b0", "size": 72, "line_spacing": 0 },
-    "subtitle_text": { "font": "ui", "color": "#ffc070", "size": 26, "line_spacing": 0 },
-    "button_position": { "x": 0.5, "y": 0.62 },
+    "title_text": {
+      "font": "ui",
+      "color": "#2a1420",
+      "size": 72,
+      "line_spacing": 0
+    },
+    "subtitle_text": {
+      "font": "ui",
+      "color": "#5a2a1e",
+      "size": 26,
+      "line_spacing": 0
+    },
+    "button_position": {
+      "x": 0.5,
+      "y": 0.62
+    },
     "button_width": 760,
     "button_gap": 16
   },
@@ -91,7 +138,9 @@
       "saved_slot": "Сохранено в слот {slot}",
       "empty_slot": "Слот {slot} пуст"
     },
-    "title": { "subtitle": "Демо VN-Maker" },
+    "title": {
+      "subtitle": "Демо VN-Maker"
+    },
     "hints": {
       "backlog": "Колесо или вверх/вниз — прокрутка; Esc — назад",
       "save": "Выберите слот; колесо — прокрутка; Esc — назад",

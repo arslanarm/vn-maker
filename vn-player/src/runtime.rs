@@ -164,7 +164,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
 
         let intent = match &mut ui.menu {
-            Some(menu) => menu_input(menu, story.backlog().len(), &theme),
+            Some(menu) => menu_input(menu, story.backlog().len(), &theme, &layout),
             None => story_input(
                 &mut ui.story_screen,
                 &persistent.settings,
@@ -356,7 +356,7 @@ impl Ui {
             textures: Textures::default(),
             toast: None,
             last_width: width,
-            last_height: 720.0,
+            last_height: screen_height(),
             auto_wait: 0.0,
             skip_mode: false,
             dirty_persistent: false,
@@ -595,7 +595,7 @@ fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
     ctrl_held && (skip_unread || was_seen)
 }
 
-fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme) -> Intent {
+fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLayout) -> Intent {
     let back_pressed =
         is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
 
@@ -605,24 +605,39 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme) -> Intent {
             has_continue,
             has_load,
         } => {
-            let actions = title_actions(theme, *has_continue, *has_load);
-            let items: Vec<(String, bool)> = actions
-                .iter()
-                .map(|(_, label)| (label.clone(), true))
-                .collect();
             if back_pressed {
                 return Intent::None;
             }
-            match list_input(selected, &items) {
-                Intent::Choose(index) => match actions.get(index).map(|(action, _)| *action) {
-                    Some(TitleAction::NewGame) => Intent::NewGame,
-                    Some(TitleAction::Continue) => Intent::Continue,
-                    Some(TitleAction::Load) => Intent::OpenLoad(Back::Title),
-                    Some(TitleAction::Settings) => Intent::OpenSettings(Back::Title),
-                    Some(TitleAction::Quit) => Intent::Quit,
-                    None => Intent::None,
-                },
-                _ => Intent::None,
+            let actions = title_actions(theme, *has_continue, *has_load);
+            if actions.is_empty() {
+                return Intent::None;
+            }
+            // Title buttons use their own themed layout: hit-test the rects that
+            // are actually drawn (not the generic centered menu list).
+            *selected = (*selected).min(actions.len() - 1);
+            if is_key_pressed(KeyCode::Down) {
+                *selected = (*selected + 1) % actions.len();
+            }
+            if is_key_pressed(KeyCode::Up) {
+                *selected = (*selected + actions.len() - 1) % actions.len();
+            }
+            let rects = title_rects(theme, layout, actions.len());
+            if let Some(index) = hovered(&rects) {
+                *selected = index;
+            }
+            let clicked_index = clicked(&rects).or_else(|| {
+                let confirm = is_key_pressed(KeyCode::Space)
+                    || is_key_pressed(KeyCode::Enter)
+                    || is_key_pressed(KeyCode::KpEnter);
+                confirm.then_some(*selected)
+            });
+            match clicked_index.and_then(|index| actions.get(index).map(|(action, _)| *action)) {
+                Some(TitleAction::NewGame) => Intent::NewGame,
+                Some(TitleAction::Continue) => Intent::Continue,
+                Some(TitleAction::Load) => Intent::OpenLoad(Back::Title),
+                Some(TitleAction::Settings) => Intent::OpenSettings(Back::Title),
+                Some(TitleAction::Quit) => Intent::Quit,
+                None => Intent::None,
             }
         }
         Menu::Pause { selected } => {
@@ -648,7 +663,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme) -> Intent {
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, false, theme);
+            let items = slot_items(slots, false);
             match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
@@ -663,7 +678,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme) -> Intent {
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, true, theme);
+            let items = slot_items(slots, true);
             match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
@@ -825,7 +840,7 @@ fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     }
     let mut rects = Vec::with_capacity(count);
     if vertical {
-        let w = layout.w(theme.title.button_width).min(area.w * 0.92);
+        let w = layout.w(theme.title.button_width).min(area.w * 0.7);
         let total = count as f32 * h + (count - 1) as f32 * gap;
         let x = center_x - w / 2.0;
         let mut y = center_y - total / 2.0;
@@ -836,6 +851,7 @@ fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     } else {
         let gap_total = (count - 1) as f32 * gap;
         let mut w = layout.w(theme.title.button_width);
+        w = w.min(area.w * 0.7);
         if w * count as f32 + gap_total > area.w * 0.92 {
             w = ((area.w * 0.92 - gap_total) / count as f32).max(1.0);
         }
@@ -873,7 +889,7 @@ fn pause_items(theme: &Theme) -> Vec<(String, bool)> {
     .collect()
 }
 
-fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(String, bool)> {
+fn slot_items(slots: &[Option<SaveSlot>], load: bool) -> Vec<(String, bool)> {
     slots
         .iter()
         .enumerate()
@@ -888,18 +904,7 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(Str
                 ),
                 true,
             ),
-            None => (
-                format!(
-                    "{}. {}",
-                    i + 1,
-                    theme
-                        .strings
-                        .toasts
-                        .empty_slot
-                        .replace("{slot}", &(i + 1).to_string())
-                ),
-                !load,
-            ),
+            None => (format!("{}. — empty —", i + 1), !load),
         })
         .collect()
 }
@@ -1726,6 +1731,9 @@ fn draw_all(
             sh,
         );
     }
+    if layout.area.x > 0.0 || layout.area.y > 0.0 {
+        draw_letterbox(theme, layout, sw, sh);
+    }
     match menu {
         Some(Menu::Title {
             selected,
@@ -1761,7 +1769,7 @@ fn draw_all(
             &theme.strings.headings.save_game,
             *selected,
             *scroll,
-            &slot_items(slots, false, theme),
+            &slot_items(slots, false),
             Some(&theme.strings.hints.save),
             &fonts.ui,
             sw,
@@ -1776,7 +1784,7 @@ fn draw_all(
             &theme.strings.headings.load_game,
             *selected,
             *scroll,
-            &slot_items(slots, true, theme),
+            &slot_items(slots, true),
             Some(&theme.strings.hints.load),
             &fonts.ui,
             sw,
@@ -1812,9 +1820,6 @@ fn draw_all(
         }
     }
 
-    if layout.area.x > 0.0 || layout.area.y > 0.0 {
-        draw_letterbox(theme, layout, sw, sh);
-    }
     if let Some((message, _)) = toast {
         draw_toast(message, &fonts.ui, sw, sh);
     }
@@ -2207,17 +2212,6 @@ fn draw_choice(
             rect.h,
             with_opacity(theme_color(&state.color), state.opacity),
         );
-        if let Some(image) = state.image.as_deref() {
-            draw_rectangle_lines(
-                rect.x,
-                rect.y,
-                rect.w,
-                rect.h,
-                1.0,
-                Color::from_rgba(80, 100, 140, 255),
-            );
-            let _ = image;
-        }
         if state.border.width > 0.0 {
             if let Some(color) = state.border.color.as_deref() {
                 draw_rectangle_lines(
@@ -2634,7 +2628,7 @@ fn draw_settings(
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 210));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
-    let heading = "Settings";
+    let heading = &theme.strings.headings.settings;
     let width = measure_text(heading, Some(font), 34, 1.0).width;
     draw_text_ex(
         heading,
@@ -3516,14 +3510,38 @@ mod tests {
     #[test]
     fn default_title_buttons_match_the_pre_theme_centered_list() {
         let theme = Theme::default();
-        let layout = UiLayout::new(&theme, 1280.0, 720.0);
-        let rects = title_rects(&theme, &layout, 5);
-        let total = 5.0 * 52.0 + 4.0 * 12.0;
-        let expected_y = (720.0 - total) / 2.0;
-        assert!((rects[0].x - 230.0).abs() < 1e-4);
-        assert!((rects[0].y - expected_y).abs() < 1e-4);
-        assert!((rects[0].w - 820.0).abs() < 1e-4);
-        assert!((rects[4].y - (expected_y + 4.0 * 64.0)).abs() < 1e-4);
+        for (sw, sh) in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&theme, sw, sh);
+            let rects = title_rects(&theme, &layout, 5);
+            let expected_w = (sw * 0.7).min(820.0);
+            let total = 5.0 * 52.0 + 4.0 * 12.0;
+            let expected_y = sh * 0.5 - total / 2.0;
+            assert!((rects[0].x - (sw - expected_w) / 2.0).abs() < 1e-4);
+            assert!((rects[0].y - expected_y).abs() < 1e-4);
+            assert!((rects[0].w - expected_w).abs() < 1e-4);
+            assert!((rects[4].y - (expected_y + 4.0 * 64.0)).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn title_rects_follow_position_width_gap_and_fit_scaling() {
+        let mut theme = Theme::default();
+        theme.screen.scaling = vn_core::theme::Scaling::Fit;
+        theme.title.button_position = vn_core::theme::Point { x: 0.3, y: 0.4 };
+        theme.title.button_width = 300.0;
+        theme.title.button_gap = 20.0;
+        let layout = UiLayout::new(&theme, 1024.0, 768.0);
+        let rects = title_rects(&theme, &layout, 3);
+        // 1280x720 base at 0.8 scale, letterboxed at y=96; 300*0.8=240 wide.
+        let center_x = 1024.0 * 0.3 + layout.area.x;
+        let center_y = layout.area.y + 576.0 * 0.4;
+        let total = 3.0 * (52.0 * 0.8) + 2.0 * (20.0 * 0.8);
+        assert!((rects[0].w - 240.0).abs() < 1e-4);
+        assert!((rects[0].x + rects[0].w / 2.0 - center_x).abs() < 1e-4);
+        assert!((rects[0].y - (center_y - total / 2.0)).abs() < 1e-4);
+        for pair in rects.windows(2) {
+            assert!((pair[1].y - pair[0].y - (52.0 * 0.8 + 20.0 * 0.8)).abs() < 1e-4);
+        }
     }
 
     #[test]
