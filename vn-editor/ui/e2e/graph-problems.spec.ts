@@ -202,3 +202,41 @@ test("graph: condition on a choice edge is readable, long text is truncated with
   await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
   await expect(page.locator(".dirty")).toBeVisible();
 });
+
+
+test("Arrange fits once: later selection and drag keep the user's zoom and pan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Branching graph" }).click();
+  await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
+
+  await page.getByRole("button", { name: "Arrange" }).click();
+  await page.waitForTimeout(450);
+  for (let index = 0; index < 3; index += 1) {
+    await page.getByRole("button", { name: "Zoom In" }).click();
+  }
+  await page.waitForTimeout(250);
+  const viewport = page.locator(".react-flow__viewport");
+  const zoomed = await viewport.getAttribute("style");
+  expect(zoomed).toContain("scale");
+
+  // Selecting a node changes `nodes`; it must not re-run the Arrange fit.
+  await page.getByTestId("scene-node-hallway").click();
+  await page.waitForTimeout(350);
+  expect(await viewport.getAttribute("style")).toBe(zoomed);
+
+  // Dragging also changes `nodes`; the viewport stays exactly where it was.
+  const node = page.getByTestId("scene-node-talk");
+  const box = await node.boundingBox();
+  if (!box) throw new Error("node not visible");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 25, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+  expect(await viewport.getAttribute("style")).toBe(zoomed);
+});

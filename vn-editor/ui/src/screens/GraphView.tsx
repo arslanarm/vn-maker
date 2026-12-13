@@ -299,11 +299,14 @@ function GraphCanvas({
 
   useEffect(() => {
     if (!fitAll) return;
+    // One-shot: fit after Arrange, then go back to 0 so selection/drag changes
+    // never reset the user's zoom and pan.
     const frame = requestAnimationFrame(() => {
       void flow.current?.fitView({ padding: 0.2, duration: 300 });
+      setFitAll(0);
     });
     return () => cancelAnimationFrame(frame);
-  }, [fitAll, nodes]);
+  }, [fitAll]);
 
   const arrange = () => {
     const ids = model.nodes.map((node) => node.id);
@@ -368,6 +371,7 @@ function GraphCanvas({
               ),
             );
           }}
+          elevateNodesOnSelect={false}
           fitView
           minZoom={0.2}
           maxZoom={2}

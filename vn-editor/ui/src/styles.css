@@ -208,6 +208,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .graph-edge.conditional .react-flow__edge-path { stroke: #d6a64c; }
 .graph-edge.missing .react-flow__edge-path { stroke: #a5495b; stroke-dasharray: 6 4; }
 .graph-edge.back .react-flow__edge-path { stroke: #e08a5b; stroke-dasharray: 5 4; }
+.react-flow__edgelabel-renderer { z-index: 5; }
 .graph-edge-label {
   max-width: 220px;
   overflow: hidden;
