@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compositeFor } from "./controls";
+import { compositeFor, paddingLocked, sliderRange } from "./controls";
 import { DEFAULT_THEME } from "./defaults";
 
 describe("theme composite controls", () => {
@@ -25,5 +25,17 @@ describe("theme composite controls", () => {
     expect(compositeFor("dialogue.box.image", DEFAULT_THEME)?.paths).toContain(
       "dialogue.box.slice.left",
     );
+  });
+
+  it("only uses fractional sliders for fractional widths", () => {
+    expect(sliderRange("choices.width", 0.62)).toEqual([0, 1, 0.01]);
+    expect(sliderRange("dialogue.box.border.width", 2)).toBeNull();
+    expect(sliderRange("title.button.normal.border.width", 1)).toBeNull();
+    expect(sliderRange("dialogue.box.layout.width", 1)).toBeNull();
+  });
+
+  it("unlocks padding when the default sides differ", () => {
+    expect(paddingLocked([10, 10, 10, 10])).toBe(true);
+    expect(paddingLocked([24, 20, 24, 58])).toBe(false);
   });
 });

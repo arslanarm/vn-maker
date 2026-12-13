@@ -68,3 +68,20 @@ export function compositeFor(path: string, theme: Theme): Composite | null {
   }
   return null;
 }
+
+
+export function sliderRange(path: string, value: number): [number, number, number] | null {
+  const key = path.split(".").pop() ?? "";
+  if (path === "choices.width") return [0, 1, 0.01];
+  if (["opacity", "volume", "background_opacity", "scale"].includes(key)) return [0, 1, 0.01];
+  if (key === "size" || key === "font_size") return [8, 96, 1];
+  if (key.endsWith("_ms") || key.includes("duration")) return [0, 2000, 10];
+  if ((key === "x" || key === "y") && (path.includes("position") || path.includes("offset"))) {
+    return [0, 1, 0.01];
+  }
+  return null;
+}
+
+export function paddingLocked(values: unknown[]): boolean {
+  return values.length > 0 && values.every((value) => value === values[0]);
+}

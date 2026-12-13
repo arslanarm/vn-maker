@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
-import { compositeFor, type Composite } from "../theme/controls";
+import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
 
 const IMAGE_KEYS = new Set(["image", "logo", "background", "icon", "knob_image", "off_image", "on_image"]);
@@ -27,17 +27,6 @@ function isAudioPath(path: string): boolean {
   );
 }
 
-function sliderRange(path: string, value: number): [number, number, number] | null {
-  const key = path.split(".").pop() ?? "";
-  if (["opacity", "volume", "background_opacity", "scale"].includes(key)) return [0, 1, 0.01];
-  if (key === "size" || key === "font_size") return [8, 96, 1];
-  if (key.endsWith("_ms") || key.includes("duration")) return [0, 2000, 10];
-  if (key === "width" && value <= 1) return [0, 1, 0.01];
-  if ((key === "x" || key === "y") && (path.includes("position") || path.includes("offset"))) {
-    return [0, 1, 0.01];
-  }
-  return null;
-}
 
 export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
@@ -337,7 +326,7 @@ function PaddingControl({
   values: unknown[];
   onChange: (index: number, value: unknown) => void;
 }) {
-  const [locked, setLocked] = useState(true);
+  const [locked, setLocked] = useState(() => paddingLocked(values));
   const sides = ["Left", "Top", "Right", "Bottom"];
   return (
     <div className="theme-field theme-composite" data-theme-path={composite.root}>
@@ -727,14 +716,28 @@ function TypewriterEditor({
           </label>
           <label className="theme-field">
             <span>Minimum interval (ms)</span>
-            <input
-              type="range"
-              min={0}
-              max={1000}
-              step={10}
-              value={value.min_interval_ms}
-              onChange={(event) => onChange({ ...value, min_interval_ms: Number(event.target.value) })}
-            />
+            <div className="theme-slider">
+              <input
+                type="range"
+                min={0}
+                max={1000}
+                step={10}
+                value={value.min_interval_ms}
+                onChange={(event) =>
+                  onChange({ ...value, min_interval_ms: Number(event.target.value) })
+                }
+              />
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                step={10}
+                value={value.min_interval_ms}
+                onChange={(event) =>
+                  onChange({ ...value, min_interval_ms: Number(event.target.value) })
+                }
+              />
+            </div>
           </label>
         </>
       )}
