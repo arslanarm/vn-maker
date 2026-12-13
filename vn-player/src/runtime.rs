@@ -2010,7 +2010,7 @@ fn draw_panel(
     );
     if let Some(path) = image {
         if let Some(texture) = textures.get(bundle, path) {
-            draw_nine_slice(&texture, rect, slice, layout.font_scale);
+            draw_nine_slice(&texture, rect, slice, layout.font_scale, WHITE);
         }
     }
     if border.width > 0.0 {
@@ -2028,7 +2028,13 @@ fn draw_panel(
 }
 
 /// Draw a texture into `rect`, using `slice` margins as a 9-slice when set.
-fn draw_nine_slice(texture: &Texture2D, rect: Area, slice: &vn_core::theme::Slice, scale: f32) {
+fn draw_nine_slice(
+    texture: &Texture2D,
+    rect: Area,
+    slice: &vn_core::theme::Slice,
+    scale: f32,
+    tint: Color,
+) {
     let left = slice.left as f32 * scale;
     let right = slice.right as f32 * scale;
     let top = slice.top as f32 * scale;
@@ -2044,7 +2050,7 @@ fn draw_nine_slice(texture: &Texture2D, rect: Area, slice: &vn_core::theme::Slic
             texture,
             rect.x,
             rect.y,
-            WHITE,
+            tint,
             DrawTextureParams {
                 dest_size: Some(vec2(rect.w, rect.h)),
                 ..Default::default()
@@ -2080,7 +2086,7 @@ fn draw_nine_slice(texture: &Texture2D, rect: Area, slice: &vn_core::theme::Slic
                 texture,
                 dxs[column],
                 dys[row],
-                WHITE,
+                tint,
                 DrawTextureParams {
                     dest_size: Some(vec2(dw, dh)),
                     source: Some(Rect {
@@ -2469,6 +2475,62 @@ enum ButtonState {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_state_style(
+    rect: Rect,
+    style: &vn_core::theme::StateStyle,
+    dim: f32,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    if let Some(image) = style.image.as_deref() {
+        if let Some(texture) = textures.get(bundle, image) {
+            let tint = Color::new(1.0, 1.0, 1.0, dim.clamp(0.0, 1.0));
+            draw_nine_slice(
+                &texture,
+                Area {
+                    x: rect.x,
+                    y: rect.y,
+                    w: rect.w,
+                    h: rect.h,
+                },
+                &style.slice,
+                layout.font_scale,
+                tint,
+            );
+        } else {
+            draw_rectangle(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                with_opacity(theme_color(&style.color), style.opacity * dim as f64),
+            );
+        }
+    } else {
+        draw_rectangle(
+            rect.x,
+            rect.y,
+            rect.w,
+            rect.h,
+            with_opacity(theme_color(&style.color), style.opacity * dim as f64),
+        );
+    }
+    if style.border.width > 0.0 {
+        if let Some(color) = style.border.color.as_deref() {
+            draw_rectangle_lines(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                layout.h(style.border.width).max(1.0),
+                with_opacity(theme_color(color), dim as f64),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_button(
     rect: Rect,
     label: &str,
@@ -2487,49 +2549,7 @@ fn draw_button(
         ButtonState::Pressed => &button.pressed,
     };
     let dim = if enabled { 1.0 } else { 0.55 };
-    if let Some(image) = style.image.as_deref() {
-        if let Some(texture) = textures.get(bundle, image) {
-            draw_nine_slice(
-                &texture,
-                Area {
-                    x: rect.x,
-                    y: rect.y,
-                    w: rect.w,
-                    h: rect.h,
-                },
-                &style.slice,
-                layout.font_scale,
-            );
-        } else {
-            draw_rectangle(
-                rect.x,
-                rect.y,
-                rect.w,
-                rect.h,
-                with_opacity(theme_color(&style.color), style.opacity * dim),
-            );
-        }
-    } else {
-        draw_rectangle(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
-            with_opacity(theme_color(&style.color), style.opacity * dim),
-        );
-    }
-    if style.border.width > 0.0 {
-        if let Some(color) = style.border.color.as_deref() {
-            draw_rectangle_lines(
-                rect.x,
-                rect.y,
-                rect.w,
-                rect.h,
-                layout.h(style.border.width).max(1.0),
-                with_opacity(theme_color(color), dim),
-            );
-        }
-    }
+    draw_state_style(rect, style, dim, layout, bundle, textures);
     let font = style_font(fonts, button.text.font, default_role);
     let font_size = layout.font_size(button.text.size);
     let width = measure_text(label, Some(font), font_size, 1.0).width;
@@ -2540,7 +2560,7 @@ fn draw_button(
         TextParams {
             font: Some(font),
             font_size,
-            color: with_opacity(theme_color(&button.text.color), dim),
+            color: with_opacity(theme_color(&button.text.color), dim as f64),
             ..Default::default()
         },
     );
@@ -2597,7 +2617,8 @@ fn menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
 fn list_visible_count(theme: &Theme, layout: &UiLayout) -> usize {
     let _ = theme;
     let step = layout.h(MENU_ITEM_H as f64) + layout.h(MENU_GAP as f64);
-    ((layout.area.h / step).floor() as usize).clamp(1, 20)
+    // Reserve room for the heading and the hint, as the pre-theme list did.
+    (((layout.area.h - layout.h(100.0)) / step).floor() as usize).clamp(1, 20)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2676,7 +2697,16 @@ fn draw_menu_overlay(
     sw: f32,
     sh: f32,
 ) {
-    draw_menu_backdrop(theme, background, layout, bundle, textures, sw, sh);
+    draw_menu_backdrop(
+        theme,
+        background,
+        layout,
+        bundle,
+        textures,
+        sw,
+        sh,
+        theme.menus.background_opacity,
+    );
     draw_rectangle(
         layout.area.x,
         layout.area.y + layout.area.h * 0.12,
@@ -2705,6 +2735,7 @@ fn draw_menu_overlay(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_menu_backdrop(
     theme: &Theme,
     image: Option<&str>,
@@ -2713,6 +2744,7 @@ fn draw_menu_backdrop(
     textures: &mut Textures,
     sw: f32,
     sh: f32,
+    opacity: f64,
 ) {
     if let Some(image) = image {
         if let Some(texture) = textures.get(bundle, image) {
@@ -2724,10 +2756,7 @@ fn draw_menu_backdrop(
         0.0,
         sw,
         sh,
-        with_opacity(
-            theme_color(&theme.menus.background_color),
-            theme.menus.background_opacity,
-        ),
+        with_opacity(theme_color(&theme.menus.background_color), opacity),
     );
     if layout.area.x > 0.0 || layout.area.y > 0.0 {
         draw_letterbox(theme, layout, sw, sh);
@@ -2777,7 +2806,16 @@ fn draw_scroll_overlay(
     sw: f32,
     sh: f32,
 ) {
-    draw_menu_backdrop(theme, background, layout, bundle, textures, sw, sh);
+    draw_menu_backdrop(
+        theme,
+        background,
+        layout,
+        bundle,
+        textures,
+        sw,
+        sh,
+        theme.menus.background_opacity,
+    );
     draw_rectangle(
         layout.area.x,
         layout.area.y + layout.area.h * 0.12,
@@ -2877,6 +2915,7 @@ fn draw_settings(
         textures,
         sw,
         sh,
+        210.0 / 255.0,
     );
     draw_rectangle(
         layout.area.x,
@@ -2910,49 +2949,32 @@ fn draw_settings(
         let label = &labels[index];
         let row = rows[index];
         let is_selected = index == selected;
+        let state = if is_selected {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        };
+        let style = match state {
+            ButtonState::Normal => &theme.menus.button.normal,
+            ButtonState::Hover => &theme.menus.button.hover,
+            ButtonState::Pressed => &theme.menus.button.pressed,
+        };
+        draw_state_style(row, style, 1.0, layout, bundle, textures);
         if index == SETTINGS_COUNT - 1 {
-            draw_button(
-                row,
+            let width = measure_text(label, Some(label_font), label_size, 1.0).width;
+            draw_text_ex(
                 label,
-                &theme.menus.button,
-                if is_selected {
-                    ButtonState::Hover
-                } else {
-                    ButtonState::Normal
+                row.x + (row.w - width) / 2.0,
+                row.y + row.h / 2.0 + label_size as f32 / 3.0,
+                TextParams {
+                    font: Some(label_font),
+                    font_size: label_size,
+                    color: theme_color(&theme.menus.button.text.color),
+                    ..Default::default()
                 },
-                true,
-                fonts,
-                vn_core::theme::FontRole::Ui,
-                layout,
-                bundle,
-                textures,
             );
             continue;
         }
-        draw_rectangle(
-            row.x,
-            row.y,
-            row.w,
-            row.h,
-            if is_selected {
-                Color::from_rgba(34, 50, 80, 235)
-            } else {
-                Color::from_rgba(18, 24, 38, 220)
-            },
-        );
-        draw_rectangle_lines(
-            row.x,
-            row.y,
-            row.w,
-            row.h,
-            layout.h(2.0).max(1.0),
-            if is_selected {
-                Color::from_rgba(140, 180, 250, 255)
-            } else {
-                Color::from_rgba(60, 80, 120, 255)
-            },
-        );
-
         let label_x = row.x + layout.w(18.0);
         let label_y = row.y + layout.h(28.0);
         draw_text_ex(
@@ -2962,7 +2984,7 @@ fn draw_settings(
             TextParams {
                 font: Some(label_font),
                 font_size: label_size,
-                color: Color::from_rgba(210, 225, 250, 255),
+                color: theme_color(&theme.menus.button.text.color),
                 ..Default::default()
             },
         );
@@ -3429,6 +3451,7 @@ fn draw_backlog(
         textures,
         sw,
         sh,
+        theme.menus.background_opacity,
     );
     let line_font = style_font(
         fonts,
@@ -4097,6 +4120,20 @@ mod tests {
         assert!(first.x >= layout.area.x);
         assert!(last.x + last.w <= layout.area.x + layout.area.w + 0.01);
         assert!((first.y + first.h * 0.5 - (layout.area.y + layout.area.h * 0.6)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn save_list_reserves_room_for_heading_and_hint_in_short_windows() {
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 600.0);
+        let visible = list_visible_count(&theme, &layout);
+        assert_eq!(visible, 7);
+        let rects = menu_rects(&theme, &layout, visible);
+        let heading_bottom = layout.area.y + layout.area.h * 0.1 + 12.0;
+        let hint_top = layout.area.y + layout.area.h - layout.h(40.0);
+        assert!(rects[0].y > heading_bottom);
+        let last = rects.last().unwrap();
+        assert!(last.y + last.h < hint_top);
     }
 
     #[test]
