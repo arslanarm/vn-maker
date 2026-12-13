@@ -113,6 +113,7 @@ def main() -> int:
 
     packages = []
     for line in tree.splitlines():
+        line = re.sub(r"\x1b\[[0-9;]*m", "", line)
         if "|" not in line or line.startswith("["):
             continue
         package_part, license_part = line.rsplit("|", 1)
