@@ -45,3 +45,27 @@ cp path/to/game.vnb vn-player/web/          # gitignored, do not commit bundles
 ```
 
 Stop the server when done. `vn-player/web/*.wasm` and `*.vnb` are gitignored.
+
+## Known browser warning on page reload
+
+On some Chromium/GPU setups reloading a page that runs the player logs:
+
+```
+WebGL: INVALID_OPERATION: glBindTexture: texture ... already deleted texture ID N!
+```
+
+This comes from the browser's WebGL command decoder while it tears down the old
+GPU context, not from the player logic:
+
+- the player never deletes textures itself — decoded images live in a per-run
+  cache for the whole session, and macroquad only defers deletion to its
+  per-frame garbage collector;
+- a wasm module instance has no Rust destructors that run at page unload, so the
+  player issues no `glDeleteTextures` during a reload;
+- the browser destroys the WebGL context on unload and reports the stale handle
+  while cleaning up.
+
+It does not occur during normal play, does not affect saves, and cannot be
+suppressed from Rust. Software rendering (headless Chromium/SwiftShader) may also
+log `GPU stall due to ReadPixels` performance warnings; those are Chromium
+compositor messages, unrelated to the player. Neither affects behaviour.
