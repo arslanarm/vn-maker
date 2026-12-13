@@ -1796,11 +1796,12 @@ fn draw_all(
             slots,
             scroll,
             ..
-        }) => draw_scroll_overlay(
+        }) => draw_slots_overlay(
             &theme.strings.headings.save_game,
             *selected,
             *scroll,
-            &slot_items(slots, false, theme),
+            slots,
+            false,
             Some(&theme.strings.hints.save),
             theme,
             fonts,
@@ -1816,11 +1817,12 @@ fn draw_all(
             slots,
             scroll,
             ..
-        }) => draw_scroll_overlay(
+        }) => draw_slots_overlay(
             &theme.strings.headings.load_game,
             *selected,
             *scroll,
-            &slot_items(slots, true, theme),
+            slots,
+            true,
             Some(&theme.strings.hints.load),
             theme,
             fonts,
@@ -2644,37 +2646,54 @@ fn draw_item_list(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_scroll_list(
-    items: &[(String, bool)],
-    selected: usize,
-    scroll: usize,
+fn draw_menu_backdrop(
     theme: &Theme,
-    fonts: &FontRoles,
+    image: Option<&str>,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
+    sw: f32,
+    sh: f32,
+    opacity: f64,
 ) {
-    let visible = list_visible_count(layout).min(items.len());
-    if visible == 0 {
-        return;
-    }
-    let rects = menu_rects(layout, visible);
-    for (local, rect) in rects.iter().enumerate() {
-        let index = scroll + local;
-        if let Some((label, enabled)) = items.get(index) {
-            draw_list_item(
-                *rect,
-                label,
-                *enabled,
-                index == selected && *enabled,
-                theme,
-                fonts,
-                layout,
-                bundle,
-                textures,
-            );
+    if let Some(image) = image {
+        if let Some(texture) = textures.get(bundle, image) {
+            draw_cover(&texture, sw, sh);
         }
     }
+    draw_rectangle(
+        0.0,
+        0.0,
+        sw,
+        sh,
+        with_opacity(theme_color(&theme.menus.background_color), opacity),
+    );
+    if layout.area.x > 0.0 || layout.area.y > 0.0 {
+        draw_letterbox(theme, layout, sw, sh);
+    }
+}
+
+fn draw_menu_text(
+    text: &str,
+    style: &vn_core::theme::TextStyle,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    y: f32,
+) {
+    let draw_font = style_font(fonts, style.font, vn_core::theme::FontRole::Ui);
+    let size = layout.font_size(style.size);
+    let width = measure_text(text, Some(draw_font), size, 1.0).width;
+    draw_text_ex(
+        text,
+        layout.area.x + (layout.area.w - width) * 0.5,
+        y,
+        TextParams {
+            font: Some(draw_font),
+            font_size: size,
+            color: theme_color(&style.color),
+            ..Default::default()
+        },
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2728,64 +2747,31 @@ fn draw_menu_overlay(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_menu_backdrop(
-    theme: &Theme,
-    image: Option<&str>,
-    layout: &UiLayout,
-    bundle: &Bundle,
-    textures: &mut Textures,
-    sw: f32,
-    sh: f32,
-    opacity: f64,
-) {
-    if let Some(image) = image {
-        if let Some(texture) = textures.get(bundle, image) {
-            draw_cover(&texture, sw, sh);
-        }
-    }
-    draw_rectangle(
-        0.0,
-        0.0,
-        sw,
-        sh,
-        with_opacity(theme_color(&theme.menus.background_color), opacity),
-    );
-    if layout.area.x > 0.0 || layout.area.y > 0.0 {
-        draw_letterbox(theme, layout, sw, sh);
-    }
+/// Font roles used by a save/load slot row: header/labels use the menu button
+/// style, the line preview is story text and uses the dialogue style.
+fn slot_row_roles(theme: &Theme) -> (vn_core::theme::FontRole, vn_core::theme::FontRole) {
+    (
+        theme
+            .menus
+            .button
+            .text
+            .font
+            .unwrap_or(vn_core::theme::FontRole::Ui),
+        theme
+            .dialogue
+            .text
+            .font
+            .unwrap_or(vn_core::theme::FontRole::Dialogue),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_menu_text(
-    text: &str,
-    style: &vn_core::theme::TextStyle,
-    fonts: &FontRoles,
-    layout: &UiLayout,
-    y: f32,
-) {
-    let draw_font = style_font(fonts, style.font, vn_core::theme::FontRole::Ui);
-    let size = layout.font_size(style.size);
-    let width = measure_text(text, Some(draw_font), size, 1.0).width;
-    draw_text_ex(
-        text,
-        layout.area.x + (layout.area.w - width) * 0.5,
-        y,
-        TextParams {
-            font: Some(draw_font),
-            font_size: size,
-            color: theme_color(&style.color),
-            ..Default::default()
-        },
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_scroll_overlay(
+fn draw_slots_overlay(
     heading: &str,
     selected: usize,
     scroll: usize,
-    items: &[(String, bool)],
+    slots: &[Option<SaveSlot>],
+    load: bool,
     hint: Option<&str>,
     theme: &Theme,
     fonts: &FontRoles,
@@ -2820,9 +2806,103 @@ fn draw_scroll_overlay(
         layout,
         layout.area.y + layout.area.h * 0.1,
     );
-    draw_scroll_list(
-        items, selected, scroll, theme, fonts, layout, bundle, textures,
-    );
+
+    let items = slot_items(slots, load, theme);
+    let visible = list_visible_count(layout).min(items.len());
+    let rects = menu_rects(layout, visible);
+    let (header_role, preview_role) = slot_row_roles(theme);
+    let ui_font = fonts.for_role(header_role);
+    let line_font = fonts.for_role(preview_role);
+    let ui_size = layout.font_size(theme.menus.button.text.size);
+    let color = theme_color(&theme.menus.button.text.color);
+    for (local, rect) in rects.iter().enumerate() {
+        let index = scroll + local;
+        let Some(slot) = slots.get(index) else {
+            break;
+        };
+        let Some(slot) = slot else {
+            if let Some((label, _)) = items.get(index) {
+                let state = if index == selected {
+                    ButtonState::Hover
+                } else {
+                    ButtonState::Normal
+                };
+                draw_button(
+                    *rect,
+                    label,
+                    &theme.menus.button,
+                    state,
+                    !load,
+                    fonts,
+                    vn_core::theme::FontRole::Ui,
+                    layout,
+                    bundle,
+                    textures,
+                );
+            }
+            continue;
+        };
+        let state = if index == selected {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        };
+        let style = if state == ButtonState::Hover {
+            &theme.menus.button.hover
+        } else {
+            &theme.menus.button.normal
+        };
+        draw_state_style(*rect, style, 1.0, layout, bundle, textures);
+        let pad = layout.w(12.0);
+        let baseline = rect.y + rect.h / 2.0 + ui_size as f32 / 3.0;
+        let prefix = format!("{}. {} — ", index + 1, clip(&slot.scene_title, 28));
+        let prefix_w = measure_text(&prefix, Some(ui_font), ui_size, 1.0).width;
+        draw_text_ex(
+            &prefix,
+            rect.x + pad,
+            baseline,
+            TextParams {
+                font: Some(ui_font),
+                font_size: ui_size,
+                color,
+                ..Default::default()
+            },
+        );
+        let tail = format!(" ({})", storage::format_timestamp(slot.timestamp));
+        let tail_w = measure_text(&tail, Some(ui_font), ui_size, 1.0).width;
+        let available = (rect.w - pad * 2.0 - prefix_w - tail_w).max(1.0);
+        let preview_source = clip(slot.line_preview.as_deref().unwrap_or(""), 80);
+        let preview = clip_to_width(&preview_source, line_font, ui_size, available);
+        let preview_w = if preview.is_empty() {
+            0.0
+        } else {
+            let width = measure_text(&preview, Some(line_font), ui_size, 1.0).width;
+            draw_text_ex(
+                &preview,
+                rect.x + pad + prefix_w,
+                baseline,
+                TextParams {
+                    font: Some(line_font),
+                    font_size: ui_size,
+                    color,
+                    ..Default::default()
+                },
+            );
+            width
+        };
+        draw_text_ex(
+            &tail,
+            rect.x + pad + prefix_w + preview_w,
+            baseline,
+            TextParams {
+                font: Some(ui_font),
+                font_size: ui_size,
+                color,
+                ..Default::default()
+            },
+        );
+    }
+
     if let Some(hint) = hint {
         draw_menu_text(
             hint,
@@ -3643,6 +3723,25 @@ fn parse_hex_color(value: &str) -> Option<Color> {
     Some(Color::from_rgba(r, g, b, 255))
 }
 
+fn clip_to_width(text: &str, font: &Font, size: u16, max_width: f32) -> String {
+    if text.is_empty() || measure_text(text, Some(font), size, 1.0).width <= max_width {
+        return text.to_string();
+    }
+    let ellipsis = "…";
+    let mut out = String::new();
+    for character in text.chars() {
+        let mut trial = out.clone();
+        trial.push(character);
+        trial.push_str(ellipsis);
+        if measure_text(&trial, Some(font), size, 1.0).width > max_width {
+            break;
+        }
+        out.push(character);
+    }
+    out.push_str(ellipsis);
+    out
+}
+
 fn clip(text: &str, max_chars: usize) -> String {
     if text.chars().count() <= max_chars {
         return text.to_string();
@@ -4086,6 +4185,26 @@ mod tests {
         theme.quick_bar.enabled = false;
         assert!(quick_buttons(&theme).is_empty());
         assert!(quick_menu_rects(&theme, &layout).is_empty());
+    }
+
+    #[test]
+    fn slot_row_roles_use_menu_and_dialogue_fonts() {
+        let mut theme = Theme::default();
+        theme.menus.button.text.font = Some(vn_core::theme::FontRole::Ui);
+        theme.dialogue.text.font = Some(vn_core::theme::FontRole::Name);
+        assert_eq!(
+            slot_row_roles(&theme),
+            (vn_core::theme::FontRole::Ui, vn_core::theme::FontRole::Name)
+        );
+        theme.menus.button.text.font = None;
+        theme.dialogue.text.font = None;
+        assert_eq!(
+            slot_row_roles(&theme),
+            (
+                vn_core::theme::FontRole::Ui,
+                vn_core::theme::FontRole::Dialogue
+            )
+        );
     }
 
     #[test]
