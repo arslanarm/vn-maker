@@ -278,6 +278,36 @@ export function paginationEstimate(text: string, theme: Theme | null): {
   return { lines, pages: Math.max(1, Math.ceil(lines / perPage)), columns };
 }
 
+/// Human-readable references to `sceneId` from other scenes' exits.
+export function sceneReferences(project: Project, sceneId: string): string[] {
+  const references: string[] = [];
+  for (const scene of Object.values(project.scenes)) {
+    if (scene.id === sceneId) continue;
+    const exit = scene.exit;
+    if (exit.type === "goto" && exit.scene === sceneId) {
+      references.push(`${scene.title} → Go to scene`);
+    }
+    if (exit.type === "choice") {
+      for (const option of exit.options) {
+        if (option.target === sceneId) {
+          references.push(`${scene.title} → "${option.text || "untitled option"}"`);
+        }
+      }
+    }
+    if (exit.type === "branch") {
+      if (exit.default === sceneId) {
+        references.push(`${scene.title} → default target`);
+      }
+      exit.cases.forEach((branchCase, index) => {
+        if (branchCase.target === sceneId) {
+          references.push(`${scene.title} → case ${index + 1}`);
+        }
+      });
+    }
+  }
+  return references;
+}
+
 export function sceneIssueCount(
   issues: { scene?: string | null }[],
   sceneId: string,

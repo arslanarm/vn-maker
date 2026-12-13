@@ -210,18 +210,18 @@ export function createEditorStore(api: EditorApi) {
     deleteScene(sceneId) {
       const { snapshot } = get();
       if (!snapshot) return;
+      if (sceneId === snapshot.project.meta.start_scene) {
+        set({ error: "Choose another start scene before deleting this one." });
+        return;
+      }
       const project = removeScene(snapshot.project, sceneId);
       if (!project) {
         set({ error: "A project needs at least one scene." });
         return;
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
-      const nextMeta =
-        snapshot.project.meta.start_scene === sceneId && nextScene
-          ? { ...project.meta, start_scene: nextScene }
-          : project.meta;
       set({
-        snapshot: { ...snapshot, project: { ...project, meta: nextMeta } },
+        snapshot: { ...snapshot, project },
         sceneId: get().sceneId === sceneId ? nextScene : get().sceneId,
         dirty: true,
         notice: null,
