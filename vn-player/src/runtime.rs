@@ -1744,7 +1744,7 @@ fn adjust_setting(settings: &mut Settings, index: usize, direction: i32) {
 
 /// Human-readable value shown at the right of a settings row.
 fn format_decimal(value: f32, separator: &str) -> String {
-    let text = format!("{value:.2}");
+    let text = format!("{value:.1}");
     if separator.is_empty() || separator == "." {
         text
     } else {
@@ -4661,7 +4661,7 @@ mod tests {
         };
         let strings = vn_core::theme::SettingsStrings::default();
         assert_eq!(setting_value_text(&settings, 0, &strings), "200 chars/s");
-        assert_eq!(setting_value_text(&settings, 2, &strings), "10.00 s");
+        assert_eq!(setting_value_text(&settings, 2, &strings), "10.0 s");
         assert_eq!(setting_value_text(&settings, 4, &strings), "100%");
         let russian = vn_core::theme::SettingsStrings {
             text_speed_unit: "симв./с".into(),
@@ -4670,7 +4670,7 @@ mod tests {
             ..strings
         };
         assert_eq!(setting_value_text(&settings, 0, &russian), "200 симв./с");
-        assert_eq!(setting_value_text(&settings, 2, &russian), "10,00 с");
+        assert_eq!(setting_value_text(&settings, 2, &russian), "10,0 с");
     }
 
     fn test_ui() -> Ui {

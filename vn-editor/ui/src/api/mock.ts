@@ -141,7 +141,7 @@ async function emptySnapshot(
   };
   const theme =
     baseWidth !== 1280 || baseHeight !== 720
-      ? ({ theme_version: 1, screen: { base_width: baseWidth, base_height: baseHeight } } as Theme)
+      ? ({ theme_version: 2, screen: { base_width: baseWidth, base_height: baseHeight } } as Theme)
       : null;
   const report = await validate(project, theme, []);
   return {

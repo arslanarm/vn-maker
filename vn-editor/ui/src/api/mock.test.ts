@@ -28,7 +28,7 @@ describe("mock adapter", () => {
       "project.json",
       "scenes/start.json",
     ]);
-    expect(projectFileList(project, { theme_version: 1 })).toContain("theme.json");
+    expect(projectFileList(project, { theme_version: 2 })).toContain("theme.json");
   });
 });
 
