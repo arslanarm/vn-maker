@@ -222,7 +222,7 @@ export const mockApi: EditorApi = {
   },
   async assetsImport(req) {
     if (!snapshot) throw new Error("Open a project first.");
-    const report: ImportReport = { imported: [], skipped: [], errors: [] };
+    const report: ImportReport = { imported: [], skipped: [], errors: [], licences: 0 };
     const folder =
       req.kind === "image"
         ? "assets/images"
@@ -258,6 +258,7 @@ export const mockApi: EditorApi = {
     if (req.kind === "font") {
       if (fonts.length === 0) return { ...report, errors: [...report.errors, "A font import needs a .ttf/.otf file."] };
       if (licences.length === 0) return { ...report, errors: [...report.errors, "A font import needs its licence file (.txt/.md)."] };
+      report.licences = licences.length;
       for (const font of fonts) {
         const path = addMockAsset(folder, font.name!, font.bytes!, report);
         if (path) {

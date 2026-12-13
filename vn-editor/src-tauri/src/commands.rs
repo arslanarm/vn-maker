@@ -312,8 +312,7 @@ pub fn asset_preview(state: State<'_, AppState>, asset: String) -> CommandResult
             format!("`{asset}` is not a safe asset path."),
         ));
     }
-    std::fs::read(root.join(&asset))
-        .map_err(|error| CommandError::new("not_found", format!("Cannot read `{asset}`: {error}")))
+    assets::preview(&root, &asset).map_err(|error| CommandError::new("not_found", error))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

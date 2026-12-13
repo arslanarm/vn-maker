@@ -214,6 +214,7 @@ export function AssetsScreen() {
             {report && (
               <div className="notice" role="status">
                 Imported {report.imported.length}; errors {report.errors.length}; skipped {report.skipped.length}
+                {report.licences ? `; licences ${report.licences}` : ""}
                 {report.errors.length > 0 && <ul>{report.errors.map((item) => <li key={item}>{item}</li>)}</ul>}
                 {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
               </div>

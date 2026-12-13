@@ -22,6 +22,9 @@ pub struct ImportReport {
     pub imported: Vec<String>,
     pub skipped: Vec<String>,
     pub errors: Vec<String>,
+    /// Number of licence files merged into `licenses/font-<stem>.txt`.
+    #[serde(default)]
+    pub licences: usize,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -72,6 +75,73 @@ fn bare_name(name: &str) -> bool {
         && !name.contains(':')
 }
 
+fn canonical_root(root: &Path) -> Result<std::path::PathBuf, String> {
+    std::fs::canonicalize(root)
+        .map_err(|error| format!("cannot open project folder `{}`: {error}", root.display()))
+}
+
+/// Create `relative` (e.g. `assets/images`) below the project without following
+/// any symlink along the way. Existing components must be real directories.
+fn safe_dir(root: &Path, relative: &str) -> Result<std::path::PathBuf, String> {
+    let mut current = root.to_path_buf();
+    for component in relative.split('/') {
+        current.push(component);
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(format!(
+                    "`{}` is a symlink; refusing to write through it",
+                    current.display()
+                ));
+            }
+            Ok(meta) if !meta.is_dir() => {
+                return Err(format!("`{}` is not a folder", current.display()));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir(&current)
+                    .map_err(|error| format!("cannot create `{}`: {error}", current.display()))?;
+            }
+            Err(error) => {
+                return Err(format!("cannot inspect `{}`: {error}", current.display()));
+            }
+        }
+    }
+    Ok(current)
+}
+
+/// Reject symlinks in the parent folders and the file itself, and ensure the
+/// resolved file still lives inside the project.
+fn safe_existing_file(root: &Path, asset: &str) -> Result<std::path::PathBuf, String> {
+    if !asset_path_ok(asset) {
+        return Err(format!("`{asset}` is not a safe asset path"));
+    }
+    let parent = Path::new(asset)
+        .parent()
+        .and_then(|path| path.to_str())
+        .ok_or_else(|| format!("`{asset}` has no folder"))?;
+    let dir = safe_dir(root, parent)?;
+    let path = dir.join(
+        Path::new(asset)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| format!("`{asset}` has no file name"))?,
+    );
+    let meta = std::fs::symlink_metadata(&path)
+        .map_err(|error| format!("cannot find `{asset}`: {error}"))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("`{asset}` is a symlink; refusing to touch it"));
+    }
+    if !meta.is_file() {
+        return Err(format!("`{asset}` is not a file"));
+    }
+    let resolved = std::fs::canonicalize(&path)
+        .map_err(|error| format!("cannot resolve `{asset}`: {error}"))?;
+    if !resolved.starts_with(root) {
+        return Err(format!("`{asset}` resolves outside the project"));
+    }
+    Ok(path)
+}
+
 /// References to `asset` in characters/scenes, with scene/step or character/expression.
 pub fn references(project: &Project, asset: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -112,21 +182,43 @@ pub fn references(project: &Project, asset: &str) -> Vec<String> {
     out
 }
 
-fn collision_name(dir: &Path, name: &str) -> String {
+fn numbered_name(name: &str, index: u32) -> String {
     let path = Path::new(name);
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("asset");
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-    let mut candidate = name.to_string();
-    let mut index = 2;
-    while dir.join(&candidate).exists() {
-        candidate = if ext.is_empty() {
-            format!("{stem}_{index}")
-        } else {
-            format!("{stem}_{index}.{ext}")
-        };
-        index += 1;
+    if ext.is_empty() {
+        format!("{stem}_{index}")
+    } else {
+        format!("{stem}_{index}.{ext}")
     }
-    candidate
+}
+
+fn write_new(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+    use std::io::Write;
+    for index in 1.. {
+        let candidate = if index == 1 {
+            name.to_string()
+        } else {
+            numbered_name(name, index)
+        };
+        let path = dir.join(&candidate);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                file.write_all(bytes)
+                    .map_err(|error| format!("cannot write `{}`: {error}", path.display()))?;
+                return Ok(candidate);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!("cannot create `{}`: {error}", path.display()));
+            }
+        }
+    }
+    unreachable!("the collision-name loop always returns or errors")
 }
 
 fn write_one(
@@ -139,18 +231,55 @@ fn write_one(
     if !bare_name(name) {
         return Err(format!("`{name}` is not a bare file name"));
     }
-    let dir = root.join(folder);
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let name = collision_name(&dir, name);
+    let dir = safe_dir(root, folder)?;
+    let name = write_new(&dir, name, bytes)?;
     let relative = format!("{folder}/{name}");
     if !asset_path_ok(&relative) {
         return Err(format!("`{relative}` is not a safe asset path"));
     }
-    let target = root.join(&relative);
-    std::fs::write(&target, bytes)
-        .map_err(|error| format!("cannot write `{}`: {error}", target.display()))?;
     report.imported.push(relative.clone());
     Ok(relative)
+}
+
+fn safe_stem(name: &str) -> String {
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("font");
+    let value: String = stem
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let value = value.trim_matches('_');
+    if value.is_empty() {
+        "font".to_string()
+    } else {
+        value.to_string()
+    }
+}
+
+fn write_licences(
+    root: &Path,
+    stem: &str,
+    licences: &[(String, Vec<u8>)],
+) -> Result<String, String> {
+    let dir = safe_dir(root, "licenses")?;
+    let mut merged = Vec::new();
+    for (name, bytes) in licences {
+        merged.extend_from_slice(format!("==== {name} ====\n").as_bytes());
+        merged.extend_from_slice(bytes);
+        if !bytes.ends_with(b"\n") {
+            merged.push(b'\n');
+        }
+    }
+    let name = write_new(&dir, &format!("font-{stem}.txt"), &merged)?;
+    Ok(format!("licenses/{name}"))
 }
 
 fn source_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), String> {
@@ -193,6 +322,8 @@ fn source_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), String> {
 }
 
 pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<ImportReport, String> {
+    let root = canonical_root(root)?;
+    let root = root.as_path();
     let folder = folder_for(kind);
     let mut report = ImportReport::default();
     if sources.is_empty() {
@@ -231,22 +362,15 @@ pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<Import
         if licences.is_empty() {
             return Err("A font import needs its licence file (.txt/.md).".into());
         }
+        report.licences = licences.len();
         for (name, bytes) in fonts {
-            match write_one(root, folder, &name, &bytes, &mut report) {
-                Ok(font_path) => {
-                    let stem = Path::new(&font_path)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("font");
-                    let licence_name = format!("{stem}_LICENSE.txt");
-                    let licence_bytes = licences[0].1.clone();
-                    if let Err(error) =
-                        write_one(root, folder, &licence_name, &licence_bytes, &mut report)
-                    {
-                        report.errors.push(error);
-                    }
-                }
-                Err(error) => report.errors.push(error),
+            let stem = safe_stem(&name);
+            if let Err(error) = write_licences(root, &stem, &licences) {
+                report.errors.push(error);
+                continue;
+            }
+            if let Err(error) = write_one(root, folder, &name, &bytes, &mut report) {
+                report.errors.push(error);
             }
         }
     }
@@ -260,9 +384,8 @@ pub fn delete(
     asset: &str,
     force: bool,
 ) -> Result<DeleteReport, String> {
-    if !asset_path_ok(asset) {
-        return Err(format!("`{asset}` is not a safe asset path"));
-    }
+    let root = canonical_root(root)?;
+    let path = safe_existing_file(&root, asset)?;
     let references = references(project, asset);
     if !references.is_empty() && !force {
         return Ok(DeleteReport {
@@ -270,22 +393,11 @@ pub fn delete(
             references,
         });
     }
-    let path = root.join(asset);
-    match std::fs::symlink_metadata(&path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            Err(format!("`{asset}` is a symlink; refusing to delete it"))
-        }
-        Ok(meta) if meta.is_file() => {
-            std::fs::remove_file(&path)
-                .map_err(|error| format!("cannot delete `{asset}`: {error}"))?;
-            Ok(DeleteReport {
-                removed: true,
-                references,
-            })
-        }
-        Ok(_) => Err(format!("`{asset}` is not a file")),
-        Err(error) => Err(format!("cannot find `{asset}`: {error}")),
-    }
+    std::fs::remove_file(&path).map_err(|error| format!("cannot delete `{asset}`: {error}"))?;
+    Ok(DeleteReport {
+        removed: true,
+        references,
+    })
 }
 
 pub fn rename(
@@ -294,22 +406,16 @@ pub fn rename(
     asset: &str,
     new_name: &str,
 ) -> Result<RenameReport, String> {
-    if !asset_path_ok(asset) {
-        return Err(format!("`{asset}` is not a safe asset path"));
-    }
+    let root = canonical_root(root)?;
+    let old = safe_existing_file(&root, asset)?;
     if !bare_name(new_name) {
         return Err("The new name must be a bare file name (no folders).".into());
-    }
-    let old = root.join(asset);
-    let meta = std::fs::symlink_metadata(&old)
-        .map_err(|error| format!("cannot find `{asset}`: {error}"))?;
-    if meta.file_type().is_symlink() {
-        return Err("Refusing to rename a symlink.".into());
     }
     let parent = Path::new(asset)
         .parent()
         .and_then(|path| path.to_str())
         .ok_or_else(|| format!("`{asset}` has no folder"))?;
+    safe_dir(&root, parent)?;
     let new_asset = format!("{parent}/{new_name}");
     if !asset_path_ok(&new_asset) {
         return Err(format!("`{new_asset}` is not a safe asset path"));
@@ -325,7 +431,7 @@ pub fn rename(
         return Err(format!("`{new_name}` does not look like a {expected} file"));
     }
     let target = root.join(&new_asset);
-    if target.exists() {
+    if std::fs::symlink_metadata(&target).is_ok() {
         return Err(format!("`{new_asset}` already exists"));
     }
     std::fs::rename(&old, &target).map_err(|error| format!("cannot rename `{asset}`: {error}"))?;
@@ -333,6 +439,13 @@ pub fn rename(
         asset: new_asset,
         references: references(project, asset),
     })
+}
+
+/// Read an asset for a UI thumbnail, refusing symlinks and escapes.
+pub fn preview(root: &Path, asset: &str) -> Result<Vec<u8>, String> {
+    let root = canonical_root(root)?;
+    let path = safe_existing_file(&root, asset)?;
+    std::fs::read(path).map_err(|error| format!("cannot read `{asset}`: {error}"))
 }
 
 #[cfg(test)]
@@ -403,14 +516,15 @@ mod tests {
             &[
                 byte_source("game.otf", b"font"),
                 byte_source("OFL.txt", b"licence"),
+                byte_source("FONT-NOTICE.md", b"more"),
             ],
         )
         .unwrap();
         assert_eq!(report.imported[0], "assets/fonts/game.otf");
-        assert!(report
-            .imported
-            .iter()
-            .any(|path| path.ends_with("game_LICENSE.txt")));
+        assert_eq!(report.licences, 2);
+        assert!(root.join("licenses/font-game.txt").is_file());
+        let merged = std::fs::read_to_string(root.join("licenses/font-game.txt")).unwrap();
+        assert!(merged.contains("==== OFL.txt ===="));
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -481,6 +595,75 @@ mod tests {
         };
         let refs = references(&project, "assets/images/bg.png");
         assert_eq!(refs, vec!["scene `start`, step 1 (background)"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn import_refuses_a_symlinked_asset_folder() {
+        let root = temp_dir("symlink-dir");
+        let outside = temp_dir("outside");
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("assets/images")).unwrap();
+        let report = import(&root, "image", &[byte_source("x.png", b"x")]).unwrap();
+        assert!(report.imported.is_empty());
+        assert!(
+            report.errors.iter().any(|error| error.contains("symlink")),
+            "{report:?}"
+        );
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+        std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(outside).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn import_does_not_follow_a_dangling_symlink_file() {
+        let root = root();
+        let outside = temp_dir("victim");
+        std::fs::create_dir_all(&outside).unwrap();
+        let victim = outside.join("victim.txt");
+        std::os::unix::fs::symlink(&victim, root.join("assets/images/bg.png")).unwrap();
+        let report = import(&root, "image", &[byte_source("bg.png", b"x")]).unwrap();
+        assert_eq!(report.imported, vec!["assets/images/bg_2.png"]);
+        assert!(!victim.exists());
+        std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(outside).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_rename_and_preview_refuse_symlinked_paths() {
+        let root = temp_dir("symlink-ops");
+        let outside = temp_dir("outside-ops");
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("anna.png"), b"secret").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("assets/images")).unwrap();
+        let project = empty_project();
+        let asset = "assets/images/anna.png";
+        assert!(delete(&root, &project, asset, true)
+            .unwrap_err()
+            .contains("symlink"));
+        assert!(rename(&root, &project, asset, "b.png")
+            .unwrap_err()
+            .contains("symlink"));
+        assert!(preview(&root, asset).unwrap_err().contains("symlink"));
+        assert!(outside.join("anna.png").is_file());
+
+        std::fs::remove_file(root.join("assets/images")).unwrap();
+        std::fs::create_dir_all(root.join("assets/images")).unwrap();
+        std::fs::write(root.join("assets/images/real.png"), b"x").unwrap();
+        std::os::unix::fs::symlink(
+            root.join("assets/images/real.png"),
+            root.join("assets/images/link.png"),
+        )
+        .unwrap();
+        assert!(preview(&root, "assets/images/link.png")
+            .unwrap_err()
+            .contains("symlink"));
+        std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(outside).ok();
     }
 
     #[test]

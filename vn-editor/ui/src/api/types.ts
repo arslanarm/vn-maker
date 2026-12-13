@@ -29,6 +29,7 @@ export interface ImportReport {
   imported: string[];
   skipped: string[];
   errors: string[];
+  licences?: number;
 }
 
 export interface DeleteReport {
