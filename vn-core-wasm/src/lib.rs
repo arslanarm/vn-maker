@@ -1,0 +1,109 @@
+//! wasm-bindgen bridge for the editor mock: real `vn-core` validation in the
+//! browser, with no filesystem access.
+//!
+//! JS contract (see `spec/editor` §3.4):
+//! - `validate_project(project_json, assets) -> string`
+//! - `validate_theme(theme_json, assets) -> string`
+//!
+//! Success returns a JSON array of `Issue` (empty = clean); bad input returns
+//! `{"error": "..."}` instead of throwing/panicking.
+
+use serde_json::json;
+use vn_core::theme;
+use vn_core::{validate, AssetIndex, Project};
+
+/// Validate a wire `Project` (`{meta, characters, scenes}`) against asset paths.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_project(project_json: &str, assets: Vec<String>) -> String {
+    let project: Project = match serde_json::from_str(project_json) {
+        Ok(project) => project,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match serde_json::to_string(&validate(&project, &index)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+/// Validate `theme.json` text (`""` or `"null"` means no theme) against assets.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {
+    let text = theme_json.trim();
+    if text.is_empty() || text == "null" {
+        return "[]".to_string();
+    }
+    let theme = match theme::Theme::from_json(text) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match serde_json::to_string(&theme::validate(&theme, &index)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+fn error_json(message: impl std::fmt::Display) -> String {
+    json!({ "error": message.to_string() }).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project_json(asset: &str) -> String {
+        json!({
+            "meta": {
+                "format_version": 2,
+                "title": "T",
+                "start_scene": "start",
+                "variables": []
+            },
+            "characters": {},
+            "scenes": {
+                "start": {
+                    "id": "start",
+                    "title": "Start",
+                    "graph_pos": {"x": 0.0, "y": 0.0},
+                    "steps": [
+                        {"type": "background", "id": "s1", "asset": asset}
+                    ],
+                    "exit": {"type": "end"}
+                }
+            }
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn valid_project_is_clean_and_missing_asset_is_an_issue() {
+        let assets = vec!["assets/images/bg.png".to_string()];
+        assert_eq!(
+            validate_project(&project_json("assets/images/bg.png"), assets.clone()),
+            "[]"
+        );
+
+        let issues: serde_json::Value = serde_json::from_str(&validate_project(
+            &project_json("assets/images/bg.png"),
+            vec![],
+        ))
+        .unwrap();
+        assert_eq!(issues[0]["kind"], "missing_asset");
+    }
+
+    #[test]
+    fn bad_input_returns_error_json_not_a_panic() {
+        let error: serde_json::Value =
+            serde_json::from_str(&validate_project("not json", vec![])).unwrap();
+        assert!(error["error"].as_str().is_some());
+    }
+
+    #[test]
+    fn theme_null_is_clean_and_bad_theme_is_an_error() {
+        assert_eq!(validate_theme("", vec![]), "[]");
+        assert_eq!(validate_theme("null", vec![]), "[]");
+        let error: serde_json::Value = serde_json::from_str(&validate_theme("{", vec![])).unwrap();
+        assert!(error["error"].as_str().is_some());
+    }
+}

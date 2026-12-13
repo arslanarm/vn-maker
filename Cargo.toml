@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["vn-core", "vn-player", "vn-export"]
+members = ["vn-core", "vn-core-wasm", "vn-player", "vn-export"]
 
 [workspace.package]
 version = "0.1.0"
