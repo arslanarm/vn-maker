@@ -264,7 +264,7 @@ fn ships_both_font_licenses() {
 }
 
 #[test]
-fn exports_macos_app_bundle() {
+fn exports_macos_zip_with_app_and_executable_mode() {
     let dir = temp_dir("macos");
     let project = dir.join("project");
     let templates = dir.join("templates");
@@ -280,26 +280,44 @@ fn exports_macos_app_bundle() {
         ExportOptions::default(),
     )
     .expect("export macos");
-    assert_eq!(report.output, out.join("Test_Game-macos"));
+    assert_eq!(report.output, out.join("Test_Game-macos.zip"));
 
-    let app = out.join("Test_Game-macos/Test_Game.app");
-    let binary = app.join("Contents/MacOS/Test_Game");
-    assert_eq!(std::fs::read(&binary).unwrap(), b"macos-player-bytes");
-    #[cfg(unix)]
+    let mut archive = zip_entries(&report.output);
+    let mut exe = Vec::new();
     {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&binary).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o755);
+        let mut entry = archive
+            .by_name("Test_Game.app/Contents/MacOS/Test_Game")
+            .expect("app executable");
+        assert_eq!(
+            entry.unix_mode().unwrap() & 0o777,
+            0o755,
+            "app executable must be 0755"
+        );
+        entry.read_to_end(&mut exe).unwrap();
     }
-    let bundle = vn_core::bundle::Bundle::open(
-        &std::fs::read(app.join("Contents/Resources/game.vnb")).unwrap(),
-    )
-    .expect("bundle opens");
+    assert_eq!(exe, b"macos-player-bytes");
+
+    let mut bundle_bytes = Vec::new();
+    {
+        let mut entry = archive
+            .by_name("Test_Game.app/Contents/Resources/game.vnb")
+            .expect("game.vnb in Resources");
+        assert_eq!(entry.unix_mode().unwrap() & 0o777, 0o644);
+        entry.read_to_end(&mut bundle_bytes).unwrap();
+    }
+    let bundle = vn_core::bundle::Bundle::open(&bundle_bytes).expect("bundle opens");
     assert_eq!(bundle.project().meta.title, "Test Game");
-    assert!(app
-        .join("Contents/Resources/licenses/OFL-player-font.txt")
-        .is_file());
-    let plist = std::fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
+
+    assert!(archive
+        .by_name("Test_Game.app/Contents/Resources/licenses/OFL-player-font.txt")
+        .is_ok());
+
+    let mut plist = String::new();
+    archive
+        .by_name("Test_Game.app/Contents/Info.plist")
+        .unwrap()
+        .read_to_string(&mut plist)
+        .unwrap();
     assert!(
         plist.contains("<key>CFBundleExecutable</key><string>Test_Game</string>"),
         "{plist}"

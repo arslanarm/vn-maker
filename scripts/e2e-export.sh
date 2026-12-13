@@ -71,10 +71,10 @@ for target in "${TARGETS[@]}"; do
 done
 
 GAME=$(find "$OUT" -maxdepth 1 \( -name '*-linux.tar.gz' -o -name '*-windows.zip' \
-    -o -name '*-web.zip' -o -name '*-macos' \) | head -n 1)
+    -o -name '*-web.zip' -o -name '*-macos.zip' \) | head -n 1)
 [ -n "$GAME" ] || { echo "no export outputs found" >&2; exit 1; }
 BASE=$(basename "$GAME")
-BASE=${BASE%-linux.tar.gz}; BASE=${BASE%-windows.zip}; BASE=${BASE%-web.zip}; BASE=${BASE%-macos}
+BASE=${BASE%-linux.tar.gz}; BASE=${BASE%-windows.zip}; BASE=${BASE%-web.zip}; BASE=${BASE%-macos.zip}
 echo "game name: $BASE"
 
 check_licenses() {
@@ -85,11 +85,27 @@ check_licenses() {
 }
 
 run_headless() {
-    local exe="$1"
+    local label="$1"
+    shift
+    local out status choice
     for choice in 0 1; do
-        echo "==> run $(basename "$exe") --headless --choices $choice"
-        "$exe" --headless --choices "$choice" | tail -n 1 | grep -q "ok: reached the end"
+        echo "==> run $label --headless --choices $choice"
+        status=0
+        out=$("$@" --headless --choices "$choice" 2>&1) || status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "---- $label --choices $choice failed (exit $status); output: ----" >&2
+            printf '%s\n' "$out" | tail -n 25 >&2
+            return 1
+        fi
+        # A GUI-subsystem build may have no stdout on Windows; exit 0 is the
+        # authoritative success signal.
+        if [ -n "$out" ] && ! printf '%s\n' "$out" | grep -q "ok: reached the end"; then
+            echo "---- $label --choices $choice unexpected output: ----" >&2
+            printf '%s\n' "$out" | tail -n 25 >&2
+            return 1
+        fi
     done
+    echo "$label: both choices reached the end"
 }
 
 if wants linux; then
@@ -106,7 +122,7 @@ if wants linux; then
     echo "==> linux player mode: $mode"
     [ "$mode" = "755" ] || { echo "player is not 0755" >&2; exit 1; }
     if [ "$(uname -s)" = "Linux" ]; then
-        run_headless "$GAME_DIR/$BASE"
+        run_headless "linux" "$GAME_DIR/$BASE"
     else
         echo "not on Linux: skipping the Linux binary run (mode/structure checked)"
     fi
@@ -120,27 +136,36 @@ if wants windows; then
     [ -f "$WIN_DIR/game.vnb" ] || { echo "missing game.vnb in windows zip" >&2; exit 1; }
     check_licenses "$WIN_DIR/licenses"
     if [ "$is_windows" = 1 ]; then
-        run_headless "$WIN_DIR/$BASE.exe"
+        run_headless "windows" "$WIN_DIR/$BASE.exe"
     elif command -v wine >/dev/null 2>&1; then
-        echo "==> run windows under wine --headless --choices 0/1"
-        for choice in 0 1; do
-            WINEDEBUG=-all wine "$WIN_DIR/$BASE.exe" --headless --choices "$choice" \
-                | tail -n 1 | grep -q "ok: reached the end"
-        done
+        run_headless "windows (wine)" env WINEDEBUG=-all wine "$WIN_DIR/$BASE.exe"
     else
         echo "wine not installed: skipping the windows run (structure checked)"
     fi
 fi
 
 if wants macos; then
-    APP="$OUT/$BASE-macos/$BASE.app"
-    [ -x "$APP/Contents/MacOS/$BASE" ] || { echo "missing app executable in $APP" >&2; exit 1; }
+    MAC_ZIP="$OUT/$BASE-macos.zip"
+    [ -f "$MAC_ZIP" ] || { echo "missing $MAC_ZIP" >&2; exit 1; }
+    MAC_DIR="$OUT/macos-unpacked"
+    rm -rf "$MAC_DIR"; mkdir -p "$MAC_DIR"
+    if [ "$is_darwin" = 1 ]; then
+        ditto -x -k "$MAC_ZIP" "$MAC_DIR"
+    elif command -v unzip >/dev/null 2>&1; then
+        unzip -q "$MAC_ZIP" -d "$MAC_DIR"
+    else
+        echo "need ditto or unzip to unpack the macOS zip" >&2
+        exit 1
+    fi
+    APP="$MAC_DIR/$BASE.app"
+    EXE="$APP/Contents/MacOS/$BASE"
+    [ -x "$EXE" ] || { echo "macOS app executable is missing or not 0755: $EXE" >&2; exit 1; }
     [ -f "$APP/Contents/Resources/game.vnb" ] || { echo "missing Resources/game.vnb" >&2; exit 1; }
     check_licenses "$APP/Contents/Resources/licenses"
     if [ "$is_darwin" = 1 ]; then
-        run_headless "$APP/Contents/MacOS/$BASE"
+        run_headless "macos" "$EXE"
     else
-        echo "not on macOS: skipping the .app run (structure checked)"
+        echo "not on macOS: skipping the .app run (mode/structure checked)"
     fi
 fi
 

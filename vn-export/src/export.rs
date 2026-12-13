@@ -4,8 +4,8 @@
 //! Layouts (see the wave-4 task and `how-to-run`):
 //! - linux: `<Game>-linux.tar.gz` with `<Game>-linux/<Game>` (mode 0755 in the
 //!   tar header), `game.vnb`, `licenses/`.
-//! - macOS: folder `<Game>-macos/` containing `<Game>.app` (`Contents/MacOS/<Game>`,
-//!   `Contents/Resources/game.vnb`, `Contents/Resources/licenses/`).
+//! - macOS: `<Game>-macos.zip` with `<Game>.app` (`Contents/MacOS/<Game>` mode
+//!   0755 in the zip entry, `Contents/Resources/game.vnb`, licences).
 //! - windows: `<Game>-windows.zip` with `<Game>.exe`, `game.vnb`, `licenses/`.
 //! - web: `<Game>-web.zip` with `index.html` (title = game title), the wasm and
 //!   JS loader, `game.vnb`, `licenses/`.
@@ -248,7 +248,7 @@ pub fn export(
     say(&format!("Writing the {} build", target.display_name()));
     let output = match target {
         ExportTarget::Linux => export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle)?,
-        ExportTarget::Macos => export_macos_app(&template_dir, out_dir, &game_name, &bundle)?,
+        ExportTarget::Macos => export_macos_zip(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Windows => export_windows_zip(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Web => export_web_zip(
             &template_dir,
@@ -344,65 +344,81 @@ fn archive_io_error(error: std::io::Error) -> ExportError {
     }
 }
 
-/// macOS build: a `<Game>-macos/` folder containing `<Game>.app`. The template
-/// is `vn-player.app` (built by CI); the executable is renamed to the game, the
+/// macOS build: `<Game>-macos.zip` containing `<Game>.app`. The template is
+/// `vn-player.app` (built by CI); the executable is renamed to the game with
+/// mode 0755 stored in the zip entry (so it survives extraction on any OS), the
 /// game name is written into `Info.plist`, and `game.vnb` + licences go into
 /// `Contents/Resources` (the player looks there, see `resolve_bundle_path`).
-fn export_macos_app(
+fn export_macos_zip(
     template_dir: &Path,
     out_dir: &Path,
     game_name: &str,
     bundle: &[u8],
 ) -> Result<PathBuf, ExportError> {
-    let out_root = out_dir.join(format!("{game_name}-macos"));
-    if out_root.exists() {
-        fs::remove_dir_all(&out_root).map_err(|error| io_error(&out_root, error))?;
-    }
-    let app = out_root.join(format!("{game_name}.app"));
-    copy_dir(&template_dir.join("vn-player.app"), &app)?;
+    let path = out_dir.join(format!("{game_name}-macos.zip"));
+    let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
+    let mut zip = zip::ZipWriter::new(file);
 
-    let macos_dir = app.join("Contents/MacOS");
-    let old_binary = macos_dir.join("vn-player");
-    let binary = macos_dir.join(game_name);
-    fs::rename(&old_binary, &binary).map_err(|error| io_error(&binary, error))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut permissions = fs::metadata(&binary)
-            .map_err(|error| io_error(&binary, error))?
-            .permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(&binary, permissions).map_err(|error| io_error(&binary, error))?;
+    let app_root = template_dir.join("vn-player.app");
+    let mut files = Vec::new();
+    collect_tree(&app_root, &app_root, &mut files)?;
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+
+    for (relative, source) in files {
+        let mut bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
+        let (name, mode) = if relative == "Contents/MacOS/vn-player" {
+            (format!("{game_name}.app/Contents/MacOS/{game_name}"), 0o755)
+        } else if relative == "Contents/Info.plist" {
+            let plist = String::from_utf8_lossy(&bytes).into_owned();
+            let plist = set_plist_string(&plist, "CFBundleExecutable", game_name);
+            let plist = set_plist_string(&plist, "CFBundleName", game_name);
+            bytes = plist.into_bytes();
+            (format!("{game_name}.app/{relative}"), 0o644)
+        } else {
+            (format!("{game_name}.app/{relative}"), 0o644)
+        };
+        add_zip_entry(&mut zip, &name, &bytes, mode)?;
     }
 
-    let resources = app.join("Contents/Resources");
-    fs::create_dir_all(&resources).map_err(|error| io_error(&resources, error))?;
-    write_file(&resources.join("game.vnb"), bundle)?;
-    write_licenses(&resources.join("licenses"), template_dir, bundle)?;
-
-    let plist_path = app.join("Contents/Info.plist");
-    if plist_path.is_file() {
-        let plist =
-            fs::read_to_string(&plist_path).map_err(|error| io_error(&plist_path, error))?;
-        let plist = set_plist_string(&plist, "CFBundleExecutable", game_name);
-        let plist = set_plist_string(&plist, "CFBundleName", game_name);
-        write_file(&plist_path, plist.as_bytes())?;
+    add_zip_entry(
+        &mut zip,
+        &format!("{game_name}.app/Contents/Resources/game.vnb"),
+        bundle,
+        0o644,
+    )?;
+    for (name, bytes) in license_files(template_dir, bundle)? {
+        add_zip_entry(
+            &mut zip,
+            &format!("{game_name}.app/Contents/Resources/licenses/{name}"),
+            &bytes,
+            0o644,
+        )?;
     }
-    Ok(out_root)
+    zip.finish().map_err(archive_error)?;
+    Ok(path)
 }
 
-/// Recursively copy a directory tree (files and dirs; no symlink handling).
-fn copy_dir(src: &Path, dst: &Path) -> Result<(), ExportError> {
-    fs::create_dir_all(dst).map_err(|error| io_error(dst, error))?;
-    let entries = fs::read_dir(src).map_err(|error| io_error(src, error))?;
+/// Files under `root` as `(relative/path, absolute path)`.
+fn collect_tree(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), ExportError> {
+    let entries = fs::read_dir(dir).map_err(|error| io_error(dir, error))?;
     for entry in entries {
-        let entry = entry.map_err(|error| io_error(src, error))?;
+        let entry = entry.map_err(|error| io_error(dir, error))?;
         let path = entry.path();
-        let target = dst.join(entry.file_name());
         if path.is_dir() {
-            copy_dir(&path, &target)?;
-        } else {
-            fs::copy(&path, &target).map_err(|error| io_error(&target, error))?;
+            collect_tree(root, &path, out)?;
+        } else if path.is_file() {
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|_| io_error(&path, std::io::Error::other("outside template")))?
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.push((relative, path));
         }
     }
     Ok(())
@@ -439,14 +455,12 @@ fn export_windows_zip(
     let path = out_dir.join(format!("{game_name}-windows.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
 
     let exe = fs::read(template_dir.join("vn-player.exe"))
         .map_err(|error| io_error(&template_dir.join("vn-player.exe"), error))?;
-    add_zip_entry(&mut zip, &format!("{game_name}.exe"), &exe, options)?;
-    add_zip_entry(&mut zip, "game.vnb", bundle, options)?;
-    add_license_entries(&mut zip, template_dir, bundle, options)?;
+    add_zip_entry(&mut zip, &format!("{game_name}.exe"), &exe, 0o755)?;
+    add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
+    add_license_entries(&mut zip, template_dir, bundle)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -461,8 +475,6 @@ fn export_web_zip(
     let path = out_dir.join(format!("{game_name}-web.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
 
     for name in [
         "index.html",
@@ -476,10 +488,10 @@ fn export_web_zip(
             let html = String::from_utf8_lossy(&bytes).into_owned();
             bytes = set_html_title(&html, title).into_bytes();
         }
-        add_zip_entry(&mut zip, name, &bytes, options)?;
+        add_zip_entry(&mut zip, name, &bytes, 0o644)?;
     }
-    add_zip_entry(&mut zip, "game.vnb", bundle, options)?;
-    add_license_entries(&mut zip, template_dir, bundle, options)?;
+    add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
+    add_license_entries(&mut zip, template_dir, bundle)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -488,10 +500,9 @@ fn add_license_entries(
     zip: &mut zip::ZipWriter<fs::File>,
     template_dir: &Path,
     bundle: &[u8],
-    options: zip::write::SimpleFileOptions,
 ) -> Result<(), ExportError> {
     for (name, bytes) in license_files(template_dir, bundle)? {
-        add_zip_entry(zip, &format!("licenses/{name}"), &bytes, options)?;
+        add_zip_entry(zip, &format!("licenses/{name}"), &bytes, 0o644)?;
     }
     Ok(())
 }
@@ -500,24 +511,15 @@ fn add_zip_entry(
     zip: &mut zip::ZipWriter<fs::File>,
     name: &str,
     bytes: &[u8],
-    options: zip::write::SimpleFileOptions,
+    mode: u32,
 ) -> Result<(), ExportError> {
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(mode);
     zip.start_file(name, options).map_err(archive_error)?;
     zip.write_all(bytes).map_err(|error| ExportError::Archive {
         message: error.to_string(),
     })?;
-    Ok(())
-}
-
-fn write_licenses(dir: &Path, template_dir: &Path, bundle: &[u8]) -> Result<(), ExportError> {
-    let licenses = license_files(template_dir, bundle)?;
-    if licenses.is_empty() {
-        return Ok(());
-    }
-    fs::create_dir_all(dir).map_err(|error| io_error(dir, error))?;
-    for (name, bytes) in licenses {
-        write_file(&dir.join(name), &bytes)?;
-    }
     Ok(())
 }
 
@@ -563,10 +565,6 @@ fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
                 .file(vn_core::bundle::FONT_LICENSE_PATH)
                 .map(<[u8]>::to_vec)
         })
-}
-
-fn write_file(path: &Path, bytes: &[u8]) -> Result<(), ExportError> {
-    fs::write(path, bytes).map_err(|error| io_error(path, error))
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> ExportError {
