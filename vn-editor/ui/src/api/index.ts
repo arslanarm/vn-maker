@@ -1,4 +1,4 @@
-import { mockApi } from "./mock";
+import { mockApi, mockAssetText } from "./mock";
 import { tauriApi } from "./real";
 import type { EditorApi } from "./types";
 
@@ -7,5 +7,11 @@ const forcedMock = new URLSearchParams(window.location.search).get("mock") === "
 
 export const api: EditorApi =
   inTauri && !forcedMock ? tauriApi : mockApi;
+
+if (api === mockApi) {
+  (
+    window as unknown as { __VN_MOCK_ASSET_TEXT__?: (path: string) => string | null }
+  ).__VN_MOCK_ASSET_TEXT__ = mockAssetText;
+}
 
 export type { EditorApi } from "./types";

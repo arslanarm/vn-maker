@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
+import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
 const LABELS: Record<TargetInfo["target"], string> = {
@@ -34,7 +35,7 @@ export function ExportScreen() {
         setFont(status);
         setTarget(list.find((item) => item.available)?.target ?? list[0]?.target ?? null);
       } catch (cause) {
-        setError(String(cause));
+        setError(errorMessage(cause));
       }
     })();
   }, [api]);
@@ -67,7 +68,7 @@ export function ExportScreen() {
       setReport(result);
       addIssues(result.warnings);
     } catch (cause) {
-      setError(String(cause));
+      setError(errorMessage(cause));
     } finally {
       setRunning(false);
     }

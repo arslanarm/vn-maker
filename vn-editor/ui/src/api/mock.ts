@@ -28,6 +28,11 @@ let snapshot: ProjectSnapshot | null = null;
 let recent: RecentProject[] = [];
 let lastPath: string | null = null;
 const previews = new Map<string, string>();
+const contents = new Map<string, number[]>();
+
+function fail(code: string, message: string): never {
+  throw { code, message };
+}
 
 async function ensureWasm() {
   if (!wasmReady) wasmReady = init();
@@ -205,7 +210,7 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async projectSave(req) {
-    if (!snapshot) throw new Error("Open a project first.");
+    if (!snapshot) fail("not_found", "Open a project first.");
     snapshot = {
       ...snapshot,
       project: req.project,
@@ -221,7 +226,7 @@ export const mockApi: EditorApi = {
     return snapshot?.assets ?? [];
   },
   async assetsImport(req) {
-    if (!snapshot) throw new Error("Open a project first.");
+    if (!snapshot) fail("not_found", "Open a project first.");
     const report: ImportReport = { imported: [], skipped: [], errors: [], licences: 0 };
     const folder =
       req.kind === "image"
@@ -259,41 +264,48 @@ export const mockApi: EditorApi = {
       if (fonts.length === 0) return { ...report, errors: [...report.errors, "A font import needs a .ttf/.otf file."] };
       if (licences.length === 0) return { ...report, errors: [...report.errors, "A font import needs its licence file (.txt/.md)."] };
       report.licences = licences.length;
+      const merged = mergeLicences(licences);
       for (const font of fonts) {
         const path = addMockAsset(folder, font.name!, font.bytes!, report);
         if (path) {
           const stem = path.split("/").pop()!.replace(/\.[^.]+$/, "");
-          addMockAsset(folder, `${stem}_LICENSE.txt`, licences[0].bytes!, report);
+          addMockAsset(folder, `${stem}_LICENSE.txt`, merged, report);
         }
       }
     }
     return report;
   },
   async assetsDelete(req) {
-    if (!snapshot) throw new Error("Open a project first.");
+    if (!snapshot) fail("not_found", "Open a project first.");
     const references = mockReferences(snapshot.project, req.asset);
     if (references.length > 0 && !req.force) return { removed: false, references };
     const url = previews.get(req.asset);
     if (url) URL.revokeObjectURL(url);
     previews.delete(req.asset);
+    contents.delete(req.asset);
     snapshot.assets = snapshot.assets.filter((asset) => asset.path !== req.asset);
     return { removed: true, references };
   },
   async assetsRename(req) {
-    if (!snapshot) throw new Error("Open a project first.");
+    if (!snapshot) fail("not_found", "Open a project first.");
     const references = mockReferences(snapshot.project, req.asset);
     const folder = req.asset.split("/").slice(0, -1).join("/");
     const newPath = `${folder}/${req.new_name}`;
     if (snapshot.assets.some((asset) => asset.path === newPath)) {
-      throw new Error(`${newPath} already exists.`);
+      fail("conflict", `${newPath} already exists.`);
     }
     const asset = snapshot.assets.find((item) => item.path === req.asset);
-    if (!asset) throw new Error(`${req.asset} was not found.`);
+    if (!asset) fail("not_found", `${req.asset} was not found.`);
     asset.path = newPath;
     const url = previews.get(req.asset);
     if (url) {
       previews.delete(req.asset);
       previews.set(newPath, url);
+    }
+    const content = contents.get(req.asset);
+    if (content) {
+      contents.delete(req.asset);
+      contents.set(newPath, content);
     }
     return { asset: newPath, references };
   },
@@ -324,7 +336,7 @@ export const mockApi: EditorApi = {
     return { source: "placeholder", path: "/mock/assets-cache/fonts/NotoSansCJKsc-subset.otf" } satisfies FontStatus;
   },
   async exportProject(req, onProgress) {
-    if (!snapshot) throw new Error("Open a project first.");
+    if (!snapshot) fail("not_found", "Open a project first.");
     onProgress?.("Validating the story");
     onProgress?.("Writing the web build");
     return {
@@ -339,6 +351,12 @@ export const mockApi: EditorApi = {
     /* no filesystem in the browser mock */
   },
   async previewStart(req) {
+    if (!snapshot || !snapshot.project.scenes[req.start_scene]) {
+      fail(
+        "validation",
+        `Cannot start preview: scene "${req.start_scene}" was not found in the project.`,
+      );
+    }
     const scene = encodeURIComponent(req.start_scene);
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
     return { url: `/mock-player/index.html?scene=${scene}${step}`, mock: true };
@@ -355,6 +373,30 @@ export function resetMock() {
   snapshot = null;
   recent = [];
   lastPath = null;
+  previews.clear();
+  contents.clear();
+}
+
+export function mockAssetText(path: string): string | null {
+  const bytes = contents.get(path);
+  return bytes ? new TextDecoder().decode(new Uint8Array(bytes)) : null;
+}
+
+function mergeLicences(licences: AssetSource[]): number[] {
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  for (const licence of licences) {
+    chunks.push(encoder.encode(`==== ${licence.name} ====\n`));
+    chunks.push(new Uint8Array(licence.bytes ?? []));
+  }
+  const total = chunks.reduce((size, chunk) => size + chunk.length, 0);
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return Array.from(merged);
 }
 
 export function mockLastPath() {
@@ -382,6 +424,7 @@ function addMockAsset(
   }
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
   previews.set(path, url);
+  contents.set(path, bytes);
   snapshot.assets = [
     ...snapshot.assets,
     { path, kind: fileKind(path), bytes: bytes.length },
