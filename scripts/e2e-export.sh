@@ -41,16 +41,41 @@ template_for() {
     esac
 }
 
-# Build templates that this machine can build. macOS templates come from CI.
+# True when the player exists, has template.json, and its format is new enough.
+template_current() {
+    local target="$1" template="$2"
+    [ -f "$template" ] || return 1
+    [ -f "dist/templates/$target/template.json" ] || return 1
+    case "$target" in
+        web)
+            for file in index.html mq_js_bundle.js vn_localstorage.js vn_preview.js; do
+                [ -f "dist/templates/web/$file" ] || return 1
+            done
+            ;;
+        macos)
+            [ -f "dist/templates/macos/vn-player.app/Contents/Info.plist" ] || return 1
+            ;;
+    esac
+    "$PY" - "examples/demo/project.json" "dist/templates/$target/template.json" <<'PYEOF'
+import json, sys
+project = int(json.load(open(sys.argv[1])).get("format_version", 0))
+template = int(json.load(open(sys.argv[2])).get("format_version", 0))
+sys.exit(0 if template >= project else 1)
+PYEOF
+}
+
+# Build templates that this machine can build when missing or stale. macOS
+# templates come from CI.
 for target in "${TARGETS[@]}"; do
     template=$(template_for "$target")
     [ -n "$template" ] || { echo "unknown target: $target" >&2; exit 2; }
-    if [ ! -f "$template" ]; then
+    if ! template_current "$target" "$template"; then
         case "$target" in
             linux|web|windows)
+                echo "==> rebuilding $target template (missing player, missing/stale template.json, or format older than examples/demo)"
                 scripts/build-player.sh "$target" ;;
             macos)
-                echo "error: macOS template missing ($template); build it in CI" >&2
+                echo "error: macOS template missing or outdated ($template); rebuild it in CI" >&2
                 exit 1
                 ;;
         esac
