@@ -5,6 +5,7 @@ import { AssetsScreen } from "./AssetsScreen";
 import { CharactersScreen } from "./CharactersScreen";
 import { ExportScreen } from "./ExportScreen";
 import { SceneEditor } from "./SceneEditor";
+import { ThemeScreen } from "./ThemeScreen";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "scenes", label: "Scenes" },
@@ -29,6 +30,8 @@ export function Shell() {
     save,
     clearNotices,
     infoMock,
+    startPreview,
+    runtimeIssues,
   } = useEditor();
 
   useEffect(() => {
@@ -52,7 +55,8 @@ export function Shell() {
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
   const selected = sceneId ? project.scenes[sceneId] : undefined;
-  const problems = snapshot.issues.length;
+  const allIssues = [...snapshot.issues, ...runtimeIssues];
+  const problems = allIssues.length;
 
   return (
     <div className="shell">
@@ -66,7 +70,11 @@ export function Shell() {
           <button className="primary" disabled={saving} onClick={() => void save()}>
             {saving ? "Saving…" : "Save"}
           </button>
-          <button disabled title="Preview arrives in W5-5">
+          <button
+            disabled={saving}
+            title="Save and play from this scene"
+            onClick={() => void startPreview()}
+          >
             Play from here
           </button>
         </div>
@@ -100,17 +108,15 @@ export function Shell() {
 
           {tab === "characters" && <CharactersScreen />}
           {tab === "assets" && <AssetsScreen />}
-          {tab === "theme" && (
-            <Placeholder title="Theme" text="Theme forms and live preview arrive in W5-5." />
-          )}
+          {tab === "theme" && <ThemeScreen />}
           {tab === "problems" && (
             <section className="panel grow">
               <h2>Problems</h2>
-              {snapshot.issues.length === 0 ? (
+              {allIssues.length === 0 ? (
                 <p className="muted">No problems — your story is ready.</p>
               ) : (
                 <ul className="issues">
-                  {snapshot.issues.map((issue, index) => (
+                  {allIssues.map((issue, index) => (
                     <li key={`${issue.field}-${index}`} className={issue.severity}>
                       <span className="badge">{issue.severity}</span>
                       {issue.message}
@@ -126,18 +132,9 @@ export function Shell() {
       </div>
 
       <footer className="status">
-        <span>{snapshot.issues.length} problem(s)</span>
+        <span>{allIssues.length} problem(s)</span>
         <span>{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span>
       </footer>
     </div>
-  );
-}
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <section className="panel grow">
-      <h2>{title}</h2>
-      <p className="muted">{text}</p>
-    </section>
   );
 }

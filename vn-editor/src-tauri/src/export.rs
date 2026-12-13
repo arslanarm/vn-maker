@@ -144,7 +144,12 @@ mod tests {
         std::fs::create_dir_all(root.join("linux")).unwrap();
         std::fs::write(root.join("linux/vn-player"), b"#!/bin/sh\n").unwrap();
         std::fs::create_dir_all(root.join("web")).unwrap();
-        for name in ["vn-player.wasm", "mq_js_bundle.js", "vn_localstorage.js"] {
+        for name in [
+            "vn-player.wasm",
+            "mq_js_bundle.js",
+            "vn_localstorage.js",
+            "vn_preview.js",
+        ] {
             std::fs::write(root.join("web").join(name), b"stub").unwrap();
         }
         std::fs::write(root.join("web/index.html"), "<title>x</title>").unwrap();

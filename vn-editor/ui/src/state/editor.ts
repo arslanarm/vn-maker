@@ -1,7 +1,12 @@
 import { create } from "zustand";
 import type { Issue } from "../gen/Issue";
-import type { ProjectSnapshot, RecentProject } from "../api/types";
-import type { EditorApi } from "../api/types";
+import type {
+  EditorApi,
+  PreviewInfo,
+  ProjectSnapshot,
+  RecentProject,
+  Theme,
+} from "../api/types";
 import type { Project } from "../gen/Project";
 import type { Exit } from "../gen/Exit";
 import type { Scene } from "../gen/Scene";
@@ -31,6 +36,10 @@ export interface EditorState {
   notice: string | null;
   tab: Tab;
   sceneId: string | null;
+  runtimeIssues: Issue[];
+  preview: PreviewInfo | null;
+  previewEnded: boolean;
+  previewError: string | null;
   loadRecent(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
@@ -58,6 +67,12 @@ export interface EditorState {
   duplicateAt(sceneId: string, index: number): void;
   moveStepAt(sceneId: string, index: number, delta: number): void;
   setExit(sceneId: string, exit: Exit): void;
+  updateTheme(theme: Theme): void;
+  startPreview(): Promise<void>;
+  closePreview(): void;
+  previewStuck(scene: string): void;
+  previewFailed(message: string): void;
+  markPreviewEnded(): void;
 }
 
 let validateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -83,6 +98,10 @@ export function createEditorStore(api: EditorApi) {
     notice: null,
     tab: "scenes",
     sceneId: null,
+    runtimeIssues: [],
+    preview: null,
+    previewEnded: false,
+    previewError: null,
     async loadRecent() {
       try {
         const [recent, info] = await Promise.all([
@@ -284,6 +303,60 @@ export function createEditorStore(api: EditorApi) {
       get().mutateProject((project) =>
         updateScene(project, sceneId, (scene) => ({ ...scene, exit })),
       );
+    },
+    updateTheme(theme) {
+      const { snapshot } = get();
+      if (!snapshot) return;
+      set({
+        snapshot: { ...snapshot, theme },
+        dirty: true,
+        notice: null,
+        error: null,
+      });
+      scheduleValidation(get);
+    },
+    async startPreview() {
+      const { snapshot, sceneId } = get();
+      if (!snapshot) return;
+      const saved = await get().saveIfDirty();
+      if (!saved) return;
+      const scene = sceneId ?? snapshot.project.meta.start_scene;
+      try {
+        const info = await get().api.previewStart({ start_scene: scene });
+        if (info.mock) {
+          set({
+            preview: info,
+            previewEnded: false,
+            previewError: null,
+            runtimeIssues: [],
+          });
+        }
+      } catch (error) {
+        set({ error: String(error) });
+      }
+    },
+    closePreview() {
+      set({ preview: null, previewEnded: false, previewError: null });
+    },
+    previewStuck(scene) {
+      const issue: Issue = {
+        severity: "error",
+        kind: "cycle",
+        scene,
+        step: null,
+        field: "runtime",
+        message: `The story got stuck in scene "${scene}": it loops forever without dialogue or a choice.`,
+      };
+      set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
+    },
+    previewFailed(message) {
+      set((state) => ({
+        previewError: message,
+        error: state.preview ? state.error : `Preview failed: ${message}`,
+      }));
+    },
+    markPreviewEnded() {
+      set({ previewEnded: true });
     },
     selectScene(id) {
       set({ sceneId: id });

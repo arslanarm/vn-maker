@@ -325,6 +325,7 @@ async fn run_loaded(
 
 /// A simple centred message screen for fatal load errors (no panic).
 async fn error_screen(message: &str) {
+    crate::preview::report_error(message);
     loop {
         clear_background(Color::from_rgba(20, 8, 12, 255));
         let font_size = 28;

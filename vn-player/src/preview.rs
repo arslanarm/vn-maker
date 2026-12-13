@@ -1,5 +1,5 @@
 //! Editor preview bridge (web build only): start scene/step from the URL and
-//! report the end/stuck state to the wrapper page.
+//! report the end/stuck/error state to the wrapper page.
 //!
 //! The JS side lives in `vn-player/web/vn_preview.js`. Native builds ignore all
 //! of this (`requested` is `None`, `report_end` is a no-op), and exported web
@@ -97,6 +97,23 @@ pub fn requested() -> Option<PreviewStart> {
     None
 }
 
+/// Tell the wrapper page that the player could not start or run the story.
+/// No-op on native.
+pub fn report_error(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if requested().is_some() {
+            unsafe {
+                ffi::vn_preview_error(message.as_ptr(), message.len() as u32);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = message;
+    }
+}
+
 /// Tell the wrapper page how the story ended. `Some(scene)` = stuck in a loop;
 /// `None` = normal end. No-op on native.
 pub fn report_end(stuck: Option<&str>) {
@@ -120,6 +137,7 @@ mod ffi {
         pub fn vn_preview_query(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_stuck(scene_ptr: *const u8, scene_len: u32);
         pub fn vn_preview_end();
+        pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
     }
 }
 

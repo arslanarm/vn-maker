@@ -3,7 +3,9 @@
 // The player reads the `?scene=<id>` / `?step=<id>` query from this plugin and
 // reports the end / stuck state back to the wrapper page:
 //   postMessage({type:"vn-preview-stuck", scene}) / {type:"vn-preview-ended"}
-// plus window.__VN_PREVIEW_ON_STUCK?.(scene) / window.__VN_PREVIEW_ON_END?.().
+//   / {type:"vn-preview-error", message}
+// plus window.__VN_PREVIEW_ON_STUCK?.(scene) / window.__VN_PREVIEW_ON_END?.()
+// / window.__VN_PREVIEW_ON_ERROR?.(message).
 //
 // Load after mq_js_bundle.js and before the wasm. Plain exported games with no
 // query string are unaffected. The notify helpers are also exposed on window so
@@ -37,8 +39,23 @@
     } catch (e) {}
   }
 
+  function notifyError(message) {
+    var payload = { type: "vn-preview-error", message: message };
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(payload, "*");
+      }
+    } catch (e) {}
+    try {
+      if (typeof window.__VN_PREVIEW_ON_ERROR === "function") {
+        window.__VN_PREVIEW_ON_ERROR(message);
+      }
+    } catch (e) {}
+  }
+
   window.vnPreviewNotifyStuck = notifyStuck;
   window.vnPreviewNotifyEnd = notifyEnd;
+  window.vnPreviewNotifyError = notifyError;
 
   miniquad_add_plugin({
     register_plugin: function (importObject) {
@@ -57,6 +74,9 @@
       };
       importObject.env.vn_preview_end = function () {
         notifyEnd();
+      };
+      importObject.env.vn_preview_error = function (messagePtr, messageLen) {
+        notifyError(UTF8ToString(messagePtr, messageLen));
       };
     },
     name: "vn_preview",
