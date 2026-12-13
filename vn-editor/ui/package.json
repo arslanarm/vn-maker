@@ -6,11 +6,11 @@
   "scripts": {
     "seed": "node scripts/seed-demo.mjs",
     "predev": "npm run seed",
-    "dev": "vite --port ${SWARM_PORT_BASE:-1420} --strictPort",
+    "dev": "node scripts/vite.mjs dev",
     "prebuild": "npm run seed",
     "build": "tsc --noEmit && vite build",
     "build:mock": "npm run build",
-    "preview": "vite preview --strictPort",
+    "preview": "node scripts/vite.mjs preview",
     "test": "vitest run",
     "e2e": "npm run build:mock && playwright test",
     "tauri:dev": "node scripts/tauri-dev.mjs"

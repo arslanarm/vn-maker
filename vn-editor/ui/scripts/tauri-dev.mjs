@@ -20,7 +20,7 @@ const tauriBin = join(
   ".bin",
   process.platform === "win32" ? "tauri.cmd" : "tauri",
 );
-const vite = spawn(npm, ["run", "dev", "--", "--port", port, "--strictPort"], {
+const vite = spawn(npm, ["run", "dev"], {
   cwd: ui,
   stdio: "inherit",
 });

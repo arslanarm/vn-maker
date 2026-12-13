@@ -1,6 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
-const port = Number(process.env.SWARM_PORT_BASE ?? 4310);
+const rawPort = process.env.SWARM_PORT_BASE;
+if (!rawPort) {
+  throw new Error("SWARM_PORT_BASE is required to run Playwright on the agent port range");
+}
+const port = Number(rawPort);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -10,7 +14,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
   },
   webServer: {
-    command: `npm run preview -- --port ${port} --strictPort`,
+    command: "npm run preview",
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
     timeout: 120_000,
