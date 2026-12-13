@@ -58,6 +58,20 @@
       "type": "music",
       "id": "s9",
       "asset": null
+    },
+    {
+      "type": "jump",
+      "id": "jump_met",
+      "to": "hallway",
+      "when": {
+        "all": [
+          {
+            "variable": "met_anna",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
     }
   ],
   "exit": {
