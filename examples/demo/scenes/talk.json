@@ -8,6 +8,7 @@
   "steps": [
     {
       "type": "show",
+      "id": "s1",
       "character": "mira",
       "expression": "neutral",
       "position": {
@@ -16,38 +17,46 @@
     },
     {
       "type": "show",
+      "id": "s2",
       "character": "anna",
       "expression": "smile",
       "position": "left"
     },
     {
       "type": "line",
+      "id": "s3",
       "speaker": "anna",
       "text": "You came up here too?"
     },
     {
       "type": "line",
+      "id": "s4",
       "speaker": "mira",
       "text": "Привет, Анна."
     },
     {
       "type": "sound",
+      "id": "s5",
       "asset": "assets/audio/door_open.ogg"
     },
     {
       "type": "hide",
+      "id": "s6",
       "character": "anna"
     },
     {
       "type": "hide",
+      "id": "s7",
       "character": "mira"
     },
     {
       "type": "line",
+      "id": "s8",
       "text": "They head back inside."
     },
     {
       "type": "music",
+      "id": "s9",
       "asset": null
     }
   ],

@@ -514,3 +514,33 @@ fn old_save_without_sprite_order_falls_back_to_id_order() {
         .collect();
     assert_eq!(ids, ["anna", "mira"], "fallback is id order");
 }
+
+#[test]
+fn v1_save_maps_step_index_to_stable_id() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+    // Simulate a v1 save: no stable step id anywhere.
+    slot.story_state.step_id = None;
+    for line in &mut slot.story_state.backlog {
+        line.key.id.clear();
+    }
+    if let Some(line) = slot.story_state.visual.current_line.as_mut() {
+        line.key.id.clear();
+    }
+
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    assert!(resumed
+        .state()
+        .step_id
+        .as_deref()
+        .is_some_and(|id| !id.is_empty()));
+    assert_eq!(
+        resumed.backlog().last().unwrap().key.id,
+        "s4",
+        "index 3 in rooftop is step s4"
+    );
+    assert!(matches!(
+        resumed.advance(),
+        Event::Line { ref text, .. } if text.starts_with("Привет!")
+    ));
+}
