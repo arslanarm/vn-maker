@@ -19,6 +19,9 @@ notices() {
     cargo run -q -p vn-export --bin vn-export-cli -- notices \
         --target "$triple" --out "$OUT/$target/THIRD_PARTY.txt"
     echo "    $OUT/$target/THIRD_PARTY.txt: $(size "$OUT/$target/THIRD_PARTY.txt")"
+    # The player template embeds the placeholder font, so every export must
+    # ship that font's OFL licence.
+    cp vn-player/assets/font/OFL.txt "$OUT/$target/OFL.txt"
 }
 
 build_linux() {
