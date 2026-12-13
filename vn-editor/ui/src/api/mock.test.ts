@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
-import { mockApi, projectFileList, resetMock, seedMock } from "./mock";
+import { mockApi, mockAssetText, projectFileList, resetMock, seedMock } from "./mock";
 
 const project: Project = {
   meta: {
@@ -88,5 +88,35 @@ describe("mock assets", () => {
     });
     expect(report.imported).toEqual([]);
     expect(report.errors.join(" ")).toContain("licence");
+  });
+
+  it("merges multiple font licences like the host", async () => {
+    resetMock();
+    seedMock({ project, theme: null, assets: [], issues: [] });
+    const report = await mockApi.assetsImport({
+      kind: "font",
+      sources: [
+        { kind: "bytes", name: "game.otf", bytes: [1] },
+        { kind: "bytes", name: "OFL.txt", bytes: Array.from(new TextEncoder().encode("ofl body")) },
+        { kind: "bytes", name: "NOTICE.md", bytes: Array.from(new TextEncoder().encode("notice body")) },
+      ],
+    });
+    expect(report.licences).toBe(2);
+    const merged = mockAssetText("assets/fonts/game_LICENSE.txt");
+    expect(merged).toContain("==== OFL.txt ====");
+    expect(merged).toContain("==== NOTICE.md ====");
+    expect(merged).toContain("ofl body");
+    expect(merged).toContain("notice body");
+  });
+
+  it("throws command errors with the Tauri wire shape", async () => {
+    resetMock();
+    seedMock({ project, theme: null, assets: [], issues: [] });
+    await expect(
+      mockApi.previewStart({ start_scene: "missing" }),
+    ).rejects.toMatchObject({
+      code: "validation",
+      message: expect.stringContaining('scene "missing"'),
+    });
   });
 });
