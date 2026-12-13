@@ -697,7 +697,7 @@ impl Default for Title {
             title_text: text_style(FontRole::Ui, "#ffffff", 64.0),
             subtitle_text: text_style(FontRole::Ui, "#96b4e6", 24.0),
             button_layout: LayoutDirection::Vertical,
-            button_position: Point { x: 0.5, y: 0.55 },
+            button_position: Point { x: 0.5, y: 0.5 },
             button_width: 820.0,
             button_gap: 12.0,
             button: standard_button("#465a82", FontRole::Ui, 24.0),

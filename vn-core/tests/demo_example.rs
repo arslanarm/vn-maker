@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use vn_core::theme::{Theme, THEME_FILE};
 use vn_core::{Exit, Project, Step};
 
 fn demo_root() -> PathBuf {
@@ -50,12 +51,52 @@ fn demo_loads_and_round_trips() {
     assert!(matches!(project.scene("hallway").unwrap().exit, Exit::End));
 
     // Opening and saving an untouched project must not create a git diff.
+    // `theme.json` is a separate document (not part of `Project`), checked below.
+    let project_only: BTreeMap<_, _> = on_disk
+        .iter()
+        .filter(|(path, _)| path.as_str() != THEME_FILE)
+        .map(|(path, text)| (path.clone(), text.clone()))
+        .collect();
     let files = project.to_files().unwrap();
-    assert_eq!(files, on_disk);
+    assert_eq!(files, project_only);
 
     let reparsed = Project::from_files(files.clone()).unwrap();
     assert_eq!(project, reparsed);
     assert_eq!(files, reparsed.to_files().unwrap());
+}
+
+#[test]
+fn demo_theme_parses_is_canonical_and_validates() {
+    let on_disk = demo_files();
+    let text = on_disk.get(THEME_FILE).expect("demo has a theme.json");
+    let theme = Theme::from_json(text).unwrap();
+    let canonical = theme.to_json().unwrap();
+    let reparsed = Theme::from_json(&canonical).unwrap();
+    assert_eq!(theme, reparsed);
+    assert_eq!(canonical, reparsed.to_json().unwrap());
+
+    let root = demo_root();
+    let mut assets = Vec::new();
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else if path.is_file() {
+                out.push(
+                    path.strip_prefix(root)
+                        .unwrap()
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                );
+            }
+        }
+    }
+    walk(&root.join("assets"), &root, &mut assets);
+    let issues = vn_core::theme::validate(&theme, &vn_core::AssetIndex::from_paths(assets));
+    assert!(issues.is_empty(), "theme issues: {issues:?}");
 }
 
 #[test]

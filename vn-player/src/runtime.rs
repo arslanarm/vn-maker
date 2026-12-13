@@ -13,20 +13,18 @@ use macroquad::prelude::*;
 use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
+use vn_core::theme::{LayoutDirection, Theme, TitleAction};
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
 use crate::layout::{
-    dialogue_width, paginate_with, text_max_lines, BOX_HEIGHT, BOX_MARGIN, LINE_HEIGHT,
-    QUICK_MENU_HEIGHT, TEXT_LEFT_PAD, TEXT_SIZE, TEXT_TOP_PAD,
+    paginate_with, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
 };
 use crate::storage::{self, Store, SLOT_COUNT};
 
 /// Bundled default font: Noto Sans CJK SC (SIL OFL 1.1) subset. Used when the
 /// bundle does not carry its own subset (`FONT_PATH`).
 const FONT_BYTES: &[u8] = include_bytes!("../assets/font/NotoSansCJKsc-subset.otf");
-
-const SPEAKER_SIZE: u16 = 28;
 
 const MENU_ITEM_H: f32 = 52.0;
 const MENU_GAP: f32 = 12.0;
@@ -101,6 +99,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
     };
 
+    let theme = bundle.theme().cloned().unwrap_or_default();
+    let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
     if start_scene.is_some() {
         pump(
@@ -111,9 +111,12 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &mut persistent,
             &mut ui.dirty_persistent,
             &font,
+            &theme,
+            &layout,
         );
     } else {
         ui.menu = Some(open_title(&store));
+        start_title_music(&theme, &mut audio, persistent.settings.music_volume);
     }
 
     loop {
@@ -121,22 +124,47 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         let sw = screen_width();
         let sh = screen_height();
 
-        if (sw - ui.last_width).abs() > 1.0 {
+        if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
+            ui.last_height = sh;
+            layout = UiLayout::new(&theme, sw, sh);
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
+                let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
                 dialogue.relayout(
                     &font,
-                    dialogue_width(sw),
-                    text_max_lines(dialogue.has_speaker()),
+                    geometry.inner_w,
+                    geometry.max_lines,
+                    layout.font_size(theme.dialogue.text.size),
                 );
             }
         }
 
+        // Reveal text and click the typewriter sound (the input layer only
+        // decides whether to advance).
+        if ui.menu.is_none() {
+            if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
+                let new_chars = dialogue.tick(dt, persistent.settings.text_speed);
+                if let Some(sound) = &theme.dialogue.typewriter_sound {
+                    let volume = (persistent.settings.sound_volume as f64 * sound.volume) as f32;
+                    if dialogue.wants_typewriter_click(
+                        new_chars,
+                        sound.every_chars,
+                        sound.min_interval_ms,
+                        get_time(),
+                    ) {
+                        audio.play_effect(&sound.path, volume);
+                    }
+                }
+            }
+        }
+
         let intent = match &mut ui.menu {
-            Some(menu) => menu_input(menu, story.backlog().len()),
+            Some(menu) => menu_input(menu, story.backlog().len(), &theme),
             None => story_input(
                 &mut ui.story_screen,
                 &persistent.settings,
+                &theme,
+                &layout,
                 dt,
                 &mut ui.auto_wait,
                 &mut ui.skip_mode,
@@ -160,6 +188,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &mut persistent,
             &store,
             &font,
+            &theme,
+            &layout,
         );
         if ui.dirty_persistent {
             if let Err(error) = store.save_persistent(&persistent) {
@@ -184,6 +214,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &font,
             &bundle,
             &mut ui.textures,
+            &theme,
+            &layout,
             sw,
             sh,
         );
@@ -237,6 +269,7 @@ struct Ui {
     textures: Textures,
     toast: Option<(String, f64)>,
     last_width: f32,
+    last_height: f32,
     auto_wait: f64,
     /// Quick-menu Skip toggle (separate from hold-to-skip with Ctrl).
     skip_mode: bool,
@@ -251,6 +284,7 @@ impl Ui {
             textures: Textures::default(),
             toast: None,
             last_width: width,
+            last_height: 720.0,
             auto_wait: 0.0,
             skip_mode: false,
             dirty_persistent: false,
@@ -376,6 +410,8 @@ fn open_title(store: &Store) -> Menu {
 fn story_input(
     screen: &mut StoryScreen,
     settings: &Settings,
+    theme: &Theme,
+    layout: &UiLayout,
     dt: f32,
     auto_wait: &mut f64,
     skip_mode: &mut bool,
@@ -393,7 +429,7 @@ fn story_input(
     // The quick menu sits inside the dialogue box; a click there must act on the
     // button and never also advance the text.
     if matches!(screen, StoryScreen::Line(_)) {
-        let rects = quick_menu_rects(screen_width(), screen_height());
+        let rects = quick_menu_rects(theme, layout);
         if let Some(index) = clicked(&rects) {
             return quick_menu_intent(index);
         }
@@ -416,7 +452,6 @@ fn story_input(
             if skipping {
                 return Intent::Advance;
             }
-            dialogue.tick(dt, settings.text_speed);
             if confirm {
                 return Intent::Advance;
             }
@@ -440,7 +475,7 @@ fn story_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + options.len() - 1) % options.len();
             }
-            let rects = choice_rects(options.len(), screen_width());
+            let rects = choice_rects(theme, layout, options.len());
             if let Some(index) = hovered(&rects) {
                 *selected = index;
             }
@@ -488,7 +523,7 @@ fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
     ctrl_held && (skip_unread || was_seen)
 }
 
-fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
+fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme) -> Intent {
     let back_pressed =
         is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
 
@@ -498,16 +533,23 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             has_continue,
             has_load,
         } => {
-            let items = title_items(*has_continue, *has_load);
+            let actions = title_actions(theme, *has_continue, *has_load);
+            let items: Vec<(String, bool)> = actions
+                .iter()
+                .map(|(_, label)| (label.clone(), true))
+                .collect();
             if back_pressed {
                 return Intent::None;
             }
             match list_input(selected, &items) {
-                Intent::Choose(0) => Intent::NewGame,
-                Intent::Choose(1) => Intent::Continue,
-                Intent::Choose(2) => Intent::OpenLoad(Back::Title),
-                Intent::Choose(3) => Intent::OpenSettings(Back::Title),
-                Intent::Choose(4) => Intent::Quit,
+                Intent::Choose(index) => match actions.get(index).map(|(action, _)| *action) {
+                    Some(TitleAction::NewGame) => Intent::NewGame,
+                    Some(TitleAction::Continue) => Intent::Continue,
+                    Some(TitleAction::Load) => Intent::OpenLoad(Back::Title),
+                    Some(TitleAction::Settings) => Intent::OpenSettings(Back::Title),
+                    Some(TitleAction::Quit) => Intent::Quit,
+                    None => Intent::None,
+                },
                 _ => Intent::None,
             }
         }
@@ -515,7 +557,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             if back_pressed {
                 return Intent::Resume;
             }
-            match list_input(selected, &pause_items()) {
+            match list_input(selected, &pause_items(theme)) {
                 Intent::Choose(0) => Intent::Resume,
                 Intent::Choose(1) => Intent::OpenSave(Back::Pause),
                 Intent::Choose(2) => Intent::OpenLoad(Back::Pause),
@@ -534,7 +576,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, false);
+            let items = slot_items(slots, false, theme);
             match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
@@ -549,7 +591,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let items = slot_items(slots, true);
+            let items = slot_items(slots, true, theme);
             match scroll_list_input(selected, scroll, &items) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
@@ -671,27 +713,95 @@ fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
     }
 }
 
-fn title_items(has_continue: bool, has_load: bool) -> Vec<(String, bool)> {
-    let mut items = vec![
-        ("New Game".to_string(), true),
-        ("Continue".to_string(), has_continue),
-        ("Load".to_string(), has_load),
-        ("Settings".to_string(), true),
-    ];
-    if cfg!(not(target_arch = "wasm32")) {
-        items.push(("Quit".to_string(), true));
+/// The visible title-screen actions in theme order, with resolved labels.
+fn title_actions(theme: &Theme, has_continue: bool, has_load: bool) -> Vec<(TitleAction, String)> {
+    let mut actions = Vec::new();
+    for button in &theme.title.buttons {
+        if !button.show {
+            continue;
+        }
+        match button.action {
+            TitleAction::Continue if !has_continue => continue,
+            TitleAction::Load if !has_load => continue,
+            TitleAction::Quit if cfg!(target_arch = "wasm32") => continue,
+            _ => {}
+        }
+        let label = button.label.clone().unwrap_or_else(|| {
+            let strings = &theme.strings.menu;
+            match button.action {
+                TitleAction::NewGame => strings.new_game.clone(),
+                TitleAction::Continue => strings.r#continue.clone(),
+                TitleAction::Load => strings.load.clone(),
+                TitleAction::Settings => strings.settings.clone(),
+                TitleAction::Quit => strings.quit.clone(),
+            }
+        });
+        actions.push((button.action, label));
     }
-    items
+    actions
 }
 
-fn pause_items() -> Vec<(String, bool)> {
-    ["Resume", "Save", "Load", "Backlog", "Settings", "Title"]
-        .iter()
-        .map(|item| (item.to_string(), true))
-        .collect()
+fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
+    let area = layout.area;
+    let h = layout.h(MENU_ITEM_H as f64);
+    let gap = layout.h(theme.title.button_gap);
+    let center_x = area.x + area.w * theme.title.button_position.x as f32;
+    let center_y = area.y + area.h * theme.title.button_position.y as f32;
+    let vertical = matches!(theme.title.button_layout, LayoutDirection::Vertical);
+    if count == 0 {
+        return Vec::new();
+    }
+    let mut rects = Vec::with_capacity(count);
+    if vertical {
+        let w = layout.w(theme.title.button_width).min(area.w * 0.92);
+        let total = count as f32 * h + (count - 1) as f32 * gap;
+        let x = center_x - w / 2.0;
+        let mut y = center_y - total / 2.0;
+        for _ in 0..count {
+            rects.push(Rect { x, y, w, h });
+            y += h + gap;
+        }
+    } else {
+        let gap_total = (count - 1) as f32 * gap;
+        let mut w = layout.w(theme.title.button_width);
+        if w * count as f32 + gap_total > area.w * 0.92 {
+            w = ((area.w * 0.92 - gap_total) / count as f32).max(1.0);
+        }
+        let total = count as f32 * w + gap_total;
+        let mut x = center_x - total / 2.0;
+        let y = center_y - h / 2.0;
+        for _ in 0..count {
+            rects.push(Rect { x, y, w, h });
+            x += w + gap;
+        }
+    }
+    rects
 }
 
-fn slot_items(slots: &[Option<SaveSlot>], load: bool) -> Vec<(String, bool)> {
+fn start_title_music(theme: &Theme, audio: &mut Audio, volume: f32) {
+    if let Some(music) = theme.title.music.as_deref() {
+        audio.set_music(Some(music), true, volume);
+    } else {
+        audio.stop_music();
+    }
+}
+
+fn pause_items(theme: &Theme) -> Vec<(String, bool)> {
+    let strings = &theme.strings.menu;
+    [
+        &strings.resume,
+        &strings.save,
+        &strings.load,
+        &strings.backlog,
+        &strings.settings,
+        &strings.title,
+    ]
+    .into_iter()
+    .map(|item| (item.clone(), true))
+    .collect()
+}
+
+fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(String, bool)> {
     slots
         .iter()
         .enumerate()
@@ -706,7 +816,18 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool) -> Vec<(String, bool)> {
                 ),
                 true,
             ),
-            None => (format!("{}. — empty —", i + 1), !load),
+            None => (
+                format!(
+                    "{}. {}",
+                    i + 1,
+                    theme
+                        .strings
+                        .toasts
+                        .empty_slot
+                        .replace("{slot}", &(i + 1).to_string())
+                ),
+                !load,
+            ),
         })
         .collect()
 }
@@ -810,6 +931,8 @@ fn apply<'a>(
     persistent: &mut Persistent,
     store: &Store,
     font: &Font,
+    theme: &Theme,
+    layout: &UiLayout,
 ) {
     match intent {
         Intent::None => {}
@@ -829,6 +952,8 @@ fn apply<'a>(
                     persistent,
                     &mut ui.dirty_persistent,
                     font,
+                    theme,
+                    layout,
                 );
             }
         }
@@ -849,6 +974,8 @@ fn apply<'a>(
                         persistent,
                         &mut ui.dirty_persistent,
                         font,
+                        theme,
+                        layout,
                     );
                 }
             }
@@ -868,15 +995,19 @@ fn apply<'a>(
                     persistent,
                     &mut ui.dirty_persistent,
                     font,
+                    theme,
+                    layout,
                 );
             }
             Err(error) => ui.say(format!("cannot start a new game: {error}")),
         },
         Intent::Continue => {
             if let Some((_, slot)) = store.latest_slot() {
-                load_slot(story, bundle, ui, audio, persistent, &slot, font);
+                load_slot(
+                    story, bundle, ui, audio, persistent, &slot, font, theme, layout,
+                );
             } else {
-                ui.say("no saved game yet");
+                ui.say(theme.strings.toasts.no_saved_game.clone());
             }
         }
         Intent::OpenPause => ui.menu = Some(Menu::Pause { selected: 0 }),
@@ -918,7 +1049,7 @@ fn apply<'a>(
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
-            audio.stop_music();
+            start_title_music(theme, audio, persistent.settings.music_volume);
             ui.story_screen = StoryScreen::Blank;
             ui.menu = Some(open_title(store));
         }
@@ -932,7 +1063,13 @@ fn apply<'a>(
                 let slot = story.to_save(storage::now_seconds());
                 match store.save_slot(index, &slot) {
                     Ok(()) => {
-                        ui.say(format!("saved to slot {index}"));
+                        ui.say(
+                            theme
+                                .strings
+                                .toasts
+                                .saved_slot
+                                .replace("{slot}", &index.to_string()),
+                        );
                         let slots = read_slots(store);
                         if let Some(Menu::Save {
                             selected,
@@ -949,9 +1086,17 @@ fn apply<'a>(
                     Err(error) => ui.say(error.to_string()),
                 }
             } else if let Some(slot) = store.load_slot(index) {
-                load_slot(story, bundle, ui, audio, persistent, &slot, font);
+                load_slot(
+                    story, bundle, ui, audio, persistent, &slot, font, theme, layout,
+                );
             } else {
-                ui.say(format!("slot {index} is empty"));
+                ui.say(
+                    theme
+                        .strings
+                        .toasts
+                        .empty_slot
+                        .replace("{slot}", &index.to_string()),
+                );
             }
         }
         Intent::AdjustSetting(index, direction) => {
@@ -981,16 +1126,18 @@ fn apply<'a>(
         Intent::QuickSave => {
             let slot = story.to_save(storage::now_seconds());
             match store.save_quick(&slot) {
-                Ok(()) => ui.say("Quick saved"),
+                Ok(()) => ui.say(theme.strings.toasts.quick_saved.clone()),
                 Err(error) => ui.say(error.to_string()),
             }
         }
         Intent::QuickLoad => match store.load_quick() {
             Some(slot) => {
-                load_slot(story, bundle, ui, audio, persistent, &slot, font);
-                ui.say("Loaded quick save");
+                load_slot(
+                    story, bundle, ui, audio, persistent, &slot, font, theme, layout,
+                );
+                ui.say(theme.strings.toasts.loaded_quick_save.clone());
             }
-            None => ui.say("Nothing to load"),
+            None => ui.say(theme.strings.toasts.nothing_to_load.clone()),
         },
         Intent::CloseMenu => {
             let close_from = match &ui.menu {
@@ -1026,6 +1173,8 @@ fn load_slot<'a>(
     persistent: &mut Persistent,
     slot: &SaveSlot,
     font: &Font,
+    theme: &Theme,
+    layout: &UiLayout,
 ) {
     match Story::from_save(bundle.project(), slot) {
         Ok(restored) => {
@@ -1041,11 +1190,15 @@ fn load_slot<'a>(
             } else {
                 audio.stop_music();
             }
-            let width = dialogue_width(screen_width());
             if let Some(line) = story.visual().current_line.clone() {
-                let max_lines = text_max_lines(line.speaker_name.is_some());
-                ui.story_screen =
-                    StoryScreen::Line(Dialogue::from_backlog(line, font, width, max_lines));
+                let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                ui.story_screen = StoryScreen::Line(Dialogue::from_backlog(
+                    line,
+                    font,
+                    geometry.inner_w,
+                    geometry.max_lines,
+                    layout.font_size(theme.dialogue.text.size),
+                ));
             } else {
                 ui.story_screen = StoryScreen::Blank;
                 pump(
@@ -1056,6 +1209,8 @@ fn load_slot<'a>(
                     persistent,
                     &mut ui.dirty_persistent,
                     font,
+                    theme,
+                    layout,
                 );
             }
         }
@@ -1220,8 +1375,9 @@ fn pump(
     persistent: &mut Persistent,
     dirty: &mut bool,
     font: &Font,
+    theme: &Theme,
+    layout: &UiLayout,
 ) {
-    let max_width = dialogue_width(screen_width());
     let music_volume = persistent.settings.music_volume;
     let sound_volume = persistent.settings.sound_volume;
 
@@ -1247,14 +1403,15 @@ fn pump(
                 if !was_seen {
                     *dirty = true;
                 }
-                let max_lines = text_max_lines(speaker_name.is_some());
+                let geometry = DialogueGeometry::new(theme, layout, speaker_name.is_some());
                 let mut dialogue = Dialogue::new(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
                     text,
                     font,
-                    max_width,
-                    max_lines,
+                    geometry.inner_w,
+                    geometry.max_lines,
+                    layout.font_size(theme.dialogue.text.size),
                 );
                 dialogue.was_seen = was_seen;
                 *screen = StoryScreen::Line(dialogue);
@@ -1289,6 +1446,11 @@ struct Dialogue {
     starts: Vec<usize>,
     page: usize,
     revealed: f32,
+    /// Font size used for pagination (theme text size at the current scale).
+    text_size: u16,
+    /// Typewriter-sound bookkeeping (characters revealed since the last click).
+    typed_since_sound: u32,
+    last_sound_at: f64,
     /// Whether this line was already in `seen` *before* it was shown here. Skip
     /// must use this, not the current seen set (showing the line adds it).
     was_seen: bool,
@@ -1302,6 +1464,7 @@ impl Dialogue {
         font: &Font,
         max_width: f32,
         max_lines: usize,
+        text_size: u16,
     ) -> Self {
         let mut dialogue = Dialogue {
             speaker,
@@ -1311,13 +1474,22 @@ impl Dialogue {
             starts: Vec::new(),
             page: 0,
             revealed: 0.0,
+            text_size,
+            typed_since_sound: 0,
+            last_sound_at: 0.0,
             was_seen: false,
         };
-        dialogue.relayout(font, max_width, max_lines);
+        dialogue.relayout(font, max_width, max_lines, text_size);
         dialogue
     }
 
-    fn from_backlog(line: BacklogLine, font: &Font, max_width: f32, max_lines: usize) -> Self {
+    fn from_backlog(
+        line: BacklogLine,
+        font: &Font,
+        max_width: f32,
+        max_lines: usize,
+        text_size: u16,
+    ) -> Self {
         let name_color = line.name_color.as_deref().and_then(parse_hex_color);
         let mut dialogue = Dialogue::new(
             line.speaker_name,
@@ -1326,6 +1498,7 @@ impl Dialogue {
             font,
             max_width,
             max_lines,
+            text_size,
         );
         let first = dialogue.page_len(0);
         dialogue.revealed = first as f32;
@@ -1348,10 +1521,11 @@ impl Dialogue {
         self.revealed >= self.page_len(self.page) as f32
     }
 
-    fn relayout(&mut self, font: &Font, max_width: f32, max_lines: usize) {
+    fn relayout(&mut self, font: &Font, max_width: f32, max_lines: usize, text_size: u16) {
+        self.text_size = text_size;
         let absolute = self.starts.get(self.page).copied().unwrap_or(0) + self.revealed as usize;
         self.pages = paginate_with(&self.text, max_width, max_lines, |text| {
-            measure_text(text, Some(font), TEXT_SIZE, 1.0).width
+            measure_text(text, Some(font), text_size, 1.0).width
         });
         self.starts.clear();
         let mut acc = 0;
@@ -1374,11 +1548,42 @@ impl Dialogue {
         self.revealed = (absolute - self.starts[page]).min(self.page_len(page)) as f32;
     }
 
-    fn tick(&mut self, dt: f32, chars_per_second: f32) {
+    /// Reveal more characters; returns how many were newly shown.
+    fn tick(&mut self, dt: f32, chars_per_second: f32) -> u32 {
         let target = self.page_len(self.page) as f32;
-        if self.revealed < target {
-            self.revealed = (self.revealed + chars_per_second * dt).min(target);
+        if self.revealed >= target {
+            return 0;
         }
+        let before = self.revealed.floor() as u32;
+        self.revealed = (self.revealed + chars_per_second * dt).min(target);
+        self.revealed.floor() as u32 - before
+    }
+
+    /// Whether the theme's typewriter sound should play for `new_chars` now.
+    fn wants_typewriter_click(
+        &mut self,
+        new_chars: u32,
+        every_chars: u32,
+        min_interval_ms: u32,
+        now: f64,
+    ) -> bool {
+        if new_chars == 0 {
+            return false;
+        }
+        self.typed_since_sound += new_chars;
+        let every = every_chars.max(1);
+        if self.typed_since_sound < every {
+            return false;
+        }
+        if min_interval_ms > 0
+            && self.last_sound_at > 0.0
+            && (now - self.last_sound_at) * 1000.0 < min_interval_ms as f64
+        {
+            return false;
+        }
+        self.typed_since_sound = 0;
+        self.last_sound_at = now;
+        true
     }
 
     /// Advance the reveal/page. Returns true when the whole line has been shown
@@ -1420,12 +1625,24 @@ fn draw_all(
     font: &Font,
     bundle: &Bundle,
     textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
     sw: f32,
     sh: f32,
 ) {
     let title_only = matches!(menu, Some(Menu::Title { .. }));
     if !title_only {
-        draw_world(story, story_screen, font, bundle, textures, sw, sh);
+        draw_world(
+            story,
+            story_screen,
+            font,
+            bundle,
+            textures,
+            theme,
+            layout,
+            sw,
+            sh,
+        );
     }
     match menu {
         Some(Menu::Title {
@@ -1435,25 +1652,35 @@ fn draw_all(
         }) => draw_title(
             &story.project().meta.title,
             *selected,
-            &title_items(*has_continue, *has_load),
+            &title_actions(theme, *has_continue, *has_load),
+            font,
+            theme,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+        Some(Menu::Pause { selected }) => draw_menu_overlay(
+            &theme.strings.headings.pause,
+            *selected,
+            &pause_items(theme),
+            None,
             font,
             sw,
             sh,
         ),
-        Some(Menu::Pause { selected }) => {
-            draw_menu_overlay("Paused", *selected, &pause_items(), None, font, sw, sh)
-        }
         Some(Menu::Save {
             selected,
             slots,
             scroll,
             ..
         }) => draw_scroll_overlay(
-            "Save game",
+            &theme.strings.headings.save_game,
             *selected,
             *scroll,
-            &slot_items(slots, false),
-            Some("Click a slot; wheel to scroll; Esc/right-click to go back"),
+            &slot_items(slots, false, theme),
+            Some(&theme.strings.hints.save),
             font,
             sw,
             sh,
@@ -1464,29 +1691,32 @@ fn draw_all(
             scroll,
             ..
         }) => draw_scroll_overlay(
-            "Load game",
+            &theme.strings.headings.load_game,
             *selected,
             *scroll,
-            &slot_items(slots, true),
-            Some("Click a saved slot; wheel to scroll; Esc/right-click to go back"),
+            &slot_items(slots, true, theme),
+            Some(&theme.strings.hints.load),
             font,
             sw,
             sh,
         ),
         Some(Menu::Backlog { scroll, .. }) => {
-            draw_backlog(story, *scroll, font, sw, sh);
+            draw_backlog(story, *scroll, font, theme, sw, sh);
         }
         Some(Menu::Settings { selected, drag, .. }) => {
-            draw_settings(&persistent.settings, *selected, *drag, font, sw, sh);
+            draw_settings(&persistent.settings, *selected, *drag, font, theme, sw, sh);
         }
         None => {
             if matches!(story_screen, StoryScreen::Line(_)) {
-                draw_quick_menu(&persistent.settings, skip_mode, font, sw, sh);
+                draw_quick_menu(&persistent.settings, skip_mode, font, theme, layout, sw, sh);
             }
-            draw_status_indicators(&persistent.settings, skip_mode, font, sw);
+            draw_status_indicators(&persistent.settings, skip_mode, font, theme, sw);
         }
     }
 
+    if layout.area.x > 0.0 || layout.area.y > 0.0 {
+        draw_letterbox(theme, layout, sw, sh);
+    }
     if let Some((message, _)) = toast {
         draw_toast(message, font, sw, sh);
     }
@@ -1499,6 +1729,8 @@ fn draw_world(
     font: &Font,
     bundle: &Bundle,
     textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
     sw: f32,
     sh: f32,
 ) {
@@ -1512,9 +1744,13 @@ fn draw_world(
     draw_sprites(visual, sw, sh, bundle, textures);
 
     match screen {
-        StoryScreen::Line(dialogue) => draw_dialogue(dialogue, font, sw, sh),
-        StoryScreen::Choice { options, selected } => draw_choice(options, *selected, font, sw, sh),
-        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), font, sw, sh),
+        StoryScreen::Line(dialogue) => {
+            draw_dialogue(dialogue, font, theme, layout, bundle, textures)
+        }
+        StoryScreen::Choice { options, selected } => {
+            draw_choice(options, *selected, font, theme, layout, sw, sh)
+        }
+        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), font, theme, layout, sw, sh),
         StoryScreen::Blank => {}
     }
 }
@@ -1581,104 +1817,310 @@ fn draw_sprite(
     );
 }
 
-fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
-    let box_x = BOX_MARGIN;
-    let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
-    let box_w = sw - BOX_MARGIN * 2.0;
+fn theme_color(value: &str) -> Color {
+    parse_hex_color(value).unwrap_or(WHITE)
+}
 
+fn with_opacity(color: Color, opacity: f64) -> Color {
+    let mut color = color;
+    color.a = opacity.clamp(0.0, 1.0) as f32;
+    color
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_panel(
+    rect: Area,
+    color: &str,
+    opacity: f64,
+    image: Option<&str>,
+    slice: &vn_core::theme::Slice,
+    border: &vn_core::theme::BorderStyle,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    layout: &UiLayout,
+) {
     draw_rectangle(
-        box_x,
-        box_y,
-        box_w,
-        BOX_HEIGHT,
-        Color::from_rgba(8, 10, 18, 225),
+        rect.x,
+        rect.y,
+        rect.w,
+        rect.h,
+        with_opacity(theme_color(color), opacity),
     );
-    draw_rectangle_lines(
-        box_x,
-        box_y,
-        box_w,
-        BOX_HEIGHT,
-        2.0,
-        Color::from_rgba(120, 150, 210, 255),
-    );
+    if let Some(path) = image {
+        if let Some(texture) = textures.get(bundle, path) {
+            draw_nine_slice(&texture, rect, slice, layout.font_scale);
+        }
+    }
+    if border.width > 0.0 {
+        if let Some(color) = border.color.as_deref() {
+            draw_rectangle_lines(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                layout.h(border.width).max(1.0),
+                theme_color(color),
+            );
+        }
+    }
+}
 
-    let mut text_y = box_y + TEXT_TOP_PAD + SPEAKER_SIZE as f32;
-    if let Some(speaker) = &dialogue.speaker {
-        draw_text_ex(
-            speaker,
-            box_x + TEXT_LEFT_PAD,
-            box_y + TEXT_TOP_PAD + SPEAKER_SIZE as f32,
-            TextParams {
-                font: Some(font),
-                font_size: SPEAKER_SIZE,
-                color: dialogue
-                    .name_color
-                    .unwrap_or(Color::from_rgba(150, 190, 255, 255)),
+/// Draw a texture into `rect`, using `slice` margins as a 9-slice when set.
+fn draw_nine_slice(texture: &Texture2D, rect: Area, slice: &vn_core::theme::Slice, scale: f32) {
+    let left = slice.left as f32 * scale;
+    let right = slice.right as f32 * scale;
+    let top = slice.top as f32 * scale;
+    let bottom = slice.bottom as f32 * scale;
+    let (tw, th) = (texture.width(), texture.height());
+    if left + right <= 0.0 && top + bottom <= 0.0
+        || left + right >= tw
+        || top + bottom >= th
+        || rect.w < left + right
+        || rect.h < top + bottom
+    {
+        draw_texture_ex(
+            texture,
+            rect.x,
+            rect.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(rect.w, rect.h)),
                 ..Default::default()
             },
         );
-        text_y += LINE_HEIGHT;
-    } else {
-        text_y += LINE_HEIGHT * 0.2;
+        return;
+    }
+    // Column/row source and destination positions.
+    let xs = [0.0, left, tw - right, tw];
+    let ys = [0.0, top, th - bottom, th];
+    let dxs = [
+        rect.x,
+        rect.x + left,
+        rect.x + rect.w - right,
+        rect.x + rect.w,
+    ];
+    let dys = [
+        rect.y,
+        rect.y + top,
+        rect.y + rect.h - bottom,
+        rect.y + rect.h,
+    ];
+    for row in 0..3 {
+        for column in 0..3 {
+            let sw = xs[column + 1] - xs[column];
+            let sh = ys[row + 1] - ys[row];
+            let dw = dxs[column + 1] - dxs[column];
+            let dh = dys[row + 1] - dys[row];
+            if sw <= 0.0 || sh <= 0.0 || dw <= 0.0 || dh <= 0.0 {
+                continue;
+            }
+            draw_texture_ex(
+                texture,
+                dxs[column],
+                dys[row],
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(dw, dh)),
+                    source: Some(Rect {
+                        x: xs[column],
+                        y: ys[row],
+                        w: sw,
+                        h: sh,
+                    }),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}
+
+fn draw_letterbox(theme: &Theme, layout: &UiLayout, sw: f32, sh: f32) {
+    let color = theme_color(&theme.screen.letterbox_color);
+    let area = layout.area;
+    if area.y > 0.0 {
+        draw_rectangle(0.0, 0.0, sw, area.y, color);
+        draw_rectangle(0.0, area.y + area.h, sw, sh - area.y - area.h, color);
+    }
+    if area.x > 0.0 {
+        draw_rectangle(0.0, 0.0, area.x, sh, color);
+        draw_rectangle(area.x + area.w, 0.0, sw - area.x - area.w, sh, color);
+    }
+}
+
+fn draw_dialogue(
+    dialogue: &Dialogue,
+    font: &Font,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
+    let dialog = &theme.dialogue;
+    let box_style = &dialog.r#box;
+    draw_panel(
+        geometry.box_rect,
+        &box_style.color,
+        box_style.opacity,
+        box_style.image.as_deref(),
+        &box_style.slice,
+        &box_style.border,
+        bundle,
+        textures,
+        layout,
+    );
+
+    let name_style = &dialog.name;
+    let text_size = layout.font_size(dialog.text.size);
+    let name_size = layout.font_size(name_style.text.size);
+    let mut text_y = geometry.inner_y
+        + if dialogue.has_speaker() {
+            name_size as f32 + geometry.line_height
+        } else {
+            geometry.line_height * 0.2
+        };
+
+    if let Some(speaker) = &dialogue.speaker {
+        let color = dialogue
+            .name_color
+            .unwrap_or_else(|| theme_color(&name_style.text.color));
+        let plate = &name_style.plate;
+        if plate.color.is_some() || plate.image.is_some() || plate.border.width > 0.0 {
+            let text_w = measure_text(speaker, Some(font), name_size, 1.0).width;
+            let plate_rect = Area {
+                x: geometry.box_rect.x + layout.w(name_style.offset.x),
+                y: geometry.box_rect.y + layout.h(name_style.offset.y),
+                w: text_w + layout.w(plate.padding.x * 2.0),
+                h: name_size as f32 + layout.h(plate.padding.y * 2.0),
+            };
+            draw_panel(
+                plate_rect,
+                plate.color.as_deref().unwrap_or("#000000"),
+                plate.opacity,
+                plate.image.as_deref(),
+                &plate.slice,
+                &plate.border,
+                bundle,
+                textures,
+                layout,
+            );
+        }
+        draw_text_ex(
+            speaker,
+            geometry.box_rect.x + layout.w(name_style.offset.x) + layout.w(plate.padding.x),
+            geometry.box_rect.y
+                + layout.h(name_style.offset.y)
+                + layout.h(plate.padding.y)
+                + name_size as f32,
+            TextParams {
+                font: Some(font),
+                font_size: name_size,
+                color,
+                ..Default::default()
+            },
+        );
     }
 
     for line in dialogue.visible_text().split('\n') {
         draw_text_ex(
             line,
-            box_x + TEXT_LEFT_PAD,
+            geometry.inner_x,
             text_y,
             TextParams {
                 font: Some(font),
-                font_size: TEXT_SIZE,
-                color: WHITE,
+                font_size: text_size,
+                color: theme_color(&dialog.text.color),
                 ..Default::default()
             },
         );
-        text_y += LINE_HEIGHT;
+        text_y += geometry.line_height;
     }
 
     if dialogue.page_fully_revealed() {
-        let cx = box_x + box_w - 30.0;
-        let cy = box_y + BOX_HEIGHT - QUICK_MENU_HEIGHT - 12.0;
-        draw_triangle(
-            vec2(cx - 8.0, cy - 5.0),
-            vec2(cx + 8.0, cy - 5.0),
-            vec2(cx, cy + 5.0),
-            Color::from_rgba(180, 200, 240, 255),
+        let indicator = &dialog.continue_indicator;
+        let size = layout.w(indicator.size);
+        let center = vec2(
+            geometry.box_rect.x + geometry.box_rect.w - size - layout.w(14.0),
+            geometry.box_rect.y + geometry.box_rect.h
+                - layout.h(QUICK_MENU_HEIGHT as f64)
+                - layout.h(12.0),
         );
+        if let Some(image) = &indicator.image {
+            if let Some(texture) = textures.get(bundle, image) {
+                draw_texture_ex(
+                    &texture,
+                    center.x - size * 0.5,
+                    center.y - size * 0.5,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(size, size)),
+                        ..Default::default()
+                    },
+                );
+            }
+        } else {
+            let half = size * 0.5;
+            draw_triangle(
+                vec2(center.x - half, center.y - half * 0.6),
+                vec2(center.x + half, center.y - half * 0.6),
+                vec2(center.x, center.y + half * 0.6),
+                theme_color(&indicator.color),
+            );
+        }
     }
 }
 
-fn draw_choice(options: &[ChoiceView], selected: usize, font: &Font, sw: f32, sh: f32) {
+fn draw_choice(
+    options: &[ChoiceView],
+    selected: usize,
+    font: &Font,
+    theme: &Theme,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 170));
-    let rects = choice_rects(options.len(), sw);
+    let rects = choice_rects(theme, layout, options.len());
+    let button = &theme.choices.button;
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
         let is_selected = index == selected;
+        let state = if is_selected {
+            &button.hover
+        } else {
+            &button.normal
+        };
         draw_rectangle(
             rect.x,
             rect.y,
             rect.w,
             rect.h,
-            if is_selected {
-                Color::from_rgba(60, 90, 150, 240)
-            } else {
-                Color::from_rgba(20, 26, 40, 235)
-            },
+            with_opacity(theme_color(&state.color), state.opacity),
         );
-        draw_rectangle_lines(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
-            2.0,
-            if is_selected {
-                Color::from_rgba(170, 200, 255, 255)
-            } else {
-                Color::from_rgba(80, 100, 140, 255)
-            },
-        );
-        let font_size = 26;
+        if let Some(image) = state.image.as_deref() {
+            draw_rectangle_lines(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                1.0,
+                Color::from_rgba(80, 100, 140, 255),
+            );
+            let _ = image;
+        }
+        if state.border.width > 0.0 {
+            if let Some(color) = state.border.color.as_deref() {
+                draw_rectangle_lines(
+                    rect.x,
+                    rect.y,
+                    rect.w,
+                    rect.h,
+                    layout.h(state.border.width).max(1.0),
+                    theme_color(color),
+                );
+            }
+        }
+        let font_size = layout.font_size(button.text.size);
         let width = measure_text(&option.text, Some(font), font_size, 1.0).width;
         draw_text_ex(
             &option.text,
@@ -1687,17 +2129,17 @@ fn draw_choice(options: &[ChoiceView], selected: usize, font: &Font, sw: f32, sh
             TextParams {
                 font: Some(font),
                 font_size,
-                color: WHITE,
+                color: theme_color(&button.text.color),
                 ..Default::default()
             },
         );
     }
 }
 
-fn draw_end(stuck: Option<&str>, font: &Font, sw: f32, sh: f32) {
+fn draw_end(stuck: Option<&str>, font: &Font, theme: &Theme, layout: &UiLayout, sw: f32, sh: f32) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 210));
-    let title = "The End";
-    let size = 64;
+    let title = &theme.strings.headings.the_end;
+    let size = layout.font_size(64.0);
     let width = measure_text(title, Some(font), size, 1.0).width;
     draw_text_ex(
         title,
@@ -1716,79 +2158,136 @@ fn draw_end(stuck: Option<&str>, font: &Font, sw: f32, sh: f32) {
             "The story got stuck in scene \"{scene}\": it loops forever \
              without any dialogue or choice. Fix this scene in the editor."
         );
-        let lines = wrap(&message, Some(font), 26, sw - 160.0);
+        let lines = wrap(
+            &message,
+            Some(font),
+            layout.font_size(26.0),
+            layout.area.w - 160.0,
+        );
         let mut y = sh * 0.52;
         for line in lines {
-            let width = measure_text(&line, Some(font), 26, 1.0).width;
+            let width = measure_text(&line, Some(font), layout.font_size(26.0), 1.0).width;
             draw_text_ex(
                 &line,
                 (sw - width) / 2.0,
                 y,
                 TextParams {
                     font: Some(font),
-                    font_size: 26,
+                    font_size: layout.font_size(26.0),
                     color: Color::from_rgba(255, 200, 160, 255),
                     ..Default::default()
                 },
             );
-            y += 34.0;
+            y += layout.h(34.0);
         }
     }
 
-    let hint = "Click or press Enter to return to the title";
-    let hint_width = measure_text(hint, Some(font), 22, 1.0).width;
+    let hint = &theme.strings.hints.end;
+    let hint_size = layout.font_size(22.0);
+    let hint_width = measure_text(hint, Some(font), hint_size, 1.0).width;
     draw_text_ex(
         hint,
         (sw - hint_width) / 2.0,
         sh * 0.82,
         TextParams {
             font: Some(font),
-            font_size: 22,
+            font_size: hint_size,
             color: Color::from_rgba(180, 200, 240, 255),
             ..Default::default()
         },
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_title(
     project_title: &str,
     selected: usize,
-    items: &[(String, bool)],
+    actions: &[(TitleAction, String)],
     font: &Font,
-    sw: f32,
-    sh: f32,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    _sw: f32,
+    _sh: f32,
 ) {
-    clear_background(Color::from_rgba(10, 14, 26, 255));
-    draw_rectangle(0.0, sh * 0.28, sw, 2.0, Color::from_rgba(70, 100, 160, 255));
+    let area = layout.area;
+    clear_background(theme_color(&theme.title.background_color));
+    if let Some(background) = theme.title.background.as_deref() {
+        if let Some(texture) = textures.get(bundle, background) {
+            draw_cover(&texture, layout.window_w, layout.window_h);
+        }
+    }
 
-    let size = 64;
-    let width = measure_text(project_title, Some(font), size, 1.0).width;
-    draw_text_ex(
-        project_title,
-        (sw - width) / 2.0,
-        sh * 0.2,
-        TextParams {
-            font: Some(font),
-            font_size: size,
-            color: WHITE,
-            ..Default::default()
-        },
-    );
-    let subtitle = "VN-Maker";
-    let sub_width = measure_text(subtitle, Some(font), 24, 1.0).width;
+    let title_size = layout.font_size(theme.title.title_text.size);
+    let subtitle_size = layout.font_size(theme.title.subtitle_text.size);
+    let mut logo_bottom = area.y;
+    if let Some(logo) = theme.title.logo.as_deref() {
+        if let Some(texture) = textures.get(bundle, logo) {
+            let max_h = area.h * 0.28;
+            let scale = (max_h / texture.height()).min((area.w * 0.7) / texture.width());
+            let w = texture.width() * scale;
+            let h = texture.height() * scale;
+            draw_texture_ex(
+                &texture,
+                area.x + (area.w - w) * 0.5,
+                area.y + area.h * 0.06,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w, h)),
+                    ..Default::default()
+                },
+            );
+            logo_bottom = area.y + area.h * 0.06 + h;
+        }
+    } else {
+        let width = measure_text(project_title, Some(font), title_size, 1.0).width;
+        draw_text_ex(
+            project_title,
+            area.x + (area.w - width) * 0.5,
+            area.y + area.h * 0.2,
+            TextParams {
+                font: Some(font),
+                font_size: title_size,
+                color: theme_color(&theme.title.title_text.color),
+                ..Default::default()
+            },
+        );
+        logo_bottom = area.y + area.h * 0.2;
+    }
+
+    let subtitle = &theme.strings.title.subtitle;
+    let subtitle_y = if theme.title.logo.is_some() {
+        logo_bottom + area.h * 0.06
+    } else {
+        area.y + area.h * 0.25
+    };
+    let sub_width = measure_text(subtitle, Some(font), subtitle_size, 1.0).width;
     draw_text_ex(
         subtitle,
-        (sw - sub_width) / 2.0,
-        sh * 0.25,
+        area.x + (area.w - sub_width) * 0.5,
+        subtitle_y,
         TextParams {
             font: Some(font),
-            font_size: 24,
-            color: Color::from_rgba(150, 180, 230, 255),
+            font_size: subtitle_size,
+            color: theme_color(&theme.title.subtitle_text.color),
             ..Default::default()
         },
     );
+    draw_rectangle(
+        area.x,
+        area.y + area.h * 0.28,
+        area.w,
+        layout.h(2.0),
+        Color::from_rgba(70, 100, 160, 255),
+    );
 
-    draw_item_list(items, selected, font, sw, sh);
+    let rects = title_rects(theme, layout, actions.len());
+    for (index, (_, label)) in actions.iter().enumerate() {
+        if let Some(rect) = rects.get(index) {
+            draw_list_item(*rect, label, true, index == selected, font);
+        }
+    }
 }
 
 fn draw_menu_overlay(
@@ -1953,15 +2452,16 @@ fn draw_scroll_overlay(
 // Settings sliders
 // ---------------------------------------------------------------------------
 
-fn settings_row_labels() -> [&'static str; SETTINGS_COUNT] {
+fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
+    let strings = &theme.strings;
     [
-        "Text speed",
-        "Auto-advance",
-        "Auto delay",
-        "Skip unread",
-        "Music volume",
-        "Sound volume",
-        "Back",
+        strings.settings.text_speed.clone(),
+        strings.settings.auto_advance.clone(),
+        strings.settings.auto_delay.clone(),
+        strings.settings.skip_unread.clone(),
+        strings.settings.music_volume.clone(),
+        strings.settings.sound_volume.clone(),
+        strings.menu.back.clone(),
     ]
 }
 
@@ -2000,6 +2500,7 @@ fn draw_settings(
     selected: usize,
     drag: Option<usize>,
     font: &Font,
+    theme: &Theme,
     sw: f32,
     sh: f32,
 ) {
@@ -2021,8 +2522,9 @@ fn draw_settings(
 
     let rows = settings_rects(sw, sh);
     let tracks = settings_track_rects(&rows);
-    let labels = settings_row_labels();
+    let labels = settings_row_labels(theme);
     for index in 0..SETTINGS_COUNT {
+        let label = &labels[index];
         let row = rows[index];
         let is_selected = index == selected;
         draw_rectangle(
@@ -2052,9 +2554,9 @@ fn draw_settings(
         let label_size = 22;
         if index == SETTINGS_COUNT - 1 {
             // The Back row is a button: centre its label.
-            let width = measure_text(labels[index], Some(font), label_size, 1.0).width;
+            let width = measure_text(label, Some(font), label_size, 1.0).width;
             draw_text_ex(
-                labels[index],
+                label,
                 row.x + (row.w - width) / 2.0,
                 row.y + row.h / 2.0 + 8.0,
                 TextParams {
@@ -2068,7 +2570,7 @@ fn draw_settings(
         }
 
         draw_text_ex(
-            labels[index],
+            label,
             row.x + 18.0,
             row.y + 28.0,
             TextParams {
@@ -2167,7 +2669,7 @@ fn draw_settings(
         }
     }
 
-    let hint = "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back";
+    let hint = &theme.strings.hints.settings;
     let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
     draw_text_ex(
         hint,
@@ -2186,27 +2688,55 @@ fn draw_settings(
 // Quick menu
 // ---------------------------------------------------------------------------
 
-/// Quick-menu buttons and their hover tooltips (label, tooltip).
+/// Quick-menu actions and their hover tooltips (label comes from the theme).
 const QUICK_MENU: [(&str, &str); 8] = [
-    ("Backlog", "Backlog (wheel up)"),
-    ("Skip", "Skip read text (hold Ctrl)"),
-    ("Auto", "Auto-advance"),
-    ("Save", "Save game"),
-    ("Load", "Load game"),
-    ("Q.Save", "Quick save (F5)"),
-    ("Q.Load", "Quick load (F9)"),
-    ("Settings", "Settings (Esc)"),
+    ("backlog", "Backlog (wheel up)"),
+    ("skip", "Skip read text (hold Ctrl)"),
+    ("auto", "Auto-advance"),
+    ("save", "Save game"),
+    ("load", "Load game"),
+    ("quicksave", "Quick save (F5)"),
+    ("quickload", "Quick load (F9)"),
+    ("settings", "Settings (Esc)"),
 ];
 
-fn quick_menu_rects(sw: f32, sh: f32) -> Vec<Rect> {
-    let box_x = BOX_MARGIN;
-    let box_w = sw - BOX_MARGIN * 2.0;
-    let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
-    let y = box_y + BOX_HEIGHT - QUICK_MENU_HEIGHT + 4.0;
-    let h = QUICK_MENU_HEIGHT - 8.0;
-    let inner_x = box_x + 8.0;
-    let inner_w = box_w - 16.0;
-    let gap = 6.0;
+fn quick_menu_label<'a>(theme: &'a Theme, action: &str) -> &'a str {
+    let strings = &theme.strings.quick;
+    match action {
+        "backlog" => &strings.backlog,
+        "skip" => &strings.skip,
+        "auto" => &strings.auto,
+        "save" => &strings.save,
+        "load" => &strings.load,
+        "quicksave" => &strings.quicksave,
+        "quickload" => &strings.quickload,
+        "settings" => &strings.settings,
+        _ => "",
+    }
+}
+
+fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
+    let quick = &theme.quick_bar;
+    let area = layout.area;
+    let margin = layout.w(quick.margin);
+    let gap = layout.w(quick.gap);
+    let strip_h = layout.h(QUICK_MENU_HEIGHT as f64);
+    let (inner_x, inner_w, y) = match quick.position {
+        vn_core::theme::QuickPosition::BoxBottom => {
+            let box_rect = DialogueGeometry::new(theme, layout, false).box_rect;
+            (
+                box_rect.x + margin,
+                (box_rect.w - margin * 2.0).max(1.0),
+                box_rect.y + box_rect.h - strip_h + layout.h(4.0),
+            )
+        }
+        vn_core::theme::QuickPosition::ScreenBottom => (
+            area.x + margin,
+            (area.w - margin * 2.0).max(1.0),
+            area.y + area.h - strip_h - margin,
+        ),
+    };
+    let h = (strip_h - layout.h(8.0)).max(1.0);
     let count = QUICK_MENU.len() as f32;
     let w = (inner_w - gap * (count - 1.0)) / count;
     (0..QUICK_MENU.len())
@@ -2219,9 +2749,18 @@ fn quick_menu_rects(sw: f32, sh: f32) -> Vec<Rect> {
         .collect()
 }
 
-fn draw_quick_menu(settings: &Settings, skip_mode: bool, font: &Font, sw: f32, sh: f32) {
-    let rects = quick_menu_rects(sw, sh);
-    for (index, (label, _)) in QUICK_MENU.iter().enumerate() {
+fn draw_quick_menu(
+    settings: &Settings,
+    skip_mode: bool,
+    font: &Font,
+    theme: &Theme,
+    layout: &UiLayout,
+    sw: f32,
+    _sh: f32,
+) {
+    let rects = quick_menu_rects(theme, layout);
+    for (index, (action, _)) in QUICK_MENU.iter().enumerate() {
+        let label = quick_menu_label(theme, action);
         let rect = rects[index];
         let active = match index {
             1 => skip_mode,
@@ -2251,7 +2790,7 @@ fn draw_quick_menu(settings: &Settings, skip_mode: bool, font: &Font, sw: f32, s
                 Color::from_rgba(80, 100, 140, 255)
             },
         );
-        let font_size = 16;
+        let font_size = layout.font_size(theme.quick_bar.button.text.size);
         let width = measure_text(label, Some(font), font_size, 1.0).width;
         draw_text_ex(
             label,
@@ -2276,7 +2815,7 @@ fn draw_quick_menu(settings: &Settings, skip_mode: bool, font: &Font, sw: f32, s
         let size = 18;
         let width = measure_text(tip, Some(font), size, 1.0).width;
         let rect = rects[index];
-        let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
+        let box_top = DialogueGeometry::new(theme, layout, false).box_rect.y;
         let x = (rect.x + rect.w / 2.0 - width / 2.0 - 8.0)
             .max(8.0)
             .min((sw - width - 24.0).max(8.0));
@@ -2298,13 +2837,19 @@ fn draw_quick_menu(settings: &Settings, skip_mode: bool, font: &Font, sw: f32, s
 }
 
 /// A small top-right badge while Skip/Auto are active.
-fn draw_status_indicators(settings: &Settings, skip_mode: bool, font: &Font, sw: f32) {
-    let mut parts: Vec<&str> = Vec::new();
+fn draw_status_indicators(
+    settings: &Settings,
+    skip_mode: bool,
+    font: &Font,
+    theme: &Theme,
+    sw: f32,
+) {
+    let mut parts: Vec<String> = Vec::new();
     if skip_mode {
-        parts.push("SKIP ▶▶");
+        parts.push(format!("{} ▶▶", theme.strings.quick.skip.to_uppercase()));
     }
     if settings.auto_advance {
-        parts.push("AUTO ▶");
+        parts.push(format!("{} ▶", theme.strings.quick.auto.to_uppercase()));
     }
     if parts.is_empty() {
         return;
@@ -2334,9 +2879,9 @@ fn draw_status_indicators(settings: &Settings, skip_mode: bool, font: &Font, sw:
     );
 }
 
-fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
+fn draw_backlog(story: &Story, scroll: usize, font: &Font, theme: &Theme, sw: f32, sh: f32) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 235));
-    let heading = "Backlog";
+    let heading = &theme.strings.headings.backlog;
     let width = measure_text(heading, Some(font), 34, 1.0).width;
     draw_text_ex(
         heading,
@@ -2393,7 +2938,7 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
         y += 62.0;
     }
 
-    let hint = "Up/Down or wheel to scroll; Esc/right-click to go back";
+    let hint = &theme.strings.hints.backlog;
     let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
     draw_text_ex(
         hint,
@@ -2437,13 +2982,15 @@ fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
     );
 }
 
-fn choice_rects(count: usize, sw: f32) -> Vec<Rect> {
-    let w = (sw * 0.62).min(760.0);
-    let h = 58.0;
-    let gap = 14.0;
+fn choice_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
+    let choices = &theme.choices;
+    let area = layout.area;
+    let w = (area.w * choices.width as f32).min(layout.w(choices.max_width));
+    let h = layout.h(choices.height);
+    let gap = layout.h(choices.gap);
     let total = count as f32 * h + (count.saturating_sub(1)) as f32 * gap;
-    let x = (sw - w) / 2.0;
-    let mut y = (screen_height() - total) / 2.0;
+    let x = area.x + area.w * choices.position.x as f32 - w / 2.0;
+    let mut y = area.y + area.h * choices.position.y as f32 - total / 2.0;
     let mut rects = Vec::with_capacity(count);
     for _ in 0..count {
         rects.push(Rect { x, y, w, h });
@@ -2833,15 +3380,61 @@ mod tests {
     }
 
     #[test]
+    fn default_title_buttons_match_the_pre_theme_centered_list() {
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let rects = title_rects(&theme, &layout, 5);
+        let total = 5.0 * 52.0 + 4.0 * 12.0;
+        let expected_y = (720.0 - total) / 2.0;
+        assert!((rects[0].x - 230.0).abs() < 1e-4);
+        assert!((rects[0].y - expected_y).abs() < 1e-4);
+        assert!((rects[0].w - 820.0).abs() < 1e-4);
+        assert!((rects[4].y - (expected_y + 4.0 * 64.0)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn title_actions_follow_theme_order_and_hide_unavailable_entries() {
+        let mut theme = Theme::default();
+        theme.title.buttons = vec![
+            vn_core::theme::TitleButton {
+                action: TitleAction::Load,
+                label: None,
+                show: true,
+            },
+            vn_core::theme::TitleButton {
+                action: TitleAction::NewGame,
+                label: Some("Start".into()),
+                show: true,
+            },
+            vn_core::theme::TitleButton {
+                action: TitleAction::Quit,
+                label: None,
+                show: false,
+            },
+        ];
+        let actions = title_actions(&theme, false, false);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0], (TitleAction::NewGame, "Start".to_string()));
+        let with_saves = title_actions(&theme, true, true);
+        assert_eq!(
+            with_saves
+                .iter()
+                .map(|(action, _)| *action)
+                .collect::<Vec<_>>(),
+            vec![TitleAction::Load, TitleAction::NewGame]
+        );
+    }
+
+    #[test]
     fn quick_menu_has_eight_non_overlapping_buttons_in_the_box() {
-        let sw = 1280.0;
-        let sh = 720.0;
-        let rects = quick_menu_rects(sw, sh);
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let rects = quick_menu_rects(&theme, &layout);
         assert_eq!(rects.len(), QUICK_MENU.len());
-        let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
+        let box_rect = DialogueGeometry::new(&theme, &layout, false).box_rect;
         for rect in &rects {
-            assert!(rect.y >= box_y);
-            assert!(rect.y + rect.h <= box_y + BOX_HEIGHT);
+            assert!(rect.y >= box_rect.y);
+            assert!(rect.y + rect.h <= box_rect.y + box_rect.h);
         }
         for pair in rects.windows(2) {
             assert!(pair[0].x + pair[0].w <= pair[1].x + 0.01);
