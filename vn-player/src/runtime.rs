@@ -258,18 +258,18 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
                     Ok(font) => Ok(font),
                     Err(error) => {
                         eprintln!(
-                            "theme font `{}` failed to load ({error}); falling back to the built-in font",
+                            "theme font `{}` failed to load ({error}); falling back to the bundled subset",
                             spec.path
                         );
-                        builtin()
+                        bundle_font()
                     }
                 },
                 None => {
                     eprintln!(
-                        "theme font `{}` is missing from the bundle; falling back to the built-in font",
+                        "theme font `{}` is missing from the bundle; falling back to the bundled subset",
                         spec.path
                     );
-                    builtin()
+                    bundle_font()
                 }
             },
             None => bundle_font(),
@@ -1872,13 +1872,13 @@ fn draw_menu_overlay(
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 200));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
-    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
+    let width = measure_text(heading, Some(font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(ui_font),
+            font: Some(font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -1990,13 +1990,13 @@ fn draw_scroll_overlay(
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 200));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
-    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
+    let width = measure_text(heading, Some(font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(ui_font),
+            font: Some(font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -2076,13 +2076,13 @@ fn draw_settings(
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 210));
     draw_rectangle(0.0, sh * 0.12, sw, 1.0, Color::from_rgba(60, 90, 150, 255));
     let heading = "Settings";
-    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
+    let width = measure_text(heading, Some(font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(ui_font),
+            font: Some(font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -2238,7 +2238,7 @@ fn draw_settings(
     }
 
     let hint = "Click or drag a slider, wheel or Left/Right to adjust; Esc/right-click to go back";
-    let hint_width = measure_text(hint, Some(ui_font), 18, 1.0).width;
+    let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
     draw_text_ex(
         hint,
         (sw - hint_width) / 2.0,
