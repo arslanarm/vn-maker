@@ -30,6 +30,22 @@ test("asset picker searches, previews and imports a background", async ({ page }
     buffer: PNG,
   });
   await expect(dialog.getByRole("option", { name: "picked.png" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.locator(".asset-modal-preview").getByRole("button", { name: "Close" }).click();
   await expect(page.locator('[data-issue-field="asset"]')).toContainText("picked.png");
+});
+
+test("show step expression picker shows and changes thumbnails", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".steps li button.step").nth(2).click();
+
+  const current = page.locator(".expression-picker-current img");
+  await expect(current).toBeVisible();
+  const before = await current.getAttribute("src");
+  await page.getByRole("button", { name: "Expression smile" }).click();
+  await expect
+    .poll(async () => current.getAttribute("src"))
+    .not.toBe(before);
 });

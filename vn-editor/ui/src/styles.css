@@ -338,3 +338,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   box-shadow: 0 0 6px #6f95dd;
   pointer-events: none;
 }
+
+/* Show-step expression picker */
+.expression-picker { display: grid; gap: 0.35rem; }
+.expression-picker > span { font-size: 0.9rem; color: #aebddd; }
+.expression-picker-current { display: flex; align-items: center; gap: 0.5rem; }
+.expression-picker-current .asset-thumb { width: 96px; height: 72px; }
+.expression-picker-options { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.expression-picker-options button { display: grid; gap: 0.2rem; justify-items: center; padding: 0.3rem; background: #141a26; border: 1px solid #2a354b; border-radius: 7px; color: inherit; font-size: 0.75rem; }
+.expression-picker-options button.active { border-color: #aac8ff; background: #28406b; }
+.expression-picker-options .asset-thumb { width: 64px; height: 48px; }

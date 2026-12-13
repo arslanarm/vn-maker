@@ -1,23 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, AssetSource } from "../api/types";
 import { filterAssets, type PickerKind } from "../assets/filter";
+import { invalidateAllPreviews, previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
-const previewCache = new Map<string, Promise<string | null>>();
-
-function previewFor(path: string): Promise<string | null> {
-  let pending = previewCache.get(path);
-  if (!pending) {
-    pending = useEditor.getState().api.assetPreview(path);
-    previewCache.set(path, pending);
-  }
-  return pending;
-}
-
-function AssetThumb({ asset }: { asset: AssetEntry }) {
+export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [visible, setVisible] = useState(!lazy);
+  const image = useRef<HTMLImageElement>(null);
+
   useEffect(() => {
+    if (!lazy || visible) return;
+    const element = image.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [lazy, visible]);
+
+  useEffect(() => {
+    if (!visible) return;
     let alive = true;
     void previewFor(asset.path).then((value) => {
       if (alive) setUrl(value);
@@ -25,12 +40,17 @@ function AssetThumb({ asset }: { asset: AssetEntry }) {
     return () => {
       alive = false;
     };
-  }, [asset.path]);
+  }, [visible, asset.path]);
+
   if (asset.kind === "audio") return <span className="asset-thumb kind">♪</span>;
-  return url ? (
-    <img className="asset-thumb" src={url} alt="" loading="lazy" />
-  ) : (
-    <span className="asset-thumb" aria-hidden="true" />
+  return (
+    <img
+      ref={image}
+      className="asset-thumb"
+      src={url ?? undefined}
+      alt=""
+      loading="lazy"
+    />
   );
 }
 
@@ -176,6 +196,7 @@ export function AssetPicker({
     setError(null);
     try {
       const report = await useEditor.getState().api.assetsImport({ kind, sources });
+      invalidateAllPreviews();
       if (report.errors.length > 0) setError(report.errors.join(" "));
       const current = useEditor.getState().snapshot;
       if (current) {
@@ -263,7 +284,12 @@ export function AssetPicker({
       </label>
 
       {open && (
-        <div className="asset-modal" role="dialog" aria-label={`Choose ${kind}`}>
+        <div
+          className="asset-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Choose ${kind}`}
+        >
           <div className="panel asset-modal-panel" ref={dialog}>
             <div className="row spread">
               <h2>Choose {kind}</h2>
@@ -311,9 +337,18 @@ export function AssetPicker({
                       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
                       if (index < 0) return;
                       event.preventDefault();
-                      const delta =
-                        event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
-                      buttons[Math.max(0, Math.min(buttons.length - 1, index + delta))]?.focus();
+                      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                        const delta = event.key === "ArrowRight" ? 1 : -1;
+                        buttons[Math.max(0, Math.min(buttons.length - 1, index + delta))]?.focus();
+                      } else {
+                        const rows = [...new Set(buttons.map((button) => button.offsetTop))];
+                        const row = rows.indexOf(buttons[index].offsetTop);
+                        const nextRow = row + (event.key === "ArrowDown" ? 1 : -1);
+                        const first = buttons.find(
+                          (button) => button.offsetTop === rows[nextRow],
+                        );
+                        first?.focus();
+                      }
                     }}
                   >
                     {visible.map((asset) => (
@@ -329,7 +364,7 @@ export function AssetPicker({
                           if (event.key === "Enter") choose(asset.path);
                         }}
                       >
-                        <AssetThumb asset={asset} />
+                        <AssetThumb asset={asset} lazy />
                         <span>{assetFileName(asset.path)}</span>
                       </button>
                     ))}
@@ -378,7 +413,7 @@ export function AssetPicker({
                     Use selected
                   </button>
                   <button type="button" onClick={() => setOpen(false)}>
-                    Cancel
+                    Close
                   </button>
                 </div>
               </aside>

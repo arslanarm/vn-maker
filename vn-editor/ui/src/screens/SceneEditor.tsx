@@ -26,7 +26,7 @@ import type { Step } from "../gen/Step";
 import type { Variable } from "../gen/Variable";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
-import { AssetPicker } from "../components/AssetPicker";
+import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import {
   COMPARE_OPS,
   EXIT_TYPES,
@@ -424,23 +424,12 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
               update({ character: value, expression: expressions[0] ?? "neutral" });
             }}
           />
-          <label>
-            Expression
-            <select
-              data-issue-field="expression"
-              value={step.expression}
-              onChange={(event) => update({ expression: event.target.value })}
-            >
-              {Object.keys(character?.expressions ?? {}).map((expression) => (
-                <option key={expression} value={expression}>
-                  {expression}
-                </option>
-              ))}
-              {Object.keys(character?.expressions ?? {}).length === 0 && (
-                <option value={step.expression}>{step.expression || "none"}</option>
-              )}
-            </select>
-          </label>
+          <ExpressionField
+            field="expression"
+            character={character}
+            value={step.expression}
+            onChange={(expression) => update({ expression })}
+          />
           <label>
             Position
             <select
@@ -720,6 +709,52 @@ function CharacterField({
         ))}
       </select>
     </label>
+  );
+}
+
+function ExpressionField({
+  field,
+  character,
+  value,
+  onChange,
+}: {
+  field?: string;
+  character: import("../gen/Character").Character | undefined;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const expressions = Object.entries(character?.expressions ?? {});
+  const current = expressions.find(([name]) => name === value);
+  return (
+    <div className="expression-picker" data-issue-field={field} tabIndex={0}>
+      <span>Expression</span>
+      <div className="expression-picker-current">
+        {current ? (
+          <AssetThumb asset={{ path: current[1], kind: "image", bytes: 0 }} />
+        ) : (
+          <span className="asset-thumb kind" aria-hidden="true">
+            ?
+          </span>
+        )}
+        <strong>{value || "none"}</strong>
+      </div>
+      <div className="expression-picker-options">
+        {expressions.map(([name, path]) => (
+          <button
+            key={name}
+            type="button"
+            className={name === value ? "active" : undefined}
+            aria-pressed={name === value}
+            aria-label={`Expression ${name}`}
+            onClick={() => onChange(name)}
+          >
+            <AssetThumb asset={{ path, kind: "image", bytes: 0 }} />
+            <span>{name}</span>
+          </button>
+        ))}
+        {expressions.length === 0 && <span className="muted">No expressions defined.</span>}
+      </div>
+    </div>
   );
 }
 
