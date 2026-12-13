@@ -55,6 +55,16 @@ fn fake_templates(root: &Path) {
         &root.join("web/index.html"),
         br#"<html><head><title>old</title></head><body><script>load("vn-player.wasm")</script></body></html>"#,
     );
+    write(&root.join("macos/OFL.txt"), b"OFL licence text");
+    write(&root.join("macos/THIRD_PARTY.txt"), b"third party notices");
+    write(
+        &root.join("macos/vn-player.app/Contents/MacOS/vn-player"),
+        b"macos-player-bytes",
+    );
+    write(
+        &root.join("macos/vn-player.app/Contents/Info.plist"),
+        br#"<?xml version="1.0"?><plist><dict><key>CFBundleExecutable</key><string>vn-player</string><key>CFBundleName</key><string>VN-Maker Game</string></dict></plist>"#,
+    );
 }
 
 fn zip_entries(path: &Path) -> zip::ZipArchive<std::fs::File> {
@@ -249,6 +259,73 @@ fn ships_both_font_licenses() {
         .read_to_end(&mut game_ofl)
         .unwrap();
     assert_eq!(game_ofl, marker);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn exports_macos_zip_with_app_and_executable_mode() {
+    let dir = temp_dir("macos");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Macos,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export macos");
+    assert_eq!(report.output, out.join("Test_Game-macos.zip"));
+
+    let mut archive = zip_entries(&report.output);
+    let mut exe = Vec::new();
+    {
+        let mut entry = archive
+            .by_name("Test_Game.app/Contents/MacOS/Test_Game")
+            .expect("app executable");
+        assert_eq!(
+            entry.unix_mode().unwrap() & 0o777,
+            0o755,
+            "app executable must be 0755"
+        );
+        entry.read_to_end(&mut exe).unwrap();
+    }
+    assert_eq!(exe, b"macos-player-bytes");
+
+    let mut bundle_bytes = Vec::new();
+    {
+        let mut entry = archive
+            .by_name("Test_Game.app/Contents/Resources/game.vnb")
+            .expect("game.vnb in Resources");
+        assert_eq!(entry.unix_mode().unwrap() & 0o777, 0o644);
+        entry.read_to_end(&mut bundle_bytes).unwrap();
+    }
+    let bundle = vn_core::bundle::Bundle::open(&bundle_bytes).expect("bundle opens");
+    assert_eq!(bundle.project().meta.title, "Test Game");
+
+    assert!(archive
+        .by_name("Test_Game.app/Contents/Resources/licenses/OFL-player-font.txt")
+        .is_ok());
+
+    let mut plist = String::new();
+    archive
+        .by_name("Test_Game.app/Contents/Info.plist")
+        .unwrap()
+        .read_to_string(&mut plist)
+        .unwrap();
+    assert!(
+        plist.contains("<key>CFBundleExecutable</key><string>Test_Game</string>"),
+        "{plist}"
+    );
+    assert!(
+        plist.contains("<key>CFBundleName</key><string>Test_Game</string>"),
+        "{plist}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
