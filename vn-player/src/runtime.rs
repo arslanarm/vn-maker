@@ -65,8 +65,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
     };
 
-    let font = match load_font(&bundle) {
-        Ok(font) => font,
+    let fonts = match load_font_roles(&bundle) {
+        Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
             error_screen(&error).await;
@@ -74,6 +74,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
     };
 
+    let font = &fonts.dialogue;
     let project = bundle.project();
     let store = Store::for_project(
         bundle
@@ -181,7 +182,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &persistent,
             ui.skip_mode,
             ui.toast.as_ref(),
-            &font,
+            &fonts,
             &bundle,
             &mut ui.textures,
             sw,
@@ -214,17 +215,82 @@ async fn error_screen(message: &str) {
     }
 }
 
-fn load_font(bundle: &Bundle) -> Result<Font, String> {
-    if let Some(bytes) = bundle.asset(FONT_PATH) {
-        match load_ttf_font_from_bytes(bytes) {
-            Ok(font) => return Ok(font),
-            Err(error) => {
-                eprintln!("bundle font `{FONT_PATH}` failed to load ({error}); using built-in");
-            }
+impl FontRoles {
+    /// Role font for theme rendering (`TextStyle.font` overrides).
+    #[allow(dead_code)] // used by the theme rendering tasks (#zrqr5sc7/#83cvqvbq)
+    pub(crate) fn for_role(&self, role: vn_core::theme::FontRole) -> &Font {
+        match role {
+            vn_core::theme::FontRole::Dialogue => &self.dialogue,
+            vn_core::theme::FontRole::Name => &self.name,
+            vn_core::theme::FontRole::Ui => &self.ui,
         }
     }
-    load_ttf_font_from_bytes(FONT_BYTES)
-        .map_err(|error| format!("The built-in font could not be loaded: {error}"))
+}
+
+struct FontRoles {
+    dialogue: Font,
+    name: Font,
+    ui: Font,
+}
+
+/// Load the role fonts from the theme, each with whole-font fallback to the
+/// built-in subset (macroquad has no per-glyph fallback).
+fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
+    let builtin = || {
+        load_ttf_font_from_bytes(FONT_BYTES)
+            .map_err(|error| format!("The built-in font could not be loaded: {error}"))
+    };
+    let bundle_font = || {
+        if let Some(bytes) = bundle.asset(FONT_PATH) {
+            match load_ttf_font_from_bytes(bytes) {
+                Ok(font) => return Ok(font),
+                Err(error) => {
+                    eprintln!("bundle font `{FONT_PATH}` failed to load ({error}); using built-in");
+                }
+            }
+        }
+        builtin()
+    };
+    let load_role = |spec: Option<&vn_core::theme::FontSpec>| -> Result<Font, String> {
+        match spec {
+            Some(spec) => match bundle.asset(&spec.path) {
+                Some(bytes) => match load_ttf_font_from_bytes(bytes) {
+                    Ok(font) => Ok(font),
+                    Err(error) => {
+                        eprintln!(
+                            "theme font `{}` failed to load ({error}); falling back to the bundled subset",
+                            spec.path
+                        );
+                        bundle_font()
+                    }
+                },
+                None => {
+                    eprintln!(
+                        "theme font `{}` is missing from the bundle; falling back to the bundled subset",
+                        spec.path
+                    );
+                    bundle_font()
+                }
+            },
+            None => bundle_font(),
+        }
+    };
+
+    let theme = bundle.theme();
+    let dialogue_spec = theme.and_then(|t| t.fonts.dialogue.as_ref());
+    let name_spec = theme.and_then(|t| t.fonts.name.as_ref());
+    let ui_spec = theme.and_then(|t| t.fonts.ui.as_ref());
+    let dialogue = load_role(dialogue_spec)?;
+    // name/ui inherit dialogue when null.
+    let name = match name_spec {
+        Some(_) => load_role(name_spec)?,
+        None => dialogue.clone(),
+    };
+    let ui = match ui_spec {
+        Some(_) => load_role(ui_spec)?,
+        None => dialogue.clone(),
+    };
+    Ok(FontRoles { dialogue, name, ui })
 }
 
 // ---------------------------------------------------------------------------
@@ -1417,7 +1483,7 @@ fn draw_all(
     persistent: &Persistent,
     skip_mode: bool,
     toast: Option<&(String, f64)>,
-    font: &Font,
+    fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
     sw: f32,
@@ -1425,7 +1491,7 @@ fn draw_all(
 ) {
     let title_only = matches!(menu, Some(Menu::Title { .. }));
     if !title_only {
-        draw_world(story, story_screen, font, bundle, textures, sw, sh);
+        draw_world(story, story_screen, fonts, bundle, textures, sw, sh);
     }
     match menu {
         Some(Menu::Title {
@@ -1436,12 +1502,12 @@ fn draw_all(
             &story.project().meta.title,
             *selected,
             &title_items(*has_continue, *has_load),
-            font,
+            &fonts.ui,
             sw,
             sh,
         ),
         Some(Menu::Pause { selected }) => {
-            draw_menu_overlay("Paused", *selected, &pause_items(), None, font, sw, sh)
+            draw_menu_overlay("Paused", *selected, &pause_items(), None, &fonts.ui, sw, sh)
         }
         Some(Menu::Save {
             selected,
@@ -1454,7 +1520,7 @@ fn draw_all(
             *scroll,
             &slot_items(slots, false),
             Some("Click a slot; wheel to scroll; Esc/right-click to go back"),
-            font,
+            &fonts.ui,
             sw,
             sh,
         ),
@@ -1469,26 +1535,26 @@ fn draw_all(
             *scroll,
             &slot_items(slots, true),
             Some("Click a saved slot; wheel to scroll; Esc/right-click to go back"),
-            font,
+            &fonts.ui,
             sw,
             sh,
         ),
         Some(Menu::Backlog { scroll, .. }) => {
-            draw_backlog(story, *scroll, font, sw, sh);
+            draw_backlog(story, *scroll, &fonts.dialogue, &fonts.ui, sw, sh);
         }
         Some(Menu::Settings { selected, drag, .. }) => {
-            draw_settings(&persistent.settings, *selected, *drag, font, sw, sh);
+            draw_settings(&persistent.settings, *selected, *drag, &fonts.ui, sw, sh);
         }
         None => {
             if matches!(story_screen, StoryScreen::Line(_)) {
-                draw_quick_menu(&persistent.settings, skip_mode, font, sw, sh);
+                draw_quick_menu(&persistent.settings, skip_mode, &fonts.ui, sw, sh);
             }
-            draw_status_indicators(&persistent.settings, skip_mode, font, sw);
+            draw_status_indicators(&persistent.settings, skip_mode, &fonts.ui, sw);
         }
     }
 
     if let Some((message, _)) = toast {
-        draw_toast(message, font, sw, sh);
+        draw_toast(message, &fonts.ui, sw, sh);
     }
 }
 
@@ -1496,7 +1562,7 @@ fn draw_all(
 fn draw_world(
     story: &Story,
     screen: &StoryScreen,
-    font: &Font,
+    fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
     sw: f32,
@@ -1512,9 +1578,13 @@ fn draw_world(
     draw_sprites(visual, sw, sh, bundle, textures);
 
     match screen {
-        StoryScreen::Line(dialogue) => draw_dialogue(dialogue, font, sw, sh),
-        StoryScreen::Choice { options, selected } => draw_choice(options, *selected, font, sw, sh),
-        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), font, sw, sh),
+        StoryScreen::Line(dialogue) => {
+            draw_dialogue(dialogue, &fonts.dialogue, &fonts.name, sw, sh)
+        }
+        StoryScreen::Choice { options, selected } => {
+            draw_choice(options, *selected, &fonts.dialogue, sw, sh)
+        }
+        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), &fonts.dialogue, sw, sh),
         StoryScreen::Blank => {}
     }
 }
@@ -1581,7 +1651,7 @@ fn draw_sprite(
     );
 }
 
-fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
+fn draw_dialogue(dialogue: &Dialogue, font: &Font, name_font: &Font, sw: f32, sh: f32) {
     let box_x = BOX_MARGIN;
     let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
     let box_w = sw - BOX_MARGIN * 2.0;
@@ -1609,7 +1679,7 @@ fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
             box_x + TEXT_LEFT_PAD,
             box_y + TEXT_TOP_PAD + SPEAKER_SIZE as f32,
             TextParams {
-                font: Some(font),
+                font: Some(name_font),
                 font_size: SPEAKER_SIZE,
                 color: dialogue
                     .name_color
@@ -2334,16 +2404,16 @@ fn draw_status_indicators(settings: &Settings, skip_mode: bool, font: &Font, sw:
     );
 }
 
-fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
+fn draw_backlog(story: &Story, scroll: usize, line_font: &Font, ui_font: &Font, sw: f32, sh: f32) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 235));
     let heading = "Backlog";
-    let width = measure_text(heading, Some(font), 34, 1.0).width;
+    let width = measure_text(heading, Some(ui_font), 34, 1.0).width;
     draw_text_ex(
         heading,
         (sw - width) / 2.0,
         sh * 0.1,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 34,
             color: WHITE,
             ..Default::default()
@@ -2371,7 +2441,7 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
                 BOX_MARGIN + 8.0,
                 y,
                 TextParams {
-                    font: Some(font),
+                    font: Some(line_font),
                     font_size: 22,
                     color,
                     ..Default::default()
@@ -2384,7 +2454,7 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
             BOX_MARGIN + 8.0,
             y + 26.0,
             TextParams {
-                font: Some(font),
+                font: Some(line_font),
                 font_size: 22,
                 color: WHITE,
                 ..Default::default()
@@ -2394,13 +2464,13 @@ fn draw_backlog(story: &Story, scroll: usize, font: &Font, sw: f32, sh: f32) {
     }
 
     let hint = "Up/Down or wheel to scroll; Esc/right-click to go back";
-    let hint_width = measure_text(hint, Some(font), 18, 1.0).width;
+    let hint_width = measure_text(hint, Some(ui_font), 18, 1.0).width;
     draw_text_ex(
         hint,
         (sw - hint_width) / 2.0,
         sh - 24.0,
         TextParams {
-            font: Some(font),
+            font: Some(ui_font),
             font_size: 18,
             color: Color::from_rgba(150, 170, 210, 255),
             ..Default::default()
