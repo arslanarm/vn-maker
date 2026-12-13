@@ -718,8 +718,169 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Subset every custom theme font in `files` to the characters rendered with it.
-/// Returns glyph-coverage warnings (missing characters still render blank).
+/// Text that is actually rendered with each font role (dialogue/name/ui),
+/// derived from the theme's effective `TextStyle.font` per category.
+fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme) -> [String; 3] {
+    use vn_core::theme::FontRole;
+    fn role_index(role: FontRole) -> usize {
+        match role {
+            FontRole::Dialogue => 0,
+            FontRole::Name => 1,
+            FontRole::Ui => 2,
+        }
+    }
+    fn style_role(style: &vn_core::theme::TextStyle, default: FontRole) -> FontRole {
+        style.font.unwrap_or(default)
+    }
+    fn add(out: &mut [String; 3], role: FontRole, text: &str) {
+        if !text.is_empty() {
+            out[role_index(role)].push_str(text);
+            out[role_index(role)].push('\n');
+        }
+    }
+
+    let mut out: [String; 3] = Default::default();
+    let dialogue_style = &theme.dialogue.text;
+    let name_style = &theme.dialogue.name.text;
+    let choice_style = &theme.choices.button.text;
+    let menu_style = &theme.menus.button.text;
+    let heading_style = &theme.menus.heading;
+    let hint_style = &theme.menus.hint;
+    let quick_style = &theme.quick_bar.button.text;
+
+    // Title screen: project title, subtitle, title button labels.
+    add(
+        &mut out,
+        style_role(&theme.title.title_text, FontRole::Ui),
+        &project.meta.title,
+    );
+    add(
+        &mut out,
+        style_role(&theme.title.subtitle_text, FontRole::Ui),
+        &theme.strings.title.subtitle,
+    );
+    for button in &theme.title.buttons {
+        if let Some(label) = &button.label {
+            add(
+                &mut out,
+                style_role(&theme.title.button.text, FontRole::Ui),
+                label,
+            );
+        }
+    }
+
+    // Names: all character display names and every speaker name on a line.
+    for character in project.characters.values() {
+        add(
+            &mut out,
+            style_role(name_style, FontRole::Name),
+            &character.display_name,
+        );
+    }
+
+    // Scene titles appear in save-slot UI; lines/backlog use the dialogue font,
+    // choice options their own button style.
+    for scene in project.scenes.values() {
+        add(&mut out, FontRole::Ui, &scene.title);
+        for step in &scene.steps {
+            if let vn_core::Step::Line { speaker, text } = step {
+                add(
+                    &mut out,
+                    style_role(dialogue_style, FontRole::Dialogue),
+                    text,
+                );
+                if let Some(speaker) = speaker {
+                    let resolved = project
+                        .character(speaker)
+                        .map(|character| character.display_name.as_str())
+                        .unwrap_or(speaker);
+                    add(&mut out, style_role(name_style, FontRole::Name), resolved);
+                }
+            }
+        }
+        if let vn_core::Exit::Choice { options } = &scene.exit {
+            for option in options {
+                add(
+                    &mut out,
+                    style_role(choice_style, FontRole::Dialogue),
+                    &option.text,
+                );
+            }
+        }
+    }
+
+    let strings = &theme.strings;
+    let menu_role = style_role(menu_style, FontRole::Ui);
+    for text in [
+        &strings.menu.new_game,
+        &strings.menu.r#continue,
+        &strings.menu.load,
+        &strings.menu.settings,
+        &strings.menu.quit,
+        &strings.menu.resume,
+        &strings.menu.save,
+        &strings.menu.backlog,
+        &strings.menu.title,
+        &strings.menu.back,
+        &strings.menu.empty_slot,
+        &strings.settings.text_speed,
+        &strings.settings.auto_advance,
+        &strings.settings.auto_delay,
+        &strings.settings.skip_unread,
+        &strings.settings.music_volume,
+        &strings.settings.sound_volume,
+        &strings.toasts.quick_saved,
+        &strings.toasts.nothing_to_load,
+        &strings.toasts.loaded_quick_save,
+        &strings.toasts.no_saved_game,
+        &strings.toasts.saved_slot,
+        &strings.toasts.empty_slot,
+    ] {
+        add(&mut out, menu_role, text);
+    }
+    for text in [
+        &strings.headings.pause,
+        &strings.headings.save_game,
+        &strings.headings.load_game,
+        &strings.headings.settings,
+        &strings.headings.backlog,
+    ] {
+        add(&mut out, style_role(heading_style, FontRole::Ui), text);
+    }
+    add(&mut out, FontRole::Dialogue, &strings.headings.the_end);
+    for text in [
+        &strings.hints.backlog,
+        &strings.hints.save,
+        &strings.hints.load,
+        &strings.hints.settings,
+    ] {
+        add(&mut out, style_role(hint_style, FontRole::Ui), text);
+    }
+    add(&mut out, FontRole::Dialogue, &strings.hints.end);
+
+    for text in [
+        &strings.quick.backlog,
+        &strings.quick.skip,
+        &strings.quick.auto,
+        &strings.quick.save,
+        &strings.quick.load,
+        &strings.quick.quicksave,
+        &strings.quick.quickload,
+        &strings.quick.settings,
+    ] {
+        add(&mut out, style_role(quick_style, FontRole::Ui), text);
+    }
+    for button in &theme.quick_bar.buttons {
+        if let Some(label) = &button.label {
+            add(&mut out, style_role(quick_style, FontRole::Ui), label);
+        }
+    }
+
+    out
+}
+
+/// Subset every custom theme font in `files` to all rendered text.
+/// Coverage warnings use only the text actually drawn with that font's roles.
 fn subset_theme_fonts(
     files: &mut BTreeMap<String, Vec<u8>>,
     theme: &vn_core::theme::Theme,
@@ -731,22 +892,32 @@ fn subset_theme_fonts(
     let name = theme.fonts.name.as_ref().or(dialogue);
     let ui = theme.fonts.ui.as_ref().or(dialogue);
 
-    // Every custom font is subset to all rendered text (story + theme UI),
-    // regardless of the roles it is used for: a TextStyle can switch roles, and
-    // title/save-slot text uses the UI font. Roles are kept for the warning.
-    let mut per_font: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
-    for (spec, role) in [(dialogue, "dialogue"), (name, "name"), (ui, "ui")] {
-        if let Some(spec) = spec {
-            per_font.entry(spec.path.clone()).or_default().insert(role);
+    // Effective font path per role, including inheritance (name/ui -> dialogue).
+    let role_names = ["dialogue", "name", "ui"];
+    let role_paths = [
+        dialogue.map(|spec| spec.path.clone()),
+        name.map(|spec| spec.path.clone()),
+        ui.map(|spec| spec.path.clone()),
+    ];
+    let mut per_font: BTreeMap<String, (BTreeSet<usize>, BTreeSet<&'static str>)> = BTreeMap::new();
+    for (index, path) in role_paths.iter().enumerate() {
+        if let Some(path) = path {
+            let entry = per_font.entry(path.clone()).or_default();
+            entry.0.insert(index);
+            entry.1.insert(role_names[index]);
         }
     }
 
+    // Subsetting still covers every rendered character: a TextStyle can switch
+    // roles, and save slots/title draw text not tied to the font's own role.
     let mut full_text = crate::collect_font_text_with_theme(project, Some(theme));
     full_text.push_str(crate::UI_TEXT);
     let chars: BTreeSet<char> = full_text.chars().filter(|c| !c.is_control()).collect();
+    let subset_text: String = chars.iter().collect();
+    let rendered = rendered_role_text(project, theme);
 
     let mut warnings = Vec::new();
-    for (path, roles) in per_font {
+    for (path, (role_indices, roles)) in per_font {
         let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
             path: path.clone(),
             message: "theme references a font that is not in the project assets".into(),
@@ -756,10 +927,10 @@ fn subset_theme_fonts(
                 path: path.clone(),
                 message,
             })?;
-        let mut missing: Vec<char> = chars
+        let mut missing: Vec<char> = role_indices
             .iter()
-            .copied()
-            .filter(|c| !coverable.contains(&(*c as u32)))
+            .flat_map(|index| rendered[*index].chars())
+            .filter(|c| !c.is_control() && !coverable.contains(&(*c as u32)))
             .collect();
         missing.sort_unstable();
         missing.dedup();
@@ -780,8 +951,7 @@ fn subset_theme_fonts(
             });
         }
 
-        let text: String = chars.iter().collect();
-        let subset = crate::font::subset_font_for_text(bytes, &text).map_err(|message| {
+        let subset = crate::font::subset_font_for_text(bytes, &subset_text).map_err(|message| {
             ExportError::Font {
                 path: path.clone(),
                 message,
