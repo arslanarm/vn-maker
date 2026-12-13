@@ -539,3 +539,16 @@ pub fn preview_error(app: tauri::AppHandle, message: String) -> CommandResult<()
     app.emit("preview://error", PreviewErrorPayload { message })
         .map_err(|error| CommandError::new("internal", error.to_string()))
 }
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PreviewWarningPayload {
+    pub message: String,
+}
+
+/// A non-fatal preview problem (for example missing system audio decoders).
+/// Shown in Problems → Runtime; it never replaces the preview window.
+#[tauri::command(rename_all = "snake_case")]
+pub fn preview_warning(app: tauri::AppHandle, message: String) -> CommandResult<()> {
+    app.emit("preview://warning", PreviewWarningPayload { message })
+        .map_err(|error| CommandError::new("internal", error.to_string()))
+}

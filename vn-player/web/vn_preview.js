@@ -3,9 +3,9 @@
 // The player reads the `?scene=<id>` / `?step=<id>` query from this plugin and
 // reports the end / stuck state back to the wrapper page:
 //   postMessage({type:"vn-preview-stuck", scene}) / {type:"vn-preview-ended"}
-//   / {type:"vn-preview-error", message}
+//   / {type:"vn-preview-error", message} / {type:"vn-preview-audio-warning", message}
 // plus window.__VN_PREVIEW_ON_STUCK?.(scene) / window.__VN_PREVIEW_ON_END?.()
-// / window.__VN_PREVIEW_ON_ERROR?.(message).
+// / window.__VN_PREVIEW_ON_ERROR?.(message) / window.__VN_PREVIEW_ON_AUDIO_WARNING?.(message).
 //
 // Load after mq_js_bundle.js and before the wasm. Plain exported games with no
 // query string are unaffected. The notify helpers are also exposed on window so
@@ -53,9 +53,24 @@
     } catch (e) {}
   }
 
+  function notifyAudioWarning(message) {
+    var payload = { type: "vn-preview-audio-warning", message: message };
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(payload, "*");
+      }
+    } catch (e) {}
+    try {
+      if (typeof window.__VN_PREVIEW_ON_AUDIO_WARNING === "function") {
+        window.__VN_PREVIEW_ON_AUDIO_WARNING(message);
+      }
+    } catch (e) {}
+  }
+
   window.vnPreviewNotifyStuck = notifyStuck;
   window.vnPreviewNotifyEnd = notifyEnd;
   window.vnPreviewNotifyError = notifyError;
+  window.vnPreviewNotifyAudioWarning = notifyAudioWarning;
 
   miniquad_add_plugin({
     register_plugin: function (importObject) {
@@ -78,8 +93,32 @@
       importObject.env.vn_preview_error = function (messagePtr, messageLen) {
         notifyError(UTF8ToString(messagePtr, messageLen));
       };
+      importObject.env.vn_preview_audio_failed_count = function () {
+        return window.__VN_AUDIO_FAILURE_COUNT || 0;
+      };
+      importObject.env.vn_preview_audio = function (messagePtr, messageLen) {
+        notifyAudioWarning(UTF8ToString(messagePtr, messageLen));
+      };
     },
     name: "vn_preview",
     version: 1,
   });
+
+  // In the editor preview, a missing WebGL context would otherwise leave the
+  // window black. Only check when a start scene was requested (exported games
+  // are unaffected) and report a readable error instead.
+  if (/[?&]scene=/.test(window.location.search)) {
+    try {
+      var probe = document.createElement("canvas");
+      var gl = probe.getContext("webgl2") || probe.getContext("webgl");
+      if (!gl) {
+        notifyError(
+          "This preview needs WebGL, but WebKit could not create a WebGL context. " +
+            "Try updating the graphics driver or run the editor with GDK_BACKEND=x11.",
+        );
+      }
+    } catch (e) {
+      notifyError("This preview needs WebGL, but the WebGL check failed: " + e);
+    }
+  }
 })();

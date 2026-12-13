@@ -87,6 +87,7 @@ export interface EditorState {
   closePreview(): void;
   previewStuck(scene: string): void;
   previewFailed(message: string): void;
+  previewWarning(message: string): void;
   markPreviewEnded(): void;
 }
 
@@ -375,6 +376,17 @@ export function createEditorStore(api: EditorApi) {
         previewError: message,
         error: state.preview ? state.error : `Preview failed: ${message}`,
       }));
+    },
+    previewWarning(message) {
+      const issue: Issue = {
+        severity: "warning",
+        kind: "missing_asset",
+        scene: null,
+        step: null,
+        field: "runtime",
+        message,
+      };
+      set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
     markPreviewEnded() {
       set({ previewEnded: true });

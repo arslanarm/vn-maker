@@ -4352,6 +4352,49 @@ impl Audio {
     }
 }
 
+/// Per-file cap for one audio load. A browser whose `decodeAudioData` never
+/// settles must not hold the first frame forever.
+const AUDIO_LOAD_TIMEOUT: f64 = 3.0;
+/// Total time spent on audio before the story starts; later files are skipped.
+const AUDIO_LOAD_BUDGET: f64 = 6.0;
+
+/// The warning shown in the editor preview when some sounds could not load.
+/// `None` when everything loaded.
+fn audio_warning(failed: &[String]) -> Option<String> {
+    if failed.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "Sound is unavailable: this system has no OGG decoder (GStreamer) or audio output. \
+         The game continues without sound ({}).",
+        failed.join(", ")
+    ))
+}
+
+/// Await `load_sound_from_bytes`, but give up after `timeout` seconds. On the
+/// web quad-snd waits for a callback that never comes on a decode error; the
+/// console.warn/error patch marks such buffers loaded, and this timeout covers
+/// a decoder that hangs without calling back at all.
+async fn load_sound_with_timeout(bytes: &[u8], timeout: f64) -> Result<Sound, String> {
+    use std::future::Future;
+    use std::task::{Context, Poll};
+
+    let mut loading = Box::pin(load_sound_from_bytes(bytes));
+    let deadline = get_time() + timeout.max(0.0);
+    let mut context = Context::from_waker(std::task::Waker::noop());
+    loop {
+        match loading.as_mut().poll(&mut context) {
+            Poll::Ready(result) => return result.map_err(|error| error.to_string()),
+            Poll::Pending => {
+                if get_time() >= deadline {
+                    return Err(format!("timed out after {timeout:.1}s"));
+                }
+                next_frame().await;
+            }
+        }
+    }
+}
+
 async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
     let mut sounds = HashMap::new();
     let paths: Vec<String> = bundle
@@ -4360,27 +4403,47 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
         .map(str::to_string)
         .collect();
 
-    for path in paths {
-        if !is_supported(&path) {
+    let deadline = get_time() + AUDIO_LOAD_BUDGET;
+    let mut failed: Vec<String> = Vec::new();
+    for (index, path) in paths.iter().enumerate() {
+        if !is_supported(path) {
             eprintln!("unsupported audio format `{path}`: this platform cannot play it");
             continue;
         }
-        let Some(bytes) = bundle.asset(&path) else {
+        let Some(bytes) = bundle.asset(path) else {
             continue;
         };
         #[cfg(not(target_arch = "wasm32"))]
-        if let Err(reason) = crate::audio_probe::probe(&path, bytes) {
+        if let Err(reason) = crate::audio_probe::probe(path, bytes) {
             eprintln!("could not load audio `{path}`: {reason}");
+            failed.push(path.clone());
             continue;
         }
-        match load_sound_from_bytes(bytes).await {
+        let remaining = deadline - get_time();
+        if remaining <= 0.0 {
+            eprintln!("audio loading budget exhausted; skipping `{path}` and later files");
+            failed.extend(paths[index..].iter().cloned());
+            break;
+        }
+        let before = crate::preview::audio_failures();
+        match load_sound_with_timeout(bytes, remaining.min(AUDIO_LOAD_TIMEOUT)).await {
             Ok(sound) => {
-                sounds.insert(path, sound);
+                if crate::preview::audio_failures() > before {
+                    eprintln!("could not decode audio `{path}`: the system decoder rejected it");
+                    failed.push(path.clone());
+                } else {
+                    sounds.insert(path.clone(), sound);
+                }
             }
             Err(error) => {
                 eprintln!("could not load audio `{path}`: {error}");
+                failed.push(path.clone());
             }
         }
+    }
+    if let Some(message) = audio_warning(&failed) {
+        eprintln!("{message}");
+        crate::preview::report_audio_warning(&message);
     }
     sounds
 }
@@ -4388,6 +4451,23 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[test]
+    fn missing_audio_keeps_the_game_running() {
+        assert_eq!(audio_warning(&[]), None);
+        let warning = audio_warning(&["assets/audio/theme.ogg".to_string()]).unwrap();
+        assert!(warning.contains("continues without sound"));
+        assert!(warning.contains("theme.ogg"));
+
+        // The audio store simply has no entry; music/effects then log and the
+        // story keeps going instead of panicking.
+        let mut audio = Audio::new(HashMap::new());
+        audio.unlocked = true;
+        audio.set_music(Some("assets/audio/theme.ogg"), true, 1.0);
+        audio.play_effect("assets/audio/chime.ogg", 1.0);
+        audio.set_music_volume(0.5);
+    }
 
     #[test]
     fn restored_state_keeps_its_draw_order() {

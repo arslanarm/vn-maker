@@ -114,6 +114,36 @@ pub fn report_error(message: &str) {
     }
 }
 
+/// Number of audio buffers the browser failed to decode (WebKitGTK without a
+/// GStreamer OGG decoder, for example). Always 0 outside the wasm preview.
+pub fn audio_failures() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe { ffi::vn_preview_audio_failed_count() }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        0
+    }
+}
+
+/// Tell the editor preview that the game continues without sound. No-op in
+/// exported games (no `?scene=` request) and on native.
+pub fn report_audio_warning(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if requested().is_some() {
+            unsafe {
+                ffi::vn_preview_audio(message.as_ptr(), message.len() as u32);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = message;
+    }
+}
+
 /// Tell the wrapper page how the story ended. `Some(scene)` = stuck in a loop;
 /// `None` = normal end. No-op on native.
 pub fn report_end(stuck: Option<&str>) {
@@ -138,6 +168,8 @@ mod ffi {
         pub fn vn_preview_stuck(scene_ptr: *const u8, scene_len: u32);
         pub fn vn_preview_end();
         pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
+        pub fn vn_preview_audio_failed_count() -> u32;
+        pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
     }
 }
 
