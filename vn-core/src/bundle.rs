@@ -30,6 +30,9 @@ use crate::model::Project;
 pub const BUNDLE_VERSION: u32 = 1;
 /// Name of the manifest entry inside the archive.
 pub const MANIFEST_PATH: &str = "manifest.json";
+/// Upper bound for one unpacked entry. A crafted/broken header cannot make us
+/// allocate absurd amounts on wasm32 (where `usize` is 32 bits).
+pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 
 /// A problem packing or opening a bundle.
 #[derive(Clone, Debug, PartialEq)]
@@ -242,9 +245,6 @@ pub fn write_archive(
     }
 
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
-        .last_modified_time(zip::DateTime::default());
 
     let mut manifest_json =
         serde_json::to_vec_pretty(manifest).map_err(|error| BundleError::InvalidManifest {
@@ -252,13 +252,13 @@ pub fn write_archive(
         })?;
     manifest_json.push(b'\n');
     writer
-        .start_file(MANIFEST_PATH, options)
+        .start_file(MANIFEST_PATH, write_options(MANIFEST_PATH))
         .map_err(archive_error)?;
     writer.write_all(&manifest_json).map_err(archive_error)?;
 
     for (path, bytes) in files {
         writer
-            .start_file(path.as_str(), options)
+            .start_file(path.as_str(), write_options(path))
             .map_err(archive_error)?;
         writer.write_all(bytes).map_err(archive_error)?;
     }
@@ -282,14 +282,13 @@ impl Bundle {
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(archive_error)?;
         let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         for index in 0..archive.len() {
-            let mut entry = archive.by_index(index).map_err(archive_error)?;
+            let entry = archive.by_index(index).map_err(archive_error)?;
             if entry.is_dir() {
                 continue;
             }
             let path = entry.name().to_string();
             validate_entry_path(&path)?;
-            let mut contents = Vec::with_capacity(entry.size() as usize);
-            entry.read_to_end(&mut contents).map_err(archive_error)?;
+            let contents = read_entry(entry, &path, MAX_ENTRY_BYTES)?;
             if raw.insert(path.clone(), contents).is_some() {
                 return Err(BundleError::DuplicateEntry { path });
             }
@@ -439,5 +438,73 @@ fn verify_entries(
 fn archive_error(error: impl fmt::Display) -> BundleError {
     BundleError::Archive {
         message: error.to_string(),
+    }
+}
+
+/// Images/audio are already compressed; store them as-is (deflate wastes pack
+/// time and would force decompressing an asset to read it).
+fn write_options(path: &str) -> zip::write::SimpleFileOptions {
+    let method = if is_already_compressed(path) {
+        zip::CompressionMethod::Stored
+    } else {
+        zip::CompressionMethod::Deflated
+    };
+    zip::write::SimpleFileOptions::default()
+        .compression_method(method)
+        .last_modified_time(zip::DateTime::default())
+}
+
+fn is_already_compressed(path: &str) -> bool {
+    let extension = path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(
+        extension.as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "ogg" | "mp3" | "zip"
+    )
+}
+
+/// Read one archive entry, refusing anything over `limit` bytes. Never trusts
+/// the size in the (untrusted) zip header.
+fn read_entry<R: Read>(reader: R, path: &str, limit: u64) -> Result<Vec<u8>, BundleError> {
+    let mut contents = Vec::new();
+    let read = reader
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut contents)
+        .map_err(archive_error)?;
+    if read as u64 > limit {
+        return Err(BundleError::Archive {
+            message: format!("`{path}` is larger than the {limit}-byte entry limit"),
+        });
+    }
+    Ok(contents)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn read_entry_enforces_the_limit() {
+        let data = vec![0u8; 10];
+        assert_eq!(
+            read_entry(Cursor::new(data.clone()), "ok", 10).unwrap(),
+            data
+        );
+        assert!(matches!(
+            read_entry(Cursor::new(data), "big", 4).unwrap_err(),
+            BundleError::Archive { .. }
+        ));
+    }
+
+    #[test]
+    fn images_are_stored_and_json_deflated() {
+        assert!(is_already_compressed("assets/images/a.PNG"));
+        assert!(is_already_compressed("assets/audio/a.ogg"));
+        assert!(!is_already_compressed("assets/audio/a.wav"));
+        assert!(!is_already_compressed("project.json"));
     }
 }

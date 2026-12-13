@@ -50,6 +50,9 @@ fn collect_files(
         if file_type.is_dir() {
             collect_files(root, &path, out)?;
         } else if file_type.is_file() {
+            if is_os_junk(path.file_name().and_then(|name| name.to_str())) {
+                continue;
+            }
             let relative = relative_path(root, &path)?;
             if !should_pack(&relative) {
                 continue;
@@ -81,15 +84,64 @@ fn should_pack(path: &str) -> bool {
         || path.starts_with("assets/")
 }
 
+/// OS metadata that artists' machines drop into asset folders.
+fn is_os_junk(name: Option<&str>) -> bool {
+    match name {
+        None => true,
+        Some(name) => {
+            name.starts_with('.')
+                || name.eq_ignore_ascii_case("Thumbs.db")
+                || name.eq_ignore_ascii_case("desktop.ini")
+        }
+    }
+}
+
 /// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn exposes_version() {
         assert!(!VERSION.is_empty());
+    }
+
+    #[test]
+    fn pack_project_dir_skips_os_junk() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("vn-export-junk-{}-{unique}", std::process::id()));
+        let assets = root.join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::create_dir_all(root.join("scenes")).unwrap();
+        std::fs::write(
+            root.join("project.json"),
+            r#"{"format_version":1,"title":"T","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("scenes/s.json"),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#,
+        )
+        .unwrap();
+        std::fs::write(assets.join("bg.png"), b"png").unwrap();
+        std::fs::write(assets.join(".DS_Store"), b"junk").unwrap();
+        std::fs::write(assets.join("Thumbs.db"), b"junk").unwrap();
+        std::fs::write(assets.join("._bg.png"), b"junk").unwrap();
+
+        let bytes = pack_project_dir(&root).unwrap();
+        let bundle = Bundle::open(&bytes).unwrap();
+        assert_eq!(bundle.asset("assets/bg.png"), Some(&b"png"[..]));
+        assert_eq!(bundle.asset("assets/.DS_Store"), None);
+        assert_eq!(bundle.asset("assets/Thumbs.db"), None);
+        assert_eq!(bundle.asset("assets/._bg.png"), None);
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
