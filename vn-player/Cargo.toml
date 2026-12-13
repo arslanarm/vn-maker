@@ -6,5 +6,33 @@ rust-version.workspace = true
 license.workspace = true
 description = "VN-Maker game runtime (macroquad, native + wasm32). Loads a bundle and plays it."
 
+[features]
+default = []
+# The macroquad runtime. Off by default so `cargo test`/clippy for the whole
+# workspace do not need ALSA headers on CI; the player and the wave-1 spike
+# enable it. Native builds additionally need the ALSA link workaround (see
+# wiki `how-to-run`).
+runtime = [
+    "dep:macroquad",
+    "dep:image",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:dirs",
+]
+
 [dependencies]
 vn-core = { workspace = true }
+macroquad = { version = "0.4", features = ["audio"], optional = true }
+# macroquad only enables png + tga by default; the VN brief needs jpeg and
+# webp too. Feature unification turns them on inside macroquad's own image dep.
+image = { version = "0.24", default-features = false, features = ["jpeg", "webp"], optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Per-user save directory for native builds.
+dirs = { version = "5", optional = true }
+
+[[example]]
+name = "spike"
+required-features = ["runtime"]
