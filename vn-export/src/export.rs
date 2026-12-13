@@ -2,8 +2,10 @@
 //! template into a distributable build for a target platform.
 //!
 //! Layouts (see the wave-4 task and `how-to-run`):
-//! - linux / macOS: a folder `<Game>-<target>/` with the player renamed to the
-//!   game name (executable), `game.vnb`, `licenses/`.
+//! - linux: `<Game>-linux.tar.gz` with `<Game>-linux/<Game>` (mode 0755 in the
+//!   tar header), `game.vnb`, `licenses/`.
+//! - macOS: folder `<Game>-macos/` containing `<Game>.app` (`Contents/MacOS/<Game>`,
+//!   `Contents/Resources/game.vnb`, `Contents/Resources/licenses/`).
 //! - windows: `<Game>-windows.zip` with `<Game>.exe`, `game.vnb`, `licenses/`.
 //! - web: `<Game>-web.zip` with `index.html` (title = game title), the wasm and
 //!   JS loader, `game.vnb`, `licenses/`.

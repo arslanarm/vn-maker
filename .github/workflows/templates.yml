@@ -27,6 +27,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: System dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Cache the full Noto CJK font
+        uses: actions/cache@v4
+        with:
+          path: assets-cache/fonts
+          key: noto-cjk-${{ runner.os }}-${{ hashFiles('scripts/fetch-font.sh') }}
       - name: Fetch full Noto CJK font
         run: scripts/fetch-font.sh
       - name: Build template and run export E2E
@@ -51,6 +56,11 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Install binaryen (wasm-opt) and audio deps
         run: sudo apt-get update && sudo apt-get install -y binaryen libasound2-dev pkg-config
+      - name: Cache the full Noto CJK font
+        uses: actions/cache@v4
+        with:
+          path: assets-cache/fonts
+          key: noto-cjk-${{ runner.os }}-${{ hashFiles('scripts/fetch-font.sh') }}
       - name: Fetch full Noto CJK font
         run: scripts/fetch-font.sh
       - name: Build template and run export E2E
@@ -77,6 +87,11 @@ jobs:
           cp vn-player/assets/font/OFL.txt dist/templates/windows/OFL.txt
           cargo run -q -p vn-export --bin vn-export-cli -- notices \
             --target x86_64-pc-windows-msvc --out dist/templates/windows/THIRD_PARTY.txt
+      - name: Cache the full Noto CJK font
+        uses: actions/cache@v4
+        with:
+          path: assets-cache/fonts
+          key: noto-cjk-${{ runner.os }}-${{ hashFiles('scripts/fetch-font.sh') }}
       - name: Fetch full Noto CJK font
         run: scripts/fetch-font.sh
       - name: Run export E2E (native Windows player)
@@ -109,6 +124,11 @@ jobs:
           cp vn-player/assets/font/OFL.txt dist/templates/macos/OFL.txt
           cargo run -q -p vn-export --bin vn-export-cli -- notices \
             --target aarch64-apple-darwin --out dist/templates/macos/THIRD_PARTY.txt
+      - name: Cache the full Noto CJK font
+        uses: actions/cache@v4
+        with:
+          path: assets-cache/fonts
+          key: noto-cjk-${{ runner.os }}-${{ hashFiles('scripts/fetch-font.sh') }}
       - name: Fetch full Noto CJK font
         run: scripts/fetch-font.sh
       - name: Run export E2E (native macOS .app)
