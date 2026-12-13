@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use serde::de::{DeserializeOwned, IntoDeserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -88,9 +89,7 @@ impl SaveSlot {
         let value = parse(text)?;
         let from = read_version(&value)?;
         let value = migrate_save(value, from)?;
-        let slot: SaveSlot = serde_json::from_value(value).map_err(|e| SaveError::Parse {
-            message: e.to_string(),
-        })?;
+        let slot: SaveSlot = deserialize(value)?;
         if slot.format_version != SAVE_FORMAT_VERSION {
             return Err(SaveError::UnsupportedVersion {
                 found: slot.format_version,
@@ -179,6 +178,38 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// Lowest allowed text speed; never zero (the player may divide by it).
+    pub const TEXT_SPEED_MIN: f32 = 1.0;
+    /// Highest allowed text speed.
+    pub const TEXT_SPEED_MAX: f32 = 200.0;
+
+    /// Clamp values loaded from user-editable storage to safe ranges. Volumes to
+    /// `0..=1`, `text_speed` to `TEXT_SPEED_MIN..=TEXT_SPEED_MAX`, `auto_delay`
+    /// to `>= 0`; NaN/infinite values fall back to the defaults.
+    pub fn sanitized(&self) -> Settings {
+        Settings {
+            text_speed: finite_or(self.text_speed, Self::default().text_speed)
+                .clamp(Self::TEXT_SPEED_MIN, Self::TEXT_SPEED_MAX),
+            auto_advance: self.auto_advance,
+            auto_delay: finite_or(self.auto_delay, Self::default().auto_delay).max(0.0),
+            skip_unread: self.skip_unread,
+            music_volume: finite_or(self.music_volume, Self::default().music_volume)
+                .clamp(0.0, 1.0),
+            sound_volume: finite_or(self.sound_volume, Self::default().sound_volume)
+                .clamp(0.0, 1.0),
+        }
+    }
+}
+
+fn finite_or(value: f32, fallback: f32) -> f32 {
+    if value.is_finite() {
+        value
+    } else {
+        fallback
+    }
+}
+
 /// Global, cross-slot data: seen lines (for skip-read-text) and settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Persistent {
@@ -208,10 +239,9 @@ impl Persistent {
         let value = parse(text)?;
         let from = read_version(&value)?;
         let value = migrate_persistent(value, from)?;
-        let persistent: Persistent =
-            serde_json::from_value(value).map_err(|e| SaveError::Parse {
-                message: e.to_string(),
-            })?;
+        let mut persistent: Persistent = deserialize(value)?;
+        // User-editable storage: never trust the numbers.
+        persistent.settings = persistent.settings.sanitized();
         if persistent.format_version != PERSISTENT_FORMAT_VERSION {
             return Err(SaveError::UnsupportedVersion {
                 found: persistent.format_version,
@@ -298,7 +328,7 @@ fn reconcile(project: &Project, state: &mut StoryState) {
             .or_insert_with(|| variable.default.clone());
     }
 
-    backfill_resolved(project, state);
+    resolve_presentation_data(project, state);
 
     if state.backlog.len() > MAX_BACKLOG {
         let excess = state.backlog.len() - MAX_BACKLOG;
@@ -306,36 +336,48 @@ fn reconcile(project: &Project, state: &mut StoryState) {
     }
 }
 
-/// Fill resolved drawing data that older saves did not store (sprite image
-/// paths, speaker names/colours) from the current project, so the player can
-/// redraw the screen and backlog after loading without reading the format.
-fn backfill_resolved(project: &Project, state: &mut StoryState) {
+/// Refresh resolved drawing data (sprite image paths, speaker names/colours)
+/// from the current project, so the player can redraw the screen and backlog
+/// after loading without reading the format, and so renamed expressions or
+/// characters point at the new values. Missing assets become `None`.
+fn resolve_presentation_data(project: &Project, state: &mut StoryState) {
     for (character_id, sprite) in state.visual.sprites.iter_mut() {
-        if sprite.asset.is_none() {
-            sprite.asset = project
-                .character(character_id)
-                .and_then(|character| character.expressions.get(&sprite.expression).cloned());
-        }
+        sprite.asset = project
+            .character(character_id)
+            .and_then(|character| character.expressions.get(&sprite.expression).cloned());
     }
     for line in &mut state.backlog {
-        backfill_line(project, line);
+        resolve_line(project, line);
     }
     if let Some(line) = state.visual.current_line.as_mut() {
-        backfill_line(project, line);
+        resolve_line(project, line);
     }
 }
 
-fn backfill_line(project: &Project, line: &mut BacklogLine) {
-    if line.speaker_name.is_none() {
-        let (speaker_name, name_color) = resolve_speaker(project, line.speaker.as_deref());
-        line.speaker_name = speaker_name;
-        line.name_color = name_color;
-    }
+fn resolve_line(project: &Project, line: &mut BacklogLine) {
+    let (speaker_name, name_color) = resolve_speaker(project, line.speaker.as_deref());
+    line.speaker_name = speaker_name;
+    line.name_color = name_color;
 }
 
 fn parse(text: &str) -> Result<Value, SaveError> {
     serde_json::from_str(text).map_err(|e| SaveError::Parse {
         message: e.to_string(),
+    })
+}
+
+fn deserialize<T: DeserializeOwned>(value: Value) -> Result<T, SaveError> {
+    let deserializer = value.into_deserializer();
+    serde_path_to_error::deserialize(deserializer).map_err(|e| {
+        let field_path = e.path().to_string();
+        let inner = e.into_inner().to_string();
+        SaveError::Parse {
+            message: if field_path.is_empty() {
+                inner
+            } else {
+                format!("{field_path}: {inner}")
+            },
+        }
     })
 }
 

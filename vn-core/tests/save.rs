@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use vn_core::{
-    BacklogLine, Event, LineKey, Persistent, Project, SaveError, SaveSlot, Story, Value,
+    BacklogLine, Event, LineKey, Persistent, Project, SaveError, SaveSlot, Settings, Story, Value,
 };
 
 fn demo_root() -> PathBuf {
@@ -334,4 +334,118 @@ fn old_saves_get_resolved_data_backfilled_on_load() {
         resumed.backlog().last().unwrap().name_color.as_deref(),
         Some("#ff88aa")
     );
+}
+
+#[test]
+fn renamed_assets_and_speakers_are_reresolved_on_load() {
+    let project = demo_project();
+    let slot = {
+        let story = story_at_first_line(&project);
+        story.to_save(0)
+    };
+
+    // The artist changed the expression image and the character between save and load.
+    let mut project = project;
+    let anna = project.characters.get_mut("anna").unwrap();
+    anna.expressions
+        .insert("neutral".into(), "assets/images/anna_v2.png".into());
+    anna.display_name = "Anne".into();
+    anna.name_color = Some("#123456".into());
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(
+        resumed.visual().sprites["anna"].asset.as_deref(),
+        Some("assets/images/anna_v2.png")
+    );
+    let line = resumed.visual().current_line.as_ref().unwrap();
+    assert_eq!(line.speaker_name.as_deref(), Some("Anne"));
+    assert_eq!(line.name_color.as_deref(), Some("#123456"));
+    assert_eq!(
+        resumed.backlog().last().unwrap().speaker_name.as_deref(),
+        Some("Anne")
+    );
+}
+
+#[test]
+fn save_without_resolved_fields_still_loads() {
+    let project = demo_project();
+    let slot = {
+        let story = story_at_first_line(&project);
+        story.to_save(0)
+    };
+
+    // Simulate an older v1 save written before the resolved fields existed.
+    let mut value = serde_json::to_value(&slot).unwrap();
+    let state = value.get_mut("story_state").unwrap();
+    let visual = state.get_mut("visual").unwrap();
+    if let Some(sprites) = visual.get_mut("sprites").and_then(|v| v.as_object_mut()) {
+        for sprite in sprites.values_mut() {
+            sprite.as_object_mut().unwrap().remove("asset");
+        }
+    }
+    if let Some(line) = visual
+        .get_mut("current_line")
+        .and_then(|v| v.as_object_mut())
+    {
+        line.remove("speaker_name");
+        line.remove("name_color");
+    }
+    if let Some(backlog) = state.get_mut("backlog").and_then(|v| v.as_array_mut()) {
+        for line in backlog {
+            let object = line.as_object_mut().unwrap();
+            object.remove("speaker_name");
+            object.remove("name_color");
+        }
+    }
+    let text = serde_json::to_string(&value).unwrap();
+
+    let loaded = SaveSlot::from_json(&text).unwrap();
+    let resumed = Story::from_save(&project, &loaded).unwrap();
+    assert_eq!(
+        resumed.visual().sprites["anna"].asset.as_deref(),
+        Some("assets/images/anna_neutral.png")
+    );
+    assert_eq!(
+        resumed
+            .visual()
+            .current_line
+            .as_ref()
+            .unwrap()
+            .speaker_name
+            .as_deref(),
+        Some("Anna")
+    );
+}
+
+#[test]
+fn settings_are_sanitised() {
+    let bad = Settings {
+        text_speed: 0.0,
+        auto_advance: true,
+        auto_delay: -3.0,
+        skip_unread: true,
+        music_volume: 5.0,
+        sound_volume: f32::NAN,
+    };
+    let safe = bad.sanitized();
+    assert_eq!(safe.text_speed, Settings::TEXT_SPEED_MIN);
+    assert_eq!(safe.auto_delay, 0.0);
+    assert!(safe.auto_advance && safe.skip_unread);
+    assert_eq!(safe.music_volume, 1.0);
+    assert_eq!(safe.sound_volume, Settings::default().sound_volume);
+
+    // Parsing user-editable JSON applies the same clamping.
+    let json = r#"{
+        "format_version": 1,
+        "seen_lines": [],
+        "settings": {
+            "text_speed": 0.0, "auto_advance": false, "auto_delay": -1.0,
+            "skip_unread": false, "music_volume": 9.0, "sound_volume": -2.0
+        }
+    }"#;
+    let persistent = Persistent::from_json(json).unwrap();
+    assert_eq!(persistent.settings.text_speed, Settings::TEXT_SPEED_MIN);
+    assert_eq!(persistent.settings.auto_delay, 0.0);
+    assert_eq!(persistent.settings.music_volume, 1.0);
+    assert_eq!(persistent.settings.sound_volume, 0.0);
 }
