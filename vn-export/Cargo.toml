@@ -10,6 +10,8 @@ description = "Packs a VN-Maker project into a bundle and combines it with a pre
 vn-core = { workspace = true }
 zip = { workspace = true }
 serde_json = { workspace = true }
+tar = { workspace = true }
+flate2 = { workspace = true }
 puremp3 = { workspace = true }
 chelys-vorbis = { workspace = true }
 chelys-ogg = { workspace = true }

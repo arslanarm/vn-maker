@@ -43,11 +43,18 @@ for target in linux windows web; do
     export_one "$target"
 done
 
-GAME_DIR=$(find "$OUT" -maxdepth 1 -type d -name '*-linux' | head -n 1)
-[ -n "$GAME_DIR" ] || { echo "no linux output directory found" >&2; exit 1; }
-BASE=$(basename "$GAME_DIR")
+TARBALL=$(find "$OUT" -maxdepth 1 -name '*-linux.tar.gz' | head -n 1)
+[ -n "$TARBALL" ] || { echo "no linux tarball found" >&2; exit 1; }
+BASE=$(basename "$TARBALL" .tar.gz)
 BASE=${BASE%-linux}
 echo "game name: $BASE"
+
+LINUX_UNPACK="$OUT/linux-unpacked"
+rm -rf "$LINUX_UNPACK"
+mkdir -p "$LINUX_UNPACK"
+PYTHONWARNINGS=ignore::DeprecationWarning python3 -m tarfile -e "$TARBALL" "$LINUX_UNPACK"
+GAME_DIR="$LINUX_UNPACK/$BASE-linux"
+[ -d "$GAME_DIR" ] || { echo "tar.gz did not contain $BASE-linux/" >&2; exit 1; }
 
 game_vnb="$GAME_DIR/game.vnb"
 licenses="$GAME_DIR/licenses"

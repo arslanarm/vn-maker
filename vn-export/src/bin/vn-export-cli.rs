@@ -53,7 +53,10 @@ fn notices(args: &[String]) -> Result<(), String> {
         match arg.as_str() {
             "--target" => target = Some(value(&mut iter, "--target")?),
             "--out" => out = Some(PathBuf::from(value(&mut iter, "--out")?)),
-            other => return Err(format!("unexpected argument `{other}`")),
+            other => {
+                print_usage();
+                return Err(format!("unexpected argument `{other}`"));
+            }
         }
     }
     let target = target.ok_or("--target is required")?;
@@ -80,9 +83,13 @@ fn run_export(args: &[String]) -> Result<(), String> {
             "--out" => out = Some(PathBuf::from(value(&mut iter, "--out")?)),
             "--font" => font = Some(PathBuf::from(value(&mut iter, "--font")?)),
             "--license" => license = Some(PathBuf::from(value(&mut iter, "--license")?)),
-            other if other.starts_with("--") => return Err(format!("unknown option `{other}`")),
+            other if other.starts_with("--") => {
+                print_usage();
+                return Err(format!("unknown option `{other}`"));
+            }
             other => {
                 if project.is_some() {
+                    print_usage();
                     return Err(format!("unexpected argument `{other}`"));
                 }
                 project = Some(PathBuf::from(other));

@@ -59,8 +59,37 @@ fn zip_entries(path: &Path) -> zip::ZipArchive<std::fs::File> {
     zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap()
 }
 
+/// (path, mode, bytes) for every entry in a `.tar.gz`.
+fn tar_entries(path: &Path) -> Vec<(String, u32, Vec<u8>)> {
+    let file = std::fs::File::open(path).unwrap();
+    let decoder = flate2::read::GzDecoder::new(file);
+    let mut archive = tar::Archive::new(decoder);
+    let mut entries = Vec::new();
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let path = entry.path().unwrap().to_string_lossy().into_owned();
+        let mode = entry.header().mode().unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        entries.push((path, mode, bytes));
+    }
+    entries
+}
+
+fn find_entry<'a>(entries: &'a [(String, u32, Vec<u8>)], name: &str) -> &'a (String, u32, Vec<u8>) {
+    entries
+        .iter()
+        .find(|(path, _, _)| path == name)
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {name}; have {:?}",
+                entries.iter().map(|e| &e.0).collect::<Vec<_>>()
+            )
+        })
+}
+
 #[test]
-fn exports_linux_folder() {
+fn exports_linux_tar_gz_with_executable_mode() {
     let dir = temp_dir("linux");
     let project = dir.join("project");
     let templates = dir.join("templates");
@@ -79,23 +108,22 @@ fn exports_linux_folder() {
     assert_eq!(report.game_name, "Test_Game");
     assert!(report.bundle_size > 0);
     assert!(report.warnings.is_empty());
+    assert_eq!(report.output, out.join("Test_Game-linux.tar.gz"));
 
-    let folder = out.join("Test_Game-linux");
-    assert_eq!(
-        std::fs::read(folder.join("Test_Game")).unwrap(),
-        b"linux-player-bytes"
-    );
-    let bundle = vn_core::bundle::Bundle::open(&std::fs::read(folder.join("game.vnb")).unwrap())
-        .expect("bundle opens");
+    let entries = tar_entries(&report.output);
+    let (_, mode, binary) = find_entry(&entries, "Test_Game-linux/Test_Game");
+    assert_eq!(*mode & 0o777, 0o755, "player must be executable");
+    assert_eq!(binary, b"linux-player-bytes");
+
+    let (_, _, bundle) = find_entry(&entries, "Test_Game-linux/game.vnb");
+    let bundle = vn_core::bundle::Bundle::open(bundle).expect("bundle opens");
     assert_eq!(bundle.project().meta.title, "Test Game");
-    assert_eq!(
-        std::fs::read(folder.join("licenses/OFL-player-font.txt")).unwrap(),
-        b"OFL licence text"
-    );
-    assert_eq!(
-        std::fs::read(folder.join("licenses/THIRD_PARTY.txt")).unwrap(),
-        b"third party notices"
-    );
+
+    let (_, mode, ofl) = find_entry(&entries, "Test_Game-linux/licenses/OFL-player-font.txt");
+    assert_eq!(*mode & 0o777, 0o644);
+    assert_eq!(ofl, b"OFL licence text");
+    let (_, _, notices) = find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt");
+    assert_eq!(notices, b"third party notices");
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -205,15 +233,11 @@ fn ships_both_font_licenses() {
     };
 
     export(&project, ExportTarget::Linux, &templates, &out, options).expect("export linux");
-    let folder = out.join("Test_Game-linux");
-    assert_eq!(
-        std::fs::read(folder.join("licenses/OFL-game-font.txt")).unwrap(),
-        marker
-    );
-    assert_eq!(
-        std::fs::read(folder.join("licenses/OFL-player-font.txt")).unwrap(),
-        b"OFL licence text"
-    );
+    let entries = tar_entries(&out.join("Test_Game-linux.tar.gz"));
+    let (_, _, game_ofl) = find_entry(&entries, "Test_Game-linux/licenses/OFL-game-font.txt");
+    assert_eq!(game_ofl, marker);
+    let (_, _, player_ofl) = find_entry(&entries, "Test_Game-linux/licenses/OFL-player-font.txt");
+    assert_eq!(player_ofl, b"OFL licence text");
 
     export(&project, ExportTarget::Web, &templates, &out, options).expect("export web");
     let mut archive = zip_entries(&out.join("Test_Game-web.zip"));

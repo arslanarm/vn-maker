@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use vn_core::validate::{AssetIndex, Issue, Severity};
@@ -212,9 +212,8 @@ pub fn export(
 
     say(&format!("Writing the {} build", target.display_name()));
     let output = match target {
-        ExportTarget::Linux | ExportTarget::Macos => {
-            export_folder(target, &template_dir, out_dir, &game_name, &bundle)?
-        }
+        ExportTarget::Linux => export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle)?,
+        ExportTarget::Macos => export_folder(target, &template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Windows => export_windows_zip(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Web => export_web_zip(
             &template_dir,
@@ -235,6 +234,61 @@ pub fn export(
         bundle_size: bundle.len(),
         warnings,
     })
+}
+
+/// Linux build: `<Game>-linux.tar.gz` with the player at
+/// `<Game>-linux/<Game>` and mode 0755 stored in the tar header, so the result
+/// keeps its executable bit even when the export ran on Windows.
+fn export_linux_tar_gz(
+    template_dir: &Path,
+    out_dir: &Path,
+    game_name: &str,
+    bundle: &[u8],
+) -> Result<PathBuf, ExportError> {
+    let path = out_dir.join(format!("{game_name}-linux.tar.gz"));
+    let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
+    let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+    let mut tar = tar::Builder::new(encoder);
+    let prefix = format!("{game_name}-linux");
+
+    let binary = fs::read(template_dir.join("vn-player"))
+        .map_err(|error| io_error(&template_dir.join("vn-player"), error))?;
+    add_tar_entry(&mut tar, &format!("{prefix}/{game_name}"), &binary, 0o755)?;
+    add_tar_entry(&mut tar, &format!("{prefix}/game.vnb"), bundle, 0o644)?;
+    for (name, bytes) in license_files(template_dir, bundle)? {
+        add_tar_entry(
+            &mut tar,
+            &format!("{prefix}/licenses/{name}"),
+            &bytes,
+            0o644,
+        )?;
+    }
+
+    tar.finish().map_err(archive_io_error)?;
+    let encoder = tar.into_inner().map_err(archive_io_error)?;
+    encoder.finish().map_err(archive_io_error)?;
+    Ok(path)
+}
+
+fn add_tar_entry<W: Write>(
+    tar: &mut tar::Builder<W>,
+    path: &str,
+    bytes: &[u8],
+    mode: u32,
+) -> Result<(), ExportError> {
+    let mut header = tar::Header::new_gnu();
+    header.set_size(bytes.len() as u64);
+    header.set_mode(mode);
+    header.set_mtime(0);
+    header.set_cksum();
+    tar.append_data(&mut header, path, Cursor::new(bytes))
+        .map_err(archive_io_error)
+}
+
+fn archive_io_error(error: std::io::Error) -> ExportError {
+    ExportError::Archive {
+        message: error.to_string(),
+    }
 }
 
 fn export_folder(
