@@ -528,6 +528,37 @@ impl<'a> Validator<'a> {
                 Step::Sound { asset, .. } => {
                     self.check_asset(scene_id, Some(index), "asset", asset);
                 }
+                Step::Jump { to, when, .. } => {
+                    if when.is_none() && index + 1 < scene.steps.len() {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            Some(index + 1),
+                            "steps",
+                            format!(
+                                "Scene \"{}\" has steps after an unconditional jump; they can never run. Remove them or add a condition to the jump.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    }
+                    if self.project.scene(to).is_none() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            Some(index),
+                            "to",
+                            format!(
+                                "Scene \"{}\" jumps to \"{to}\", which does not exist. Fix the target or add that scene.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    }
+                    if let Some(condition) = when {
+                        self.check_condition(scene_id, Some(index), "when", condition);
+                    }
+                }
                 Step::Set {
                     variable, value, ..
                 } => {
@@ -840,7 +871,11 @@ impl<'a> Validator<'a> {
             let Some(scene) = self.project.scene(&id) else {
                 continue;
             };
-            for target in all_targets(&scene.exit) {
+            let jump_targets = scene.steps.iter().filter_map(|step| match step {
+                Step::Jump { to, .. } => Some(to.as_str()),
+                _ => None,
+            });
+            for target in jump_targets.chain(all_targets(&scene.exit)) {
                 if self.project.scene(target).is_some() {
                     stack.push(target.to_string());
                 }
@@ -901,7 +936,7 @@ impl<'a> Validator<'a> {
         let mut seen = BTreeSet::new();
         let mut stack: Vec<String> = Vec::new();
         if let Some(scene) = self.project.scene(start) {
-            for target in exit_targets(&scene.exit) {
+            for target in silent_targets(scene) {
                 if silent.contains(target) {
                     stack.push(target.to_string());
                 }
@@ -915,7 +950,7 @@ impl<'a> Validator<'a> {
                 continue;
             }
             if let Some(scene) = self.project.scene(&id) {
-                for target in exit_targets(&scene.exit) {
+                for target in silent_targets(scene) {
                     if silent.contains(target) {
                         stack.push(target.to_string());
                     }
@@ -927,13 +962,26 @@ impl<'a> Validator<'a> {
 }
 
 fn is_silent(scene: &Scene) -> bool {
-    // A line (or a presented choice) is where the player gets to act. Scenes
-    // with only background/show/hide/set/music/sound steps and a goto/branch
-    // exit will spin forever when they form a cycle.
+    // Only steps before the first unconditional jump are reachable; a line
+    // after such a jump never presents anything.
     !scene
         .steps
         .iter()
+        .take_while(|step| !matches!(step, Step::Jump { when: None, .. }))
         .any(|step| matches!(step, Step::Line { .. }))
+}
+
+/// Targets followed without player interaction: jumps plus goto/branch exits.
+fn silent_targets(scene: &Scene) -> Vec<&str> {
+    scene
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Jump { to, .. } => Some(to.as_str()),
+            _ => None,
+        })
+        .chain(exit_targets(&scene.exit))
+        .collect()
 }
 
 fn is_ordering(op: crate::model::CompareOp) -> bool {
