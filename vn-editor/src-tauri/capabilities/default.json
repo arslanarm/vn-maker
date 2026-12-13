@@ -1,7 +1,35 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Editor window: core events + dialog plugin only (no fs).",
-  "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "description": "Editor main window: core events, dialog plugin and all editor app commands (no fs).",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "allow-editor-info",
+    "allow-recent-projects",
+    "allow-recent-remove",
+    "allow-project-create",
+    "allow-project-open",
+    "allow-project-save",
+    "allow-project-reveal",
+    "allow-assets-list",
+    "allow-assets-import",
+    "allow-assets-delete",
+    "allow-assets-rename",
+    "allow-asset-preview",
+    "allow-validate-project",
+    "allow-preview-start",
+    "allow-preview-stuck",
+    "allow-preview-error",
+    "allow-export-targets",
+    "allow-font-status",
+    "allow-export-project",
+    "allow-export-reveal",
+    "allow-dialog-pick-folder",
+    "allow-dialog-pick-import-files",
+    "allow-dialog-pick-save-folder"
+  ]
 }

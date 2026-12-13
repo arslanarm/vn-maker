@@ -1,3 +1,31 @@
+const COMMANDS: &[&str] = &[
+    "editor_info",
+    "recent_projects",
+    "recent_remove",
+    "project_create",
+    "project_open",
+    "project_save",
+    "project_reveal",
+    "assets_list",
+    "assets_import",
+    "assets_delete",
+    "assets_rename",
+    "asset_preview",
+    "validate_project",
+    "preview_start",
+    "preview_stuck",
+    "preview_error",
+    "export_targets",
+    "font_status",
+    "export_project",
+    "export_reveal",
+    "dialog_pick_folder",
+    "dialog_pick_import_files",
+    "dialog_pick_save_folder",
+];
+
 fn main() {
-    tauri_build::build()
+    let attributes = tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));
+    tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }
