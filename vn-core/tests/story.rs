@@ -382,8 +382,8 @@ fn demo_walk_say_hello() {
                 assert!(!looping);
                 saw_music_stop = true;
             }
+            Event::Choice { .. } => story.choose(0).unwrap(),
             Event::End => break true,
-            Event::Choice { .. } => panic!("unexpected choice"),
             _ => {}
         }
     };
@@ -718,7 +718,14 @@ fn save_and_load_before_a_jump_still_takes_it() {
     }
     let slot = story.to_save(0);
     let mut resumed = Story::from_save(&project, &slot).unwrap();
-    let _ = resumed.advance();
+    loop {
+        match resumed.advance() {
+            Event::Choice { .. } => resumed.choose(0).unwrap(),
+            _ if resumed.current_scene() == "hallway" => break,
+            Event::End => panic!("ended before the jump"),
+            _ => {}
+        }
+    }
     assert_eq!(resumed.current_scene(), "hallway");
     while resumed.advance() != Event::End {}
     assert!(

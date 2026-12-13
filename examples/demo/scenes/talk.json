@@ -29,6 +29,16 @@
       "text": "You came up here too?"
     },
     {
+      "type": "choice",
+      "id": "choice_continue",
+      "options": [
+        {
+          "label": "Продолжить",
+          "then": "continue"
+        }
+      ]
+    },
+    {
       "type": "jump",
       "id": "jump_met",
       "to": "hallway",

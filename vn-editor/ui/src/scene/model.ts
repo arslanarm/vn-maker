@@ -93,6 +93,12 @@ export function createStep(
   const firstCharacter = Object.keys(project.characters)[0] ?? "";
   const firstVariable = project.meta.variables[0];
   switch (type) {
+    case "choice":
+      return {
+        type,
+        id,
+        options: [{ label: "Continue", then: "continue" }],
+      };
     case "jump":
       return {
         type,
@@ -263,6 +269,8 @@ export function stepSummary(step: Step): string {
       return step.asset || "no image";
     case "show":
       return `${step.character || "?"} · ${step.expression || "?"}`;
+    case "choice":
+      return `${step.options.length} option(s)`;
     case "jump":
       return `→ ${step.to}${step.when ? " [if]" : ""}`;
     case "hide":
