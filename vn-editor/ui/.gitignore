@@ -1,0 +1,5 @@
+node_modules/
+dist/
+public/mock-demo/
+test-results/
+playwright-report/
