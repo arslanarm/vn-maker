@@ -202,3 +202,24 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .preview-player { width: 100%; height: 320px; border: 1px solid #2d426b; border-radius: 8px; background: #0b101a; }
 .preview-window .error { margin: 0; }
 @media (max-width: 1100px) { .theme-layout { grid-template-columns: 1fr; } .theme-preview { position: static; } }
+
+/* Assets and characters */
+.assets-panel { display: flex; flex-direction: column; gap: 0.8rem; }
+.asset-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.8rem; }
+.asset-card { display: grid; gap: 0.3rem; align-content: start; background: #141a26; border: 1px solid #2a354b; border-radius: 10px; padding: 0.7rem; min-width: 0; }
+.asset-card strong, .asset-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb { width: 100%; height: 96px; object-fit: cover; border-radius: 6px; background: #0f1420; border: 1px solid #2a354b; }
+.thumb.kind { display: grid; place-items: center; text-transform: uppercase; color: #8ea1c4; font-size: 0.75rem; }
+.reference-warning { background: #2b2314; border: 1px solid #8a6a1f; border-radius: 8px; padding: 0.5rem; display: grid; gap: 0.4rem; }
+.reference-warning ul { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.modal { position: fixed; inset: 0; background: rgb(5 8 15 / 0.7); display: grid; place-items: center; padding: 1rem; z-index: 20; }
+.modal .panel { width: min(560px, 100%); max-height: 85vh; overflow: auto; }
+.characters { display: grid; grid-template-columns: 300px 1fr; gap: 1rem; height: 100%; }
+.character-detail { display: flex; flex-direction: column; gap: 0.8rem; }
+.character-body { display: grid; grid-template-columns: 1fr 220px; gap: 1rem; }
+.expressions { width: 100%; border-collapse: collapse; }
+.expressions td { padding: 0.25rem 0.3rem; vertical-align: middle; }
+.expressions input, .expressions select { width: 100%; }
+.expressions select, .add-expression select, .add-expression input { background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 6px; padding: 0.35rem; }
+.add-expression { margin: 0.5rem 0; }
+.sprite-preview { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: repeating-conic-gradient(#1b2334 0 25%, #141a26 0 50%) 50% / 20px 20px; border: 1px solid #2a354b; border-radius: 8px; }

@@ -13,6 +13,22 @@ export const tauriApi: EditorApi = {
   projectSave: (req) => invoke("project_save", args(req)),
   projectReveal: () => invoke("project_reveal"),
   assetsList: () => invoke("assets_list"),
+  assetsImport: (req) => invoke("assets_import", args(req)),
+  assetsDelete: (req) => invoke("assets_delete", args(req)),
+  assetsRename: (req) => invoke("assets_rename", args(req)),
+  async assetPreview(path) {
+    const bytes = await invoke<number[]>("asset_preview", { asset: path });
+    const ext = path.split(".").pop()?.toLowerCase();
+    const type =
+      ext === "png"
+        ? "image/png"
+        : ext === "jpg" || ext === "jpeg"
+          ? "image/jpeg"
+          : ext === "webp"
+            ? "image/webp"
+            : "application/octet-stream";
+    return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
+  },
   validateProject: (req) => invoke("validate_project", args(req)),
   pickFolder: (title) => invoke("dialog_pick_folder", { title }),
   pickImportFiles: (kind) => invoke("dialog_pick_import_files", { kind }),

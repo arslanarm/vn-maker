@@ -58,3 +58,35 @@ describe("mock export", () => {
     expect(report.bundle_size).toBeGreaterThan(0);
   });
 });
+
+describe("mock assets", () => {
+  it("imports collision-safe files and deletes an unreferenced one", async () => {
+    resetMock();
+    seedMock({
+      project: { ...project, characters: {}, scenes: { ...project.scenes } },
+      theme: null,
+      assets: [],
+      issues: [],
+    });
+    const source = { kind: "bytes" as const, name: "bg.png", bytes: [1, 2, 3] };
+    const first = await mockApi.assetsImport({ kind: "image", sources: [source] });
+    expect(first.imported).toEqual(["assets/images/bg.png"]);
+    const second = await mockApi.assetsImport({ kind: "image", sources: [source] });
+    expect(second.imported).toEqual(["assets/images/bg_2.png"]);
+
+    const current = (await mockApi.assetsList())[0];
+    const block = await mockApi.assetsDelete({ asset: current.path, force: false });
+    expect(block.removed).toBe(true);
+  });
+
+  it("requires a licence for font imports", async () => {
+    resetMock();
+    seedMock({ project, theme: null, assets: [], issues: [] });
+    const report = await mockApi.assetsImport({
+      kind: "font",
+      sources: [{ kind: "bytes", name: "game.otf", bytes: [1] }],
+    });
+    expect(report.imported).toEqual([]);
+    expect(report.errors.join(" ")).toContain("licence");
+  });
+});

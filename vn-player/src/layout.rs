@@ -256,16 +256,29 @@ impl DialogueGeometry {
             vn_core::theme::Align::Right => area.x + area.w - margin_right - box_w,
             vn_core::theme::Align::Center => area.x + margin_left + (available_w - box_w) * 0.5,
         };
-        let box_h = layout.h(box_layout.height);
+        let box_h = layout.h(box_layout.height).min(area.h.max(1.0));
         let box_y = match box_layout.anchor {
             Anchor::Bottom => area.y + area.h - layout.h(box_layout.bottom) - box_h,
             Anchor::Center => area.y + (area.h - box_h) * 0.5,
         };
+        // Never let a theme place the box outside the visible (letterboxed) area.
+        let box_x = box_x.clamp(area.x, (area.x + area.w - box_w).max(area.x));
+        let box_y = box_y.clamp(area.y, (area.y + area.h - box_h).max(area.y));
         let padding = &box_style.padding;
         let inner_x = box_x + layout.w(padding.left);
         let inner_y = box_y + layout.h(padding.top);
         let inner_w = (box_w - layout.w(padding.left + padding.right)).max(1.0);
-        let inner_h = (box_h - layout.h(padding.top + padding.bottom)).max(1.0);
+        // The box-bottom quick menu lives in the bottom padding. Reserve at
+        // least its height even for themes with a smaller padding, so text and
+        // the strip cannot overlap.
+        let quick_reserve = match theme.quick_bar.position {
+            vn_core::theme::QuickPosition::BoxBottom if theme.quick_bar.enabled => {
+                layout.h(QUICK_MENU_HEIGHT as f64) + layout.h(8.0)
+            }
+            _ => 0.0,
+        };
+        let bottom_pad = layout.h(padding.bottom).max(quick_reserve);
+        let inner_h = (box_h - layout.h(padding.top) - bottom_pad).max(1.0);
 
         let line_height = layout
             .line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing)
@@ -300,6 +313,52 @@ impl DialogueGeometry {
             max_lines,
         }
     }
+}
+
+/// Quick-menu button rectangles for `count` visible buttons, clamped to the
+/// visible area and kept inside the dialogue box when positioned there.
+pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Area> {
+    if count == 0 || !theme.quick_bar.enabled {
+        return Vec::new();
+    }
+    let quick = &theme.quick_bar;
+    let area = layout.area;
+    let margin = layout.w(quick.margin);
+    let gap = layout.w(quick.gap);
+    let strip_h = layout.h(QUICK_MENU_HEIGHT as f64);
+    let (mut inner_x, mut inner_w, mut y) = match quick.position {
+        vn_core::theme::QuickPosition::BoxBottom => {
+            let box_rect = DialogueGeometry::new(theme, layout, false).box_rect;
+            (
+                box_rect.x + margin,
+                (box_rect.w - margin * 2.0).max(1.0),
+                box_rect.y + box_rect.h - strip_h - layout.h(4.0),
+            )
+        }
+        vn_core::theme::QuickPosition::ScreenBottom => (
+            area.x + margin,
+            (area.w - margin * 2.0).max(1.0),
+            area.y + area.h - strip_h - margin,
+        ),
+    };
+    // Keep the strip fully visible even if the theme asks for a box wider than
+    // the window or too few pixels remain after the margins.
+    let left = inner_x.clamp(area.x, (area.x + area.w).max(area.x));
+    let right = (inner_x + inner_w).min(area.x + area.w);
+    inner_x = left;
+    inner_w = (right - left).max(1.0);
+    y = y.clamp(area.y, (area.y + area.h - strip_h).max(area.y));
+    let h = (strip_h - layout.h(8.0)).max(1.0);
+    let count_f = count as f32;
+    let w = ((inner_w - gap * (count_f - 1.0)) / count_f).max(1.0);
+    (0..count)
+        .map(|index| Area {
+            x: inner_x + index as f32 * (w + gap),
+            y,
+            w,
+            h,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -358,5 +417,71 @@ mod theme_layout_tests {
         assert!((layout.x(24.0) - 19.2).abs() < 1e-4);
         assert!((layout.w(1232.0) - 985.6).abs() < 1e-3);
         assert_eq!(layout.font_size(30.0), 24);
+    }
+
+    #[test]
+    fn box_and_text_stay_inside_visible_area_for_sizes_and_scaling_modes() {
+        for scaling in [Scaling::Native, Scaling::Stretch, Scaling::Fit] {
+            let theme = theme_with(scaling);
+            for (sw, sh) in [
+                (760.0, 360.0),
+                (1024.0, 316.0),
+                (1280.0, 720.0),
+                (1920.0, 1080.0),
+            ] {
+                let layout = UiLayout::new(&theme, sw, sh);
+                let area = layout.area;
+                for speaker in [false, true] {
+                    let geometry = DialogueGeometry::new(&theme, &layout, speaker);
+                    let rect = geometry.box_rect;
+                    assert!(
+                        rect.x >= area.x - 0.01
+                            && rect.y >= area.y - 0.01
+                            && rect.x + rect.w <= area.x + area.w + 0.01
+                            && rect.y + rect.h <= area.y + area.h + 0.01,
+                        "{scaling:?} {sw}x{sh} speaker={speaker}: box {rect:?} outside {area:?}"
+                    );
+                    assert!(
+                        geometry.inner_x
+                            >= rect.x + layout.w(theme.dialogue.r#box.padding.left) - 0.01
+                    );
+                    assert!(geometry.inner_x + geometry.inner_w <= rect.x + rect.w + 0.01);
+                    let first_baseline = geometry.inner_y + geometry.line_height;
+                    let last_baseline = first_baseline
+                        + (geometry.max_lines.saturating_sub(1)) as f32 * geometry.line_height;
+                    assert!(
+                        last_baseline
+                            <= rect.y + rect.h - layout.h(theme.dialogue.r#box.padding.bottom)
+                                + 0.01,
+                        "{scaling:?} {sw}x{sh}: text baseline {last_baseline} below padding"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn quick_menu_stays_inside_the_box_and_screen() {
+        for scaling in [Scaling::Native, Scaling::Stretch, Scaling::Fit] {
+            let theme = theme_with(scaling);
+            for (sw, sh) in [(760.0, 360.0), (1024.0, 316.0), (1920.0, 1080.0)] {
+                let layout = UiLayout::new(&theme, sw, sh);
+                let area = layout.area;
+                let geometry = DialogueGeometry::new(&theme, &layout, false);
+                let rects = quick_menu_rects(&theme, &layout, 8);
+                assert_eq!(rects.len(), 8);
+                for rect in rects {
+                    assert!(rect.x >= geometry.box_rect.x - 0.01);
+                    assert!(rect.x + rect.w <= geometry.box_rect.x + geometry.box_rect.w + 0.01);
+                    assert!(rect.y >= geometry.box_rect.y);
+                    assert!(
+                        rect.y + rect.h
+                            <= geometry.box_rect.y + geometry.box_rect.h - layout.h(2.0),
+                        "{scaling:?} {sw}x{sh}: quick strip overlaps the border: {rect:?}"
+                    );
+                    assert!(rect.x >= area.x && rect.x + rect.w <= area.x + area.w + 0.01);
+                }
+            }
+        }
     }
 }
