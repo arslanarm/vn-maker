@@ -17,6 +17,9 @@ pub struct AssetEntry {
     pub path: String,
     pub kind: String,
     pub bytes: u64,
+    /// Modification time in milliseconds since the Unix epoch, when available.
+    #[serde(default)]
+    pub modified_ms: Option<u64>,
 }
 
 /// Result of one save.
@@ -139,11 +142,17 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
             if vn_core::bundle::validate_entry_path(&relative).is_err() {
                 continue;
             }
-            let bytes = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+            let metadata = entry.metadata().ok();
+            let bytes = metadata.as_ref().map(|meta| meta.len()).unwrap_or(0);
+            let modified_ms = metadata
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as u64);
             out.push(AssetEntry {
                 kind: asset_kind(&relative).to_string(),
                 path: relative,
                 bytes,
+                modified_ms,
             });
         }
     }

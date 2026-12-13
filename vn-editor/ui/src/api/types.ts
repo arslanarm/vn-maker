@@ -13,6 +13,7 @@ export interface AssetEntry {
   path: string;
   kind: "image" | "audio" | "font" | "licence" | "other";
   bytes: number;
+  modified_ms?: number | null;
 }
 
 export interface ProjectSnapshot {

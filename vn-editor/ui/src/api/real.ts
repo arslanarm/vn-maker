@@ -1,18 +1,37 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AssetEntry,
   DeleteReport,
   EditorApi,
   ImportReport,
   ProjectSnapshot,
   RenameReport,
 } from "./types";
+import { assetFingerprints, assetsChanged } from "./asset-fingerprint";
 
 const args = (value: object) => value as Record<string, unknown>;
 
 let assetGeneration = 1;
+let assetState = new Map<string, string>();
+
 function bumpAssets() {
   assetGeneration += 1;
+}
+
+function rememberAssets(assets: AssetEntry[]) {
+  assetState = assetFingerprints(assets);
+}
+
+function observeAssets(assets: AssetEntry[]) {
+  const next = assetFingerprints(assets);
+  if (assetsChanged(assetState, next)) {
+    bumpAssets();
+    assetState = next;
+    window.dispatchEvent(new Event("vn-assets-changed"));
+  } else {
+    assetState = next;
+  }
 }
 
 export const tauriApi: EditorApi = {
@@ -22,16 +41,22 @@ export const tauriApi: EditorApi = {
   async projectCreate(req) {
     const result = await invoke<ProjectSnapshot>("project_create", args(req));
     bumpAssets();
+    rememberAssets(result.assets);
     return result;
   },
   async projectOpen(path) {
     const result = await invoke<ProjectSnapshot>("project_open", { path });
     bumpAssets();
+    rememberAssets(result.assets);
     return result;
   },
   projectSave: (req) => invoke("project_save", args(req)),
   projectReveal: () => invoke("project_reveal"),
-  assetsList: () => invoke("assets_list"),
+  async assetsList() {
+    const assets = await invoke<AssetEntry[]>("assets_list");
+    observeAssets(assets);
+    return assets;
+  },
   async assetsImport(req) {
     const result = await invoke<ImportReport>("assets_import", args(req));
     bumpAssets();

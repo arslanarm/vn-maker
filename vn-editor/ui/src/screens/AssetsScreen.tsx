@@ -63,6 +63,7 @@ export function AssetsScreen() {
   async function refresh() {
     const assets = await api.assetsList();
     invalidateAllPreviews();
+    window.dispatchEvent(new Event("vn-assets-changed"));
     const current = useEditor.getState().snapshot;
     if (current) useEditor.setState({ snapshot: { ...current, assets } });
   }

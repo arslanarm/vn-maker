@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::SystemTime;
 
 use tauri::Manager;
@@ -14,6 +14,47 @@ use crate::commands::AppState;
 type Response = tauri::http::Response<Vec<u8>>;
 
 static THUMBNAILS: OnceLock<Mutex<HashMap<ThumbKey, Vec<u8>>>> = OnceLock::new();
+static DECODE_GATE: OnceLock<DecodeGate> = OnceLock::new();
+
+struct DecodeGate {
+    active: Mutex<usize>,
+    available: Condvar,
+    limit: usize,
+}
+
+struct DecodePermit<'a> {
+    gate: &'a DecodeGate,
+}
+
+impl Drop for DecodePermit<'_> {
+    fn drop(&mut self) {
+        *self.gate.active.lock().unwrap() -= 1;
+        self.gate.available.notify_one();
+    }
+}
+
+impl DecodeGate {
+    fn new(limit: usize) -> Self {
+        Self {
+            active: Mutex::new(0),
+            available: Condvar::new(),
+            limit,
+        }
+    }
+
+    fn acquire(&self) -> DecodePermit<'_> {
+        let mut active = self.active.lock().unwrap();
+        while *active >= self.limit {
+            active = self.available.wait(active).unwrap();
+        }
+        *active += 1;
+        DecodePermit { gate: self }
+    }
+}
+
+fn decode_gate() -> &'static DecodeGate {
+    DECODE_GATE.get_or_init(|| DecodeGate::new(4))
+}
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 struct ThumbKey {
@@ -51,6 +92,7 @@ fn response(root: Option<PathBuf>, path: &str, query: Option<&str>) -> Response 
     };
     let mime = content_type(&path);
     if let Some(px) = thumb.filter(|_| mime.starts_with("image/")) {
+        let _permit = decode_gate().acquire();
         match thumbnail(&file, px) {
             Ok(bytes) => reply(200, bytes, "image/png"),
             Err(error) => reply(415, error, "text/plain"),
@@ -229,5 +271,32 @@ mod tests {
         assert_eq!(second.width(), 20);
         assert_eq!(second.height(), 5);
         std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn decode_gate_allows_at_most_four_parallel_workers() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let gate = Arc::new(DecodeGate::new(4));
+        let running = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let gate = gate.clone();
+            let running = running.clone();
+            let peak = peak.clone();
+            handles.push(std::thread::spawn(move || {
+                let _permit = gate.acquire();
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(now, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                running.fetch_sub(1, Ordering::SeqCst);
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        assert!(peak.load(Ordering::SeqCst) <= 4);
     }
 }
