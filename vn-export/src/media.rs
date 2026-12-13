@@ -1,13 +1,14 @@
 //! MP3 → OGG Vorbis transcoding for the bundle.
 //!
 //! Native macroquad (audrey) cannot decode MP3 and panics on it, so the player
-//! must never receive MP3. `vn-export` decodes MP3 with `puremp3`
-//! (MIT OR CC0-1.0) and encodes Vorbis with `chelys-vorbis`/`chelys-ogg` (MIT),
-//! all pure Rust — no C toolchain is needed to cross-build the exporter.
+//! must never receive MP3. `vn-export` decodes MP3 with `rmp3` (a CC0 wrapper
+//! around the small C minimp3 decoder, built by the `cc` crate) and encodes
+//! Vorbis with pure-Rust `chelys-vorbis`/`chelys-ogg` (MIT). This is export-side
+//! only: `vn-player` stays pure Rust. Lead decision (see `decisions`).
 
 use chelys_ogg::vorbis::Encoder;
 use chelys_vorbis::{Config, Rate};
-use puremp3::{Channels, Error as Mp3DecodeError, Mp3Decoder};
+use rmp3::{Decoder, Frame};
 
 /// Bitrate preset for exported music/sound (Vorbis quality 0–100).
 const VORBIS_QUALITY: u8 = 60;
@@ -29,49 +30,31 @@ pub fn ogg_path_for(path: &str) -> String {
 
 /// Decode an MP3 to interleaved Vorbis and wrap it in an OGG container.
 pub fn transcode_mp3_to_ogg(mp3: &[u8]) -> Result<Vec<u8>, String> {
-    let mut decoder = Mp3Decoder::new(mp3);
+    let mut decoder = Decoder::new(mp3);
     let mut samples: Vec<f32> = Vec::new();
     let mut sample_rate = 0;
     let mut channels = 0usize;
 
-    loop {
-        let frame = match decoder.next_frame() {
-            Ok(frame) => frame,
-            Err(Mp3DecodeError::IoError(error))
-                if error.kind() == std::io::ErrorKind::UnexpectedEof =>
-            {
-                break;
-            }
-            Err(error) => {
-                return Err(if samples.is_empty() {
-                    "no decodable MP3 frames".to_string()
-                } else {
-                    format!("MP3 decode failed: {error}")
-                });
-            }
+    while let Some(frame) = decoder.next() {
+        let Frame::Audio(audio) = frame else {
+            continue;
         };
-
-        let rate = frame.header.sample_rate.hz();
-        let frame_channels = match frame.header.channels {
-            Channels::Mono => 1,
-            _ => 2,
-        };
+        let rate = audio.sample_rate();
+        let frame_channels = audio.channels() as usize;
         if sample_rate == 0 {
             sample_rate = rate;
             channels = frame_channels;
         } else if rate != sample_rate || frame_channels != channels {
             return Err("MP3 changes sample rate or channel count mid-stream".into());
         }
-        for index in 0..frame.num_samples {
-            samples.push(frame.samples[0][index]);
-            if frame_channels == 2 {
-                samples.push(frame.samples[1][index]);
-            }
-        }
+        samples.extend_from_slice(audio.samples());
     }
 
     if sample_rate == 0 || samples.is_empty() {
         return Err("no decodable MP3 frames".into());
+    }
+    if channels == 0 || channels > 8 {
+        return Err(format!("unsupported channel count {channels}"));
     }
 
     let config = Config::new(
