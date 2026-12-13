@@ -374,14 +374,21 @@ fn demo_walk_say_hello() {
     story.choose(0).unwrap();
     assert_eq!(story.variable("met_anna"), Some(&Value::Bool(true)));
 
+    let mut saw_music_stop = false;
     let end = loop {
         match story.advance() {
+            Event::Music { asset, looping } => {
+                assert_eq!(asset, None);
+                assert!(!looping);
+                saw_music_stop = true;
+            }
             Event::End => break true,
             Event::Choice { .. } => panic!("unexpected choice"),
             _ => {}
         }
     };
     assert!(end);
+    assert!(saw_music_stop);
     assert_eq!(story.current_scene(), "hallway");
     assert!(
         !story
