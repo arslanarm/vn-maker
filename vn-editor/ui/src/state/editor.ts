@@ -18,6 +18,7 @@ import {
 import type { StepType } from "../scene/model";
 
 export type Tab = "scenes" | "characters" | "assets" | "theme" | "problems" | "export";
+export type SceneView = "editor" | "graph";
 
 export interface EditorState {
   api: EditorApi;
@@ -30,7 +31,9 @@ export interface EditorState {
   error: string | null;
   notice: string | null;
   tab: Tab;
+  sceneView: SceneView;
   sceneId: string | null;
+  requestedStep: { sceneId: string; step: number } | null;
   loadRecent(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
@@ -44,6 +47,9 @@ export interface EditorState {
   saveIfDirty(): Promise<boolean>;
   selectScene(id: string): void;
   setTab(tab: Tab): void;
+  setSceneView(view: SceneView): void;
+  focusIssue(issue: Issue): void;
+  clearRequestedStep(): void;
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
@@ -82,7 +88,9 @@ export function createEditorStore(api: EditorApi) {
     error: null,
     notice: null,
     tab: "scenes",
+    sceneView: "editor",
     sceneId: null,
+    requestedStep: null,
     async loadRecent() {
       try {
         const [recent, info] = await Promise.all([
@@ -290,6 +298,29 @@ export function createEditorStore(api: EditorApi) {
     },
     setTab(tab) {
       set({ tab });
+    },
+    setSceneView(view) {
+      set({ sceneView: view });
+    },
+    focusIssue(issue) {
+      if (issue.kind.startsWith("theme_")) {
+        set({ tab: "theme" });
+        return;
+      }
+      if (issue.scene) {
+        set({
+          tab: "scenes",
+          sceneView: "editor",
+          sceneId: issue.scene,
+          requestedStep:
+            issue.step == null ? null : { sceneId: issue.scene, step: issue.step },
+        });
+        return;
+      }
+      set({ tab: "scenes", sceneView: "editor" });
+    },
+    clearRequestedStep() {
+      set({ requestedStep: null });
     },
     addIssues(issues) {
       const { snapshot } = get();

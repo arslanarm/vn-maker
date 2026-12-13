@@ -48,6 +48,8 @@ export function SceneEditor() {
   const removeStep = useEditor((state) => state.removeStep);
   const updateStep = useEditor((state) => state.updateStep);
   const setExit = useEditor((state) => state.setExit);
+  const requestedStep = useEditor((state) => state.requestedStep);
+  const clearRequestedStep = useEditor((state) => state.clearRequestedStep);
   const [stepIndex, setStepIndex] = useState(0);
 
   const scenes = useMemo(
@@ -65,6 +67,13 @@ export function SceneEditor() {
   useEffect(() => {
     setStepIndex(0);
   }, [sceneId]);
+
+  useEffect(() => {
+    if (!requestedStep || requestedStep.sceneId !== sceneId || !scene) return;
+    const last = Math.max(0, scene.steps.length - 1);
+    setStepIndex(Math.min(requestedStep.step, last));
+    clearRequestedStep();
+  }, [requestedStep, sceneId, scene, clearRequestedStep]);
 
   if (!snapshot) return null;
 

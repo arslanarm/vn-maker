@@ -1,6 +1,8 @@
 import type { Tab } from "../state/editor";
 import { useEditor } from "../store";
 import { ExportScreen } from "./ExportScreen";
+import { GraphView } from "./GraphView";
+import { ProblemsPanel } from "./ProblemsPanel";
 import { SceneEditor } from "./SceneEditor";
 
 const TABS: { id: Tab; label: string }[] = [
@@ -16,12 +18,14 @@ export function Shell() {
   const {
     snapshot,
     tab,
+    sceneView,
     sceneId,
     dirty,
     saving,
     error,
     notice,
     setTab,
+    setSceneView,
     selectScene,
     save,
     clearNotices,
@@ -30,7 +34,6 @@ export function Shell() {
   if (!snapshot) return null;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
-  const selected = sceneId ? project.scenes[sceneId] : undefined;
   const problems = snapshot.issues.length;
 
   return (
@@ -75,7 +78,25 @@ export function Shell() {
         </nav>
 
         <main className="content">
-          {tab === "scenes" && <SceneEditor />}
+          {tab === "scenes" && (
+            <div className="scene-workspace">
+              <div className="view-toggle">
+                <button
+                  className={sceneView === "editor" ? "active" : ""}
+                  onClick={() => setSceneView("editor")}
+                >
+                  Scene editor
+                </button>
+                <button
+                  className={sceneView === "graph" ? "active" : ""}
+                  onClick={() => setSceneView("graph")}
+                >
+                  Branching graph
+                </button>
+              </div>
+              {sceneView === "graph" ? <GraphView /> : <SceneEditor />}
+            </div>
+          )}
 
           {tab === "characters" && (
             <Placeholder
@@ -92,24 +113,7 @@ export function Shell() {
           {tab === "theme" && (
             <Placeholder title="Theme" text="Theme forms and live preview arrive in W5-5." />
           )}
-          {tab === "problems" && (
-            <section className="panel grow">
-              <h2>Problems</h2>
-              {snapshot.issues.length === 0 ? (
-                <p className="muted">No problems — your story is ready.</p>
-              ) : (
-                <ul className="issues">
-                  {snapshot.issues.map((issue, index) => (
-                    <li key={`${issue.field}-${index}`} className={issue.severity}>
-                      <span className="badge">{issue.severity}</span>
-                      {issue.message}
-                      <span className="muted"> {issue.field}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+          {tab === "problems" && <ProblemsPanel />}
           {tab === "export" && <ExportScreen />}
         </main>
       </div>
