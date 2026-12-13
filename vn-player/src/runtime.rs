@@ -178,8 +178,14 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
 
         // Themed hover/click sounds for the current screen.
         if !matches!(intent, Intent::None) {
-            if let Some(path) = click_sound(&intent, &ui, &theme) {
-                audio.play_effect(path, persistent.settings.sound_volume);
+            let activated = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if activated {
+                if let Some(path) = click_sound(&intent, &ui, &theme) {
+                    audio.play_effect(path, persistent.settings.sound_volume);
+                }
             }
             ui.last_hover = None;
         } else {
@@ -652,7 +658,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if back_pressed {
                 return Intent::Resume;
             }
-            match list_input(selected, &pause_items(theme), theme, layout) {
+            match list_input(selected, &pause_items(theme), layout) {
                 Intent::Choose(0) => Intent::Resume,
                 Intent::Choose(1) => Intent::OpenSave(Back::Pause),
                 Intent::Choose(2) => Intent::OpenLoad(Back::Pause),
@@ -672,7 +678,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 return Intent::CloseMenu;
             }
             let items = slot_items(slots, false, theme);
-            match scroll_list_input(selected, scroll, &items, theme, layout) {
+            match scroll_list_input(selected, scroll, &items, layout) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
                 _ => Intent::None,
             }
@@ -687,7 +693,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 return Intent::CloseMenu;
             }
             let items = slot_items(slots, true, theme);
-            match scroll_list_input(selected, scroll, &items, theme, layout) {
+            match scroll_list_input(selected, scroll, &items, layout) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
                     Intent::PickSlot(i + 1)
                 }
@@ -731,7 +737,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let rects = settings_rects(theme, layout);
+            let rects = settings_rects(layout);
             let tracks = settings_track_rects(theme, layout, &rects);
 
             if is_key_pressed(KeyCode::Down) {
@@ -930,12 +936,7 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(Str
 
 /// Shared list navigation: Up/Down, mouse hover and click. Returns
 /// `Intent::Choose(index)` on a confirmed enabled item.
-fn list_input(
-    selected: &mut usize,
-    items: &[(String, bool)],
-    theme: &Theme,
-    layout: &UiLayout,
-) -> Intent {
+fn list_input(selected: &mut usize, items: &[(String, bool)], layout: &UiLayout) -> Intent {
     if items.is_empty() {
         return Intent::None;
     }
@@ -945,7 +946,7 @@ fn list_input(
     if is_key_pressed(KeyCode::Up) {
         *selected = (*selected + items.len() - 1) % items.len();
     }
-    let rects = menu_rects(theme, layout, items.len());
+    let rects = menu_rects(layout, items.len());
     if let Some(index) = hovered(&rects) {
         *selected = index;
     }
@@ -969,7 +970,6 @@ fn scroll_list_input(
     selected: &mut usize,
     scroll: &mut usize,
     items: &[(String, bool)],
-    theme: &Theme,
     layout: &UiLayout,
 ) -> Intent {
     if items.is_empty() {
@@ -977,7 +977,7 @@ fn scroll_list_input(
         *scroll = 0;
         return Intent::None;
     }
-    let visible = list_visible_count(theme, layout).min(items.len());
+    let visible = list_visible_count(layout).min(items.len());
     let max_scroll = items.len().saturating_sub(visible);
 
     if is_key_pressed(KeyCode::Down) {
@@ -1000,7 +1000,7 @@ fn scroll_list_input(
     }
     *scroll = (*scroll).min(max_scroll);
 
-    let rects = menu_rects(theme, layout, visible);
+    let rects = menu_rects(layout, visible);
     if let Some(local) = hovered(&rects) {
         *selected = *scroll + local;
     }
@@ -1787,7 +1787,6 @@ fn draw_all(
             bundle,
             textures,
             theme.menus.background_images.pause.as_deref(),
-            &fonts.ui,
             sw,
             sh,
         ),
@@ -1808,7 +1807,6 @@ fn draw_all(
             bundle,
             textures,
             theme.menus.background_images.save.as_deref(),
-            &fonts.ui,
             sw,
             sh,
         ),
@@ -1829,7 +1827,6 @@ fn draw_all(
             bundle,
             textures,
             theme.menus.background_images.load.as_deref(),
-            &fonts.ui,
             sw,
             sh,
         ),
@@ -2597,8 +2594,7 @@ fn draw_list_item(
     );
 }
 
-fn menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
-    let _ = theme;
+fn menu_rects(layout: &UiLayout, count: usize) -> Vec<Rect> {
     let area = layout.area;
     let w = (area.w * 0.7).min(layout.w(820.0));
     let h = layout.h(MENU_ITEM_H as f64);
@@ -2614,8 +2610,7 @@ fn menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     rects
 }
 
-fn list_visible_count(theme: &Theme, layout: &UiLayout) -> usize {
-    let _ = theme;
+fn list_visible_count(layout: &UiLayout) -> usize {
     let step = layout.h(MENU_ITEM_H as f64) + layout.h(MENU_GAP as f64);
     // Reserve room for the heading and the hint, as the pre-theme list did.
     (((layout.area.h - layout.h(100.0)) / step).floor() as usize).clamp(1, 20)
@@ -2631,7 +2626,7 @@ fn draw_item_list(
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let rects = menu_rects(theme, layout, items.len());
+    let rects = menu_rects(layout, items.len());
     for (index, (label, enabled)) in items.iter().enumerate() {
         draw_list_item(
             rects[index],
@@ -2658,11 +2653,11 @@ fn draw_scroll_list(
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let visible = list_visible_count(theme, layout).min(items.len());
+    let visible = list_visible_count(layout).min(items.len());
     if visible == 0 {
         return;
     }
-    let rects = menu_rects(theme, layout, visible);
+    let rects = menu_rects(layout, visible);
     for (local, rect) in rects.iter().enumerate() {
         let index = scroll + local;
         if let Some((label, enabled)) = items.get(index) {
@@ -2693,7 +2688,6 @@ fn draw_menu_overlay(
     bundle: &Bundle,
     textures: &mut Textures,
     background: Option<&str>,
-    font: &Font,
     sw: f32,
     sh: f32,
 ) {
@@ -2719,7 +2713,6 @@ fn draw_menu_overlay(
         &theme.menus.heading,
         fonts,
         layout,
-        font,
         layout.area.y + layout.area.h * 0.1,
     );
     draw_item_list(items, selected, theme, fonts, layout, bundle, textures);
@@ -2729,7 +2722,6 @@ fn draw_menu_overlay(
             &theme.menus.hint,
             fonts,
             layout,
-            font,
             layout.area.y + layout.area.h - layout.h(24.0),
         );
     }
@@ -2769,7 +2761,6 @@ fn draw_menu_text(
     style: &vn_core::theme::TextStyle,
     fonts: &FontRoles,
     layout: &UiLayout,
-    font: &Font,
     y: f32,
 ) {
     let draw_font = style_font(fonts, style.font, vn_core::theme::FontRole::Ui);
@@ -2786,7 +2777,6 @@ fn draw_menu_text(
             ..Default::default()
         },
     );
-    let _ = font;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2802,7 +2792,6 @@ fn draw_scroll_overlay(
     bundle: &Bundle,
     textures: &mut Textures,
     background: Option<&str>,
-    font: &Font,
     sw: f32,
     sh: f32,
 ) {
@@ -2828,7 +2817,6 @@ fn draw_scroll_overlay(
         &theme.menus.heading,
         fonts,
         layout,
-        font,
         layout.area.y + layout.area.h * 0.1,
     );
     draw_scroll_list(
@@ -2840,7 +2828,6 @@ fn draw_scroll_overlay(
             &theme.menus.hint,
             fonts,
             layout,
-            font,
             layout.area.y + layout.area.h - layout.h(24.0),
         );
     }
@@ -2863,8 +2850,7 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
     ]
 }
 
-fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
-    let _ = theme;
+fn settings_rects(layout: &UiLayout) -> Vec<Rect> {
     let area = layout.area;
     let w = (area.w * 0.72).min(layout.w(820.0));
     let h = layout.h(SETTINGS_ROW_H as f64);
@@ -2915,7 +2901,7 @@ fn draw_settings(
         textures,
         sw,
         sh,
-        210.0 / 255.0,
+        theme.menus.background_opacity,
     );
     draw_rectangle(
         layout.area.x,
@@ -2929,11 +2915,10 @@ fn draw_settings(
         &theme.menus.heading,
         fonts,
         layout,
-        &fonts.ui,
         layout.area.y + layout.area.h * 0.1,
     );
 
-    let rows = settings_rects(theme, layout);
+    let rows = settings_rects(layout);
     let tracks = settings_track_rects(theme, layout, &rows);
     let labels = settings_row_labels(theme);
     let slider = &theme.menus.slider;
@@ -2961,17 +2946,17 @@ fn draw_settings(
         };
         draw_state_style(row, style, 1.0, layout, bundle, textures);
         if index == SETTINGS_COUNT - 1 {
-            let width = measure_text(label, Some(label_font), label_size, 1.0).width;
-            draw_text_ex(
+            draw_button(
+                row,
                 label,
-                row.x + (row.w - width) / 2.0,
-                row.y + row.h / 2.0 + label_size as f32 / 3.0,
-                TextParams {
-                    font: Some(label_font),
-                    font_size: label_size,
-                    color: theme_color(&theme.menus.button.text.color),
-                    ..Default::default()
-                },
+                &theme.menus.button,
+                state,
+                true,
+                fonts,
+                vn_core::theme::FontRole::Ui,
+                layout,
+                bundle,
+                textures,
             );
             continue;
         }
@@ -3110,7 +3095,6 @@ fn draw_settings(
         &theme.menus.hint,
         fonts,
         layout,
-        &fonts.ui,
         layout.area.y + layout.area.h - layout.h(24.0),
     );
 }
@@ -3353,23 +3337,23 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                 hovered(&rects).map(|index| (SOUND_TITLE, index))
             }
             Menu::Pause { .. } => {
-                let rects = menu_rects(theme, layout, pause_items(theme).len());
+                let rects = menu_rects(layout, pause_items(theme).len());
                 hovered(&rects).map(|index| (SOUND_MENUS, index))
             }
             Menu::Save { slots, scroll, .. } => {
                 let items = slot_items(slots, false, theme);
-                let visible = list_visible_count(theme, layout).min(items.len());
-                let rects = menu_rects(theme, layout, visible);
+                let visible = list_visible_count(layout).min(items.len());
+                let rects = menu_rects(layout, visible);
                 hovered(&rects).map(|local| (SOUND_MENUS, *scroll + local))
             }
             Menu::Load { slots, scroll, .. } => {
                 let items = slot_items(slots, true, theme);
-                let visible = list_visible_count(theme, layout).min(items.len());
-                let rects = menu_rects(theme, layout, visible);
+                let visible = list_visible_count(layout).min(items.len());
+                let rects = menu_rects(layout, visible);
                 hovered(&rects).map(|local| (SOUND_MENUS, *scroll + local))
             }
             Menu::Settings { .. } => {
-                let rects = settings_rects(theme, layout);
+                let rects = settings_rects(layout);
                 hovered(&rects).map(|index| (SOUND_MENUS, index))
             }
             Menu::Backlog { .. } => None,
@@ -3463,7 +3447,6 @@ fn draw_backlog(
         &theme.menus.heading,
         fonts,
         layout,
-        &fonts.ui,
         layout.area.y + layout.area.h * 0.1,
     );
 
@@ -3519,7 +3502,6 @@ fn draw_backlog(
         &theme.menus.hint,
         fonts,
         layout,
-        &fonts.ui,
         layout.area.y + layout.area.h - layout.h(24.0),
     );
 }
@@ -4126,9 +4108,9 @@ mod tests {
     fn save_list_reserves_room_for_heading_and_hint_in_short_windows() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1280.0, 600.0);
-        let visible = list_visible_count(&theme, &layout);
+        let visible = list_visible_count(&layout);
         assert_eq!(visible, 7);
-        let rects = menu_rects(&theme, &layout, visible);
+        let rects = menu_rects(&layout, visible);
         let heading_bottom = layout.area.y + layout.area.h * 0.1 + 12.0;
         let hint_top = layout.area.y + layout.area.h - layout.h(40.0);
         assert!(rects[0].y > heading_bottom);
@@ -4140,14 +4122,14 @@ mod tests {
     fn menu_rects_match_the_old_centered_list_and_stay_in_the_fit_canvas() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1280.0, 720.0);
-        let rects = menu_rects(&theme, &layout, 6);
+        let rects = menu_rects(&layout, 6);
         assert!((rects[0].w - 820.0).abs() < 1e-4);
         assert!((rects[0].x - 230.0).abs() < 1e-4);
         assert!((rects[0].y - 174.0).abs() < 1e-4);
         assert!((rects[1].y - 238.0).abs() < 1e-4);
 
         let fit = UiLayout::new(&theme, 1024.0, 768.0);
-        for rect in menu_rects(&theme, &fit, 6) {
+        for rect in menu_rects(&fit, 6) {
             assert!(rect.x >= fit.area.x);
             assert!(rect.y >= fit.area.y);
             assert!(rect.x + rect.w <= fit.area.x + fit.area.w + 0.01);
@@ -4159,7 +4141,7 @@ mod tests {
     fn settings_geometry_stays_inside_the_fit_canvas() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1024.0, 768.0);
-        let rects = settings_rects(&theme, &layout);
+        let rects = settings_rects(&layout);
         for rect in &rects {
             assert!(rect.x >= layout.area.x);
             assert!(rect.y >= layout.area.y);
