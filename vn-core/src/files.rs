@@ -100,18 +100,41 @@ pub fn to_files(project: &Project) -> Result<BTreeMap<String, String>> {
         to_pretty(PROJECT_FILE, &project.meta)?,
     );
     for (id, character) in &project.characters {
+        check_entity(id, &character.id, "characters")?;
         files.insert(
             format!("characters/{id}.json"),
             to_pretty(&format!("characters/{id}.json"), character)?,
         );
     }
     for (id, scene) in &project.scenes {
+        check_entity(id, &scene.id, "scenes")?;
         files.insert(
             format!("scenes/{id}.json"),
             to_pretty(&format!("scenes/{id}.json"), scene)?,
         );
     }
     Ok(files)
+}
+
+/// Defense in depth for callers that build a [`Project`] in memory: the map
+/// key becomes a path component, so it must be a safe id equal to the value's
+/// own id. Deserialisation checks this too.
+fn check_entity(id: &str, entity_id: &str, folder: &str) -> Result<()> {
+    let path = format!("{folder}/{id}.json");
+    if !is_valid_id(id) {
+        return Err(FormatError::InvalidId {
+            path,
+            id: id.to_string(),
+        });
+    }
+    if id != entity_id {
+        return Err(FormatError::IdMismatch {
+            path,
+            expected: id.to_string(),
+            found: entity_id.to_string(),
+        });
+    }
+    Ok(())
 }
 
 impl Project {
