@@ -73,8 +73,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             return;
         }
     };
-    let font = &fonts.dialogue;
 
+    let font = &fonts.dialogue;
     let project = bundle.project();
     let store = Store::for_project(
         bundle
@@ -182,7 +182,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &persistent,
             ui.skip_mode,
             ui.toast.as_ref(),
-            &font,
+            &fonts,
             &bundle,
             &mut ui.textures,
             sw,
@@ -215,11 +215,25 @@ async fn error_screen(message: &str) {
     }
 }
 
+impl FontRoles {
+    /// Pick a role font, with per-`TextStyle` overrides supported for step 5.
+    #[allow(dead_code)]
+    fn for_role(
+        &self,
+        role: Option<vn_core::theme::FontRole>,
+        default: vn_core::theme::FontRole,
+    ) -> &Font {
+        match role.unwrap_or(default) {
+            vn_core::theme::FontRole::Dialogue => &self.dialogue,
+            vn_core::theme::FontRole::Name => &self.name,
+            vn_core::theme::FontRole::Ui => &self.ui,
+        }
+    }
+}
+
 struct FontRoles {
     dialogue: Font,
-    #[allow(dead_code)] // applied by the theme rendering task (step 5)
     name: Font,
-    #[allow(dead_code)]
     ui: Font,
 }
 
@@ -1473,7 +1487,7 @@ fn draw_all(
     persistent: &Persistent,
     skip_mode: bool,
     toast: Option<&(String, f64)>,
-    font: &Font,
+    fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
     sw: f32,
@@ -1481,7 +1495,7 @@ fn draw_all(
 ) {
     let title_only = matches!(menu, Some(Menu::Title { .. }));
     if !title_only {
-        draw_world(story, story_screen, font, bundle, textures, sw, sh);
+        draw_world(story, story_screen, fonts, bundle, textures, sw, sh);
     }
     match menu {
         Some(Menu::Title {
@@ -1492,12 +1506,12 @@ fn draw_all(
             &story.project().meta.title,
             *selected,
             &title_items(*has_continue, *has_load),
-            font,
+            &fonts.ui,
             sw,
             sh,
         ),
         Some(Menu::Pause { selected }) => {
-            draw_menu_overlay("Paused", *selected, &pause_items(), None, font, sw, sh)
+            draw_menu_overlay("Paused", *selected, &pause_items(), None, &fonts.ui, sw, sh)
         }
         Some(Menu::Save {
             selected,
@@ -1510,7 +1524,7 @@ fn draw_all(
             *scroll,
             &slot_items(slots, false),
             Some("Click a slot; wheel to scroll; Esc/right-click to go back"),
-            font,
+            &fonts.ui,
             sw,
             sh,
         ),
@@ -1525,26 +1539,26 @@ fn draw_all(
             *scroll,
             &slot_items(slots, true),
             Some("Click a saved slot; wheel to scroll; Esc/right-click to go back"),
-            font,
+            &fonts.ui,
             sw,
             sh,
         ),
         Some(Menu::Backlog { scroll, .. }) => {
-            draw_backlog(story, *scroll, font, sw, sh);
+            draw_backlog(story, *scroll, &fonts.ui, sw, sh);
         }
         Some(Menu::Settings { selected, drag, .. }) => {
-            draw_settings(&persistent.settings, *selected, *drag, font, sw, sh);
+            draw_settings(&persistent.settings, *selected, *drag, &fonts.ui, sw, sh);
         }
         None => {
             if matches!(story_screen, StoryScreen::Line(_)) {
-                draw_quick_menu(&persistent.settings, skip_mode, font, sw, sh);
+                draw_quick_menu(&persistent.settings, skip_mode, &fonts.ui, sw, sh);
             }
-            draw_status_indicators(&persistent.settings, skip_mode, font, sw);
+            draw_status_indicators(&persistent.settings, skip_mode, &fonts.ui, sw);
         }
     }
 
     if let Some((message, _)) = toast {
-        draw_toast(message, font, sw, sh);
+        draw_toast(message, &fonts.ui, sw, sh);
     }
 }
 
@@ -1552,7 +1566,7 @@ fn draw_all(
 fn draw_world(
     story: &Story,
     screen: &StoryScreen,
-    font: &Font,
+    fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
     sw: f32,
@@ -1568,9 +1582,13 @@ fn draw_world(
     draw_sprites(visual, sw, sh, bundle, textures);
 
     match screen {
-        StoryScreen::Line(dialogue) => draw_dialogue(dialogue, font, sw, sh),
-        StoryScreen::Choice { options, selected } => draw_choice(options, *selected, font, sw, sh),
-        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), font, sw, sh),
+        StoryScreen::Line(dialogue) => {
+            draw_dialogue(dialogue, &fonts.dialogue, &fonts.name, sw, sh)
+        }
+        StoryScreen::Choice { options, selected } => {
+            draw_choice(options, *selected, &fonts.dialogue, sw, sh)
+        }
+        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), &fonts.dialogue, sw, sh),
         StoryScreen::Blank => {}
     }
 }
@@ -1637,7 +1655,7 @@ fn draw_sprite(
     );
 }
 
-fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
+fn draw_dialogue(dialogue: &Dialogue, font: &Font, name_font: &Font, sw: f32, sh: f32) {
     let box_x = BOX_MARGIN;
     let box_y = sh - BOX_HEIGHT - BOX_MARGIN;
     let box_w = sw - BOX_MARGIN * 2.0;
@@ -1665,7 +1683,7 @@ fn draw_dialogue(dialogue: &Dialogue, font: &Font, sw: f32, sh: f32) {
             box_x + TEXT_LEFT_PAD,
             box_y + TEXT_TOP_PAD + SPEAKER_SIZE as f32,
             TextParams {
-                font: Some(font),
+                font: Some(name_font),
                 font_size: SPEAKER_SIZE,
                 color: dialogue
                     .name_color
