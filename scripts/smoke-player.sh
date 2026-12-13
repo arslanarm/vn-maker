@@ -14,8 +14,7 @@ BUNDLE="$WORK/game.vnb"
 mkdir -p "$WORK"
 
 echo "==> packing examples/demo -> $BUNDLE"
-cargo run --quiet -p vn-export --example pack -- examples/demo "$BUNDLE" \
-    vn-player/assets/font/NotoSansCJKsc-subset.otf vn-player/assets/font/OFL.txt
+cargo run --quiet -p vn-export --example pack -- examples/demo "$BUNDLE"
 
 run_headless() {
     local name="$1" trace="$2" choices="$3"

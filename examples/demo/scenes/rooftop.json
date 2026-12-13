@@ -12,7 +12,7 @@
     },
     {
       "type": "music",
-      "asset": "assets/audio/theme.wav",
+      "asset": "assets/audio/theme.ogg",
       "loop": true
     },
     {
@@ -33,7 +33,7 @@
     },
     {
       "type": "sound",
-      "asset": "assets/audio/blip.wav"
+      "asset": "assets/audio/chime.mp3"
     }
   ],
   "exit": {

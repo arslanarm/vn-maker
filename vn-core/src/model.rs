@@ -46,6 +46,11 @@ pub struct ProjectMeta {
     /// On-disk format version; see [`FORMAT_VERSION`].
     pub format_version: u32,
     pub title: String,
+    /// Stable id for saves/keys, `[a-z0-9_]+`. Optional: old projects lack it
+    /// (the player falls back to a title-derived id). Unlike the title, this
+    /// must not change when the game is renamed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_id: Option<String>,
     /// Id of the scene the game starts in.
     pub start_scene: String,
     /// Story variables, in declaration order.
@@ -314,6 +319,50 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+/// Generate a stable, valid `game_id` from a title plus caller-provided
+/// entropy (the editor passes random bytes / a timestamp). Lowercase ASCII
+/// alphanumerics are kept, other runs collapse to `_`, and a short hash suffix
+/// keeps same-titled projects apart. The result matches `[a-z0-9_]+`.
+pub fn generate_game_id(title: &str, seed: &[u8]) -> String {
+    let mut slug = String::new();
+    for character in title.chars() {
+        if character.is_ascii_alphanumeric() {
+            slug.push(character.to_ascii_lowercase());
+        } else if !slug.ends_with('_') {
+            slug.push('_');
+        }
+        if slug.len() >= 40 {
+            break;
+        }
+    }
+    let slug = slug.trim_matches('_');
+    let slug = if slug.is_empty() { "game" } else { slug };
+
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in seed.iter().chain(title.as_bytes()) {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{slug}_{:08x}", (hash >> 32) as u32)
+}
+
+/// Windows reserves these device names even with an extension (`con.json`,
+/// `lpt1.ogg` are not writable files). Such ids would break a Windows export.
+pub fn is_windows_reserved_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if matches!(lower.as_str(), "con" | "prn" | "aux" | "nul") {
+        return true;
+    }
+    lower.len() == 4
+        && (lower.starts_with("com") || lower.starts_with("lpt"))
+        && matches!(lower.as_bytes()[3], b'1'..=b'9')
+}
+
+/// A valid `game_id`: a slug that is also safe as a Windows file name.
+pub fn is_valid_game_id(id: &str) -> bool {
+    is_valid_id(id) && !is_windows_reserved_name(id)
+}
+
 /// Ids are stable slugs used as filenames: `[a-z0-9_]+`.
 pub fn is_valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -336,6 +385,34 @@ mod tests {
         assert!(!is_valid_id("has-dash"));
         assert!(!is_valid_id("has space"));
         assert!(!is_valid_id("has/slash"));
+    }
+
+    #[test]
+    fn windows_reserved_names_are_not_game_ids() {
+        for reserved in ["con", "prn", "aux", "nul", "com1", "com9", "lpt1", "lpt9"] {
+            assert!(is_valid_id(reserved), "{reserved} is a slug");
+            assert!(!is_valid_game_id(reserved), "{reserved} must be reserved");
+            assert!(is_windows_reserved_name(reserved));
+        }
+        assert!(is_valid_game_id("com0"));
+        assert!(is_valid_game_id("console"));
+        assert!(is_valid_game_id("null"));
+        assert!(is_valid_game_id("krysha_demo"));
+    }
+
+    #[test]
+    fn generated_game_ids_are_valid_and_stable() {
+        let first = generate_game_id("The Rooftop", b"seed-1");
+        let again = generate_game_id("The Rooftop", b"seed-1");
+        let other_seed = generate_game_id("The Rooftop", b"seed-2");
+        assert_eq!(first, again);
+        assert_ne!(first, other_seed);
+        assert!(is_valid_id(&first), "got {first}");
+        assert!(first.starts_with("the_rooftop_"));
+        // A title with no ASCII letters still yields a valid id.
+        let cyrillic = generate_game_id("Крыша", b"seed");
+        assert!(cyrillic.starts_with("game_"), "got {cyrillic}");
+        assert!(is_valid_id(&cyrillic));
     }
 
     #[test]

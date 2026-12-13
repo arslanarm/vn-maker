@@ -20,6 +20,9 @@ serde_json = "1"
 serde_path_to_error = "0.1"
 # Bundle archive: pure-Rust zip, works on wasm (no C, no I/O).
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Linux export archive (pure Rust; MIT/Apache): tar + gzip.
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
 
 # Media pipeline (vn-export): MP3 decode, Vorbis encode, font subsetting.
 puremp3 = "0.1"                                      # MIT OR CC0-1.0 (pure Rust)

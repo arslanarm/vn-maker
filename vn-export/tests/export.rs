@@ -1,0 +1,351 @@
+//! API tests for the one-call export: package layouts, licence files, the web
+//! title, plain-language errors, and validation refusal. Uses tiny fake
+//! templates so it does not need built player binaries.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use vn_core::validate::IssueKind;
+use vn_export::export::{export, ExportError, ExportOptions, ExportTarget};
+use vn_export::{PLACEHOLDER_FONT_PATH, PLACEHOLDER_LICENSE_PATH};
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    std::env::temp_dir().join(format!("vn-export-{tag}-{}-{nanos}", std::process::id()))
+}
+
+fn write(path: &Path, bytes: &[u8]) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// A minimal valid project.
+fn minimal_project(root: &Path, scene_steps: &str) {
+    write(
+        &root.join("project.json"),
+        br#"{"format_version":1,"title":"Test Game","start_scene":"s"}"#,
+    );
+    write(
+        &root.join("scenes/s.json"),
+        format!(
+            r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{scene_steps}],"exit":{{"type":"end"}}}}"#
+        )
+        .as_bytes(),
+    );
+}
+
+fn fake_templates(root: &Path) {
+    for target in ["linux", "windows", "web"] {
+        write(
+            &root.join(target).join("THIRD_PARTY.txt"),
+            b"third party notices",
+        );
+        write(&root.join(target).join("OFL.txt"), b"OFL licence text");
+    }
+    write(&root.join("linux/vn-player"), b"linux-player-bytes");
+    write(&root.join("windows/vn-player.exe"), b"windows-exe-bytes");
+    write(&root.join("web/vn-player.wasm"), b"wasm-bytes");
+    write(&root.join("web/mq_js_bundle.js"), b"// js bundle");
+    write(&root.join("web/vn_localstorage.js"), b"// storage");
+    write(
+        &root.join("web/index.html"),
+        br#"<html><head><title>old</title></head><body><script>load("vn-player.wasm")</script></body></html>"#,
+    );
+}
+
+fn zip_entries(path: &Path) -> zip::ZipArchive<std::fs::File> {
+    zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap()
+}
+
+/// (path, mode, bytes) for every entry in a `.tar.gz`.
+fn tar_entries(path: &Path) -> Vec<(String, u32, Vec<u8>)> {
+    let file = std::fs::File::open(path).unwrap();
+    let decoder = flate2::read::GzDecoder::new(file);
+    let mut archive = tar::Archive::new(decoder);
+    let mut entries = Vec::new();
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let path = entry.path().unwrap().to_string_lossy().into_owned();
+        let mode = entry.header().mode().unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        entries.push((path, mode, bytes));
+    }
+    entries
+}
+
+fn find_entry<'a>(entries: &'a [(String, u32, Vec<u8>)], name: &str) -> &'a (String, u32, Vec<u8>) {
+    entries
+        .iter()
+        .find(|(path, _, _)| path == name)
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {name}; have {:?}",
+                entries.iter().map(|e| &e.0).collect::<Vec<_>>()
+            )
+        })
+}
+
+#[test]
+fn exports_linux_tar_gz_with_executable_mode() {
+    let dir = temp_dir("linux");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export linux");
+    assert_eq!(report.game_name, "Test_Game");
+    assert!(report.bundle_size > 0);
+    assert_eq!(report.output, out.join("Test_Game-linux.tar.gz"));
+
+    let entries = tar_entries(&report.output);
+    let (_, mode, binary) = find_entry(&entries, "Test_Game-linux/Test_Game");
+    assert_eq!(*mode & 0o777, 0o755, "player must be executable");
+    assert_eq!(binary, b"linux-player-bytes");
+
+    let (_, _, bundle) = find_entry(&entries, "Test_Game-linux/game.vnb");
+    let bundle = vn_core::bundle::Bundle::open(bundle).expect("bundle opens");
+    assert_eq!(bundle.project().meta.title, "Test Game");
+
+    let (_, mode, ofl) = find_entry(&entries, "Test_Game-linux/licenses/OFL-player-font.txt");
+    assert_eq!(*mode & 0o777, 0o644);
+    assert_eq!(ofl, b"OFL licence text");
+    let (_, _, notices) = find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt");
+    assert_eq!(notices, b"third party notices");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn exports_windows_zip() {
+    let dir = temp_dir("windows");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    export(
+        &project,
+        ExportTarget::Windows,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export windows");
+    let path = out.join("Test_Game-windows.zip");
+    let mut archive = zip_entries(&path);
+    let mut names = Vec::new();
+    for index in 0..archive.len() {
+        names.push(archive.by_index(index).unwrap().name().to_string());
+    }
+    for required in [
+        "Test_Game.exe",
+        "game.vnb",
+        "licenses/OFL-player-font.txt",
+        "licenses/THIRD_PARTY.txt",
+    ] {
+        assert!(
+            names.iter().any(|name| name == required),
+            "missing {required}: {names:?}"
+        );
+    }
+    let mut exe = Vec::new();
+    archive
+        .by_name("Test_Game.exe")
+        .unwrap()
+        .read_to_end(&mut exe)
+        .unwrap();
+    assert_eq!(exe, b"windows-exe-bytes");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn exports_web_zip_with_game_title() {
+    let dir = temp_dir("web");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export web");
+    let mut archive = zip_entries(&out.join("Test_Game-web.zip"));
+    let mut html = String::new();
+    archive
+        .by_name("index.html")
+        .unwrap()
+        .read_to_string(&mut html)
+        .unwrap();
+    assert!(html.contains("<title>Test Game</title>"), "{html}");
+    for required in [
+        "mq_js_bundle.js",
+        "vn_localstorage.js",
+        "vn-player.wasm",
+        "game.vnb",
+        "licenses/OFL-player-font.txt",
+    ] {
+        assert!(archive.by_name(required).is_ok(), "missing {required}");
+    }
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn ships_both_font_licenses() {
+    let dir = temp_dir("licenses");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    fake_templates(&templates);
+
+    let font = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vn-player/assets/font/NotoSansCJKsc-subset.otf"),
+    )
+    .expect("placeholder font");
+    let marker = b"GAME-FONT-OFL-MARKER";
+    let options = ExportOptions {
+        font: Some(&font),
+        font_license: Some(marker),
+        progress: None,
+    };
+
+    export(&project, ExportTarget::Linux, &templates, &out, options).expect("export linux");
+    let entries = tar_entries(&out.join("Test_Game-linux.tar.gz"));
+    let (_, _, game_ofl) = find_entry(&entries, "Test_Game-linux/licenses/OFL-game-font.txt");
+    assert_eq!(game_ofl, marker);
+    let (_, _, player_ofl) = find_entry(&entries, "Test_Game-linux/licenses/OFL-player-font.txt");
+    assert_eq!(player_ofl, b"OFL licence text");
+
+    export(&project, ExportTarget::Web, &templates, &out, options).expect("export web");
+    let mut archive = zip_entries(&out.join("Test_Game-web.zip"));
+    let mut game_ofl = Vec::new();
+    archive
+        .by_name("licenses/OFL-game-font.txt")
+        .unwrap()
+        .read_to_end(&mut game_ofl)
+        .unwrap();
+    assert_eq!(game_ofl, marker);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn missing_template_has_a_plain_message() {
+    let dir = temp_dir("missing");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    std::fs::create_dir_all(&templates).unwrap();
+
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect_err("missing template must fail");
+    assert!(
+        matches!(error, ExportError::MissingTemplate { .. }),
+        "{error}"
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("Export template for Linux is missing"),
+        "{message}"
+    );
+    assert!(message.contains("build-player.sh"), "{message}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn validation_errors_refuse_the_export() {
+    let dir = temp_dir("invalid");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    // A background that is not in the project is a validation error.
+    minimal_project(
+        &project,
+        r#"{"type":"background","asset":"assets/images/missing.png"}"#,
+    );
+    fake_templates(&templates);
+
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect_err("invalid project must be refused");
+    assert!(matches!(error, ExportError::Validation { .. }), "{error}");
+    assert!(error.to_string().contains("missing"), "{error}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn export_warns_about_choices_the_font_cannot_render() {
+    let dir = temp_dir("coverage");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":1,"title":"Coverage","start_scene":"s"}"#,
+    );
+    write(
+        &project.join("scenes/s.json"),
+        r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"choice","options":[{"text":"龍","target":"s"}]}}"#
+            .as_bytes(),
+    );
+    fake_templates(&templates);
+
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let font = std::fs::read(repo.join(PLACEHOLDER_FONT_PATH)).unwrap();
+    let licence = std::fs::read(repo.join(PLACEHOLDER_LICENSE_PATH)).unwrap();
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions {
+            font: Some(&font),
+            font_license: Some(&licence),
+            progress: None,
+        },
+    )
+    .expect("export with coverage warnings");
+    assert!(report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters && warning.field == "options[0].text"
+    }));
+
+    std::fs::remove_dir_all(&dir).ok();
+}

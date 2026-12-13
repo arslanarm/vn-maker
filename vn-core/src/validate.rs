@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::model::{
-    is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value, VariableKind,
+    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value,
+    VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
@@ -39,6 +40,7 @@ impl fmt::Display for Severity {
 pub enum IssueKind {
     MissingStartScene,
     InvalidId,
+    InvalidGameId,
     DuplicateId,
     UnreachableScene,
     DeadEnd,
@@ -49,6 +51,9 @@ pub enum IssueKind {
     UnknownExpression,
     UnknownVariable,
     TypeMismatch,
+    UnrenderableCharacters,
+    /// Export-only: the exporter fell back to a font that cannot render all text.
+    FontFallback,
 }
 
 impl IssueKind {
@@ -56,6 +61,7 @@ impl IssueKind {
         match self {
             IssueKind::MissingStartScene => "missing_start_scene",
             IssueKind::InvalidId => "invalid_id",
+            IssueKind::InvalidGameId => "invalid_game_id",
             IssueKind::DuplicateId => "duplicate_id",
             IssueKind::UnreachableScene => "unreachable_scene",
             IssueKind::DeadEnd => "dead_end",
@@ -66,6 +72,8 @@ impl IssueKind {
             IssueKind::UnknownExpression => "unknown_expression",
             IssueKind::UnknownVariable => "unknown_variable",
             IssueKind::TypeMismatch => "type_mismatch",
+            IssueKind::UnrenderableCharacters => "unrenderable_characters",
+            IssueKind::FontFallback => "font_fallback",
         }
     }
 }
@@ -135,7 +143,19 @@ impl AssetIndex {
 /// Validate a project. Returns issues sorted by location, so the editor panel is
 /// stable across runs.
 pub fn validate(project: &Project, assets: &AssetIndex) -> Vec<Issue> {
-    let mut validator = Validator::new(project, assets);
+    validate_with_coverage(project, assets, None)
+}
+
+/// Like [`validate`], but also checks dialogue text against the code points the
+/// game font can render. The caller provides the set (e.g. from the font's cmap);
+/// `None` skips the check. Unrenderable characters are a **warning**, one issue
+/// per line, because the game still runs (with tofu/blank glyphs).
+pub fn validate_with_coverage(
+    project: &Project,
+    assets: &AssetIndex,
+    coverable: Option<&BTreeSet<u32>>,
+) -> Vec<Issue> {
+    let mut validator = Validator::new(project, assets, coverable);
     validator.run();
     let mut issues = validator.issues;
     issues.sort_by(|a, b| {
@@ -160,15 +180,21 @@ pub fn validate(project: &Project, assets: &AssetIndex) -> Vec<Issue> {
 struct Validator<'a> {
     project: &'a Project,
     assets: &'a AssetIndex,
+    coverable: Option<&'a BTreeSet<u32>>,
     variables: BTreeMap<&'a str, VariableKind>,
     issues: Vec<Issue>,
 }
 
 impl<'a> Validator<'a> {
-    fn new(project: &'a Project, assets: &'a AssetIndex) -> Self {
+    fn new(
+        project: &'a Project,
+        assets: &'a AssetIndex,
+        coverable: Option<&'a BTreeSet<u32>>,
+    ) -> Self {
         Validator {
             project,
             assets,
+            coverable,
             variables: BTreeMap::new(),
             issues: Vec::new(),
         }
@@ -177,6 +203,7 @@ impl<'a> Validator<'a> {
     fn run(&mut self) {
         self.check_ids_and_variables();
         self.check_start_scene();
+        self.check_renderable(None, None, "title", &self.project.meta.title.clone());
         self.check_characters();
         for scene in self.project.scenes.values() {
             self.check_scene(scene);
@@ -218,6 +245,23 @@ impl<'a> Validator<'a> {
     }
 
     fn check_ids_and_variables(&mut self) {
+        if let Some(game_id) = &self.project.meta.game_id {
+            // Empty/absent is fine (the player falls back); a non-empty id that
+            // is not a slug is an error so packing refuses it.
+            if !game_id.is_empty() && !is_valid_game_id(game_id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidGameId,
+                    None,
+                    None,
+                    "game_id",
+                    format!(
+                        "The game id \"{game_id}\" may only contain a-z, 0-9 and _ and must not be a Windows device name (con, prn, aux, nul, com1-9, lpt1-9). Fix it or leave it out so the editor generates one."
+                    ),
+                );
+            }
+        }
+
         if !is_valid_id(&self.project.meta.start_scene) {
             self.push(
                 Severity::Error,
@@ -327,6 +371,8 @@ impl<'a> Validator<'a> {
 
     fn check_characters(&mut self) {
         for (id, character) in &self.project.characters {
+            let field = format!("characters/{id}.display_name");
+            self.check_renderable(None, None, &field, &character.display_name);
             for (expression, path) in &character.expressions {
                 if !is_valid_asset_path(path) {
                     self.push(
@@ -359,6 +405,7 @@ impl<'a> Validator<'a> {
 
     fn check_scene(&mut self, scene: &'a Scene) {
         let scene_id = scene.id.as_str();
+        self.check_renderable(Some(scene_id), None, "title", &scene.title);
         for (index, step) in scene.steps.iter().enumerate() {
             match step {
                 Step::Background { asset } => {
@@ -414,7 +461,14 @@ impl<'a> Validator<'a> {
                         );
                     }
                 }
-                Step::Line { .. } => {}
+                Step::Line { speaker, text } => {
+                    self.check_renderable(Some(scene_id), Some(index), "text", text);
+                    if let Some(speaker) = speaker {
+                        if self.project.character(speaker).is_none() {
+                            self.check_renderable(Some(scene_id), Some(index), "speaker", speaker);
+                        }
+                    }
+                }
                 Step::Music { asset, .. } => {
                     if let Some(asset) = asset {
                         self.check_asset(scene_id, Some(index), "asset", asset);
@@ -436,6 +490,54 @@ impl<'a> Validator<'a> {
         }
 
         self.check_exit(scene);
+    }
+
+    fn check_renderable(
+        &mut self,
+        scene: Option<&str>,
+        step: Option<usize>,
+        field: &str,
+        text: &str,
+    ) {
+        let Some(coverable) = self.coverable else {
+            return;
+        };
+        let mut missing: Vec<char> = Vec::new();
+        let mut truncated = false;
+        for character in text.chars() {
+            if character.is_control() {
+                continue;
+            }
+            if !coverable.contains(&(character as u32)) && !missing.contains(&character) {
+                if missing.len() == 8 {
+                    truncated = true;
+                    break;
+                }
+                missing.push(character);
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        let mut list: Vec<String> = missing.iter().map(|c| format!("\"{c}\"")).collect();
+        if truncated {
+            list.push("…".into());
+        }
+        let where_ = match scene {
+            Some(scene) => format!("Scene \"{}\"", self.label(scene)),
+            None => "The project".to_string(),
+        };
+        self.push(
+            Severity::Warning,
+            IssueKind::UnrenderableCharacters,
+            scene,
+            step,
+            field,
+            format!(
+                "{where_} uses characters the game font can't show: {}. Add a different font or change the text.",
+                list.join(", ")
+            ),
+        );
     }
 
     fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {
@@ -523,6 +625,12 @@ impl<'a> Validator<'a> {
                             ),
                         );
                     }
+                    self.check_renderable(
+                        Some(scene_id),
+                        None,
+                        &format!("options[{index}].text"),
+                        &option.text,
+                    );
                     if let Some(condition) = &option.condition {
                         self.check_condition(
                             scene_id,

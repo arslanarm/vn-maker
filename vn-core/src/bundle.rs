@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::FormatError;
 use crate::files::from_files;
-use crate::model::Project;
+use crate::model::{is_valid_game_id, Project};
 use crate::validate::{validate, AssetIndex, Issue, Severity};
 
 /// Version of the bundle/manifest layout.
@@ -97,6 +97,10 @@ pub enum BundleError {
     },
     /// The packed project itself is invalid.
     Project(FormatError),
+    /// A `game_id` (project or manifest) is not a safe `[a-z0-9_]+` slug.
+    InvalidGameId {
+        id: String,
+    },
     /// The media pipeline (MP3→OGG, font subsetting) failed.
     Media {
         path: String,
@@ -168,6 +172,10 @@ impl fmt::Display for BundleError {
                 write!(f, "bundle manifest disagrees with the project: {message}")
             }
             BundleError::Project(error) => write!(f, "project in bundle: {error}"),
+            BundleError::InvalidGameId { id } => write!(
+                f,
+                "invalid game_id \"{id}\": use lowercase letters, digits and underscores"
+            ),
             BundleError::Media { path, message } => write!(f, "media \"{path}\": {message}"),
             BundleError::Invalid { issues } => {
                 let first: Vec<&str> = issues
@@ -220,6 +228,10 @@ impl BundleEntry {
 pub struct BundleManifest {
     pub bundle_version: u32,
     pub project_title: String,
+    /// `project.json`'s `game_id`, when the project has one. The player uses
+    /// this for the save namespace; older bundles/projects omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_id: Option<String>,
     /// `project.json`'s `format_version` at pack time.
     pub format_version: u32,
     /// Every payload file (not `manifest.json` itself), sorted by path.
@@ -260,6 +272,13 @@ pub fn validate_entry_path(path: &str) -> Result<(), BundleError> {
 /// loaded first, so a broken project is refused with a readable error.
 pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
     let project = load_project(files)?;
+    if let Some(game_id) = &project.meta.game_id {
+        if !game_id.is_empty() && !is_valid_game_id(game_id) {
+            return Err(BundleError::InvalidGameId {
+                id: game_id.clone(),
+            });
+        }
+    }
     let assets = AssetIndex::from_paths(
         files
             .keys()
@@ -397,6 +416,14 @@ impl Bundle {
 
         verify_entries(&manifest, &raw)?;
 
+        if let Some(game_id) = &manifest.game_id {
+            if !game_id.is_empty() && !is_valid_game_id(game_id) {
+                return Err(BundleError::InvalidGameId {
+                    id: game_id.clone(),
+                });
+            }
+        }
+
         let project = load_project(&raw)?;
         if project.meta.format_version != manifest.format_version {
             return Err(BundleError::InconsistentManifest {
@@ -413,6 +440,15 @@ impl Bundle {
                     manifest.project_title, project.meta.title
                 ),
             });
+        }
+        if let (Some(manifest_id), Some(project_id)) = (&manifest.game_id, &project.meta.game_id) {
+            if manifest_id != project_id {
+                return Err(BundleError::InconsistentManifest {
+                    message: format!(
+                        "manifest game_id {manifest_id:?} but project game_id {project_id:?}"
+                    ),
+                });
+            }
         }
 
         Ok(Bundle {
@@ -455,6 +491,7 @@ fn build_manifest(project: &Project, files: &BTreeMap<String, Vec<u8>>) -> Bundl
     BundleManifest {
         bundle_version: BUNDLE_VERSION,
         project_title: project.meta.title.clone(),
+        game_id: project.meta.game_id.clone().filter(|id| !id.is_empty()),
         format_version: project.meta.format_version,
         entries: files
             .iter()
