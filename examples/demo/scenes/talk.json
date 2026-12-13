@@ -1,0 +1,37 @@
+{
+  "id": "talk",
+  "title": "Talking with Anna",
+  "graph_pos": {
+    "x": 320.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "show",
+      "character": "anna",
+      "expression": "smile",
+      "position": "left"
+    },
+    {
+      "type": "line",
+      "speaker": "anna",
+      "text": "You came up here too?"
+    },
+    {
+      "type": "hide",
+      "character": "anna"
+    },
+    {
+      "type": "line",
+      "text": "She smiles and heads back inside."
+    },
+    {
+      "type": "music",
+      "asset": null
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "hallway"
+  }
+}

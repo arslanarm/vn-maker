@@ -1,0 +1,17 @@
+{
+  "id": "hallway",
+  "title": "Hallway",
+  "graph_pos": {
+    "x": 640.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "line",
+      "text": "The bell rings. Time for class."
+    }
+  ],
+  "exit": {
+    "type": "end"
+  }
+}

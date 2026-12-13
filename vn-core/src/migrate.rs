@@ -1,0 +1,67 @@
+//! Format migrations.
+//!
+//! Migrations run on the raw JSON of every document before it is deserialised,
+//! because a version bump can change any file, not just `project.json`. The
+//! version comes from `project.json` (`0` when the field is absent).
+
+use serde_json::{Map, Value};
+
+use crate::error::{FormatError, Result};
+use crate::model::FORMAT_VERSION;
+
+/// Bring a single JSON document from `from` up to [`FORMAT_VERSION`].
+///
+/// Detects the document kind (project/character/scene) from its shape, since
+/// only `project.json` carries a version.
+pub fn migrate(value: Value, from: u32) -> Result<Value> {
+    if from > FORMAT_VERSION {
+        return Err(FormatError::UnsupportedVersion {
+            found: from,
+            supported: FORMAT_VERSION,
+        });
+    }
+
+    let mut value = value;
+    let mut version = from;
+    while version < FORMAT_VERSION {
+        value = match version {
+            0 => migrate_0_to_1(value)?,
+            other => {
+                return Err(FormatError::Migration {
+                    message: format!("no migration step from format version {other}"),
+                })
+            }
+        };
+        version += 1;
+    }
+    Ok(value)
+}
+
+/// v0 → v1.
+///
+/// v0 is the shape before `graph_pos` was introduced and before `project.json`
+/// carried `format_version`. Everything else is unchanged.
+fn migrate_0_to_1(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+
+    let is_scene = map.contains_key("steps");
+    let is_project = map.contains_key("title") && map.contains_key("start_scene");
+    let is_character = map.contains_key("display_name");
+
+    if is_scene && !map.contains_key("graph_pos") {
+        map.insert(
+            "graph_pos".into(),
+            serde_json::json!({ "x": 0.0, "y": 0.0 }),
+        );
+    }
+    if is_character && !map.contains_key("expressions") {
+        map.insert("expressions".into(), Value::Object(Map::new()));
+    }
+    if is_project {
+        map.insert("format_version".into(), Value::from(FORMAT_VERSION));
+    }
+
+    Ok(Value::Object(map))
+}
