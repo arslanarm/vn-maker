@@ -45,7 +45,8 @@ fn collect(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
 }
 
 fn demo_bundle() -> Bundle {
-    let bytes = vn_core::bundle::pack(&demo_files()).expect("demo project packs");
+    // Pack through the exporter so MP3 assets are transcoded like a real build.
+    let bytes = vn_export::pack_project(demo_files()).expect("demo project packs");
     Bundle::open(&bytes).expect("packed demo bundle opens")
 }
 
@@ -76,7 +77,7 @@ fn headless_plays_each_choice() {
     let text = greeting.text();
     assert!(text.contains("line Анна: Nice view, isn't it?"), "{text}");
     assert!(text.contains("show anna smile"), "{text}");
-    assert!(text.contains("music assets/audio/theme.wav loop"), "{text}");
+    assert!(text.contains("music assets/audio/theme.ogg loop"), "{text}");
     assert!(!text.contains("stuck"), "{text}");
 
     let leaving = run(&bundle, None, &[1]).expect("play leaving branch");

@@ -31,6 +31,10 @@
       "text": "Привет, Анна."
     },
     {
+      "type": "sound",
+      "asset": "assets/audio/door_open.ogg"
+    },
+    {
       "type": "hide",
       "character": "anna"
     },

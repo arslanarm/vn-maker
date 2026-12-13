@@ -33,3 +33,5 @@ hound = "3"
 [dev-dependencies]
 # Windowless pagination test uses the bundled font's real advance widths.
 read-fonts = { workspace = true }
+# Demo integration tests pack through the real media pipeline (MP3→OGG).
+vn-export = { workspace = true }
