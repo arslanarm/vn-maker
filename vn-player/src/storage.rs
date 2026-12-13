@@ -53,7 +53,7 @@ pub fn project_game_id(explicit: Option<&str>, title: &str) -> String {
     match explicit {
         // Never trust an id into a filesystem path: only valid slugs are used,
         // anything else (`../x`, `/abs`, `C:\…`, `Bad Id`) falls back.
-        Some(id) if vn_core::is_valid_id(id) => id.to_string(),
+        Some(id) if vn_core::is_valid_game_id(id) => id.to_string(),
         _ => game_id(title),
     }
 }
@@ -515,7 +515,17 @@ mod project_id_tests {
     #[test]
     fn unsafe_or_invalid_game_ids_fall_back_to_the_title() {
         let fallback = game_id("The Rooftop");
-        for bad in ["../x", "/abs", "C:\\temp", "Bad Id", "with-dash", ".."] {
+        for bad in [
+            "../x",
+            "/abs",
+            "C:\\temp",
+            "Bad Id",
+            "with-dash",
+            "..",
+            "con",
+            "LPT1",
+            "nul",
+        ] {
             assert_eq!(
                 project_game_id(Some(bad), "The Rooftop"),
                 fallback,

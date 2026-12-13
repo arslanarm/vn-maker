@@ -346,6 +346,23 @@ pub fn generate_game_id(title: &str, seed: &[u8]) -> String {
     format!("{slug}_{:08x}", (hash >> 32) as u32)
 }
 
+/// Windows reserves these device names even with an extension (`con.json`,
+/// `lpt1.ogg` are not writable files). Such ids would break a Windows export.
+pub fn is_windows_reserved_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if matches!(lower.as_str(), "con" | "prn" | "aux" | "nul") {
+        return true;
+    }
+    lower.len() == 4
+        && (lower.starts_with("com") || lower.starts_with("lpt"))
+        && matches!(lower.as_bytes()[3], b'1'..=b'9')
+}
+
+/// A valid `game_id`: a slug that is also safe as a Windows file name.
+pub fn is_valid_game_id(id: &str) -> bool {
+    is_valid_id(id) && !is_windows_reserved_name(id)
+}
+
 /// Ids are stable slugs used as filenames: `[a-z0-9_]+`.
 pub fn is_valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -368,6 +385,19 @@ mod tests {
         assert!(!is_valid_id("has-dash"));
         assert!(!is_valid_id("has space"));
         assert!(!is_valid_id("has/slash"));
+    }
+
+    #[test]
+    fn windows_reserved_names_are_not_game_ids() {
+        for reserved in ["con", "prn", "aux", "nul", "com1", "com9", "lpt1", "lpt9"] {
+            assert!(is_valid_id(reserved), "{reserved} is a slug");
+            assert!(!is_valid_game_id(reserved), "{reserved} must be reserved");
+            assert!(is_windows_reserved_name(reserved));
+        }
+        assert!(is_valid_game_id("com0"));
+        assert!(is_valid_game_id("console"));
+        assert!(is_valid_game_id("null"));
+        assert!(is_valid_game_id("krysha_demo"));
     }
 
     #[test]
