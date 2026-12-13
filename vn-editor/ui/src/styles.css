@@ -251,7 +251,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .react-flow__minimap { background: #0f1420; }
 .react-flow__attribution { background: transparent; color: #8ea1c4; }
 /* Theme tab */
-.theme-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1rem; height: 100%; align-items: start; }
+.theme-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 1rem; height: 100%; align-items: start; box-sizing: border-box; }
+.theme-layout > .panel { box-sizing: border-box; min-width: 0; }
 .theme-forms { display: grid; gap: 0.75rem; max-height: calc(100vh - 150px); overflow: auto; }
 .theme-preview { position: sticky; top: 1rem; display: grid; gap: 0.75rem; }
 .theme-forms details { border: 1px solid #2a354b; border-radius: 8px; padding: 0.5rem 0.75rem; }
@@ -268,8 +269,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .preview-title { border-radius: 10px; padding: 1.2rem; text-align: center; }
 .preview-dialogue { background-color: var(--box-color); border-style: solid; border-radius: 0; color: #fff; display: grid; gap: 0.35rem; }
 .preview-line { margin: 0; color: #fff; }
-.preview-quick { display: flex; gap: 0.3rem; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 0.35rem; margin-top: 0.35rem; font-size: 0.7rem; color: #cddcf5; }
-.preview-quick span { flex: 1; text-align: center; background: rgba(24,32,50,0.75); padding: 0.15rem; border: 1px solid rgba(80,100,140,0.7); }
+.preview-quick { display: flex; flex-wrap: wrap; gap: 0.3rem; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 0.35rem; margin-top: 0.35rem; font-size: 0.7rem; color: #cddcf5; }
+.preview-quick span { flex: 1 1 30%; min-width: 0; text-align: center; background: rgba(24,32,50,0.75); padding: 0.15rem; border: 1px solid rgba(80,100,140,0.7); }
 .preview-overlay { position: fixed; inset: 0; background: rgba(4, 6, 12, 0.8); display: grid; place-items: center; z-index: 50; }
 .preview-window { width: min(760px, 90vw); background: #141a26; border: 1px solid #3c5a96; border-radius: 14px; padding: 1rem; display: grid; gap: 0.8rem; }
 .preview-stage { min-height: 200px; background: #0b101a; border-radius: 8px; padding: 1rem; display: grid; place-content: center; gap: 0.5rem; text-align: center; }
@@ -297,3 +298,20 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .expressions select, .add-expression select, .add-expression input { background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 6px; padding: 0.35rem; }
 .add-expression { margin: 0.5rem 0; }
 .sprite-preview { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: repeating-conic-gradient(#1b2334 0 25%, #141a26 0 50%) 50% / 20px 20px; border: 1px solid #2a354b; border-radius: 8px; }
+
+.theme-search { width: 100%; box-sizing: border-box; background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 8px; padding: 0.5rem 0.65rem; }
+.theme-section-body { display: grid; gap: 0.45rem; padding-top: 0.4rem; }
+.theme-reset-section { justify-self: start; }
+.theme-composite-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: end; }
+.theme-axis { display: grid; gap: 0.15rem; min-width: 3.8rem; font-size: 0.75rem; color: #8ea1c4; }
+.theme-axis input { width: 100%; box-sizing: border-box; background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 6px; padding: 0.3rem; }
+.theme-composite-title { display: flex; align-items: center; gap: 0.6rem; }
+.theme-slice { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.theme-thumb { width: 42px; height: 32px; object-fit: contain; border: 1px solid #33415c; border-radius: 5px; background: #0b101a; }
+.theme-slider { display: flex; gap: 0.4rem; align-items: center; min-width: 0; flex: 1; }
+.theme-slider input[type="range"] { min-width: 0; flex: 1; }
+.theme-slider input[type="number"] { width: 4.8rem; }
+.preview-choices { display: grid; gap: 0.5rem; }
+.preview-choices div { border: 2px solid #50648c; border-radius: 7px; padding: 0.55rem; background: #141a28; color: #fff; text-align: center; }
+.preview-menu { display: grid; gap: 0.6rem; color: #d2e6ff; }
+.preview-slider { height: 8px; border-radius: 4px; }

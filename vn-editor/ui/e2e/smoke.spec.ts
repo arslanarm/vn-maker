@@ -132,6 +132,38 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await expect(page.getByRole("status")).toContainText("Saved");
 });
 
+test("theme search and slider update the live preview", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  const search = page.getByLabel("Search theme settings");
+  await search.fill("opacity");
+  await expect(page.getByText("Window title", { exact: true })).toBeHidden();
+  const opacity = page.locator(
+    '[data-theme-path="dialogue.box"] input[type="range"]',
+  );
+  await expect(opacity).toBeVisible();
+  await opacity.evaluate((element: HTMLInputElement) => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(element, "0.5");
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.locator('[data-theme-path="dialogue.box"] input[type="number"]').first(),
+  ).toHaveValue("0.5");
+  await page.waitForTimeout(400);
+  const previewColor = await page
+    .locator(".preview-dialogue")
+    .evaluate((element) => getComputedStyle(element).getPropertyValue("--box-color"));
+  expect(previewColor).toContain("80");
+  await search.fill("");
+  await expect(page.getByText("Window title", { exact: true })).toBeVisible();
+});
+
 test("theme tab and mock preview bridge: ended, stuck and error", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
