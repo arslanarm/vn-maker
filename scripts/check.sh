@@ -43,6 +43,33 @@ git diff --exit-code -- vn-editor/ui/src/gen
 
 # Editor UI joins in wave 5; run its checks only once it exists.
 if [ -f vn-editor/ui/package.json ]; then
+    echo "==> editor package-lock keeps non-Linux optional binaries"
+    python3 - <<'PY'
+import json
+import sys
+
+lock = json.load(open("vn-editor/ui/package-lock.json"))
+packages = lock.get("packages", {})
+required = [
+    "node_modules/@esbuild/win32-x64",
+    "node_modules/@esbuild/darwin-arm64",
+    "node_modules/@rollup/rollup-win32-x64-msvc",
+]
+missing = [name for name in required if name not in packages]
+if missing:
+    print(
+        "package-lock.json lost platform optional dependencies: "
+        + ", ".join(missing),
+        file=sys.stderr,
+    )
+    print(
+        "Start from main's lock: git checkout origin/main -- "
+        "vn-editor/ui/package-lock.json, then add only the new dependency.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
+
     echo "==> editor UI (npm ci + tsc + vitest)"
     (
         cd vn-editor/ui
