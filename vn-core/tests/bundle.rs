@@ -1,0 +1,199 @@
+//! Bundle format tests: pack `examples/demo`, open it, and every corruption /
+//! version path reports a clear error.
+
+use std::collections::BTreeMap;
+use std::io::{Cursor, Write};
+use std::path::{Path, PathBuf};
+
+use vn_core::bundle::{
+    pack, write_archive, Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION,
+};
+use vn_core::{from_files, Project};
+
+fn demo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo")
+}
+
+fn collect(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect(root, &path, out);
+        } else {
+            let relative = path.strip_prefix(root).unwrap();
+            let key = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            if key == "project.json"
+                || key.starts_with("characters/")
+                || key.starts_with("scenes/")
+                || key.starts_with("assets/")
+            {
+                out.insert(key, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+}
+
+fn demo_files() -> BTreeMap<String, Vec<u8>> {
+    let root = demo_root();
+    let mut files = BTreeMap::new();
+    collect(&root, &root, &mut files);
+    files
+}
+
+fn demo_project(files: &BTreeMap<String, Vec<u8>>) -> Project {
+    let text = files
+        .iter()
+        .filter(|(path, _)| path.ends_with(".json") && !path.starts_with("assets/"))
+        .map(|(path, bytes)| (path.clone(), String::from_utf8(bytes.clone()).unwrap()));
+    from_files(text).unwrap()
+}
+
+fn manifest_for(files: &BTreeMap<String, Vec<u8>>, version: u32) -> BundleManifest {
+    BundleManifest {
+        bundle_version: version,
+        project_title: "The Rooftop".into(),
+        format_version: 1,
+        entries: files
+            .iter()
+            .map(|(path, bytes)| BundleEntry::from_bytes(path.clone(), bytes))
+            .collect(),
+    }
+}
+
+#[test]
+fn pack_demo_round_trips_project_and_assets() {
+    let files = demo_files();
+    let project = demo_project(&files);
+
+    let bytes = pack(&files).unwrap();
+    let bundle = Bundle::open(&bytes).unwrap();
+
+    assert_eq!(bundle.project(), &project);
+    assert_eq!(bundle.manifest().bundle_version, BUNDLE_VERSION);
+    assert_eq!(bundle.manifest().format_version, 1);
+    assert_eq!(bundle.manifest().project_title, "The Rooftop");
+    assert_eq!(bundle.manifest().entries.len(), files.len());
+
+    for (path, contents) in &files {
+        assert_eq!(bundle.file(path), Some(contents.as_slice()), "file {path}");
+    }
+    assert_eq!(bundle.asset("characters/anna.json"), None);
+    assert_eq!(
+        bundle.asset("assets/images/bg_rooftop.png"),
+        Some(files["assets/images/bg_rooftop.png"].as_slice())
+    );
+    assert!(bundle.paths().any(|p| p == "assets/images/bg_rooftop.png"));
+}
+
+#[test]
+fn truncated_or_corrupted_bundle_is_refused() {
+    let bytes = pack(&demo_files()).unwrap();
+    assert!(Bundle::open(&[]).is_err());
+    assert!(Bundle::open(&bytes[..bytes.len() / 2]).is_err());
+
+    let mut corrupted = bytes.clone();
+    let middle = corrupted.len() / 2;
+    corrupted[middle] ^= 0xff;
+    assert!(Bundle::open(&corrupted).is_err());
+}
+
+#[test]
+fn newer_bundle_version_is_refused() {
+    let files = demo_files();
+    let manifest = manifest_for(&files, BUNDLE_VERSION + 1);
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::UnsupportedBundleVersion { found, supported }
+            if found == BUNDLE_VERSION + 1 && supported == BUNDLE_VERSION
+    ));
+}
+
+#[test]
+fn hash_and_size_mismatches_are_refused() {
+    let files = demo_files();
+
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    manifest.entries[0].hash = "0000000000000000".into();
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::HashMismatch { .. }
+    ));
+
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    manifest.entries[0].size += 1;
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::SizeMismatch { .. }
+    ));
+}
+
+#[test]
+fn manifest_and_archive_must_agree() {
+    let files = demo_files();
+
+    // A file in the archive that the manifest does not list.
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    manifest
+        .entries
+        .retain(|entry| entry.path != "project.json");
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::UnexpectedEntry { .. }
+    ));
+
+    // A manifest entry with no file in the archive.
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    manifest
+        .entries
+        .push(BundleEntry::from_bytes("scenes/ghost.json", b"{}"));
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::MissingEntry { .. }
+    ));
+}
+
+#[test]
+fn missing_manifest_is_reported() {
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    writer
+        .start_file("project.json", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    writer.write_all(b"{}").unwrap();
+    let bytes = writer.finish().unwrap().into_inner();
+
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::MissingManifest
+    ));
+}
+
+#[test]
+fn unsafe_paths_are_refused() {
+    let mut files = demo_files();
+    files.insert("../evil.txt".into(), b"x".to_vec());
+    assert!(matches!(
+        pack(&files).unwrap_err(),
+        BundleError::InvalidPath { .. }
+    ));
+}
+
+#[test]
+fn broken_project_is_refused_at_pack_time() {
+    let mut files = demo_files();
+    // v1 scene missing graph_pos.
+    files.insert(
+        "scenes/rooftop.json".into(),
+        br#"{"id":"rooftop","title":"Rooftop","steps":[],"exit":{"type":"end"}}"#.to_vec(),
+    );
+    let error = pack(&files).unwrap_err();
+    assert!(matches!(error, BundleError::Project(_)), "got {error:?}");
+}

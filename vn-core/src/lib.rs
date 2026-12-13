@@ -8,6 +8,7 @@
 //! `spec/project-format`): [`Project::from_files`] / [`Project::to_files`] parse
 //! and serialise a project as an in-memory map of relative path → text.
 
+pub mod bundle;
 pub mod error;
 pub mod files;
 pub mod migrate;
@@ -15,6 +16,7 @@ pub mod model;
 pub mod save;
 pub mod story;
 
+pub use bundle::*;
 pub use error::{FormatError, Result};
 pub use files::{from_files, to_files};
 pub use model::*;

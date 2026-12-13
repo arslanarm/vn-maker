@@ -10,3 +10,4 @@ description = "VN-Maker project format, validation and story state machine (pure
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_path_to_error = { workspace = true }
+zip = { workspace = true }
