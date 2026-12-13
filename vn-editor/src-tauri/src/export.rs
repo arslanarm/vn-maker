@@ -57,27 +57,26 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
         .iter()
         .map(|target| {
             let path = template_file(templates, *target);
-            let available = path.is_file()
-                && vn_export::export::check_template(templates, *target, vn_core::FORMAT_VERSION)
-                    .is_ok();
+            let check = vn_export::export::check_template(
+                templates,
+                *target,
+                vn_core::FORMAT_VERSION,
+            );
+            let missing = !path.is_file();
+            let available = !missing && check.is_ok();
+            let reason = if missing {
+                Some(format!(
+                    "Export template for {} is missing (expected `{}`). Run scripts/build-player.sh.",
+                    target.display_name(),
+                    path.display()
+                ))
+            } else {
+                check.err().map(|error| error.to_string())
+            };
             TargetInfo {
                 target: target.as_str().to_string(),
                 available,
-                reason: (!path.is_file()).then(|| {
-                    format!(
-                        "Export template for {} is missing (expected `{}`). Run scripts/build-player.sh.",
-                        target.display_name(),
-                        path.display()
-                    )
-                }).or_else(|| {
-                    let error = vn_export::export::check_template(
-                        templates,
-                        *target,
-                        vn_core::FORMAT_VERSION,
-                    )
-                    .err()?;
-                    Some(error.to_string())
-                }),
+                reason,
             }
         })
         .collect()
