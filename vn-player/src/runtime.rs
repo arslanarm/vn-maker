@@ -1743,7 +1743,20 @@ fn adjust_setting(settings: &mut Settings, index: usize, direction: i32) {
 }
 
 /// Human-readable value shown at the right of a settings row.
-fn setting_value_text(settings: &Settings, index: usize) -> String {
+fn format_decimal(value: f32, separator: &str) -> String {
+    let text = format!("{value:.2}");
+    if separator.is_empty() || separator == "." {
+        text
+    } else {
+        text.replace('.', separator)
+    }
+}
+
+fn setting_value_text(
+    settings: &Settings,
+    index: usize,
+    strings: &vn_core::theme::SettingsStrings,
+) -> String {
     // Older settings may sit outside the UI's slider range (the core allows
     // text speed 1..=1000). Clamp the label to the same range as the knob so
     // the two always agree.
@@ -1752,8 +1765,12 @@ fn setting_value_text(settings: &Settings, index: usize) -> String {
     };
     let value = spec.clamp(setting_value(settings, index));
     match index {
-        0 => format!("{value:.0} chars/s"),
-        2 => format!("{value:.2} s"),
+        0 => format!("{value:.0} {}", strings.text_speed_unit),
+        2 => format!(
+            "{} {}",
+            format_decimal(value, &strings.decimal_separator),
+            strings.auto_delay_unit
+        ),
         4 | 5 => format!("{:.0}%", value * 100.0),
         _ => String::new(),
     }
@@ -2294,6 +2311,25 @@ fn with_opacity(color: Color, opacity: f64) -> Color {
     color
 }
 
+fn fill_panel_color(
+    rect: Area,
+    color: Color,
+    image: bool,
+    slice: &vn_core::theme::Slice,
+    scale: f32,
+) {
+    let area = if image {
+        crate::nineslice::content_rect(
+            crate::nineslice::Rect::new(rect.x, rect.y, rect.w, rect.h),
+            slice,
+            scale,
+        )
+    } else {
+        crate::nineslice::Rect::new(rect.x, rect.y, rect.w, rect.h)
+    };
+    draw_rectangle(area.x, area.y, area.w, area.h, color);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_panel(
     rect: Area,
@@ -2306,12 +2342,12 @@ fn draw_panel(
     textures: &mut Textures,
     layout: &UiLayout,
 ) {
-    draw_rectangle(
-        rect.x,
-        rect.y,
-        rect.w,
-        rect.h,
+    fill_panel_color(
+        rect,
         with_opacity(theme_color(color), opacity),
+        image.is_some(),
+        slice,
+        layout.font_scale,
     );
     if let Some(path) = image {
         if let Some(texture) = textures.get(bundle, path) {
@@ -2340,17 +2376,13 @@ fn draw_nine_slice(
     scale: f32,
     tint: Color,
 ) {
-    let left = slice.left as f32 * scale;
-    let right = slice.right as f32 * scale;
-    let top = slice.top as f32 * scale;
-    let bottom = slice.bottom as f32 * scale;
-    let (tw, th) = (texture.width(), texture.height());
-    if left + right <= 0.0 && top + bottom <= 0.0
-        || left + right >= tw
-        || top + bottom >= th
-        || rect.w < left + right
-        || rect.h < top + bottom
-    {
+    let Some(parts) = crate::nineslice::layout(
+        crate::nineslice::Rect::new(rect.x, rect.y, rect.w, rect.h),
+        slice,
+        scale,
+        texture.width(),
+        texture.height(),
+    ) else {
         draw_texture_ex(
             texture,
             rect.x,
@@ -2362,48 +2394,24 @@ fn draw_nine_slice(
             },
         );
         return;
-    }
-    // Column/row source and destination positions.
-    let xs = [0.0, left, tw - right, tw];
-    let ys = [0.0, top, th - bottom, th];
-    let dxs = [
-        rect.x,
-        rect.x + left,
-        rect.x + rect.w - right,
-        rect.x + rect.w,
-    ];
-    let dys = [
-        rect.y,
-        rect.y + top,
-        rect.y + rect.h - bottom,
-        rect.y + rect.h,
-    ];
-    for row in 0..3 {
-        for column in 0..3 {
-            let sw = xs[column + 1] - xs[column];
-            let sh = ys[row + 1] - ys[row];
-            let dw = dxs[column + 1] - dxs[column];
-            let dh = dys[row + 1] - dys[row];
-            if sw <= 0.0 || sh <= 0.0 || dw <= 0.0 || dh <= 0.0 {
-                continue;
-            }
-            draw_texture_ex(
-                texture,
-                dxs[column],
-                dys[row],
-                tint,
-                DrawTextureParams {
-                    dest_size: Some(vec2(dw, dh)),
-                    source: Some(Rect {
-                        x: xs[column],
-                        y: ys[row],
-                        w: sw,
-                        h: sh,
-                    }),
-                    ..Default::default()
-                },
-            );
-        }
+    };
+    for part in parts {
+        draw_texture_ex(
+            texture,
+            part.dest.x,
+            part.dest.y,
+            tint,
+            DrawTextureParams {
+                dest_size: Some(vec2(part.dest.w, part.dest.h)),
+                source: Some(Rect {
+                    x: part.source.x,
+                    y: part.source.y,
+                    w: part.source.w,
+                    h: part.source.h,
+                }),
+                ..Default::default()
+            },
+        );
     }
 }
 
@@ -2813,12 +2821,17 @@ fn draw_state_style(
             );
         }
     } else {
-        draw_rectangle(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
+        fill_panel_color(
+            Area {
+                x: rect.x,
+                y: rect.y,
+                w: rect.w,
+                h: rect.h,
+            },
             with_opacity(theme_color(&style.color), style.opacity * dim as f64),
+            style.image.is_some(),
+            &style.slice,
+            layout.font_scale,
         );
     }
     if style.border.width > 0.0 {
@@ -3529,7 +3542,7 @@ fn draw_settings(
         match setting_spec(index) {
             Some(spec) => {
                 let value = setting_value(settings, index);
-                let value_text = setting_value_text(settings, index);
+                let value_text = setting_value_text(settings, index, &theme.strings.settings);
                 let text_width = measure_text(&value_text, Some(label_font), value_size, 1.0).width;
                 draw_text_ex(
                     &value_text,
@@ -4251,7 +4264,13 @@ impl Textures {
         }
         let loaded = match bundle.asset(path) {
             Some(bytes) => match Image::from_file_with_format(bytes, None) {
-                Ok(image) => Some(Texture2D::from_image(&image)),
+                Ok(image) => {
+                    let texture = Texture2D::from_image(&image);
+                    // UI art is scaled in fit/stretch modes; nearest would
+                    // produce the stepped edges the owner saw.
+                    texture.set_filter(FilterMode::Linear);
+                    Some(texture)
+                }
                 Err(error) => {
                     eprintln!("could not decode image `{path}`: {error}");
                     None
@@ -4640,9 +4659,18 @@ mod tests {
             music_volume: 1.5,
             ..Default::default()
         };
-        assert_eq!(setting_value_text(&settings, 0), "200 chars/s");
-        assert_eq!(setting_value_text(&settings, 2), "10.00 s");
-        assert_eq!(setting_value_text(&settings, 4), "100%");
+        let strings = vn_core::theme::SettingsStrings::default();
+        assert_eq!(setting_value_text(&settings, 0, &strings), "200 chars/s");
+        assert_eq!(setting_value_text(&settings, 2, &strings), "10.00 s");
+        assert_eq!(setting_value_text(&settings, 4, &strings), "100%");
+        let russian = vn_core::theme::SettingsStrings {
+            text_speed_unit: "симв./с".into(),
+            auto_delay_unit: "с".into(),
+            decimal_separator: ",".into(),
+            ..strings
+        };
+        assert_eq!(setting_value_text(&settings, 0, &russian), "200 симв./с");
+        assert_eq!(setting_value_text(&settings, 2, &russian), "10,00 с");
     }
 
     fn test_ui() -> Ui {
