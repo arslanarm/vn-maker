@@ -22,4 +22,21 @@ cargo build -p vn-core-wasm --release --target "$target"
 mkdir -p "$out"
 wasm-bindgen "target/$target/release/vn_core_wasm.wasm" \
     --target web --out-dir "$out" --out-name vn_core_wasm
+cat > "$out/package.json" <<'JSON'
+{
+  "name": "vn-core-wasm",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "vn_core_wasm.js",
+  "types": "vn_core_wasm.d.ts",
+  "exports": {
+    ".": {
+      "types": "./vn_core_wasm.d.ts",
+      "import": "./vn_core_wasm.js"
+    }
+  },
+  "files": ["vn_core_wasm.js", "vn_core_wasm_bg.wasm", "vn_core_wasm.d.ts", "vn_core_wasm_bg.wasm.d.ts"]
+}
+JSON
 echo "wasm validator written to $out"
