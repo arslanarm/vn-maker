@@ -1,14 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, AssetSource } from "../api/types";
 import { filterAssets, type PickerKind } from "../assets/filter";
-import { invalidateAllPreviews, previewFor } from "../assets/preview";
+import { invalidateAllPreviews, invalidatePreview, previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
 export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [visible, setVisible] = useState(!lazy);
+  const [version, setVersion] = useState(0);
   const image = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const refresh = () => {
+      invalidatePreview(asset.path);
+      setVersion((current) => current + 1);
+    };
+    window.addEventListener("vn-assets-changed", refresh);
+    return () => window.removeEventListener("vn-assets-changed", refresh);
+  }, [asset.path]);
 
   useEffect(() => {
     if (!lazy || visible) return;
@@ -40,7 +50,7 @@ export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: 
     return () => {
       alive = false;
     };
-  }, [visible, asset.path]);
+  }, [visible, asset.path, version]);
 
   if (asset.kind === "audio") return <span className="asset-thumb kind">♪</span>;
   return (
@@ -56,6 +66,15 @@ export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: 
 
 export function AssetPreview({ path }: { path: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const refresh = () => {
+      if (path) invalidatePreview(path);
+      setVersion((current) => current + 1);
+    };
+    window.addEventListener("vn-assets-changed", refresh);
+    return () => window.removeEventListener("vn-assets-changed", refresh);
+  }, [path]);
   useEffect(() => {
     let alive = true;
     if (!path) {
@@ -68,7 +87,7 @@ export function AssetPreview({ path }: { path: string | null }) {
     return () => {
       alive = false;
     };
-  }, [path]);
+  }, [path, version]);
   if (!path) return <span className="muted">None</span>;
   if (!url) return <span className="muted">Loading preview…</span>;
   if (/\.(png|jpe?g|webp|gif)$/i.test(path)) return <img className="asset-preview-image" src={url} alt="" />;
@@ -197,6 +216,7 @@ export function AssetPicker({
     try {
       const report = await useEditor.getState().api.assetsImport({ kind, sources });
       invalidateAllPreviews();
+      window.dispatchEvent(new Event("vn-assets-changed"));
       if (report.errors.length > 0) setError(report.errors.join(" "));
       const current = useEditor.getState().snapshot;
       if (current) {
