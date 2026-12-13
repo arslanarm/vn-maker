@@ -14,10 +14,16 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// The wire form is deserialised through [`ProjectWire`] so map keys must be
+/// slugs that equal the entity's own `id`; otherwise `to_files` would write
+/// paths outside `characters/`/`scenes/` or entities that cannot be loaded.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Project {
     /// Contents of `project.json`.
     pub meta: ProjectMeta,
@@ -25,6 +31,46 @@ pub struct Project {
     pub characters: BTreeMap<String, Character>,
     /// `scenes/<id>.json`, keyed by id.
     pub scenes: BTreeMap<String, Scene>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectWire {
+    meta: ProjectMeta,
+    characters: BTreeMap<String, Character>,
+    scenes: BTreeMap<String, Scene>,
+}
+
+impl<'de> Deserialize<'de> for Project {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let wire = ProjectWire::deserialize(deserializer)?;
+        for (key, character) in &wire.characters {
+            check_entity_key::<D::Error>("character", key, &character.id)?;
+        }
+        for (key, scene) in &wire.scenes {
+            check_entity_key::<D::Error>("scene", key, &scene.id)?;
+        }
+        Ok(Project {
+            meta: wire.meta,
+            characters: wire.characters,
+            scenes: wire.scenes,
+        })
+    }
+}
+
+/// A map key is both the file name and the id; reject anything else up front.
+fn check_entity_key<D: de::Error>(kind: &str, key: &str, id: &str) -> std::result::Result<(), D> {
+    if !is_valid_id(key) {
+        return Err(D::custom(format!(
+            "invalid {kind} key `{key}`: expected a slug ([a-z0-9_]+)"
+        )));
+    }
+    if key != id {
+        return Err(D::custom(format!(
+            "invalid {kind} key `{key}`: does not match its id `{id}`"
+        )));
+    }
+    Ok(())
 }
 
 impl Project {
@@ -42,6 +88,8 @@ impl Project {
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct ProjectMeta {
     /// On-disk format version; see [`FORMAT_VERSION`].
     pub format_version: u32,
@@ -59,21 +107,27 @@ pub struct ProjectMeta {
     /// Optional editor/player UI hints. Open-ended so new keys do not need a
     /// format bump; values round-trip untouched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, unknown>"))]
     pub ui: Option<BTreeMap<String, serde_json::Value>>,
 }
 
 /// A declared story variable.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Variable {
     pub id: String,
     pub kind: VariableKind,
+    #[cfg_attr(feature = "ts", ts(type = "boolean | number | string"))]
     pub default: Value,
 }
 
 /// Variable type as written in `project.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum VariableKind {
     Bool,
     Int,
@@ -117,6 +171,8 @@ impl Default for Value {
 /// `characters/<id>.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Character {
     pub id: String,
     pub display_name: String,
@@ -131,6 +187,8 @@ pub struct Character {
 /// `scenes/<id>.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Scene {
     pub id: String,
     pub title: String,
@@ -146,6 +204,8 @@ pub struct Scene {
 /// Position in the branching graph.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct GraphPos {
     pub x: f64,
     pub y: f64,
@@ -154,26 +214,46 @@ pub struct GraphPos {
 /// One presentation step. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum Step {
     /// Change the background image.
-    Background { asset: String },
+    Background {
+        #[serde(default)]
+        id: String,
+        asset: String,
+    },
     /// Show (or move/restyle) a character sprite at a position.
     Show {
+        #[serde(default)]
+        id: String,
         character: String,
         expression: String,
+        #[cfg_attr(
+            feature = "ts",
+            ts(type = "\"left\" | \"center\" | \"right\" | { x: number }")
+        )]
         position: Position,
     },
     /// Hide a character sprite.
-    Hide { character: String },
+    Hide {
+        #[serde(default)]
+        id: String,
+        character: String,
+    },
     /// One dialogue line. `speaker` is a character id when it matches one,
     /// otherwise a literal display name; absent for narration.
     Line {
+        #[serde(default)]
+        id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speaker: Option<String>,
         text: String,
     },
     /// Start looping background music, or stop it with `"asset": null`.
     Music {
+        #[serde(default)]
+        id: String,
         /// Canonical form always writes this key; `null` stops the music.
         #[serde(default)]
         asset: Option<String>,
@@ -182,9 +262,34 @@ pub enum Step {
         looping: bool,
     },
     /// Play a one-shot sound effect.
-    Sound { asset: String },
+    Sound {
+        #[serde(default)]
+        id: String,
+        asset: String,
+    },
     /// Set a story variable.
-    Set { variable: String, value: Value },
+    Set {
+        #[serde(default)]
+        id: String,
+        variable: String,
+        #[cfg_attr(feature = "ts", ts(type = "boolean | number | string"))]
+        value: Value,
+    },
+}
+
+impl Step {
+    /// Stable per-scene step id (empty for old/hand-written v2 files).
+    pub fn id(&self) -> &str {
+        match self {
+            Step::Background { id, .. }
+            | Step::Show { id, .. }
+            | Step::Hide { id, .. }
+            | Step::Line { id, .. }
+            | Step::Music { id, .. }
+            | Step::Sound { id, .. }
+            | Step::Set { id, .. } => id,
+        }
+    }
 }
 
 /// Where a sprite sits on screen.
@@ -233,6 +338,8 @@ impl<'de> Deserialize<'de> for Position {
 /// Named horizontal positions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum PositionPreset {
     Left,
     Center,
@@ -242,6 +349,8 @@ pub enum PositionPreset {
 /// What happens after a scene's last step. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum Exit {
     /// Unconditionally continue in another scene.
     Goto { scene: String },
@@ -259,6 +368,8 @@ pub enum Exit {
 /// One option of a `choice` exit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct ChoiceOption {
     pub text: String,
     pub target: String,
@@ -273,6 +384,8 @@ pub struct ChoiceOption {
 /// One case of a `branch` exit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct BranchCase {
     pub condition: Condition,
     pub target: String,
@@ -282,6 +395,8 @@ pub struct BranchCase {
 /// hold (an empty list is true).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Condition {
     #[serde(default)]
     pub all: Vec<Comparison>,
@@ -290,15 +405,20 @@ pub struct Condition {
 /// One `variable op value` comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Comparison {
     pub variable: String,
     pub op: CompareOp,
+    #[cfg_attr(feature = "ts", ts(type = "boolean | number | string"))]
     pub value: Value,
 }
 
 /// Comparison operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum CompareOp {
     Eq,
     Ne,
@@ -311,8 +431,14 @@ pub enum CompareOp {
 /// A side effect of a choice option. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum Effect {
-    Set { variable: String, value: Value },
+    Set {
+        variable: String,
+        #[cfg_attr(feature = "ts", ts(type = "boolean | number | string"))]
+        value: Value,
+    },
 }
 
 fn is_false(value: &bool) -> bool {

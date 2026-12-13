@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use vn_core::{ChoiceView, Event, LineKey, Project, Story, StoryError, Value, VisualState};
+use vn_core::{
+    ChoiceView, Event, LineKey, Project, SeenLines, Step, Story, StoryError, Value, VisualState,
+};
 
 /// Mirrors the backlog cap documented in `spec/story-runtime`.
 const MAX_BACKLOG_TEST: usize = 200;
@@ -299,10 +301,10 @@ fn backlog_and_line_keys_track_presented_lines() {
     assert_eq!(
         keys,
         vec![
-            LineKey::new("start", 3),
-            LineKey::new("start", 4),
-            LineKey::new("middle", 1),
-            LineKey::new("choose", 0),
+            LineKey::with_id("start", "s4", 3),
+            LineKey::with_id("start", "s5", 4),
+            LineKey::with_id("middle", "s2", 1),
+            LineKey::with_id("choose", "s1", 0),
         ]
     );
 
@@ -604,4 +606,59 @@ fn backlog_is_capped() {
         story.backlog().last().unwrap().text,
         format!("line {}", MAX_BACKLOG_TEST + 49)
     );
+}
+
+#[test]
+fn seen_line_survives_inserting_a_step_before_it() {
+    let project = demo_project();
+    let mut story = Story::new(&project).unwrap();
+    let key = loop {
+        match story.advance() {
+            Event::Line { key, text, .. } if text == "Nice view, isn't it?" => break key,
+            Event::End => panic!("no line"),
+            _ => {}
+        }
+    };
+
+    let mut modified = project.clone();
+    let rooftop = modified.scenes.get_mut("rooftop").unwrap();
+    rooftop.steps.insert(
+        0,
+        Step::Line {
+            id: "s0".into(),
+            speaker: None,
+            text: "A new line, inserted before the seen one.".into(),
+        },
+    );
+
+    let mut seen = SeenLines::new();
+    seen.insert(key.clone());
+    let mut shifted = Story::new(&modified).unwrap();
+    let new_key = loop {
+        match shifted.advance() {
+            Event::Line {
+                key: shifted_key,
+                text,
+                ..
+            } if text == "Nice view, isn't it?" => break shifted_key,
+            Event::End => panic!("no line"),
+            _ => {}
+        }
+    };
+    assert_eq!(
+        new_key, key,
+        "step id is stable when an earlier step is inserted"
+    );
+    assert!(seen.contains(&new_key));
+}
+
+#[test]
+fn step_id_tracks_the_next_step_during_advance() {
+    let project = demo_project();
+    let mut story = Story::new(&project).unwrap();
+    assert_eq!(story.state().step_id.as_deref(), Some("s1"));
+    assert!(matches!(story.advance(), Event::Background { .. }));
+    assert_eq!(story.state().step_id.as_deref(), Some("s2"));
+    assert!(matches!(story.advance(), Event::Music { .. }));
+    assert_eq!(story.state().step_id.as_deref(), Some("s3"));
 }

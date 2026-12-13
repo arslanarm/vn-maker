@@ -57,7 +57,7 @@ fn manifest_for(files: &BTreeMap<String, Vec<u8>>, version: u32) -> BundleManife
         bundle_version: version,
         project_title: "Крыша".into(),
         game_id: None,
-        format_version: 1,
+        format_version: 2,
         entries: files
             .iter()
             .map(|(path, bytes)| BundleEntry::from_bytes(path.clone(), bytes))
@@ -75,7 +75,7 @@ fn pack_demo_round_trips_project_and_assets() {
 
     assert_eq!(bundle.project(), &project);
     assert_eq!(bundle.manifest().bundle_version, BUNDLE_VERSION);
-    assert_eq!(bundle.manifest().format_version, 1);
+    assert_eq!(bundle.manifest().format_version, 2);
     assert_eq!(bundle.manifest().project_title, "Крыша");
     assert_eq!(bundle.manifest().game_id.as_deref(), Some("krysha_demo"));
     assert_eq!(bundle.manifest().entries.len(), files.len());

@@ -625,6 +625,159 @@ fn custom_font_coverage_warning_names_missing_glyphs() {
 }
 
 #[test]
+fn coverage_warning_uses_only_text_drawn_with_the_font_roles() {
+    let latin_ttf = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .expect("demo Liberation font");
+    let latin_licence = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-LICENSE.txt",
+    ))
+    .unwrap();
+
+    // CJK only in a dialogue line; the custom font is the UI font, and dialogue
+    // keeps the built-in bundle font. No warning.
+    let dir = temp_dir("coverage-role-line");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"龍"}"#);
+    write(&project.join("assets/fonts/Ui.otf"), &latin_ttf);
+    write(&project.join("assets/fonts/Ui-LICENSE.txt"), &latin_licence);
+    write(
+        &project.join("theme.json"),
+        br##"{"fonts":{"ui":{"path":"assets/fonts/Ui.otf","license":"assets/fonts/Ui-LICENSE.txt"}}}"##,
+    );
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export with UI font and CJK dialogue");
+    assert!(!report
+        .warnings
+        .iter()
+        .any(|warning| warning.kind == IssueKind::UnrenderableCharacters));
+    std::fs::remove_dir_all(&dir).ok();
+
+    // Same font, but the CJK character is in the project title, which is drawn
+    // with the UI role -> warning naming the UI role.
+    let dir = temp_dir("coverage-role-title");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        r#"{"format_version":1,"title":"龍","start_scene":"s"}"#.as_bytes(),
+    );
+    write(
+        &project.join("scenes/s.json"),
+        br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","text":"hi"}],"exit":{"type":"end"}}"#,
+    );
+    write(&project.join("assets/fonts/Ui.otf"), &latin_ttf);
+    write(&project.join("assets/fonts/Ui-LICENSE.txt"), &latin_licence);
+    write(
+        &project.join("theme.json"),
+        br##"{"fonts":{"ui":{"path":"assets/fonts/Ui.otf","license":"assets/fonts/Ui-LICENSE.txt"}}}"##,
+    );
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export with CJK title");
+    assert!(report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters
+            && warning.message.contains("Ui.otf")
+            && warning.message.contains("龍")
+            && warning.message.contains("ui")
+    }));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn coverage_warning_uses_the_title_button_role_for_default_labels() {
+    let latin_ttf = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .expect("demo Liberation font");
+    let latin_licence = b"OFL";
+
+    // The New Game default label contains CJK and is drawn with the title button
+    // style (role name here): warn.
+    let dir = temp_dir("coverage-title-button");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    write(&project.join("assets/fonts/Name.otf"), &latin_ttf);
+    write(
+        &project.join("assets/fonts/Name-LICENSE.txt"),
+        latin_licence,
+    );
+    write(
+        &project.join("theme.json"),
+        r##"{"fonts":{"name":{"path":"assets/fonts/Name.otf","license":"assets/fonts/Name-LICENSE.txt"}},"title":{"button":{"text":{"font":"name"}}},"strings":{"menu":{"new_game":"龍"}}}"##
+        .as_bytes(),
+    );
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters
+            && warning.message.contains("Name.otf")
+            && warning.message.contains("龍")
+            && warning.message.contains("name")
+    }));
+    std::fs::remove_dir_all(&dir).ok();
+
+    // Same CJK label, but the menu button role (not the title button role) uses
+    // the Latin font: the label is drawn by the title (built-in) font, so no
+    // warning; the Latin font's menu strings are Latin.
+    let dir = temp_dir("coverage-menu-button");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    write(&project.join("assets/fonts/Name.otf"), &latin_ttf);
+    write(
+        &project.join("assets/fonts/Name-LICENSE.txt"),
+        latin_licence,
+    );
+    write(
+        &project.join("theme.json"),
+        r##"{"fonts":{"name":{"path":"assets/fonts/Name.otf","license":"assets/fonts/Name-LICENSE.txt"}},"menus":{"button":{"text":{"font":"name"}}},"strings":{"menu":{"new_game":"龍"}}}"##
+        .as_bytes(),
+    );
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(!report
+        .warnings
+        .iter()
+        .any(|warning| warning.kind == IssueKind::UnrenderableCharacters));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn custom_font_licences_dedupe_by_path_and_suffix_stem_collisions() {
     let dir = temp_dir("font-names");
     let project = dir.join("project");

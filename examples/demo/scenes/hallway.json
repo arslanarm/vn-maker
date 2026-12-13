@@ -8,22 +8,27 @@
   "steps": [
     {
       "type": "background",
+      "id": "s1",
       "asset": "assets/images/bg_hallway.png"
     },
     {
       "type": "hide",
+      "id": "s2",
       "character": "anna"
     },
     {
       "type": "hide",
+      "id": "s3",
       "character": "mira"
     },
     {
       "type": "sound",
+      "id": "s4",
       "asset": "assets/audio/door_close.ogg"
     },
     {
       "type": "line",
+      "id": "s5",
       "text": "The bell rings. Time for class."
     }
   ],

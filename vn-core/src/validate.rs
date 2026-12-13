@@ -8,13 +8,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::model::{
     is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value,
     VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum Severity {
     Warning,
     Error,
@@ -36,7 +41,10 @@ impl fmt::Display for Severity {
 }
 
 /// The kind of problem, for grouping/filtering in the editor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub enum IssueKind {
     MissingStartScene,
     InvalidId,
@@ -93,13 +101,17 @@ impl fmt::Display for IssueKind {
 }
 
 /// One validation problem, located precisely enough for the editor to jump to it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Issue {
     pub severity: Severity,
     pub kind: IssueKind,
     /// Scene id, when the issue belongs to a scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
     /// Index into `scene.steps`, when it points at a step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<usize>,
     /// Field path inside the scene (`asset`, `options[1].target`,
     /// `variables[2].id`, …).
@@ -414,9 +426,40 @@ impl<'a> Validator<'a> {
     fn check_scene(&mut self, scene: &'a Scene) {
         let scene_id = scene.id.as_str();
         self.check_renderable(Some(scene_id), None, "title", &scene.title);
+
+        let mut step_ids = BTreeSet::new();
+        for (index, step) in scene.steps.iter().enumerate() {
+            let id = step.id();
+            if !is_valid_id(id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidId,
+                    Some(scene_id),
+                    Some(index),
+                    "id",
+                    format!(
+                        "Scene \"{}\" step {} has an empty or invalid id \"{id}\". Use lowercase letters, digits and underscores.",
+                        self.label(scene_id),
+                        index + 1
+                    ),
+                );
+            } else if !step_ids.insert(id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::DuplicateId,
+                    Some(scene_id),
+                    Some(index),
+                    "id",
+                    format!(
+                        "Scene \"{}\" uses the step id \"{id}\" more than once. Give each step a unique id.",
+                        self.label(scene_id)
+                    ),
+                );
+            }
+        }
         for (index, step) in scene.steps.iter().enumerate() {
             match step {
-                Step::Background { asset } => {
+                Step::Background { asset, .. } => {
                     self.check_asset(scene_id, Some(index), "asset", asset);
                 }
                 Step::Show {
@@ -454,7 +497,7 @@ impl<'a> Validator<'a> {
                         }
                     }
                 }
-                Step::Hide { character } => {
+                Step::Hide { character, .. } => {
                     if self.project.character(character).is_none() {
                         self.push(
                             Severity::Error,
@@ -469,7 +512,7 @@ impl<'a> Validator<'a> {
                         );
                     }
                 }
-                Step::Line { speaker, text } => {
+                Step::Line { speaker, text, .. } => {
                     self.check_renderable(Some(scene_id), Some(index), "text", text);
                     if let Some(speaker) = speaker {
                         if self.project.character(speaker).is_none() {
@@ -482,10 +525,12 @@ impl<'a> Validator<'a> {
                         self.check_asset(scene_id, Some(index), "asset", asset);
                     }
                 }
-                Step::Sound { asset } => {
+                Step::Sound { asset, .. } => {
                     self.check_asset(scene_id, Some(index), "asset", asset);
                 }
-                Step::Set { variable, value } => {
+                Step::Set {
+                    variable, value, ..
+                } => {
                     let _ = self.check_variable_use(
                         scene_id,
                         Some(index),

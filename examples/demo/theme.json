@@ -400,5 +400,15 @@
         "click": "assets/audio/door_close.ogg"
       }
     }
+  },
+  "fonts": {
+    "name": {
+      "path": "assets/fonts/LiberationSerif-Regular.ttf",
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt"
+    },
+    "ui": {
+      "path": "assets/fonts/LiberationSerif-Regular.ttf",
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt"
+    }
   }
 }

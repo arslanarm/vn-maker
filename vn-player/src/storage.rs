@@ -521,6 +521,7 @@ mod tests {
             story_state: StoryState {
                 scene: "s".into(),
                 step: 0,
+                step_id: None,
                 variables: Default::default(),
                 visual: Default::default(),
                 backlog: Vec::new(),

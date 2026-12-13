@@ -111,8 +111,8 @@ fn demo_assets_exist() {
     for scene in project.scenes.values() {
         for step in &scene.steps {
             match step {
-                Step::Background { asset }
-                | Step::Sound { asset }
+                Step::Background { asset, .. }
+                | Step::Sound { asset, .. }
                 | Step::Music {
                     asset: Some(asset), ..
                 } => assets.push(asset.clone()),

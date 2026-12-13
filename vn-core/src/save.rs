@@ -104,7 +104,14 @@ impl<'a> Story<'a> {
     /// Build a save slot at the current position. `timestamp` is supplied by the
     /// caller (the core has no clock).
     pub fn to_save(&self, timestamp: i64) -> SaveSlot {
-        let state = self.state();
+        let mut story_state = self.state().clone();
+        story_state.step_id = self
+            .project()
+            .scene(&story_state.scene)
+            .and_then(|scene| scene.steps.get(story_state.step))
+            .map(|step| step.id().to_string())
+            .filter(|id| !id.is_empty());
+        let state = &story_state;
         let scene_title = self
             .project()
             .scene(&state.scene)
@@ -118,7 +125,7 @@ impl<'a> Story<'a> {
             .or_else(|| state.backlog.last().map(|line| line.text.clone()));
         SaveSlot {
             format_version: SAVE_FORMAT_VERSION,
-            story_state: state.clone(),
+            story_state,
             scene_title,
             line_preview,
             timestamp,
@@ -251,6 +258,24 @@ impl Persistent {
         Ok(persistent)
     }
 
+    /// Map legacy index-only seen keys to stable step ids via the current
+    /// project, so read-text marks survive the v1→v2 upgrade.
+    pub fn reconcile(&mut self, project: &Project) {
+        let mut resolved = std::collections::BTreeSet::new();
+        for mut key in std::mem::take(&mut self.seen_lines) {
+            if key.id.is_empty() {
+                if let Some(Step::Line { id, .. }) = project
+                    .scene(&key.scene)
+                    .and_then(|scene| scene.steps.get(key.step))
+                {
+                    key.id = id.clone();
+                }
+            }
+            resolved.insert(key);
+        }
+        self.seen_lines = resolved;
+    }
+
     pub fn mark_seen(&mut self, key: LineKey) {
         self.seen_lines.insert(key);
     }
@@ -274,10 +299,29 @@ fn reconcile(project: &Project, state: &mut StoryState) {
         return;
     };
 
+    // v2 saves carry the stable step id; it wins over the cached index.
+    if let Some(step_id) = state.step_id.clone().filter(|id| !id.is_empty()) {
+        if let Some(index) = scene.steps.iter().position(|step| step.id() == step_id) {
+            state.step = index;
+        }
+    }
+    state.step_id = scene
+        .steps
+        .get(state.step)
+        .map(|step| step.id().to_string())
+        .filter(|id| !id.is_empty());
+
     if state.step > scene.steps.len() {
         state.step = 0;
         state.visual.current_line = None;
         state.pending = None;
+    }
+
+    for line in state.backlog.iter_mut() {
+        resolve_line_key(project, line);
+    }
+    if let Some(line) = state.visual.current_line.as_mut() {
+        resolve_line_key(project, line);
     }
 
     if let Some(line) = state.visual.current_line.clone() {
@@ -340,6 +384,22 @@ fn reconcile(project: &Project, state: &mut StoryState) {
 /// from the current project, so the player can redraw the screen and backlog
 /// after loading without reading the format, and so renamed expressions or
 /// characters point at the new values. Missing assets become `None`.
+/// Keep a line key valid against the current project: stable-id keys refresh
+/// their index cache (survives inserted steps), legacy index keys gain the id.
+fn resolve_line_key(project: &Project, line: &mut BacklogLine) {
+    let scene_id = line.key.scene.clone();
+    let Some(scene) = project.scene(&scene_id) else {
+        return;
+    };
+    if line.key.id.is_empty() {
+        if let Some(Step::Line { id, .. }) = scene.steps.get(line.key.step) {
+            line.key.id = id.clone();
+        }
+    } else if let Some(index) = scene.steps.iter().position(|step| step.id() == line.key.id) {
+        line.key.step = index;
+    }
+}
+
 fn resolve_presentation_data(project: &Project, state: &mut StoryState) {
     for (character_id, sprite) in state.visual.sprites.iter_mut() {
         sprite.asset = project
