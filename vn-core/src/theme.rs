@@ -323,13 +323,28 @@ pub enum LayoutDirection {
     Horizontal,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Slice {
     pub left: u32,
     pub right: u32,
     pub top: u32,
     pub bottom: u32,
+    /// Pixels per theme unit in the source image (1 = authored at theme size,
+    /// 4 = a 4x asset). Margins are theme units; this maps them to source px.
+    pub scale: u32,
+}
+
+impl Default for Slice {
+    fn default() -> Self {
+        Slice {
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            scale: 1,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -584,7 +599,10 @@ impl Default for StateStyle {
             opacity: 1.0,
             image: None,
             slice: Slice::default(),
-            border: BorderStyle::solid("#465a82", 2.0),
+            // A state that supplies an image but omits `border` must not get a
+            // stray rectangle over the art; built-in themes set borders via
+            // `state()` below.
+            border: BorderStyle::default(),
         }
     }
 }
@@ -1087,6 +1105,12 @@ pub struct SettingsStrings {
     pub skip_unread: String,
     pub music_volume: String,
     pub sound_volume: String,
+    /// Unit after the text-speed value, e.g. "chars/s" / "симв./с".
+    pub text_speed_unit: String,
+    /// Unit after the auto-delay value, e.g. "s" / "с".
+    pub auto_delay_unit: String,
+    /// Decimal separator for setting values, e.g. "." / ",".
+    pub decimal_separator: String,
 }
 
 impl Default for SettingsStrings {
@@ -1098,6 +1122,9 @@ impl Default for SettingsStrings {
             skip_unread: "Skip unread".into(),
             music_volume: "Music volume".into(),
             sound_volume: "Sound volume".into(),
+            text_speed_unit: "chars/s".into(),
+            auto_delay_unit: "s".into(),
+            decimal_separator: ".".into(),
         }
     }
 }
@@ -1606,7 +1633,7 @@ impl<'a> Validator<'a> {
     }
 
     fn strings(&mut self, strings: &Strings) {
-        let fields: [(&str, &String); 43] = [
+        let fields: [(&str, &String); 46] = [
             ("menu.new_game", &strings.menu.new_game),
             ("menu.continue", &strings.menu.r#continue),
             ("menu.load", &strings.menu.load),
@@ -1638,6 +1665,18 @@ impl<'a> Validator<'a> {
             ("settings.skip_unread", &strings.settings.skip_unread),
             ("settings.music_volume", &strings.settings.music_volume),
             ("settings.sound_volume", &strings.settings.sound_volume),
+            (
+                "settings.text_speed_unit",
+                &strings.settings.text_speed_unit,
+            ),
+            (
+                "settings.auto_delay_unit",
+                &strings.settings.auto_delay_unit,
+            ),
+            (
+                "settings.decimal_separator",
+                &strings.settings.decimal_separator,
+            ),
             ("toasts.quick_saved", &strings.toasts.quick_saved),
             ("toasts.nothing_to_load", &strings.toasts.nothing_to_load),
             (
