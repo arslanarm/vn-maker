@@ -526,6 +526,7 @@ fn export_web_zip(
         "index.html",
         "mq_js_bundle.js",
         "vn_localstorage.js",
+        "vn_preview.js",
         "vn-player.wasm",
     ] {
         let source = template_dir.join(name);
