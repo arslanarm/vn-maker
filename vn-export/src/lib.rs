@@ -145,6 +145,12 @@ fn rewrite_audio_paths(project: &mut Project, renamed: &BTreeMap<String, String>
     }
 }
 
+/// The characters the exporter subsets the font for: project text (titles,
+/// names, lines, choices) plus [`font::UI_TEXT`]. Used by the tests too.
+pub fn collect_font_text(project: &Project) -> String {
+    font_text(project)
+}
+
 fn font_text(project: &Project) -> String {
     let mut text = String::new();
     text.push_str(&project.meta.title);

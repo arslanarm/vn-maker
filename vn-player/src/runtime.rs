@@ -16,17 +16,17 @@ use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
-use crate::layout::{text_max_lines, BOX_HEIGHT, LINE_HEIGHT, TEXT_TOP_PAD};
+use crate::layout::{
+    dialogue_width, text_max_lines, BOX_HEIGHT, BOX_MARGIN, LINE_HEIGHT, TEXT_LEFT_PAD, TEXT_SIZE,
+    TEXT_TOP_PAD,
+};
 use crate::storage::{self, Store, SLOT_COUNT};
 
 /// Bundled default font: Noto Sans CJK SC (SIL OFL 1.1) subset. Used when the
 /// bundle does not carry its own subset (`FONT_PATH`).
 const FONT_BYTES: &[u8] = include_bytes!("../assets/font/NotoSansCJKsc-subset.otf");
 
-const TEXT_SIZE: u16 = 30;
 const SPEAKER_SIZE: u16 = 28;
-const BOX_MARGIN: f32 = 24.0;
-const TEXT_LEFT_PAD: f32 = 24.0;
 
 const MENU_ITEM_H: f32 = 52.0;
 const MENU_GAP: f32 = 12.0;
@@ -212,10 +212,6 @@ fn load_font(bundle: &Bundle) -> Result<Font, String> {
     }
     load_ttf_font_from_bytes(FONT_BYTES)
         .map_err(|error| format!("The built-in font could not be loaded: {error}"))
-}
-
-fn dialogue_width(sw: f32) -> f32 {
-    sw - BOX_MARGIN * 2.0 - TEXT_LEFT_PAD * 2.0
 }
 
 // ---------------------------------------------------------------------------
@@ -1779,34 +1775,9 @@ fn backlog_visible_lines(sh: f32) -> usize {
 /// Greedy word wrap: breaks at spaces for Latin/Cyrillic and hard-breaks CJK
 /// (which has no spaces). macroquad has no built-in wrapping.
 fn wrap(text: &str, font: Option<&Font>, size: u16, max_width: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for ch in text.chars() {
-        if ch == '\n' {
-            lines.push(std::mem::take(&mut current));
-            continue;
-        }
-        let mut trial = current.clone();
-        trial.push(ch);
-        let width = measure_text(&trial, font, size, 1.0).width;
-        if width <= max_width || current.is_empty() {
-            current = trial;
-        } else if let Some(position) = current.rfind(' ') {
-            lines.push(current[..position].to_string());
-            current = current[position + 1..].to_string();
-            current.push(ch);
-        } else {
-            lines.push(std::mem::take(&mut current));
-            current.push(ch);
-        }
-    }
-    if !current.trim().is_empty() {
-        lines.push(current);
-    }
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-    lines
+    crate::layout::wrap_with(text, max_width, |trial| {
+        measure_text(trial, font, size, 1.0).width
+    })
 }
 
 fn parse_hex_color(value: &str) -> Option<Color> {

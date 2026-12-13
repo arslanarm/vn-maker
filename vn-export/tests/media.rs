@@ -131,6 +131,12 @@ fn mp3_with_id3_tags_transcodes_in_debug_and_release() {
     }
 }
 
+fn player_font(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../vn-player/assets/font")
+        .join(name)
+}
+
 #[test]
 fn font_is_subset_shipped_with_its_licence() {
     let font = std::fs::read(fixture("NotoSansCJKsc-spike-subset.otf")).unwrap();
@@ -178,4 +184,38 @@ fn embedding_a_font_requires_its_licence() {
         error,
         BundleError::Media { ref path, .. } if path == FONT_LICENSE_PATH
     ));
+}
+
+#[test]
+fn demo_bundle_font_covers_all_project_text() {
+    use read_fonts::TableProvider;
+
+    let font = std::fs::read(player_font("NotoSansCJKsc-subset.otf")).unwrap();
+    let license = std::fs::read(player_font("OFL.txt")).unwrap();
+    let demo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+
+    let bytes = vn_export::pack_project_dir_with(
+        &demo,
+        PackOptions {
+            font: Some(&font),
+            font_license: Some(&license),
+        },
+    )
+    .unwrap();
+    let bundle = Bundle::open(&bytes).unwrap();
+    let subset = bundle.asset(FONT_PATH).expect("demo bundle has a font");
+    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let cmap = font_ref.cmap().unwrap();
+
+    let text = vn_export::collect_font_text(bundle.project());
+    // Sanity: the demo really does exercise Unicode now.
+    assert!(text.contains('Ж') || text.contains('П'));
+    assert!(text.contains('你') && text.contains('世'));
+    for character in text.chars().filter(|c| !c.is_control()) {
+        assert!(
+            cmap.map_codepoint(character).is_some(),
+            "subset font is missing {character:?} (U+{:04X})",
+            character as u32
+        );
+    }
 }

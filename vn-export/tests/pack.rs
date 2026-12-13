@@ -15,7 +15,7 @@ fn pack_project_dir_bundles_the_demo() {
     let bytes = pack_project_dir(&root).unwrap();
     let bundle = Bundle::open(&bytes).unwrap();
 
-    assert_eq!(bundle.project().meta.title, "The Rooftop");
+    assert_eq!(bundle.project().meta.title, "Крыша");
     assert_eq!(bundle.project().scenes.len(), 3);
 
     let image = std::fs::read(root.join("assets/images/bg_rooftop.png")).unwrap();
