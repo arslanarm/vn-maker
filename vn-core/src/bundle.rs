@@ -1,0 +1,510 @@
+//! The packed game bundle (`game.vnb`): a zip archive with a manifest, the
+//! project JSON files and the binary assets.
+//!
+//! The bundle is read by the player on native **and** wasm, so the reader lives
+//! here in `vn-core` (not in `vn-export`) to keep `vn-player` free of the export
+//! toolchain's future dependencies (MP3 decoding, font subsetting). Everything
+//! works on byte slices, so the core stays I/O-free.
+//!
+//! Archive layout:
+//! ```text
+//! game.vnb
+//!   manifest.json         BundleManifest (see spec/bundle-format)
+//!   project.json
+//!   characters/<id>.json
+//!   scenes/<id>.json
+//!   assets/images/...     assets/audio/...
+//! ```
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::io::{Cursor, Read, Write};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::FormatError;
+use crate::files::from_files;
+use crate::model::Project;
+
+/// Version of the bundle/manifest layout.
+pub const BUNDLE_VERSION: u32 = 1;
+/// Name of the manifest entry inside the archive.
+pub const MANIFEST_PATH: &str = "manifest.json";
+/// Upper bound for one unpacked entry. A crafted/broken header cannot make us
+/// allocate absurd amounts on wasm32 (where `usize` is 32 bits).
+pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+
+/// A problem packing or opening a bundle.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BundleError {
+    /// The zip container is malformed or truncated.
+    Archive {
+        message: String,
+    },
+    /// The manifest is missing or unreadable.
+    MissingManifest,
+    /// The manifest does not match the documented shape.
+    InvalidManifest {
+        message: String,
+    },
+    /// Written by a newer exporter than this build understands.
+    UnsupportedBundleVersion {
+        found: u32,
+        supported: u32,
+    },
+    /// A path is not a safe project-relative path.
+    InvalidPath {
+        path: String,
+    },
+    /// A project file is not valid UTF-8.
+    Utf8 {
+        path: String,
+    },
+    /// A manifest entry has no file in the archive.
+    MissingEntry {
+        path: String,
+    },
+    /// The archive has a file the manifest does not list.
+    UnexpectedEntry {
+        path: String,
+    },
+    /// The same path appears twice.
+    DuplicateEntry {
+        path: String,
+    },
+    SizeMismatch {
+        path: String,
+        expected: u64,
+        found: u64,
+    },
+    HashMismatch {
+        path: String,
+    },
+    /// Manifest metadata disagrees with the packed project.
+    InconsistentManifest {
+        message: String,
+    },
+    /// The packed project itself is invalid.
+    Project(FormatError),
+    /// Reading a project folder for packing failed.
+    Io {
+        message: String,
+    },
+}
+
+impl fmt::Display for BundleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BundleError::Archive { message } => write!(f, "invalid bundle archive: {message}"),
+            BundleError::MissingManifest => {
+                write!(f, "bundle has no `{MANIFEST_PATH}`")
+            }
+            BundleError::InvalidManifest { message } => {
+                write!(f, "invalid bundle manifest: {message}")
+            }
+            BundleError::UnsupportedBundleVersion { found, supported } => write!(
+                f,
+                "bundle version {found} is newer than supported version {supported}"
+            ),
+            BundleError::InvalidPath { path } => {
+                write!(f, "`{path}` is not a safe project-relative path")
+            }
+            BundleError::Utf8 { path } => write!(f, "`{path}` is not valid UTF-8"),
+            BundleError::MissingEntry { path } => {
+                write!(
+                    f,
+                    "manifest lists `{path}` but the archive does not contain it"
+                )
+            }
+            BundleError::UnexpectedEntry { path } => {
+                write!(
+                    f,
+                    "archive contains `{path}` but the manifest does not list it"
+                )
+            }
+            BundleError::DuplicateEntry { path } => write!(f, "archive contains `{path}` twice"),
+            BundleError::SizeMismatch {
+                path,
+                expected,
+                found,
+            } => write!(
+                f,
+                "`{path}` is {found} bytes but the manifest says {expected}"
+            ),
+            BundleError::HashMismatch { path } => {
+                write!(
+                    f,
+                    "`{path}` does not match its manifest hash (corrupted bundle)"
+                )
+            }
+            BundleError::InconsistentManifest { message } => {
+                write!(f, "bundle manifest disagrees with the project: {message}")
+            }
+            BundleError::Project(error) => write!(f, "project in bundle: {error}"),
+            BundleError::Io { message } => write!(f, "reading project files: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for BundleError {}
+
+impl From<FormatError> for BundleError {
+    fn from(error: FormatError) -> Self {
+        BundleError::Project(error)
+    }
+}
+
+/// One entry of [`BundleManifest::entries`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BundleEntry {
+    /// Project-relative path with forward slashes.
+    pub path: String,
+    pub size: u64,
+    /// Integrity hash of the contents (FNV-1a 64, 16 hex chars).
+    pub hash: String,
+}
+
+impl BundleEntry {
+    pub fn from_bytes(path: impl Into<String>, bytes: &[u8]) -> Self {
+        BundleEntry {
+            path: path.into(),
+            size: bytes.len() as u64,
+            hash: content_hash(bytes),
+        }
+    }
+}
+
+/// `manifest.json` inside the bundle.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BundleManifest {
+    pub bundle_version: u32,
+    pub project_title: String,
+    /// `project.json`'s `format_version` at pack time.
+    pub format_version: u32,
+    /// Every payload file (not `manifest.json` itself), sorted by path.
+    pub entries: Vec<BundleEntry>,
+}
+
+/// Integrity hash of a file's bytes: FNV-1a 64-bit, hex encoded. This detects
+/// truncation/corruption; it is not a security boundary.
+pub fn content_hash(bytes: &[u8]) -> String {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// A project-relative path is non-empty, uses `/`, is not absolute and has no
+/// empty, `.` or `..` component (no escaping the bundle root).
+pub fn validate_entry_path(path: &str) -> Result<(), BundleError> {
+    let invalid = path.is_empty()
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.contains(':')
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..");
+    if invalid {
+        Err(BundleError::InvalidPath {
+            path: path.to_string(),
+        })
+    } else {
+        Ok(())
+    }
+}
+
+/// Pack a project (map of relative path → bytes) into a bundle. The project is
+/// loaded first, so a broken project is refused with a readable error.
+pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
+    let project = load_project(files)?;
+    let manifest = build_manifest(&project, files);
+    write_archive(&manifest, files)
+}
+
+/// Write a bundle from an explicit manifest and files. `open` verifies the two
+/// agree; this is also handy for tests and for future custom exports.
+pub fn write_archive(
+    manifest: &BundleManifest,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Result<Vec<u8>, BundleError> {
+    for entry in &manifest.entries {
+        if entry.path == MANIFEST_PATH {
+            return Err(BundleError::InvalidManifest {
+                message: format!("`{MANIFEST_PATH}` must not be listed as a payload entry"),
+            });
+        }
+        validate_entry_path(&entry.path)?;
+    }
+    for path in files.keys() {
+        validate_entry_path(path)?;
+        if path == MANIFEST_PATH {
+            return Err(BundleError::InvalidPath { path: path.clone() });
+        }
+    }
+
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+
+    let mut manifest_json =
+        serde_json::to_vec_pretty(manifest).map_err(|error| BundleError::InvalidManifest {
+            message: error.to_string(),
+        })?;
+    manifest_json.push(b'\n');
+    writer
+        .start_file(MANIFEST_PATH, write_options(MANIFEST_PATH))
+        .map_err(archive_error)?;
+    writer.write_all(&manifest_json).map_err(archive_error)?;
+
+    for (path, bytes) in files {
+        writer
+            .start_file(path.as_str(), write_options(path))
+            .map_err(archive_error)?;
+        writer.write_all(bytes).map_err(archive_error)?;
+    }
+
+    let cursor = writer.finish().map_err(archive_error)?;
+    Ok(cursor.into_inner())
+}
+
+/// An opened bundle: parsed project plus raw files (assets are read lazily by
+/// the player via [`Bundle::asset`]).
+#[derive(Debug)]
+pub struct Bundle {
+    manifest: BundleManifest,
+    project: Project,
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl Bundle {
+    /// Open and verify a bundle from its bytes. Works on wasm: no threads, no fs.
+    pub fn open(bytes: &[u8]) -> Result<Bundle, BundleError> {
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(archive_error)?;
+        let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for index in 0..archive.len() {
+            let entry = archive.by_index(index).map_err(archive_error)?;
+            if entry.is_dir() {
+                continue;
+            }
+            let path = entry.name().to_string();
+            validate_entry_path(&path)?;
+            let contents = read_entry(entry, &path, MAX_ENTRY_BYTES)?;
+            if raw.insert(path.clone(), contents).is_some() {
+                return Err(BundleError::DuplicateEntry { path });
+            }
+        }
+
+        let manifest_bytes = raw
+            .remove(MANIFEST_PATH)
+            .ok_or(BundleError::MissingManifest)?;
+        let manifest: BundleManifest =
+            serde_json::from_slice(&manifest_bytes).map_err(|error| {
+                BundleError::InvalidManifest {
+                    message: error.to_string(),
+                }
+            })?;
+        if manifest.bundle_version != BUNDLE_VERSION {
+            return Err(BundleError::UnsupportedBundleVersion {
+                found: manifest.bundle_version,
+                supported: BUNDLE_VERSION,
+            });
+        }
+
+        verify_entries(&manifest, &raw)?;
+
+        let project = load_project(&raw)?;
+        if project.meta.format_version != manifest.format_version {
+            return Err(BundleError::InconsistentManifest {
+                message: format!(
+                    "manifest format_version {} but project is {}",
+                    manifest.format_version, project.meta.format_version
+                ),
+            });
+        }
+        if project.meta.title != manifest.project_title {
+            return Err(BundleError::InconsistentManifest {
+                message: format!(
+                    "manifest title {:?} but project title {:?}",
+                    manifest.project_title, project.meta.title
+                ),
+            });
+        }
+
+        Ok(Bundle {
+            manifest,
+            project,
+            files: raw,
+        })
+    }
+
+    pub fn manifest(&self) -> &BundleManifest {
+        &self.manifest
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+
+    /// Raw bytes of any packed file (asset or project JSON).
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// Raw bytes of a packed asset, e.g. `assets/images/anna.png`. Returns
+    /// `None` for the project JSON documents (use [`Bundle::file`] for those).
+    pub fn asset(&self, path: &str) -> Option<&[u8]> {
+        if is_project_file(path) {
+            None
+        } else {
+            self.file(path)
+        }
+    }
+
+    /// Paths of all packed files.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
+    }
+}
+
+fn build_manifest(project: &Project, files: &BTreeMap<String, Vec<u8>>) -> BundleManifest {
+    BundleManifest {
+        bundle_version: BUNDLE_VERSION,
+        project_title: project.meta.title.clone(),
+        format_version: project.meta.format_version,
+        entries: files
+            .iter()
+            .map(|(path, bytes)| BundleEntry::from_bytes(path.clone(), bytes))
+            .collect(),
+    }
+}
+
+fn load_project(files: &BTreeMap<String, Vec<u8>>) -> Result<Project, BundleError> {
+    let mut text_files: Vec<(String, String)> = Vec::new();
+    for (path, bytes) in files {
+        if !is_project_file(path) {
+            continue;
+        }
+        let text = String::from_utf8(bytes.clone())
+            .map_err(|_| BundleError::Utf8 { path: path.clone() })?;
+        text_files.push((path.clone(), text));
+    }
+    from_files(text_files).map_err(BundleError::from)
+}
+
+/// Project JSON documents (as opposed to binary assets).
+fn is_project_file(path: &str) -> bool {
+    path == "project.json"
+        || ((path.starts_with("characters/") || path.starts_with("scenes/"))
+            && path.ends_with(".json"))
+}
+
+fn verify_entries(
+    manifest: &BundleManifest,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Result<(), BundleError> {
+    let mut listed = BTreeSet::new();
+    for entry in &manifest.entries {
+        if entry.path == MANIFEST_PATH || !listed.insert(entry.path.clone()) {
+            return Err(BundleError::InvalidManifest {
+                message: format!("bad or duplicate entry `{}`", entry.path),
+            });
+        }
+        let bytes = files
+            .get(&entry.path)
+            .ok_or_else(|| BundleError::MissingEntry {
+                path: entry.path.clone(),
+            })?;
+        if bytes.len() as u64 != entry.size {
+            return Err(BundleError::SizeMismatch {
+                path: entry.path.clone(),
+                expected: entry.size,
+                found: bytes.len() as u64,
+            });
+        }
+        if content_hash(bytes) != entry.hash {
+            return Err(BundleError::HashMismatch {
+                path: entry.path.clone(),
+            });
+        }
+    }
+    for path in files.keys() {
+        if !listed.contains(path) {
+            return Err(BundleError::UnexpectedEntry { path: path.clone() });
+        }
+    }
+    Ok(())
+}
+
+fn archive_error(error: impl fmt::Display) -> BundleError {
+    BundleError::Archive {
+        message: error.to_string(),
+    }
+}
+
+/// Images/audio are already compressed; store them as-is (deflate wastes pack
+/// time and would force decompressing an asset to read it).
+fn write_options(path: &str) -> zip::write::SimpleFileOptions {
+    let method = if is_already_compressed(path) {
+        zip::CompressionMethod::Stored
+    } else {
+        zip::CompressionMethod::Deflated
+    };
+    zip::write::SimpleFileOptions::default()
+        .compression_method(method)
+        .last_modified_time(zip::DateTime::default())
+}
+
+fn is_already_compressed(path: &str) -> bool {
+    let extension = path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(
+        extension.as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "ogg" | "mp3" | "zip"
+    )
+}
+
+/// Read one archive entry, refusing anything over `limit` bytes. Never trusts
+/// the size in the (untrusted) zip header.
+fn read_entry<R: Read>(reader: R, path: &str, limit: u64) -> Result<Vec<u8>, BundleError> {
+    let mut contents = Vec::new();
+    let read = reader
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut contents)
+        .map_err(archive_error)?;
+    if read as u64 > limit {
+        return Err(BundleError::Archive {
+            message: format!("`{path}` is larger than the {limit}-byte entry limit"),
+        });
+    }
+    Ok(contents)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn read_entry_enforces_the_limit() {
+        let data = vec![0u8; 10];
+        assert_eq!(
+            read_entry(Cursor::new(data.clone()), "ok", 10).unwrap(),
+            data
+        );
+        assert!(matches!(
+            read_entry(Cursor::new(data), "big", 4).unwrap_err(),
+            BundleError::Archive { .. }
+        ));
+    }
+
+    #[test]
+    fn images_are_stored_and_json_deflated() {
+        assert!(is_already_compressed("assets/images/a.PNG"));
+        assert!(is_already_compressed("assets/audio/a.ogg"));
+        assert!(!is_already_compressed("assets/audio/a.wav"));
+        assert!(!is_already_compressed("project.json"));
+    }
+}
