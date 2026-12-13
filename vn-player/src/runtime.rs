@@ -12,7 +12,7 @@ use macroquad::audio::{
 use macroquad::prelude::*;
 use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
-use vn_core::story::{BacklogLine, ChoiceView, Event, LineKey, Story};
+use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
@@ -59,7 +59,14 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         }
     };
 
-    let font = load_font(&bundle);
+    let font = match load_font(&bundle) {
+        Ok(font) => font,
+        Err(error) => {
+            eprintln!("{error}");
+            error_screen(&error).await;
+            return;
+        }
+    };
 
     let project = bundle.project();
     let store = Store::for_title(&project.meta.title);
@@ -118,7 +125,6 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             None => story_input(
                 &mut ui.story_screen,
                 &persistent.settings,
-                &persistent,
                 dt,
                 &mut ui.auto_wait,
             ),
@@ -195,19 +201,17 @@ async fn error_screen(message: &str) {
     }
 }
 
-fn load_font(bundle: &Bundle) -> Font {
+fn load_font(bundle: &Bundle) -> Result<Font, String> {
     if let Some(bytes) = bundle.asset(FONT_PATH) {
         match load_ttf_font_from_bytes(bytes) {
-            Ok(font) => return font,
+            Ok(font) => return Ok(font),
             Err(error) => {
                 eprintln!("bundle font `{FONT_PATH}` failed to load ({error}); using built-in");
             }
         }
     }
-    match load_ttf_font_from_bytes(FONT_BYTES) {
-        Ok(font) => font,
-        Err(error) => panic!("bundled font failed to load: {error}"),
-    }
+    load_ttf_font_from_bytes(FONT_BYTES)
+        .map_err(|error| format!("The built-in font could not be loaded: {error}"))
 }
 
 fn dialogue_width(sw: f32) -> f32 {
@@ -332,7 +336,6 @@ fn open_title(store: &Store) -> Menu {
 fn story_input(
     screen: &mut StoryScreen,
     settings: &Settings,
-    persistent: &Persistent,
     dt: f32,
     auto_wait: &mut f64,
 ) -> Intent {
@@ -344,11 +347,11 @@ fn story_input(
         || is_key_pressed(KeyCode::Space)
         || is_key_pressed(KeyCode::Enter)
         || is_key_pressed(KeyCode::KpEnter);
-    let skip = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+    let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
 
     match screen {
         StoryScreen::Line(dialogue) => {
-            if skip && (settings.skip_unread || persistent.is_seen(&dialogue.key)) {
+            if should_skip(ctrl, settings.skip_unread, dialogue.was_seen) {
                 return Intent::Advance;
             }
             dialogue.tick(dt, settings.text_speed);
@@ -399,6 +402,12 @@ fn story_input(
         }
         StoryScreen::Blank => Intent::None,
     }
+}
+
+/// Ctrl-skip fast-forwards only lines the player has read already, unless the
+/// settings opt into skipping unread lines too.
+fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
+    ctrl_held && (skip_unread || was_seen)
 }
 
 fn menu_input(menu: &mut Menu, backlog_len: usize) -> Intent {
@@ -940,19 +949,23 @@ fn pump(
                 key,
                 ..
             } => {
-                if persistent.seen_lines.insert(key.clone()) {
+                // Capture whether the line was read before this showing. `insert`
+                // returns true when it was newly added (so it was *not* seen).
+                let was_seen = !persistent.seen_lines.insert(key.clone());
+                if !was_seen {
                     *dirty = true;
                 }
                 let max_lines = text_max_lines(speaker_name.is_some());
-                *screen = StoryScreen::Line(Dialogue::new(
+                let mut dialogue = Dialogue::new(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
                     text,
-                    key,
                     font,
                     max_width,
                     max_lines,
-                ));
+                );
+                dialogue.was_seen = was_seen;
+                *screen = StoryScreen::Line(dialogue);
                 return;
             }
             Event::Choice { options } => {
@@ -979,12 +992,14 @@ fn pump(
 struct Dialogue {
     speaker: Option<String>,
     name_color: Option<Color>,
-    key: LineKey,
     text: String,
     pages: Vec<String>,
     starts: Vec<usize>,
     page: usize,
     revealed: f32,
+    /// Whether this line was already in `seen` *before* it was shown here. Skip
+    /// must use this, not the current seen set (showing the line adds it).
+    was_seen: bool,
 }
 
 impl Dialogue {
@@ -992,7 +1007,6 @@ impl Dialogue {
         speaker: Option<String>,
         name_color: Option<Color>,
         text: String,
-        key: LineKey,
         font: &Font,
         max_width: f32,
         max_lines: usize,
@@ -1000,12 +1014,12 @@ impl Dialogue {
         let mut dialogue = Dialogue {
             speaker,
             name_color,
-            key,
             text,
             pages: Vec::new(),
             starts: Vec::new(),
             page: 0,
             revealed: 0.0,
+            was_seen: false,
         };
         dialogue.relayout(font, max_width, max_lines);
         dialogue
@@ -1017,13 +1031,13 @@ impl Dialogue {
             line.speaker_name,
             name_color,
             line.text,
-            line.key,
             font,
             max_width,
             max_lines,
         );
         let first = dialogue.page_len(0);
         dialogue.revealed = first as f32;
+        dialogue.was_seen = true;
         dialogue
     }
 
@@ -2026,6 +2040,18 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
+    }
+
+    #[test]
+    fn skip_only_read_lines_unless_configured() {
+        // New line, Ctrl held, skip-unread off: must NOT skip.
+        assert!(!should_skip(true, false, false));
+        // Already read line: skip.
+        assert!(should_skip(true, false, true));
+        // Skip-unread on: skip anything while Ctrl is held.
+        assert!(should_skip(true, true, false));
+        // Ctrl not held: never skip.
+        assert!(!should_skip(false, true, true));
     }
 
     #[test]
