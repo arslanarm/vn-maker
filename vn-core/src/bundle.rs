@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::FormatError;
 use crate::files::from_files;
 use crate::model::Project;
-use crate::validate::{validate, AssetIndex, Issue, IssueKind, Severity};
+use crate::validate::{validate, AssetIndex, Issue, Severity};
 
 /// Version of the bundle/manifest layout.
 pub const BUNDLE_VERSION: u32 = 1;
@@ -246,7 +246,7 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
     );
     let blocking: Vec<Issue> = validate(&project, &assets)
         .into_iter()
-        .filter(|issue| issue.severity == Severity::Error || issue.kind == IssueKind::MissingAsset)
+        .filter(|issue| issue.severity == Severity::Error)
         .collect();
     if !blocking.is_empty() {
         return Err(BundleError::Invalid { issues: blocking });

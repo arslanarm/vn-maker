@@ -198,7 +198,7 @@ fn silent_cycle_is_flagged() {
 }
 
 #[test]
-fn missing_step_asset_is_a_warning() {
+fn missing_step_asset_is_an_error() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
         asset: "assets/images/gone.png".into(),
@@ -212,7 +212,7 @@ fn missing_step_asset_is_a_warning() {
     ));
     assert!(issues.iter().any(|i| i.kind == IssueKind::MissingAsset
         && i.step == Some(0)
-        && i.severity == Severity::Warning));
+        && i.severity == Severity::Error));
 }
 
 #[test]
