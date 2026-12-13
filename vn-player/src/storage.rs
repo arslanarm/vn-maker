@@ -61,6 +61,16 @@ pub fn persistent_storage_key(game_id: &str) -> String {
     format!("vn:{game_id}:persistent")
 }
 
+/// File name of the single quick-save slot (native). Separate from the 9 slots.
+pub fn quick_file_name() -> &'static str {
+    "quick.json"
+}
+
+/// localStorage key of the quick-save slot (web).
+pub fn quick_storage_key(game_id: &str) -> String {
+    format!("vn:{game_id}:quick")
+}
+
 /// Save slots and persistent data for one game.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -115,6 +125,20 @@ impl Store {
             .collect()
     }
 
+    /// Load the single quick-save slot, or `None` if it is empty or unreadable.
+    pub fn load_quick(&self) -> Option<SaveSlot> {
+        let text = self.read(&self.quick_location())?;
+        SaveSlot::from_json(&text).ok()
+    }
+
+    /// Write the quick-save slot. It is separate from the 9 numbered slots.
+    pub fn save_quick(&self, slot: &SaveSlot) -> Result<(), StoreError> {
+        let json = slot.to_json().map_err(|error| StoreError::Write {
+            message: format!("cannot quick-save: {error}"),
+        })?;
+        self.write(&self.quick_location(), &json)
+    }
+
     /// The most recently written slot (for "Continue").
     pub fn latest_slot(&self) -> Option<(usize, SaveSlot)> {
         self.list_slots()
@@ -145,6 +169,16 @@ impl Store {
     #[cfg(target_arch = "wasm32")]
     fn slot_location(&self, index: usize) -> String {
         slot_storage_key(&self.game_id, index)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn quick_location(&self) -> String {
+        quick_file_name().to_string()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn quick_location(&self) -> String {
+        quick_storage_key(&self.game_id)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -372,6 +406,8 @@ mod tests {
         assert_eq!(slot_file_name(1), "slot_01.json");
         assert_eq!(slot_file_name(9), "slot_09.json");
         assert_eq!(slot_storage_key("g", 3), "vn:g:slot_03");
+        assert_eq!(quick_file_name(), "quick.json");
+        assert_eq!(quick_storage_key("g"), "vn:g:quick");
     }
 
     #[test]
@@ -387,6 +423,25 @@ mod tests {
         let slots = store.list_slots();
         assert_eq!(slots.len(), 2);
         assert_eq!(store.latest_slot().unwrap().0, 2);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn quick_slot_round_trips_separately_from_numbered_slots() {
+        let dir = temp_dir("quick");
+        let store = Store::at(&dir, "g");
+        assert!(store.load_quick().is_none());
+        store.save_slot(1, &slot(100, "slot")).unwrap();
+        store.save_quick(&slot(200, "quick")).unwrap();
+
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick")
+        );
+        // The quick save is not listed or chosen by "Continue".
+        assert_eq!(store.list_slots().len(), 1);
+        assert_eq!(store.latest_slot().unwrap().0, 1);
 
         std::fs::remove_dir_all(&dir).ok();
     }
