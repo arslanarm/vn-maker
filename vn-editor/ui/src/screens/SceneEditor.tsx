@@ -29,6 +29,7 @@ import {
   positionMode,
   positionX,
   sceneIssueCount,
+  sceneReferences,
   stepSummary,
   type Value,
 } from "../scene/model";
@@ -124,12 +125,39 @@ export function SceneEditor() {
               </button>
               <button
                 className="small danger"
-                disabled={Object.keys(snapshot.project.scenes).length <= 1}
-                onClick={() => deleteScene(scene.id)}
+                disabled={
+                  Object.keys(snapshot.project.scenes).length <= 1 ||
+                  scene.id === snapshot.project.meta.start_scene
+                }
+                title={
+                  scene.id === snapshot.project.meta.start_scene
+                    ? "Make another scene the start scene first."
+                    : "Delete this scene"
+                }
+                onClick={() => {
+                  const references = sceneReferences(snapshot.project, scene.id);
+                  if (
+                    references.length > 0 &&
+                    !window.confirm(
+                      `This scene is used by:\n\n${references.join(
+                        "\n",
+                      )}\n\nDelete it anyway? The links will show in Problems.`,
+                    )
+                  ) {
+                    return;
+                  }
+                  deleteScene(scene.id);
+                }}
               >
                 Delete scene
               </button>
             </div>
+            {scene.id === snapshot.project.meta.start_scene &&
+              Object.keys(snapshot.project.scenes).length > 1 && (
+                <p className="muted">
+                  Make another scene the start scene before deleting this one.
+                </p>
+              )}
 
             <div className="step-columns">
               <div className="steps">

@@ -15,6 +15,7 @@ import {
   positionMode,
   positionX,
   removeScene,
+  sceneReferences,
   sceneIssueCount,
   stepSummary,
 } from "./model";
@@ -125,6 +126,45 @@ describe("scene model", () => {
     expect(wideEstimate.columns).toBeGreaterThan(narrowEstimate.columns);
     expect(wideEstimate.pages).toBeLessThanOrEqual(narrowEstimate.pages);
     expect(paginationEstimate("", defaultTheme).pages).toBe(1);
+  });
+
+  it("lists scene references from goto/choice/branch exits", () => {
+    const linked: Project = {
+      ...project,
+      scenes: {
+        start: {
+          ...project.scenes.start,
+          exit: { type: "choice", options: [{ text: "Go", target: "next" }] },
+        },
+        next: {
+          ...project.scenes.next,
+          exit: { type: "branch", cases: [], default: "start" },
+        },
+      },
+    };
+    expect(sceneReferences(linked, "next")).toEqual(['Start → "Go"']);
+    expect(sceneReferences(linked, "start")).toEqual(["Next → default target"]);
+    expect(sceneReferences(project, "next")).toEqual([]);
+  });
+
+  it("subtracts dialogue box padding when estimating pagination", () => {
+    const base = {
+      screen: { base_width: 1280, base_height: 720 },
+      dialogue: {
+        box: { layout: { margin_left: 0, margin_right: 0 }, padding: { left: 0, right: 0 } },
+        text: { size: 30 },
+      },
+    };
+    const padded = {
+      ...base,
+      dialogue: {
+        ...base.dialogue,
+        box: { ...base.dialogue.box, padding: { left: 300, right: 300 } },
+      },
+    };
+    expect(paginationEstimate("x".repeat(400), padded as never).columns).toBeLessThan(
+      paginationEstimate("x".repeat(400), base as never).columns,
+    );
   });
 
   it("maps show positions to presets or a custom x", () => {

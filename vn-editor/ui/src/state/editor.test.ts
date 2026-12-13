@@ -85,7 +85,7 @@ describe("editor store", () => {
     expect(client.validateProject).toHaveBeenCalledOnce();
 
     store.getState().deleteScene("start");
-    expect(store.getState().error).toContain("at least one scene");
+    expect(store.getState().error).toContain("Choose another start scene");
     expect(store.getState().snapshot?.project.scenes.start).toBeTruthy();
   });
 
