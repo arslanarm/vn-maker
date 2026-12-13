@@ -58,7 +58,6 @@ pub enum IssueKind {
     ThemeMissingAsset,
     ThemeInvalidAssetPath,
     ThemeMissingFontLicense,
-    ThemeUnknownStringKey,
 }
 
 impl IssueKind {
@@ -83,7 +82,6 @@ impl IssueKind {
             IssueKind::ThemeMissingAsset => "theme_missing_asset",
             IssueKind::ThemeInvalidAssetPath => "theme_invalid_asset_path",
             IssueKind::ThemeMissingFontLicense => "theme_missing_font_license",
-            IssueKind::ThemeUnknownStringKey => "theme_unknown_string_key",
         }
     }
 }
