@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::FormatError;
 use crate::files::from_files;
 use crate::model::{is_valid_game_id, Project};
+use crate::theme::{self, Theme};
 use crate::validate::{validate, AssetIndex, Issue, Severity};
 
 /// Version of the bundle/manifest layout.
@@ -97,6 +98,8 @@ pub enum BundleError {
     },
     /// The packed project itself is invalid.
     Project(FormatError),
+    /// `theme.json` is present but cannot be parsed.
+    Theme(FormatError),
     /// A `game_id` (project or manifest) is not a safe `[a-z0-9_]+` slug.
     InvalidGameId {
         id: String,
@@ -172,6 +175,7 @@ impl fmt::Display for BundleError {
                 write!(f, "bundle manifest disagrees with the project: {message}")
             }
             BundleError::Project(error) => write!(f, "project in bundle: {error}"),
+            BundleError::Theme(error) => write!(f, "theme in bundle: {error}"),
             BundleError::InvalidGameId { id } => write!(
                 f,
                 "invalid game_id \"{id}\": use lowercase letters, digits and underscores"
@@ -285,10 +289,24 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
             .filter(|path| path.starts_with("assets/"))
             .cloned(),
     );
-    let blocking: Vec<Issue> = validate(&project, &assets)
+    let mut blocking: Vec<Issue> = validate(&project, &assets)
         .into_iter()
         .filter(|issue| issue.severity == Severity::Error)
         .collect();
+    if let Some(bytes) = files.get(crate::theme::THEME_FILE) {
+        let text = std::str::from_utf8(bytes).map_err(|_| {
+            BundleError::Theme(FormatError::Parse {
+                path: crate::theme::THEME_FILE.into(),
+                message: "theme.json is not valid UTF-8".into(),
+            })
+        })?;
+        let theme = Theme::from_json(text).map_err(BundleError::Theme)?;
+        blocking.extend(
+            theme::validate(&theme, &assets)
+                .into_iter()
+                .filter(|issue| issue.severity == Severity::Error),
+        );
+    }
     if !blocking.is_empty() {
         return Err(BundleError::Invalid { issues: blocking });
     }
@@ -347,6 +365,7 @@ pub fn write_archive(
 pub struct Bundle {
     manifest: BundleManifest,
     project: Project,
+    theme: Option<Theme>,
     files: BTreeMap<String, Vec<u8>>,
 }
 
@@ -421,9 +440,23 @@ impl Bundle {
             }
         }
 
+        let theme = match raw.get(crate::theme::THEME_FILE) {
+            Some(bytes) => {
+                let text = std::str::from_utf8(bytes).map_err(|_| {
+                    BundleError::Theme(FormatError::Parse {
+                        path: crate::theme::THEME_FILE.into(),
+                        message: "theme.json is not valid UTF-8".into(),
+                    })
+                })?;
+                Some(Theme::from_json(text).map_err(BundleError::Theme)?)
+            }
+            None => None,
+        };
+
         Ok(Bundle {
             manifest,
             project,
+            theme,
             files: raw,
         })
     }
@@ -434,6 +467,11 @@ impl Bundle {
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// Parsed `theme.json`, or `None` for the built-in default look.
+    pub fn theme(&self) -> Option<&Theme> {
+        self.theme.as_ref()
     }
 
     /// Raw bytes of any packed file (asset or project JSON).

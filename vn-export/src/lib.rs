@@ -306,6 +306,7 @@ fn relative_path(root: &Path, path: &Path) -> Result<String, BundleError> {
 
 fn should_pack(path: &str) -> bool {
     path == "project.json"
+        || path == "theme.json"
         || path.starts_with("characters/")
         || path.starts_with("scenes/")
         || path.starts_with("assets/")
