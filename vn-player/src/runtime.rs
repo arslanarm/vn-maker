@@ -94,7 +94,6 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             &mut story,
             &bundle,
             &mut ui.story_screen,
-            &mut ui.sprite_order,
             &mut audio,
             &mut persistent,
             &mut ui.dirty_persistent,
@@ -164,7 +163,6 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         draw_all(
             &story,
             &ui.story_screen,
-            &ui.sprite_order,
             ui.menu.as_ref(),
             &persistent,
             ui.toast.as_ref(),
@@ -221,7 +219,6 @@ fn load_font(bundle: &Bundle) -> Result<Font, String> {
 struct Ui {
     story_screen: StoryScreen,
     menu: Option<Menu>,
-    sprite_order: Vec<String>,
     textures: Textures,
     toast: Option<(String, f64)>,
     last_width: f32,
@@ -234,7 +231,6 @@ impl Ui {
         Ui {
             story_screen: StoryScreen::Blank,
             menu: None,
-            sprite_order: Vec::new(),
             textures: Textures::default(),
             toast: None,
             last_width: width,
@@ -687,7 +683,6 @@ fn apply<'a>(
                     story,
                     bundle,
                     &mut ui.story_screen,
-                    &mut ui.sprite_order,
                     audio,
                     persistent,
                     &mut ui.dirty_persistent,
@@ -708,7 +703,6 @@ fn apply<'a>(
                         story,
                         bundle,
                         &mut ui.story_screen,
-                        &mut ui.sprite_order,
                         audio,
                         persistent,
                         &mut ui.dirty_persistent,
@@ -720,7 +714,6 @@ fn apply<'a>(
         Intent::NewGame => match Story::new(bundle.project()) {
             Ok(fresh) => {
                 *story = fresh;
-                ui.sprite_order.clear();
                 ui.story_screen = StoryScreen::Blank;
                 ui.menu = None;
                 ui.auto_wait = 0.0;
@@ -729,7 +722,6 @@ fn apply<'a>(
                     story,
                     bundle,
                     &mut ui.story_screen,
-                    &mut ui.sprite_order,
                     audio,
                     persistent,
                     &mut ui.dirty_persistent,
@@ -775,7 +767,6 @@ fn apply<'a>(
             }
             audio.stop_music();
             ui.story_screen = StoryScreen::Blank;
-            ui.sprite_order.clear();
             ui.menu = Some(open_title(store));
         }
         Intent::Quit => {
@@ -849,7 +840,6 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             ui.menu = None;
-            ui.sprite_order.clear();
             ui.auto_wait = 0.0;
             if let Some(music) = story.visual().music.as_ref() {
                 audio.set_music(
@@ -871,7 +861,6 @@ fn load_slot<'a>(
                     story,
                     bundle,
                     &mut ui.story_screen,
-                    &mut ui.sprite_order,
                     audio,
                     persistent,
                     &mut ui.dirty_persistent,
@@ -917,7 +906,6 @@ fn pump(
     story: &mut Story,
     _bundle: &Bundle,
     screen: &mut StoryScreen,
-    sprite_order: &mut Vec<String>,
     audio: &mut Audio,
     persistent: &mut Persistent,
     dirty: &mut bool,
@@ -929,9 +917,7 @@ fn pump(
 
     loop {
         match story.advance() {
-            Event::Background { .. } => {}
-            Event::Show { character, .. } => raise_sprite(sprite_order, &character),
-            Event::Hide { character } => hide_sprite(sprite_order, &character),
+            Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
             Event::Music { asset, looping } => {
                 audio.set_music(asset.as_deref(), looping, music_volume);
             }
@@ -1117,7 +1103,6 @@ impl Dialogue {
 fn draw_all(
     story: &Story,
     story_screen: &StoryScreen,
-    sprite_order: &[String],
     menu: Option<&Menu>,
     persistent: &Persistent,
     toast: Option<&(String, f64)>,
@@ -1129,16 +1114,7 @@ fn draw_all(
 ) {
     let title_only = matches!(menu, Some(Menu::Title { .. }));
     if !title_only {
-        draw_world(
-            story,
-            story_screen,
-            sprite_order,
-            font,
-            bundle,
-            textures,
-            sw,
-            sh,
-        );
+        draw_world(story, story_screen, font, bundle, textures, sw, sh);
     }
     match menu {
         Some(Menu::Title {
@@ -1200,7 +1176,6 @@ fn draw_all(
 fn draw_world(
     story: &Story,
     screen: &StoryScreen,
-    sprite_order: &[String],
     font: &Font,
     bundle: &Bundle,
     textures: &mut Textures,
@@ -1214,7 +1189,7 @@ fn draw_world(
             draw_cover(&texture, sw, sh);
         }
     }
-    draw_sprites(visual, sprite_order, sw, sh, bundle, textures);
+    draw_sprites(visual, sw, sh, bundle, textures);
 
     match screen {
         StoryScreen::Line(dialogue) => draw_dialogue(dialogue, font, sw, sh),
@@ -1238,34 +1213,17 @@ fn draw_cover(texture: &Texture2D, sw: f32, sh: f32) {
     );
 }
 
-/// Move `id` to the top of the draw order (a later `show` draws on top). A
-/// re-shown character also comes to the front.
-fn raise_sprite(order: &mut Vec<String>, id: &str) {
-    order.retain(|existing| existing != id);
-    order.push(id.to_string());
-}
-
-fn hide_sprite(order: &mut Vec<String>, id: &str) {
-    order.retain(|existing| existing != id);
-}
-
 fn draw_sprites(
     visual: &vn_core::story::VisualState,
-    sprite_order: &[String],
     sw: f32,
     sh: f32,
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    for id in sprite_order {
-        if let Some(sprite) = visual.sprites.get(id) {
-            draw_sprite(sprite, sw, sh, bundle, textures);
-        }
-    }
-    for (id, sprite) in &visual.sprites {
-        if !sprite_order.iter().any(|ordered| ordered == id) {
-            draw_sprite(sprite, sw, sh, bundle, textures);
-        }
+    // Back-to-front order comes from vn_core (kept in StoryState), so live play
+    // and a loaded save stack sprites the same way.
+    for (_, sprite) in visual.sprites_in_draw_order() {
+        draw_sprite(sprite, sw, sh, bundle, textures);
     }
 }
 
@@ -1979,24 +1937,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn raise_moves_a_re_shown_sprite_to_the_top() {
-        let mut order = vec!["anna".to_string(), "bob".to_string()];
-        raise_sprite(&mut order, "anna");
-        assert_eq!(order, ["bob", "anna"]);
-    }
+    fn restored_state_keeps_its_draw_order() {
+        use vn_core::story::{SpriteState, VisualState};
+        use vn_core::{Position, PositionPreset};
 
-    #[test]
-    fn raise_appends_a_new_sprite() {
-        let mut order = vec!["anna".to_string()];
-        raise_sprite(&mut order, "bob");
-        assert_eq!(order, ["anna", "bob"]);
-    }
+        // A saved state carries `sprite_order` back-to-front; the player draws
+        // exactly that order (Anna shown last is on top).
+        let mut visual = VisualState::default();
+        for id in ["anna", "mira"] {
+            visual.sprites.insert(
+                id.to_string(),
+                SpriteState {
+                    expression: "neutral".into(),
+                    position: Position::Preset(PositionPreset::Center),
+                    asset: None,
+                },
+            );
+        }
+        visual.sprite_order = vec!["mira".to_string(), "anna".to_string()];
 
-    #[test]
-    fn hide_removes_the_sprite() {
-        let mut order = vec!["anna".to_string(), "bob".to_string()];
-        hide_sprite(&mut order, "anna");
-        assert_eq!(order, ["bob"]);
+        let order: Vec<&str> = visual
+            .sprites_in_draw_order()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(order, ["mira", "anna"]);
     }
 
     #[test]
