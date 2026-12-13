@@ -4,6 +4,7 @@
 //! vn-export-cli <project-dir> --target linux|windows|web|macos \
 //!     --templates <dir> --out <dir> [--font game.otf --license OFL.txt]
 //! vn-export-cli notices --target <rust-triple> --out <THIRD_PARTY.txt>
+//! vn-export-cli template-meta --out <template.json>
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -17,7 +18,8 @@ fn print_usage() {
          vn-export-cli <project-dir> --target linux|windows|web|macos \\\n    \
          --templates <dir> --out <dir> [--font <.otf> --license <.txt>]\n  \
          vn-export-cli notices --target <rust-triple> --out <THIRD_PARTY.txt>\n\
-         vn-export-cli notices-editor --target <rust-triple> --out <THIRD_PARTY.txt>"
+         vn-export-cli notices-editor --target <rust-triple> --out <THIRD_PARTY.txt>\n\
+         vn-export-cli template-meta --out <template.json>"
     );
 }
 
@@ -35,6 +37,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("notices") => notices(&args[1..]),
         Some("notices-editor") => notices_editor(&args[1..]),
+        Some("template-meta") => template_meta(&args[1..]),
         Some("-h" | "--help") => return usage(),
         _ => run_export(&args),
     };
@@ -83,6 +86,25 @@ fn notices_editor(args: &[String]) -> Result<(), String> {
     let target = target.ok_or("--target is required")?;
     let out = out.ok_or("--out is required")?;
     vn_export::notices::generate_for("vn-editor", &[], &target, &out)
+}
+
+fn template_meta(args: &[String]) -> Result<(), String> {
+    let mut out = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--out" => out = Some(PathBuf::from(value(&mut iter, "--out")?)),
+            other => {
+                print_usage();
+                return Err(format!("unexpected argument `{other}`"));
+            }
+        }
+    }
+    let out = out.ok_or("--out is required")?;
+    let meta = vn_export::TemplateMeta::current();
+    let text = serde_json::to_string_pretty(&meta).map_err(|error| error.to_string())?;
+    std::fs::write(&out, text + "\n")
+        .map_err(|error| format!("cannot write {}: {error}", out.display()))
 }
 
 fn run_export(args: &[String]) -> Result<(), String> {

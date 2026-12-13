@@ -57,16 +57,26 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
         .iter()
         .map(|target| {
             let path = template_file(templates, *target);
-            let available = path.is_file();
+            let available = path.is_file()
+                && vn_export::export::check_template(templates, *target, vn_core::FORMAT_VERSION)
+                    .is_ok();
             TargetInfo {
                 target: target.as_str().to_string(),
                 available,
-                reason: (!available).then(|| {
+                reason: (!path.is_file()).then(|| {
                     format!(
                         "Export template for {} is missing (expected `{}`). Run scripts/build-player.sh.",
                         target.display_name(),
                         path.display()
                     )
+                }).or_else(|| {
+                    let error = vn_export::export::check_template(
+                        templates,
+                        *target,
+                        vn_core::FORMAT_VERSION,
+                    )
+                    .err()?;
+                    Some(error.to_string())
                 }),
             }
         })
@@ -143,6 +153,14 @@ mod tests {
         let root = temp_dir("templates");
         std::fs::create_dir_all(root.join("linux")).unwrap();
         std::fs::write(root.join("linux/vn-player"), b"#!/bin/sh\n").unwrap();
+        for target in ["linux", "web"] {
+            std::fs::create_dir_all(root.join(target)).unwrap();
+            std::fs::write(
+                root.join(target).join("template.json"),
+                br#"{"format_version":2,"player_version":"test"}"#,
+            )
+            .unwrap();
+        }
         std::fs::create_dir_all(root.join("web")).unwrap();
         for name in ["vn-player.wasm", "mq_js_bundle.js", "vn_localstorage.js"] {
             std::fs::write(root.join("web").join(name), b"stub").unwrap();
@@ -164,6 +182,15 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("missing"));
+        std::fs::write(
+            templates.join("linux/template.json"),
+            br#"{"format_version":1,"player_version":"old"}"#,
+        )
+        .unwrap();
+        let infos = target_infos(&templates);
+        let linux = infos.iter().find(|info| info.target == "linux").unwrap();
+        assert!(!linux.available);
+        assert!(linux.reason.as_deref().unwrap().contains("outdated"));
         std::fs::remove_dir_all(templates).ok();
     }
 

@@ -3929,6 +3929,7 @@ dependencies = [
  "lewton 0.10.2",
  "puremp3",
  "read-fonts",
+ "serde",
  "serde_json",
  "skera",
  "tar",
