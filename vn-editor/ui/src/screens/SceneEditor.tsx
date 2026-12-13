@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BranchCase } from "../gen/BranchCase";
 import type { ChoiceOption } from "../gen/ChoiceOption";
 import type { CompareOp } from "../gen/CompareOp";
@@ -66,43 +66,49 @@ export function SceneEditor() {
   const scene = snapshot && sceneId ? snapshot.project.scenes[sceneId] : undefined;
   const step = scene?.steps[stepIndex];
 
+  const lastScene = useRef<string | null>(null);
+
+  // Reset the selected step on a real scene change, but never override a
+  // pending "jump to this step" request for the scene being opened.
   useEffect(() => {
-    setStepIndex(0);
-  }, [sceneId]);
+    if (lastScene.current === sceneId) return;
+    lastScene.current = sceneId;
+    if (requestedStep?.sceneId !== sceneId) setStepIndex(0);
+  }, [sceneId, requestedStep]);
+
+  const targetStep =
+    requestedStep && requestedStep.sceneId === sceneId && scene
+      ? Math.min(requestedStep.step, Math.max(0, scene.steps.length - 1))
+      : null;
 
   useEffect(() => {
-    if (!requestedStep && !requestedField) return;
-    if (requestedStep && requestedStep.sceneId === sceneId && scene) {
-      const last = Math.max(0, scene.steps.length - 1);
-      setStepIndex(Math.min(requestedStep.step, last));
-    }
-    const field = requestedField;
-    let first = 0;
-    let second = 0;
-    first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        const root = document.querySelector(".inspector");
-        const exact = field?.replace(/"/g, '\\"');
-        const target =
-          (exact
-            ? root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`)
-            : null) ??
-          root?.querySelector<HTMLElement>("input, select, textarea");
-        if (target) {
-          target.scrollIntoView({ block: "center" });
-          target.focus();
-          target.classList.add("issue-focus");
-          window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
-        }
-        clearRequestedStep();
-        clearRequestedField();
-      });
+    if (targetStep == null || targetStep === stepIndex) return;
+    setStepIndex(targetStep);
+  }, [targetStep, stepIndex]);
+
+  // Focus only once the requested step is actually selected, so the inspector
+  // has re-rendered; the request is cleared after the field (or fallback) is
+  // handled.
+  useEffect(() => {
+    if (!requestedField || !scene) return;
+    if (targetStep != null && stepIndex !== targetStep) return;
+    const frame = requestAnimationFrame(() => {
+      const root = document.querySelector(".inspector");
+      const exact = requestedField.replace(/"/g, '\\"');
+      const target =
+        root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`) ??
+        root?.querySelector<HTMLElement>("input, select, textarea");
+      if (target) {
+        target.scrollIntoView({ block: "center" });
+        target.focus();
+        target.classList.add("issue-focus");
+        window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
+      }
+      clearRequestedStep();
+      clearRequestedField();
     });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [requestedStep, requestedField, sceneId, scene, clearRequestedStep, clearRequestedField]);
+    return () => cancelAnimationFrame(frame);
+  }, [requestedField, targetStep, stepIndex, scene, clearRequestedStep, clearRequestedField]);
 
   if (!snapshot) return null;
 
