@@ -8,6 +8,14 @@
   "steps": [
     {
       "type": "show",
+      "character": "mira",
+      "expression": "neutral",
+      "position": {
+        "x": 0.23
+      }
+    },
+    {
+      "type": "show",
       "character": "anna",
       "expression": "smile",
       "position": "left"
@@ -18,12 +26,21 @@
       "text": "You came up here too?"
     },
     {
+      "type": "line",
+      "speaker": "mira",
+      "text": "Привет, Анна."
+    },
+    {
       "type": "hide",
       "character": "anna"
     },
     {
+      "type": "hide",
+      "character": "mira"
+    },
+    {
       "type": "line",
-      "text": "She smiles and heads back inside."
+      "text": "They head back inside."
     },
     {
       "type": "music",

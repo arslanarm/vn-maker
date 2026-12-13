@@ -7,6 +7,18 @@
   },
   "steps": [
     {
+      "type": "background",
+      "asset": "assets/images/bg_hallway.png"
+    },
+    {
+      "type": "hide",
+      "character": "anna"
+    },
+    {
+      "type": "hide",
+      "character": "mira"
+    },
+    {
       "type": "line",
       "text": "The bell rings. Time for class."
     }
