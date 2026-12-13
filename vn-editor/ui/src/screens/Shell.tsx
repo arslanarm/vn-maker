@@ -1,5 +1,6 @@
 import type { Tab } from "../state/editor";
 import { useEditor } from "../store";
+import { ExportScreen } from "./ExportScreen";
 import { SceneEditor } from "./SceneEditor";
 
 const TABS: { id: Tab; label: string }[] = [
@@ -109,9 +110,7 @@ export function Shell() {
               )}
             </section>
           )}
-          {tab === "export" && (
-            <Placeholder title="Export" text="The export dialog arrives in W5-6." />
-          )}
+          {tab === "export" && <ExportScreen />}
         </main>
       </div>
 

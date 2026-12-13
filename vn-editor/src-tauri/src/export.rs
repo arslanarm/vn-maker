@@ -1,0 +1,197 @@
+//! Export commands: target availability, font status and one export run.
+//!
+//! The heavy lifting is `vn_export`; this module only translates paths/DTOs and
+//! progress messages for the UI.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use vn_core::validate::Issue;
+use vn_export::{ExportError, ExportOptions, ExportTarget};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TargetInfo {
+    pub target: String,
+    pub available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FontStatus {
+    /// `"full"`, `"placeholder"` or `"missing"`.
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ExportReportDto {
+    pub target: String,
+    pub output: String,
+    pub game_name: String,
+    pub bundle_size: usize,
+    pub warnings: Vec<Issue>,
+}
+
+const TARGETS: [ExportTarget; 4] = [
+    ExportTarget::Linux,
+    ExportTarget::Windows,
+    ExportTarget::Web,
+    ExportTarget::Macos,
+];
+
+fn template_file(templates: &Path, target: ExportTarget) -> PathBuf {
+    let dir = templates.join(target.as_str());
+    match target {
+        ExportTarget::Linux => dir.join("vn-player"),
+        ExportTarget::Windows => dir.join("vn-player.exe"),
+        ExportTarget::Web => dir.join("vn-player.wasm"),
+        ExportTarget::Macos => dir.join("vn-player.app/Contents/MacOS/vn-player"),
+    }
+}
+
+/// Every target with whether its prebuilt player template exists.
+pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
+    TARGETS
+        .iter()
+        .map(|target| {
+            let path = template_file(templates, *target);
+            let available = path.is_file();
+            TargetInfo {
+                target: target.as_str().to_string(),
+                available,
+                reason: (!available).then(|| {
+                    format!(
+                        "Export template for {} is missing (expected `{}`). Run scripts/build-player.sh.",
+                        target.display_name(),
+                        path.display()
+                    )
+                }),
+            }
+        })
+        .collect()
+}
+
+/// The font the exporter would use: fetched full font, else placeholder.
+pub fn font_status() -> FontStatus {
+    match vn_export::discover_font_paths(vn_export::export_root()) {
+        Some((source, path, _licence)) => FontStatus {
+            source: match source {
+                vn_export::FontSource::Full => "full",
+                vn_export::FontSource::Placeholder => "placeholder",
+            }
+            .to_string(),
+            path: Some(path.to_string_lossy().to_string()),
+        },
+        None => FontStatus {
+            source: "missing".to_string(),
+            path: None,
+        },
+    }
+}
+
+/// Run one export and translate the report for the UI.
+pub fn run_export(
+    project_root: &Path,
+    target: ExportTarget,
+    templates: &Path,
+    out_dir: &Path,
+    font: Option<&[u8]>,
+    font_license: Option<&[u8]>,
+    progress: Option<&dyn Fn(&str)>,
+) -> Result<ExportReportDto, ExportError> {
+    let report = vn_export::export(
+        project_root,
+        target,
+        templates,
+        out_dir,
+        ExportOptions {
+            font,
+            font_license,
+            progress,
+        },
+    )?;
+    Ok(ExportReportDto {
+        target: report.target.as_str().to_string(),
+        output: report.output.to_string_lossy().to_string(),
+        game_name: report.game_name,
+        bundle_size: report.bundle_size,
+        warnings: report.warnings,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("vn-editor-{name}-{}-{nanos}", std::process::id()))
+    }
+
+    fn demo_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("examples/demo")
+    }
+
+    fn fake_templates() -> PathBuf {
+        let root = temp_dir("templates");
+        std::fs::create_dir_all(root.join("linux")).unwrap();
+        std::fs::write(root.join("linux/vn-player"), b"#!/bin/sh\n").unwrap();
+        std::fs::create_dir_all(root.join("web")).unwrap();
+        for name in ["vn-player.wasm", "mq_js_bundle.js", "vn_localstorage.js"] {
+            std::fs::write(root.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(root.join("web/index.html"), "<title>x</title>").unwrap();
+        root
+    }
+
+    #[test]
+    fn target_list_marks_missing_templates() {
+        let templates = fake_templates();
+        let infos = target_infos(&templates);
+        let by_target = |name: &str| infos.iter().find(|info| info.target == name).unwrap();
+        assert!(by_target("linux").available);
+        assert!(by_target("web").available);
+        assert!(!by_target("windows").available);
+        assert!(by_target("windows")
+            .reason
+            .as_deref()
+            .unwrap()
+            .contains("missing"));
+        std::fs::remove_dir_all(templates).ok();
+    }
+
+    #[test]
+    fn demo_exports_for_linux_and_web_through_the_runner() {
+        let templates = fake_templates();
+        let out = temp_dir("out");
+        for target in [ExportTarget::Linux, ExportTarget::Web] {
+            let messages = std::cell::RefCell::new(Vec::new());
+            let report = run_export(
+                &demo_root(),
+                target,
+                &templates,
+                &out,
+                None,
+                None,
+                Some(&|message| messages.borrow_mut().push(message.to_string())),
+            )
+            .unwrap();
+            assert_eq!(report.target, target.as_str());
+            assert!(Path::new(&report.output).is_file());
+            assert!(report.bundle_size > 0);
+            assert!(messages
+                .borrow()
+                .iter()
+                .any(|message| message.contains("Packing")));
+        }
+        std::fs::remove_dir_all(templates).ok();
+        std::fs::remove_dir_all(out).ok();
+    }
+}

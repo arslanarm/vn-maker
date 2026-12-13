@@ -13,6 +13,9 @@ import type {
   SaveResult,
   Theme,
   ValidationReport,
+  ExportReport,
+  FontStatus,
+  TargetInfo,
 } from "./types";
 
 const DEMO_PATH = "demo";
@@ -224,7 +227,38 @@ export const mockApi: EditorApi = {
   async pickSaveFolder() {
     return null;
   },
+  async exportTargets() {
+    return [
+      { target: "linux", available: false, reason: "Export template for Linux is missing (mock)." },
+      { target: "windows", available: false, reason: "Export template for Windows is missing (mock)." },
+      { target: "web", available: true },
+      { target: "macos", available: false, reason: "Export template for macOS is missing (mock)." },
+    ] satisfies TargetInfo[];
+  },
+  async fontStatus() {
+    return { source: "placeholder", path: "/mock/assets-cache/fonts/NotoSansCJKsc-subset.otf" } satisfies FontStatus;
+  },
+  async exportProject(req, onProgress) {
+    if (!snapshot) throw new Error("Open a project first.");
+    onProgress?.("Validating the story");
+    onProgress?.("Writing the web build");
+    return {
+      target: req.target,
+      output: `/mock/exports/${slug(snapshot.project.meta.title)}-${req.target}`,
+      game_name: snapshot.project.meta.title,
+      bundle_size: 2_500_000,
+      warnings: [],
+    } satisfies ExportReport;
+  },
+  async revealExport() {
+    /* no filesystem in the browser mock */
+  },
 };
+
+/// Test hook: install a snapshot without fetching the demo or starting wasm.
+export function seedMock(value: ProjectSnapshot | null) {
+  snapshot = value;
+}
 
 /// Test hook: reset the in-memory mock state between vitest cases.
 export function resetMock() {

@@ -41,14 +41,16 @@ const SETTINGS_COUNT: usize = 7;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
-    run_loaded(bundle_bytes, start_scene).await;
+    run_loaded(bundle_bytes, start_scene, None).await;
 }
 
 /// Load `game.vnb` next to `index.html` and run the game (web build).
 #[cfg(target_arch = "wasm32")]
 pub async fn run_web(start_scene: Option<String>) {
+    let (start_scene, start_step) =
+        crate::preview::merge_start(start_scene, crate::preview::requested());
     match macroquad::file::load_file("game.vnb").await {
-        Ok(bytes) => run_loaded(bytes, start_scene).await,
+        Ok(bytes) => run_loaded(bytes, start_scene, start_step).await,
         Err(error) => {
             eprintln!("could not fetch game.vnb: {error}");
             error_screen(&format!("Could not load game.vnb: {error}")).await;
@@ -56,7 +58,36 @@ pub async fn run_web(start_scene: Option<String>) {
     }
 }
 
-async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
+/// Start at a scene (and optionally a stable step id from `?step=`).
+fn start_story_at<'a>(
+    project: &'a vn_core::Project,
+    scene: &str,
+    step_id: Option<&str>,
+) -> Result<Story<'a>, String> {
+    let story = Story::start_at(project, scene)
+        .map_err(|error| format!("cannot start at scene `{scene}`: {error}"))?;
+    let Some(step_id) = step_id else {
+        return Ok(story);
+    };
+    let scene_ref = project
+        .scene(scene)
+        .ok_or_else(|| format!("unknown scene `{scene}`"))?;
+    let index = scene_ref
+        .steps
+        .iter()
+        .position(|step| step.id() == step_id)
+        .ok_or_else(|| format!("unknown step `{step_id}` in scene `{scene}`"))?;
+    let mut state = story.state().clone();
+    state.step = index;
+    state.step_id = Some(step_id.to_string());
+    Story::from_state(project, state).map_err(|error| error.to_string())
+}
+
+async fn run_loaded(
+    bundle_bytes: Vec<u8>,
+    start_scene: Option<String>,
+    start_step: Option<String>,
+) {
     let bundle = match Bundle::open(&bundle_bytes) {
         Ok(bundle) => bundle,
         Err(error) => {
@@ -91,8 +122,8 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
     let mut audio = Audio::new(sounds);
 
     let started = match &start_scene {
-        Some(scene) => Story::start_at(project, scene.clone()),
-        None => Story::new(project),
+        Some(scene) => start_story_at(project, scene, start_step.as_deref()),
+        None => Story::new(project).map_err(|error| error.to_string()),
     };
     let mut story = match started {
         Ok(story) => story,
@@ -1810,6 +1841,7 @@ fn pump(
                 return;
             }
             Event::End => {
+                crate::preview::report_end(story.stuck_at());
                 *screen = StoryScreen::End {
                     stuck: story.stuck_at().map(str::to_string),
                 };
@@ -4728,6 +4760,35 @@ mod tests {
         assert!(should_skip(true, true, false));
         // Ctrl not held: never skip.
         assert!(!should_skip(false, true, true));
+    }
+
+    #[test]
+    fn start_story_at_uses_a_step_id() {
+        use std::collections::BTreeMap;
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(
+                r#"{{"format_version":{},"title":"T","start_scene":"s"}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"id":"s1","type":"line","text":"one"},
+                {"id":"s2","type":"line","text":"two"}
+            ],"exit":{"type":"end"}}"#
+                .to_string(),
+        );
+        let project = vn_core::Project::from_files(files).unwrap();
+
+        let story = start_story_at(&project, "s", Some("s2")).expect("start at s2");
+        assert_eq!(story.state().step, 1);
+        assert_eq!(story.state().step_id.as_deref(), Some("s2"));
+
+        let missing = start_story_at(&project, "s", Some("nope")).unwrap_err();
+        assert!(missing.contains("unknown step `nope`"), "{missing}");
     }
 
     #[test]

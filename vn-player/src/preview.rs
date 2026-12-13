@@ -1,0 +1,188 @@
+//! Editor preview bridge (web build only): start scene/step from the URL and
+//! report the end/stuck state to the wrapper page.
+//!
+//! The JS side lives in `vn-player/web/vn_preview.js`. Native builds ignore all
+//! of this (`requested` is `None`, `report_end` is a no-op), and exported web
+//! games without a query string behave exactly as before.
+
+/// A parsed `?scene=`/`?step=` request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewStart {
+    pub scene: String,
+    pub step: Option<String>,
+}
+
+/// Parse the URL query string (`?scene=s&step=opt`) into a start request.
+/// Unknown keys are ignored; `step` only makes sense with `scene`.
+pub fn parse_query(query: &str) -> Option<PreviewStart> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let mut scene = None;
+    let mut step = None;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        let value = percent_decode(value);
+        match key {
+            "scene" => scene = Some(value),
+            "step" => step = Some(value),
+            _ => {}
+        }
+    }
+    let scene = scene.filter(|scene| !scene.is_empty())?;
+    let step = step.filter(|step| !step.is_empty());
+    Some(PreviewStart { scene, step })
+}
+
+/// Start request for the player: an explicit CLI `--start-scene` wins over the
+/// preview query (the editor's preview never passes the CLI argument).
+pub fn merge_start(
+    cli_scene: Option<String>,
+    preview: Option<PreviewStart>,
+) -> (Option<String>, Option<String>) {
+    match (cli_scene, preview) {
+        (Some(scene), _) => (Some(scene), None),
+        (None, Some(preview)) => (Some(preview.scene), preview.step),
+        (None, None) => (None, None),
+    }
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' if index + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
+                if let Some(byte) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                    out.push(byte);
+                    index += 3;
+                    continue;
+                }
+                out.push(b'%');
+                index += 1;
+            }
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Read the preview start request from the page URL (web build only).
+#[cfg(target_arch = "wasm32")]
+pub fn requested() -> Option<PreviewStart> {
+    let len = unsafe { ffi::vn_preview_query_len() };
+    if len <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; len as usize];
+    let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+    if written < 0 {
+        return None;
+    }
+    buf.truncate(written as usize);
+    parse_query(&String::from_utf8_lossy(&buf))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn requested() -> Option<PreviewStart> {
+    None
+}
+
+/// Tell the wrapper page how the story ended. `Some(scene)` = stuck in a loop;
+/// `None` = normal end. No-op on native.
+pub fn report_end(stuck: Option<&str>) {
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        match stuck {
+            Some(scene) => ffi::vn_preview_stuck(scene.as_ptr(), scene.len() as u32),
+            None => ffi::vn_preview_end(),
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = stuck;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod ffi {
+    extern "C" {
+        pub fn vn_preview_query_len() -> i32;
+        pub fn vn_preview_query(out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_stuck(scene_ptr: *const u8, scene_len: u32);
+        pub fn vn_preview_end();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_scene_and_optional_step() {
+        assert_eq!(
+            parse_query("?scene=hallway"),
+            Some(PreviewStart {
+                scene: "hallway".into(),
+                step: None
+            })
+        );
+        assert_eq!(
+            parse_query("scene=rooftop&step=step_2&x=1"),
+            Some(PreviewStart {
+                scene: "rooftop".into(),
+                step: Some("step_2".into())
+            })
+        );
+        assert_eq!(
+            parse_query("?scene=rooftop&step="),
+            Some(PreviewStart {
+                scene: "rooftop".into(),
+                step: None
+            })
+        );
+    }
+
+    #[test]
+    fn missing_or_empty_scene_is_none() {
+        assert_eq!(parse_query(""), None);
+        assert_eq!(parse_query("?step=step_1"), None);
+        assert_eq!(parse_query("?scene="), None);
+    }
+
+    #[test]
+    fn decodes_percent_escapes() {
+        assert_eq!(
+            parse_query("?scene=a%20b&step=s%2D1"),
+            Some(PreviewStart {
+                scene: "a b".into(),
+                step: Some("s-1".into())
+            })
+        );
+        assert_eq!(parse_query("?scene=a+b").unwrap().scene, "a b");
+        assert_eq!(parse_query("?scene=%zz").unwrap().scene, "%zz");
+    }
+
+    #[test]
+    fn cli_start_scene_wins_over_preview() {
+        let preview = parse_query("?scene=hallway&step=s1");
+        assert_eq!(
+            merge_start(Some("rooftop".into()), preview.clone()),
+            (Some("rooftop".into()), None)
+        );
+        assert_eq!(
+            merge_start(None, preview),
+            (Some("hallway".into()), Some("s1".into()))
+        );
+        assert_eq!(merge_start(None, None), (None, None));
+    }
+}

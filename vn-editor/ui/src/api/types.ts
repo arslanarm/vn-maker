@@ -42,6 +42,31 @@ export interface RecentProject {
   last_opened: number;
 }
 
+export interface TargetInfo {
+  target: "linux" | "windows" | "web" | "macos";
+  available: boolean;
+  reason?: string;
+}
+
+export interface FontStatus {
+  source: "full" | "placeholder" | "missing";
+  path?: string;
+}
+
+export interface ExportRequest {
+  run_id: string;
+  target: TargetInfo["target"];
+  out_dir: string;
+}
+
+export interface ExportReport {
+  target: TargetInfo["target"];
+  output: string;
+  game_name: string;
+  bundle_size: number;
+  warnings: Issue[];
+}
+
 export interface NewProjectRequest {
   parent_dir: string;
   title: string;
@@ -62,4 +87,11 @@ export interface EditorApi {
   pickFolder(title: string): Promise<string | null>;
   pickImportFiles(kind: string): Promise<string[]>;
   pickSaveFolder(title: string): Promise<string | null>;
+  exportTargets(): Promise<TargetInfo[]>;
+  fontStatus(): Promise<FontStatus>;
+  exportProject(
+    req: ExportRequest,
+    onProgress?: (message: string) => void,
+  ): Promise<ExportReport>;
+  revealExport(): Promise<void>;
 }

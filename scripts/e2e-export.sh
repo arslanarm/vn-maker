@@ -178,7 +178,8 @@ title = json.load(open(project_json, encoding="utf-8"))["title"]
 with zipfile.ZipFile(archive) as z:
     names = set(z.namelist())
     for required in ["index.html", "mq_js_bundle.js", "vn_localstorage.js",
-                     "vn-player.wasm", "game.vnb", "licenses/OFL-player-font.txt",
+                     "vn_preview.js", "vn-player.wasm", "game.vnb",
+                     "licenses/OFL-player-font.txt",
                      "licenses/OFL-game-font.txt", "licenses/THIRD_PARTY.txt"]:
         assert required in names, f"web zip missing {required}"
     html = z.read("index.html").decode("utf-8")

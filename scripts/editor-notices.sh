@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target="$(rustc -vV | sed -n 's/^host: //p')"
+out="${1:-vn-editor/THIRD_PARTY.txt}"
 cargo run -q -p vn-export --bin vn-export-cli -- notices-editor \
-    --target "$target" --out vn-editor/THIRD_PARTY.txt
-echo "wrote vn-editor/THIRD_PARTY.txt for $target"
+    --target "$target" --out "$out"
+echo "wrote $out for $target"
