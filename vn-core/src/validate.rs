@@ -1,0 +1,774 @@
+//! Project validation for the editor's problems panel.
+//!
+//! I/O-free: the caller supplies the set of existing asset paths
+//! ([`AssetIndex`]); the core never lists files. Every [`Issue`] carries a
+//! severity, a machine-usable location (`scene` + optional `step` + `field`) and
+//! a stable, plain-language message an artist can act on.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use crate::model::{
+    is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value, VariableKind,
+};
+
+/// How serious an issue is. `Error` breaks the game; `Warning` still runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Warning,
+    Error,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Severity::Warning => "warning",
+            Severity::Error => "error",
+        }
+    }
+}
+
+impl fmt::Display for Severity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// The kind of problem, for grouping/filtering in the editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum IssueKind {
+    MissingStartScene,
+    InvalidId,
+    DuplicateId,
+    UnreachableScene,
+    DeadEnd,
+    Cycle,
+    MissingAsset,
+    UnknownCharacter,
+    UnknownExpression,
+    UnknownVariable,
+    TypeMismatch,
+}
+
+impl IssueKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            IssueKind::MissingStartScene => "missing_start_scene",
+            IssueKind::InvalidId => "invalid_id",
+            IssueKind::DuplicateId => "duplicate_id",
+            IssueKind::UnreachableScene => "unreachable_scene",
+            IssueKind::DeadEnd => "dead_end",
+            IssueKind::Cycle => "cycle",
+            IssueKind::MissingAsset => "missing_asset",
+            IssueKind::UnknownCharacter => "unknown_character",
+            IssueKind::UnknownExpression => "unknown_expression",
+            IssueKind::UnknownVariable => "unknown_variable",
+            IssueKind::TypeMismatch => "type_mismatch",
+        }
+    }
+}
+
+impl fmt::Display for IssueKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// One validation problem, located precisely enough for the editor to jump to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    pub severity: Severity,
+    pub kind: IssueKind,
+    /// Scene id, when the issue belongs to a scene.
+    pub scene: Option<String>,
+    /// Index into `scene.steps`, when it points at a step.
+    pub step: Option<usize>,
+    /// Field path inside the scene (`asset`, `options[1].target`,
+    /// `variables[2].id`, …).
+    pub field: String,
+    /// Stable, artist-facing sentence.
+    pub message: String,
+}
+
+/// The set of asset files that exist in the project folder. The editor lists
+/// `assets/…`; callers add paths as they see fit (usually everything under
+/// `assets/`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AssetIndex {
+    paths: BTreeSet<String>,
+}
+
+impl AssetIndex {
+    pub fn new() -> Self {
+        AssetIndex::default()
+    }
+
+    pub fn from_paths<I, S>(paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        AssetIndex {
+            paths: paths.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    pub fn insert(&mut self, path: impl Into<String>) {
+        self.paths.insert(path.into());
+    }
+
+    pub fn contains(&self, path: &str) -> bool {
+        self.paths.contains(path)
+    }
+
+    pub fn len(&self) -> usize {
+        self.paths.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty()
+    }
+}
+
+/// Validate a project. Returns issues sorted by location, so the editor panel is
+/// stable across runs.
+pub fn validate(project: &Project, assets: &AssetIndex) -> Vec<Issue> {
+    let mut validator = Validator::new(project, assets);
+    validator.run();
+    let mut issues = validator.issues;
+    issues.sort_by(|a, b| {
+        (
+            a.scene.as_deref().unwrap_or(""),
+            a.step.unwrap_or(usize::MAX),
+            a.field.as_str(),
+            a.kind.as_str(),
+            a.message.as_str(),
+        )
+            .cmp(&(
+                b.scene.as_deref().unwrap_or(""),
+                b.step.unwrap_or(usize::MAX),
+                b.field.as_str(),
+                b.kind.as_str(),
+                b.message.as_str(),
+            ))
+    });
+    issues
+}
+
+struct Validator<'a> {
+    project: &'a Project,
+    assets: &'a AssetIndex,
+    variables: BTreeMap<&'a str, VariableKind>,
+    issues: Vec<Issue>,
+}
+
+impl<'a> Validator<'a> {
+    fn new(project: &'a Project, assets: &'a AssetIndex) -> Self {
+        Validator {
+            project,
+            assets,
+            variables: BTreeMap::new(),
+            issues: Vec::new(),
+        }
+    }
+
+    fn run(&mut self) {
+        self.check_ids_and_variables();
+        self.check_start_scene();
+        self.check_characters();
+        for scene in self.project.scenes.values() {
+            self.check_scene(scene);
+        }
+        self.check_reachability();
+        self.check_cycles();
+    }
+
+    fn push(
+        &mut self,
+        severity: Severity,
+        kind: IssueKind,
+        scene: Option<&str>,
+        step: Option<usize>,
+        field: impl Into<String>,
+        message: String,
+    ) {
+        self.issues.push(Issue {
+            severity,
+            kind,
+            scene: scene.map(str::to_string),
+            step,
+            field: field.into(),
+            message,
+        });
+    }
+
+    fn label(&self, scene_id: &str) -> String {
+        self.project
+            .scene(scene_id)
+            .map(|scene| {
+                if scene.title.is_empty() {
+                    scene.id.clone()
+                } else {
+                    scene.title.clone()
+                }
+            })
+            .unwrap_or_else(|| scene_id.to_string())
+    }
+
+    fn check_ids_and_variables(&mut self) {
+        if !is_valid_id(&self.project.meta.start_scene) {
+            self.push(
+                Severity::Error,
+                IssueKind::InvalidId,
+                None,
+                None,
+                "start_scene",
+                format!(
+                    "The start scene id \"{}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
+                    self.project.meta.start_scene
+                ),
+            );
+        }
+
+        for id in self.project.scenes.keys() {
+            if !is_valid_id(id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidId,
+                    Some(id),
+                    None,
+                    "id",
+                    format!(
+                        "Scene id \"{id}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\")."
+                    ),
+                );
+            }
+        }
+        for id in self.project.characters.keys() {
+            if !is_valid_id(id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidId,
+                    None,
+                    None,
+                    format!("characters/{id}.id"),
+                    format!(
+                        "Character id \"{id}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna\")."
+                    ),
+                );
+            }
+        }
+
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for (index, variable) in self.project.meta.variables.iter().enumerate() {
+            if !is_valid_id(&variable.id) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InvalidId,
+                    None,
+                    None,
+                    format!("variables[{index}].id"),
+                    format!(
+                        "Variable id \"{}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
+                        variable.id
+                    ),
+                );
+            }
+            if !seen.insert(variable.id.as_str()) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::DuplicateId,
+                    None,
+                    None,
+                    format!("variables[{index}].id"),
+                    format!(
+                        "Variable \"{}\" is declared more than once. Give each variable a unique id.",
+                        variable.id
+                    ),
+                );
+            } else {
+                self.variables.insert(variable.id.as_str(), variable.kind);
+            }
+        }
+    }
+
+    fn check_start_scene(&mut self) {
+        let start = self.project.meta.start_scene.as_str();
+        if self.project.scene(start).is_none() {
+            self.push(
+                Severity::Error,
+                IssueKind::MissingStartScene,
+                None,
+                None,
+                "start_scene",
+                format!(
+                    "The start scene \"{start}\" does not exist. Choose an existing scene as the start scene."
+                ),
+            );
+        }
+    }
+
+    fn check_characters(&mut self) {
+        for (id, character) in &self.project.characters {
+            for (expression, path) in &character.expressions {
+                if !self.assets.contains(path) {
+                    self.push(
+                        Severity::Warning,
+                        IssueKind::MissingAsset,
+                        None,
+                        None,
+                        format!("characters/{id}.expressions.{expression}"),
+                        format!(
+                            "Character \"{}\" expression \"{expression}\" points at missing asset \"{path}\". Import it or fix the path.",
+                            character.display_name
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_scene(&mut self, scene: &'a Scene) {
+        let scene_id = scene.id.as_str();
+        for (index, step) in scene.steps.iter().enumerate() {
+            match step {
+                Step::Background { asset } => {
+                    self.check_asset(scene_id, Some(index), "asset", asset);
+                }
+                Step::Show {
+                    character,
+                    expression,
+                    ..
+                } => {
+                    let known = self.project.character(character);
+                    if known.is_none() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::UnknownCharacter,
+                            Some(scene_id),
+                            Some(index),
+                            "character",
+                            format!(
+                                "Scene \"{}\" uses character \"{character}\", which is not in the character library. Add the character or fix the id.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    } else if let Some(known) = known {
+                        if !known.expressions.contains_key(expression) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::UnknownExpression,
+                                Some(scene_id),
+                                Some(index),
+                                "expression",
+                                format!(
+                                    "Character \"{}\" has no expression \"{expression}\" (used in scene \"{}\"). Add the expression or choose another one.",
+                                    known.display_name,
+                                    self.label(scene_id)
+                                ),
+                            );
+                        }
+                    }
+                }
+                Step::Hide { character } => {
+                    if self.project.character(character).is_none() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::UnknownCharacter,
+                            Some(scene_id),
+                            Some(index),
+                            "character",
+                            format!(
+                                "Scene \"{}\" hides character \"{character}\", which is not in the character library. Add the character or fix the id.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    }
+                }
+                Step::Line { .. } => {}
+                Step::Music { asset, .. } => {
+                    if let Some(asset) = asset {
+                        self.check_asset(scene_id, Some(index), "asset", asset);
+                    }
+                }
+                Step::Sound { asset } => {
+                    self.check_asset(scene_id, Some(index), "asset", asset);
+                }
+                Step::Set { variable, value } => {
+                    self.check_variable_use(
+                        scene_id,
+                        Some(index),
+                        "variable",
+                        variable,
+                        Some(("value", value)),
+                    );
+                }
+            }
+        }
+
+        self.check_exit(scene);
+    }
+
+    fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {
+        if !self.assets.contains(asset) {
+            self.push(
+                Severity::Warning,
+                IssueKind::MissingAsset,
+                Some(scene),
+                step,
+                field,
+                format!(
+                    "Scene \"{}\" uses missing asset \"{asset}\". Import it or choose another file.",
+                    self.label(scene)
+                ),
+            );
+        }
+    }
+
+    fn check_exit(&mut self, scene: &'a Scene) {
+        let scene_id = scene.id.as_str();
+        let label = self.label(scene_id);
+        match &scene.exit {
+            Exit::Goto { scene: target } => {
+                if self.project.scene(target).is_none() {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::DeadEnd,
+                        Some(scene_id),
+                        None,
+                        "target",
+                        format!(
+                            "Scene \"{label}\" jumps to \"{target}\", which does not exist. Fix the target or add that scene."
+                        ),
+                    );
+                }
+            }
+            Exit::Choice { options } => {
+                if options.is_empty() {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::DeadEnd,
+                        Some(scene_id),
+                        None,
+                        "options",
+                        format!(
+                            "Scene \"{label}\" has a choice with no options, so the story stops there. Add at least one option."
+                        ),
+                    );
+                } else if options.iter().all(|option| option.condition.is_some()) {
+                    self.push(
+                        Severity::Warning,
+                        IssueKind::DeadEnd,
+                        Some(scene_id),
+                        None,
+                        "options",
+                        format!(
+                            "Scene \"{label}\" only offers conditional choices. If no condition is true the story stops. Add an option without a condition as a fallback."
+                        ),
+                    );
+                }
+                for (index, option) in options.iter().enumerate() {
+                    if self.project.scene(&option.target).is_none() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            None,
+                            format!("options[{index}].target"),
+                            format!(
+                                "Scene \"{label}\" option {} goes to \"{}\", which does not exist. Fix the target or add that scene.",
+                                index + 1,
+                                option.target
+                            ),
+                        );
+                    }
+                    if let Some(condition) = &option.condition {
+                        self.check_condition(
+                            scene_id,
+                            None,
+                            &format!("options[{index}].condition"),
+                            condition,
+                        );
+                    }
+                    self.check_effects(scene_id, &format!("options[{index}]"), &option.effects);
+                }
+            }
+            Exit::Branch { cases, default } => {
+                for (index, case) in cases.iter().enumerate() {
+                    if self.project.scene(&case.target).is_none() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            None,
+                            format!("cases[{index}].target"),
+                            format!(
+                                "Scene \"{label}\" branch case {} goes to \"{}\", which does not exist. Fix the target or add that scene.",
+                                index + 1,
+                                case.target
+                            ),
+                        );
+                    }
+                    self.check_condition(
+                        scene_id,
+                        None,
+                        &format!("cases[{index}].condition"),
+                        &case.condition,
+                    );
+                }
+                if self.project.scene(default).is_none() {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::DeadEnd,
+                        Some(scene_id),
+                        None,
+                        "default",
+                        format!(
+                            "Scene \"{label}\" branch fallback goes to \"{default}\", which does not exist. Fix the target or add that scene."
+                        ),
+                    );
+                }
+            }
+            Exit::End => {}
+        }
+    }
+
+    fn check_effects(&mut self, scene: &str, base: &str, effects: &[Effect]) {
+        for (index, effect) in effects.iter().enumerate() {
+            match effect {
+                Effect::Set { variable, value } => {
+                    self.check_variable_use(
+                        scene,
+                        None,
+                        &format!("{base}.effects[{index}].variable"),
+                        variable,
+                        Some((&format!("{base}.effects[{index}].value"), value)),
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_condition(
+        &mut self,
+        scene: &str,
+        step: Option<usize>,
+        base: &str,
+        condition: &Condition,
+    ) {
+        for (index, comparison) in condition.all.iter().enumerate() {
+            self.check_variable_use(
+                scene,
+                step,
+                &format!("{base}.all[{index}].variable"),
+                &comparison.variable,
+                Some((&format!("{base}.all[{index}].value"), &comparison.value)),
+            );
+        }
+    }
+
+    /// Check a variable reference and, when `value` is given, that the value has
+    /// the variable's declared type.
+    fn check_variable_use(
+        &mut self,
+        scene: &str,
+        step: Option<usize>,
+        field: &str,
+        variable: &str,
+        value: Option<(&str, &Value)>,
+    ) {
+        let Some(kind) = self.variables.get(variable).copied() else {
+            self.push(
+                Severity::Error,
+                IssueKind::UnknownVariable,
+                Some(scene),
+                step,
+                field,
+                format!(
+                    "Scene \"{}\" uses variable \"{variable}\", which is not declared. Declare it in project.json or fix the name.",
+                    self.label(scene)
+                ),
+            );
+            return;
+        };
+        let Some((value_field, value)) = value else {
+            return;
+        };
+        let found = value_kind_name(value);
+        let expected = kind_name(kind);
+        if !value_matches(value, kind) {
+            self.push(
+                Severity::Error,
+                IssueKind::TypeMismatch,
+                Some(scene),
+                step,
+                value_field.to_string(),
+                format!(
+                    "Variable \"{variable}\" is {expected}, but this value is {found}. Use a matching value."
+                ),
+            );
+        }
+    }
+
+    fn check_reachability(&mut self) {
+        let start = self.project.meta.start_scene.as_str();
+        if self.project.scene(start).is_none() {
+            return;
+        }
+        let mut reachable = BTreeSet::new();
+        let mut stack = vec![start.to_string()];
+        while let Some(id) = stack.pop() {
+            if !reachable.insert(id.clone()) {
+                continue;
+            }
+            let Some(scene) = self.project.scene(&id) else {
+                continue;
+            };
+            for target in all_targets(&scene.exit) {
+                if self.project.scene(target).is_some() {
+                    stack.push(target.to_string());
+                }
+            }
+        }
+
+        for id in self.project.scenes.keys() {
+            if !reachable.contains(id) {
+                self.push(
+                    Severity::Warning,
+                    IssueKind::UnreachableScene,
+                    Some(id),
+                    None,
+                    "scene",
+                    format!(
+                        "Scene \"{}\" cannot be reached from the start scene. Link it from another scene or delete it.",
+                        self.label(id)
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Silent scenes (only `set` steps or none) joined by `goto`/`branch` exits
+    /// can loop without ever presenting anything; the runtime stops with
+    /// `stuck_at()`. Flag every scene that is part of such a cycle.
+    fn check_cycles(&mut self) {
+        let silent: BTreeSet<String> = self
+            .project
+            .scenes
+            .values()
+            .filter(|scene| is_silent(scene))
+            .map(|scene| scene.id.clone())
+            .collect();
+
+        let mut flagged = BTreeSet::new();
+        for id in self.project.scenes.keys() {
+            if !silent.contains(id) || !self.reaches_itself(id, &silent) {
+                continue;
+            }
+            if flagged.insert(id.clone()) {
+                self.push(
+                    Severity::Warning,
+                    IssueKind::Cycle,
+                    Some(id),
+                    None,
+                    "exit",
+                    format!(
+                        "Scene \"{}\" can loop forever without showing anything. Add a line, a choice or an ending to break the loop.",
+                        self.label(id)
+                    ),
+                );
+            }
+        }
+    }
+
+    fn reaches_itself(&self, start: &str, silent: &BTreeSet<String>) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut stack: Vec<String> = Vec::new();
+        if let Some(scene) = self.project.scene(start) {
+            for target in exit_targets(&scene.exit) {
+                if silent.contains(target) {
+                    stack.push(target.to_string());
+                }
+            }
+        }
+        while let Some(id) = stack.pop() {
+            if id == start {
+                return true;
+            }
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            if let Some(scene) = self.project.scene(&id) {
+                for target in exit_targets(&scene.exit) {
+                    if silent.contains(target) {
+                        stack.push(target.to_string());
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+fn is_silent(scene: &Scene) -> bool {
+    scene
+        .steps
+        .iter()
+        .all(|step| matches!(step, Step::Set { .. }))
+}
+
+/// Targets reachable from an exit without any player interaction.
+fn exit_targets(exit: &Exit) -> Vec<&str> {
+    match exit {
+        Exit::Goto { scene } => vec![scene.as_str()],
+        Exit::Branch { cases, default } => cases
+            .iter()
+            .map(|case| case.target.as_str())
+            .chain(std::iter::once(default.as_str()))
+            .collect(),
+        // A choice presents something (the choice), and `end` stops.
+        Exit::Choice { .. } | Exit::End => Vec::new(),
+    }
+}
+
+/// Every scene an exit can lead to, ignoring conditions and player choice.
+fn all_targets(exit: &Exit) -> Vec<&str> {
+    match exit {
+        Exit::Goto { scene } => vec![scene.as_str()],
+        Exit::Choice { options } => options
+            .iter()
+            .map(|option| option.target.as_str())
+            .collect(),
+        Exit::Branch { cases, default } => cases
+            .iter()
+            .map(|case| case.target.as_str())
+            .chain(std::iter::once(default.as_str()))
+            .collect(),
+        Exit::End => Vec::new(),
+    }
+}
+
+fn value_matches(value: &Value, kind: VariableKind) -> bool {
+    matches!(
+        (value, kind),
+        (Value::Bool(_), VariableKind::Bool)
+            | (Value::Int(_), VariableKind::Int)
+            | (Value::Text(_), VariableKind::Text)
+    )
+}
+
+fn kind_name(kind: VariableKind) -> &'static str {
+    match kind {
+        VariableKind::Bool => "a bool variable",
+        VariableKind::Int => "an integer variable",
+        VariableKind::Text => "a text variable",
+    }
+}
+
+fn value_kind_name(value: &Value) -> &'static str {
+    match value {
+        Value::Bool(_) => "a bool",
+        Value::Int(_) => "an integer",
+        Value::Text(_) => "text",
+    }
+}

@@ -15,6 +15,7 @@ pub mod migrate;
 pub mod model;
 pub mod save;
 pub mod story;
+pub mod validate;
 
 pub use bundle::*;
 pub use error::{FormatError, Result};
@@ -22,6 +23,7 @@ pub use files::{from_files, to_files};
 pub use model::*;
 pub use save::*;
 pub use story::*;
+pub use validate::*;
 
 /// Crate version, used by smoke checks and the player's `--version` stub.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
