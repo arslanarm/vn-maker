@@ -4583,6 +4583,26 @@ mod tests {
     }
 
     #[test]
+    fn demo_sprites_are_transparent_and_theme_scales_with_the_window() {
+        let image = image::load_from_memory(include_bytes!(
+            "../../examples/demo/assets/images/anna_neutral.png"
+        ))
+        .unwrap()
+        .to_rgba8();
+        assert_eq!(
+            image.get_pixel(0, 0).0[3],
+            0,
+            "sprite corner is transparent"
+        );
+        assert_eq!(image.get_pixel(image.width() - 1, 0).0[3], 0);
+
+        let theme =
+            vn_core::theme::Theme::from_json(include_str!("../../examples/demo/theme.json"))
+                .unwrap();
+        assert_eq!(theme.screen.scaling, vn_core::theme::Scaling::Fit);
+    }
+
+    #[test]
     fn demo_theme_has_a_short_click_and_silent_hover() {
         let theme =
             vn_core::theme::Theme::from_json(include_str!("../../examples/demo/theme.json"))
