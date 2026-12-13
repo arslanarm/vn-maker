@@ -255,12 +255,12 @@ export const mockApi: EditorApi = {
   },
 };
 
-/// Test hook: reset the in-memory mock state between vitest cases.
 /// Test hook: install a snapshot without fetching the demo or starting wasm.
 export function seedMock(value: ProjectSnapshot | null) {
   snapshot = value;
 }
 
+/// Test hook: reset the in-memory mock state between vitest cases.
 export function resetMock() {
   snapshot = null;
   recent = [];

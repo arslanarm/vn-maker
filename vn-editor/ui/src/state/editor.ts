@@ -26,7 +26,8 @@ export interface EditorState {
     base_width: number;
     base_height: number;
   }): Promise<void>;
-  save(): Promise<void>;
+  save(): Promise<boolean>;
+  saveIfDirty(): Promise<boolean>;
   selectScene(id: string): void;
   setTab(tab: Tab): void;
   addIssues(issues: Issue[]): void;
@@ -96,7 +97,7 @@ export function createEditorStore(api: EditorApi) {
     },
     async save() {
       const { snapshot, api } = get();
-      if (!snapshot) return;
+      if (!snapshot) return false;
       set({ saving: true, error: null, notice: null });
       try {
         await api.projectSave({
@@ -104,9 +105,15 @@ export function createEditorStore(api: EditorApi) {
           theme: snapshot.theme,
         });
         set({ saving: false, dirty: false, notice: "Saved" });
+        return true;
       } catch (error) {
         set({ saving: false, error: String(error) });
+        return false;
       }
+    },
+    async saveIfDirty() {
+      const { dirty } = get();
+      return dirty ? get().save() : true;
     },
     selectScene(id) {
       set({ sceneId: id });

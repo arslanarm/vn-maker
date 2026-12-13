@@ -93,5 +93,5 @@ export interface EditorApi {
     req: ExportRequest,
     onProgress?: (message: string) => void,
   ): Promise<ExportReport>;
-  revealExport(path: string): Promise<void>;
+  revealExport(): Promise<void>;
 }

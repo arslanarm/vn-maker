@@ -16,7 +16,7 @@ function formatSize(bytes: number): string {
 }
 
 export function ExportScreen() {
-  const { api, snapshot, addIssues } = useEditor();
+  const { api, snapshot, addIssues, saveIfDirty } = useEditor();
   const [targets, setTargets] = useState<TargetInfo[]>([]);
   const [font, setFont] = useState<FontStatus | null>(null);
   const [target, setTarget] = useState<TargetInfo["target"] | null>(null);
@@ -57,6 +57,9 @@ export function ExportScreen() {
     setReport(null);
     setError(null);
     try {
+      if (!(await saveIfDirty())) {
+        throw new Error("Saving the project failed; export cancelled.");
+      }
       const result = await api.exportProject(
         { run_id: runId, target, out_dir: outDir.trim() },
         (message) => setLog((lines) => [...lines, message]),
@@ -124,7 +127,7 @@ export function ExportScreen() {
         <button className="primary" disabled={!canRun} onClick={() => void runExport()}>
           {running ? "Exporting…" : "Start export"}
         </button>
-        {log.length > 0 && <span className="muted">One export at a time.</span>}
+        {running && <span className="muted">One export at a time.</span>}
       </div>
 
       {log.length > 0 && (
@@ -150,7 +153,7 @@ export function ExportScreen() {
             {report.warnings.length > 0 &&
               ` · ${report.warnings.length} warning(s) added to Problems`}
           </p>
-          <button type="button" onClick={() => void api.revealExport(report.output)}>
+          <button type="button" onClick={() => void api.revealExport()}>
             Open folder
           </button>
         </div>

@@ -32,5 +32,5 @@ export const tauriApi: EditorApi = {
       unlisten();
     }
   },
-  revealExport: (path) => invoke("export_reveal", { path }),
+  revealExport: () => invoke("export_reveal"),
 };

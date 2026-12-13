@@ -98,3 +98,27 @@ describe("editor store", () => {
     expect(store.getState().saving).toBe(false);
   });
 });
+
+describe("save before export", () => {
+  it("saves a dirty project before the export proceeds", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.setState({ dirty: true });
+    await expect(store.getState().saveIfDirty()).resolves.toBe(true);
+    expect(client.projectSave).toHaveBeenCalledOnce();
+    expect(store.getState().dirty).toBe(false);
+  });
+
+  it("keeps export blocked when the pre-export save fails", async () => {
+    const client = api();
+    client.projectSave = vi.fn(async () => {
+      throw new Error("disk full");
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.setState({ dirty: true });
+    await expect(store.getState().saveIfDirty()).resolves.toBe(false);
+    expect(store.getState().error).toContain("disk full");
+  });
+});

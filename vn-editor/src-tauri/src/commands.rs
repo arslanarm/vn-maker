@@ -14,7 +14,8 @@ use crate::project::{self, AssetEntry, ProjectSnapshot, SaveResult, ValidationRe
 #[derive(Default)]
 pub struct AppState {
     active: Mutex<Option<ActiveProject>>,
-    exporting: Mutex<bool>,
+    exporting: Mutex<()>,
+    last_export: Mutex<Option<PathBuf>>,
 }
 
 struct ActiveProject {
@@ -52,13 +53,7 @@ pub struct ExportProgress {
     pub message: String,
 }
 
-struct ExportGuard<'a>(std::sync::MutexGuard<'a, bool>);
-
-impl Drop for ExportGuard<'_> {
-    fn drop(&mut self) {
-        *self.0 = false;
-    }
-}
+struct ExportGuard<'a>(#[allow(dead_code)] std::sync::MutexGuard<'a, ()>);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditorInfo {
@@ -312,12 +307,12 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
     dialog_pick_folder(app, title)
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn export_targets() -> Vec<TargetInfo> {
     export::target_infos(&templates_dir())
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn font_status() -> FontStatus {
     export::font_status()
 }
@@ -334,17 +329,10 @@ pub fn export_project(
     let target = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
         CommandError::new("unsupported", format!("Unknown export target `{target}`."))
     })?;
-    let mut exporting = state
+    let exporting = state
         .exporting
         .try_lock()
         .map_err(|_| CommandError::new("conflict", "An export is already running."))?;
-    if *exporting {
-        return Err(CommandError::new(
-            "conflict",
-            "An export is already running.",
-        ));
-    }
-    *exporting = true;
     let _guard = ExportGuard(exporting);
 
     let discovered = vn_export::discover_font_paths(vn_export::export_root());
@@ -364,7 +352,7 @@ pub fn export_project(
         );
     };
 
-    export::run_export(
+    let report = export::run_export(
         &root,
         target,
         &templates_dir(),
@@ -380,13 +368,21 @@ pub fn export_project(
             "export"
         };
         CommandError::new(code, error.to_string())
-    })
+    })?;
+    *state.last_export.lock().unwrap() = Some(PathBuf::from(&report.output));
+    Ok(report)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn export_reveal(path: String) -> CommandResult<()> {
+pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
+    let Some(path) = state.last_export.lock().unwrap().clone() else {
+        return Err(CommandError::new("not_found", "No export has run yet."));
+    };
     let target = std::fs::canonicalize(&path).map_err(|error| {
-        CommandError::new("not_found", format!("Cannot open `{path}`: {error}"))
+        CommandError::new(
+            "not_found",
+            format!("Cannot open `{}`: {error}", path.display()),
+        )
     })?;
     let target = if target.is_dir() {
         target
