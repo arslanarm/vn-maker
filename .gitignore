@@ -11,3 +11,6 @@ dist/
 
 # Screenshots and scratch files go to task threads, not git
 /screenshots/
+
+# Built spike/player wasm served locally, never committed
+vn-player/web/*.wasm

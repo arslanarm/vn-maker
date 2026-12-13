@@ -1,0 +1,5 @@
+# Web (wasm32) builds link against JS functions that miniquad/macroquad supply
+# at runtime through `mq_js_bundle.js` (WebGL, audio, sapp_jsutils, quad-storage).
+# rust-lld must emit them as unresolved imports instead of failing the link.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--allow-undefined"]
