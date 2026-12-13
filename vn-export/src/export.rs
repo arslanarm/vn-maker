@@ -31,6 +31,8 @@ pub const TEMPLATE_META_FILE: &str = "template.json";
 pub struct TemplateMeta {
     /// Highest project format version this player can open.
     pub format_version: u32,
+    /// Highest theme format version this player can read.
+    pub theme_version: u32,
     pub player_version: String,
 }
 
@@ -38,6 +40,7 @@ impl TemplateMeta {
     pub fn current() -> Self {
         TemplateMeta {
             format_version: vn_core::FORMAT_VERSION,
+            theme_version: vn_core::theme::THEME_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -293,7 +296,13 @@ pub fn export(
             path: template_file,
         });
     }
-    check_template(templates_dir, target, project.meta.format_version)?;
+    let project_theme_version = theme.as_ref().map(|theme| theme.theme_version).unwrap_or(0);
+    check_template(
+        templates_dir,
+        target,
+        project.meta.format_version,
+        project_theme_version,
+    )?;
 
     say("Packing the game bundle");
     let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
@@ -720,15 +729,20 @@ fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
 pub fn check_template(
     templates_dir: &Path,
     target: ExportTarget,
-    project_version: u32,
+    project_format: u32,
+    project_theme: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
     let message = match fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<TemplateMeta>(&text) {
-            Ok(meta) if meta.format_version < project_version => Some(format!(
+            Ok(meta) if meta.format_version < project_format => Some(format!(
                 "it supports format v{} but the project is v{}; player {}",
-                meta.format_version, project_version, meta.player_version
+                meta.format_version, project_format, meta.player_version
+            )),
+            Ok(meta) if meta.theme_version < project_theme => Some(format!(
+                "it supports theme v{} but the project theme is v{}; player {}",
+                meta.theme_version, project_theme, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),

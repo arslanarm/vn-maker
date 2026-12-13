@@ -47,7 +47,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":2,"player_version":"test"}"#,
+            br#"{"format_version":3,"theme_version":2,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -82,7 +82,7 @@ fn outdated_or_missing_template_metadata_is_a_plain_error() {
     let out = dir.join("out");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":0,"player_version":"old"}"#,
+        br#"{"format_version":0,"theme_version":2,"player_version":"old"}"#,
     )
     .unwrap();
     let error = export(
@@ -114,6 +114,69 @@ fn outdated_or_missing_template_metadata_is_a_plain_error() {
         "{error:?}"
     );
     assert!(error.to_string().contains("missing"), "{error}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn template_theme_version_is_checked() {
+    let dir = temp_dir("template-theme");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":2,"screen":{"base_width":1920}}"#,
+    );
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+
+    // Current template (theme v2) accepts the theme.
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+
+    // A player that only reads theme v1 is refused with the theme reason.
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":3,"theme_version":1,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(error, ExportError::OutdatedTemplate { .. }),
+        "{error:?}"
+    );
+    let text = error.to_string();
+    assert!(text.contains("theme v1"), "{text}");
+    assert!(text.contains("project theme is v2"), "{text}");
+
+    // Missing metadata field also refuses (old template.json without it).
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":3,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let error = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("theme_version"), "{error}");
     std::fs::remove_dir_all(dir).ok();
 }
 

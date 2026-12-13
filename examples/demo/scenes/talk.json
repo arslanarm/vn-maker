@@ -29,6 +29,20 @@
       "text": "You came up here too?"
     },
     {
+      "type": "jump",
+      "id": "jump_met",
+      "to": "hallway",
+      "when": {
+        "all": [
+          {
+            "variable": "met_anna",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
       "type": "line",
       "id": "s4",
       "speaker": "mira",
@@ -53,11 +67,6 @@
       "type": "line",
       "id": "s8",
       "text": "They head back inside."
-    },
-    {
-      "type": "music",
-      "id": "s9",
-      "asset": null
     }
   ],
   "exit": {

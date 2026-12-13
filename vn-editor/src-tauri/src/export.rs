@@ -61,6 +61,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 templates,
                 *target,
                 vn_core::FORMAT_VERSION,
+                vn_core::theme::THEME_VERSION,
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();
@@ -156,7 +157,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":2,"player_version":"test"}"#,
+                br#"{"format_version":3,"theme_version":2,"player_version":"test"}"#,
             )
             .unwrap();
         }
@@ -188,13 +189,26 @@ mod tests {
             .contains("missing"));
         std::fs::write(
             templates.join("linux/template.json"),
-            br#"{"format_version":1,"player_version":"old"}"#,
+            br#"{"format_version":1,"theme_version":1,"player_version":"old"}"#,
         )
         .unwrap();
         let infos = target_infos(&templates);
         let linux = infos.iter().find(|info| info.target == "linux").unwrap();
         assert!(!linux.available);
         assert!(linux.reason.as_deref().unwrap().contains("outdated"));
+
+        // Format is fine but the player cannot read the current theme format.
+        std::fs::write(
+            templates.join("linux/template.json"),
+            br#"{"format_version":3,"theme_version":1,"player_version":"old"}"#,
+        )
+        .unwrap();
+        let infos = target_infos(&templates);
+        let linux = infos.iter().find(|info| info.target == "linux").unwrap();
+        assert!(!linux.available);
+        let reason = linux.reason.as_deref().unwrap();
+        assert!(reason.contains("theme v1"), "{reason}");
+        assert!(reason.contains("project theme is v2"), "{reason}");
         std::fs::remove_dir_all(templates).ok();
     }
 

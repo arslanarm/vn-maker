@@ -374,15 +374,9 @@ fn demo_walk_say_hello() {
     story.choose(0).unwrap();
     assert_eq!(story.variable("met_anna"), Some(&Value::Bool(true)));
 
-    let mut saw_hide = false;
     let mut saw_music_stop = false;
     let end = loop {
         match story.advance() {
-            Event::Hide { character } => {
-                if character == "anna" {
-                    saw_hide = true;
-                }
-            }
             Event::Music { asset, looping } => {
                 assert_eq!(asset, None);
                 assert!(!looping);
@@ -394,8 +388,15 @@ fn demo_walk_say_hello() {
         }
     };
     assert!(end);
-    assert!(saw_hide && saw_music_stop);
+    assert!(saw_music_stop);
     assert_eq!(story.current_scene(), "hallway");
+    assert!(
+        !story
+            .backlog()
+            .iter()
+            .any(|line| line.text == "Привет, Анна."),
+        "the conditional jump skipped the rest of talk"
+    );
     assert_eq!(
         story.backlog().last().unwrap().text,
         "The bell rings. Time for class."
@@ -661,4 +662,70 @@ fn step_id_tracks_the_next_step_during_advance() {
     assert_eq!(story.state().step_id.as_deref(), Some("s2"));
     assert!(matches!(story.advance(), Event::Music { .. }));
     assert_eq!(story.state().step_id.as_deref(), Some("s3"));
+}
+
+#[test]
+fn conditional_jump_leaves_the_scene_mid_steps() {
+    use vn_core::{CompareOp, Comparison, Condition};
+    let mut project = Project::from_files(fixture_files()).unwrap();
+    let start = project.scenes.get_mut("start").unwrap();
+    let insert_at = start
+        .steps
+        .iter()
+        .position(|step| matches!(step, Step::Set { .. }))
+        .unwrap()
+        + 1;
+    start.steps.insert(
+        insert_at,
+        Step::Jump {
+            id: "jump".into(),
+            to: "middle".into(),
+            when: Some(Condition {
+                all: vec![Comparison {
+                    variable: "flag".into(),
+                    op: CompareOp::Eq,
+                    value: Value::Bool(true),
+                }],
+            }),
+        },
+    );
+    let mut story = Story::new(&project).unwrap();
+    loop {
+        match story.advance() {
+            Event::Hide { character } => {
+                assert_eq!(character, "anna");
+                break;
+            }
+            Event::End => panic!("jump did not enter middle"),
+            _ => {}
+        }
+    }
+    assert_eq!(story.current_scene(), "middle");
+}
+
+#[test]
+fn save_and_load_before_a_jump_still_takes_it() {
+    let project = demo_project();
+    let mut story = Story::new(&project).unwrap();
+    advance_to_choice(&mut story);
+    story.choose(0).unwrap();
+    loop {
+        match story.advance() {
+            Event::Line { text, .. } if text.starts_with("You came up here too?") => break,
+            Event::End => panic!("reached the end before Anna's first talk line"),
+            _ => {}
+        }
+    }
+    let slot = story.to_save(0);
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    let _ = resumed.advance();
+    assert_eq!(resumed.current_scene(), "hallway");
+    while resumed.advance() != Event::End {}
+    assert!(
+        !resumed
+            .backlog()
+            .iter()
+            .any(|line| line.text == "Привет, Анна."),
+        "loaded jump skipped the remaining talk lines"
+    );
 }

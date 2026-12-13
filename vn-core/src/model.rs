@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -267,6 +267,14 @@ pub enum Step {
         id: String,
         asset: String,
     },
+    /// Leave the scene immediately when `when` is absent or true.
+    Jump {
+        #[serde(default)]
+        id: String,
+        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Condition>,
+    },
     /// Set a story variable.
     Set {
         #[serde(default)]
@@ -287,6 +295,7 @@ impl Step {
             | Step::Line { id, .. }
             | Step::Music { id, .. }
             | Step::Sound { id, .. }
+            | Step::Jump { id, .. }
             | Step::Set { id, .. } => id,
         }
     }
