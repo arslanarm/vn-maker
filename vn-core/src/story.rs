@@ -136,11 +136,69 @@ pub struct VisualState {
     pub background: Option<String>,
     /// Shown sprites, keyed by character id.
     pub sprites: BTreeMap<String, SpriteState>,
+    /// Character ids in draw order, **back to front** (last = on top). A `show`
+    /// of an already shown character moves it to the top; `hide` removes it.
+    /// Kept alongside the map so saves restore the stacking. Old saves without
+    /// this field load with an empty list and fall back to id order.
+    #[serde(default)]
+    pub sprite_order: Vec<String>,
     pub music: Option<MusicState>,
     /// The line whose text box is currently on screen. Set by a `Line` event and
     /// cleared by the next non-line event (any other event, a choice or the end),
     /// so a save restores the text box exactly.
     pub current_line: Option<BacklogLine>,
+}
+
+impl VisualState {
+    /// Show/move a sprite: it goes on top of every other sprite.
+    pub fn show_sprite(&mut self, character: impl Into<String>, sprite: SpriteState) {
+        let character = character.into();
+        self.sprite_order.retain(|id| id != &character);
+        self.sprite_order.push(character.clone());
+        self.sprites.insert(character, sprite);
+    }
+
+    /// Remove a sprite and its place in the draw order.
+    pub fn hide_sprite(&mut self, character: &str) {
+        self.sprites.remove(character);
+        self.sprite_order.retain(|id| id != character);
+    }
+
+    /// Sprites in draw order (back to front). Any sprite missing from
+    /// `sprite_order` (e.g. a hand-built state) is appended in id order, so
+    /// nothing disappears.
+    pub fn sprites_in_draw_order(&self) -> Vec<(&str, &SpriteState)> {
+        let mut seen = BTreeSet::new();
+        let mut order: Vec<&str> = self
+            .sprite_order
+            .iter()
+            .map(String::as_str)
+            .filter(|id| self.sprites.contains_key(*id))
+            .filter(|id| seen.insert(*id))
+            .collect();
+        for id in self.sprites.keys() {
+            if seen.insert(id.as_str()) {
+                order.push(id.as_str());
+            }
+        }
+        order
+            .into_iter()
+            .filter_map(|id| self.sprites.get(id).map(|sprite| (id, sprite)))
+            .collect()
+    }
+
+    /// Repair a loaded order: drop ids without a sprite and append sprites that
+    /// predate the `sprite_order` field in id order.
+    pub(crate) fn normalize_sprite_order(&mut self) {
+        let mut seen = BTreeSet::new();
+        self.sprite_order
+            .retain(|id| self.sprites.contains_key(id) && seen.insert(id.clone()));
+        for id in self.sprites.keys() {
+            if seen.insert(id.clone()) {
+                self.sprite_order.push(id.clone());
+            }
+        }
+    }
 }
 
 /// Pending choice: the scene that posed it and the original indices of the
@@ -236,12 +294,13 @@ impl<'a> Story<'a> {
     }
 
     /// Resume from a saved state (the scene must still exist).
-    pub fn from_state(project: &'a Project, state: StoryState) -> Result<Self, StoryError> {
+    pub fn from_state(project: &'a Project, mut state: StoryState) -> Result<Self, StoryError> {
         if project.scene(&state.scene).is_none() {
             return Err(StoryError::UnknownScene {
                 id: state.scene.clone(),
             });
         }
+        state.visual.normalize_sprite_order();
         Ok(Story { project, state })
     }
 
@@ -339,7 +398,7 @@ impl<'a> Story<'a> {
                         let asset = project
                             .character(character)
                             .and_then(|known| known.expressions.get(expression).cloned());
-                        self.state.visual.sprites.insert(
+                        self.state.visual.show_sprite(
                             character.clone(),
                             SpriteState {
                                 expression: expression.clone(),
@@ -356,7 +415,7 @@ impl<'a> Story<'a> {
                         };
                     }
                     Step::Hide { character } => {
-                        self.state.visual.sprites.remove(character);
+                        self.state.visual.hide_sprite(character);
                         self.state.visual.current_line = None;
                         return Event::Hide {
                             character: character.clone(),
@@ -800,6 +859,44 @@ mod tests {
             ],
         };
         assert!(!evaluate_condition(&v, &one_false));
+    }
+
+    #[test]
+    fn show_moves_to_top_and_hide_removes() {
+        let mut visual = VisualState::default();
+        let sprite = |expression: &str| SpriteState {
+            expression: expression.into(),
+            position: Position::Free { x: 0.5 },
+            asset: None,
+        };
+        visual.show_sprite("anna", sprite("neutral"));
+        visual.show_sprite("mira", sprite("neutral"));
+        visual.show_sprite("anna", sprite("smile"));
+
+        let ids: Vec<&str> = visual
+            .sprites_in_draw_order()
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(ids, ["mira", "anna"], "re-shown sprite goes on top");
+        assert_eq!(visual.sprites_in_draw_order()[1].1.expression, "smile");
+
+        // A state without order info (an old save) falls back to id order.
+        visual.sprite_order.clear();
+        let ids: Vec<&str> = visual
+            .sprites_in_draw_order()
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(ids, ["anna", "mira"]);
+
+        visual.hide_sprite("mira");
+        let ids: Vec<&str> = visual
+            .sprites_in_draw_order()
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(ids, ["anna"]);
     }
 
     #[test]

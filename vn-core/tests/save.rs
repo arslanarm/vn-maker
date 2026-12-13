@@ -449,3 +449,68 @@ fn settings_are_sanitised() {
     assert_eq!(persistent.settings.music_volume, 1.0);
     assert_eq!(persistent.settings.sound_volume, 0.0);
 }
+
+#[test]
+fn save_resume_preserves_sprite_draw_order() {
+    let project = demo_project();
+    let mut story = story_at_choice(&project);
+    story.choose(0).unwrap(); // talk: Mira shown first, Anna second (overlapping)
+
+    for _ in 0..10 {
+        let visual = story.visual();
+        if visual.sprites.len() == 2 && visual.sprite_order.last().is_some_and(|id| id == "anna") {
+            break;
+        }
+        story.advance();
+    }
+    assert_eq!(
+        story.state().visual.sprite_order,
+        vec!["mira".to_string(), "anna".to_string()]
+    );
+
+    let slot = story.to_save(0);
+    assert_eq!(slot.story_state.visual.sprite_order, vec!["mira", "anna"]);
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    let ids: Vec<String> = resumed
+        .visual()
+        .sprites_in_draw_order()
+        .iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(ids, ["mira", "anna"], "Anna stays on top after Load");
+}
+
+#[test]
+fn old_save_without_sprite_order_falls_back_to_id_order() {
+    let project = demo_project();
+    let mut story = story_at_choice(&project);
+    story.choose(0).unwrap();
+    for _ in 0..10 {
+        let visual = story.visual();
+        if visual.sprites.len() == 2 && visual.sprite_order.last().is_some_and(|id| id == "anna") {
+            break;
+        }
+        story.advance();
+    }
+
+    // Simulate a save written before `sprite_order` existed.
+    let slot = story.to_save(0);
+    let mut value = serde_json::to_value(&slot).unwrap();
+    value["story_state"]["visual"]
+        .as_object_mut()
+        .unwrap()
+        .remove("sprite_order");
+    let text = serde_json::to_string(&value).unwrap();
+    let loaded = SaveSlot::from_json(&text).unwrap();
+    assert!(loaded.story_state.visual.sprite_order.is_empty());
+
+    let resumed = Story::from_save(&project, &loaded).unwrap();
+    let ids: Vec<String> = resumed
+        .visual()
+        .sprites_in_draw_order()
+        .iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(ids, ["anna", "mira"], "fallback is id order");
+}
