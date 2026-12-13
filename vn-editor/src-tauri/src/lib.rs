@@ -1,5 +1,6 @@
 //! VN-Maker editor host: Tauri commands over `vn-core`.
 
+pub mod asset_protocol;
 pub mod assets;
 pub mod commands;
 pub mod export;
@@ -38,6 +39,9 @@ pub fn run() {
         .register_uri_scheme_protocol("vnprev", |_app, request| {
             let cache = commands::data_dir().join("preview");
             preview::response(&cache, request.uri().path())
+        })
+        .register_asynchronous_uri_scheme_protocol("vnasset", |app, request, responder| {
+            asset_protocol::spawn_response(app.app_handle(), request, responder)
         })
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![

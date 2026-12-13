@@ -1,33 +1,61 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { EditorApi } from "./types";
+import type {
+  DeleteReport,
+  EditorApi,
+  ImportReport,
+  ProjectSnapshot,
+  RenameReport,
+} from "./types";
 
 const args = (value: object) => value as Record<string, unknown>;
+
+let assetGeneration = 1;
+function bumpAssets() {
+  assetGeneration += 1;
+}
 
 export const tauriApi: EditorApi = {
   info: () => invoke("editor_info"),
   recentProjects: () => invoke("recent_projects"),
   recentRemove: (path) => invoke("recent_remove", { path }),
-  projectCreate: (req) => invoke("project_create", args(req)),
-  projectOpen: (path) => invoke("project_open", { path }),
+  async projectCreate(req) {
+    const result = await invoke<ProjectSnapshot>("project_create", args(req));
+    bumpAssets();
+    return result;
+  },
+  async projectOpen(path) {
+    const result = await invoke<ProjectSnapshot>("project_open", { path });
+    bumpAssets();
+    return result;
+  },
   projectSave: (req) => invoke("project_save", args(req)),
   projectReveal: () => invoke("project_reveal"),
   assetsList: () => invoke("assets_list"),
-  assetsImport: (req) => invoke("assets_import", args(req)),
-  assetsDelete: (req) => invoke("assets_delete", args(req)),
-  assetsRename: (req) => invoke("assets_rename", args(req)),
+  async assetsImport(req) {
+    const result = await invoke<ImportReport>("assets_import", args(req));
+    bumpAssets();
+    return result;
+  },
+  async assetsDelete(req) {
+    const result = await invoke<DeleteReport>("assets_delete", args(req));
+    bumpAssets();
+    return result;
+  },
+  async assetsRename(req) {
+    const result = await invoke<RenameReport>("assets_rename", args(req));
+    bumpAssets();
+    return result;
+  },
   async assetPreview(path) {
-    const bytes = await invoke<number[]>("asset_preview", { asset: path });
-    const ext = path.split(".").pop()?.toLowerCase();
-    const type =
-      ext === "png"
-        ? "image/png"
-        : ext === "jpg" || ext === "jpeg"
-          ? "image/jpeg"
-          : ext === "webp"
-            ? "image/webp"
-            : "application/octet-stream";
-    return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
+    const base = navigator.userAgent.includes("Windows")
+      ? "http://vnasset.localhost/"
+      : "vnasset://localhost/";
+    const encoded = path
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    return `${base}${encoded}?thumb=256&v=${assetGeneration}`;
   },
   validateProject: (req) => invoke("validate_project", args(req)),
   pickFolder: (title) => invoke("dialog_pick_folder", { title }),

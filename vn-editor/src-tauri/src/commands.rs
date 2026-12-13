@@ -25,6 +25,16 @@ struct ActiveProject {
     theme: Option<Theme>,
 }
 
+impl AppState {
+    pub fn active_project_root(&self) -> Option<PathBuf> {
+        self.active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|active| active.root.clone())
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct CommandError {
     pub code: String,

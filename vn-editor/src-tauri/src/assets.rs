@@ -111,7 +111,7 @@ fn safe_dir(root: &Path, relative: &str) -> Result<std::path::PathBuf, String> {
 
 /// Reject symlinks in the parent folders and the file itself, and ensure the
 /// resolved file still lives inside the project.
-fn safe_existing_file(root: &Path, asset: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn safe_existing_file(root: &Path, asset: &str) -> Result<std::path::PathBuf, String> {
     if !asset_path_ok(asset) {
         return Err(format!("`{asset}` is not a safe asset path"));
     }
