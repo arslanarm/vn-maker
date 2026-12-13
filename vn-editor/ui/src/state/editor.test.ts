@@ -36,6 +36,10 @@ function api(): EditorApi {
     projectSave: vi.fn(async () => ({ written: ["project.json"], removed: [] })),
     projectReveal: vi.fn(async () => undefined),
     assetsList: vi.fn(async () => []),
+    assetsImport: vi.fn(async () => ({ imported: [], skipped: [], errors: [] })),
+    assetsDelete: vi.fn(async () => ({ removed: true, references: [] })),
+    assetsRename: vi.fn(async () => ({ asset: "", references: [] })),
+    assetPreview: vi.fn(async () => null),
     validateProject: vi.fn(async () => ({
       issues: [],
       theme_issues: [],

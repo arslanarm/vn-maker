@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import type { Tab } from "../state/editor";
 import { useEditor } from "../store";
+import { AssetsScreen } from "./AssetsScreen";
+import { CharactersScreen } from "./CharactersScreen";
 import { ExportScreen } from "./ExportScreen";
 import { SceneEditor } from "./SceneEditor";
 
@@ -27,6 +30,24 @@ export function Shell() {
     clearNotices,
     infoMock,
   } = useEditor();
+
+  useEffect(() => {
+    const over = (event: DragEvent) => event.preventDefault();
+    const drop = (event: DragEvent) => {
+      event.preventDefault();
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      if (files.length === 0) return;
+      setTab("assets");
+      window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [setTab]);
+
   if (!snapshot) return null;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
@@ -77,18 +98,8 @@ export function Shell() {
         <main className="content">
           {tab === "scenes" && <SceneEditor />}
 
-          {tab === "characters" && (
-            <Placeholder
-              title="Characters"
-              text={`${Object.keys(project.characters).length} character(s) in this project. The library arrives in W5-2.`}
-            />
-          )}
-          {tab === "assets" && (
-            <Placeholder
-              title="Assets"
-              text={`${snapshot.assets.length} file(s) under assets/. Import and the grid arrive in W5-2.`}
-            />
-          )}
+          {tab === "characters" && <CharactersScreen />}
+          {tab === "assets" && <AssetsScreen />}
           {tab === "theme" && (
             <Placeholder title="Theme" text="Theme forms and live preview arrive in W5-5." />
           )}

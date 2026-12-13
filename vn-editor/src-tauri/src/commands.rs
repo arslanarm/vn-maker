@@ -8,6 +8,7 @@ use tauri::{Emitter, State};
 use vn_core::theme::Theme;
 use vn_core::Project;
 
+use crate::assets::{self, AssetSource, DeleteReport, ImportReport, RenameReport};
 use crate::export::{self, ExportReportDto, FontStatus, TargetInfo};
 use crate::project::{self, AssetEntry, ProjectSnapshot, SaveResult, ValidationReport};
 
@@ -145,6 +146,16 @@ fn remember(path: &Path, title: &str) {
     let _ = write_recent(&entries);
 }
 
+fn active_project(state: &State<'_, AppState>) -> CommandResult<(PathBuf, Project)> {
+    state
+        .active
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|active| (active.root.clone(), active.project.clone()))
+        .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))
+}
+
 fn active_root(state: &State<'_, AppState>) -> CommandResult<PathBuf> {
     state
         .active
@@ -260,6 +271,49 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
 pub fn assets_list(state: State<'_, AppState>) -> CommandResult<Vec<AssetEntry>> {
     let root = active_root(&state)?;
     project::list_assets(&root).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn assets_import(
+    state: State<'_, AppState>,
+    kind: String,
+    sources: Vec<AssetSource>,
+) -> CommandResult<ImportReport> {
+    let (root, _) = active_project(&state)?;
+    assets::import(&root, &kind, &sources).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn assets_delete(
+    state: State<'_, AppState>,
+    asset: String,
+    force: bool,
+) -> CommandResult<DeleteReport> {
+    let (root, project) = active_project(&state)?;
+    assets::delete(&root, &project, &asset, force).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn assets_rename(
+    state: State<'_, AppState>,
+    asset: String,
+    new_name: String,
+) -> CommandResult<RenameReport> {
+    let (root, project) = active_project(&state)?;
+    assets::rename(&root, &project, &asset, &new_name).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn asset_preview(state: State<'_, AppState>, asset: String) -> CommandResult<Vec<u8>> {
+    let (root, _) = active_project(&state)?;
+    if !vn_core::bundle::validate_entry_path(&asset).is_ok() || !asset.starts_with("assets/") {
+        return Err(CommandError::new(
+            "invalid_project",
+            format!("`{asset}` is not a safe asset path."),
+        ));
+    }
+    std::fs::read(root.join(&asset))
+        .map_err(|error| CommandError::new("not_found", format!("Cannot read `{asset}`: {error}")))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

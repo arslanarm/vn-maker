@@ -18,6 +18,29 @@ export interface ProjectSnapshot {
   issues: Issue[];
 }
 
+export interface AssetSource {
+  kind: "path" | "bytes";
+  path?: string;
+  name?: string;
+  bytes?: number[];
+}
+
+export interface ImportReport {
+  imported: string[];
+  skipped: string[];
+  errors: string[];
+}
+
+export interface DeleteReport {
+  removed: boolean;
+  references: string[];
+}
+
+export interface RenameReport {
+  asset: string;
+  references: string[];
+}
+
 export interface SaveResult {
   written: string[];
   removed: string[];
@@ -83,6 +106,10 @@ export interface EditorApi {
   projectSave(req: { project: Project; theme: Theme | null }): Promise<SaveResult>;
   projectReveal(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;
+  assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
+  assetsDelete(req: { asset: string; force: boolean }): Promise<DeleteReport>;
+  assetsRename(req: { asset: string; new_name: string }): Promise<RenameReport>;
+  assetPreview(path: string): Promise<string | null>;
   validateProject(req: { project: Project; theme: Theme | null }): Promise<ValidationReport>;
   pickFolder(title: string): Promise<string | null>;
   pickImportFiles(kind: string): Promise<string[]>;

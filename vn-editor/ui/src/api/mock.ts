@@ -16,6 +16,10 @@ import type {
   ExportReport,
   FontStatus,
   TargetInfo,
+  AssetSource,
+  DeleteReport,
+  ImportReport,
+  RenameReport,
 } from "./types";
 
 const DEMO_PATH = "demo";
@@ -23,6 +27,7 @@ let wasmReady: Promise<unknown> | null = null;
 let snapshot: ProjectSnapshot | null = null;
 let recent: RecentProject[] = [];
 let lastPath: string | null = null;
+const previews = new Map<string, string>();
 
 async function ensureWasm() {
   if (!wasmReady) wasmReady = init();
@@ -215,6 +220,85 @@ export const mockApi: EditorApi = {
   async assetsList() {
     return snapshot?.assets ?? [];
   },
+  async assetsImport(req) {
+    if (!snapshot) throw new Error("Open a project first.");
+    const report: ImportReport = { imported: [], skipped: [], errors: [] };
+    const folder =
+      req.kind === "image"
+        ? "assets/images"
+        : req.kind === "audio"
+          ? "assets/audio"
+          : "assets/fonts";
+    const accepted =
+      req.kind === "image"
+        ? ["png", "jpg", "jpeg", "webp", "gif"]
+        : req.kind === "audio"
+          ? ["ogg", "mp3", "wav"]
+          : ["ttf", "otf"];
+    const fonts: AssetSource[] = [];
+    const licences: AssetSource[] = [];
+    for (const source of req.sources) {
+      if (source.kind !== "bytes" || !source.name || !source.bytes) {
+        report.errors.push("The mock imports browser files only.");
+        continue;
+      }
+      const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
+      if (req.kind === "font") {
+        if (["ttf", "otf"].includes(ext)) fonts.push(source);
+        else if (["txt", "md"].includes(ext)) licences.push(source);
+        else report.errors.push(`${source.name} is not a font or licence file.`);
+        continue;
+      }
+      if (!accepted.includes(ext)) {
+        report.errors.push(`${source.name} is not a ${req.kind} file.`);
+        continue;
+      }
+      addMockAsset(folder, source.name, source.bytes, report);
+    }
+    if (req.kind === "font") {
+      if (fonts.length === 0) return { ...report, errors: [...report.errors, "A font import needs a .ttf/.otf file."] };
+      if (licences.length === 0) return { ...report, errors: [...report.errors, "A font import needs its licence file (.txt/.md)."] };
+      for (const font of fonts) {
+        const path = addMockAsset(folder, font.name!, font.bytes!, report);
+        if (path) {
+          const stem = path.split("/").pop()!.replace(/\.[^.]+$/, "");
+          addMockAsset(folder, `${stem}_LICENSE.txt`, licences[0].bytes!, report);
+        }
+      }
+    }
+    return report;
+  },
+  async assetsDelete(req) {
+    if (!snapshot) throw new Error("Open a project first.");
+    const references = mockReferences(snapshot.project, req.asset);
+    if (references.length > 0 && !req.force) return { removed: false, references };
+    const url = previews.get(req.asset);
+    if (url) URL.revokeObjectURL(url);
+    previews.delete(req.asset);
+    snapshot.assets = snapshot.assets.filter((asset) => asset.path !== req.asset);
+    return { removed: true, references };
+  },
+  async assetsRename(req) {
+    if (!snapshot) throw new Error("Open a project first.");
+    const references = mockReferences(snapshot.project, req.asset);
+    const folder = req.asset.split("/").slice(0, -1).join("/");
+    const newPath = `${folder}/${req.new_name}`;
+    if (snapshot.assets.some((asset) => asset.path === newPath)) {
+      throw new Error(`${newPath} already exists.`);
+    }
+    const asset = snapshot.assets.find((item) => item.path === req.asset);
+    if (!asset) throw new Error(`${req.asset} was not found.`);
+    asset.path = newPath;
+    const url = previews.get(req.asset);
+    if (url) {
+      previews.delete(req.asset);
+      previews.set(newPath, url);
+    }
+    return { asset: newPath, references };
+  },
+  async assetPreview(path) {
+    return previews.get(path) ?? `/mock-demo/${path}`;
+  },
   async validateProject(req) {
     return validate(req.project, req.theme, snapshot?.assets ?? []);
   },
@@ -269,4 +353,49 @@ export function resetMock() {
 
 export function mockLastPath() {
   return lastPath;
+}
+
+function addMockAsset(
+  folder: string,
+  name: string,
+  bytes: number[],
+  report: ImportReport,
+): string | null {
+  if (!snapshot) return null;
+  if (!name || name.includes("/") || name.includes("\\") || name.includes(":")) {
+    report.errors.push(`${name} is not a bare file name.`);
+    return null;
+  }
+  const stem = name.replace(/\.[^.]+$/, "");
+  const ext = name.includes(".") ? `.${name.split(".").pop()}` : "";
+  let path = `${folder}/${name}`;
+  let index = 2;
+  while (snapshot.assets.some((asset) => asset.path === path)) {
+    path = `${folder}/${stem}_${index}${ext}`;
+    index += 1;
+  }
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+  previews.set(path, url);
+  snapshot.assets = [
+    ...snapshot.assets,
+    { path, kind: fileKind(path), bytes: bytes.length },
+  ].sort((a, b) => a.path.localeCompare(b.path));
+  report.imported.push(path);
+  return path;
+}
+
+function mockReferences(project: Project, asset: string): string[] {
+  const refs: string[] = [];
+  for (const [id, character] of Object.entries(project.characters)) {
+    for (const [expression, path] of Object.entries(character.expressions)) {
+      if (path === asset) refs.push(`character \`${id}\`, expression \`${expression}\``);
+    }
+  }
+  for (const [sceneId, scene] of Object.entries(project.scenes)) {
+    scene.steps.forEach((step, index) => {
+      const path = "asset" in step ? step.asset : undefined;
+      if (path === asset) refs.push(`scene \`${sceneId}\`, step ${index + 1} (${step.type})`);
+    });
+  }
+  return refs;
 }
