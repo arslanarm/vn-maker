@@ -129,13 +129,13 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
             collect_assets(root, &path, out)?;
         } else if file_type.is_file() {
             let relative = path
-                .strip_prefix(root.parent().unwrap_or(root))
+                .strip_prefix(root)
                 .map_err(|error| error.to_string())?
                 .components()
                 .map(|component| component.as_os_str().to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join("/");
-            let relative = format!("assets/{}", relative);
+            let relative = format!("assets/{relative}");
             if vn_core::bundle::validate_entry_path(&relative).is_err() {
                 continue;
             }
@@ -416,6 +416,31 @@ mod tests {
         assert!(vn_core::bundle::validate_entry_path("assets/../secret.png").is_err());
         assert!(vn_core::bundle::validate_entry_path("/abs.png").is_err());
         assert!(vn_core::bundle::validate_entry_path("assets/images/a.png").is_ok());
+    }
+
+    #[test]
+    fn demo_project_opens_with_no_issues_and_correct_asset_paths() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("examples/demo");
+        let (project, theme, assets) = read_project_dir(&root).unwrap();
+        let snapshot = snapshot(&root, project, theme, assets).unwrap();
+        assert!(snapshot.issues.is_empty(), "{:?}", snapshot.issues);
+        assert!(snapshot
+            .assets
+            .iter()
+            .any(|asset| asset.path.starts_with("assets/images/")));
+        assert!(snapshot
+            .assets
+            .iter()
+            .any(|asset| asset.path.starts_with("assets/audio/")));
+        assert!(
+            snapshot
+                .assets
+                .iter()
+                .all(|asset| !asset.path.starts_with("assets/assets/")),
+            "asset paths must not be doubled"
+        );
     }
 
     #[test]

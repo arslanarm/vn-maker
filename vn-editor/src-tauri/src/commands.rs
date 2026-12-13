@@ -166,7 +166,7 @@ pub fn recent_remove(path: String) -> CommandResult<()> {
     write_recent(&entries).map_err(CommandError::from)
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn project_create(
     state: State<'_, AppState>,
     parent_dir: String,
@@ -188,7 +188,7 @@ pub fn project_create(
     Ok(snapshot)
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<ProjectSnapshot> {
     let root = std::fs::canonicalize(&path).map_err(|error| {
         CommandError::new("not_found", format!("Cannot open `{path}`: {error}"))
@@ -211,30 +211,25 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
     Ok(snapshot)
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn project_save(
     state: State<'_, AppState>,
     project: Project,
     theme: Option<Theme>,
 ) -> CommandResult<SaveResult> {
     let root = active_root(&state)?;
+    let title = project.meta.title.clone();
     let result = project::write_project(&root, &project, &theme).map_err(CommandError::from)?;
     let mut active = state.active.lock().unwrap();
     if let Some(active) = active.as_mut() {
         active.project = project;
         active.theme = theme;
     }
-    remember(&root, &result_title(&root));
+    remember(&root, &title);
     Ok(result)
 }
 
-fn result_title(root: &Path) -> String {
-    project::read_project_dir(root)
-        .map(|(project, _, _)| project.meta.title)
-        .unwrap_or_else(|_| "VN-Maker".into())
-}
-
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     let root = active_root(&state)?;
     #[cfg(target_os = "windows")]
@@ -250,13 +245,13 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
         .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn assets_list(state: State<'_, AppState>) -> CommandResult<Vec<AssetEntry>> {
     let root = active_root(&state)?;
     project::list_assets(&root).map_err(CommandError::from)
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn validate_project(
     state: State<'_, AppState>,
     project: Project,
@@ -266,7 +261,7 @@ pub fn validate_project(
     project::validate_project(&root, &project, &theme).map_err(CommandError::from)
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn dialog_pick_folder(app: tauri::AppHandle, title: String) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     app.dialog()
@@ -277,7 +272,7 @@ pub fn dialog_pick_folder(app: tauri::AppHandle, title: String) -> Option<String
         .map(|path| path.to_string_lossy().to_string())
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn dialog_pick_import_files(app: tauri::AppHandle, kind: String) -> Vec<String> {
     use tauri_plugin_dialog::DialogExt;
     let mut dialog = app.dialog().file().set_title(format!("Import {kind}s"));
@@ -296,7 +291,7 @@ pub fn dialog_pick_import_files(app: tauri::AppHandle, kind: String) -> Vec<Stri
         .collect()
 }
 
-#[tauri::command(rename_all = "snake_case")]
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<String> {
     dialog_pick_folder(app, title)
 }
