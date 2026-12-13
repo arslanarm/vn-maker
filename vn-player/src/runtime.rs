@@ -188,19 +188,13 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             || is_key_pressed(KeyCode::Space)
             || is_key_pressed(KeyCode::Enter)
             || is_key_pressed(KeyCode::KpEnter);
-        let hover = if matches!(intent, Intent::None) {
-            hover_target(&ui, &theme, &layout)
-        } else {
-            None
-        };
-        if let Some(path) = frame_sound(&intent, &ui, &theme, activated, hover, ui.last_hover) {
+        let hover = hover_target(&ui, &theme, &layout);
+        let (sound, next_hover) =
+            next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
+        if let Some(path) = sound {
             audio.play_effect(path, persistent.settings.sound_volume);
         }
-        ui.last_hover = if matches!(intent, Intent::None) {
-            hover
-        } else {
-            None
-        };
+        ui.last_hover = next_hover;
 
         // The web build needs a user gesture before the AudioContext starts.
         if is_mouse_button_pressed(MouseButton::Left)
@@ -3807,6 +3801,21 @@ fn frame_sound<'a>(
         .flatten()
 }
 
+/// One frame of sound state: the sound to play and the hover target to remember.
+fn next_hover_state<'a>(
+    intent: &Intent,
+    ui: &Ui,
+    theme: &'a Theme,
+    activated: bool,
+    hover: Option<(u8, usize)>,
+    last_hover: Option<(u8, usize)>,
+) -> (Option<&'a str>, Option<(u8, usize)>) {
+    (
+        frame_sound(intent, ui, theme, activated, hover, last_hover),
+        hover,
+    )
+}
+
 fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str> {
     match &ui.menu {
         Some(Menu::Title { .. }) => match intent {
@@ -4544,6 +4553,33 @@ mod tests {
             None,
             "no hover sound right after clicking the same button"
         );
+    }
+
+    #[test]
+    fn hover_click_then_same_button_plays_hover_click_none() {
+        let mut theme = Theme::default();
+        theme.title.button.sounds.hover = Some("hover".into());
+        theme.title.button.sounds.click = Some("click".into());
+        let mut ui = test_ui();
+        ui.menu = Some(Menu::Title {
+            selected: 0,
+            has_continue: false,
+            has_load: false,
+        });
+        let target = Some((SOUND_TITLE, 0));
+        let mut sounds = Vec::new();
+        let mut last = None;
+        for (intent, activated) in [
+            (Intent::None, false),
+            (Intent::NewGame, true),
+            (Intent::None, false),
+        ] {
+            let (sound, next) = next_hover_state(&intent, &ui, &theme, activated, target, last);
+            sounds.push(sound);
+            last = next;
+        }
+        assert_eq!(sounds, vec![Some("hover"), Some("click"), None]);
+        assert_eq!(last, target);
     }
 
     #[test]
