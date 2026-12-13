@@ -3,6 +3,19 @@
 //! Pure Rust: no file system, network or UI dependencies. Crates that need I/O
 //! (the player, the exporter, the editor) depend on this crate and do the I/O
 //! themselves.
+//!
+//! Wave 1 provides the on-disk format (see [`Project`] and the wiki page
+//! `spec/project-format`): [`Project::from_files`] / [`Project::to_files`] parse
+//! and serialise a project as an in-memory map of relative path → text.
+
+pub mod error;
+pub mod files;
+pub mod migrate;
+pub mod model;
+
+pub use error::{FormatError, Result};
+pub use files::{from_files, to_files};
+pub use model::*;
 
 /// Crate version, used by smoke checks and the player's `--version` stub.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

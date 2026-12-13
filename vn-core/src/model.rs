@@ -1,0 +1,284 @@
+//! On-disk project format v1.
+//!
+//! The format is documented in the wiki page `spec/project-format`. This module
+//! only defines the data: no reading, writing, validation or runtime here.
+//!
+//! One JSON document per entity (`project.json`, `characters/<id>.json`,
+//! `scenes/<id>.json`), pretty-printed with a stable key order. Maps that can
+//! grow (expressions) use [`BTreeMap`] so the output is deterministic.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Current on-disk format version. Bump it when `project.json` changes shape
+/// and add a migration step in [`crate::migrate`].
+pub const FORMAT_VERSION: u32 = 1;
+
+/// A complete project: metadata plus characters and scenes keyed by id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Project {
+    /// Contents of `project.json`.
+    pub meta: ProjectMeta,
+    /// `characters/<id>.json`, keyed by id.
+    pub characters: BTreeMap<String, Character>,
+    /// `scenes/<id>.json`, keyed by id.
+    pub scenes: BTreeMap<String, Scene>,
+}
+
+impl Project {
+    /// Character with this id, if any.
+    pub fn character(&self, id: &str) -> Option<&Character> {
+        self.characters.get(id)
+    }
+
+    /// Scene with this id, if any.
+    pub fn scene(&self, id: &str) -> Option<&Scene> {
+        self.scenes.get(id)
+    }
+}
+
+/// `project.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProjectMeta {
+    /// On-disk format version; see [`FORMAT_VERSION`].
+    pub format_version: u32,
+    pub title: String,
+    /// Id of the scene the game starts in.
+    pub start_scene: String,
+    /// Story variables, in declaration order.
+    #[serde(default)]
+    pub variables: Vec<Variable>,
+    /// Optional editor/player UI hints. Open-ended so new keys do not need a
+    /// format bump; values round-trip untouched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+/// A declared story variable.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Variable {
+    pub id: String,
+    pub kind: VariableKind,
+    pub default: Value,
+}
+
+/// Variable type as written in `project.json`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VariableKind {
+    Bool,
+    Int,
+    Text,
+}
+
+/// A typed story value (variable defaults, `set` steps, comparisons).
+///
+/// Serialises as a bare JSON bool/number/string, not as an object.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Value {
+    Bool(bool),
+    Int(i64),
+    Text(String),
+}
+
+impl Default for Value {
+    fn default() -> Self {
+        Value::Bool(false)
+    }
+}
+
+/// `characters/<id>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Character {
+    pub id: String,
+    pub display_name: String,
+    /// Optional name colour, e.g. `#ff88aa`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_color: Option<String>,
+    /// Named expressions mapped to project-relative image paths.
+    #[serde(default)]
+    pub expressions: BTreeMap<String, String>,
+}
+
+/// `scenes/<id>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    pub id: String,
+    pub title: String,
+    /// Position in the branching graph (editor-only; pixels).
+    pub graph_pos: GraphPos,
+    /// Ordered presentation steps.
+    #[serde(default)]
+    pub steps: Vec<Step>,
+    /// What happens after the last step.
+    pub exit: Exit,
+}
+
+/// Position in the branching graph.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GraphPos {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// One presentation step. Tagged by `"type"`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Step {
+    /// Change the background image.
+    Background { asset: String },
+    /// Show (or move/restyle) a character sprite at a position.
+    Show {
+        character: String,
+        expression: String,
+        position: Position,
+    },
+    /// Hide a character sprite.
+    Hide { character: String },
+    /// One dialogue line. `speaker` is a character id when it matches one,
+    /// otherwise a literal display name; absent for narration.
+    Line {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        speaker: Option<String>,
+        text: String,
+    },
+    /// Start looping background music, or stop it with `"asset": null`.
+    Music {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asset: Option<String>,
+        #[serde(rename = "loop", default)]
+        looping: bool,
+    },
+    /// Play a one-shot sound effect.
+    Sound { asset: String },
+    /// Set a story variable.
+    Set { variable: String, value: Value },
+}
+
+/// Where a sprite sits on screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Position {
+    /// `left`, `center` or `right`.
+    Preset(PositionPreset),
+    /// Horizontal position in `0..=1` (left edge to right edge).
+    Free { x: f64 },
+}
+
+/// Named horizontal positions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PositionPreset {
+    Left,
+    Center,
+    Right,
+}
+
+/// What happens after a scene's last step. Tagged by `"type"`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Exit {
+    /// Unconditionally continue in another scene.
+    Goto { scene: String },
+    /// Let the player pick an option.
+    Choice { options: Vec<ChoiceOption> },
+    /// First matching case wins; `default` is used when none match.
+    Branch {
+        cases: Vec<BranchCase>,
+        default: String,
+    },
+    /// The story is over.
+    End,
+}
+
+/// One option of a `choice` exit.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChoiceOption {
+    pub text: String,
+    pub target: String,
+    /// When present and false, the option is hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    /// Variable assignments applied when this option is chosen.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
+}
+
+/// One case of a `branch` exit.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BranchCase {
+    pub condition: Condition,
+    pub target: String,
+}
+
+/// A structured condition, never parsed from a string: all comparisons must
+/// hold (an empty list is true).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Condition {
+    #[serde(default)]
+    pub all: Vec<Comparison>,
+}
+
+/// One `variable op value` comparison.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Comparison {
+    pub variable: String,
+    pub op: CompareOp,
+    pub value: Value,
+}
+
+/// Comparison operator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompareOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// A side effect of a choice option. Tagged by `"type"`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Effect {
+    Set { variable: String, value: Value },
+}
+
+/// Ids are stable slugs used as filenames: `[a-z0-9_]+`.
+pub fn is_valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_follow_slug_rule() {
+        assert!(is_valid_id("anna"));
+        assert!(is_valid_id("scene_2"));
+        assert!(is_valid_id("2d"));
+        assert!(!is_valid_id(""));
+        assert!(!is_valid_id("Anna"));
+        assert!(!is_valid_id("has-dash"));
+        assert!(!is_valid_id("has space"));
+        assert!(!is_valid_id("has/slash"));
+    }
+
+    #[test]
+    fn value_serialises_as_bare_json() {
+        assert_eq!(serde_json::to_string(&Value::Bool(true)).unwrap(), "true");
+        assert_eq!(serde_json::to_string(&Value::Int(-3)).unwrap(), "-3");
+        assert_eq!(
+            serde_json::to_string(&Value::Text("hi".into())).unwrap(),
+            "\"hi\""
+        );
+    }
+}

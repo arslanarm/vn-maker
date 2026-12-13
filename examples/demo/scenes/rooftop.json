@@ -1,0 +1,58 @@
+{
+  "id": "rooftop",
+  "title": "Rooftop",
+  "graph_pos": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "asset": "assets/images/bg_rooftop.png"
+    },
+    {
+      "type": "music",
+      "asset": "assets/audio/theme.wav",
+      "loop": true
+    },
+    {
+      "type": "show",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "speaker": "anna",
+      "text": "Nice view, isn't it?"
+    },
+    {
+      "type": "line",
+      "text": "The wind carries the smell of rain."
+    },
+    {
+      "type": "sound",
+      "asset": "assets/audio/blip.wav"
+    }
+  ],
+  "exit": {
+    "type": "choice",
+    "options": [
+      {
+        "text": "Say hello",
+        "target": "talk",
+        "effects": [
+          {
+            "type": "set",
+            "variable": "met_anna",
+            "value": true
+          }
+        ]
+      },
+      {
+        "text": "Leave quietly",
+        "target": "hallway"
+      }
+    ]
+  }
+}

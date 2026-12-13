@@ -9,4 +9,3 @@ description = "VN-Maker project format, validation and story state machine (pure
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
-ron = { workspace = true }
