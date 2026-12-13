@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { errorMessage } from "../errors";
+import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
 import type {
   EditorApi,
@@ -142,7 +143,11 @@ export function createEditorStore(api: EditorApi) {
       try {
         const assets = await api.assetsList();
         const current = get().snapshot;
-        if (current) set({ snapshot: { ...current, assets } });
+        if (!current) return;
+        if (!assetsChanged(assetFingerprints(snapshot.assets), assetFingerprints(assets))) {
+          return;
+        }
+        set({ snapshot: { ...current, assets } });
       } catch (error) {
         set({ error: errorMessage(error) });
       }
