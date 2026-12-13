@@ -17,17 +17,14 @@ export const tauriApi: EditorApi = {
   assetsDelete: (req) => invoke("assets_delete", args(req)),
   assetsRename: (req) => invoke("assets_rename", args(req)),
   async assetPreview(path) {
-    const bytes = await invoke<number[]>("asset_preview", { asset: path });
-    const ext = path.split(".").pop()?.toLowerCase();
-    const type =
-      ext === "png"
-        ? "image/png"
-        : ext === "jpg" || ext === "jpeg"
-          ? "image/jpeg"
-          : ext === "webp"
-            ? "image/webp"
-            : "application/octet-stream";
-    return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
+    const base = navigator.userAgent.includes("Windows")
+      ? "http://vnasset.localhost/"
+      : "vnasset://localhost/";
+    const encoded = path
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    return `${base}${encoded}?thumb=256&v=${Date.now()}`;
   },
   validateProject: (req) => invoke("validate_project", args(req)),
   pickFolder: (title) => invoke("dialog_pick_folder", { title }),

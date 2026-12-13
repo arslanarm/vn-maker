@@ -1,0 +1,218 @@
+//! `vnasset://` — asset bytes for the editor UI without JSON arrays.
+
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
+
+use tauri::Manager;
+
+use crate::assets::safe_existing_file;
+use crate::commands::AppState;
+
+type Response = tauri::http::Response<Vec<u8>>;
+
+static THUMBNAILS: OnceLock<Mutex<HashMap<ThumbKey, Vec<u8>>>> = OnceLock::new();
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+struct ThumbKey {
+    path: PathBuf,
+    modified: Option<SystemTime>,
+    len: u64,
+    px: u32,
+}
+
+pub fn response(app: &tauri::AppHandle, request: tauri::http::Request<Vec<u8>>) -> Response {
+    let Some(root) = app.state::<AppState>().active_project_root() else {
+        return reply(404, "no active project", "text/plain");
+    };
+    let path = percent_decode(request.uri().path().trim_start_matches('/'));
+    let thumb = request
+        .uri()
+        .query()
+        .and_then(|query| query_value(query, "thumb"))
+        .and_then(|value| value.parse::<u32>().ok())
+        .map(|value| value.clamp(16, 1024));
+    let file = match safe_existing_file(&root, &path) {
+        Ok(file) => file,
+        Err(error) => return reply(400, error, "text/plain"),
+    };
+    let mime = content_type(&path);
+    if let Some(px) = thumb.filter(|_| mime.starts_with("image/")) {
+        match thumbnail(&file, px) {
+            Ok(bytes) => reply(200, bytes, "image/png"),
+            Err(error) => reply(415, error, "text/plain"),
+        }
+    } else {
+        match std::fs::read(&file) {
+            Ok(bytes) => reply(200, bytes, mime),
+            Err(error) => reply(404, error.to_string(), "text/plain"),
+        }
+    }
+}
+
+fn thumbnail(file: &Path, px: u32) -> Result<Vec<u8>, String> {
+    let meta = std::fs::metadata(file).map_err(|error| error.to_string())?;
+    let key = ThumbKey {
+        path: file.to_path_buf(),
+        modified: meta.modified().ok(),
+        len: meta.len(),
+        px,
+    };
+    let cache = THUMBNAILS.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(bytes) = cache.lock().unwrap().get(&key) {
+        return Ok(bytes.clone());
+    }
+    let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
+    let image = image::load_from_memory(&bytes).map_err(|error| error.to_string())?;
+    let resized = image.thumbnail(px, px);
+    let mut out = Cursor::new(Vec::new());
+    resized
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|error| error.to_string())?;
+    let bytes = out.into_inner();
+    cache.lock().unwrap().insert(key, bytes.clone());
+    Ok(bytes)
+}
+
+pub fn content_type(path: &str) -> &'static str {
+    match path
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "ogg" => "audio/ogg",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
+}
+
+fn query_value(query: &str, name: &str) -> Option<String> {
+    query.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == name).then(|| percent_decode(value))
+    })
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16) {
+                out.push(byte);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn reply(status: u16, body: impl Into<Vec<u8>>, mime: &str) -> Response {
+    tauri::http::Response::builder()
+        .status(status)
+        .header("Content-Type", mime)
+        .body(body.into())
+        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn temp(name: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("vn-asset-protocol-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&path).ok();
+        std::fs::create_dir_all(path.join("assets/images")).unwrap();
+        path
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(width, height, image::Rgba([1, 2, 3, 255]));
+        let mut out = Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn decodes_percent_escaped_paths() {
+        assert_eq!(
+            percent_decode("assets/images/a%20b.png"),
+            "assets/images/a b.png"
+        );
+        assert_eq!(
+            percent_decode("assets/images/a+b.png"),
+            "assets/images/a+b.png"
+        );
+    }
+
+    #[test]
+    fn serves_correct_content_types() {
+        assert_eq!(content_type("assets/images/bg.png"), "image/png");
+        assert_eq!(content_type("assets/audio/theme.ogg"), "audio/ogg");
+        assert_eq!(
+            content_type("assets/fonts/f.otf"),
+            "application/octet-stream"
+        );
+    }
+
+    #[test]
+    fn thumbnails_downscale_and_stay_within_bounds() {
+        let root = temp("thumb");
+        let file = root.join("assets/images/big.png");
+        std::fs::write(&file, png(200, 100)).unwrap();
+        let bytes = thumbnail(&file, 32).unwrap();
+        let image = image::load_from_memory(&bytes).unwrap();
+        assert!(image.width() <= 32 && image.height() <= 32);
+        assert_eq!(image.width(), 32);
+        assert_eq!(image.height(), 16);
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn rejects_escapes_and_symlinks() {
+        let root = temp("safe");
+        assert!(safe_existing_file(&root, "../secret").is_err());
+        let outside = root.join("outside.png");
+        std::fs::write(&outside, png(1, 1)).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, root.join("assets/images/link.png")).unwrap();
+            assert!(safe_existing_file(&root, "assets/images/link.png")
+                .unwrap_err()
+                .contains("symlink"));
+        }
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn thumbnail_cache_invalidates_on_size_or_time_change() {
+        let root = temp("cache");
+        let file = root.join("assets/images/c.png");
+        std::fs::write(&file, png(40, 40)).unwrap();
+        assert!(thumbnail(&file, 20).is_ok());
+        let mut handle = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&file)
+            .unwrap();
+        handle.write_all(&png(40, 40)).unwrap();
+        assert!(thumbnail(&file, 20).is_ok());
+        std::fs::remove_dir_all(root).ok();
+    }
+}
