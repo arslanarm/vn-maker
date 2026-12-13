@@ -12,10 +12,12 @@ pub mod error;
 pub mod files;
 pub mod migrate;
 pub mod model;
+pub mod story;
 
 pub use error::{FormatError, Result};
 pub use files::{from_files, to_files};
 pub use model::*;
+pub use story::*;
 
 /// Crate version, used by smoke checks and the player's `--version` stub.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,0 +1,695 @@
+//! Story state machine over the v1 project format.
+//!
+//! Pure Rust, no graphics: the player calls [`Story::advance`] until it gets an
+//! [`Event`] to present, and [`Story::choose`] when an [`Event::Choice`] is
+//! pending. The player never reads `Step`/`Exit` itself.
+//!
+//! The whole mutable state lives in [`StoryState`], which is `Serialize` /
+//! `Deserialize` so wave 2 can build save slots on top of it. The visual state
+//! (background, sprites, music) is updated as events are produced, so restoring
+//! a `StoryState` restores the screen.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{
+    BranchCase, CompareOp, Comparison, Condition, Effect, Exit, Position, Project, Step, Value,
+};
+
+/// The next thing the player should show or play.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Background {
+        asset: String,
+    },
+    Show {
+        character: String,
+        expression: String,
+        position: Position,
+    },
+    Hide {
+        character: String,
+    },
+    /// A dialogue line. `key` is stable for this line (scene id + step index) so
+    /// the player can mark it seen for skip-read-text.
+    Line {
+        speaker: Option<String>,
+        text: String,
+        key: LineKey,
+    },
+    /// `asset: None` means stop the music.
+    Music {
+        asset: Option<String>,
+        looping: bool,
+    },
+    Sound {
+        asset: String,
+    },
+    /// The player must call [`Story::choose`] before advancing again.
+    Choice {
+        options: Vec<ChoiceView>,
+    },
+    /// The story has ended (or has nowhere left to go).
+    End,
+}
+
+/// One selectable option, in display order. The index passed to
+/// [`Story::choose`] is the position in this list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChoiceView {
+    pub text: String,
+    pub target: String,
+}
+
+/// Stable identity of a dialogue line: scene id plus the index of the `line`
+/// step in that scene. Survives saves and is used for skip-read-text.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct LineKey {
+    pub scene: String,
+    pub step: usize,
+}
+
+impl LineKey {
+    pub fn new(scene: impl Into<String>, step: usize) -> Self {
+        LineKey {
+            scene: scene.into(),
+            step,
+        }
+    }
+}
+
+impl fmt::Display for LineKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}#{}", self.scene, self.step)
+    }
+}
+
+/// A line that has been presented, in order. The player shows this as backlog.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BacklogLine {
+    pub speaker: Option<String>,
+    pub text: String,
+    pub key: LineKey,
+}
+
+/// A sprite currently on screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SpriteState {
+    pub expression: String,
+    pub position: Position,
+}
+
+/// Music currently playing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MusicState {
+    pub asset: String,
+    pub looping: bool,
+}
+
+/// Derived screen state: what a save must restore to redraw the same frame.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VisualState {
+    pub background: Option<String>,
+    /// Shown sprites, keyed by character id.
+    pub sprites: BTreeMap<String, SpriteState>,
+    pub music: Option<MusicState>,
+}
+
+/// Pending choice: the scene that posed it and the original indices of the
+/// currently visible options (after condition filtering).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PendingChoice {
+    pub scene: String,
+    pub options: Vec<usize>,
+}
+
+/// Complete resumable story state. Built by [`Story`] methods; serialisable for
+/// save slots.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StoryState {
+    /// Current scene id.
+    pub scene: String,
+    /// Index of the next step to execute in `scene`.
+    pub step: usize,
+    pub variables: BTreeMap<String, Value>,
+    pub visual: VisualState,
+    pub backlog: Vec<BacklogLine>,
+    /// Present while a choice is awaiting [`Story::choose`].
+    pub pending: Option<PendingChoice>,
+    pub finished: bool,
+}
+
+/// Something the project cannot do at runtime.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoryError {
+    UnknownScene { id: String },
+    UnknownTarget { scene: String, target: String },
+    NoPendingChoice,
+    InvalidChoice { index: usize, count: usize },
+}
+
+impl fmt::Display for StoryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            StoryError::UnknownScene { id } => write!(f, "unknown scene `{id}`"),
+            StoryError::UnknownTarget { scene, target } => {
+                write!(f, "scene `{scene}` links to unknown scene `{target}`")
+            }
+            StoryError::NoPendingChoice => write!(f, "there is no choice to answer"),
+            StoryError::InvalidChoice { index, count } => {
+                write!(f, "choice index {index} is out of range (0..{count})")
+            }
+        }
+    }
+}
+
+impl std::error::Error for StoryError {}
+
+/// A running story. Immutable project plus mutable [`StoryState`].
+#[derive(Debug)]
+pub struct Story<'a> {
+    project: &'a Project,
+    state: StoryState,
+}
+
+impl<'a> Story<'a> {
+    /// Start at the project's `start_scene` with default variables.
+    pub fn new(project: &'a Project) -> Result<Self, StoryError> {
+        Self::start_at(project, project.meta.start_scene.clone())
+    }
+
+    /// Start at a specific scene (editor "play from this scene") with default
+    /// variables and a clean screen.
+    pub fn start_at(project: &'a Project, scene_id: impl Into<String>) -> Result<Self, StoryError> {
+        let scene_id = scene_id.into();
+        validate_scene_graph(project, &scene_id)?;
+        let variables = project
+            .meta
+            .variables
+            .iter()
+            .map(|v| (v.id.clone(), v.default.clone()))
+            .collect();
+        Ok(Story {
+            project,
+            state: StoryState {
+                scene: scene_id,
+                step: 0,
+                variables,
+                visual: VisualState::default(),
+                backlog: Vec::new(),
+                pending: None,
+                finished: false,
+            },
+        })
+    }
+
+    /// Resume from a saved state (the scene must still exist).
+    pub fn from_state(project: &'a Project, state: StoryState) -> Result<Self, StoryError> {
+        if project.scene(&state.scene).is_none() {
+            return Err(StoryError::UnknownScene {
+                id: state.scene.clone(),
+            });
+        }
+        Ok(Story { project, state })
+    }
+
+    /// Current resumable state.
+    pub fn state(&self) -> &StoryState {
+        &self.state
+    }
+
+    pub fn current_scene(&self) -> &str {
+        &self.state.scene
+    }
+
+    pub fn variables(&self) -> &BTreeMap<String, Value> {
+        &self.state.variables
+    }
+
+    pub fn variable(&self, id: &str) -> Option<&Value> {
+        self.state.variables.get(id)
+    }
+
+    /// Derived screen state (background, sprites, music).
+    pub fn visual(&self) -> &VisualState {
+        &self.state.visual
+    }
+
+    /// Lines presented so far, in order.
+    pub fn backlog(&self) -> &[BacklogLine] {
+        &self.state.backlog
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.state.finished
+    }
+
+    /// True when [`Story::choose`] is expected before the next advance.
+    pub fn awaiting_choice(&self) -> bool {
+        self.state.pending.is_some()
+    }
+
+    /// Produce the next presentation event, executing silent `set` steps and
+    /// transitions along the way.
+    ///
+    /// While a choice is pending this returns the same [`Event::Choice`] again;
+    /// after the story ended it keeps returning [`Event::End`].
+    pub fn advance(&mut self) -> Event {
+        loop {
+            if let Some(pending) = &self.state.pending {
+                return self.pending_event(pending);
+            }
+            if self.state.finished {
+                return Event::End;
+            }
+
+            let project = self.project;
+            let scene = match project.scene(&self.state.scene) {
+                Some(scene) => scene,
+                None => {
+                    // Constructors validate the graph; treat a vanished scene as
+                    // the end rather than panicking.
+                    self.state.finished = true;
+                    return Event::End;
+                }
+            };
+
+            if let Some(step) = scene.steps.get(self.state.step) {
+                let index = self.state.step;
+                self.state.step += 1;
+                match step {
+                    Step::Background { asset } => {
+                        self.state.visual.background = Some(asset.clone());
+                        return Event::Background {
+                            asset: asset.clone(),
+                        };
+                    }
+                    Step::Show {
+                        character,
+                        expression,
+                        position,
+                    } => {
+                        self.state.visual.sprites.insert(
+                            character.clone(),
+                            SpriteState {
+                                expression: expression.clone(),
+                                position: position.clone(),
+                            },
+                        );
+                        return Event::Show {
+                            character: character.clone(),
+                            expression: expression.clone(),
+                            position: position.clone(),
+                        };
+                    }
+                    Step::Hide { character } => {
+                        self.state.visual.sprites.remove(character);
+                        return Event::Hide {
+                            character: character.clone(),
+                        };
+                    }
+                    Step::Line { speaker, text } => {
+                        let key = LineKey::new(self.state.scene.clone(), index);
+                        self.state.backlog.push(BacklogLine {
+                            speaker: speaker.clone(),
+                            text: text.clone(),
+                            key: key.clone(),
+                        });
+                        return Event::Line {
+                            speaker: speaker.clone(),
+                            text: text.clone(),
+                            key,
+                        };
+                    }
+                    Step::Music { asset, looping } => {
+                        self.state.visual.music = asset.as_ref().map(|asset| MusicState {
+                            asset: asset.clone(),
+                            looping: *looping,
+                        });
+                        return Event::Music {
+                            asset: asset.clone(),
+                            looping: *looping,
+                        };
+                    }
+                    Step::Sound { asset } => {
+                        return Event::Sound {
+                            asset: asset.clone(),
+                        };
+                    }
+                    Step::Set { variable, value } => {
+                        self.state.variables.insert(variable.clone(), value.clone());
+                        continue;
+                    }
+                }
+            }
+
+            // End of the scene: take the exit.
+            match scene.exit.clone() {
+                Exit::Goto { scene: target } => {
+                    if !self.jump(target) {
+                        return Event::End;
+                    }
+                }
+                Exit::Branch { cases, default } => {
+                    let target = pick_branch(&self.state.variables, &cases).unwrap_or(default);
+                    if !self.jump(target) {
+                        return Event::End;
+                    }
+                }
+                Exit::Choice { options } => {
+                    let visible: Vec<usize> = options
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, option)| {
+                            option
+                                .condition
+                                .as_ref()
+                                .is_none_or(|c| evaluate_condition(&self.state.variables, c))
+                        })
+                        .map(|(index, _)| index)
+                        .collect();
+                    if visible.is_empty() {
+                        self.state.finished = true;
+                        return Event::End;
+                    }
+                    let views = visible
+                        .iter()
+                        .map(|&index| ChoiceView {
+                            text: options[index].text.clone(),
+                            target: options[index].target.clone(),
+                        })
+                        .collect();
+                    self.state.pending = Some(PendingChoice {
+                        scene: self.state.scene.clone(),
+                        options: visible,
+                    });
+                    return Event::Choice { options: views };
+                }
+                Exit::End => {
+                    self.state.finished = true;
+                    return Event::End;
+                }
+            }
+        }
+    }
+
+    /// Answer the pending choice with an index into the options last returned by
+    /// [`Story::advance`]. Applies the option's effects and moves to its target.
+    pub fn choose(&mut self, index: usize) -> Result<(), StoryError> {
+        let pending = self
+            .state
+            .pending
+            .clone()
+            .ok_or(StoryError::NoPendingChoice)?;
+        let count = pending.options.len();
+        let original = *pending
+            .options
+            .get(index)
+            .ok_or(StoryError::InvalidChoice { index, count })?;
+
+        let project = self.project;
+        let option = project
+            .scene(&pending.scene)
+            .and_then(|scene| match &scene.exit {
+                Exit::Choice { options } => options.get(original),
+                _ => None,
+            })
+            .ok_or_else(|| StoryError::UnknownScene {
+                id: pending.scene.clone(),
+            })?;
+
+        let target = option.target.clone();
+        let effects = option.effects.clone();
+
+        for effect in effects {
+            apply_effect(&mut self.state.variables, effect);
+        }
+        self.state.pending = None;
+        self.state.step = 0;
+        self.jump(target);
+        Ok(())
+    }
+
+    fn pending_event(&self, pending: &PendingChoice) -> Event {
+        let options = match self.project.scene(&pending.scene).map(|s| &s.exit) {
+            Some(Exit::Choice { options }) => options,
+            _ => return Event::End,
+        };
+        Event::Choice {
+            options: pending
+                .options
+                .iter()
+                .filter_map(|&index| options.get(index))
+                .map(|option| ChoiceView {
+                    text: option.text.clone(),
+                    target: option.target.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Move to `target`, resetting the step. Returns false if the scene is gone.
+    fn jump(&mut self, target: String) -> bool {
+        if self.project.scene(&target).is_none() {
+            self.state.finished = true;
+            return false;
+        }
+        self.state.scene = target;
+        self.state.step = 0;
+        true
+    }
+}
+
+/// Evaluate a structured condition against variable values. Missing variables
+/// count as unequal; ordering only applies to two integers or two texts.
+pub fn evaluate_condition(variables: &BTreeMap<String, Value>, condition: &Condition) -> bool {
+    condition
+        .all
+        .iter()
+        .all(|comparison| evaluate_comparison(variables, comparison))
+}
+
+fn evaluate_comparison(variables: &BTreeMap<String, Value>, comparison: &Comparison) -> bool {
+    let current = variables.get(&comparison.variable);
+    compare(current, comparison.op, &comparison.value)
+}
+
+fn compare(current: Option<&Value>, op: CompareOp, expected: &Value) -> bool {
+    let Some(current) = current else {
+        return matches!(op, CompareOp::Ne);
+    };
+    match op {
+        CompareOp::Eq => current == expected,
+        CompareOp::Ne => current != expected,
+        CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge => {
+            match (current, expected) {
+                (Value::Int(a), Value::Int(b)) => match op {
+                    CompareOp::Lt => a < b,
+                    CompareOp::Le => a <= b,
+                    CompareOp::Gt => a > b,
+                    CompareOp::Ge => a >= b,
+                    _ => unreachable!(),
+                },
+                (Value::Text(a), Value::Text(b)) => match op {
+                    CompareOp::Lt => a < b,
+                    CompareOp::Le => a <= b,
+                    CompareOp::Gt => a > b,
+                    CompareOp::Ge => a >= b,
+                    _ => unreachable!(),
+                },
+                _ => false,
+            }
+        }
+    }
+}
+
+fn pick_branch(variables: &BTreeMap<String, Value>, cases: &[BranchCase]) -> Option<String> {
+    cases
+        .iter()
+        .find(|case| evaluate_condition(variables, &case.condition))
+        .map(|case| case.target.clone())
+}
+
+fn apply_effect(variables: &mut BTreeMap<String, Value>, effect: Effect) {
+    match effect {
+        Effect::Set { variable, value } => {
+            variables.insert(variable, value);
+        }
+    }
+}
+
+/// Ensure the start scene and every link target exists, so `advance` can rely on
+/// the graph being intact.
+fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError> {
+    if project.scene(start).is_none() {
+        return Err(StoryError::UnknownScene {
+            id: start.to_string(),
+        });
+    }
+    for (id, scene) in &project.scenes {
+        let targets: Vec<&str> = match &scene.exit {
+            Exit::Goto { scene } => vec![scene.as_str()],
+            Exit::Choice { options } => options.iter().map(|o| o.target.as_str()).collect(),
+            Exit::Branch { cases, default } => cases
+                .iter()
+                .map(|c| c.target.as_str())
+                .chain(std::iter::once(default.as_str()))
+                .collect(),
+            Exit::End => Vec::new(),
+        };
+        for target in targets {
+            if project.scene(target).is_none() {
+                return Err(StoryError::UnknownTarget {
+                    scene: id.clone(),
+                    target: target.to_string(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A set of seen lines, for skip-read-text. Global and separate from save slots.
+pub type SeenLines = BTreeSet<LineKey>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vars(pairs: &[(&str, Value)]) -> BTreeMap<String, Value> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect()
+    }
+
+    fn comparison(variable: &str, op: CompareOp, value: Value) -> Condition {
+        Condition {
+            all: vec![Comparison {
+                variable: variable.into(),
+                op,
+                value,
+            }],
+        }
+    }
+
+    #[test]
+    fn compares_all_ops_on_ints() {
+        let v = vars(&[("score", Value::Int(5))]);
+        assert!(evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Eq, Value::Int(5))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Ne, Value::Int(4))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Lt, Value::Int(6))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Le, Value::Int(5))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Gt, Value::Int(4))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Ge, Value::Int(5))
+        ));
+        assert!(!evaluate_condition(
+            &v,
+            &comparison("score", CompareOp::Lt, Value::Int(5))
+        ));
+    }
+
+    #[test]
+    fn compares_text_and_bool() {
+        let v = vars(&[
+            ("name", Value::Text("ann".into())),
+            ("met", Value::Bool(true)),
+        ]);
+        assert!(evaluate_condition(
+            &v,
+            &comparison("name", CompareOp::Lt, Value::Text("bob".into()))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("met", CompareOp::Eq, Value::Bool(true))
+        ));
+        // Ordering is not defined for bools.
+        assert!(!evaluate_condition(
+            &v,
+            &comparison("met", CompareOp::Ge, Value::Bool(false))
+        ));
+    }
+
+    #[test]
+    fn missing_variable_is_only_not_equal() {
+        let v = BTreeMap::new();
+        assert!(!evaluate_condition(
+            &v,
+            &comparison("x", CompareOp::Eq, Value::Bool(false))
+        ));
+        assert!(evaluate_condition(
+            &v,
+            &comparison("x", CompareOp::Ne, Value::Bool(false))
+        ));
+        assert!(!evaluate_condition(
+            &v,
+            &comparison("x", CompareOp::Lt, Value::Int(1))
+        ));
+    }
+
+    #[test]
+    fn empty_condition_is_true_and_all_must_hold() {
+        let v = vars(&[("a", Value::Int(1)), ("b", Value::Int(2))]);
+        assert!(evaluate_condition(&v, &Condition::default()));
+        let both = Condition {
+            all: vec![
+                Comparison {
+                    variable: "a".into(),
+                    op: CompareOp::Eq,
+                    value: Value::Int(1),
+                },
+                Comparison {
+                    variable: "b".into(),
+                    op: CompareOp::Eq,
+                    value: Value::Int(2),
+                },
+            ],
+        };
+        assert!(evaluate_condition(&v, &both));
+        let one_false = Condition {
+            all: vec![
+                Comparison {
+                    variable: "a".into(),
+                    op: CompareOp::Eq,
+                    value: Value::Int(1),
+                },
+                Comparison {
+                    variable: "b".into(),
+                    op: CompareOp::Eq,
+                    value: Value::Int(3),
+                },
+            ],
+        };
+        assert!(!evaluate_condition(&v, &one_false));
+    }
+
+    #[test]
+    fn line_key_displays_and_orders() {
+        let a = LineKey::new("scene", 1);
+        let b = LineKey::new("scene", 2);
+        assert_eq!(a.to_string(), "scene#1");
+        assert!(a < b);
+        let mut seen = SeenLines::new();
+        seen.insert(a.clone());
+        assert!(seen.contains(&a));
+    }
+}
