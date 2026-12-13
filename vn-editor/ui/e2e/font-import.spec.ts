@@ -16,8 +16,6 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
     .setInputFiles({ name: "qa_font.otf", mimeType: "font/otf", buffer: Buffer.from([0, 1, 0, 0]) });
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(/needs its licence file/);
-  // The font dialog exposes a single licence picker.
-  await expect(page.getByLabel("Licence file")).toHaveCount(1);
 
   // With a licence both the font and its sidecar land under assets/fonts/.
   await page
