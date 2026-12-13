@@ -182,18 +182,25 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
             ),
         };
 
-        // Themed hover/click sounds for the current screen.
-        if !matches!(intent, Intent::None) {
-            let activated = is_mouse_button_pressed(MouseButton::Left)
-                || is_key_pressed(KeyCode::Space)
-                || is_key_pressed(KeyCode::Enter)
-                || is_key_pressed(KeyCode::KpEnter);
-            if activated {
-                if let Some(path) = click_sound(&intent, &ui, &theme) {
-                    audio.play_effect(path, persistent.settings.sound_volume);
-                }
-            }
+        // Themed hover/click sounds for the current screen: at most one per
+        // frame, only on a real activation or on entering a new button.
+        let activated = is_mouse_button_pressed(MouseButton::Left)
+            || is_key_pressed(KeyCode::Space)
+            || is_key_pressed(KeyCode::Enter)
+            || is_key_pressed(KeyCode::KpEnter);
+        let hover = if matches!(intent, Intent::None) {
+            hover_target(&ui, &theme, &layout)
+        } else {
+            None
+        };
+        if let Some(path) = frame_sound(&intent, &ui, &theme, activated, hover, ui.last_hover) {
+            audio.play_effect(path, persistent.settings.sound_volume);
         }
+        ui.last_hover = if matches!(intent, Intent::None) {
+            hover
+        } else {
+            None
+        };
 
         // The web build needs a user gesture before the AudioContext starts.
         if is_mouse_button_pressed(MouseButton::Left)
@@ -395,6 +402,8 @@ struct Ui {
     story_screen: StoryScreen,
     menu: Option<Menu>,
     textures: Textures,
+    /// Last hovered (section, index) for hover sounds.
+    last_hover: Option<(u8, usize)>,
     toast: Option<(String, f64)>,
     last_width: f32,
     last_height: f32,
@@ -427,6 +436,7 @@ impl Ui {
             story_screen: StoryScreen::Blank,
             menu: None,
             textures: Textures::default(),
+            last_hover: None,
             toast: None,
             last_width: width,
             last_height: screen_height(),
@@ -3767,6 +3777,36 @@ const SOUND_MENUS: u8 = 2;
 const SOUND_QUICK: u8 = 3;
 const SOUND_CHOICES: u8 = 4;
 
+fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
+    let sounds = match section {
+        SOUND_TITLE => &theme.title.button.sounds,
+        SOUND_MENUS => &theme.menus.button.sounds,
+        SOUND_QUICK => &theme.quick_bar.button.sounds,
+        SOUND_CHOICES => &theme.choices.button.sounds,
+        _ => return None,
+    };
+    sounds.hover.as_deref()
+}
+
+/// Exactly one sound (or none) for a frame: click on activation, otherwise a
+/// hover sound only when the pointer entered a different button.
+fn frame_sound<'a>(
+    intent: &Intent,
+    ui: &Ui,
+    theme: &'a Theme,
+    activated: bool,
+    hover: Option<(u8, usize)>,
+    last_hover: Option<(u8, usize)>,
+) -> Option<&'a str> {
+    if !matches!(intent, Intent::None) {
+        return activated.then(|| click_sound(intent, ui, theme)).flatten();
+    }
+    let (section, _) = hover?;
+    (hover != last_hover)
+        .then(|| hover_sound(theme, section))
+        .flatten()
+}
+
 fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str> {
     match &ui.menu {
         Some(Menu::Title { .. }) => match intent {
@@ -3800,6 +3840,48 @@ fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str
             },
             _ => None,
         },
+    }
+}
+
+fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)> {
+    if let Some(menu) = &ui.menu {
+        return match menu {
+            Menu::Title {
+                has_continue,
+                has_load,
+                ..
+            } => {
+                let count = title_actions(theme, *has_continue, *has_load).len();
+                let rects = title_rects(theme, layout, count);
+                hovered(&rects).map(|index| (SOUND_TITLE, index))
+            }
+            Menu::Pause { .. } => {
+                let rects = menu_rects(layout, pause_items(theme).len());
+                hovered(&rects).map(|index| (SOUND_MENUS, index))
+            }
+            Menu::Save { slots, scroll, .. } => {
+                let items = slot_items(slots, false, theme);
+                let visible = list_visible_count(layout).min(items.len());
+                let rects = menu_rects(layout, visible);
+                hovered(&rects).map(|index| (SOUND_MENUS, index + *scroll))
+            }
+            Menu::Load { slots, scroll, .. } => {
+                let items = slot_items(slots, true, theme);
+                let visible = list_visible_count(layout).min(items.len());
+                let rects = menu_rects(layout, visible);
+                hovered(&rects).map(|index| (SOUND_MENUS, index + *scroll))
+            }
+            Menu::Backlog { .. } => None,
+            Menu::Settings { .. } => None,
+        };
+    }
+    match &ui.story_screen {
+        StoryScreen::Choice { .. } => None,
+        StoryScreen::Line(_) => {
+            let rects = quick_menu_rects(theme, layout);
+            hovered(&rects).map(|index| (SOUND_QUICK, index))
+        }
+        _ => None,
     }
 }
 
@@ -4372,6 +4454,76 @@ mod tests {
         assert_eq!(setting_value_text(&settings, 0), "200 chars/s");
         assert_eq!(setting_value_text(&settings, 2), "10.00 s");
         assert_eq!(setting_value_text(&settings, 4), "100%");
+    }
+
+    fn test_ui() -> Ui {
+        Ui {
+            story_screen: StoryScreen::Blank,
+            menu: None,
+            textures: Textures::default(),
+            last_hover: None,
+            toast: None,
+            last_width: 1024.0,
+            last_height: 720.0,
+            auto_wait: 0.0,
+            skip_mode: false,
+            dirty_persistent: false,
+            fade: None,
+            game_thumbnail: None,
+            capture_game_frame: false,
+        }
+    }
+
+    #[test]
+    fn one_activation_plays_one_click_and_plain_movement_plays_none() {
+        let mut theme = Theme::default();
+        theme.title.button.sounds.click = Some("assets/audio/click.wav".into());
+        theme.title.button.sounds.hover = Some("assets/audio/hover.wav".into());
+        let mut ui = test_ui();
+        ui.menu = Some(Menu::Title {
+            selected: 0,
+            has_continue: false,
+            has_load: false,
+        });
+        let quick_intent = Intent::NewGame;
+
+        assert_eq!(
+            frame_sound(&quick_intent, &ui, &theme, true, None, None),
+            Some("assets/audio/click.wav")
+        );
+        assert_eq!(
+            frame_sound(&quick_intent, &ui, &theme, false, None, None),
+            None,
+            "no sound without a real activation"
+        );
+        assert_eq!(
+            frame_sound(&Intent::None, &ui, &theme, true, None, None),
+            None,
+            "mouse movement over empty space is silent"
+        );
+        assert_eq!(
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                true,
+                Some((SOUND_TITLE, 0)),
+                None
+            ),
+            Some("assets/audio/hover.wav")
+        );
+        assert_eq!(
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                true,
+                Some((SOUND_TITLE, 0)),
+                Some((SOUND_TITLE, 0))
+            ),
+            None,
+            "moving inside the same button does not repeat the hover sound"
+        );
     }
 
     #[test]
