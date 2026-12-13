@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
@@ -40,6 +41,7 @@ impl Project {
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProjectMeta {
     /// On-disk format version; see [`FORMAT_VERSION`].
     pub format_version: u32,
@@ -57,6 +59,7 @@ pub struct ProjectMeta {
 
 /// A declared story variable.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Variable {
     pub id: String,
     pub kind: VariableKind,
@@ -75,12 +78,29 @@ pub enum VariableKind {
 /// A typed story value (variable defaults, `set` steps, comparisons).
 ///
 /// Serialises as a bare JSON bool/number/string, not as an object.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Value {
     Bool(bool),
     Int(i64),
     Text(String),
+}
+
+impl<'de> Deserialize<'de> for Value {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::Bool(value) => Ok(Value::Bool(value)),
+            serde_json::Value::String(value) => Ok(Value::Text(value)),
+            serde_json::Value::Number(number) => number.as_i64().map(Value::Int).ok_or_else(|| {
+                de::Error::custom(format!(
+                    "invalid value {number}: expected a bool, an integer or text"
+                ))
+            }),
+            other => Err(de::Error::custom(format!(
+                "invalid value {other}: expected a bool, an integer or text"
+            ))),
+        }
+    }
 }
 
 impl Default for Value {
@@ -91,6 +111,7 @@ impl Default for Value {
 
 /// `characters/<id>.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Character {
     pub id: String,
     pub display_name: String,
@@ -104,6 +125,7 @@ pub struct Character {
 
 /// `scenes/<id>.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scene {
     pub id: String,
     pub title: String,
@@ -118,6 +140,7 @@ pub struct Scene {
 
 /// Position in the branching graph.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GraphPos {
     pub x: f64,
     pub y: f64,
@@ -125,7 +148,7 @@ pub struct GraphPos {
 
 /// One presentation step. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
     /// Change the background image.
     Background { asset: String },
@@ -146,9 +169,11 @@ pub enum Step {
     },
     /// Start looping background music, or stop it with `"asset": null`.
     Music {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        /// Canonical form always writes this key; `null` stops the music.
+        #[serde(default)]
         asset: Option<String>,
-        #[serde(rename = "loop", default)]
+        /// Omitted when false.
+        #[serde(rename = "loop", default, skip_serializing_if = "is_false")]
         looping: bool,
     },
     /// Play a one-shot sound effect.
@@ -158,13 +183,46 @@ pub enum Step {
 }
 
 /// Where a sprite sits on screen.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Position {
     /// `left`, `center` or `right`.
     Preset(PositionPreset),
     /// Horizontal position in `0..=1` (left edge to right edge).
     Free { x: f64 },
+}
+
+impl<'de> Deserialize<'de> for Position {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        const HELP: &str = r#"expected "left", "center", "right" or {"x": 0..1}"#;
+        match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(name) => match name.as_str() {
+                "left" => Ok(Position::Preset(PositionPreset::Left)),
+                "center" => Ok(Position::Preset(PositionPreset::Center)),
+                "right" => Ok(Position::Preset(PositionPreset::Right)),
+                other => Err(de::Error::custom(format!(
+                    "invalid position `{other}`: {HELP}"
+                ))),
+            },
+            serde_json::Value::Object(mut map) => {
+                let x = map.remove("x").ok_or_else(|| {
+                    de::Error::custom(format!("invalid position: object form needs `x`; {HELP}"))
+                })?;
+                if let Some(extra) = map.keys().next() {
+                    return Err(de::Error::custom(format!(
+                        "invalid position: unknown field `{extra}`; {HELP}"
+                    )));
+                }
+                let x = x.as_f64().ok_or_else(|| {
+                    de::Error::custom(format!("invalid position: `x` must be a number; {HELP}"))
+                })?;
+                Ok(Position::Free { x })
+            }
+            other => Err(de::Error::custom(format!(
+                "invalid position {other}: {HELP}"
+            ))),
+        }
+    }
 }
 
 /// Named horizontal positions.
@@ -178,7 +236,7 @@ pub enum PositionPreset {
 
 /// What happens after a scene's last step. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Exit {
     /// Unconditionally continue in another scene.
     Goto { scene: String },
@@ -195,6 +253,7 @@ pub enum Exit {
 
 /// One option of a `choice` exit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ChoiceOption {
     pub text: String,
     pub target: String,
@@ -202,12 +261,13 @@ pub struct ChoiceOption {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
     /// Variable assignments applied when this option is chosen.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
 }
 
 /// One case of a `branch` exit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BranchCase {
     pub condition: Condition,
     pub target: String,
@@ -216,6 +276,7 @@ pub struct BranchCase {
 /// A structured condition, never parsed from a string: all comparisons must
 /// hold (an empty list is true).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Condition {
     #[serde(default)]
     pub all: Vec<Comparison>,
@@ -223,6 +284,7 @@ pub struct Condition {
 
 /// One `variable op value` comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Comparison {
     pub variable: String,
     pub op: CompareOp,
@@ -243,9 +305,13 @@ pub enum CompareOp {
 
 /// A side effect of a choice option. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Effect {
     Set { variable: String, value: Value },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Ids are stable slugs used as filenames: `[a-z0-9_]+`.

@@ -17,6 +17,8 @@ pub enum FormatError {
     Parse { path: String, message: String },
     /// A document could not be serialised (should not happen in practice).
     Serialize { path: String, message: String },
+    /// A file sits under `characters/` or `scenes/` but is not `<id>.json`.
+    UnexpectedFile { path: String },
     /// `<id>.json` contains a different `id` than its filename.
     IdMismatch {
         path: String,
@@ -37,6 +39,10 @@ impl fmt::Display for FormatError {
             FormatError::MissingProject => write!(f, "missing `project.json`"),
             FormatError::Parse { path, message } => write!(f, "{path}: {message}"),
             FormatError::Serialize { path, message } => write!(f, "{path}: {message}"),
+            FormatError::UnexpectedFile { path } => write!(
+                f,
+                "{path}: expected a file named `<id>.json` in this folder"
+            ),
             FormatError::IdMismatch {
                 path,
                 expected,

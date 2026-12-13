@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IntoDeserializer};
 use serde::Serialize;
 
 use crate::error::{FormatError, Result};
@@ -48,6 +48,12 @@ where
                 path.to_string(),
                 parse_json(path, contents)?,
             ));
+        } else if path.starts_with("characters/") || path.starts_with("scenes/") {
+            // A file where a `<id>.json` entity belongs is almost certainly a
+            // mistake; say so rather than silently dropping it.
+            return Err(FormatError::UnexpectedFile {
+                path: path.to_string(),
+            });
         }
     }
 
@@ -148,9 +154,19 @@ fn read_version(project: &serde_json::Value) -> Result<u32> {
 }
 
 fn deserialize<T: DeserializeOwned>(path: &str, value: serde_json::Value) -> Result<T> {
-    serde_json::from_value(value).map_err(|e| FormatError::Parse {
-        path: path.to_string(),
-        message: e.to_string(),
+    let deserializer = value.into_deserializer();
+    serde_path_to_error::deserialize(deserializer).map_err(|e| {
+        let field_path = e.path().to_string();
+        let inner = e.into_inner().to_string();
+        let message = if field_path.is_empty() {
+            inner
+        } else {
+            format!("{field_path}: {inner}")
+        };
+        FormatError::Parse {
+            path: path.to_string(),
+            message,
+        }
     })
 }
 

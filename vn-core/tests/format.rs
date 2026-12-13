@@ -255,3 +255,152 @@ fn typed_variable_defaults_survive_round_trip() {
     assert_eq!(vars[1].default, Value::Int(0));
     assert_eq!(vars[2].default, Value::Text("Ann".into()));
 }
+
+#[test]
+fn canonical_fixture_is_byte_identical() {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":1,"title":"Canon","start_scene":"s"}"#.into(),
+    );
+    files.insert(
+        "scenes/s.json".into(),
+        r#"{
+          "id": "s", "title": "S", "graph_pos": {"x": 1.0, "y": 2.0},
+          "steps": [
+            {"type": "music", "asset": null},
+            {"type": "music", "asset": "assets/audio/a.ogg", "loop": true},
+            {"type": "line", "text": "hi"}
+          ],
+          "exit": {"type": "choice", "options": [{"text": "Go", "target": "s"}]}
+        }"#
+        .into(),
+    );
+
+    let project = Project::from_files(files).unwrap();
+    let out = project.to_files().unwrap();
+
+    let expected_scene = r#"{
+  "id": "s",
+  "title": "S",
+  "graph_pos": {
+    "x": 1.0,
+    "y": 2.0
+  },
+  "steps": [
+    {
+      "type": "music",
+      "asset": null
+    },
+    {
+      "type": "music",
+      "asset": "assets/audio/a.ogg",
+      "loop": true
+    },
+    {
+      "type": "line",
+      "text": "hi"
+    }
+  ],
+  "exit": {
+    "type": "choice",
+    "options": [
+      {
+        "text": "Go",
+        "target": "s"
+      }
+    ]
+  }
+}
+"#;
+    assert_eq!(out["scenes/s.json"], expected_scene);
+}
+
+#[test]
+fn unknown_field_is_rejected_and_named() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start",
+            "title": "Start",
+            "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{"type": "line", "speeker": "anna", "text": "hi"}],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    let err = Project::from_files(files).unwrap_err().to_string();
+    assert!(err.contains("scenes/start.json"), "got: {err}");
+    assert!(err.contains("speeker"), "got: {err}");
+    assert!(err.contains("unknown field"), "got: {err}");
+}
+
+#[test]
+fn invalid_position_names_file_and_field() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start",
+            "title": "Start",
+            "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [
+                {"type": "show", "character": "anna", "expression": "smile", "position": "middle"}
+            ],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    let err = Project::from_files(files).unwrap_err().to_string();
+    assert!(err.contains("scenes/start.json"), "got: {err}");
+    assert!(err.contains("position"), "got: {err}");
+}
+
+#[test]
+fn invalid_value_names_file_and_field() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start",
+            "title": "Start",
+            "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{"type": "set", "variable": "score", "value": 1.5}],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    let err = Project::from_files(files).unwrap_err().to_string();
+    assert!(err.contains("scenes/start.json"), "got: {err}");
+    assert!(err.contains("value"), "got: {err}");
+}
+
+#[test]
+fn v0_character_gains_empty_expressions() {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"title":"Old","start_scene":"s"}"#.into(),
+    );
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna"}"#.into(),
+    );
+    files.insert(
+        "scenes/s.json".into(),
+        r#"{"id":"s","title":"S","steps":[],"exit":{"type":"end"}}"#.into(),
+    );
+
+    let project = Project::from_files(files).unwrap();
+    assert!(project.character("anna").unwrap().expressions.is_empty());
+}
+
+#[test]
+fn unexpected_file_in_entity_folder_is_reported() {
+    let mut files = base_files();
+    files.insert("scenes/sub/extra.json".into(), "{}".into());
+    let err = Project::from_files(files).unwrap_err();
+    assert!(matches!(err, vn_core::FormatError::UnexpectedFile { .. }));
+    assert!(err.to_string().contains("scenes/sub/extra.json"));
+}

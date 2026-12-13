@@ -36,7 +36,8 @@ fn demo_files() -> BTreeMap<String, String> {
 
 #[test]
 fn demo_loads_and_round_trips() {
-    let project = Project::from_files(demo_files()).unwrap();
+    let on_disk = demo_files();
+    let project = Project::from_files(on_disk.clone()).unwrap();
 
     assert_eq!(project.meta.title, "The Rooftop");
     assert_eq!(project.characters.len(), 1);
@@ -47,7 +48,10 @@ fn demo_loads_and_round_trips() {
     assert!(matches!(rooftop.exit, Exit::Choice { .. }));
     assert!(matches!(project.scene("hallway").unwrap().exit, Exit::End));
 
+    // Opening and saving an untouched project must not create a git diff.
     let files = project.to_files().unwrap();
+    assert_eq!(files, on_disk);
+
     let reparsed = Project::from_files(files.clone()).unwrap();
     assert_eq!(project, reparsed);
     assert_eq!(files, reparsed.to_files().unwrap());
