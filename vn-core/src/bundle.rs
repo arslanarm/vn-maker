@@ -273,7 +273,7 @@ pub fn validate_entry_path(path: &str) -> Result<(), BundleError> {
 pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
     let project = load_project(files)?;
     if let Some(game_id) = &project.meta.game_id {
-        if !is_valid_id(game_id) {
+        if !game_id.is_empty() && !is_valid_id(game_id) {
             return Err(BundleError::InvalidGameId {
                 id: game_id.clone(),
             });
@@ -387,7 +387,7 @@ impl Bundle {
         verify_entries(&manifest, &raw)?;
 
         if let Some(game_id) = &manifest.game_id {
-            if !is_valid_id(game_id) {
+            if !game_id.is_empty() && !is_valid_id(game_id) {
                 return Err(BundleError::InvalidGameId {
                     id: game_id.clone(),
                 });
@@ -461,7 +461,7 @@ fn build_manifest(project: &Project, files: &BTreeMap<String, Vec<u8>>) -> Bundl
     BundleManifest {
         bundle_version: BUNDLE_VERSION,
         project_title: project.meta.title.clone(),
-        game_id: project.meta.game_id.clone(),
+        game_id: project.meta.game_id.clone().filter(|id| !id.is_empty()),
         format_version: project.meta.format_version,
         entries: files
             .iter()

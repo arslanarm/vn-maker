@@ -221,15 +221,17 @@ impl<'a> Validator<'a> {
 
     fn check_ids_and_variables(&mut self) {
         if let Some(game_id) = &self.project.meta.game_id {
-            if !is_valid_id(game_id) {
+            // Empty/absent is fine (the player falls back); a non-empty id that
+            // is not a slug is an error so packing refuses it.
+            if !game_id.is_empty() && !is_valid_id(game_id) {
                 self.push(
-                    Severity::Warning,
+                    Severity::Error,
                     IssueKind::InvalidGameId,
                     None,
                     None,
                     "game_id",
                     format!(
-                        "The game id \"{game_id}\" is invalid. Use lowercase letters, digits and underscores (or leave it out and let the editor generate one)."
+                        "The game id \"{game_id}\" may only contain a-z, 0-9 and _. Fix it or leave it out so the editor generates one."
                     ),
                 );
             }
