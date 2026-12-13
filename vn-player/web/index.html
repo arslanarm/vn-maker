@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <title>VN-Maker — macroquad spike</title>
+    <style>
+      html,
+      body,
+      canvas {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        position: absolute;
+        background: black;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="glcanvas" tabindex="1"></canvas>
+    <!-- miniquad/macroquad runtime: WebGL, audio.js, sapp_jsutils, quad-net. -->
+    <script src="mq_js_bundle.js"></script>
+    <!-- Tiny localStorage bridge (vn_local_get / vn_local_set imports). -->
+    <script src="vn_localstorage.js"></script>
+    <script>
+      load("spike.wasm");
+    </script>
+  </body>
+</html>
