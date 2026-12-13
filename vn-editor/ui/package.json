@@ -13,7 +13,8 @@
     "preview": "node scripts/vite.mjs preview",
     "test": "vitest run",
     "e2e": "npm run build:mock && playwright test",
-    "tauri:dev": "node scripts/tauri-dev.mjs"
+    "tauri:dev": "node scripts/tauri-dev.mjs",
+    "tauri:build": "npm run build && node scripts/tauri-build.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",

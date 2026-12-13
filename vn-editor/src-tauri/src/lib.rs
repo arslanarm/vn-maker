@@ -6,6 +6,7 @@ pub mod commands;
 pub mod export;
 pub mod preview;
 pub mod project;
+pub mod templates;
 
 use commands::AppState;
 
@@ -63,6 +64,7 @@ pub fn run() {
             commands::preview_error,
             commands::preview_warning,
             commands::export_targets,
+            commands::build_templates,
             commands::font_status,
             commands::export_project,
             commands::export_reveal,

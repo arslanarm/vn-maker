@@ -26,6 +26,7 @@
     "allow-preview-error",
     "allow-preview-warning",
     "allow-export-targets",
+    "allow-build-templates",
     "allow-font-status",
     "allow-export-project",
     "allow-export-reveal",

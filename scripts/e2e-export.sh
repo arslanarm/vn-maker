@@ -41,26 +41,28 @@ template_for() {
     esac
 }
 
-# True when the player exists, has template.json, and its format is new enough.
-template_current() {
+# Empty output means current; otherwise prints the specific stale reason.
+template_problem() {
     local target="$1" template="$2"
-    [ -f "$template" ] || return 1
-    [ -f "dist/templates/$target/template.json" ] || return 1
+    [ -f "$template" ] || { echo "player binary is missing"; return 1; }
+    [ -f "dist/templates/$target/template.json" ] || { echo "template.json is missing"; return 1; }
     case "$target" in
         web)
             for file in index.html mq_js_bundle.js vn_localstorage.js vn_preview.js; do
-                [ -f "dist/templates/web/$file" ] || return 1
+                [ -f "dist/templates/web/$file" ] || { echo "web file $file is missing"; return 1; }
             done
             ;;
         macos)
-            [ -f "dist/templates/macos/vn-player.app/Contents/Info.plist" ] || return 1
+            [ -f "dist/templates/macos/vn-player.app/Contents/Info.plist" ] || { echo "macOS Info.plist is missing"; return 1; }
             ;;
     esac
     "$PY" - "examples/demo/project.json" "dist/templates/$target/template.json" <<'PYEOF'
 import json, sys
 project = int(json.load(open(sys.argv[1])).get("format_version", 0))
 template = int(json.load(open(sys.argv[2])).get("format_version", 0))
-sys.exit(0 if template >= project else 1)
+if template < project:
+    print(f"template.json supports format v{template}, project is v{project}")
+    sys.exit(1)
 PYEOF
 }
 
@@ -69,17 +71,17 @@ PYEOF
 for target in "${TARGETS[@]}"; do
     template=$(template_for "$target")
     [ -n "$template" ] || { echo "unknown target: $target" >&2; exit 2; }
-    if ! template_current "$target" "$template"; then
+    reason=$(template_problem "$target" "$template") || {
         case "$target" in
             linux|web|windows)
-                echo "==> rebuilding $target template (missing player, missing/stale template.json, or format older than examples/demo)"
+                echo "==> rebuilding $target template ($reason)"
                 scripts/build-player.sh "$target" ;;
             macos)
-                echo "error: macOS template missing or outdated ($template); rebuild it in CI" >&2
+                echo "error: macOS template is stale ($reason); rebuild it in CI" >&2
                 exit 1
                 ;;
         esac
-    fi
+    }
 done
 
 echo "==> building vn-export-cli"
