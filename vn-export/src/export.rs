@@ -817,11 +817,7 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
     let strings = &theme.strings;
     let menu_role = style_role(menu_style, FontRole::Ui);
     for text in [
-        &strings.menu.new_game,
-        &strings.menu.r#continue,
-        &strings.menu.load,
         &strings.menu.settings,
-        &strings.menu.quit,
         &strings.menu.resume,
         &strings.menu.save,
         &strings.menu.backlog,
