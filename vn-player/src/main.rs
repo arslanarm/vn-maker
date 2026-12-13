@@ -4,6 +4,9 @@
 //! executable, else the current directory). Web: fetches `game.vnb` next to
 //! `index.html`. `--headless` runs the story without a window (tests / CI).
 
+// Release Windows builds are GUI apps: no console window pops up for players.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 #[cfg(feature = "runtime")]
 fn main() {
     let args = match Args::parse(std::env::args().skip(1)) {
