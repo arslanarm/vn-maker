@@ -9,9 +9,9 @@ use vn_export::{
     pack_project, pack_project_with, Bundle, BundleError, PackOptions, FONT_LICENSE_PATH, FONT_PATH,
 };
 
-fn spike_asset(name: &str) -> PathBuf {
+fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../vn-player/assets/spike")
+        .join("tests/fixtures")
         .join(name)
 }
 
@@ -73,7 +73,7 @@ fn id3v2_tag(payload_len: usize) -> Vec<u8> {
 #[test]
 fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
     let mut files = tiny_project(Some("assets/audio/tone.mp3"), "Hello");
-    let mp3 = std::fs::read(spike_asset("tone.mp3")).unwrap();
+    let mp3 = std::fs::read(fixture("tone.mp3")).unwrap();
     files.insert("assets/audio/tone.mp3".into(), mp3);
 
     let bytes = pack_project(files).unwrap();
@@ -103,7 +103,7 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
 
 #[test]
 fn mp3_with_id3_tags_transcodes_in_debug_and_release() {
-    let base = std::fs::read(spike_asset("tone.mp3")).unwrap();
+    let base = std::fs::read(fixture("tone.mp3")).unwrap();
     let v1 = id3v1_tag();
     let v2 = id3v2_tag(4096);
     let variants: Vec<(&str, Vec<u8>)> = vec![
@@ -133,8 +133,8 @@ fn mp3_with_id3_tags_transcodes_in_debug_and_release() {
 
 #[test]
 fn font_is_subset_shipped_with_its_licence() {
-    let font = std::fs::read(spike_asset("NotoSansCJKsc-spike-subset.otf")).unwrap();
-    let license = std::fs::read(spike_asset("OFL.txt")).unwrap();
+    let font = std::fs::read(fixture("NotoSansCJKsc-spike-subset.otf")).unwrap();
+    let license = std::fs::read(fixture("OFL.txt")).unwrap();
     let files = tiny_project(None, "Привет 你好");
 
     let bytes = pack_project_with(
@@ -164,7 +164,7 @@ fn font_is_subset_shipped_with_its_licence() {
 
 #[test]
 fn embedding_a_font_requires_its_licence() {
-    let font = std::fs::read(spike_asset("NotoSansCJKsc-spike-subset.otf")).unwrap();
+    let font = std::fs::read(fixture("NotoSansCJKsc-spike-subset.otf")).unwrap();
     let files = tiny_project(None, "Hello");
     let error = pack_project_with(
         files,
