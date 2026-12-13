@@ -1,0 +1,27 @@
+# vn-core-wasm
+
+`wasm-bindgen` bridge used by the editor's browser mock so Problems runs the
+real `vn_core::validate` and `theme::validate` code (no hand-written rules).
+
+Exports (JS, `--target web`):
+
+```ts
+validate_project(projectJson: string, assets: string[]): string
+validate_theme(themeJson: string, assets: string[]): string
+```
+
+Success is a JSON array of `Issue` (`[]` = clean). Invalid input returns
+`{"error": "..."}` rather than throwing. `projectJson` is the wire `Project`
+(`{meta, characters, scenes}`); empty or `"null"` theme means no theme.
+
+## Build
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130
+scripts/build-wasm.sh          # writes vn-editor/ui/src/wasm/
+scripts/smoke-wasm.sh          # compares wasm vs native on examples/demo
+```
+
+The generated JS/wasm is committed so the mock works without the CLI; rerun the
+build and commit after changing this crate or validation and update `how-to-run`.

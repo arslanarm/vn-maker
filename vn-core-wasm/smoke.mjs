@@ -1,0 +1,54 @@
+// Compare wasm validation of examples/demo with the native baseline.
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+
+const [wasmPath, baselinePath, demoRoot] = process.argv.slice(2);
+assert.ok(wasmPath && baselinePath && demoRoot, "usage: smoke.mjs <js> <baseline.jsonl> <demo-dir>");
+
+const wasm = createRequire(import.meta.url)(path.resolve(wasmPath));
+const read = (relative) => fs.readFileSync(path.join(demoRoot, relative), "utf8");
+
+const meta = JSON.parse(read("project.json"));
+const characters = {};
+const scenes = {};
+for (const [folder, target] of [["characters", characters], ["scenes", scenes]]) {
+    const dir = path.join(demoRoot, folder);
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir).sort()) {
+        if (!name.endsWith(".json")) continue;
+        const entity = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+        target[entity.id] = entity;
+    }
+}
+
+const assets = [];
+const walk = (relative) => {
+    const absolute = path.join(demoRoot, relative);
+    if (!fs.existsSync(absolute)) return;
+    for (const name of fs.readdirSync(absolute).sort()) {
+        const next = path.posix.join(relative, name);
+        if (fs.statSync(path.join(demoRoot, next)).isDirectory()) walk(next);
+        else assets.push(next);
+    }
+};
+walk("assets");
+
+const baseline = fs
+    .readFileSync(baselinePath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+
+const projectIssues = JSON.parse(wasm.validate_project(JSON.stringify({ meta, characters, scenes }), assets));
+assert.deepStrictEqual(projectIssues, baseline[0], "project validation matches native");
+
+const themeText = fs.existsSync(path.join(demoRoot, "theme.json")) ? read("theme.json") : "";
+const themeIssues = JSON.parse(wasm.validate_theme(themeText, assets));
+assert.deepStrictEqual(themeIssues, baseline[1], "theme validation matches native");
+
+const bad = JSON.parse(wasm.validate_project("not json", []));
+assert.ok(typeof bad.error === "string", "bad input returns {error}");
+
+console.log(`ok: wasm issues match native (project ${projectIssues.length}, theme ${themeIssues.length})`);
