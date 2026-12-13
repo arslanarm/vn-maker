@@ -16,16 +16,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: System dependencies (audio + Tauri host)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vn-editor/ui/package-lock.json
+      - name: System dependencies (audio + Tauri/GTK)
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libasound2-dev pkg-config build-essential curl wget file \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev libssl-dev libxdo-dev
-      - name: Full check
+          sudo apt-get install -y libasound2-dev pkg-config \
+            build-essential curl wget file libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Full check (cargo + editor UI)
         run: scripts/check.sh
-
-  # TODO(wave 5): editor UI job once vn-editor/ui exists:
-  #   cd vn-editor/ui && npm ci && npx tsc --noEmit && npx vitest run
-  # plus a Tauri build job for Linux/Windows/macOS.
