@@ -4,6 +4,8 @@ import { useEditor } from "../store";
 import { AssetsScreen } from "./AssetsScreen";
 import { CharactersScreen } from "./CharactersScreen";
 import { ExportScreen } from "./ExportScreen";
+import { GraphView } from "./GraphView";
+import { ProblemsPanel } from "./ProblemsPanel";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
 
@@ -20,12 +22,14 @@ export function Shell() {
   const {
     snapshot,
     tab,
+    sceneView,
     sceneId,
     dirty,
     saving,
     error,
     notice,
     setTab,
+    setSceneView,
     selectScene,
     save,
     clearNotices,
@@ -54,7 +58,6 @@ export function Shell() {
   if (!snapshot) return null;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
-  const selected = sceneId ? project.scenes[sceneId] : undefined;
   const allIssues = [...snapshot.issues, ...runtimeIssues];
   const problems = allIssues.length;
 
@@ -104,29 +107,30 @@ export function Shell() {
         </nav>
 
         <main className="content">
-          {tab === "scenes" && <SceneEditor />}
+          {tab === "scenes" && (
+            <div className="scene-workspace">
+              <div className="view-toggle">
+                <button
+                  className={sceneView === "editor" ? "active" : ""}
+                  onClick={() => setSceneView("editor")}
+                >
+                  Scene editor
+                </button>
+                <button
+                  className={sceneView === "graph" ? "active" : ""}
+                  onClick={() => setSceneView("graph")}
+                >
+                  Branching graph
+                </button>
+              </div>
+              {sceneView === "graph" ? <GraphView /> : <SceneEditor />}
+            </div>
+          )}
 
           {tab === "characters" && <CharactersScreen />}
           {tab === "assets" && <AssetsScreen />}
           {tab === "theme" && <ThemeScreen />}
-          {tab === "problems" && (
-            <section className="panel grow">
-              <h2>Problems</h2>
-              {allIssues.length === 0 ? (
-                <p className="muted">No problems — your story is ready.</p>
-              ) : (
-                <ul className="issues">
-                  {allIssues.map((issue, index) => (
-                    <li key={`${issue.field}-${index}`} className={issue.severity}>
-                      <span className="badge">{issue.severity}</span>
-                      {issue.message}
-                      <span className="muted"> {issue.field}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+          {tab === "problems" && <ProblemsPanel />}
           {tab === "export" && <ExportScreen />}
         </main>
       </div>

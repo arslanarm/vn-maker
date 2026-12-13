@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import type { Issue } from "../gen/Issue";
+import type { Project } from "../gen/Project";
+import { buildGraph } from "./model";
+
+const project = {
+  meta: { format_version: 2, title: "T", start_scene: "a", variables: [] },
+  characters: {},
+  scenes: {
+    a: {
+      id: "a",
+      title: "A",
+      graph_pos: { x: 10, y: 20 },
+      steps: [],
+      exit: { type: "choice", options: [
+        { text: "Go b", target: "b" },
+        { text: "", target: "missing" },
+      ] },
+    },
+    b: {
+      id: "b",
+      title: "B",
+      graph_pos: { x: 300, y: 0 },
+      steps: [],
+      exit: { type: "branch", cases: [{ condition: { all: [] }, target: "a" }], default: "b" },
+    },
+  },
+} as unknown as Project;
+
+const issues: Issue[] = [
+  { severity: "error", kind: "dead_end", scene: "b", step: null, field: "exit", message: "dead" },
+  { severity: "warning", kind: "unreachable_scene", scene: "b", step: null, field: "id", message: "unreachable" },
+];
+
+describe("buildGraph", () => {
+  it("makes one node per scene with start and issue badges", () => {
+    const { nodes } = buildGraph(project, issues);
+    expect(nodes.map((node) => node.id)).toEqual(["a", "b"]);
+    expect(nodes[0]).toMatchObject({ id: "a", position: { x: 10, y: 20 } });
+    expect(nodes[0].data.start).toBe(true);
+    expect(nodes[1].data).toMatchObject({ start: false, errors: 1, warnings: 1 });
+  });
+
+  it("makes deterministic edges with choice labels", () => {
+    const { edges } = buildGraph(project, issues);
+    expect(edges).toEqual([
+      { id: "a:choice:0", source: "a", target: "b", label: "Go b", kind: "choice", conditional: false },
+      { id: "a:choice:1", source: "a", target: "missing", label: "Option 2", kind: "choice", conditional: false },
+      { id: "b:cases:0", source: "b", target: "a", label: "case 1", kind: "case", conditional: true },
+      { id: "b:default", source: "b", target: "b", label: "default", kind: "default", conditional: false },
+    ]);
+  });
+
+  it("marks conditional choice/branch edges", () => {
+    const conditionalProject = {
+      meta: { ...project.meta, start_scene: "a" },
+      characters: {},
+      scenes: {
+        a: {
+          ...project.scenes.a,
+          exit: { type: "choice", options: [
+            { text: "cond", target: "b", condition: { all: [] } },
+            { text: "open", target: "b" },
+          ] },
+        },
+      },
+    } as unknown as Project;
+    const { edges } = buildGraph(conditionalProject, []);
+    expect(edges.map((edge) => edge.conditional)).toEqual([true, false]);
+  });
+
+  it("keeps edges to missing scenes and lists the missing targets", () => {
+    const model = buildGraph(project, issues);
+    expect(model.edges.some((edge) => edge.target === "missing")).toBe(true);
+    expect(model.missingTargets).toEqual(["missing"]);
+  });
+
+  it("has no edges for an end exit", () => {
+    const endProject = {
+      meta: { ...project.meta, start_scene: "a" },
+      characters: {},
+      scenes: {
+        a: { ...project.scenes.a, exit: { type: "end" } },
+      },
+    } as unknown as Project;
+    expect(buildGraph(endProject, []).edges).toEqual([]);
+  });
+});

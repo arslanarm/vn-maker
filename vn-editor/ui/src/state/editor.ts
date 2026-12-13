@@ -23,6 +23,7 @@ import {
 import type { StepType } from "../scene/model";
 
 export type Tab = "scenes" | "characters" | "assets" | "theme" | "problems" | "export";
+export type SceneView = "editor" | "graph";
 
 export interface EditorState {
   api: EditorApi;
@@ -35,7 +36,10 @@ export interface EditorState {
   error: string | null;
   notice: string | null;
   tab: Tab;
+  sceneView: SceneView;
   sceneId: string | null;
+  requestedStep: { sceneId: string; step: number } | null;
+  requestedField: string | null;
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
@@ -53,6 +57,11 @@ export interface EditorState {
   saveIfDirty(): Promise<boolean>;
   selectScene(id: string): void;
   setTab(tab: Tab): void;
+  setSceneView(view: SceneView): void;
+  focusIssue(issue: Issue): void;
+  clearRequestedStep(): void;
+  clearRequestedField(): void;
+  setRuntimeIssues(issues: Issue[]): void;
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
@@ -97,7 +106,10 @@ export function createEditorStore(api: EditorApi) {
     error: null,
     notice: null,
     tab: "scenes",
+    sceneView: "editor",
     sceneId: null,
+    requestedStep: null,
+    requestedField: null,
     runtimeIssues: [],
     preview: null,
     previewEnded: false,
@@ -363,6 +375,36 @@ export function createEditorStore(api: EditorApi) {
     },
     setTab(tab) {
       set({ tab });
+    },
+    setSceneView(view) {
+      set({ sceneView: view });
+    },
+    focusIssue(issue) {
+      if (issue.kind.startsWith("theme_")) {
+        set({ tab: "theme" });
+        return;
+      }
+      if (issue.scene) {
+        set({
+          tab: "scenes",
+          sceneView: "editor",
+          sceneId: issue.scene,
+          requestedStep:
+            issue.step == null ? null : { sceneId: issue.scene, step: issue.step },
+          requestedField: issue.field || null,
+        });
+        return;
+      }
+      set({ tab: "scenes", sceneView: "editor", requestedField: issue.field || null });
+    },
+    clearRequestedStep() {
+      set({ requestedStep: null });
+    },
+    clearRequestedField() {
+      set({ requestedField: null });
+    },
+    setRuntimeIssues(issues) {
+      set({ runtimeIssues: issues });
     },
     addIssues(issues) {
       const { snapshot } = get();
