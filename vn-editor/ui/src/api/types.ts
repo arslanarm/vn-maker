@@ -1,9 +1,13 @@
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
 
-/// Theme JSON is passed through untouched in W5-1; the generated TS type lands
-/// with the Theme tab task.
-export type Theme = Record<string, unknown>;
+import type { Theme } from "../theme/defaults";
+export type { Theme };
+
+export interface PreviewInfo {
+  url: string;
+  mock: boolean;
+}
 
 export interface AssetEntry {
   path: string;
@@ -94,4 +98,5 @@ export interface EditorApi {
     onProgress?: (message: string) => void,
   ): Promise<ExportReport>;
   revealExport(): Promise<void>;
+  previewStart(req: { start_scene: string; start_step?: string }): Promise<PreviewInfo>;
 }

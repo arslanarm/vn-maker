@@ -70,7 +70,7 @@ pub struct RecentProject {
     pub last_opened: i64,
 }
 
-fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
         if !xdg.is_empty() {
             return PathBuf::from(xdg).join("vn-maker-editor");
@@ -403,4 +403,46 @@ pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
         .spawn()
         .map(|_| ())
         .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PreviewInfo {
+    pub url: String,
+    pub mock: bool,
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn preview_start(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    start_scene: String,
+) -> CommandResult<PreviewInfo> {
+    let root = active_root(&state)?;
+    let cache = data_dir().join("preview");
+    crate::preview::prepare(&root, &templates_dir(), &cache).map_err(CommandError::from)?;
+    crate::preview::write_wrapper(&cache, &start_scene).map_err(CommandError::from)?;
+    let url = "vnprev://localhost/index.html";
+    let parsed = url
+        .parse::<tauri::Url>()
+        .map_err(|error| CommandError::new("internal", format!("invalid preview url: {error}")))?;
+    let _ = tauri::WebviewWindowBuilder::new(&app, "preview", tauri::WebviewUrl::External(parsed))
+        .title("Preview")
+        .inner_size(1280.0, 720.0)
+        .build();
+    Ok(PreviewInfo {
+        url: url.to_string(),
+        mock: false,
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PreviewStuckPayload {
+    pub scene: String,
+    pub at: u64,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn preview_stuck(app: tauri::AppHandle, scene: String, at: u64) -> CommandResult<()> {
+    app.emit("preview://stuck", PreviewStuckPayload { scene, at })
+        .map_err(|error| CommandError::new("internal", error.to_string()))
 }

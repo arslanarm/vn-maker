@@ -1,0 +1,218 @@
+//! Play-from-here preview: pack the active project, copy the web player
+//! template into the cache preview dir, and serve it through the `vnprev://`
+//! custom scheme (no localhost server).
+
+use std::path::{Path, PathBuf};
+
+const TEMPLATE_FILES: [&str; 4] = [
+    "mq_js_bundle.js",
+    "vn_localstorage.js",
+    "vn-player.wasm",
+    "vn_preview.js",
+];
+
+/// Pack the project and prepare `<cache>/preview` for the custom scheme.
+pub fn prepare(
+    project_root: &Path,
+    templates_dir: &Path,
+    cache_dir: &Path,
+) -> Result<PathBuf, String> {
+    if cache_dir.exists() {
+        std::fs::remove_dir_all(cache_dir).map_err(|error| error.to_string())?;
+    }
+    std::fs::create_dir_all(cache_dir).map_err(|error| error.to_string())?;
+
+    let options = font_options();
+    let bundle = vn_export::pack_project_dir_with(
+        project_root,
+        vn_export::PackOptions {
+            font: options.font.as_deref(),
+            font_license: options.font_license.as_deref(),
+        },
+    )
+    .map_err(|error| format!("cannot pack the preview: {error}"))?;
+    std::fs::write(cache_dir.join("game.vnb"), bundle).map_err(|error| error.to_string())?;
+
+    let web = templates_dir.join("web");
+    if !web.join("vn-player.wasm").is_file() {
+        return Err(format!(
+            "Preview template is missing `{}`. Run scripts/build-player.sh web.",
+            web.join("vn-player.wasm").display()
+        ));
+    }
+    let index = std::fs::read_to_string(web.join("index.html"))
+        .map_err(|error| format!("cannot read the web template: {error}"))?;
+    std::fs::write(cache_dir.join("player.html"), index).map_err(|error| error.to_string())?;
+    for name in TEMPLATE_FILES {
+        let source = web.join(name);
+        if source.is_file() {
+            std::fs::copy(&source, cache_dir.join(name)).map_err(|error| error.to_string())?;
+        } else if name == "vn_preview.js" {
+            // Templates built before the preview hooks don't have it yet.
+            let fallback = Path::new("vn-player/web/vn_preview.js");
+            if fallback.is_file() {
+                std::fs::copy(fallback, cache_dir.join(name)).map_err(|error| error.to_string())?;
+            } else {
+                return Err(
+                    "Preview bridge `vn_preview.js` is missing from the web template.".into(),
+                );
+            }
+        } else {
+            return Err(format!("Web template is missing `{name}`."));
+        }
+    }
+    Ok(cache_dir.to_path_buf())
+}
+
+struct FontOptions {
+    font: Option<Vec<u8>>,
+    font_license: Option<Vec<u8>>,
+}
+
+fn font_options() -> FontOptions {
+    if let Some((_source, font, licence)) = vn_export::discover_font_paths(vn_export::export_root())
+    {
+        FontOptions {
+            font: std::fs::read(font).ok(),
+            font_license: std::fs::read(licence).ok(),
+        }
+    } else {
+        FontOptions {
+            font: None,
+            font_license: None,
+        }
+    }
+}
+
+/// Write the wrapper page with the preview iframe and bridge forwarding.
+pub fn write_wrapper(cache_dir: &Path, scene: &str) -> Result<(), String> {
+    let scene_json = serde_json::to_string(scene).map_err(|error| error.to_string())?;
+    let html = format!(
+        r#"<!doctype html><html><head><meta charset="utf-8"><title>Preview</title>
+<style>html,body,iframe{{margin:0;padding:0;width:100%;height:100%;border:0;background:#000;overflow:hidden}}#status{{position:fixed;left:8px;bottom:8px;color:#ddd;background:rgba(0,0,0,.6);font:14px sans-serif;padding:4px 8px;border-radius:6px;display:none}}</style>
+</head><body>
+<iframe id="player" title="Preview"></iframe><div id="status"></div>
+<script>
+const scene = {scene_json};
+const frame = document.getElementById("player");
+const status = document.getElementById("status");
+frame.src = "player.html?scene=" + encodeURIComponent(scene);
+function show(text) {{ status.textContent = text; status.style.display = "block"; }}
+window.addEventListener("message", (event) => {{
+  const data = event.data || {{}};
+  if (data.type === "vn-preview-stuck") {{
+    show("Story stuck in scene " + data.scene);
+    if (window.__TAURI__?.core?.invoke) {{
+      window.__TAURI__.core.invoke("preview_stuck", {{ scene: data.scene, at: 0 }}).catch(() => {{}});
+    }}
+  }} else if (data.type === "vn-preview-ended") {{
+    show("The End");
+  }}
+}});
+</script></body></html>"#
+    );
+    std::fs::write(cache_dir.join("index.html"), html).map_err(|error| error.to_string())
+}
+
+/// Serve one `vnprev://` request from the preview cache, safely.
+pub fn response(cache_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let name = path.trim_start_matches('/');
+    let name = if name.is_empty() { "index.html" } else { name };
+    if name.contains("..") || name.contains('\\') || name.starts_with('/') {
+        return reply(400, "bad request", "text/plain");
+    }
+    match std::fs::read(cache_dir.join(name)) {
+        Ok(bytes) => {
+            let mime = match name.rsplit('.').next().unwrap_or_default() {
+                "html" => "text/html; charset=utf-8",
+                "js" => "text/javascript",
+                "wasm" => "application/wasm",
+                "json" => "application/json",
+                "png" => "image/png",
+                _ => "application/octet-stream",
+            };
+            reply(200, bytes, mime)
+        }
+        Err(_) => reply(404, "not found", "text/plain"),
+    }
+}
+
+fn reply(status: u16, body: impl Into<Vec<u8>>, mime: &str) -> tauri::http::Response<Vec<u8>> {
+    tauri::http::Response::builder()
+        .status(status)
+        .header("Content-Type", mime)
+        .body(body.into())
+        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepares_preview_files_and_serves_them_safely() {
+        let dir = std::env::temp_dir().join(format!("vn-preview-ok-{}", std::process::id()));
+        let project = dir.join("project");
+        let templates = dir.join("templates");
+        let web = templates.join("web");
+        let cache = dir.join("cache");
+        std::fs::create_dir_all(web.join("assets")).unwrap();
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(
+            project.join("project.json"),
+            br#"{"format_version":2,"title":"P","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(project.join("scenes")).unwrap();
+        std::fs::write(
+            project.join("scenes/s.json"),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#,
+        )
+        .unwrap();
+        for name in [
+            "vn-player.wasm",
+            "mq_js_bundle.js",
+            "vn_localstorage.js",
+            "vn_preview.js",
+        ] {
+            std::fs::write(web.join(name), b"stub").unwrap();
+        }
+        std::fs::write(web.join("index.html"), "<title>x</title>").unwrap();
+
+        prepare(&project, &templates, &cache).unwrap();
+        write_wrapper(&cache, "s").unwrap();
+        assert!(cache.join("game.vnb").is_file());
+        assert!(std::fs::read_to_string(cache.join("index.html"))
+            .unwrap()
+            .contains("vn-preview-stuck"));
+        assert!(cache.join("player.html").is_file());
+        let index = response(&cache, "/index.html");
+        assert_eq!(index.status(), 200);
+        let traversal = response(&cache, "/../secret");
+        assert_eq!(traversal.status(), 400);
+        assert_eq!(response(&cache, "/missing.js").status(), 404);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn missing_template_is_a_clear_error() {
+        let dir = std::env::temp_dir().join(format!("vn-preview-test-{}", std::process::id()));
+        let project = dir.join("project");
+        let templates = dir.join("templates");
+        let cache = dir.join("cache");
+        std::fs::create_dir_all(project.join("scenes")).unwrap();
+        std::fs::write(
+            project.join("project.json"),
+            br#"{"format_version":2,"title":"P","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            project.join("scenes/s.json"),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#,
+        )
+        .unwrap();
+        let error = prepare(&project, &templates, &cache).unwrap_err();
+        assert!(error.contains("vn-player.wasm"), "{error}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

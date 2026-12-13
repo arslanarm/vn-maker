@@ -45,3 +45,22 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved");
 });
+
+test("theme tab and mock preview with stuck problem", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
+  const color = page.locator('.theme-forms input[type="color"]').first();
+  await color.fill("#ff0000");
+  await expect(page.getByText("Live preview")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Saved");
+
+  await page.getByRole("button", { name: "Play from here" }).click();
+  await expect(page.getByRole("dialog", { name: "Mock preview" })).toBeVisible();
+  await page.getByRole("button", { name: "Simulate stuck" }).click();
+  await page.getByRole("button", { name: "Open Problems" }).click();
+  await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
+  await page.getByRole("button", { name: "Close preview" }).click();
+});

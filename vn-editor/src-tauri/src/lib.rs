@@ -2,6 +2,7 @@
 
 pub mod commands;
 pub mod export;
+pub mod preview;
 pub mod project;
 
 use commands::AppState;
@@ -9,6 +10,10 @@ use commands::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("vnprev", |_app, request| {
+            let cache = commands::data_dir().join("preview");
+            preview::response(&cache, request.uri().path())
+        })
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::editor_info,
@@ -20,6 +25,8 @@ pub fn run() {
             commands::project_reveal,
             commands::assets_list,
             commands::validate_project,
+            commands::preview_start,
+            commands::preview_stuck,
             commands::export_targets,
             commands::font_status,
             commands::export_project,

@@ -253,6 +253,11 @@ export const mockApi: EditorApi = {
   async revealExport() {
     /* no filesystem in the browser mock */
   },
+  async previewStart(req) {
+    const scene = encodeURIComponent(req.start_scene);
+    const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
+    return { url: `/?preview=1&scene=${scene}${step}`, mock: true };
+  },
 };
 
 /// Test hook: install a snapshot without fetching the demo or starting wasm.
