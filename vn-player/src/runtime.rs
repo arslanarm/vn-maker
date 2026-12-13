@@ -689,48 +689,18 @@ fn choice_rects(count: usize, sw: f32) -> Vec<Rect> {
 // Word wrap + pagination
 // ---------------------------------------------------------------------------
 
-/// Greedy word wrap: breaks at spaces for Latin/Cyrillic and hard-breaks CJK
-/// (which has no spaces). macroquad has no built-in wrapping.
+/// Greedy word wrap with the real font metrics (algorithm: `layout::wrap_with`).
 fn wrap(text: &str, font: Option<&Font>, size: u16, max_width: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for ch in text.chars() {
-        if ch == '\n' {
-            lines.push(std::mem::take(&mut current));
-            continue;
-        }
-        let mut trial = current.clone();
-        trial.push(ch);
-        let width = measure_text(&trial, font, size, 1.0).width;
-        if width <= max_width || current.is_empty() {
-            current = trial;
-        } else if let Some(position) = current.rfind(' ') {
-            lines.push(current[..position].to_string());
-            current = current[position + 1..].to_string();
-            current.push(ch);
-        } else {
-            lines.push(std::mem::take(&mut current));
-            current.push(ch);
-        }
-    }
-    if !current.trim().is_empty() {
-        lines.push(current);
-    }
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-    lines
+    crate::layout::wrap_with(text, max_width, |trial| {
+        measure_text(trial, font, size, 1.0).width
+    })
 }
 
-/// Wrap `text` and split it into pages of at most `max_lines` lines, so no text
-/// is ever cut off.
+/// Wrap `text` and split it into pages of at most `max_lines` lines.
 fn paginate(text: &str, font: &Font, max_width: f32, max_lines: usize) -> Vec<String> {
-    let lines = wrap(text, Some(font), TEXT_SIZE, max_width);
-    let max_lines = max_lines.max(1);
-    lines
-        .chunks(max_lines)
-        .map(|chunk| chunk.join("\n"))
-        .collect()
+    crate::layout::paginate_with(text, max_width, max_lines, |trial| {
+        measure_text(trial, Some(font), TEXT_SIZE, 1.0).width
+    })
 }
 
 fn parse_hex_color(value: &str) -> Option<Color> {

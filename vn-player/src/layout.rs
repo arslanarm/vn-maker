@@ -18,6 +18,54 @@ pub fn text_max_lines(speaker: bool) -> usize {
     (((BOX_HEIGHT - reserved) / LINE_HEIGHT).floor()).max(1.0) as usize
 }
 
+/// Greedy word wrap: breaks at spaces for Latin/Cyrillic and hard-breaks CJK
+/// (which has no spaces). macroquad has no built-in wrapping. `measure` returns
+/// the rendered width of a trial string.
+pub fn wrap_with(text: &str, max_width: f32, mut measure: impl FnMut(&str) -> f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for character in text.chars() {
+        if character == '\n' {
+            lines.push(std::mem::take(&mut current));
+            continue;
+        }
+        let mut trial = current.clone();
+        trial.push(character);
+        if measure(&trial) <= max_width || current.is_empty() {
+            current = trial;
+        } else if let Some(position) = current.rfind(' ') {
+            lines.push(current[..position].to_string());
+            current = current[position + 1..].to_string();
+            current.push(character);
+        } else {
+            lines.push(std::mem::take(&mut current));
+            current.push(character);
+        }
+    }
+    if !current.trim().is_empty() {
+        lines.push(current);
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+/// Wrap `text` and split it into pages of at most `max_lines` lines, so no text
+/// is ever cut off.
+pub fn paginate_with(
+    text: &str,
+    max_width: f32,
+    max_lines: usize,
+    measure: impl FnMut(&str) -> f32,
+) -> Vec<String> {
+    let lines = wrap_with(text, max_width, measure);
+    lines
+        .chunks(max_lines.max(1))
+        .map(|chunk| chunk.join("\n"))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

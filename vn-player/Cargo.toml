@@ -35,3 +35,6 @@ serde_json = { workspace = true, optional = true }
 lewton = "0.9"
 hound = "3"
 
+[dev-dependencies]
+# Windowless pagination test uses the bundled font's real advance widths.
+read-fonts = { workspace = true }
