@@ -748,6 +748,7 @@ dependencies = [
  "macroquad",
  "read-fonts",
  "vn-core",
+ "vn-export",
 ]
 
 [[package]]
