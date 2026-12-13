@@ -24,6 +24,83 @@ test("open the demo, see scenes, save", async ({ page }) => {
   await expect(save).toBeDisabled();
 });
 
+test("loads without HTTP 4xx", async ({ page }) => {
+  const failures: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      failures.push(`${response.status()} ${response.url()}`);
+    }
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "VN-Maker" })).toBeVisible();
+  expect(failures).toEqual([]);
+});
+
+test("command errors are readable, not [object Object]", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        __VN_EDITOR_STORE__: {
+          getState(): {
+            snapshot: {
+              project: { meta: Record<string, unknown> };
+            };
+          };
+          setState(value: Record<string, unknown>): void;
+        };
+      }
+    ).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    store.setState({
+      snapshot: {
+        ...state.snapshot,
+        project: {
+          ...state.snapshot.project,
+          meta: { ...state.snapshot.project.meta, start_scene: "missing" },
+        },
+      },
+      sceneId: "missing",
+      dirty: false,
+    });
+  });
+  await page.getByRole("button", { name: "Play from here" }).click();
+  const status = page.getByRole("status");
+  await expect(status).toContainText(/scene "missing" was not found/i);
+  await expect(status).not.toContainText("[object Object]");
+});
+
+test("font import merges multiple licence files", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  await page.getByRole("button", { name: "Import…" }).click();
+  await page.getByLabel("Kind").selectOption("font");
+  await page.getByLabel("Files", { exact: true }).setInputFiles({
+    name: "game.otf",
+    mimeType: "font/otf",
+    buffer: Buffer.from([1, 2, 3]),
+  });
+  await page.getByLabel("Licence files").setInputFiles([
+    { name: "OFL.txt", mimeType: "text/plain", buffer: Buffer.from("ofl body") },
+    { name: "NOTICE.md", mimeType: "text/markdown", buffer: Buffer.from("notice body") },
+  ]);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText(/licences 2/)).toBeVisible();
+  await expect(page.getByText("assets/fonts/game_LICENSE.txt")).toBeVisible();
+  const merged = await page.evaluate(() =>
+    (
+      window as unknown as {
+        __VN_MOCK_ASSET_TEXT__?: (path: string) => string | null;
+      }
+    ).__VN_MOCK_ASSET_TEXT__?.("assets/fonts/game_LICENSE.txt"),
+  );
+  expect(merged).toContain("==== OFL.txt ====");
+  expect(merged).toContain("==== NOTICE.md ====");
+});
+
 test("scene editor: edit a line, add a choice option, delete a step, flag and save", async ({
   page,
 }) => {

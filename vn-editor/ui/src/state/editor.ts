@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { errorMessage } from "../errors";
 import type { Issue } from "../gen/Issue";
 import type {
   EditorApi,
@@ -122,7 +123,7 @@ export function createEditorStore(api: EditorApi) {
         ]);
         set({ recent, infoMock: info.mock });
       } catch (error) {
-        set({ error: String(error) });
+        set({ error: errorMessage(error) });
       }
     },
     async openDemo() {
@@ -142,7 +143,7 @@ export function createEditorStore(api: EditorApi) {
         });
         await get().loadRecent();
       } catch (error) {
-        set({ saving: false, error: String(error) });
+        set({ saving: false, error: errorMessage(error) });
       }
     },
     async create(req) {
@@ -159,7 +160,7 @@ export function createEditorStore(api: EditorApi) {
         });
         await get().loadRecent();
       } catch (error) {
-        set({ saving: false, error: String(error) });
+        set({ saving: false, error: errorMessage(error) });
       }
     },
     async save() {
@@ -174,7 +175,7 @@ export function createEditorStore(api: EditorApi) {
         set({ saving: false, dirty: false, notice: "Saved" });
         return true;
       } catch (error) {
-        set({ saving: false, error: String(error) });
+        set({ saving: false, error: errorMessage(error) });
         return false;
       }
     },
@@ -216,7 +217,7 @@ export function createEditorStore(api: EditorApi) {
           },
         });
       } catch (error) {
-        set({ error: String(error) });
+        set({ error: errorMessage(error) });
       }
     },
     addScene() {
@@ -344,7 +345,7 @@ export function createEditorStore(api: EditorApi) {
           });
         }
       } catch (error) {
-        set({ error: String(error) });
+        set({ error: errorMessage(error) });
       }
     },
     closePreview() {

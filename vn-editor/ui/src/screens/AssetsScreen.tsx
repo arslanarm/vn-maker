@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
+import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
 const KINDS = [
@@ -34,7 +35,7 @@ export function AssetsScreen() {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("image");
   const [files, setFiles] = useState<File[]>([]);
-  const [licence, setLicence] = useState<File | null>(null);
+  const [licences, setLicences] = useState<File[]>([]);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function AssetsScreen() {
       if (dropped.length === 0) return;
       setKind("image");
       setFiles(dropped);
-      setLicence(null);
+      setLicences([]);
       setReport(null);
       setError(null);
       setOpen(true);
@@ -77,12 +78,14 @@ export function AssetsScreen() {
             bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
           })),
         );
-        if (kind === "font" && licence) {
-          sources.push({
-            kind: "bytes",
-            name: licence.name,
-            bytes: Array.from(new Uint8Array(await licence.arrayBuffer())),
-          });
+        if (kind === "font") {
+          for (const licence of licences) {
+            sources.push({
+              kind: "bytes",
+              name: licence.name,
+              bytes: Array.from(new Uint8Array(await licence.arrayBuffer())),
+            });
+          }
         }
       } else {
         const paths = await api.pickImportFiles(kind);
@@ -96,8 +99,14 @@ export function AssetsScreen() {
         setError("Choose at least one file.");
         return;
       }
-      if (kind === "font" && !sources.some((source) => source.kind === "path" && !/\.(ttf|otf)$/i.test(source.path ?? ""))) {
-        if (infoMock ? !licence : sources.length < 2) {
+      if (kind === "font") {
+        const hasLicence = infoMock
+          ? licences.length > 0
+          : sources.some(
+              (source) =>
+                source.kind === "path" && /\.(txt|md)$/i.test(source.path ?? ""),
+            );
+        if (!hasLicence) {
           setError("A font import needs its licence file.");
           return;
         }
@@ -105,9 +114,12 @@ export function AssetsScreen() {
       const result = await api.assetsImport({ kind, sources });
       setReport(result);
       await refresh();
-      if (result.errors.length === 0) setFiles([]);
+      if (result.errors.length === 0) {
+        setFiles([]);
+        setLicences([]);
+      }
     } catch (cause) {
-      setError(String(cause));
+      setError(errorMessage(cause));
     }
   }
 
@@ -121,7 +133,7 @@ export function AssetsScreen() {
       setPendingDelete(null);
       await refresh();
     } catch (cause) {
-      setError(String(cause));
+      setError(errorMessage(cause));
     }
   }
 
@@ -139,7 +151,7 @@ export function AssetsScreen() {
         });
       }
     } catch (cause) {
-      setError(String(cause));
+      setError(errorMessage(cause));
     }
   }
 
@@ -206,8 +218,15 @@ export function AssetsScreen() {
             </label>
             {kind === "font" && (
               <label>
-                Licence file
-                <input type="file" onChange={(event) => setLicence(event.target.files?.[0] ?? null)} />
+                Licence files
+                <input
+                  type="file"
+                  multiple
+                  accept=".txt,.md,text/plain,text/markdown"
+                  onChange={(event) =>
+                    setLicences(Array.from(event.target.files ?? []))
+                  }
+                />
               </label>
             )}
             {error && <div className="error" role="alert">{error}</div>}
