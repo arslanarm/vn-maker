@@ -63,11 +63,20 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
         Step::Sound { asset } if asset == "assets/audio/tone.ogg"
     ));
 
-    // ...and the OGG actually decodes.
+    // ...and the OGG decodes fully, matching the source duration (~1.218 s).
     let mut reader = lewton::inside_ogg::OggStreamReader::new(Cursor::new(ogg.to_vec())).unwrap();
-    assert!(reader.ident_hdr.audio_channels >= 1);
-    let packet = reader.read_dec_packet().unwrap();
-    assert!(packet.is_some(), "at least one decodable audio packet");
+    let rate = reader.ident_hdr.audio_sample_rate as f64;
+    assert_eq!(rate, 44_100.0);
+    assert_eq!(reader.ident_hdr.audio_channels, 1);
+    let mut frames = 0u64;
+    while let Some(packet) = reader.read_dec_packet().unwrap() {
+        frames += packet.first().map_or(0, Vec::len) as u64;
+    }
+    let seconds = frames as f64 / rate;
+    assert!(
+        (seconds - 1.218).abs() < 0.1,
+        "decoded {seconds:.3}s, expected ~1.218s"
+    );
 }
 
 #[test]
@@ -89,8 +98,16 @@ fn font_is_subset_shipped_with_its_licence() {
     let subset = bundle.asset(FONT_PATH).expect("subset font in bundle");
     assert!(!subset.is_empty() && subset.len() < font.len());
     assert!(bundle.asset(FONT_LICENSE_PATH).is_some());
-    // Still a parseable OpenType font.
-    read_fonts::FontRef::new(subset).unwrap();
+    // Still a parseable OpenType font with cmap entries for the project text.
+    use read_fonts::TableProvider;
+    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let cmap = font_ref.cmap().unwrap();
+    for character in "Привет你好AЖ。Save".chars() {
+        assert!(
+            cmap.map_codepoint(character).is_some(),
+            "subset cmap is missing {character:?}"
+        );
+    }
 }
 
 #[test]

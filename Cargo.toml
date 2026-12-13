@@ -22,7 +22,7 @@ serde_path_to_error = "0.1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # Media pipeline (vn-export): MP3 decode, Vorbis encode, font subsetting.
-rmp3 = { version = "0.3", features = ["float"] }   # CC0-1.0
+puremp3 = "0.1"                                      # MIT OR CC0-1.0 (pure Rust)
 chelys-vorbis = "0.0.3"                             # MIT
 chelys-ogg = "0.0.3"                                # MIT
 skera = "0.10"                                      # MIT OR Apache-2.0
