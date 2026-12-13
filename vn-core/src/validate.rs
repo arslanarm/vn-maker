@@ -52,6 +52,8 @@ pub enum IssueKind {
     UnknownVariable,
     TypeMismatch,
     UnrenderableCharacters,
+    /// Export-only: the exporter fell back to a font that cannot render all text.
+    FontFallback,
 }
 
 impl IssueKind {
@@ -71,6 +73,7 @@ impl IssueKind {
             IssueKind::UnknownVariable => "unknown_variable",
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
+            IssueKind::FontFallback => "font_fallback",
         }
     }
 }
@@ -200,6 +203,7 @@ impl<'a> Validator<'a> {
     fn run(&mut self) {
         self.check_ids_and_variables();
         self.check_start_scene();
+        self.check_renderable(None, None, "title", &self.project.meta.title.clone());
         self.check_characters();
         for scene in self.project.scenes.values() {
             self.check_scene(scene);
@@ -367,6 +371,8 @@ impl<'a> Validator<'a> {
 
     fn check_characters(&mut self) {
         for (id, character) in &self.project.characters {
+            let field = format!("characters/{id}.display_name");
+            self.check_renderable(None, None, &field, &character.display_name);
             for (expression, path) in &character.expressions {
                 if !is_valid_asset_path(path) {
                     self.push(
@@ -399,6 +405,7 @@ impl<'a> Validator<'a> {
 
     fn check_scene(&mut self, scene: &'a Scene) {
         let scene_id = scene.id.as_str();
+        self.check_renderable(Some(scene_id), None, "title", &scene.title);
         for (index, step) in scene.steps.iter().enumerate() {
             match step {
                 Step::Background { asset } => {
@@ -454,8 +461,13 @@ impl<'a> Validator<'a> {
                         );
                     }
                 }
-                Step::Line { text, .. } => {
-                    self.check_renderable(scene_id, index, text);
+                Step::Line { speaker, text } => {
+                    self.check_renderable(Some(scene_id), Some(index), "text", text);
+                    if let Some(speaker) = speaker {
+                        if self.project.character(speaker).is_none() {
+                            self.check_renderable(Some(scene_id), Some(index), "speaker", speaker);
+                        }
+                    }
                 }
                 Step::Music { asset, .. } => {
                     if let Some(asset) = asset {
@@ -480,7 +492,13 @@ impl<'a> Validator<'a> {
         self.check_exit(scene);
     }
 
-    fn check_renderable(&mut self, scene: &str, step: usize, text: &str) {
+    fn check_renderable(
+        &mut self,
+        scene: Option<&str>,
+        step: Option<usize>,
+        field: &str,
+        text: &str,
+    ) {
         let Some(coverable) = self.coverable else {
             return;
         };
@@ -505,15 +523,18 @@ impl<'a> Validator<'a> {
         if truncated {
             list.push("…".into());
         }
+        let where_ = match scene {
+            Some(scene) => format!("Scene \"{}\"", self.label(scene)),
+            None => "The project".to_string(),
+        };
         self.push(
             Severity::Warning,
             IssueKind::UnrenderableCharacters,
-            Some(scene),
-            Some(step),
-            "text",
+            scene,
+            step,
+            field,
             format!(
-                "Scene \"{}\" uses characters the game font can't show: {}. Add a different font or change the text.",
-                self.label(scene),
+                "{where_} uses characters the game font can't show: {}. Add a different font or change the text.",
                 list.join(", ")
             ),
         );
@@ -604,6 +625,12 @@ impl<'a> Validator<'a> {
                             ),
                         );
                     }
+                    self.check_renderable(
+                        Some(scene_id),
+                        None,
+                        &format!("options[{index}].text"),
+                        &option.text,
+                    );
                     if let Some(condition) = &option.condition {
                         self.check_condition(
                             scene_id,

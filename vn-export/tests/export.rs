@@ -6,7 +6,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use vn_core::validate::IssueKind;
 use vn_export::export::{export, ExportError, ExportOptions, ExportTarget};
+use vn_export::{PLACEHOLDER_FONT_PATH, PLACEHOLDER_LICENSE_PATH};
 
 fn temp_dir(tag: &str) -> PathBuf {
     let nanos = SystemTime::now()
@@ -107,7 +109,6 @@ fn exports_linux_tar_gz_with_executable_mode() {
     .expect("export linux");
     assert_eq!(report.game_name, "Test_Game");
     assert!(report.bundle_size > 0);
-    assert!(report.warnings.is_empty());
     assert_eq!(report.output, out.join("Test_Game-linux.tar.gz"));
 
     let entries = tar_entries(&report.output);
@@ -306,6 +307,45 @@ fn validation_errors_refuse_the_export() {
     .expect_err("invalid project must be refused");
     assert!(matches!(error, ExportError::Validation { .. }), "{error}");
     assert!(error.to_string().contains("missing"), "{error}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn export_warns_about_choices_the_font_cannot_render() {
+    let dir = temp_dir("coverage");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":1,"title":"Coverage","start_scene":"s"}"#,
+    );
+    write(
+        &project.join("scenes/s.json"),
+        r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"choice","options":[{"text":"龍","target":"s"}]}}"#
+            .as_bytes(),
+    );
+    fake_templates(&templates);
+
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let font = std::fs::read(repo.join(PLACEHOLDER_FONT_PATH)).unwrap();
+    let licence = std::fs::read(repo.join(PLACEHOLDER_LICENSE_PATH)).unwrap();
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions {
+            font: Some(&font),
+            font_license: Some(&licence),
+            progress: None,
+        },
+    )
+    .expect("export with coverage warnings");
+    assert!(report.warnings.iter().any(|warning| {
+        warning.kind == IssueKind::UnrenderableCharacters && warning.field == "options[0].text"
+    }));
 
     std::fs::remove_dir_all(&dir).ok();
 }

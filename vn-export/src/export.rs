@@ -17,9 +17,9 @@ use std::fs;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
-use vn_core::validate::{AssetIndex, Issue, Severity};
+use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
-use crate::{collect_files, load_project, PackOptions};
+use crate::{collect_files, discover_font_paths, load_project, FontSource, PackOptions};
 
 /// Where a build runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,6 +164,34 @@ pub fn export(
     collect_files(project_dir, project_dir, &mut files)?;
     let project = load_project(&files)?;
 
+    // Resolve the font the same way the pack CLI does: explicit options win,
+    // otherwise the fetched full font, then the committed placeholder.
+    let mut owned_font: Option<Vec<u8>> = None;
+    let mut owned_license: Option<Vec<u8>> = None;
+    let mut font_warning: Option<Issue> = None;
+    if options.font.is_none() {
+        match discover_font_paths() {
+            Some((FontSource::Full, font, licence)) => {
+                owned_font = Some(read_font_file(font)?);
+                owned_license = Some(read_font_file(licence)?);
+            }
+            Some((FontSource::Placeholder, font, licence)) => {
+                owned_font = Some(read_font_file(font)?);
+                owned_license = Some(read_font_file(licence)?);
+                font_warning = Some(font_fallback(
+                    "The full Noto CJK font is not available; this export uses the small placeholder subset and cannot show arbitrary CJK text. Run scripts/fetch-font.sh before exporting.",
+                ));
+            }
+            None => {
+                font_warning = Some(font_fallback(
+                    "No font is available for this export; the game will use the player's built-in placeholder and cannot show arbitrary CJK text. Run scripts/fetch-font.sh before exporting.",
+                ));
+            }
+        }
+    }
+    let font = options.font.or(owned_font.as_deref());
+    let font_license = options.font_license.or(owned_license.as_deref());
+
     say("Checking the story");
     let assets = AssetIndex::from_paths(
         files
@@ -171,7 +199,12 @@ pub fn export(
             .filter(|path| path.starts_with("assets/"))
             .cloned(),
     );
-    let issues = vn_core::validate::validate(&project, &assets);
+    let issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
+        Some(coverable) => {
+            vn_core::validate::validate_with_coverage(&project, &assets, Some(&coverable))
+        }
+        None => vn_core::validate::validate(&project, &assets),
+    };
     let errors: Vec<Issue> = issues
         .iter()
         .filter(|issue| issue.severity == Severity::Error)
@@ -180,10 +213,13 @@ pub fn export(
     if !errors.is_empty() {
         return Err(ExportError::Validation { errors });
     }
-    let warnings: Vec<Issue> = issues
+    let mut warnings: Vec<Issue> = issues
         .into_iter()
         .filter(|issue| issue.severity == Severity::Warning)
         .collect();
+    if let Some(warning) = font_warning {
+        warnings.push(warning);
+    }
 
     let template_dir = templates_dir.join(target.as_str());
     let template_file = match target {
@@ -199,13 +235,7 @@ pub fn export(
     }
 
     say("Packing the game bundle");
-    let bundle = crate::pack_project_with(
-        files,
-        PackOptions {
-            font: options.font,
-            font_license: options.font_license,
-        },
-    )?;
+    let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
 
     let game_name = safe_file_name(&project.meta.title);
     fs::create_dir_all(out_dir).map_err(|error| io_error(out_dir, error))?;
@@ -234,6 +264,24 @@ pub fn export(
         bundle_size: bundle.len(),
         warnings,
     })
+}
+
+fn read_font_file(path: &str) -> Result<Vec<u8>, ExportError> {
+    std::fs::read(path).map_err(|error| ExportError::Io {
+        path: PathBuf::from(path),
+        message: error.to_string(),
+    })
+}
+
+fn font_fallback(message: &str) -> Issue {
+    Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::FontFallback,
+        scene: None,
+        step: None,
+        field: "font".into(),
+        message: message.into(),
+    }
 }
 
 /// Linux build: `<Game>-linux.tar.gz` with the player at

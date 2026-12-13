@@ -8,8 +8,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 OUT="dist/e2e-export"
-FONT="vn-player/assets/font/NotoSansCJKsc-subset.otf"
-LICENSE="vn-player/assets/font/OFL.txt"
 
 need_build=0
 for target in linux web windows; do
@@ -33,9 +31,7 @@ export_one() {
     "$CLI" examples/demo \
         --target "$1" \
         --templates dist/templates \
-        --out "$OUT" \
-        --font "$FONT" \
-        --license "$LICENSE"
+        --out "$OUT"
 }
 
 for target in linux windows web; do

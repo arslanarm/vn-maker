@@ -569,3 +569,34 @@ fn invalid_game_id_is_an_error_but_empty_is_fine() {
         .iter()
         .any(|i| i.kind == IssueKind::InvalidGameId));
 }
+
+#[test]
+fn unrenderable_characters_cover_choice_options_and_titles() {
+    let mut project = base_project();
+    project.meta.title = "Крыша".into();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Choice {
+        options: vec![ChoiceOption {
+            text: "龍".into(),
+            target: "end".into(),
+            condition: None,
+            effects: vec![],
+        }],
+    };
+    let mut coverable = BTreeSet::new();
+    for c in "КрыаHelloBye".chars() {
+        coverable.insert(u32::from(c));
+    }
+    let issues = validate_with_coverage(&project, &base_assets(), Some(&coverable));
+    assert!(has(
+        &issues,
+        IssueKind::UnrenderableCharacters,
+        None,
+        "title"
+    ));
+    assert!(has(
+        &issues,
+        IssueKind::UnrenderableCharacters,
+        Some("start"),
+        "options[0].text"
+    ));
+}
