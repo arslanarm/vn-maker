@@ -20,7 +20,7 @@ test("open the demo, see scenes, save", async ({ page }) => {
   await title.fill("Rooftop revised");
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
   await expect(save).toBeDisabled();
 });
 
@@ -67,7 +67,7 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
     });
   });
   await page.getByRole("button", { name: "Play from here" }).click();
-  const status = page.getByRole("status");
+  const status = page.locator(".error[role=\"status\"]");
   await expect(status).toContainText(/scene "missing" was not found/i);
   await expect(status).not.toContainText("[object Object]");
 });
@@ -129,7 +129,7 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await expect(page.getByText(/cannot be reached/i)).toBeVisible();
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 });
 
 test("theme search and slider update the live preview", async ({ page }) => {
@@ -173,7 +173,7 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await color.fill("#ff0000");
   await expect(page.getByText("Live preview")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 
   await page.getByRole("button", { name: "Play from here" }).click();
   await expect(page.getByRole("dialog", { name: "Mock preview" })).toBeVisible();

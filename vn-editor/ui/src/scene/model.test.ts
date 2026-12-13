@@ -10,6 +10,8 @@ import {
   createStep,
   duplicateStep,
   moveStep,
+  reorderStep,
+  reorderItems,
   customPosition,
   paginationEstimate,
   positionMode,
@@ -85,6 +87,9 @@ describe("scene model", () => {
     expect(duplicated.steps[1].id).not.toBe(duplicated.steps[0].id);
     const moved = moveStep(base, 0, 1);
     expect(moved.steps[0]).toBe(set);
+    const reordered = reorderStep(base, 1, 0);
+    expect(reordered.steps[0]).toBe(set);
+    expect(reorderItems(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
   });
 
   it("creates scenes/exits and refuses to remove the last scene", () => {
