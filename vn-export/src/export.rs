@@ -263,6 +263,27 @@ pub fn export(
     say("Packing the game bundle");
     let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
 
+    let packed = vn_core::bundle::Bundle::open(&bundle)?;
+    let theme = packed.theme().cloned().unwrap_or_default();
+    let page_title = theme
+        .screen
+        .window_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or(&project.meta.title)
+        .to_string();
+    let favicon = theme.screen.icon.as_deref().and_then(|path| {
+        packed.asset(path).map(|bytes| {
+            let extension = path
+                .rsplit_once('.')
+                .map(|(_, ext)| ext.to_ascii_lowercase())
+                .filter(|ext| matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif"))
+                .unwrap_or_else(|| "png".to_string());
+            (format!("favicon.{extension}"), bytes.to_vec())
+        })
+    });
+
     let game_name = safe_file_name(&project.meta.title);
     fs::create_dir_all(out_dir).map_err(|error| io_error(out_dir, error))?;
 
@@ -275,7 +296,10 @@ pub fn export(
             &template_dir,
             out_dir,
             &game_name,
-            &project.meta.title,
+            &page_title,
+            favicon
+                .as_ref()
+                .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
             &bundle,
         )?,
     };
@@ -491,6 +515,7 @@ fn export_web_zip(
     out_dir: &Path,
     game_name: &str,
     title: &str,
+    favicon: Option<(&str, &[u8])>,
     bundle: &[u8],
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-web.zip"));
@@ -507,9 +532,13 @@ fn export_web_zip(
         let mut bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
         if name == "index.html" {
             let html = String::from_utf8_lossy(&bytes).into_owned();
-            bytes = set_html_title(&html, title).into_bytes();
+            let favicon_name = favicon.map(|(name, _)| name);
+            bytes = configure_web_html(&html, title, favicon_name).into_bytes();
         }
         add_zip_entry(&mut zip, name, &bytes, 0o644)?;
+    }
+    if let Some((name, bytes)) = favicon {
+        add_zip_entry(&mut zip, name, bytes, 0o644)?;
     }
     add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
     add_license_entries(&mut zip, template_dir, bundle)?;
@@ -709,6 +738,30 @@ pub fn set_html_title(html: &str, title: &str) -> String {
     out.push_str("</title>");
     out.push_str(&html[end..]);
     out
+}
+
+/// Set the page title and, when a favicon exists, point the page at it.
+pub fn configure_web_html(html: &str, title: &str, favicon: Option<&str>) -> String {
+    let html = set_html_title(html, title);
+    match favicon {
+        Some(name) => {
+            let link = format!("<link rel=\"icon\" href=\"{}\">", escape_html(name));
+            if html.contains("<link rel=\"icon\" href=\"data:,\"") {
+                html.replace("<link rel=\"icon\" href=\"data:,\" />", &link)
+                    .replace("<link rel=\"icon\" href=\"data:,\">", &link)
+            } else if let Some(head_end) = html.find("</head>") {
+                let mut out = String::with_capacity(html.len() + link.len());
+                out.push_str(&html[..head_end]);
+                out.push_str(&link);
+                out.push('\n');
+                out.push_str(&html[head_end..]);
+                out
+            } else {
+                html
+            }
+        }
+        None => html,
+    }
 }
 
 fn escape_html(text: &str) -> String {

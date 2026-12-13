@@ -68,6 +68,16 @@ pub fn slot_storage_key(game_id: &str, index: usize) -> String {
     format!("vn:{game_id}:slot_{index:02}")
 }
 
+/// Native file name of a slot thumbnail (PNG), next to the slot JSON.
+pub fn thumbnail_file_name(index: usize) -> String {
+    format!("thumb_{index:02}.png")
+}
+
+/// localStorage key of a slot thumbnail (base64 PNG).
+pub fn thumbnail_storage_key(game_id: &str, index: usize) -> String {
+    format!("vn:{game_id}:slot_{index:02}.thumb")
+}
+
 /// localStorage key of the persistent data (settings + seen lines).
 pub fn persistent_storage_key(game_id: &str) -> String {
     format!("vn:{game_id}:persistent")
@@ -164,6 +174,47 @@ impl Store {
             .max_by_key(|(_, slot)| slot.timestamp)
     }
 
+    /// Store a slot thumbnail (PNG bytes). `index` is 1-based.
+    pub fn save_thumbnail(&self, index: usize, png: &[u8]) -> Result<(), StoreError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.write_bytes(&thumbnail_file_name(index), png)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.write(
+                &thumbnail_storage_key(&self.game_id, index),
+                &base64_encode(png),
+            )
+        }
+    }
+
+    /// Load a slot thumbnail, or `None` if it is absent/empty/corrupt.
+    pub fn load_thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::fs::read(self.dir.join(thumbnail_file_name(index))).ok()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.read(&thumbnail_storage_key(&self.game_id, index))
+                .filter(|text| !text.is_empty())
+                .and_then(|text| base64_decode(&text))
+        }
+    }
+
+    /// Remove a stale thumbnail (e.g. when thumbnails are turned off).
+    pub fn clear_thumbnail(&self, index: usize) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = std::fs::remove_file(self.dir.join(thumbnail_file_name(index)));
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = self.write(&thumbnail_storage_key(&self.game_id, index), "");
+        }
+    }
+
     /// Persistent data; missing or corrupt data falls back to defaults.
     pub fn load_persistent(&self) -> Persistent {
         self.read(&self.persistent_location())
@@ -216,10 +267,15 @@ impl Store {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn write(&self, name: &str, value: &str) -> Result<(), StoreError> {
+        self.write_bytes(name, value.as_bytes())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
         std::fs::create_dir_all(&self.dir).map_err(|error| StoreError::Write {
             message: format!("cannot create save folder: {error}"),
         })?;
-        std::fs::write(self.dir.join(name), value).map_err(|error| StoreError::Write {
+        std::fs::write(self.dir.join(name), bytes).map_err(|error| StoreError::Write {
             message: format!("cannot write save file: {error}"),
         })
     }
@@ -374,6 +430,76 @@ mod web_storage {
     }
 }
 
+/// Minimal standard base64 (no crate dependency); used for web thumbnails.
+#[cfg(any(target_arch = "wasm32", test))]
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    fn value(byte: u8) -> Option<u32> {
+        Some(match byte {
+            b'A'..=b'Z' => (byte - b'A') as u32,
+            b'a'..=b'z' => (byte - b'a' + 26) as u32,
+            b'0'..=b'9' => (byte - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        })
+    }
+    if !text.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index + 3 < bytes.len() {
+        let a = value(bytes[index])?;
+        let b = value(bytes[index + 1])?;
+        let c = if bytes[index + 2] == b'=' {
+            0
+        } else {
+            value(bytes[index + 2])?
+        };
+        let d = if bytes[index + 3] == b'=' {
+            0
+        } else {
+            value(bytes[index + 3])?
+        };
+        let n = (a << 18) | (b << 12) | (c << 6) | d;
+        out.push((n >> 16) as u8);
+        if bytes[index + 2] != b'=' {
+            out.push((n >> 8) as u8);
+        }
+        if bytes[index + 3] != b'=' {
+            out.push(n as u8);
+        }
+        index += 4;
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,6 +568,13 @@ mod tests {
         assert_eq!(slots.len(), 2);
         assert_eq!(store.latest_slot().unwrap().0, 2);
 
+        // Thumbnails stay separate from the slot JSON: a plain/old save still
+        // loads without one, and a saved thumbnail does not affect it.
+        assert!(store.load_thumbnail(1).is_none());
+        store.save_thumbnail(1, b"png").unwrap();
+        assert!(store.load_slot(1).is_some());
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"png"[..]));
+
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -481,6 +614,27 @@ mod tests {
         assert!(loaded.settings.auto_advance);
         assert!(loaded.is_seen(&vn_core::story::LineKey::new("s", 2)));
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn base64_round_trips() {
+        for data in [&b""[..], b"a", b"ab", b"abc", &[0u8, 255, 128, 1, 2, 3]] {
+            let encoded = base64_encode(data);
+            assert_eq!(base64_decode(&encoded).as_deref(), Some(data));
+        }
+        assert!(base64_decode("!!!").is_none());
+    }
+
+    #[test]
+    fn thumbnails_round_trip_on_disk() {
+        let dir = temp_dir("thumbs");
+        let store = Store::at(&dir, "g");
+        assert!(store.load_thumbnail(1).is_none());
+        store.save_thumbnail(1, b"PNGDATA").unwrap();
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"PNGDATA"[..]));
+        store.clear_thumbnail(1);
+        assert!(store.load_thumbnail(1).is_none());
         std::fs::remove_dir_all(&dir).ok();
     }
 

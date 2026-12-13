@@ -264,6 +264,53 @@ fn ships_both_font_licenses() {
 }
 
 #[test]
+fn web_export_uses_theme_window_title_and_favicon() {
+    let dir = temp_dir("web-theme");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    minimal_project(&project, r#"{"type":"line","text":"hi"}"#);
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":1,"screen":{"window_title":"Themed Title","icon":"assets/images/icon.png"}}"#,
+    );
+    write(
+        &project.join("assets/images/icon.png"),
+        b"fake-png-icon-bytes",
+    );
+    fake_templates(&templates);
+
+    export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export web with theme");
+    let mut archive = zip_entries(&out.join("Test_Game-web.zip"));
+
+    let mut html = String::new();
+    archive
+        .by_name("index.html")
+        .unwrap()
+        .read_to_string(&mut html)
+        .unwrap();
+    assert!(html.contains("<title>Themed Title</title>"), "{html}");
+    assert!(html.contains("href=\"favicon.png\""), "{html}");
+
+    let mut icon = Vec::new();
+    archive
+        .by_name("favicon.png")
+        .expect("favicon in zip")
+        .read_to_end(&mut icon)
+        .unwrap();
+    assert_eq!(icon, b"fake-png-icon-bytes");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn exports_macos_zip_with_app_and_executable_mode() {
     let dir = temp_dir("macos");
     let project = dir.join("project");

@@ -35,6 +35,7 @@ fn collect(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
             .collect::<Vec<_>>()
             .join("/");
         let packed = relative == "project.json"
+            || relative == "theme.json"
             || relative.starts_with("characters/")
             || relative.starts_with("scenes/")
             || relative.starts_with("assets/");
