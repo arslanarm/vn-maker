@@ -9,10 +9,19 @@ test("open the demo, see scenes, save", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Hallway/ })).toBeVisible();
 
   await page.getByRole("button", { name: /Rooftop/ }).click();
-  await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");
+  const title = page.getByLabel("Scene title");
+  await expect(title).toHaveValue("Rooftop");
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await page.keyboard.press("Control+s");
+  await expect(save).toBeDisabled();
+
+  await title.fill("Rooftop revised");
+  await expect(save).toBeEnabled();
+  await save.click();
   await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(save).toBeDisabled();
 });
 
 test("scene editor: edit a line, add a choice option, delete a step, flag and save", async ({

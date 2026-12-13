@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Tab } from "../state/editor";
+import { isSaveShortcut, saveDisabled } from "../save";
 import { useEditor } from "../store";
 import { AssetsScreen } from "./AssetsScreen";
 import { CharactersScreen } from "./CharactersScreen";
@@ -39,6 +40,17 @@ export function Shell() {
   } = useEditor();
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSaveShortcut(event)) return;
+      event.preventDefault();
+      const state = useEditor.getState();
+      if (!saveDisabled(state.saving, state.dirty)) void state.save();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault();
     const drop = (event: DragEvent) => {
       event.preventDefault();
@@ -70,7 +82,11 @@ export function Shell() {
           {infoMock && <span className="badge">mock</span>}
         </div>
         <div className="actions">
-          <button className="primary" disabled={saving} onClick={() => void save()}>
+          <button
+            className="primary"
+            disabled={saveDisabled(saving, dirty)}
+            onClick={() => void save()}
+          >
             {saving ? "Saving…" : "Save"}
           </button>
           <button
