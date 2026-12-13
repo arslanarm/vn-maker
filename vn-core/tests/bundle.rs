@@ -245,3 +245,29 @@ fn pack_refuses_missing_assets() {
         other => panic!("expected Invalid, got {other:?}"),
     }
 }
+
+#[test]
+fn unsafe_game_ids_are_refused() {
+    let files = demo_files();
+
+    // A manifest carrying a path-like id is refused on open.
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    manifest.game_id = Some("../escape".into());
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::InvalidGameId { .. }
+    ));
+
+    // And packing refuses a project whose game_id is not a slug.
+    let mut files = demo_files();
+    let project = files.get_mut("project.json").unwrap();
+    let text = String::from_utf8(project.clone())
+        .unwrap()
+        .replace("\"krysha_demo\"", "\"../escape\"");
+    *project = text.into_bytes();
+    assert!(matches!(
+        pack(&files).unwrap_err(),
+        BundleError::InvalidGameId { .. }
+    ));
+}
