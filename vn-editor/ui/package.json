@@ -12,7 +12,8 @@
     "build:mock": "npm run build",
     "preview": "vite preview --strictPort",
     "test": "vitest run",
-    "e2e": "npm run build:mock && playwright test"
+    "e2e": "npm run build:mock && playwright test",
+    "tauri:dev": "node scripts/tauri-dev.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "22.10.2",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",

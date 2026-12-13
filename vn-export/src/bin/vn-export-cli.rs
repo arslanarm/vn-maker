@@ -16,7 +16,8 @@ fn print_usage() {
         "usage:\n  \
          vn-export-cli <project-dir> --target linux|windows|web|macos \\\n    \
          --templates <dir> --out <dir> [--font <.otf> --license <.txt>]\n  \
-         vn-export-cli notices --target <rust-triple> --out <THIRD_PARTY.txt>"
+         vn-export-cli notices --target <rust-triple> --out <THIRD_PARTY.txt>\n\
+         vn-export-cli notices-editor --target <rust-triple> --out <THIRD_PARTY.txt>"
     );
 }
 
@@ -33,6 +34,7 @@ fn main() -> ExitCode {
     }
     let result = match args.first().map(String::as_str) {
         Some("notices") => notices(&args[1..]),
+        Some("notices-editor") => notices_editor(&args[1..]),
         Some("-h" | "--help") => return usage(),
         _ => run_export(&args),
     };
@@ -62,6 +64,25 @@ fn notices(args: &[String]) -> Result<(), String> {
     let target = target.ok_or("--target is required")?;
     let out = out.ok_or("--out is required")?;
     vn_export::notices::generate(&target, &out)
+}
+
+fn notices_editor(args: &[String]) -> Result<(), String> {
+    let mut target = None;
+    let mut out = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--target" => target = Some(value(&mut iter, "--target")?),
+            "--out" => out = Some(PathBuf::from(value(&mut iter, "--out")?)),
+            other => {
+                print_usage();
+                return Err(format!("unexpected argument `{other}`"));
+            }
+        }
+    }
+    let target = target.ok_or("--target is required")?;
+    let out = out.ok_or("--out is required")?;
+    vn_export::notices::generate_for("vn-editor", &[], &target, &out)
 }
 
 fn run_export(args: &[String]) -> Result<(), String> {
