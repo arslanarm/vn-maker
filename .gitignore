@@ -1,0 +1,13 @@
+# Rust build output
+/target/
+**/target/
+
+# Node / editor UI
+node_modules/
+dist/
+
+# Export artefacts
+*.zip
+
+# Screenshots and scratch files go to task threads, not git
+/screenshots/

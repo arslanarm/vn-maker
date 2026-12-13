@@ -1,0 +1,10 @@
+[package]
+name = "vn-player"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "VN-Maker game runtime (macroquad, native + wasm32). Loads a bundle and plays it."
+
+[dependencies]
+vn-core = { workspace = true }

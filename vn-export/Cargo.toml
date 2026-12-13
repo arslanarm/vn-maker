@@ -1,0 +1,10 @@
+[package]
+name = "vn-export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Packs a VN-Maker project into a bundle and combines it with a prebuilt player per target."
+
+[dependencies]
+vn-core = { workspace = true }
