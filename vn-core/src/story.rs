@@ -530,6 +530,21 @@ impl<'a> Story<'a> {
                             asset: asset.clone(),
                         };
                     }
+                    Step::Jump { to, when, .. } => {
+                        if when.as_ref().is_none_or(|condition| {
+                            evaluate_condition(&self.state.variables, condition)
+                        }) {
+                            transitions += 1;
+                            if transitions > MAX_TRANSITIONS_PER_ADVANCE {
+                                return self.end_stuck();
+                            }
+                            self.state.visual.current_line = None;
+                            if !self.jump(to.clone()) {
+                                return Event::End;
+                            }
+                        }
+                        continue;
+                    }
                     Step::Set {
                         variable, value, ..
                     } => {
@@ -786,7 +801,15 @@ fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError
         let Some(scene) = project.scene(&id) else {
             continue;
         };
-        let targets: Vec<&str> = match &scene.exit {
+        let mut targets: Vec<&str> = scene
+            .steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Jump { to, .. } => Some(to.as_str()),
+                _ => None,
+            })
+            .collect();
+        targets.extend(match &scene.exit {
             Exit::Goto { scene } => vec![scene.as_str()],
             Exit::Choice { options } => options.iter().map(|o| o.target.as_str()).collect(),
             Exit::Branch { cases, default } => cases
@@ -795,7 +818,7 @@ fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError
                 .chain(std::iter::once(default.as_str()))
                 .collect(),
             Exit::End => Vec::new(),
-        };
+        });
         for target in targets {
             if project.scene(target).is_none() {
                 return Err(StoryError::UnknownTarget {

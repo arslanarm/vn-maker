@@ -528,6 +528,24 @@ impl<'a> Validator<'a> {
                 Step::Sound { asset, .. } => {
                     self.check_asset(scene_id, Some(index), "asset", asset);
                 }
+                Step::Jump { to, when, .. } => {
+                    if self.project.scene(to).is_none() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            Some(index),
+                            "to",
+                            format!(
+                                "Scene \"{}\" jumps to \"{to}\", which does not exist. Fix the target or add that scene.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    }
+                    if let Some(condition) = when {
+                        self.check_condition(scene_id, Some(index), "when", condition);
+                    }
+                }
                 Step::Set {
                     variable, value, ..
                 } => {
@@ -840,7 +858,11 @@ impl<'a> Validator<'a> {
             let Some(scene) = self.project.scene(&id) else {
                 continue;
             };
-            for target in all_targets(&scene.exit) {
+            let jump_targets = scene.steps.iter().filter_map(|step| match step {
+                Step::Jump { to, .. } => Some(to.as_str()),
+                _ => None,
+            });
+            for target in jump_targets.chain(all_targets(&scene.exit)) {
                 if self.project.scene(target).is_some() {
                     stack.push(target.to_string());
                 }
@@ -901,7 +923,11 @@ impl<'a> Validator<'a> {
         let mut seen = BTreeSet::new();
         let mut stack: Vec<String> = Vec::new();
         if let Some(scene) = self.project.scene(start) {
-            for target in exit_targets(&scene.exit) {
+            let jump_targets = scene.steps.iter().filter_map(|step| match step {
+                Step::Jump { to, .. } => Some(to.as_str()),
+                _ => None,
+            });
+            for target in jump_targets.chain(exit_targets(&scene.exit)) {
                 if silent.contains(target) {
                     stack.push(target.to_string());
                 }
