@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -267,6 +267,12 @@ pub enum Step {
         id: String,
         asset: String,
     },
+    /// Offer a choice in the middle of the scene.
+    Choice {
+        #[serde(default)]
+        id: String,
+        options: Vec<StepChoiceOption>,
+    },
     /// Leave the scene immediately when `when` is absent or true.
     Jump {
         #[serde(default)]
@@ -295,6 +301,7 @@ impl Step {
             | Step::Line { id, .. }
             | Step::Music { id, .. }
             | Step::Sound { id, .. }
+            | Step::Choice { id, .. }
             | Step::Jump { id, .. }
             | Step::Set { id, .. } => id,
         }
@@ -353,6 +360,39 @@ pub enum PositionPreset {
     Left,
     Center,
     Right,
+}
+
+/// One option of a mid-scene `choice` step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub struct StepChoiceOption {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    pub then: StepThen,
+}
+
+/// What follows a mid-scene choice option.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub enum StepThen {
+    Goto { goto: String },
+    Continue(ContinueWord),
+}
+
+/// Serialises as the bare string `"continue"`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub enum ContinueWord {
+    Continue,
 }
 
 /// What happens after a scene's last step. Tagged by `"type"`.

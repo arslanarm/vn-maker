@@ -28,6 +28,7 @@ pub fn migrate(value: Value, from: u32) -> Result<Value> {
             0 => migrate_0_to_1(value)?,
             1 => migrate_1_to_2(value)?,
             2 => migrate_2_to_3(value)?,
+            3 => migrate_3_to_4(value)?,
             other => {
                 return Err(FormatError::Migration {
                     message: format!("no migration step from format version {other}"),
@@ -73,6 +74,17 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
 /// Adds a stable `id` to every scene step (not present in v1 files). The
 /// generation rule is deterministic: `s1`, `s2`, … in step order.
 /// v2 → v3 adds the optional jump step; existing files need no field changes.
+/// v3 → v4 adds the mid-scene choice step; existing files need no changes.
+fn migrate_3_to_4(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+    if map.contains_key("title") && map.contains_key("start_scene") {
+        map.insert("format_version".into(), Value::from(4));
+    }
+    Ok(Value::Object(map))
+}
+
 fn migrate_2_to_3(value: Value) -> Result<Value> {
     let Value::Object(mut map) = value else {
         return Ok(value);

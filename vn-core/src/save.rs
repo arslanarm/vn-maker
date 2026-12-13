@@ -358,6 +358,7 @@ fn reconcile(project: &Project, state: &mut StoryState) {
                     Some(PendingChoice {
                         scene: pending.scene,
                         options: valid,
+                        step: pending.step,
                     })
                 };
             }
