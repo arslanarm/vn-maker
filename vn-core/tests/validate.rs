@@ -629,3 +629,35 @@ fn duplicate_or_empty_step_ids_are_errors() {
     let issues = check_issues(&project);
     assert!(has(&issues, IssueKind::InvalidId, Some("start"), "id"));
 }
+
+#[test]
+fn jump_cycles_are_flagged_even_when_lines_follow_the_jumps() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"jump","id":"j1","to":"end"}],"exit":{"type":"end"}}"#.into(),
+    );
+    files.insert(
+        "scenes/end.json".into(),
+        r#"{"id":"end","title":"End","graph_pos":{"x":1.0,"y":0.0},"steps":[{"type":"jump","id":"j1","to":"start"}],"exit":{"type":"end"}}"#.into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let issues = validate(&project, &base_assets());
+    assert!(has(&issues, IssueKind::Cycle, Some("start"), "exit"));
+    assert!(has(&issues, IssueKind::Cycle, Some("end"), "exit"));
+}
+
+#[test]
+fn steps_after_an_unconditional_jump_warn() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"jump","id":"j1","to":"end"},{"type":"line","id":"s2","text":"never"}],"exit":{"type":"end"}}"#.into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let issues = validate(&project, &base_assets());
+    assert!(issues.iter().any(|issue| issue.kind == IssueKind::DeadEnd
+        && issue.severity == Severity::Warning
+        && issue.field == "steps"
+        && issue.step == Some(1)));
+}

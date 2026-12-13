@@ -374,28 +374,22 @@ fn demo_walk_say_hello() {
     story.choose(0).unwrap();
     assert_eq!(story.variable("met_anna"), Some(&Value::Bool(true)));
 
-    let mut saw_hide = false;
-    let mut saw_music_stop = false;
     let end = loop {
         match story.advance() {
-            Event::Hide { character } => {
-                if character == "anna" {
-                    saw_hide = true;
-                }
-            }
-            Event::Music { asset, looping } => {
-                assert_eq!(asset, None);
-                assert!(!looping);
-                saw_music_stop = true;
-            }
             Event::End => break true,
             Event::Choice { .. } => panic!("unexpected choice"),
             _ => {}
         }
     };
     assert!(end);
-    assert!(saw_hide && saw_music_stop);
     assert_eq!(story.current_scene(), "hallway");
+    assert!(
+        !story
+            .backlog()
+            .iter()
+            .any(|line| line.text == "Привет, Анна."),
+        "the conditional jump skipped the rest of talk"
+    );
     assert_eq!(
         story.backlog().last().unwrap().text,
         "The bell rings. Time for class."
