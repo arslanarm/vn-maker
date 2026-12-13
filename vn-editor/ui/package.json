@@ -16,6 +16,8 @@
     "tauri:dev": "node scripts/tauri-dev.mjs"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
     "@tauri-apps/api": "^2.13.0",
     "@xyflow/react": "^12.12.1",
     "react": "18.3.1",

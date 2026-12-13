@@ -1,0 +1,91 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function dragHandle(page: Page, fromName: string, toName: string) {
+  const from = await page.getByRole("button", { name: fromName }).boundingBox();
+  const to = await page.getByRole("button", { name: toName }).boundingBox();
+  if (!from || !to) throw new Error("drag handle not found");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+}
+
+test("steps and choice options reorder by drag and keyboard", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+
+  const stepOrder = () =>
+    page.evaluate(() => {
+      const store = (
+        window as unknown as {
+          __VN_EDITOR_STORE__: {
+            getState(): {
+              snapshot: { project: { scenes: Record<string, { steps: { type: string }[] }> } };
+            };
+          };
+        }
+      ).__VN_EDITOR_STORE__.getState();
+      return store.snapshot.project.scenes.rooftop.steps.map((step) => step.type);
+    });
+
+  expect(await stepOrder()).toEqual([
+    "background",
+    "music",
+    "show",
+    "line",
+    "line",
+    "sound",
+  ]);
+
+  const background = page.getByRole("button", { name: "Reorder background step" });
+  await dragHandle(page, "Reorder show step", "Reorder background step");
+  await expect.poll(stepOrder).toEqual([
+    "show",
+    "background",
+    "music",
+    "line",
+    "line",
+    "sound",
+  ]);
+
+  await background.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect.poll(stepOrder).toEqual([
+    "show",
+    "music",
+    "background",
+    "line",
+    "line",
+    "sound",
+  ]);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+
+  const options = () =>
+    page.evaluate(() => {
+      const store = (
+        window as unknown as {
+          __VN_EDITOR_STORE__: {
+            getState(): {
+              snapshot: {
+                project: {
+                  scenes: Record<
+                    string,
+                    { exit: { type: string; options?: { text: string }[] } }
+                  >;
+                };
+              };
+            };
+          };
+        }
+      ).__VN_EDITOR_STORE__.getState();
+      return store.snapshot.project.scenes.rooftop.exit.options?.map((option) => option.text);
+    });
+
+  expect((await options())?.[0]).toBe("Say hello");
+  await page.getByRole("button", { name: "Reorder option 2" }).scrollIntoViewIfNeeded();
+  await dragHandle(page, "Reorder option 2", "Reorder option 1");
+  await expect.poll(options).toEqual(["好的 — уйти", "Say hello"]);
+});

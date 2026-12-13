@@ -22,7 +22,7 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
   await page.getByRole("button", { name: "Add expression" }).click();
   await expect(page.locator(".sprite-preview")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   const card = page.locator(".asset-card", { hasText: "e2e.png" });
