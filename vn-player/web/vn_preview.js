@@ -1,0 +1,65 @@
+// Preview bridge for the editor's embedded player (wasm build).
+//
+// The player reads the `?scene=<id>` / `?step=<id>` query from this plugin and
+// reports the end / stuck state back to the wrapper page:
+//   postMessage({type:"vn-preview-stuck", scene}) / {type:"vn-preview-ended"}
+// plus window.__VN_PREVIEW_ON_STUCK?.(scene) / window.__VN_PREVIEW_ON_END?.().
+//
+// Load after mq_js_bundle.js and before the wasm. Plain exported games with no
+// query string are unaffected. The notify helpers are also exposed on window so
+// tests can drive the bridge without a stuck story.
+(function () {
+  function notifyStuck(scene) {
+    var message = { type: "vn-preview-stuck", scene: scene };
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(message, "*");
+      }
+    } catch (e) {}
+    try {
+      if (typeof window.__VN_PREVIEW_ON_STUCK === "function") {
+        window.__VN_PREVIEW_ON_STUCK(scene);
+      }
+    } catch (e) {}
+  }
+
+  function notifyEnd() {
+    var message = { type: "vn-preview-ended" };
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(message, "*");
+      }
+    } catch (e) {}
+    try {
+      if (typeof window.__VN_PREVIEW_ON_END === "function") {
+        window.__VN_PREVIEW_ON_END();
+      }
+    } catch (e) {}
+  }
+
+  window.vnPreviewNotifyStuck = notifyStuck;
+  window.vnPreviewNotifyEnd = notifyEnd;
+
+  miniquad_add_plugin({
+    register_plugin: function (importObject) {
+      // UTF-8 byte length of location.search, or 0.
+      importObject.env.vn_preview_query_len = function () {
+        return new TextEncoder().encode(window.location.search).length;
+      };
+      importObject.env.vn_preview_query = function (outPtr, outCap) {
+        const bytes = new TextEncoder().encode(window.location.search);
+        if (bytes.length > outCap) return -1;
+        new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
+        return bytes.length;
+      };
+      importObject.env.vn_preview_stuck = function (scenePtr, sceneLen) {
+        notifyStuck(UTF8ToString(scenePtr, sceneLen));
+      };
+      importObject.env.vn_preview_end = function () {
+        notifyEnd();
+      };
+    },
+    name: "vn_preview",
+    version: 1,
+  });
+})();

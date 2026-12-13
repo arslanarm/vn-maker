@@ -7,6 +7,7 @@ Files:
 | `index.html` | canvas + script tags, calls `load("vn-player.wasm")` |
 | `mq_js_bundle.js` | miniquad/macroquad JS glue (WebGL, audio, sapp_jsutils, quad-net) |
 | `vn_localstorage.js` | ~30-line raw-pointer localStorage bridge (`vn_local_get` / `vn_local_set`) |
+| `vn_preview.js` | editor preview bridge: reads `?scene=`/`?step=` and posts stuck/end messages |
 
 The player fetches `game.vnb` (a packed bundle, see `spec/bundle-format`) from
 the same directory once it starts, so the served folder needs `index.html`,
@@ -69,3 +70,19 @@ It does not occur during normal play, does not affect saves, and cannot be
 suppressed from Rust. Software rendering (headless Chromium/SwiftShader) may also
 log `GPU stall due to ReadPixels` performance warnings; those are Chromium
 compositor messages, unrelated to the player. Neither affects behaviour.
+
+## Editor preview bridge (`vn_preview.js`)
+
+The wasm player imports four functions from this plugin:
+
+- `vn_preview_query_len` / `vn_preview_query` — the page's `location.search`;
+  Rust parses `?scene=<id>` and optional `?step=<stable step id>`.
+- `vn_preview_stuck(scene)` — called when `Story::stuck_at()` stops the story.
+- `vn_preview_end()` — called on a normal ending.
+
+The plugin forwards them to the parent frame as
+`postMessage({type:"vn-preview-stuck", scene})` / `{type:"vn-preview-ended"}` and
+also calls `window.__VN_PREVIEW_ON_STUCK?.(scene)` /
+`window.__VN_PREVIEW_ON_END?.()` for the wrapper. Exported games with no query
+string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
+`window.vnPreviewNotifyEnd()` are exposed so tests can drive the bridge directly.

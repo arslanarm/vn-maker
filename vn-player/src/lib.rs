@@ -9,6 +9,7 @@
 //!   wasm32.
 
 pub mod headless;
+pub mod preview;
 pub mod storage;
 
 pub mod audio;
