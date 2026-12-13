@@ -7,6 +7,15 @@ seeded from `examples/demo` and the real `vn-core` wasm validator.
 
 See `spec/editor` for the contract and `how-to-run` for the commands.
 
+## Export templates
+
+Production builds bundle `dist/templates/{linux,windows,web,macos}` as the Tauri
+`templates` resource; the host searches resources, `VN_EDITOR_TEMPLATES`, then
+`dist/templates` in the source checkout (manifest and cwd ancestors). A debug
+build from source offers **Build templates** in the Export screen when templates
+are missing/stale; release builds do not, because the templates are inside the
+app.
+
 ## Dev server ports
 
 `src-tauri/tauri.conf.json` has a **non-routable** `devUrl` placeholder

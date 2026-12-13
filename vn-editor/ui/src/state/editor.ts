@@ -50,6 +50,7 @@ export interface EditorState {
   previewEnded: boolean;
   previewError: string | null;
   loadRecent(): Promise<void>;
+  refreshAssets(): Promise<void>;
   openDemo(): Promise<void>;
   openPath(path: string): Promise<void>;
   create(req: {
@@ -131,6 +132,17 @@ export function createEditorStore(api: EditorApi) {
           api.info(),
         ]);
         set({ recent, infoMock: info.mock });
+      } catch (error) {
+        set({ error: errorMessage(error) });
+      }
+    },
+    async refreshAssets() {
+      const { snapshot, api } = get();
+      if (!snapshot) return;
+      try {
+        const assets = await api.assetsList();
+        const current = get().snapshot;
+        if (current) set({ snapshot: { ...current, assets } });
       } catch (error) {
         set({ error: errorMessage(error) });
       }

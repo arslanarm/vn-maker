@@ -312,6 +312,12 @@ export const mockApi: EditorApi = {
     return { asset: newPath, references };
   },
   async assetPreview(path) {
+    const content = contents.get(path);
+    if (content) {
+      return URL.createObjectURL(
+        new Blob([new Uint8Array(content)], { type: "application/octet-stream" }),
+      );
+    }
     return previews.get(path) ?? `/mock-demo/${path}`;
   },
   async validateProject(req) {
@@ -325,6 +331,9 @@ export const mockApi: EditorApi = {
   },
   async pickSaveFolder() {
     return null;
+  },
+  async buildTemplates() {
+    throw new Error("Building templates is only available when running the real editor from source.");
   },
   async exportTargets() {
     return [
@@ -429,8 +438,6 @@ function addMockAsset(
     path = `${folder}/${stem}_${index}${ext}`;
     index += 1;
   }
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
-  previews.set(path, url);
   contents.set(path, bytes);
   snapshot.assets = [
     ...snapshot.assets,

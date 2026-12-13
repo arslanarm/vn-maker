@@ -17,12 +17,23 @@ pub struct AppState {
     active: Mutex<Option<ActiveProject>>,
     exporting: Mutex<()>,
     last_export: Mutex<Option<PathBuf>>,
+    building_templates: Mutex<()>,
 }
 
 struct ActiveProject {
     root: PathBuf,
     project: Project,
     theme: Option<Theme>,
+}
+
+impl AppState {
+    pub fn active_project_root(&self) -> Option<PathBuf> {
+        self.active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|active| active.root.clone())
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -62,6 +73,8 @@ pub struct EditorInfo {
     pub data_dir: String,
     pub templates_dir: String,
     pub mock: bool,
+    /// True only in a source checkout debug build: the UI may offer "Build templates".
+    pub can_build_templates: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -95,14 +108,28 @@ pub(crate) fn data_dir() -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("vn-maker-editor"))
 }
 
-fn templates_dir() -> PathBuf {
-    std::env::var_os("VN_EDITOR_TEMPLATES")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::current_dir()
-                .unwrap_or_default()
-                .join("dist/templates")
-        })
+/// Search result path; `None` when templates are missing (export/preview use
+/// `templates::for_app_or_error` to list every checked location).
+pub fn templates_dir(app: &tauri::AppHandle) -> PathBuf {
+    let result = crate::templates::for_app(app);
+    result
+        .path
+        .or_else(|| result.checked.first().cloned())
+        .unwrap_or_default()
+}
+
+fn repo_root() -> Option<PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    for candidate in [cwd.clone(), cwd.join("..")] {
+        if candidate.join("scripts/build-player.sh").is_file() {
+            return Some(candidate);
+        }
+    }
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    manifest
+        .join("scripts/build-player.sh")
+        .is_file()
+        .then_some(manifest)
 }
 
 fn now_seconds() -> i64 {
@@ -167,12 +194,13 @@ fn active_root(state: &State<'_, AppState>) -> CommandResult<PathBuf> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn editor_info() -> EditorInfo {
+pub fn editor_info(app: tauri::AppHandle) -> EditorInfo {
     EditorInfo {
         version: vn_core::VERSION.to_string(),
         data_dir: data_dir().to_string_lossy().to_string(),
-        templates_dir: templates_dir().to_string_lossy().to_string(),
+        templates_dir: templates_dir(&app).to_string_lossy().to_string(),
         mock: false,
+        can_build_templates: cfg!(debug_assertions) && repo_root().is_some(),
     }
 }
 
@@ -361,8 +389,130 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn export_targets() -> Vec<TargetInfo> {
-    export::target_infos(&templates_dir())
+pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
+    match crate::templates::for_app_or_error(&app) {
+        Ok(templates) => export::target_infos(&templates),
+        Err(error) => export::target_infos(&templates_dir(&app))
+            .into_iter()
+            .map(|mut info| {
+                info.available = false;
+                info.reason = Some(error.clone());
+                info
+            })
+            .collect(),
+    }
+}
+
+/// Forward one line at a time so a long cargo build shows live progress.
+fn stream_lines<R: std::io::Read>(reader: R, mut emit: impl FnMut(String)) {
+    use std::io::BufRead;
+    for line in std::io::BufReader::new(reader)
+        .lines()
+        .map_while(std::result::Result::ok)
+    {
+        emit(line);
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TemplatesProgress {
+    pub message: String,
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn build_templates(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    targets: Vec<String>,
+) -> CommandResult<()> {
+    if !cfg!(debug_assertions) {
+        return Err(CommandError::new(
+            "unsupported",
+            "Building templates is only available when running the editor from source.",
+        ));
+    }
+    let allowed = ["linux", "windows", "web", "macos"];
+    if targets.is_empty()
+        || targets
+            .iter()
+            .any(|target| !allowed.contains(&target.as_str()))
+    {
+        return Err(CommandError::new("unsupported", "Unknown template target."));
+    }
+    if targets.iter().any(|target| target == "macos") {
+        return Err(CommandError::new(
+            "unsupported",
+            "The macOS template is built in CI (universal app), not locally.",
+        ));
+    }
+    let root = repo_root().ok_or_else(|| {
+        CommandError::new(
+            "not_found",
+            "Cannot find scripts/build-player.sh next to the editor sources.",
+        )
+    })?;
+    let _guard = state
+        .building_templates
+        .try_lock()
+        .map_err(|_| CommandError::new("conflict", "A template build is already running."))?;
+
+    let progress = |message: &str| {
+        let _ = app.emit(
+            "edit://templates-progress",
+            TemplatesProgress {
+                message: message.to_string(),
+            },
+        );
+    };
+    progress(&format!("Building templates: {}", targets.join(", ")));
+    let mut child = std::process::Command::new(root.join("scripts/build-player.sh"))
+        .args(&targets)
+        .current_dir(&root)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| CommandError::new("io", format!("Cannot start the build: {error}")))?;
+    let stdout = child.stdout.take().expect("piped stdout");
+    let stderr = child.stderr.take().expect("piped stderr");
+    let emit = |app: &tauri::AppHandle, line: String| {
+        let _ = app.emit(
+            "edit://templates-progress",
+            TemplatesProgress { message: line },
+        );
+    };
+    let app_out = app.clone();
+    let out = std::thread::spawn(move || stream_lines(stdout, |line| emit(&app_out, line)));
+    let app_err = app.clone();
+    let err = std::thread::spawn(move || stream_lines(stderr, |line| emit(&app_err, line)));
+    let status = child
+        .wait()
+        .map_err(|error| CommandError::new("io", format!("Template build failed: {error}")))?;
+    let _ = out.join();
+    let _ = err.join();
+    if !status.success() {
+        return Err(CommandError::new(
+            "export",
+            format!(
+                "Template build failed (exit code {}). See the log above.",
+                status.code().unwrap_or(-1)
+            ),
+        ));
+    }
+    progress("Templates built.");
+    Ok(())
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::stream_lines;
+    use std::io::Cursor;
+
+    #[test]
+    fn stream_lines_emits_one_line_at_a_time() {
+        let mut lines = Vec::new();
+        stream_lines(Cursor::new(b"one\ntwo\nthree\n"), |line| lines.push(line));
+        assert_eq!(lines, vec!["one", "two", "three"]);
+    }
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -379,6 +529,8 @@ pub fn export_project(
     out_dir: String,
 ) -> CommandResult<ExportReportDto> {
     let root = active_root(&state)?;
+    let templates = crate::templates::for_app_or_error(&app)
+        .map_err(|error| CommandError::new("not_found", error))?;
     let target = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
         CommandError::new("unsupported", format!("Unknown export target `{target}`."))
     })?;
@@ -408,7 +560,7 @@ pub fn export_project(
     let report = export::run_export(
         &root,
         target,
-        &templates_dir(),
+        &templates,
         Path::new(&out_dir),
         font.as_deref(),
         licence.as_deref(),
@@ -471,12 +623,14 @@ pub fn preview_start(
     start_scene: String,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
+    let templates = crate::templates::for_app_or_error(&app)
+        .map_err(|error| CommandError::new("not_found", error))?;
     let cache = data_dir().join("preview");
     let existing = app.get_webview_window("preview");
     if let Some(window) = &existing {
         let _ = window.hide();
     }
-    let prepared = crate::preview::prepare(&root, &templates_dir(), &cache)
+    let prepared = crate::preview::prepare(&root, &templates, &cache)
         .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene));
     if let Err(error) = prepared {
         if let Some(window) = &existing {

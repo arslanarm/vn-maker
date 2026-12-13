@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Build release player templates for Linux, web (wasm32) and Windows.
 #
-# Usage: scripts/build-player.sh [linux|web|windows|all]
+# Usage: scripts/build-player.sh [linux] [web] [windows] [all]
 # Output: dist/templates/<target>/ (gitignored). These become the export
 # templates in wave 4. Check the results with scripts/smoke-player.sh.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 OUT="dist/templates"
-WHAT="${1:-all}"
+TARGETS=("$@")
+if [ ${#TARGETS[@]} -eq 0 ]; then
+    TARGETS=(all)
+fi
 
 size() { du -h "$1" | cut -f1; }
 
@@ -75,18 +78,17 @@ build_windows() {
     fi
 }
 
-case "$WHAT" in
-    linux) build_linux ;;
-    web) build_web ;;
-    windows) build_windows ;;
-    all)
-        build_linux
-        build_web
-        build_windows
-        ;;
-    *)
-        echo "usage: $0 [linux|web|windows|all]" >&2
-        exit 2
-        ;;
-esac
-echo "done: $OUT/$WHAT"
+BUILT=()
+for what in "${TARGETS[@]}"; do
+    case "$what" in
+        linux) build_linux; BUILT+=("linux") ;;
+        web) build_web; BUILT+=("web") ;;
+        windows) build_windows; BUILT+=("windows") ;;
+        all) build_linux; build_web; build_windows; BUILT+=("linux" "web" "windows") ;;
+        *)
+            echo "usage: $0 [linux] [web] [windows] [all]" >&2
+            exit 2
+            ;;
+    esac
+done
+printf 'done: %s/%s\n' "$OUT" "${BUILT[*]}"

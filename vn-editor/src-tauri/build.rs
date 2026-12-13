@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "font_status",
     "export_project",
     "export_reveal",
+    "build_templates",
     "dialog_pick_folder",
     "dialog_pick_import_files",
     "dialog_pick_save_folder",

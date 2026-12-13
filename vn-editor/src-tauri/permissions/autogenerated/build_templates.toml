@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-templates"
+description = "Enables the build_templates command without any pre-configured scope."
+commands.allow = ["build_templates"]
+
+[[permission]]
+identifier = "deny-build-templates"
+description = "Denies the build_templates command without any pre-configured scope."
+commands.deny = ["build_templates"]
