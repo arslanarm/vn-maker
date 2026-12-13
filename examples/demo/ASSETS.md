@@ -17,7 +17,7 @@ Add a row per file: relative path, where it came from, and its licence.
 | `assets/audio/chime.mp3` | **“Completion Sound”** by Brandon Morris (submitted by HaelDB); source `https://opengameart.org/content/completion-sound` (`completetask_0.mp3`, 192 kbps 44.1 kHz). Kept as MP3 so the demo exercises the export MP3→OGG path. The page is dual-licensed **OGA-BY 3.0 / CC0**; used here under **CC0**. | CC0 |
 | `assets/audio/door_open.ogg` | From **“100 CC0 SFX”** by rubberduck, `door_open.ogg`; source `https://opengameart.org/content/100-cc0-sfx` (`100-CC0-SFX.zip`). | CC0 |
 | `assets/audio/door_close.ogg` | Same pack: `door_close_01.ogg`; source `https://opengameart.org/content/100-cc0-sfx`. | CC0 |
-| `assets/audio/ui_click.wav` | Original short UI click generated for this demo (45 ms, 1.05/2.1 kHz decaying sine, Python `wave`); used by the theme's button `click` sounds, hover is silent. | CC0 (dedicated by the project) |
+| `assets/audio/ui_click.ogg` | **Kenney “UI Audio”** pack (`Audio/click2.ogg`, 0.056 s, recorded sample); source `https://kenney.nl/assets/ui-audio` (download pack), file renamed only. Pack licence: `assets/audio/Kenney-UI-Audio-LICENSE.txt`. Used by the theme's button `click` sounds; hover is silent. | CC0 |
 | `assets/fonts/LiberationSerif-Regular.ttf` | **Liberation Serif 2.1.5** (Digitized data © 2010 Google for Arimo/Tinos/Cousine, © 2012 Red Hat for Liberation), from https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5. Used as the demo theme `ui`+`name` font (Latin + Cyrillic). | SIL OFL 1.1 (`assets/fonts/LiberationSerif-LICENSE.txt`, upstream LICENSE) |
 
 The image placeholders were generated locally (Python standard library `zlib`);

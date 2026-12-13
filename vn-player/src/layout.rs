@@ -428,6 +428,7 @@ mod theme_layout_tests {
                 (1024.0, 316.0),
                 (1280.0, 720.0),
                 (1920.0, 1080.0),
+                (2560.0, 1440.0),
             ] {
                 let layout = UiLayout::new(&theme, sw, sh);
                 let area = layout.area;
@@ -464,7 +465,12 @@ mod theme_layout_tests {
     fn quick_menu_stays_inside_the_box_and_screen() {
         for scaling in [Scaling::Native, Scaling::Stretch, Scaling::Fit] {
             let theme = theme_with(scaling);
-            for (sw, sh) in [(760.0, 360.0), (1024.0, 316.0), (1920.0, 1080.0)] {
+            for (sw, sh) in [
+                (760.0, 360.0),
+                (1024.0, 316.0),
+                (1920.0, 1080.0),
+                (2560.0, 1440.0),
+            ] {
                 let layout = UiLayout::new(&theme, sw, sh);
                 let area = layout.area;
                 let geometry = DialogueGeometry::new(&theme, &layout, false);

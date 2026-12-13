@@ -219,19 +219,13 @@ async fn run_loaded(
             || is_key_pressed(KeyCode::Space)
             || is_key_pressed(KeyCode::Enter)
             || is_key_pressed(KeyCode::KpEnter);
-        let hover = if matches!(intent, Intent::None) {
-            hover_target(&ui, &theme, &layout)
-        } else {
-            None
-        };
-        if let Some(path) = frame_sound(&intent, &ui, &theme, activated, hover, ui.last_hover) {
+        let hover = hover_target(&ui, &theme, &layout);
+        let (sound, next_hover) =
+            next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
+        if let Some(path) = sound {
             audio.play_effect(path, persistent.settings.sound_volume);
         }
-        ui.last_hover = if matches!(intent, Intent::None) {
-            hover
-        } else {
-            None
-        };
+        ui.last_hover = next_hover;
 
         // The web build needs a user gesture before the AudioContext starts.
         if is_mouse_button_pressed(MouseButton::Left)
@@ -3840,6 +3834,21 @@ fn frame_sound<'a>(
         .flatten()
 }
 
+/// One frame of sound state: the sound to play and the hover target to remember.
+fn next_hover_state<'a>(
+    intent: &Intent,
+    ui: &Ui,
+    theme: &'a Theme,
+    activated: bool,
+    hover: Option<(u8, usize)>,
+    last_hover: Option<(u8, usize)>,
+) -> (Option<&'a str>, Option<(u8, usize)>) {
+    (
+        frame_sound(intent, ui, theme, activated, hover, last_hover),
+        hover,
+    )
+}
+
 fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str> {
     match &ui.menu {
         Some(Menu::Title { .. }) => match intent {
@@ -3905,11 +3914,17 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                 hovered(&rects).map(|index| (SOUND_MENUS, index + *scroll))
             }
             Menu::Backlog { .. } => None,
-            Menu::Settings { .. } => None,
+            Menu::Settings { .. } => {
+                let rects = settings_rects(layout);
+                hovered(&rects).map(|index| (SOUND_MENUS, index))
+            }
         };
     }
     match &ui.story_screen {
-        StoryScreen::Choice { .. } => None,
+        StoryScreen::Choice { options, .. } => {
+            let rects = choice_rects(theme, layout, options.len());
+            hovered(&rects).map(|index| (SOUND_CHOICES, index))
+        }
         StoryScreen::Line(_) => {
             let rects = quick_menu_rects(theme, layout);
             hovered(&rects).map(|index| (SOUND_QUICK, index))
@@ -4557,6 +4572,47 @@ mod tests {
             None,
             "moving inside the same button does not repeat the hover sound"
         );
+        // A click records the hover target; the next frame over the same button
+        // must not add a hover sound on top of the click.
+        assert_eq!(
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                false,
+                Some((SOUND_TITLE, 0)),
+                Some((SOUND_TITLE, 0))
+            ),
+            None,
+            "no hover sound right after clicking the same button"
+        );
+    }
+
+    #[test]
+    fn hover_click_then_same_button_plays_hover_click_none() {
+        let mut theme = Theme::default();
+        theme.title.button.sounds.hover = Some("hover".into());
+        theme.title.button.sounds.click = Some("click".into());
+        let mut ui = test_ui();
+        ui.menu = Some(Menu::Title {
+            selected: 0,
+            has_continue: false,
+            has_load: false,
+        });
+        let target = Some((SOUND_TITLE, 0));
+        let mut sounds = Vec::new();
+        let mut last = None;
+        for (intent, activated) in [
+            (Intent::None, false),
+            (Intent::NewGame, true),
+            (Intent::None, false),
+        ] {
+            let (sound, next) = next_hover_state(&intent, &ui, &theme, activated, target, last);
+            sounds.push(sound);
+            last = next;
+        }
+        assert_eq!(sounds, vec![Some("hover"), Some("click"), None]);
+        assert_eq!(last, target);
     }
 
     #[test]
@@ -4571,10 +4627,11 @@ mod tests {
             &theme.choices.button.sounds,
         ] {
             assert_eq!(sounds.hover, None);
-            assert_eq!(sounds.click.as_deref(), Some("assets/audio/ui_click.wav"));
+            assert_eq!(sounds.click.as_deref(), Some("assets/audio/ui_click.ogg"));
         }
-        let wav = include_bytes!("../../examples/demo/assets/audio/ui_click.wav");
-        assert!(wav.len() < 8_000, "UI click stays tiny (45 ms mono)");
+        let click = include_bytes!("../../examples/demo/assets/audio/ui_click.ogg");
+        assert!(click.starts_with(b"OggS"), "recorded Ogg click");
+        assert!(click.len() < 20_000, "UI click stays tiny (56 ms)");
     }
 
     #[test]
