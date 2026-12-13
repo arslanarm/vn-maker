@@ -5,14 +5,17 @@
 //! the filesystem helper and the media pipeline: MP3 → OGG Vorbis and font
 //! subsetting (see `spec/bundle-format`).
 
+pub mod export;
 mod font;
 mod media;
+pub mod notices;
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use vn_core::model::{Exit, Project, Step};
 
+pub use export::{export, ExportError, ExportOptions, ExportReport, ExportTarget};
 pub use font::{coverable_codepoints, UI_TEXT};
 pub use vn_core::bundle::{
     Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION, FONT_LICENSE_PATH, FONT_PATH,
@@ -39,6 +42,9 @@ pub enum FontSource {
 
 /// Pick the font the exporter should subset: the cached full font when
 /// available, else the committed placeholder. `None` if neither exists.
+///
+/// Paths are **relative to the repository root**, so the CLI/scripts call this
+/// from there. The editor (wave 5) should pass explicit font bytes instead.
 pub fn discover_font_paths() -> Option<(FontSource, &'static str, &'static str)> {
     let exists = |path: &str| Path::new(path).exists();
     if exists(FULL_FONT_PATH) && exists(FULL_FONT_LICENSE_PATH) {
@@ -221,7 +227,7 @@ fn font_text(project: &Project) -> String {
     text
 }
 
-fn load_project(files: &BTreeMap<String, Vec<u8>>) -> Result<Project, BundleError> {
+pub(crate) fn load_project(files: &BTreeMap<String, Vec<u8>>) -> Result<Project, BundleError> {
     let mut text_files = Vec::new();
     for (path, bytes) in files {
         if !is_project_json(path) {
@@ -240,7 +246,7 @@ fn is_project_json(path: &str) -> bool {
             && path.ends_with(".json"))
 }
 
-fn collect_files(
+pub(crate) fn collect_files(
     root: &Path,
     dir: &Path,
     out: &mut BTreeMap<String, Vec<u8>>,
