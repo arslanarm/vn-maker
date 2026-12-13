@@ -28,7 +28,7 @@
     },
     {
       "type": "line",
-      "text": "The wind carries the smell of rain."
+      "text": "Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。"
     },
     {
       "type": "sound",
@@ -50,7 +50,7 @@
         ]
       },
       {
-        "text": "Leave quietly",
+        "text": "好的 — уйти",
         "target": "hallway"
       }
     ]

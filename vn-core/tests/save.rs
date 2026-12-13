@@ -86,10 +86,10 @@ fn from_save_restores_position_screen_and_continues() {
         "Nice view, isn't it?"
     );
 
-    // Continues with the next line, not from the start.
+    // Continues with the next line (the Unicode one), not from the start.
     assert!(matches!(
         resumed.advance(),
-        Event::Line { ref text, .. } if text == "The wind carries the smell of rain."
+        Event::Line { ref text, .. } if text.starts_with("Привет!") && text.contains("你好，世界")
     ));
 }
 
@@ -290,10 +290,10 @@ fn saved_state_carries_resolved_drawing_data() {
     );
 
     let line = slot.story_state.visual.current_line.as_ref().unwrap();
-    assert_eq!(line.speaker_name.as_deref(), Some("Anna"));
+    assert_eq!(line.speaker_name.as_deref(), Some("Анна"));
     assert_eq!(line.name_color.as_deref(), Some("#ff88aa"));
     let backlog_line = slot.story_state.backlog.last().unwrap();
-    assert_eq!(backlog_line.speaker_name.as_deref(), Some("Anna"));
+    assert_eq!(backlog_line.speaker_name.as_deref(), Some("Анна"));
     assert_eq!(backlog_line.name_color.as_deref(), Some("#ff88aa"));
 }
 
@@ -328,7 +328,7 @@ fn old_saves_get_resolved_data_backfilled_on_load() {
             .unwrap()
             .speaker_name
             .as_deref(),
-        Some("Anna")
+        Some("Анна")
     );
     assert_eq!(
         resumed.backlog().last().unwrap().name_color.as_deref(),
@@ -413,7 +413,7 @@ fn save_without_resolved_fields_still_loads() {
             .unwrap()
             .speaker_name
             .as_deref(),
-        Some("Anna")
+        Some("Анна")
     );
 }
 

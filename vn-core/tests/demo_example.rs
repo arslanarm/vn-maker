@@ -39,7 +39,7 @@ fn demo_loads_and_round_trips() {
     let on_disk = demo_files();
     let project = Project::from_files(on_disk.clone()).unwrap();
 
-    assert_eq!(project.meta.title, "The Rooftop");
+    assert_eq!(project.meta.title, "Крыша");
     assert_eq!(project.characters.len(), 1);
     assert_eq!(project.scenes.len(), 3);
     assert!(project.scene(&project.meta.start_scene).is_some());

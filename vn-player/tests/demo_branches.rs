@@ -74,7 +74,7 @@ fn headless_plays_each_choice() {
     let greeting = run(&bundle, None, &[0]).expect("play greeting branch");
     assert_eq!(greeting.outcome, Outcome::End);
     let text = greeting.text();
-    assert!(text.contains("line Anna: Nice view, isn't it?"), "{text}");
+    assert!(text.contains("line Анна: Nice view, isn't it?"), "{text}");
     assert!(text.contains("show anna smile"), "{text}");
     assert!(text.contains("music assets/audio/theme.wav loop"), "{text}");
     assert!(!text.contains("stuck"), "{text}");

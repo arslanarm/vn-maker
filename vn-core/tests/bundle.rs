@@ -55,7 +55,7 @@ fn demo_project(files: &BTreeMap<String, Vec<u8>>) -> Project {
 fn manifest_for(files: &BTreeMap<String, Vec<u8>>, version: u32) -> BundleManifest {
     BundleManifest {
         bundle_version: version,
-        project_title: "The Rooftop".into(),
+        project_title: "Крыша".into(),
         format_version: 1,
         entries: files
             .iter()
@@ -75,7 +75,7 @@ fn pack_demo_round_trips_project_and_assets() {
     assert_eq!(bundle.project(), &project);
     assert_eq!(bundle.manifest().bundle_version, BUNDLE_VERSION);
     assert_eq!(bundle.manifest().format_version, 1);
-    assert_eq!(bundle.manifest().project_title, "The Rooftop");
+    assert_eq!(bundle.manifest().project_title, "Крыша");
     assert_eq!(bundle.manifest().entries.len(), files.len());
 
     for (path, contents) in &files {
