@@ -393,6 +393,17 @@ pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
     }
 }
 
+/// Forward one line at a time so a long cargo build shows live progress.
+fn stream_lines<R: std::io::Read>(reader: R, mut emit: impl FnMut(String)) {
+    use std::io::BufRead;
+    for line in std::io::BufReader::new(reader)
+        .lines()
+        .map_while(std::result::Result::ok)
+    {
+        emit(line);
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct TemplatesProgress {
     pub message: String,
@@ -444,28 +455,54 @@ pub fn build_templates(
         );
     };
     progress(&format!("Building templates: {}", targets.join(", ")));
-    let output = std::process::Command::new(root.join("scripts/build-player.sh"))
+    let mut child = std::process::Command::new(root.join("scripts/build-player.sh"))
         .args(&targets)
         .current_dir(&root)
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .map_err(|error| CommandError::new("io", format!("Cannot start the build: {error}")))?;
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        progress(line);
-    }
-    for line in String::from_utf8_lossy(&output.stderr).lines() {
-        progress(line);
-    }
-    if !output.status.success() {
+    let stdout = child.stdout.take().expect("piped stdout");
+    let stderr = child.stderr.take().expect("piped stderr");
+    let emit = |app: &tauri::AppHandle, line: String| {
+        let _ = app.emit(
+            "edit://templates-progress",
+            TemplatesProgress { message: line },
+        );
+    };
+    let app_out = app.clone();
+    let out = std::thread::spawn(move || stream_lines(stdout, |line| emit(&app_out, line)));
+    let app_err = app.clone();
+    let err = std::thread::spawn(move || stream_lines(stderr, |line| emit(&app_err, line)));
+    let status = child
+        .wait()
+        .map_err(|error| CommandError::new("io", format!("Template build failed: {error}")))?;
+    let _ = out.join();
+    let _ = err.join();
+    if !status.success() {
         return Err(CommandError::new(
             "export",
             format!(
-                "Template build failed ({}). See the log above.",
-                output.status
+                "Template build failed (exit code {}). See the log above.",
+                status.code().unwrap_or(-1)
             ),
         ));
     }
     progress("Templates built.");
     Ok(())
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::stream_lines;
+    use std::io::Cursor;
+
+    #[test]
+    fn stream_lines_emits_one_line_at_a_time() {
+        let mut lines = Vec::new();
+        stream_lines(Cursor::new(b"one\ntwo\nthree\n"), |line| lines.push(line));
+        assert_eq!(lines, vec!["one", "two", "three"]);
+    }
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

@@ -33,7 +33,7 @@ fn candidates(
     while let Some(dir) = here {
         out.push(dir.join("dist/templates"));
         // A checkout boundary: don't search outside the repository.
-        if dir.join(".git").is_dir() {
+        if dir.join(".git").exists() {
             break;
         }
         here = dir.parent();
