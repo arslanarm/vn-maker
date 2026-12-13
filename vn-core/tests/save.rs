@@ -168,6 +168,8 @@ fn backlog_is_capped_on_load() {
     for i in 0..250 {
         slot.story_state.backlog.push(BacklogLine {
             speaker: None,
+            speaker_name: None,
+            name_color: None,
             text: format!("old {i}"),
             key: LineKey::new("old", i),
         });
@@ -272,5 +274,64 @@ fn v0_persistent_is_migrated() {
     assert!(
         !persistent.settings.skip_unread,
         "missing field uses default"
+    );
+}
+
+#[test]
+fn saved_state_carries_resolved_drawing_data() {
+    let project = demo_project();
+    let story = story_at_first_line(&project);
+    let slot = story.to_save(0);
+
+    let sprite = slot.story_state.visual.sprites.get("anna").unwrap();
+    assert_eq!(
+        sprite.asset.as_deref(),
+        Some("assets/images/anna_neutral.png")
+    );
+
+    let line = slot.story_state.visual.current_line.as_ref().unwrap();
+    assert_eq!(line.speaker_name.as_deref(), Some("Anna"));
+    assert_eq!(line.name_color.as_deref(), Some("#ff88aa"));
+    let backlog_line = slot.story_state.backlog.last().unwrap();
+    assert_eq!(backlog_line.speaker_name.as_deref(), Some("Anna"));
+    assert_eq!(backlog_line.name_color.as_deref(), Some("#ff88aa"));
+}
+
+#[test]
+fn old_saves_get_resolved_data_backfilled_on_load() {
+    let project = demo_project();
+    let mut slot = story_at_first_line(&project).to_save(0);
+
+    // Pretend a save from before resolved data was stored.
+    for sprite in slot.story_state.visual.sprites.values_mut() {
+        sprite.asset = None;
+    }
+    for line in &mut slot.story_state.backlog {
+        line.speaker_name = None;
+        line.name_color = None;
+    }
+    if let Some(line) = slot.story_state.visual.current_line.as_mut() {
+        line.speaker_name = None;
+        line.name_color = None;
+    }
+
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    assert_eq!(
+        resumed.visual().sprites["anna"].asset.as_deref(),
+        Some("assets/images/anna_neutral.png")
+    );
+    assert_eq!(
+        resumed
+            .visual()
+            .current_line
+            .as_ref()
+            .unwrap()
+            .speaker_name
+            .as_deref(),
+        Some("Anna")
+    );
+    assert_eq!(
+        resumed.backlog().last().unwrap().name_color.as_deref(),
+        Some("#ff88aa")
     );
 }

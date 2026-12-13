@@ -12,7 +12,8 @@ use serde_json::Value;
 
 use crate::model::{Exit, Project, Step};
 use crate::story::{
-    evaluate_condition, LineKey, PendingChoice, Story, StoryError, StoryState, MAX_BACKLOG,
+    evaluate_condition, resolve_speaker, BacklogLine, LineKey, PendingChoice, Story, StoryError,
+    StoryState, MAX_BACKLOG,
 };
 
 /// Version of the [`SaveSlot`] JSON.
@@ -297,9 +298,38 @@ fn reconcile(project: &Project, state: &mut StoryState) {
             .or_insert_with(|| variable.default.clone());
     }
 
+    backfill_resolved(project, state);
+
     if state.backlog.len() > MAX_BACKLOG {
         let excess = state.backlog.len() - MAX_BACKLOG;
         state.backlog.drain(0..excess);
+    }
+}
+
+/// Fill resolved drawing data that older saves did not store (sprite image
+/// paths, speaker names/colours) from the current project, so the player can
+/// redraw the screen and backlog after loading without reading the format.
+fn backfill_resolved(project: &Project, state: &mut StoryState) {
+    for (character_id, sprite) in state.visual.sprites.iter_mut() {
+        if sprite.asset.is_none() {
+            sprite.asset = project
+                .character(character_id)
+                .and_then(|character| character.expressions.get(&sprite.expression).cloned());
+        }
+    }
+    for line in &mut state.backlog {
+        backfill_line(project, line);
+    }
+    if let Some(line) = state.visual.current_line.as_mut() {
+        backfill_line(project, line);
+    }
+}
+
+fn backfill_line(project: &Project, line: &mut BacklogLine) {
+    if line.speaker_name.is_none() {
+        let (speaker_name, name_color) = resolve_speaker(project, line.speaker.as_deref());
+        line.speaker_name = speaker_name;
+        line.name_color = name_color;
     }
 }
 

@@ -100,18 +100,27 @@ impl fmt::Display for LineKey {
 }
 
 /// A line that has been presented, in order. The player shows this as backlog.
+/// It carries the resolved speaker name/colour so a loaded save can redraw the
+/// backlog without reading the project.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BacklogLine {
     pub speaker: Option<String>,
+    #[serde(default)]
+    pub speaker_name: Option<String>,
+    #[serde(default)]
+    pub name_color: Option<String>,
     pub text: String,
     pub key: LineKey,
 }
 
-/// A sprite currently on screen.
+/// A sprite currently on screen. `asset` is the resolved image path so a loaded
+/// save can redraw it without reading the project.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SpriteState {
     pub expression: String,
     pub position: Position,
+    #[serde(default)]
+    pub asset: Option<String>,
 }
 
 /// Music currently playing.
@@ -335,6 +344,7 @@ impl<'a> Story<'a> {
                             SpriteState {
                                 expression: expression.clone(),
                                 position: position.clone(),
+                                asset: asset.clone(),
                             },
                         );
                         self.state.visual.current_line = None;
@@ -358,6 +368,8 @@ impl<'a> Story<'a> {
                             resolve_speaker(project, speaker.as_deref());
                         let line = BacklogLine {
                             speaker: speaker.clone(),
+                            speaker_name: speaker_name.clone(),
+                            name_color: name_color.clone(),
                             text: text.clone(),
                             key: key.clone(),
                         };
@@ -543,7 +555,10 @@ impl<'a> Story<'a> {
 
 /// Resolve a line's speaker against the character library. A free-form name that
 /// is not a character id is used as-is with no colour.
-fn resolve_speaker(project: &Project, speaker: Option<&str>) -> (Option<String>, Option<String>) {
+pub(crate) fn resolve_speaker(
+    project: &Project,
+    speaker: Option<&str>,
+) -> (Option<String>, Option<String>) {
     match speaker {
         None => (None, None),
         Some(id) => match project.character(id) {
