@@ -201,6 +201,7 @@ fn silent_cycle_is_flagged() {
 fn missing_step_asset_is_an_error() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        id: "x".into(),
         asset: "assets/images/gone.png".into(),
     };
     let issues = check_issues(&project);
@@ -219,6 +220,7 @@ fn missing_step_asset_is_an_error() {
 fn unknown_character_and_expression_are_errors() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[1] = vn_core::Step::Show {
+        id: "x".into(),
         character: "bob".into(),
         expression: "neutral".into(),
         position: vn_core::Position::Preset(vn_core::PositionPreset::Center),
@@ -233,6 +235,7 @@ fn unknown_character_and_expression_are_errors() {
 
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[1] = vn_core::Step::Show {
+        id: "x".into(),
         character: "anna".into(),
         expression: "sad".into(),
         position: vn_core::Position::Preset(vn_core::PositionPreset::Center),
@@ -260,6 +263,7 @@ fn missing_character_expression_asset_is_flagged() {
 fn unknown_variable_and_type_mismatch_in_set() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[4] = vn_core::Step::Set {
+        id: "x".into(),
         variable: "nope".into(),
         value: Value::Bool(true),
     };
@@ -273,6 +277,7 @@ fn unknown_variable_and_type_mismatch_in_set() {
 
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[4] = vn_core::Step::Set {
+        id: "x".into(),
         variable: "flag".into(),
         value: Value::Text("yes".into()),
     };
@@ -527,6 +532,7 @@ fn ordering_comparison_on_bool_is_flagged() {
 fn unsafe_asset_paths_are_flagged() {
     let mut project = base_project();
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        id: "x".into(),
         asset: "..\\x.png".into(),
     };
     let issues = check_issues(&project);
@@ -599,4 +605,27 @@ fn unrenderable_characters_cover_choice_options_and_titles() {
         Some("start"),
         "options[0].text"
     ));
+}
+
+#[test]
+fn duplicate_or_empty_step_ids_are_errors() {
+    let mut project = base_project();
+    // ids are s1..; duplicate s2 on the first step.
+    project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        id: "s2".into(),
+        asset: "assets/images/bg.png".into(),
+    };
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::DuplicateId, Some("start"), "id"));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::DuplicateId && i.severity == Severity::Error));
+
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        id: String::new(),
+        asset: "assets/images/bg.png".into(),
+    };
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::InvalidId, Some("start"), "id"));
 }

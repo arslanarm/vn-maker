@@ -200,7 +200,7 @@ fn rewrite_audio_paths(project: &mut Project, renamed: &BTreeMap<String, String>
                         *path = new.clone();
                     }
                 }
-                Step::Sound { asset } => {
+                Step::Sound { asset, .. } => {
                     if let Some(new) = renamed.get(asset) {
                         *asset = new.clone();
                     }
@@ -286,6 +286,7 @@ fn font_text(project: &Project) -> String {
             if let Step::Line {
                 speaker,
                 text: line,
+                ..
             } = step
             {
                 if let Some(speaker) = speaker {

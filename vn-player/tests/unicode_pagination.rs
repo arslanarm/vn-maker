@@ -42,6 +42,7 @@ fn demo_long_unicode_line_paginates_with_the_bundled_font() {
             Step::Line {
                 speaker: Some(speaker),
                 text,
+                ..
             } if speaker == "anna" && text.contains("你好") => Some(text.clone()),
             _ => None,
         })

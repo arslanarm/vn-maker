@@ -26,6 +26,7 @@ pub fn migrate(value: Value, from: u32) -> Result<Value> {
     while version < FORMAT_VERSION {
         value = match version {
             0 => migrate_0_to_1(value)?,
+            1 => migrate_1_to_2(value)?,
             other => {
                 return Err(FormatError::Migration {
                     message: format!("no migration step from format version {other}"),
@@ -60,7 +61,39 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
         map.insert("expressions".into(), Value::Object(Map::new()));
     }
     if is_project {
-        map.insert("format_version".into(), Value::from(FORMAT_VERSION));
+        map.insert("format_version".into(), Value::from(1u32));
+    }
+
+    Ok(Value::Object(map))
+}
+
+/// v1 → v2.
+///
+/// Adds a stable `id` to every scene step (not present in v1 files). The
+/// generation rule is deterministic: `s1`, `s2`, … in step order.
+fn migrate_1_to_2(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+
+    let is_scene = map.contains_key("steps");
+    let is_project = map.contains_key("title") && map.contains_key("start_scene");
+
+    if is_scene {
+        if let Some(Value::Array(steps)) = map.get_mut("steps") {
+            for (index, step) in steps.iter_mut().enumerate() {
+                if let Value::Object(step) = step {
+                    step.entry("id".to_string())
+                        .or_insert_with(|| Value::from(format!("s{}", index + 1)));
+                }
+            }
+        }
+    }
+    if is_project {
+        map.insert(
+            "format_version".into(),
+            Value::from(crate::model::FORMAT_VERSION),
+        );
     }
 
     Ok(Value::Object(map))

@@ -82,6 +82,7 @@ async fn run_loaded(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
         &project.meta.title,
     );
     let mut persistent = store.load_persistent();
+    persistent.reconcile(project);
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);

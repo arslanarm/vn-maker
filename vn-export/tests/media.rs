@@ -88,7 +88,7 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
     let scene = bundle.project().scene("s").unwrap();
     assert!(matches!(
         &scene.steps[0],
-        Step::Sound { asset } if asset == "assets/audio/tone.ogg"
+        Step::Sound { asset, .. } if asset == "assets/audio/tone.ogg"
     ));
 
     // ...and the OGG decodes fully, matching the source duration (~1.218 s).

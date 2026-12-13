@@ -78,24 +78,79 @@ pub struct ChoiceView {
 
 /// Stable identity of a dialogue line: scene id plus the index of the `line`
 /// step in that scene. Survives saves and is used for skip-read-text.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LineKey {
     pub scene: String,
+    /// Stable step id (v2); empty for legacy/hand-written keys.
+    #[serde(default)]
+    pub id: String,
+    /// Step index cache (legacy v1 saves and old keys).
+    #[serde(default)]
     pub step: usize,
 }
 
 impl LineKey {
+    /// Legacy/raw constructor: no stable id, index only.
     pub fn new(scene: impl Into<String>, step: usize) -> Self {
         LineKey {
             scene: scene.into(),
+            id: String::new(),
+            step,
+        }
+    }
+
+    /// Stable line identity: scene + step id (index kept as a cache).
+    pub fn with_id(scene: impl Into<String>, id: impl Into<String>, step: usize) -> Self {
+        LineKey {
+            scene: scene.into(),
+            id: id.into(),
             step,
         }
     }
 }
 
+impl LineKey {
+    /// Identity key: stable id when present, otherwise the legacy index. The
+    /// index is only a cache for v2 keys (inserting a step must not change it).
+    fn identity(&self) -> (&str, bool, &str, usize) {
+        (
+            &self.scene,
+            self.id.is_empty(),
+            &self.id,
+            if self.id.is_empty() { self.step } else { 0 },
+        )
+    }
+}
+
+impl PartialEq for LineKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.identity() == other.identity()
+    }
+}
+impl Eq for LineKey {}
+impl PartialOrd for LineKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for LineKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.identity().cmp(&other.identity())
+    }
+}
+impl std::hash::Hash for LineKey {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.identity().hash(state);
+    }
+}
+
 impl fmt::Display for LineKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}#{}", self.scene, self.step)
+        if self.id.is_empty() {
+            write!(f, "{}#{}", self.scene, self.step)
+        } else {
+            write!(f, "{}#{}", self.scene, self.id)
+        }
     }
 }
 
@@ -215,8 +270,12 @@ pub struct PendingChoice {
 pub struct StoryState {
     /// Current scene id.
     pub scene: String,
-    /// Index of the next step to execute in `scene`.
+    /// Index of the next step to execute in `scene` (cache).
     pub step: usize,
+    /// Stable id of the next step (`None` at end / legacy v1 saves); saves use
+    /// this as the authoritative position.
+    #[serde(default)]
+    pub step_id: Option<String>,
     pub variables: BTreeMap<String, Value>,
     pub visual: VisualState,
     pub backlog: Vec<BacklogLine>,
@@ -278,11 +337,17 @@ impl<'a> Story<'a> {
             .iter()
             .map(|v| (v.id.clone(), v.default.clone()))
             .collect();
+        let step_id = project
+            .scene(&scene_id)
+            .and_then(|scene| scene.steps.first())
+            .map(|step| step.id().to_string())
+            .filter(|id| !id.is_empty());
         Ok(Story {
             project,
             state: StoryState {
                 scene: scene_id,
                 step: 0,
+                step_id,
                 variables,
                 visual: VisualState::default(),
                 backlog: Vec::new(),
@@ -382,8 +447,13 @@ impl<'a> Story<'a> {
             if let Some(step) = scene.steps.get(self.state.step) {
                 let index = self.state.step;
                 self.state.step += 1;
+                self.state.step_id = scene
+                    .steps
+                    .get(self.state.step)
+                    .map(|step| step.id().to_string())
+                    .filter(|id| !id.is_empty());
                 match step {
-                    Step::Background { asset } => {
+                    Step::Background { asset, .. } => {
                         self.state.visual.background = Some(asset.clone());
                         self.state.visual.current_line = None;
                         return Event::Background {
@@ -394,6 +464,7 @@ impl<'a> Story<'a> {
                         character,
                         expression,
                         position,
+                        ..
                     } => {
                         let asset = project
                             .character(character)
@@ -414,15 +485,15 @@ impl<'a> Story<'a> {
                             asset,
                         };
                     }
-                    Step::Hide { character } => {
+                    Step::Hide { character, .. } => {
                         self.state.visual.hide_sprite(character);
                         self.state.visual.current_line = None;
                         return Event::Hide {
                             character: character.clone(),
                         };
                     }
-                    Step::Line { speaker, text } => {
-                        let key = LineKey::new(self.state.scene.clone(), index);
+                    Step::Line { id, speaker, text } => {
+                        let key = LineKey::with_id(self.state.scene.clone(), id.clone(), index);
                         let (speaker_name, name_color) =
                             resolve_speaker(project, speaker.as_deref());
                         let line = BacklogLine {
@@ -442,7 +513,7 @@ impl<'a> Story<'a> {
                             key,
                         };
                     }
-                    Step::Music { asset, looping } => {
+                    Step::Music { asset, looping, .. } => {
                         self.state.visual.music = asset.as_ref().map(|asset| MusicState {
                             asset: asset.clone(),
                             looping: *looping,
@@ -453,13 +524,15 @@ impl<'a> Story<'a> {
                             looping: *looping,
                         };
                     }
-                    Step::Sound { asset } => {
+                    Step::Sound { asset, .. } => {
                         self.state.visual.current_line = None;
                         return Event::Sound {
                             asset: asset.clone(),
                         };
                     }
-                    Step::Set { variable, value } => {
+                    Step::Set {
+                        variable, value, ..
+                    } => {
                         self.state.variables.insert(variable.clone(), value.clone());
                         continue;
                     }
@@ -592,6 +665,12 @@ impl<'a> Story<'a> {
         }
         self.state.scene = target;
         self.state.step = 0;
+        self.state.step_id = self
+            .project
+            .scene(&self.state.scene)
+            .and_then(|scene| scene.steps.first())
+            .map(|step| step.id().to_string())
+            .filter(|id| !id.is_empty());
         true
     }
 

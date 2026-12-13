@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 #[derive(Clone, Debug, PartialEq)]
@@ -156,24 +156,38 @@ pub struct GraphPos {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
     /// Change the background image.
-    Background { asset: String },
+    Background {
+        #[serde(default)]
+        id: String,
+        asset: String,
+    },
     /// Show (or move/restyle) a character sprite at a position.
     Show {
+        #[serde(default)]
+        id: String,
         character: String,
         expression: String,
         position: Position,
     },
     /// Hide a character sprite.
-    Hide { character: String },
+    Hide {
+        #[serde(default)]
+        id: String,
+        character: String,
+    },
     /// One dialogue line. `speaker` is a character id when it matches one,
     /// otherwise a literal display name; absent for narration.
     Line {
+        #[serde(default)]
+        id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speaker: Option<String>,
         text: String,
     },
     /// Start looping background music, or stop it with `"asset": null`.
     Music {
+        #[serde(default)]
+        id: String,
         /// Canonical form always writes this key; `null` stops the music.
         #[serde(default)]
         asset: Option<String>,
@@ -182,9 +196,33 @@ pub enum Step {
         looping: bool,
     },
     /// Play a one-shot sound effect.
-    Sound { asset: String },
+    Sound {
+        #[serde(default)]
+        id: String,
+        asset: String,
+    },
     /// Set a story variable.
-    Set { variable: String, value: Value },
+    Set {
+        #[serde(default)]
+        id: String,
+        variable: String,
+        value: Value,
+    },
+}
+
+impl Step {
+    /// Stable per-scene step id (empty for old/hand-written v2 files).
+    pub fn id(&self) -> &str {
+        match self {
+            Step::Background { id, .. }
+            | Step::Show { id, .. }
+            | Step::Hide { id, .. }
+            | Step::Line { id, .. }
+            | Step::Music { id, .. }
+            | Step::Sound { id, .. }
+            | Step::Set { id, .. } => id,
+        }
+    }
 }
 
 /// Where a sprite sits on screen.
