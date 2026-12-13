@@ -269,7 +269,7 @@ fn write_licences(
     stem: &str,
     licences: &[(String, Vec<u8>)],
 ) -> Result<String, String> {
-    let dir = safe_dir(root, "licenses")?;
+    let dir = safe_dir(root, "assets/fonts")?;
     let mut merged = Vec::new();
     for (name, bytes) in licences {
         merged.extend_from_slice(format!("==== {name} ====\n").as_bytes());
@@ -278,8 +278,8 @@ fn write_licences(
             merged.push(b'\n');
         }
     }
-    let name = write_new(&dir, &format!("font-{stem}.txt"), &merged)?;
-    Ok(format!("licenses/{name}"))
+    let name = write_new(&dir, &format!("{stem}_LICENSE.txt"), &merged)?;
+    Ok(format!("assets/fonts/{name}"))
 }
 
 fn source_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), String> {
@@ -522,8 +522,8 @@ mod tests {
         .unwrap();
         assert_eq!(report.imported[0], "assets/fonts/game.otf");
         assert_eq!(report.licences, 2);
-        assert!(root.join("licenses/font-game.txt").is_file());
-        let merged = std::fs::read_to_string(root.join("licenses/font-game.txt")).unwrap();
+        assert!(root.join("assets/fonts/game_LICENSE.txt").is_file());
+        let merged = std::fs::read_to_string(root.join("assets/fonts/game_LICENSE.txt")).unwrap();
         assert!(merged.contains("==== OFL.txt ===="));
         std::fs::remove_dir_all(root).ok();
     }
@@ -595,6 +595,70 @@ mod tests {
         };
         let refs = references(&project, "assets/images/bg.png");
         assert_eq!(refs, vec!["scene `start`, step 1 (background)"]);
+    }
+
+    #[test]
+    fn imported_licence_is_visible_to_theme_validation_and_the_bundle() {
+        use std::collections::BTreeMap;
+        let root = root();
+        let report = import(
+            &root,
+            "font",
+            &[
+                byte_source("game.otf", b"font-bytes"),
+                byte_source("OFL.txt", b"licence-one"),
+                byte_source("NOTICE.md", b"licence-two"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(report.licences, 2);
+        let font = "assets/fonts/game.otf";
+        let licence = "assets/fonts/game_LICENSE.txt";
+        let merged = std::fs::read(root.join(licence)).unwrap();
+        let text = String::from_utf8(merged.clone()).unwrap();
+        assert!(text.contains("==== OFL.txt ===="));
+        assert!(text.contains("==== NOTICE.md ===="));
+        assert!(text.contains("licence-one") && text.contains("licence-two"));
+
+        let theme = vn_core::theme::Theme::from_json(
+            r#"{"fonts":{"dialogue":{"path":"assets/fonts/game.otf","license":"assets/fonts/game_LICENSE.txt"}}}"#,
+        )
+        .unwrap();
+        let assets = vn_core::AssetIndex::from_paths([font, licence]);
+        assert!(
+            vn_core::theme::validate(&theme, &assets).is_empty(),
+            "theme validation must find the licence inside assets/"
+        );
+
+        let project = Project {
+            scenes: [(
+                "start".to_string(),
+                Scene {
+                    id: "start".into(),
+                    title: "Start".into(),
+                    graph_pos: vn_core::GraphPos { x: 0.0, y: 0.0 },
+                    steps: vec![],
+                    exit: vn_core::Exit::End,
+                },
+            )]
+            .into(),
+            ..empty_project()
+        };
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (path, text) in project.to_files().unwrap() {
+            files.insert(path, text.into_bytes());
+        }
+        files.insert("theme.json".into(), theme.to_json().unwrap().into_bytes());
+        files.insert(font.into(), b"font-bytes".to_vec());
+        files.insert(licence.into(), merged);
+        let bundle =
+            vn_export::pack_project_with(files, vn_export::PackOptions::default()).unwrap();
+        let opened = vn_core::bundle::Bundle::open(&bundle).unwrap();
+        let inside = opened.file(licence).expect("licence is in the bundle");
+        assert!(String::from_utf8_lossy(inside).contains("licence-one"));
+        assert!(String::from_utf8_lossy(inside).contains("licence-two"));
+
+        std::fs::remove_dir_all(root).ok();
     }
 
     #[cfg(unix)]
