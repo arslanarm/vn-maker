@@ -2,8 +2,10 @@
 //! template into a distributable build for a target platform.
 //!
 //! Layouts (see the wave-4 task and `how-to-run`):
-//! - linux / macOS: a folder `<Game>-<target>/` with the player renamed to the
-//!   game name (executable), `game.vnb`, `licenses/`.
+//! - linux: `<Game>-linux.tar.gz` with `<Game>-linux/<Game>` (mode 0755 in the
+//!   tar header), `game.vnb`, `licenses/`.
+//! - macOS: `<Game>-macos.zip` with `<Game>.app` (`Contents/MacOS/<Game>` mode
+//!   0755 in the zip entry, `Contents/Resources/game.vnb`, licences).
 //! - windows: `<Game>-windows.zip` with `<Game>.exe`, `game.vnb`, `licenses/`.
 //! - web: `<Game>-web.zip` with `index.html` (title = game title), the wasm and
 //!   JS loader, `game.vnb`, `licenses/`.
@@ -101,6 +103,8 @@ pub enum ExportError {
     Archive { message: String },
     /// A project could not be loaded for validation.
     Project(vn_core::FormatError),
+    /// A custom theme font is missing, unreadable or not a valid font.
+    Font { path: String, message: String },
 }
 
 impl fmt::Display for ExportError {
@@ -129,6 +133,7 @@ impl fmt::Display for ExportError {
             }
             ExportError::Archive { message } => write!(f, "cannot create the archive: {message}"),
             ExportError::Project(error) => write!(f, "{error}"),
+            ExportError::Font { path, message } => write!(f, "font `{path}`: {message}"),
         }
     }
 }
@@ -163,6 +168,18 @@ pub fn export(
     let mut files = BTreeMap::new();
     collect_files(project_dir, project_dir, &mut files)?;
     let project = load_project(&files)?;
+    let theme = match files.get(vn_core::theme::THEME_FILE) {
+        Some(bytes) => {
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                ExportError::Project(vn_core::FormatError::Parse {
+                    path: vn_core::theme::THEME_FILE.into(),
+                    message: "theme.json is not valid UTF-8".into(),
+                })
+            })?;
+            Some(vn_core::theme::Theme::from_json(text).map_err(ExportError::Project)?)
+        }
+        None => None,
+    };
 
     // Resolve the font the same way the pack CLI does: explicit options win,
     // otherwise the fetched full font, then the committed placeholder.
@@ -199,12 +216,15 @@ pub fn export(
             .filter(|path| path.starts_with("assets/"))
             .cloned(),
     );
-    let issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
+    let mut issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
         Some(coverable) => {
             vn_core::validate::validate_with_coverage(&project, &assets, Some(&coverable))
         }
         None => vn_core::validate::validate(&project, &assets),
     };
+    if let Some(theme) = &theme {
+        issues.extend(vn_core::theme::validate(theme, &assets));
+    }
     let errors: Vec<Issue> = issues
         .iter()
         .filter(|issue| issue.severity == Severity::Error)
@@ -220,10 +240,16 @@ pub fn export(
     if let Some(warning) = font_warning {
         warnings.push(warning);
     }
+    if let Some(theme) = &theme {
+        warnings.extend(subset_theme_fonts(&mut files, theme, &project)?);
+    }
 
     let template_dir = templates_dir.join(target.as_str());
     let template_file = match target {
-        ExportTarget::Linux | ExportTarget::Macos => template_dir.join("vn-player"),
+        ExportTarget::Linux => template_dir.join("vn-player"),
+        ExportTarget::Macos => template_dir
+            .join("vn-player.app")
+            .join("Contents/MacOS/vn-player"),
         ExportTarget::Windows => template_dir.join("vn-player.exe"),
         ExportTarget::Web => template_dir.join("vn-player.wasm"),
     };
@@ -243,7 +269,7 @@ pub fn export(
     say(&format!("Writing the {} build", target.display_name()));
     let output = match target {
         ExportTarget::Linux => export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle)?,
-        ExportTarget::Macos => export_folder(target, &template_dir, out_dir, &game_name, &bundle)?,
+        ExportTarget::Macos => export_macos_zip(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Windows => export_windows_zip(&template_dir, out_dir, &game_name, &bundle)?,
         ExportTarget::Web => export_web_zip(
             &template_dir,
@@ -339,36 +365,106 @@ fn archive_io_error(error: std::io::Error) -> ExportError {
     }
 }
 
-fn export_folder(
-    target: ExportTarget,
+/// macOS build: `<Game>-macos.zip` containing `<Game>.app`. The template is
+/// `vn-player.app` (built by CI); the executable is renamed to the game with
+/// mode 0755 stored in the zip entry (so it survives extraction on any OS), the
+/// game name is written into `Info.plist`, and `game.vnb` + licences go into
+/// `Contents/Resources` (the player looks there, see `resolve_bundle_path`).
+fn export_macos_zip(
     template_dir: &Path,
     out_dir: &Path,
     game_name: &str,
     bundle: &[u8],
 ) -> Result<PathBuf, ExportError> {
-    let folder = out_dir.join(format!("{game_name}-{}", target.as_str()));
-    if folder.exists() {
-        fs::remove_dir_all(&folder).map_err(|error| io_error(&folder, error))?;
-    }
-    fs::create_dir_all(&folder).map_err(|error| io_error(&folder, error))?;
+    let path = out_dir.join(format!("{game_name}-macos.zip"));
+    let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
+    let mut zip = zip::ZipWriter::new(file);
 
-    let binary_dest = folder.join(game_name);
-    fs::copy(template_dir.join("vn-player"), &binary_dest)
-        .map_err(|error| io_error(&binary_dest, error))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut permissions = fs::metadata(&binary_dest)
-            .map_err(|error| io_error(&binary_dest, error))?
-            .permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(&binary_dest, permissions)
-            .map_err(|error| io_error(&binary_dest, error))?;
+    let app_root = template_dir.join("vn-player.app");
+    let mut files = Vec::new();
+    collect_tree(&app_root, &app_root, &mut files)?;
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+
+    for (relative, source) in files {
+        let mut bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
+        let (name, mode) = if relative == "Contents/MacOS/vn-player" {
+            (format!("{game_name}.app/Contents/MacOS/{game_name}"), 0o755)
+        } else if relative == "Contents/Info.plist" {
+            let plist = String::from_utf8_lossy(&bytes).into_owned();
+            let plist = set_plist_string(&plist, "CFBundleExecutable", game_name);
+            let plist = set_plist_string(&plist, "CFBundleName", game_name);
+            bytes = plist.into_bytes();
+            (format!("{game_name}.app/{relative}"), 0o644)
+        } else {
+            (format!("{game_name}.app/{relative}"), 0o644)
+        };
+        add_zip_entry(&mut zip, &name, &bytes, mode)?;
     }
 
-    write_file(&folder.join("game.vnb"), bundle)?;
-    write_licenses(&folder.join("licenses"), template_dir, bundle)?;
-    Ok(folder)
+    add_zip_entry(
+        &mut zip,
+        &format!("{game_name}.app/Contents/Resources/game.vnb"),
+        bundle,
+        0o644,
+    )?;
+    for (name, bytes) in license_files(template_dir, bundle)? {
+        add_zip_entry(
+            &mut zip,
+            &format!("{game_name}.app/Contents/Resources/licenses/{name}"),
+            &bytes,
+            0o644,
+        )?;
+    }
+    zip.finish().map_err(archive_error)?;
+    Ok(path)
+}
+
+/// Files under `root` as `(relative/path, absolute path)`.
+fn collect_tree(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), ExportError> {
+    let entries = fs::read_dir(dir).map_err(|error| io_error(dir, error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| io_error(dir, error))?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_tree(root, &path, out)?;
+        } else if path.is_file() {
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|_| io_error(&path, std::io::Error::other("outside template")))?
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.push((relative, path));
+        }
+    }
+    Ok(())
+}
+
+/// Replace the `<string>` value that follows `<key>key</key>` in an XML plist.
+pub fn set_plist_string(plist: &str, key: &str, value: &str) -> String {
+    let key_tag = format!("<key>{key}</key>");
+    let Some(key_pos) = plist.find(&key_tag) else {
+        return plist.to_string();
+    };
+    let after_key = key_pos + key_tag.len();
+    let Some(open_rel) = plist[after_key..].find("<string>") else {
+        return plist.to_string();
+    };
+    let open = after_key + open_rel + "<string>".len();
+    let Some(close_rel) = plist[open..].find("</string>") else {
+        return plist.to_string();
+    };
+    let close = open + close_rel;
+    let mut out = String::with_capacity(plist.len() + value.len());
+    out.push_str(&plist[..open]);
+    out.push_str(&escape_html(value));
+    out.push_str(&plist[close..]);
+    out
 }
 
 fn export_windows_zip(
@@ -380,14 +476,12 @@ fn export_windows_zip(
     let path = out_dir.join(format!("{game_name}-windows.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
 
     let exe = fs::read(template_dir.join("vn-player.exe"))
         .map_err(|error| io_error(&template_dir.join("vn-player.exe"), error))?;
-    add_zip_entry(&mut zip, &format!("{game_name}.exe"), &exe, options)?;
-    add_zip_entry(&mut zip, "game.vnb", bundle, options)?;
-    add_license_entries(&mut zip, template_dir, bundle, options)?;
+    add_zip_entry(&mut zip, &format!("{game_name}.exe"), &exe, 0o755)?;
+    add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
+    add_license_entries(&mut zip, template_dir, bundle)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -402,8 +496,6 @@ fn export_web_zip(
     let path = out_dir.join(format!("{game_name}-web.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
 
     for name in [
         "index.html",
@@ -417,10 +509,10 @@ fn export_web_zip(
             let html = String::from_utf8_lossy(&bytes).into_owned();
             bytes = set_html_title(&html, title).into_bytes();
         }
-        add_zip_entry(&mut zip, name, &bytes, options)?;
+        add_zip_entry(&mut zip, name, &bytes, 0o644)?;
     }
-    add_zip_entry(&mut zip, "game.vnb", bundle, options)?;
-    add_license_entries(&mut zip, template_dir, bundle, options)?;
+    add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
+    add_license_entries(&mut zip, template_dir, bundle)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -429,10 +521,9 @@ fn add_license_entries(
     zip: &mut zip::ZipWriter<fs::File>,
     template_dir: &Path,
     bundle: &[u8],
-    options: zip::write::SimpleFileOptions,
 ) -> Result<(), ExportError> {
     for (name, bytes) in license_files(template_dir, bundle)? {
-        add_zip_entry(zip, &format!("licenses/{name}"), &bytes, options)?;
+        add_zip_entry(zip, &format!("licenses/{name}"), &bytes, 0o644)?;
     }
     Ok(())
 }
@@ -441,24 +532,15 @@ fn add_zip_entry(
     zip: &mut zip::ZipWriter<fs::File>,
     name: &str,
     bytes: &[u8],
-    options: zip::write::SimpleFileOptions,
+    mode: u32,
 ) -> Result<(), ExportError> {
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(mode);
     zip.start_file(name, options).map_err(archive_error)?;
     zip.write_all(bytes).map_err(|error| ExportError::Archive {
         message: error.to_string(),
     })?;
-    Ok(())
-}
-
-fn write_licenses(dir: &Path, template_dir: &Path, bundle: &[u8]) -> Result<(), ExportError> {
-    let licenses = license_files(template_dir, bundle)?;
-    if licenses.is_empty() {
-        return Ok(());
-    }
-    fs::create_dir_all(dir).map_err(|error| io_error(dir, error))?;
-    for (name, bytes) in licenses {
-        write_file(&dir.join(name), &bytes)?;
-    }
     Ok(())
 }
 
@@ -486,14 +568,77 @@ fn license_files(
         files.push(("OFL-game-font.txt".to_string(), bytes));
     }
 
+    // One licence per distinct custom theme font, named from the font stem.
+    let mut notices_extra: Vec<String> = Vec::new();
+    if let Ok(opened) = vn_core::bundle::Bundle::open(bundle) {
+        if let Some(theme) = opened.theme() {
+            let mut by_path: std::collections::BTreeMap<
+                String,
+                (vn_core::theme::FontSpec, Vec<&'static str>),
+            > = std::collections::BTreeMap::new();
+            for (role, spec) in [
+                ("dialogue", &theme.fonts.dialogue),
+                ("name", &theme.fonts.name),
+                ("ui", &theme.fonts.ui),
+            ] {
+                if let Some(spec) = spec {
+                    by_path
+                        .entry(spec.path.clone())
+                        .or_insert_with(|| (spec.clone(), Vec::new()))
+                        .1
+                        .push(role);
+                }
+            }
+            let mut used_names = std::collections::BTreeSet::new();
+            for (path, (spec, roles)) in by_path {
+                let licence = opened
+                    .file(&spec.license)
+                    .ok_or_else(|| ExportError::Font {
+                        path: spec.license.clone(),
+                        message: "licence asset is missing from the bundle".into(),
+                    })?;
+                let name = unique_font_licence_name(&path, &mut used_names);
+                notices_extra.push(format!(
+                    "font {path} — {name} — roles: {}",
+                    roles.join(", ")
+                ));
+                files.push((name, licence.to_vec()));
+            }
+        }
+    }
+
     let notices = template_dir.join("THIRD_PARTY.txt");
     if notices.is_file() {
-        files.push((
-            "THIRD_PARTY.txt".to_string(),
-            fs::read(&notices).map_err(|error| io_error(&notices, error))?,
-        ));
+        let mut bytes = fs::read(&notices).map_err(|error| io_error(&notices, error))?;
+        if !notices_extra.is_empty() {
+            bytes.extend_from_slice(b"\nTheme fonts:\n");
+            for line in notices_extra {
+                bytes.extend_from_slice(line.as_bytes());
+                bytes.push(b'\n');
+            }
+        }
+        files.push(("THIRD_PARTY.txt".to_string(), bytes));
     }
     Ok(files)
+}
+
+fn unique_font_licence_name(path: &str, used: &mut std::collections::BTreeSet<String>) -> String {
+    let stem = Path::new(path)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("");
+    let mut base = safe_file_name(stem);
+    if base == "Game" {
+        base = "font".to_string();
+    }
+    let mut name = format!("font-{base}.txt");
+    let mut suffix = 2;
+    while used.contains(&name) {
+        name = format!("font-{base}-{suffix}.txt");
+        suffix += 1;
+    }
+    used.insert(name.clone());
+    name
 }
 
 fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
@@ -504,10 +649,6 @@ fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
                 .file(vn_core::bundle::FONT_LICENSE_PATH)
                 .map(<[u8]>::to_vec)
         })
-}
-
-fn write_file(path: &Path, bytes: &[u8]) -> Result<(), ExportError> {
-    fs::write(path, bytes).map_err(|error| io_error(path, error))
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> ExportError {
@@ -577,6 +718,80 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Subset every custom theme font in `files` to the characters rendered with it.
+/// Returns glyph-coverage warnings (missing characters still render blank).
+fn subset_theme_fonts(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    theme: &vn_core::theme::Theme,
+    project: &vn_core::Project,
+) -> Result<Vec<Issue>, ExportError> {
+    use std::collections::BTreeSet;
+
+    let dialogue = theme.fonts.dialogue.as_ref();
+    let name = theme.fonts.name.as_ref().or(dialogue);
+    let ui = theme.fonts.ui.as_ref().or(dialogue);
+
+    // Every custom font is subset to all rendered text (story + theme UI),
+    // regardless of the roles it is used for: a TextStyle can switch roles, and
+    // title/save-slot text uses the UI font. Roles are kept for the warning.
+    let mut per_font: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
+    for (spec, role) in [(dialogue, "dialogue"), (name, "name"), (ui, "ui")] {
+        if let Some(spec) = spec {
+            per_font.entry(spec.path.clone()).or_default().insert(role);
+        }
+    }
+
+    let mut full_text = crate::collect_font_text_with_theme(project, Some(theme));
+    full_text.push_str(crate::UI_TEXT);
+    let chars: BTreeSet<char> = full_text.chars().filter(|c| !c.is_control()).collect();
+
+    let mut warnings = Vec::new();
+    for (path, roles) in per_font {
+        let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
+            path: path.clone(),
+            message: "theme references a font that is not in the project assets".into(),
+        })?;
+        let coverable =
+            crate::coverable_codepoints(bytes).map_err(|message| ExportError::Font {
+                path: path.clone(),
+                message,
+            })?;
+        let mut missing: Vec<char> = chars
+            .iter()
+            .copied()
+            .filter(|c| !coverable.contains(&(*c as u32)))
+            .collect();
+        missing.sort_unstable();
+        missing.dedup();
+        if !missing.is_empty() {
+            let roles = roles.into_iter().collect::<Vec<_>>().join(", ");
+            let list: Vec<String> = missing.iter().take(8).map(|c| format!("\"{c}\"")).collect();
+            warnings.push(Issue {
+                severity: Severity::Warning,
+                kind: IssueKind::UnrenderableCharacters,
+                scene: None,
+                step: None,
+                field: "fonts".into(),
+                message: format!(
+                    "Custom font \"{path}\" (roles: {roles}) cannot render: {}{}",
+                    list.join(", "),
+                    if missing.len() > 8 { "…" } else { "" }
+                ),
+            });
+        }
+
+        let text: String = chars.iter().collect();
+        let subset = crate::font::subset_font_for_text(bytes, &text).map_err(|message| {
+            ExportError::Font {
+                path: path.clone(),
+                message,
+            }
+        })?;
+        files.insert(path, subset);
+    }
+    Ok(warnings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,6 +818,19 @@ mod tests {
             "<head><title>A &amp; B</title></head>"
         );
         assert_eq!(set_html_title("<head></head>", "X"), "<head></head>");
+    }
+
+    #[test]
+    fn plist_string_values_are_replaced() {
+        let plist = "<plist><dict>\
+            <key>CFBundleExecutable</key><string>vn-player</string>\
+            <key>CFBundleName</key><string>VN-Maker Game</string>\
+            </dict></plist>";
+        let out = set_plist_string(plist, "CFBundleExecutable", "My Game");
+        assert!(out.contains("<key>CFBundleExecutable</key><string>My Game</string>"));
+        let out = set_plist_string(&out, "CFBundleName", "A & B");
+        assert!(out.contains("<key>CFBundleName</key><string>A &amp; B</string>"));
+        assert_eq!(set_plist_string(plist, "Missing", "x"), plist);
     }
 
     #[test]
