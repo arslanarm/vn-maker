@@ -4,15 +4,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Emitter, State};
 use vn_core::theme::Theme;
 use vn_core::Project;
 
+use crate::export::{self, ExportReportDto, FontStatus, TargetInfo};
 use crate::project::{self, AssetEntry, ProjectSnapshot, SaveResult, ValidationReport};
 
 #[derive(Default)]
 pub struct AppState {
     active: Mutex<Option<ActiveProject>>,
+    exporting: Mutex<bool>,
 }
 
 struct ActiveProject {
@@ -43,6 +45,20 @@ impl From<String> for CommandError {
 }
 
 type CommandResult<T> = Result<T, CommandError>;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ExportProgress {
+    pub run_id: String,
+    pub message: String,
+}
+
+struct ExportGuard<'a>(std::sync::MutexGuard<'a, bool>);
+
+impl Drop for ExportGuard<'_> {
+    fn drop(&mut self) {
+        *self.0 = false;
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditorInfo {
@@ -294,4 +310,101 @@ pub fn dialog_pick_import_files(app: tauri::AppHandle, kind: String) -> Vec<Stri
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<String> {
     dialog_pick_folder(app, title)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn export_targets() -> Vec<TargetInfo> {
+    export::target_infos(&templates_dir())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn font_status() -> FontStatus {
+    export::font_status()
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn export_project(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    run_id: String,
+    target: String,
+    out_dir: String,
+) -> CommandResult<ExportReportDto> {
+    let root = active_root(&state)?;
+    let target = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
+        CommandError::new("unsupported", format!("Unknown export target `{target}`."))
+    })?;
+    let mut exporting = state
+        .exporting
+        .try_lock()
+        .map_err(|_| CommandError::new("conflict", "An export is already running."))?;
+    if *exporting {
+        return Err(CommandError::new(
+            "conflict",
+            "An export is already running.",
+        ));
+    }
+    *exporting = true;
+    let _guard = ExportGuard(exporting);
+
+    let discovered = vn_export::discover_font_paths(vn_export::export_root());
+    let font = discovered
+        .as_ref()
+        .and_then(|(_, path, _)| std::fs::read(path).ok());
+    let licence = discovered
+        .as_ref()
+        .and_then(|(_, _, path)| std::fs::read(path).ok());
+    let progress = |message: &str| {
+        let _ = app.emit(
+            "export://progress",
+            ExportProgress {
+                run_id: run_id.clone(),
+                message: message.to_string(),
+            },
+        );
+    };
+
+    export::run_export(
+        &root,
+        target,
+        &templates_dir(),
+        Path::new(&out_dir),
+        font.as_deref(),
+        licence.as_deref(),
+        Some(&progress),
+    )
+    .map_err(|error| {
+        let code = if matches!(error, vn_export::ExportError::Validation { .. }) {
+            "validation"
+        } else {
+            "export"
+        };
+        CommandError::new(code, error.to_string())
+    })
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn export_reveal(path: String) -> CommandResult<()> {
+    let target = std::fs::canonicalize(&path).map_err(|error| {
+        CommandError::new("not_found", format!("Cannot open `{path}`: {error}"))
+    })?;
+    let target = if target.is_dir() {
+        target
+    } else {
+        target
+            .parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| CommandError::new("not_found", "The export has no parent folder."))?
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = std::process::Command::new("explorer");
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command
+        .arg(&target)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
 }

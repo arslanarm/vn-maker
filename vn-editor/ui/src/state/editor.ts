@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Issue } from "../gen/Issue";
 import type { ProjectSnapshot, RecentProject } from "../api/types";
 import type { EditorApi } from "../api/types";
 
@@ -28,6 +29,7 @@ export interface EditorState {
   save(): Promise<void>;
   selectScene(id: string): void;
   setTab(tab: Tab): void;
+  addIssues(issues: Issue[]): void;
   clearNotices(): void;
 }
 
@@ -111,6 +113,29 @@ export function createEditorStore(api: EditorApi) {
     },
     setTab(tab) {
       set({ tab });
+    },
+    addIssues(issues) {
+      const { snapshot } = get();
+      if (!snapshot || issues.length === 0) return;
+      const key = (issue: Issue) =>
+        [
+          issue.severity,
+          issue.kind,
+          issue.scene ?? "",
+          issue.step ?? "",
+          issue.field,
+          issue.message,
+        ].join("|");
+      const seen = new Set(snapshot.issues.map(key));
+      const added = issues.filter((issue) => {
+        const id = key(issue);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      if (added.length > 0) {
+        set({ snapshot: { ...snapshot, issues: [...snapshot.issues, ...added] } });
+      }
     },
     clearNotices() {
       set({ error: null, notice: null });

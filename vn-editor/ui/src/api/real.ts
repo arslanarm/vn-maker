@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { EditorApi } from "./types";
 
 const args = (value: object) => value as Record<string, unknown>;
@@ -16,4 +17,20 @@ export const tauriApi: EditorApi = {
   pickFolder: (title) => invoke("dialog_pick_folder", { title }),
   pickImportFiles: (kind) => invoke("dialog_pick_import_files", { kind }),
   pickSaveFolder: (title) => invoke("dialog_pick_save_folder", { title }),
+  exportTargets: () => invoke("export_targets"),
+  fontStatus: () => invoke("font_status"),
+  async exportProject(req, onProgress) {
+    const unlisten = await listen<{ run_id: string; message: string }>(
+      "export://progress",
+      (event) => {
+        if (event.payload.run_id === req.run_id) onProgress?.(event.payload.message);
+      },
+    );
+    try {
+      return await invoke("export_project", args(req));
+    } finally {
+      unlisten();
+    }
+  },
+  revealExport: (path) => invoke("export_reveal", { path }),
 };

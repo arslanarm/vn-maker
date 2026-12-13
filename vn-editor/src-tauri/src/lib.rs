@@ -1,6 +1,7 @@
 //! VN-Maker editor host: Tauri commands over `vn-core`.
 
 pub mod commands;
+pub mod export;
 pub mod project;
 
 use commands::AppState;
@@ -19,6 +20,10 @@ pub fn run() {
             commands::project_reveal,
             commands::assets_list,
             commands::validate_project,
+            commands::export_targets,
+            commands::font_status,
+            commands::export_project,
+            commands::export_reveal,
             commands::dialog_pick_folder,
             commands::dialog_pick_import_files,
             commands::dialog_pick_save_folder,

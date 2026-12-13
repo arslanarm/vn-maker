@@ -3916,6 +3916,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "vn-core",
+ "vn-export",
 ]
 
 [[package]]
