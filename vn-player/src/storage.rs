@@ -46,6 +46,16 @@ pub fn game_id(title: &str) -> String {
     format!("{slug}-{}", &hash[..8])
 }
 
+/// Namespace for a project: the explicit stable `game_id` when the project /
+/// bundle provides one, otherwise the title-derived fallback. Renaming the
+/// title then no longer moves saves.
+pub fn project_game_id(explicit: Option<&str>, title: &str) -> String {
+    match explicit {
+        Some(id) if !id.is_empty() => id.to_string(),
+        _ => game_id(title),
+    }
+}
+
 /// File name of a save slot (native). Slots are 1-based.
 pub fn slot_file_name(index: usize) -> String {
     format!("slot_{index:02}.json")
@@ -83,7 +93,13 @@ impl Store {
     /// Store for the game with the given project title, in the platform's
     /// per-user data directory.
     pub fn for_title(title: &str) -> Self {
-        let game_id = game_id(title);
+        Store::for_project(None, title)
+    }
+
+    /// Store for a project: uses its stable `game_id` when present, else the
+    /// title-derived fallback.
+    pub fn for_project(game_id: Option<&str>, title: &str) -> Self {
+        let game_id = project_game_id(game_id, title);
         Store {
             #[cfg(not(target_arch = "wasm32"))]
             dir: native_base_dir().join(&game_id),
@@ -470,5 +486,27 @@ mod tests {
     fn formats_timestamps() {
         assert_eq!(format_timestamp(0), "1970-01-01 00:00");
         assert_eq!(format_timestamp(1_700_000_000), "2023-11-14 22:13");
+    }
+}
+
+#[cfg(test)]
+mod project_id_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_game_id_beats_the_title_and_survives_renames() {
+        let before = project_game_id(Some("krysha_demo"), "Old Title");
+        let after = project_game_id(Some("krysha_demo"), "New Title");
+        assert_eq!(before, "krysha_demo");
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn missing_game_id_keeps_the_title_fallback() {
+        assert_eq!(project_game_id(None, "The Rooftop"), game_id("The Rooftop"));
+        assert_eq!(
+            project_game_id(Some(""), "The Rooftop"),
+            game_id("The Rooftop")
+        );
     }
 }

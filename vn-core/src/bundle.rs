@@ -220,6 +220,10 @@ impl BundleEntry {
 pub struct BundleManifest {
     pub bundle_version: u32,
     pub project_title: String,
+    /// `project.json`'s `game_id`, when the project has one. The player uses
+    /// this for the save namespace; older bundles/projects omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_id: Option<String>,
     /// `project.json`'s `format_version` at pack time.
     pub format_version: u32,
     /// Every payload file (not `manifest.json` itself), sorted by path.
@@ -384,6 +388,15 @@ impl Bundle {
                 ),
             });
         }
+        if let (Some(manifest_id), Some(project_id)) = (&manifest.game_id, &project.meta.game_id) {
+            if manifest_id != project_id {
+                return Err(BundleError::InconsistentManifest {
+                    message: format!(
+                        "manifest game_id {manifest_id:?} but project game_id {project_id:?}"
+                    ),
+                });
+            }
+        }
 
         Ok(Bundle {
             manifest,
@@ -425,6 +438,7 @@ fn build_manifest(project: &Project, files: &BTreeMap<String, Vec<u8>>) -> Bundl
     BundleManifest {
         bundle_version: BUNDLE_VERSION,
         project_title: project.meta.title.clone(),
+        game_id: project.meta.game_id.clone(),
         format_version: project.meta.format_version,
         entries: files
             .iter()

@@ -56,6 +56,7 @@ fn manifest_for(files: &BTreeMap<String, Vec<u8>>, version: u32) -> BundleManife
     BundleManifest {
         bundle_version: version,
         project_title: "Крыша".into(),
+        game_id: None,
         format_version: 1,
         entries: files
             .iter()
@@ -76,6 +77,7 @@ fn pack_demo_round_trips_project_and_assets() {
     assert_eq!(bundle.manifest().bundle_version, BUNDLE_VERSION);
     assert_eq!(bundle.manifest().format_version, 1);
     assert_eq!(bundle.manifest().project_title, "Крыша");
+    assert_eq!(bundle.manifest().game_id.as_deref(), Some("krysha_demo"));
     assert_eq!(bundle.manifest().entries.len(), files.len());
 
     for (path, contents) in &files {
@@ -87,6 +89,24 @@ fn pack_demo_round_trips_project_and_assets() {
         Some(files["assets/images/bg_rooftop.png"].as_slice())
     );
     assert!(bundle.paths().any(|p| p == "assets/images/bg_rooftop.png"));
+}
+
+#[test]
+fn manifest_game_id_must_match_the_project_when_both_are_present() {
+    let files = demo_files();
+
+    // Old-style manifest without game_id is still accepted.
+    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(Bundle::open(&bytes).is_ok());
+
+    // A different explicit id is a contradiction.
+    manifest.game_id = Some("other_game".into());
+    let bytes = write_archive(&manifest, &files).unwrap();
+    assert!(matches!(
+        Bundle::open(&bytes).unwrap_err(),
+        BundleError::InconsistentManifest { .. }
+    ));
 }
 
 #[test]
