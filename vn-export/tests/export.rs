@@ -551,3 +551,54 @@ fn custom_font_licences_dedupe_by_path_and_suffix_stem_collisions() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn ui_font_subset_includes_title_text() {
+    let dir = temp_dir("ui-font-title");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        r#"{"format_version":1,"title":"龍","start_scene":"s"}"#.as_bytes(),
+    );
+    write(
+        &project.join("scenes/s.json"),
+        br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","text":"hi"}],"exit":{"type":"end"}}"#,
+    );
+    let font_path = repo_path(vn_export::FULL_FONT_PATH);
+    let licence_path = repo_path(vn_export::FULL_FONT_LICENSE_PATH);
+    if !font_path.exists() || !licence_path.exists() {
+        eprintln!("skipped: run scripts/fetch-font.sh");
+        return;
+    }
+    let font = std::fs::read(&font_path).unwrap();
+    let licence = std::fs::read(&licence_path).unwrap();
+    write(&project.join("assets/fonts/Ui.otf"), &font);
+    write(&project.join("assets/fonts/Ui-LICENSE.txt"), &licence);
+    write(
+        &project.join("theme.json"),
+        br##"{"fonts":{"ui":{"path":"assets/fonts/Ui.otf","license":"assets/fonts/Ui-LICENSE.txt"}},"title":{"title_text":{"font":"ui"}}}"##,
+    );
+    fake_templates(&templates);
+
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("export ui font");
+    let entries = tar_entries(&report.output);
+    let bundle =
+        vn_core::bundle::Bundle::open(&find_entry(&entries, "龍-linux/game.vnb").2).unwrap();
+    // Default title is the project title; it must be in the UI subset even though
+    // the dialogue text does not contain it.
+    let subset = bundle.asset("assets/fonts/Ui.otf").unwrap();
+    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let cmap = read_fonts::TableProvider::cmap(&font_ref).unwrap();
+    assert!(cmap.map_codepoint('龍').is_some());
+
+    std::fs::remove_dir_all(&dir).ok();
+}

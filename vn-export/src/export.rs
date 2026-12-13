@@ -674,64 +674,22 @@ fn subset_theme_fonts(
     let name = theme.fonts.name.as_ref().or(dialogue);
     let ui = theme.fonts.ui.as_ref().or(dialogue);
 
-    let mut per_font: BTreeMap<String, (BTreeSet<char>, BTreeSet<&'static str>)> = BTreeMap::new();
-    let mut add = |spec: Option<&vn_core::theme::FontSpec>, role: &'static str, text: &str| {
+    // Every custom font is subset to all rendered text (story + theme UI),
+    // regardless of the roles it is used for: a TextStyle can switch roles, and
+    // title/save-slot text uses the UI font. Roles are kept for the warning.
+    let mut per_font: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
+    for (spec, role) in [(dialogue, "dialogue"), (name, "name"), (ui, "ui")] {
         if let Some(spec) = spec {
-            let entry = per_font
-                .entry(spec.path.clone())
-                .or_insert_with(|| (BTreeSet::new(), BTreeSet::new()));
-            entry.0.extend(text.chars().filter(|c| !c.is_control()));
-            entry.1.insert(role);
-        }
-    };
-
-    // Dialogue role: lines and choice option texts (backlog repeats lines).
-    let mut dialogue_text = String::new();
-    for scene in project.scenes.values() {
-        for step in &scene.steps {
-            if let vn_core::Step::Line { text, .. } = step {
-                dialogue_text.push_str(text);
-                dialogue_text.push('\n');
-            }
-        }
-        if let vn_core::Exit::Choice { options } = &scene.exit {
-            for option in options {
-                dialogue_text.push_str(&option.text);
-                dialogue_text.push('\n');
-            }
+            per_font.entry(spec.path.clone()).or_default().insert(role);
         }
     }
-    add(dialogue, "dialogue", &dialogue_text);
 
-    // Name role: character display names and free-form speakers.
-    let mut name_text = String::new();
-    for character in project.characters.values() {
-        name_text.push_str(&character.display_name);
-        name_text.push('\n');
-    }
-    for scene in project.scenes.values() {
-        for step in &scene.steps {
-            if let vn_core::Step::Line {
-                speaker: Some(speaker),
-                ..
-            } = step
-            {
-                if project.character(speaker).is_none() {
-                    name_text.push_str(speaker);
-                    name_text.push('\n');
-                }
-            }
-        }
-    }
-    add(name, "name", &name_text);
-
-    // UI role: theme strings/labels plus the fixed UI set.
-    let mut ui_text = crate::collect_theme_text(theme);
-    ui_text.push_str(crate::UI_TEXT);
-    add(ui, "ui", &ui_text);
+    let mut full_text = crate::collect_font_text_with_theme(project, Some(theme));
+    full_text.push_str(crate::UI_TEXT);
+    let chars: BTreeSet<char> = full_text.chars().filter(|c| !c.is_control()).collect();
 
     let mut warnings = Vec::new();
-    for (path, (chars, roles)) in per_font {
+    for (path, roles) in per_font {
         let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
             path: path.clone(),
             message: "theme references a font that is not in the project assets".into(),
@@ -765,8 +723,7 @@ fn subset_theme_fonts(
             });
         }
 
-        let mut text: String = chars.into_iter().collect();
-        text.push_str(crate::UI_TEXT);
+        let text: String = chars.iter().collect();
         let subset = crate::font::subset_font_for_text(bytes, &text).map_err(|message| {
             ExportError::Font {
                 path: path.clone(),

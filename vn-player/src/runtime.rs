@@ -216,14 +216,10 @@ async fn error_screen(message: &str) {
 }
 
 impl FontRoles {
-    /// Pick a role font, with per-`TextStyle` overrides supported for step 5.
-    #[allow(dead_code)]
-    fn for_role(
-        &self,
-        role: Option<vn_core::theme::FontRole>,
-        default: vn_core::theme::FontRole,
-    ) -> &Font {
-        match role.unwrap_or(default) {
+    /// Role font for theme rendering (`TextStyle.font` overrides).
+    #[allow(dead_code)] // used by the theme rendering tasks (#zrqr5sc7/#83cvqvbq)
+    pub(crate) fn for_role(&self, role: vn_core::theme::FontRole) -> &Font {
+        match role {
             vn_core::theme::FontRole::Dialogue => &self.dialogue,
             vn_core::theme::FontRole::Name => &self.name,
             vn_core::theme::FontRole::Ui => &self.ui,
