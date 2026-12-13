@@ -24,7 +24,10 @@ import {
   defaultEffect,
   defaultFor,
   emptyCondition,
+  customPosition,
   paginationEstimate,
+  positionMode,
+  positionX,
   sceneIssueCount,
   stepSummary,
   type Value,
@@ -263,22 +266,49 @@ function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
           <label>
             Position
             <select
-              value={typeof step.position === "string" ? step.position : "center"}
+              value={positionMode(step.position)}
               onChange={(event) => {
                 const value = event.target.value;
                 update({
                   position:
                     value === "left" || value === "center" || value === "right"
                       ? value
-                      : { x: 0.5 },
+                      : customPosition(positionX(step.position)),
                 });
               }}
             >
               <option value="left">Left</option>
               <option value="center">Center</option>
               <option value="right">Right</option>
+              <option value="custom">Custom…</option>
             </select>
           </label>
+          {positionMode(step.position) === "custom" && (
+            <div className="condition-row">
+              <input
+                aria-label="Custom position"
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={positionX(step.position)}
+                onChange={(event) =>
+                  update({ position: customPosition(Number(event.target.value)) })
+                }
+              />
+              <input
+                aria-label="Custom position value"
+                type="number"
+                min={0}
+                max={1}
+                step={0.01}
+                value={positionX(step.position)}
+                onChange={(event) =>
+                  update({ position: customPosition(Number(event.target.value)) })
+                }
+              />
+            </div>
+          )}
         </div>
       );
     }

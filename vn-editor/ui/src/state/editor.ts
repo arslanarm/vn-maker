@@ -207,8 +207,12 @@ export function createEditorStore(api: EditorApi) {
         return;
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
+      const nextMeta =
+        snapshot.project.meta.start_scene === sceneId && nextScene
+          ? { ...project.meta, start_scene: nextScene }
+          : project.meta;
       set({
-        snapshot: { ...snapshot, project },
+        snapshot: { ...snapshot, project: { ...project, meta: nextMeta } },
         sceneId: get().sceneId === sceneId ? nextScene : get().sceneId,
         dirty: true,
         notice: null,

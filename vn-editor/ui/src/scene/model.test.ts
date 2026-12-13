@@ -10,7 +10,10 @@ import {
   createStep,
   duplicateStep,
   moveStep,
+  customPosition,
   paginationEstimate,
+  positionMode,
+  positionX,
   removeScene,
   sceneIssueCount,
   stepSummary,
@@ -122,6 +125,15 @@ describe("scene model", () => {
     expect(wideEstimate.columns).toBeGreaterThan(narrowEstimate.columns);
     expect(wideEstimate.pages).toBeLessThanOrEqual(narrowEstimate.pages);
     expect(paginationEstimate("", defaultTheme).pages).toBe(1);
+  });
+
+  it("maps show positions to presets or a custom x", () => {
+    expect(positionMode("left")).toBe("left");
+    expect(positionMode({ x: 0.23 })).toBe("custom");
+    expect(positionX({ x: 0.23 })).toBeCloseTo(0.23);
+    expect(customPosition(0.23)).toEqual({ x: 0.23 });
+    expect(customPosition(2)).toEqual({ x: 1 });
+    expect(customPosition(-1)).toEqual({ x: 0 });
   });
 
   it("counts issues per scene", () => {

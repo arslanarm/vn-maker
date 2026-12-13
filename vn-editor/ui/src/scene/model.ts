@@ -13,6 +13,20 @@ import type { Theme } from "../api/types";
 
 export type Value = boolean | number | string;
 export type StepType = Step["type"];
+export type ShowPosition = Extract<Step, { type: "show" }>["position"];
+export type PositionMode = "left" | "center" | "right" | "custom";
+
+export function positionMode(position: ShowPosition): PositionMode {
+  return typeof position === "string" ? position : "custom";
+}
+
+export function positionX(position: ShowPosition): number {
+  return typeof position === "string" ? 0.5 : position.x;
+}
+
+export function customPosition(x: number): { x: number } {
+  return { x: Math.min(1, Math.max(0, x)) };
+}
 
 export const STEP_TYPES: { type: StepType; label: string }[] = [
   { type: "background", label: "Background" },
@@ -245,14 +259,16 @@ export function paginationEstimate(text: string, theme: Theme | null): {
   const dialogue = (theme?.dialogue ?? {}) as Record<string, unknown>;
   const box = (dialogue.box ?? {}) as Record<string, unknown>;
   const layout = (box.layout ?? {}) as Record<string, unknown>;
+  const padding = (box.padding ?? {}) as Record<string, unknown>;
   const textStyle = (dialogue.text ?? {}) as Record<string, unknown>;
   const screen = (theme?.screen ?? {}) as Record<string, unknown>;
   const baseWidth = Number(screen.base_width ?? 1280);
   const marginLeft = Number(layout.margin_left ?? 24);
   const marginRight = Number(layout.margin_right ?? 24);
   const size = Math.max(8, Number(textStyle.size ?? 30));
-  const width =
+  const boxWidth =
     layout.width != null ? Number(layout.width) : baseWidth - marginLeft - marginRight;
+  const width = boxWidth - Number(padding.left ?? 0) - Number(padding.right ?? 0);
   const columns = Math.max(10, Math.floor(width / (size * 0.58)));
   const lines = text
     .split("\n")
