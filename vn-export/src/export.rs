@@ -760,13 +760,18 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
         &theme.strings.title.subtitle,
     );
     for button in &theme.title.buttons {
-        if let Some(label) = &button.label {
-            add(
-                &mut out,
-                style_role(&theme.title.button.text, FontRole::Ui),
-                label,
-            );
-        }
+        let label = button.label.clone().unwrap_or_else(|| match button.action {
+            vn_core::theme::TitleAction::NewGame => theme.strings.menu.new_game.clone(),
+            vn_core::theme::TitleAction::Continue => theme.strings.menu.r#continue.clone(),
+            vn_core::theme::TitleAction::Load => theme.strings.menu.load.clone(),
+            vn_core::theme::TitleAction::Settings => theme.strings.menu.settings.clone(),
+            vn_core::theme::TitleAction::Quit => theme.strings.menu.quit.clone(),
+        });
+        add(
+            &mut out,
+            style_role(&theme.title.button.text, FontRole::Ui),
+            &label,
+        );
     }
 
     // Names: all character display names and every speaker name on a line.
@@ -783,7 +788,7 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
     for scene in project.scenes.values() {
         add(&mut out, FontRole::Ui, &scene.title);
         for step in &scene.steps {
-            if let vn_core::Step::Line { speaker, text } = step {
+            if let vn_core::Step::Line { speaker, text, .. } = step {
                 add(
                     &mut out,
                     style_role(dialogue_style, FontRole::Dialogue),
