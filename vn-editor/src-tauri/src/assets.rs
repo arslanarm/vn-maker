@@ -22,7 +22,7 @@ pub struct ImportReport {
     pub imported: Vec<String>,
     pub skipped: Vec<String>,
     pub errors: Vec<String>,
-    /// Number of licence files merged into `licenses/font-<stem>.txt`.
+    /// Number of licence files merged into `assets/fonts/<stem>_LICENSE.txt`.
     #[serde(default)]
     pub licences: usize,
 }

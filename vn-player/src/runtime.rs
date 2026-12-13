@@ -3872,11 +3872,17 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                 hovered(&rects).map(|index| (SOUND_MENUS, index + *scroll))
             }
             Menu::Backlog { .. } => None,
-            Menu::Settings { .. } => None,
+            Menu::Settings { .. } => {
+                let rects = settings_rects(layout);
+                hovered(&rects).map(|index| (SOUND_MENUS, index))
+            }
         };
     }
     match &ui.story_screen {
-        StoryScreen::Choice { .. } => None,
+        StoryScreen::Choice { options, .. } => {
+            let rects = choice_rects(theme, layout, options.len());
+            hovered(&rects).map(|index| (SOUND_CHOICES, index))
+        }
         StoryScreen::Line(_) => {
             let rects = quick_menu_rects(theme, layout);
             hovered(&rects).map(|index| (SOUND_QUICK, index))
@@ -4523,6 +4529,20 @@ mod tests {
             ),
             None,
             "moving inside the same button does not repeat the hover sound"
+        );
+        // A click records the hover target; the next frame over the same button
+        // must not add a hover sound on top of the click.
+        assert_eq!(
+            frame_sound(
+                &Intent::None,
+                &ui,
+                &theme,
+                false,
+                Some((SOUND_TITLE, 0)),
+                Some((SOUND_TITLE, 0))
+            ),
+            None,
+            "no hover sound right after clicking the same button"
         );
     }
 
