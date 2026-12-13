@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use vn_core::{from_files, Issue, IssueKind, Project, Severity};
+use vn_core::{from_files, FormatError, Issue, IssueKind, Project, Severity};
 
 fn project_files() -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
@@ -146,4 +146,26 @@ fn issue_wire_shape_is_snake_case_and_omits_absent_location() {
         assert_eq!(serde_json::to_value(kind).unwrap(), json!(name));
         assert_eq!(kind.as_str(), name);
     }
+}
+
+#[test]
+fn to_files_rechecks_in_memory_keys() {
+    let project = from_files(project_files()).unwrap();
+
+    let mut unsafe_key = project.clone();
+    let anna = unsafe_key.characters.remove("anna").unwrap();
+    unsafe_key.characters.insert("../evil".into(), anna);
+    assert!(matches!(
+        unsafe_key.to_files(),
+        Err(FormatError::InvalidId { id, .. }) if id == "../evil"
+    ));
+
+    let mut mismatched = project;
+    let start = mismatched.scenes.remove("start").unwrap();
+    mismatched.scenes.insert("other".into(), start);
+    assert!(matches!(
+        mismatched.to_files(),
+        Err(FormatError::IdMismatch { expected, found, .. })
+            if expected == "other" && found == "start"
+    ));
 }

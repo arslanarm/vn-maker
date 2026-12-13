@@ -5,6 +5,10 @@ import type { Scene } from "./Scene";
 
 /**
  * A complete project: metadata plus characters and scenes keyed by id.
+ *
+ * The wire form is deserialised through [`ProjectWire`] so map keys must be
+ * slugs that equal the entity's own `id`; otherwise `to_files` would write
+ * paths outside `characters/`/`scenes/` or entities that cannot be loaded.
  */
 export type Project = { 
 /**

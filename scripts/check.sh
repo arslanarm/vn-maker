@@ -19,8 +19,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 echo "==> cargo test (workspace)"
 cargo test --workspace
 
-echo "==> cargo check (vn-core editor DTOs with the ts feature)"
-cargo check -p vn-core --features ts
+echo "==> cargo test (vn-core editor DTOs with the ts feature)"
+cargo test -p vn-core --features ts
+echo "==> generated TS bindings are committed and current"
+git diff --exit-code -- vn-editor/ui/src/gen
 
 # Editor UI joins in wave 5; run its checks only once it exists.
 if [ -f vn-editor/ui/package.json ]; then
