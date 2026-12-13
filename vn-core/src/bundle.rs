@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::FormatError;
 use crate::files::from_files;
 use crate::model::Project;
+use crate::validate::{validate, AssetIndex, Issue, IssueKind, Severity};
 
 /// Version of the bundle/manifest layout.
 pub const BUNDLE_VERSION: u32 = 1;
@@ -86,6 +87,11 @@ pub enum BundleError {
     },
     /// The packed project itself is invalid.
     Project(FormatError),
+    /// Validation found blocking problems (errors, or missing assets, which
+    /// would show an empty screen in the exported game).
+    Invalid {
+        issues: Vec<Issue>,
+    },
     /// Reading a project folder for packing failed.
     Io {
         message: String,
@@ -141,6 +147,19 @@ impl fmt::Display for BundleError {
                 write!(f, "bundle manifest disagrees with the project: {message}")
             }
             BundleError::Project(error) => write!(f, "project in bundle: {error}"),
+            BundleError::Invalid { issues } => {
+                let first: Vec<&str> = issues
+                    .iter()
+                    .take(3)
+                    .map(|issue| issue.message.as_str())
+                    .collect();
+                write!(
+                    f,
+                    "project has {} blocking issue(s): {}",
+                    issues.len(),
+                    first.join(" ")
+                )
+            }
             BundleError::Io { message } => write!(f, "reading project files: {message}"),
         }
     }
@@ -219,6 +238,19 @@ pub fn validate_entry_path(path: &str) -> Result<(), BundleError> {
 /// loaded first, so a broken project is refused with a readable error.
 pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
     let project = load_project(files)?;
+    let assets = AssetIndex::from_paths(
+        files
+            .keys()
+            .filter(|path| path.starts_with("assets/"))
+            .cloned(),
+    );
+    let blocking: Vec<Issue> = validate(&project, &assets)
+        .into_iter()
+        .filter(|issue| issue.severity == Severity::Error || issue.kind == IssueKind::MissingAsset)
+        .collect();
+    if !blocking.is_empty() {
+        return Err(BundleError::Invalid { issues: blocking });
+    }
     let manifest = build_manifest(&project, files);
     write_archive(&manifest, files)
 }

@@ -435,3 +435,84 @@ fn demo_has_no_issues() {
     let issues = validate(&project, &demo_assets());
     assert!(issues.is_empty(), "demo issues: {issues:#?}");
 }
+
+#[test]
+fn variable_default_type_is_checked() {
+    let mut project = base_project();
+    project.meta.variables[0].default = Value::Text("yes".into());
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        None,
+        "variables[0].default"
+    ));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::TypeMismatch && i.severity == Severity::Error));
+}
+
+#[test]
+fn cycle_of_scenes_without_lines_is_flagged() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{"type": "background", "asset": "assets/images/bg.png"}],
+            "exit": {"type": "goto", "scene": "end"}
+        }"#
+        .into(),
+    );
+    files.insert(
+        "scenes/end.json".into(),
+        r#"{
+            "id": "end", "title": "End", "graph_pos": {"x": 1.0, "y": 0.0},
+            "steps": [{"type": "background", "asset": "assets/images/bg.png"}],
+            "exit": {"type": "goto", "scene": "start"}
+        }"#
+        .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let issues = check_issues(&project);
+    assert!(has(&issues, IssueKind::Cycle, Some("start"), "exit"));
+    assert!(has(&issues, IssueKind::Cycle, Some("end"), "exit"));
+}
+
+#[test]
+fn ordering_comparison_on_bool_is_flagged() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().exit = Exit::Choice {
+        options: vec![ChoiceOption {
+            text: "A".into(),
+            target: "end".into(),
+            condition: Some(condition("flag", CompareOp::Lt, Value::Bool(false))),
+            effects: vec![],
+        }],
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::TypeMismatch,
+        Some("start"),
+        "options[0].condition.all[0].op"
+    ));
+}
+
+#[test]
+fn unsafe_asset_paths_are_flagged() {
+    let mut project = base_project();
+    project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
+        asset: "..\\x.png".into(),
+    };
+    let issues = check_issues(&project);
+    assert!(has(
+        &issues,
+        IssueKind::InvalidAssetPath,
+        Some("start"),
+        "asset"
+    ));
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::InvalidAssetPath && i.severity == Severity::Error));
+}

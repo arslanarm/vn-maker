@@ -44,6 +44,7 @@ pub enum IssueKind {
     DeadEnd,
     Cycle,
     MissingAsset,
+    InvalidAssetPath,
     UnknownCharacter,
     UnknownExpression,
     UnknownVariable,
@@ -60,6 +61,7 @@ impl IssueKind {
             IssueKind::DeadEnd => "dead_end",
             IssueKind::Cycle => "cycle",
             IssueKind::MissingAsset => "missing_asset",
+            IssueKind::InvalidAssetPath => "invalid_asset_path",
             IssueKind::UnknownCharacter => "unknown_character",
             IssueKind::UnknownExpression => "unknown_expression",
             IssueKind::UnknownVariable => "unknown_variable",
@@ -289,6 +291,21 @@ impl<'a> Validator<'a> {
             } else {
                 self.variables.insert(variable.id.as_str(), variable.kind);
             }
+            if !value_matches(&variable.default, variable.kind) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::TypeMismatch,
+                    None,
+                    None,
+                    format!("variables[{index}].default"),
+                    format!(
+                        "Variable \"{}\" is {}, but its default is {}. Use a matching default value.",
+                        variable.id,
+                        kind_name(variable.kind),
+                        value_kind_name(&variable.default)
+                    ),
+                );
+            }
         }
     }
 
@@ -311,7 +328,19 @@ impl<'a> Validator<'a> {
     fn check_characters(&mut self) {
         for (id, character) in &self.project.characters {
             for (expression, path) in &character.expressions {
-                if !self.assets.contains(path) {
+                if !is_valid_asset_path(path) {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::InvalidAssetPath,
+                        None,
+                        None,
+                        format!("characters/{id}.expressions.{expression}"),
+                        format!(
+                            "Character \"{}\" expression \"{expression}\" uses the path \"{path}\", which is not a valid path inside assets/. Use a path like \"assets/images/anna.png\".",
+                            character.display_name
+                        ),
+                    );
+                } else if !self.assets.contains(path) {
                     self.push(
                         Severity::Warning,
                         IssueKind::MissingAsset,
@@ -395,7 +424,7 @@ impl<'a> Validator<'a> {
                     self.check_asset(scene_id, Some(index), "asset", asset);
                 }
                 Step::Set { variable, value } => {
-                    self.check_variable_use(
+                    let _ = self.check_variable_use(
                         scene_id,
                         Some(index),
                         "variable",
@@ -410,7 +439,19 @@ impl<'a> Validator<'a> {
     }
 
     fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {
-        if !self.assets.contains(asset) {
+        if !is_valid_asset_path(asset) {
+            self.push(
+                Severity::Error,
+                IssueKind::InvalidAssetPath,
+                Some(scene),
+                step,
+                field,
+                format!(
+                    "Scene \"{}\" uses asset path \"{asset}\", which is not a valid path inside assets/. Use a path like \"assets/images/bg.png\".",
+                    self.label(scene)
+                ),
+            );
+        } else if !self.assets.contains(asset) {
             self.push(
                 Severity::Warning,
                 IssueKind::MissingAsset,
@@ -537,7 +578,7 @@ impl<'a> Validator<'a> {
         for (index, effect) in effects.iter().enumerate() {
             match effect {
                 Effect::Set { variable, value } => {
-                    self.check_variable_use(
+                    let _ = self.check_variable_use(
                         scene,
                         None,
                         &format!("{base}.effects[{index}].variable"),
@@ -557,18 +598,31 @@ impl<'a> Validator<'a> {
         condition: &Condition,
     ) {
         for (index, comparison) in condition.all.iter().enumerate() {
-            self.check_variable_use(
+            let kind = self.check_variable_use(
                 scene,
                 step,
                 &format!("{base}.all[{index}].variable"),
                 &comparison.variable,
                 Some((&format!("{base}.all[{index}].value"), &comparison.value)),
             );
+            if kind == Some(VariableKind::Bool) && is_ordering(comparison.op) {
+                self.push(
+                    Severity::Error,
+                    IssueKind::TypeMismatch,
+                    Some(scene),
+                    step,
+                    format!("{base}.all[{index}].op"),
+                    format!(
+                        "Variable \"{}\" is a yes/no variable; it can only be compared with \"is\" or \"is not\".",
+                        comparison.variable
+                    ),
+                );
+            }
         }
     }
 
     /// Check a variable reference and, when `value` is given, that the value has
-    /// the variable's declared type.
+    /// the variable's declared type. Returns the variable's kind when known.
     fn check_variable_use(
         &mut self,
         scene: &str,
@@ -576,7 +630,7 @@ impl<'a> Validator<'a> {
         field: &str,
         variable: &str,
         value: Option<(&str, &Value)>,
-    ) {
+    ) -> Option<VariableKind> {
         let Some(kind) = self.variables.get(variable).copied() else {
             self.push(
                 Severity::Error,
@@ -585,14 +639,14 @@ impl<'a> Validator<'a> {
                 step,
                 field,
                 format!(
-                    "Scene \"{}\" uses variable \"{variable}\", which is not declared. Declare it in project.json or fix the name.",
+                    "Scene \"{}\" uses variable \"{variable}\", which is not declared. Declare the variable or fix the name.",
                     self.label(scene)
                 ),
             );
-            return;
+            return None;
         };
         let Some((value_field, value)) = value else {
-            return;
+            return Some(kind);
         };
         let found = value_kind_name(value);
         let expected = kind_name(kind);
@@ -608,6 +662,7 @@ impl<'a> Validator<'a> {
                 ),
             );
         }
+        Some(kind)
     }
 
     fn check_reachability(&mut self) {
@@ -711,10 +766,27 @@ impl<'a> Validator<'a> {
 }
 
 fn is_silent(scene: &Scene) -> bool {
-    scene
+    // A line (or a presented choice) is where the player gets to act. Scenes
+    // with only background/show/hide/set/music/sound steps and a goto/branch
+    // exit will spin forever when they form a cycle.
+    !scene
         .steps
         .iter()
-        .all(|step| matches!(step, Step::Set { .. }))
+        .any(|step| matches!(step, Step::Line { .. }))
+}
+
+fn is_ordering(op: crate::model::CompareOp) -> bool {
+    matches!(
+        op,
+        crate::model::CompareOp::Lt
+            | crate::model::CompareOp::Le
+            | crate::model::CompareOp::Gt
+            | crate::model::CompareOp::Ge
+    )
+}
+
+fn is_valid_asset_path(path: &str) -> bool {
+    path.starts_with("assets/") && crate::bundle::validate_entry_path(path).is_ok()
 }
 
 /// Targets reachable from an exit without any player interaction.
