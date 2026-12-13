@@ -734,8 +734,10 @@ dependencies = [
  "lewton 0.10.2",
  "puremp3",
  "read-fonts",
+ "serde_json",
  "skera",
  "vn-core",
+ "zip",
 ]
 
 [[package]]

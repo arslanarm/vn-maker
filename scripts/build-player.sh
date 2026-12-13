@@ -12,12 +12,22 @@ WHAT="${1:-all}"
 
 size() { du -h "$1" | cut -f1; }
 
+# Third-party notices for every crate compiled into the player for this target.
+notices() {
+    local triple="$1" target="$2"
+    mkdir -p "$OUT/$target"
+    cargo run -q -p vn-export --bin vn-export-cli -- notices \
+        --target "$triple" --out "$OUT/$target/THIRD_PARTY.txt"
+    echo "    $OUT/$target/THIRD_PARTY.txt: $(size "$OUT/$target/THIRD_PARTY.txt")"
+}
+
 build_linux() {
     echo "==> linux (x86_64-unknown-linux-gnu)"
     cargo build -p vn-player --features runtime --release --target x86_64-unknown-linux-gnu
     mkdir -p "$OUT/linux"
     cp target/x86_64-unknown-linux-gnu/release/vn-player "$OUT/linux/vn-player"
     echo "    $OUT/linux/vn-player: $(size "$OUT/linux/vn-player") (links the build machine's glibc; see how-to-run)"
+    notices x86_64-unknown-linux-gnu linux
 }
 
 build_web() {
@@ -33,6 +43,7 @@ build_web() {
         echo "    wasm-opt not installed — skipped (build is still valid)"
     fi
     echo "    $OUT/web/vn-player.wasm: $(size "$OUT/web/vn-player.wasm")"
+    notices wasm32-unknown-unknown web
 }
 
 build_windows() {
@@ -42,6 +53,7 @@ build_windows() {
     mkdir -p "$OUT/windows"
     cp target/x86_64-pc-windows-gnu/release/vn-player.exe "$OUT/windows/vn-player.exe"
     echo "    $OUT/windows/vn-player.exe: $(size "$OUT/windows/vn-player.exe")"
+    notices x86_64-pc-windows-gnu windows
     if command -v x86_64-w64-mingw32-objdump >/dev/null 2>&1; then
         echo "    DLL imports:"
         x86_64-w64-mingw32-objdump -p "$OUT/windows/vn-player.exe" \
