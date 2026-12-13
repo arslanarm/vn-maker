@@ -22,6 +22,20 @@ pub mod runtime;
 /// Crate version, re-exported from `vn-core` for a stable player version.
 pub const VERSION: &str = vn_core::VERSION;
 
+/// Title to show in the desktop window: the bundle manifest's `project_title`,
+/// or `"VN-Maker"` when the bundle is missing/broken or the title is empty.
+///
+/// Reads only `manifest.json` (no full bundle open) so the native window can be
+/// created with the right title. A theme's `screen.window_title` can override
+/// this later (see `spec/theme`).
+pub fn window_title_from_bundle(bundle_bytes: &[u8]) -> String {
+    vn_core::bundle::read_manifest(bundle_bytes)
+        .ok()
+        .map(|manifest| manifest.project_title)
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| "VN-Maker".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -29,5 +43,32 @@ mod tests {
     #[test]
     fn shares_core_version() {
         assert_eq!(VERSION, vn_core::VERSION);
+    }
+
+    fn tiny_bundle(title: &str) -> Vec<u8> {
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(r#"{{"format_version":1,"title":{title:?},"start_scene":"s"}}"#).into_bytes(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#
+                .to_vec(),
+        );
+        vn_core::bundle::pack(&files).unwrap()
+    }
+
+    #[test]
+    fn window_title_comes_from_the_manifest() {
+        assert_eq!(window_title_from_bundle(&tiny_bundle("Крыша")), "Крыша");
+    }
+
+    #[test]
+    fn window_title_falls_back_for_missing_broken_or_empty_titles() {
+        assert_eq!(window_title_from_bundle(b"not a zip"), "VN-Maker");
+        assert_eq!(window_title_from_bundle(&[]), "VN-Maker");
+        assert_eq!(window_title_from_bundle(&tiny_bundle("")), "VN-Maker");
+        assert_eq!(window_title_from_bundle(&tiny_bundle("   ")), "VN-Maker");
     }
 }
