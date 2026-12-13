@@ -447,6 +447,11 @@ impl<'a> Story<'a> {
             if let Some(step) = scene.steps.get(self.state.step) {
                 let index = self.state.step;
                 self.state.step += 1;
+                self.state.step_id = scene
+                    .steps
+                    .get(self.state.step)
+                    .map(|step| step.id().to_string())
+                    .filter(|id| !id.is_empty());
                 match step {
                     Step::Background { asset, .. } => {
                         self.state.visual.background = Some(asset.clone());

@@ -651,3 +651,14 @@ fn seen_line_survives_inserting_a_step_before_it() {
     );
     assert!(seen.contains(&new_key));
 }
+
+#[test]
+fn step_id_tracks_the_next_step_during_advance() {
+    let project = demo_project();
+    let mut story = Story::new(&project).unwrap();
+    assert_eq!(story.state().step_id.as_deref(), Some("s1"));
+    assert!(matches!(story.advance(), Event::Background { .. }));
+    assert_eq!(story.state().step_id.as_deref(), Some("s2"));
+    assert!(matches!(story.advance(), Event::Music { .. }));
+    assert_eq!(story.state().step_id.as_deref(), Some("s3"));
+}

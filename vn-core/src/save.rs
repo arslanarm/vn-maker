@@ -258,6 +258,24 @@ impl Persistent {
         Ok(persistent)
     }
 
+    /// Map legacy index-only seen keys to stable step ids via the current
+    /// project, so read-text marks survive the v1→v2 upgrade.
+    pub fn reconcile(&mut self, project: &Project) {
+        let mut resolved = std::collections::BTreeSet::new();
+        for mut key in std::mem::take(&mut self.seen_lines) {
+            if key.id.is_empty() {
+                if let Some(Step::Line { id, .. }) = project
+                    .scene(&key.scene)
+                    .and_then(|scene| scene.steps.get(key.step))
+                {
+                    key.id = id.clone();
+                }
+            }
+            resolved.insert(key);
+        }
+        self.seen_lines = resolved;
+    }
+
     pub fn mark_seen(&mut self, key: LineKey) {
         self.seen_lines.insert(key);
     }
@@ -300,10 +318,10 @@ fn reconcile(project: &Project, state: &mut StoryState) {
     }
 
     for line in state.backlog.iter_mut() {
-        backfill_line_key(project, line);
+        resolve_line_key(project, line);
     }
     if let Some(line) = state.visual.current_line.as_mut() {
-        backfill_line_key(project, line);
+        resolve_line_key(project, line);
     }
 
     if let Some(line) = state.visual.current_line.clone() {
@@ -366,16 +384,19 @@ fn reconcile(project: &Project, state: &mut StoryState) {
 /// from the current project, so the player can redraw the screen and backlog
 /// after loading without reading the format, and so renamed expressions or
 /// characters point at the new values. Missing assets become `None`.
-/// Legacy v1 keys carry only the step index; fill in the stable id.
-fn backfill_line_key(project: &Project, line: &mut BacklogLine) {
-    if !line.key.id.is_empty() {
+/// Keep a line key valid against the current project: stable-id keys refresh
+/// their index cache (survives inserted steps), legacy index keys gain the id.
+fn resolve_line_key(project: &Project, line: &mut BacklogLine) {
+    let scene_id = line.key.scene.clone();
+    let Some(scene) = project.scene(&scene_id) else {
         return;
-    }
-    if let Some(Step::Line { id, .. }) = project
-        .scene(&line.key.scene)
-        .and_then(|scene| scene.steps.get(line.key.step))
-    {
-        line.key.id = id.clone();
+    };
+    if line.key.id.is_empty() {
+        if let Some(Step::Line { id, .. }) = scene.steps.get(line.key.step) {
+            line.key.id = id.clone();
+        }
+    } else if let Some(index) = scene.steps.iter().position(|step| step.id() == line.key.id) {
+        line.key.step = index;
     }
 }
 
