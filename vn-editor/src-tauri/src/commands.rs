@@ -98,24 +98,14 @@ pub(crate) fn data_dir() -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("vn-maker-editor"))
 }
 
-/// Template search: production resources, explicit env, then dev checkouts.
+/// Search result path; `None` when templates are missing (export/preview use
+/// `templates::for_app_or_error` to list every checked location).
 pub fn templates_dir(app: &tauri::AppHandle) -> PathBuf {
-    if let Ok(resources) = app.path().resource_dir() {
-        let bundled = resources.join("templates");
-        if bundled.is_dir() {
-            return bundled;
-        }
-    }
-    if let Some(env) = std::env::var_os("VN_EDITOR_TEMPLATES") {
-        return PathBuf::from(env);
-    }
-    let cwd = std::env::current_dir().unwrap_or_default();
-    for candidate in [cwd.join("dist/templates"), cwd.join("../dist/templates")] {
-        if candidate.is_dir() {
-            return candidate;
-        }
-    }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../dist/templates")
+    let result = crate::templates::for_app(app);
+    result
+        .path
+        .or_else(|| result.checked.first().cloned())
+        .unwrap_or_default()
 }
 
 fn repo_root() -> Option<PathBuf> {
@@ -390,7 +380,17 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
 
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
-    export::target_infos(&templates_dir(&app))
+    match crate::templates::for_app_or_error(&app) {
+        Ok(templates) => export::target_infos(&templates),
+        Err(error) => export::target_infos(&templates_dir(&app))
+            .into_iter()
+            .map(|mut info| {
+                info.available = false;
+                info.reason = Some(error.clone());
+                info
+            })
+            .collect(),
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -482,6 +482,8 @@ pub fn export_project(
     out_dir: String,
 ) -> CommandResult<ExportReportDto> {
     let root = active_root(&state)?;
+    let templates = crate::templates::for_app_or_error(&app)
+        .map_err(|error| CommandError::new("not_found", error))?;
     let target = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
         CommandError::new("unsupported", format!("Unknown export target `{target}`."))
     })?;
@@ -511,7 +513,7 @@ pub fn export_project(
     let report = export::run_export(
         &root,
         target,
-        &templates_dir(&app),
+        &templates,
         Path::new(&out_dir),
         font.as_deref(),
         licence.as_deref(),
@@ -574,12 +576,14 @@ pub fn preview_start(
     start_scene: String,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
+    let templates = crate::templates::for_app_or_error(&app)
+        .map_err(|error| CommandError::new("not_found", error))?;
     let cache = data_dir().join("preview");
     let existing = app.get_webview_window("preview");
     if let Some(window) = &existing {
         let _ = window.hide();
     }
-    let prepared = crate::preview::prepare(&root, &templates_dir(&app), &cache)
+    let prepared = crate::preview::prepare(&root, &templates, &cache)
         .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene));
     if let Err(error) = prepared {
         if let Some(window) = &existing {

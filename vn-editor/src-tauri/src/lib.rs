@@ -5,6 +5,7 @@ pub mod commands;
 pub mod export;
 pub mod preview;
 pub mod project;
+pub mod templates;
 
 use commands::AppState;
 
