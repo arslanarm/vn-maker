@@ -6,11 +6,11 @@ Add a row per file: relative path, where it came from, and its licence.
 | File | Source | Licence |
 | ---- | ------ | ------- |
 | `assets/images/bg_rooftop.png` | Generated placeholder (solid sky gradient) | CC0 |
-| `assets/images/anna_neutral.png` | Generated placeholder (solid figure) | CC0 |
-| `assets/images/anna_smile.png` | Generated placeholder (solid figure) | CC0 |
+| `assets/images/anna_neutral.png` | Generated placeholder (solid figure on a transparent background) | CC0 |
+| `assets/images/anna_smile.png` | Generated placeholder (solid figure on a transparent background) | CC0 |
 | `assets/images/bg_hallway.png` | Generated placeholder (solid corridor gradient) | CC0 |
-| `assets/images/mira_neutral.png` | Generated placeholder (solid figure) | CC0 |
-| `assets/images/mira_smile.png` | Generated placeholder (solid figure) | CC0 |
+| `assets/images/mira_neutral.png` | Generated placeholder (solid figure on a transparent background) | CC0 |
+| `assets/images/mira_smile.png` | Generated placeholder (solid figure on a transparent background) | CC0 |
 | `assets/images/theme_panel.png` | Self-made 9-slice warm dialogue frame (Pillow, transparent centre) | CC0 |
 | `assets/images/theme_button*.png` | Self-made 9-slice warm button normal/hover/pressed (Pillow) | CC0 |
 | `assets/audio/theme.ogg` | **“Crystal Cave”** by cynicmusic, 49.6 s loop; source `https://opengameart.org/content/crystal-cave-song18` (`song18.mp3`, 128 kbps). Transcoded MP3→OGG by `vn-export` (no other edits). | CC0 |
