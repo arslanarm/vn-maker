@@ -1180,11 +1180,17 @@ fn adjust_setting(settings: &mut Settings, index: usize, direction: i32) {
 
 /// Human-readable value shown at the right of a settings row.
 fn setting_value_text(settings: &Settings, index: usize) -> String {
+    // Older settings may sit outside the UI's slider range (the core allows
+    // text speed 1..=1000). Clamp the label to the same range as the knob so
+    // the two always agree.
+    let Some(spec) = setting_spec(index) else {
+        return String::new();
+    };
+    let value = spec.clamp(setting_value(settings, index));
     match index {
-        0 => format!("{:.0} chars/s", settings.text_speed),
-        2 => format!("{:.2} s", settings.auto_delay),
-        4 => format!("{:.0}%", settings.music_volume * 100.0),
-        5 => format!("{:.0}%", settings.sound_volume * 100.0),
+        0 => format!("{value:.0} chars/s"),
+        2 => format!("{value:.2} s"),
+        4 | 5 => format!("{:.0}%", value * 100.0),
         _ => String::new(),
     }
 }
@@ -2263,8 +2269,12 @@ fn draw_quick_menu(settings: &Settings, skip_mode: bool, font: &Font, sw: f32, s
         let size = 18;
         let width = measure_text(tip, Some(font), size, 1.0).width;
         let rect = rects[index];
-        let x = (rect.x + rect.w / 2.0 - width / 2.0 - 8.0).max(8.0);
-        let y = rect.y - 34.0;
+        let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
+        let x = (rect.x + rect.w / 2.0 - width / 2.0 - 8.0)
+            .max(8.0)
+            .min((sw - width - 24.0).max(8.0));
+        // Never cover the dialogue text: draw the tooltip above the box.
+        let y = box_top - 34.0;
         draw_rectangle(x, y, width + 16.0, 28.0, Color::from_rgba(12, 18, 30, 240));
         draw_text_ex(
             tip,
@@ -2396,7 +2406,10 @@ fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
     let width = measure_text(&text, Some(font), 22, 1.0).width;
     let pad = 18.0;
     let x = (sw - width) / 2.0 - pad;
-    let y = sh * 0.86;
+    // Above the dialogue box (and above the quick-menu tooltip strip), so the
+    // message never covers the line being read.
+    let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
+    let y = (box_top - 52.0).max(56.0);
     draw_rectangle(
         x,
         y - 26.0,
@@ -2780,6 +2793,19 @@ mod tests {
         assert!((settings.music_volume - 0.35).abs() < 1e-5);
         set_setting(&mut settings, 5, 5.0);
         assert_eq!(settings.sound_volume, 1.0);
+    }
+
+    #[test]
+    fn out_of_range_legacy_settings_show_the_clamped_value() {
+        let settings = Settings {
+            text_speed: 300.0,
+            auto_delay: 50.0,
+            music_volume: 1.5,
+            ..Default::default()
+        };
+        assert_eq!(setting_value_text(&settings, 0), "200 chars/s");
+        assert_eq!(setting_value_text(&settings, 2), "10.00 s");
+        assert_eq!(setting_value_text(&settings, 4), "100%");
     }
 
     #[test]
