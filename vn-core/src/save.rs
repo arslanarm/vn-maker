@@ -182,7 +182,7 @@ impl Settings {
     /// Lowest allowed text speed; never zero (the player may divide by it).
     pub const TEXT_SPEED_MIN: f32 = 1.0;
     /// Highest allowed text speed.
-    pub const TEXT_SPEED_MAX: f32 = 200.0;
+    pub const TEXT_SPEED_MAX: f32 = 1000.0;
 
     /// Clamp values loaded from user-editable storage to safe ranges. Volumes to
     /// `0..=1`, `text_speed` to `TEXT_SPEED_MIN..=TEXT_SPEED_MAX`, `auto_delay`
