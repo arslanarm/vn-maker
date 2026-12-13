@@ -1,34 +1,202 @@
 //! VN-Maker export: packs a project into a game bundle.
 //!
-//! Wave 3 provides the bundle itself ([`pack_project`] / [`pack_project_dir`]);
-//! combining it with a prebuilt player per target (Linux/Windows/macOS/web) and
-//! the MP3/font pipeline land in wave 4.
-//!
-//! The archive mechanics (and the reader used by the player) live in
-//! `vn_core::bundle`, so `vn-player` depends only on `vn-core` and never on this
-//! crate's export toolchain.
+//! The bundle itself (archive + reader used by the player) lives in
+//! `vn_core::bundle`, so `vn-player` never depends on this crate. Here we add
+//! the filesystem helper and the media pipeline: MP3 → OGG Vorbis and font
+//! subsetting (see `spec/bundle-format`).
+
+mod font;
+mod media;
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use vn_core::model::{Exit, Project, Step};
+
+pub use font::UI_TEXT;
 pub use vn_core::bundle::{
-    Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION, MANIFEST_PATH,
+    Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION, FONT_LICENSE_PATH, FONT_PATH,
+    MANIFEST_PATH,
 };
 
+/// Optional media inputs for [`pack_project_with`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PackOptions<'a> {
+    /// Full, unsubsetted font (e.g. Noto Sans CJK SC). Subset to the project's
+    /// characters and shipped at [`FONT_PATH`]. `None` packs without a font.
+    pub font: Option<&'a [u8]>,
+    /// The OFL licence text; required when `font` is set.
+    pub font_license: Option<&'a [u8]>,
+}
+
 /// Pack a project's files (relative path → bytes) into a `game.vnb` bundle.
-/// The project is loaded first, so an invalid project is refused.
+/// MP3 audio is transcoded to OGG; no font is embedded (see
+/// [`pack_project_with`] to include the subset font).
 pub fn pack_project(files: BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
+    pack_project_with(files, PackOptions::default())
+}
+
+/// Like [`pack_project`], plus font subsetting / licence embedding when
+/// [`PackOptions::font`] is set.
+pub fn pack_project_with(
+    mut files: BTreeMap<String, Vec<u8>>,
+    options: PackOptions<'_>,
+) -> Result<Vec<u8>, BundleError> {
+    let renamed = transcode_mp3s(&mut files)?;
+    let mut project = load_project(&files)?;
+
+    if !renamed.is_empty() {
+        rewrite_audio_paths(&mut project, &renamed);
+        for (path, text) in project.to_files().map_err(BundleError::from)? {
+            files.insert(path, text.into_bytes());
+        }
+    }
+
+    if let Some(font_bytes) = options.font {
+        let Some(license) = options.font_license else {
+            return Err(BundleError::Media {
+                path: FONT_LICENSE_PATH.into(),
+                message: "the OFL licence text is required when embedding the font".into(),
+            });
+        };
+        let text = font_text(&project);
+        let subset = font::subset_font_for_text(font_bytes, &text).map_err(|message| {
+            BundleError::Media {
+                path: FONT_PATH.into(),
+                message,
+            }
+        })?;
+        files.insert(FONT_PATH.into(), subset);
+        files.insert(FONT_LICENSE_PATH.into(), license.to_vec());
+    }
+
     vn_core::bundle::pack(&files)
 }
 
-/// Read a project folder from disk and pack it. Only `project.json`,
-/// `characters/`, `scenes/` and `assets/` are included (READMEs, ASSETS.md etc.
-/// are not part of the game).
+/// Read a project folder from disk and pack it with [`pack_project`].
 pub fn pack_project_dir(root: impl AsRef<Path>) -> Result<Vec<u8>, BundleError> {
+    pack_project_dir_with(root, PackOptions::default())
+}
+
+/// Read a project folder from disk and pack it with [`pack_project_with`].
+pub fn pack_project_dir_with(
+    root: impl AsRef<Path>,
+    options: PackOptions<'_>,
+) -> Result<Vec<u8>, BundleError> {
     let root = root.as_ref();
     let mut files = BTreeMap::new();
     collect_files(root, root, &mut files)?;
-    pack_project(files)
+    pack_project_with(files, options)
+}
+
+fn transcode_mp3s(
+    files: &mut BTreeMap<String, Vec<u8>>,
+) -> Result<BTreeMap<String, String>, BundleError> {
+    let mp3s: Vec<String> = files
+        .keys()
+        .filter(|path| path.starts_with("assets/") && media::is_mp3_path(path))
+        .cloned()
+        .collect();
+
+    let mut renamed = BTreeMap::new();
+    for path in mp3s {
+        let target = media::ogg_path_for(&path);
+        if files.contains_key(&target) {
+            return Err(BundleError::Media {
+                path: path.clone(),
+                message: format!("cannot transcode to `{target}`: that file already exists"),
+            });
+        }
+        let source = files
+            .get(&path)
+            .cloned()
+            .expect("path came from the map keys");
+        let ogg = media::transcode_mp3_to_ogg(&source).map_err(|message| BundleError::Media {
+            path: path.clone(),
+            message,
+        })?;
+        files.remove(&path);
+        files.insert(target.clone(), ogg);
+        renamed.insert(path, target);
+    }
+    Ok(renamed)
+}
+
+/// Rewrite `music`/`sound` step asset paths from `.mp3` to the transcoded `.ogg`.
+fn rewrite_audio_paths(project: &mut Project, renamed: &BTreeMap<String, String>) {
+    for scene in project.scenes.values_mut() {
+        for step in &mut scene.steps {
+            match step {
+                Step::Music {
+                    asset: Some(path), ..
+                } => {
+                    if let Some(new) = renamed.get(path) {
+                        *path = new.clone();
+                    }
+                }
+                Step::Sound { asset } => {
+                    if let Some(new) = renamed.get(asset) {
+                        *asset = new.clone();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn font_text(project: &Project) -> String {
+    let mut text = String::new();
+    text.push_str(&project.meta.title);
+    text.push('\n');
+    for character in project.characters.values() {
+        text.push_str(&character.display_name);
+        text.push('\n');
+    }
+    for scene in project.scenes.values() {
+        text.push_str(&scene.title);
+        text.push('\n');
+        for step in &scene.steps {
+            if let Step::Line {
+                speaker,
+                text: line,
+            } = step
+            {
+                if let Some(speaker) = speaker {
+                    text.push_str(speaker);
+                    text.push(' ');
+                }
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        if let Exit::Choice { options } = &scene.exit {
+            for option in options {
+                text.push_str(&option.text);
+                text.push('\n');
+            }
+        }
+    }
+    text
+}
+
+fn load_project(files: &BTreeMap<String, Vec<u8>>) -> Result<Project, BundleError> {
+    let mut text_files = Vec::new();
+    for (path, bytes) in files {
+        if !is_project_json(path) {
+            continue;
+        }
+        let text = String::from_utf8(bytes.clone())
+            .map_err(|_| BundleError::Utf8 { path: path.clone() })?;
+        text_files.push((path.clone(), text));
+    }
+    vn_core::from_files(text_files).map_err(BundleError::from)
+}
+
+fn is_project_json(path: &str) -> bool {
+    path == "project.json"
+        || ((path.starts_with("characters/") || path.starts_with("scenes/"))
+            && path.ends_with(".json"))
 }
 
 fn collect_files(

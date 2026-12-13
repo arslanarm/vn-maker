@@ -20,3 +20,11 @@ serde_json = "1"
 serde_path_to_error = "0.1"
 # Bundle archive: pure-Rust zip, works on wasm (no C, no I/O).
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# Media pipeline (vn-export): MP3 decode, Vorbis encode, font subsetting.
+rmp3 = { version = "0.3", features = ["float"] }   # CC0-1.0
+chelys-vorbis = "0.0.3"                             # MIT
+chelys-ogg = "0.0.3"                                # MIT
+skera = "0.10"                                      # MIT OR Apache-2.0
+read-fonts = "0.47"                                 # MIT OR Apache-2.0
+lewton = "0.10"                                     # MIT OR Apache-2.0 (tests)

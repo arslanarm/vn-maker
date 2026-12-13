@@ -7,9 +7,8 @@
 //! web (localStorage). This is throwaway code; the findings live in
 //! `reports/macroquad-spike`.
 //!
-//! Run natively (needs the ALSA link workaround, see `how-to-run`):
-//!   RUSTFLAGS="-L $HOME/.local/lib/alsa-link" \
-//!     cargo run -p vn-player --features runtime --example spike
+//! Run natively (see `how-to-run`; the Linux audio dev packages are installed):
+//!   cargo run -p vn-player --features runtime --example spike
 //! Headless screenshot (for CI / the task thread):
 //!   ... --example spike -- --frames 30 --out /tmp/spike.png
 //! Web:
