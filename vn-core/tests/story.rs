@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use vn_core::{ChoiceView, Event, LineKey, Project, Story, StoryError, Value, VisualState};
 
+/// Mirrors the backlog cap documented in `spec/story-runtime`.
+const MAX_BACKLOG_TEST: usize = 200;
+
 fn fixture_files() -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     files.insert(
@@ -24,7 +27,7 @@ fn fixture_files() -> BTreeMap<String, String> {
     );
     files.insert(
         "characters/anna.json".into(),
-        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"a.png"}}"#.into(),
+        r##"{"id":"anna","display_name":"Anna","name_color":"#abcde","expressions":{"neutral":"a.png"}}"##.into(),
     );
     files.insert(
         "scenes/start.json".into(),
@@ -407,4 +410,188 @@ fn demo_walk_leave_quietly() {
     assert_eq!(story.current_scene(), "hallway");
     assert!(matches!(story.advance(), Event::Line { .. }));
     assert!(matches!(story.advance(), Event::End));
+}
+
+#[test]
+fn show_and_line_carry_resolved_character_data() {
+    let project = project();
+    let mut story = Story::new(&project).unwrap();
+
+    let mut show_asset = None;
+    let mut first_line = None;
+    let mut narration = None;
+    for _ in 0..20 {
+        match story.advance() {
+            Event::Show { asset, .. } => show_asset = Some(asset),
+            Event::Line {
+                speaker,
+                speaker_name,
+                name_color,
+                text,
+                ..
+            } => {
+                if text == "Hello" {
+                    first_line = Some((speaker, speaker_name, name_color));
+                } else if text == "Wind." {
+                    narration = Some((speaker, speaker_name, name_color));
+                }
+            }
+            Event::Choice { .. } => break,
+            _ => {}
+        }
+    }
+
+    assert_eq!(show_asset, Some(Some("a.png".to_string())));
+    assert_eq!(
+        first_line,
+        Some((
+            Some("anna".into()),
+            Some("Anna".into()),
+            Some("#abcde".into())
+        ))
+    );
+    assert_eq!(narration, Some((None, None, None)));
+}
+
+#[test]
+fn free_form_speaker_is_used_as_name() {
+    let mut files = fixture_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{
+            "id": "start", "title": "Start", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [{"type": "line", "speaker": "Narrator", "text": "Hi"}],
+            "exit": {"type": "end"}
+        }"#
+        .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let mut story = Story::new(&project).unwrap();
+    match story.advance() {
+        Event::Line {
+            speaker,
+            speaker_name,
+            name_color,
+            ..
+        } => {
+            assert_eq!(speaker.as_deref(), Some("Narrator"));
+            assert_eq!(speaker_name.as_deref(), Some("Narrator"));
+            assert_eq!(name_color, None);
+        }
+        other => panic!("expected a line, got {other:?}"),
+    }
+}
+
+#[test]
+fn cycle_without_presentable_steps_ends_instead_of_hanging() {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":1,"title":"Cycle","start_scene":"a"}"#.into(),
+    );
+    files.insert(
+        "scenes/a.json".into(),
+        r#"{
+            "id": "a", "title": "A", "graph_pos": {"x": 0.0, "y": 0.0},
+            "steps": [],
+            "exit": {"type": "goto", "scene": "b"}
+        }"#
+        .into(),
+    );
+    files.insert(
+        "scenes/b.json".into(),
+        r#"{
+            "id": "b", "title": "B", "graph_pos": {"x": 1.0, "y": 0.0},
+            "steps": [{"type": "set", "variable": "x", "value": 1}],
+            "exit": {"type": "goto", "scene": "a"}
+        }"#
+        .into(),
+    );
+
+    let project = Project::from_files(files).unwrap();
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::End));
+    assert!(story.is_finished());
+    assert!(story.stuck_at().is_some(), "the stuck scene is reported");
+}
+
+#[test]
+fn unreachable_broken_scene_does_not_block_start() {
+    let mut files = fixture_files();
+    // Not linked from anywhere: must not break Story::new.
+    files.insert(
+        "scenes/island.json".into(),
+        r#"{
+            "id": "island", "title": "Island", "graph_pos": {"x": 9.0, "y": 9.0},
+            "steps": [],
+            "exit": {"type": "goto", "scene": "missing"}
+        }"#
+        .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    assert!(Story::new(&project).is_ok());
+
+    // But starting there does validate its reachable links.
+    assert_eq!(
+        Story::start_at(&project, "island").unwrap_err(),
+        StoryError::UnknownTarget {
+            scene: "island".into(),
+            target: "missing".into()
+        }
+    );
+}
+
+#[test]
+fn save_resume_restores_the_current_line() {
+    let project = project();
+    let mut story = Story::new(&project).unwrap();
+    while !matches!(story.advance(), Event::Line { .. }) {}
+
+    let saved = story.state().clone();
+    let mut resumed = Story::from_state(&project, saved).unwrap();
+    let current = resumed.visual().current_line.as_ref().unwrap();
+    assert_eq!(current.text, "Hello");
+    assert_eq!(current.speaker.as_deref(), Some("anna"));
+
+    assert!(matches!(resumed.advance(), Event::Line { ref text, .. } if text == "Wind."));
+    assert_eq!(
+        resumed.visual().current_line.as_ref().unwrap().text,
+        "Wind."
+    );
+
+    // A non-line event clears the text box.
+    assert!(matches!(resumed.advance(), Event::Sound { .. }));
+    assert!(resumed.visual().current_line.is_none());
+}
+
+#[test]
+fn backlog_is_capped() {
+    let mut steps = Vec::new();
+    for i in 0..(MAX_BACKLOG_TEST + 50) {
+        steps.push(format!(r#"{{"type":"line","text":"line {i}"}}"#));
+    }
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":1,"title":"Long","start_scene":"s"}"#.into(),
+    );
+    files.insert(
+        "scenes/s.json".into(),
+        format!(
+            r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{}],"exit":{{"type":"end"}}}}"#,
+            steps.join(",")
+        ),
+    );
+
+    let project = Project::from_files(files).unwrap();
+    let mut story = Story::new(&project).unwrap();
+    for _ in 0..(MAX_BACKLOG_TEST + 50) {
+        assert!(matches!(story.advance(), Event::Line { .. }));
+    }
+    assert_eq!(story.backlog().len(), 200);
+    assert_eq!(story.backlog().first().unwrap().text, "line 50");
+    assert_eq!(
+        story.backlog().last().unwrap().text,
+        format!("line {}", MAX_BACKLOG_TEST + 49)
+    );
 }

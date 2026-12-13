@@ -18,6 +18,13 @@ use crate::model::{
     BranchCase, CompareOp, Comparison, Condition, Effect, Exit, Position, Project, Step, Value,
 };
 
+/// Safety net for a transition cycle with no presentable steps in one
+/// [`Story::advance`] call. A real story is far below this.
+const MAX_TRANSITIONS_PER_ADVANCE: usize = 1_000;
+
+/// Keep save slots small: only the most recent lines are kept.
+const MAX_BACKLOG: usize = 200;
+
 /// The next thing the player should show or play.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -28,14 +35,20 @@ pub enum Event {
         character: String,
         expression: String,
         position: Position,
+        /// Resolved image path from the character library, if known.
+        asset: Option<String>,
     },
     Hide {
         character: String,
     },
     /// A dialogue line. `key` is stable for this line (scene id + step index) so
-    /// the player can mark it seen for skip-read-text.
+    /// the player can mark it seen for skip-read-text. `speaker_name` and
+    /// `name_color` are resolved from the character library when `speaker` is a
+    /// character id; a free-form `speaker` is used as the name unchanged.
     Line {
         speaker: Option<String>,
+        speaker_name: Option<String>,
+        name_color: Option<String>,
         text: String,
         key: LineKey,
     },
@@ -115,6 +128,10 @@ pub struct VisualState {
     /// Shown sprites, keyed by character id.
     pub sprites: BTreeMap<String, SpriteState>,
     pub music: Option<MusicState>,
+    /// The line whose text box is currently on screen. Set by a `Line` event and
+    /// cleared by the next non-line event (any other event, a choice or the end),
+    /// so a save restores the text box exactly.
+    pub current_line: Option<BacklogLine>,
 }
 
 /// Pending choice: the scene that posed it and the original indices of the
@@ -139,6 +156,9 @@ pub struct StoryState {
     /// Present while a choice is awaiting [`Story::choose`].
     pub pending: Option<PendingChoice>,
     pub finished: bool,
+    /// Set when the story stopped because it hit a transition cycle (see
+    /// [`Story::stuck_at`]); `finished` is also true in that case.
+    pub stuck: Option<String>,
 }
 
 /// Something the project cannot do at runtime.
@@ -201,6 +221,7 @@ impl<'a> Story<'a> {
                 backlog: Vec::new(),
                 pending: None,
                 finished: false,
+                stuck: None,
             },
         })
     }
@@ -246,6 +267,12 @@ impl<'a> Story<'a> {
         self.state.finished
     }
 
+    /// If [`Story::advance`] ended the story because it hit a transition cycle,
+    /// the scene where it gave up. `None` for a normal ending.
+    pub fn stuck_at(&self) -> Option<&str> {
+        self.state.stuck.as_deref()
+    }
+
     /// True when [`Story::choose`] is expected before the next advance.
     pub fn awaiting_choice(&self) -> bool {
         self.state.pending.is_some()
@@ -257,6 +284,7 @@ impl<'a> Story<'a> {
     /// While a choice is pending this returns the same [`Event::Choice`] again;
     /// after the story ended it keeps returning [`Event::End`].
     pub fn advance(&mut self) -> Event {
+        let mut transitions = 0usize;
         loop {
             if let Some(pending) = &self.state.pending {
                 return self.pending_event(pending);
@@ -269,9 +297,11 @@ impl<'a> Story<'a> {
             let scene = match project.scene(&self.state.scene) {
                 Some(scene) => scene,
                 None => {
-                    // Constructors validate the graph; treat a vanished scene as
-                    // the end rather than panicking.
+                    // Only reachable through a save whose scene was deleted; stop
+                    // with a reason rather than panicking.
+                    self.state.stuck = Some(self.state.scene.clone());
                     self.state.finished = true;
+                    self.state.visual.current_line = None;
                     return Event::End;
                 }
             };
@@ -282,6 +312,7 @@ impl<'a> Story<'a> {
                 match step {
                     Step::Background { asset } => {
                         self.state.visual.background = Some(asset.clone());
+                        self.state.visual.current_line = None;
                         return Event::Background {
                             asset: asset.clone(),
                         };
@@ -291,6 +322,9 @@ impl<'a> Story<'a> {
                         expression,
                         position,
                     } => {
+                        let asset = project
+                            .character(character)
+                            .and_then(|known| known.expressions.get(expression).cloned());
                         self.state.visual.sprites.insert(
                             character.clone(),
                             SpriteState {
@@ -298,27 +332,36 @@ impl<'a> Story<'a> {
                                 position: position.clone(),
                             },
                         );
+                        self.state.visual.current_line = None;
                         return Event::Show {
                             character: character.clone(),
                             expression: expression.clone(),
                             position: position.clone(),
+                            asset,
                         };
                     }
                     Step::Hide { character } => {
                         self.state.visual.sprites.remove(character);
+                        self.state.visual.current_line = None;
                         return Event::Hide {
                             character: character.clone(),
                         };
                     }
                     Step::Line { speaker, text } => {
                         let key = LineKey::new(self.state.scene.clone(), index);
-                        self.state.backlog.push(BacklogLine {
+                        let (speaker_name, name_color) =
+                            resolve_speaker(project, speaker.as_deref());
+                        let line = BacklogLine {
                             speaker: speaker.clone(),
                             text: text.clone(),
                             key: key.clone(),
-                        });
+                        };
+                        self.push_backlog(line.clone());
+                        self.state.visual.current_line = Some(line);
                         return Event::Line {
                             speaker: speaker.clone(),
+                            speaker_name,
+                            name_color,
                             text: text.clone(),
                             key,
                         };
@@ -328,12 +371,14 @@ impl<'a> Story<'a> {
                             asset: asset.clone(),
                             looping: *looping,
                         });
+                        self.state.visual.current_line = None;
                         return Event::Music {
                             asset: asset.clone(),
                             looping: *looping,
                         };
                     }
                     Step::Sound { asset } => {
+                        self.state.visual.current_line = None;
                         return Event::Sound {
                             asset: asset.clone(),
                         };
@@ -348,12 +393,20 @@ impl<'a> Story<'a> {
             // End of the scene: take the exit.
             match scene.exit.clone() {
                 Exit::Goto { scene: target } => {
+                    transitions += 1;
+                    if transitions > MAX_TRANSITIONS_PER_ADVANCE {
+                        return self.end_stuck();
+                    }
                     if !self.jump(target) {
                         return Event::End;
                     }
                 }
                 Exit::Branch { cases, default } => {
                     let target = pick_branch(&self.state.variables, &cases).unwrap_or(default);
+                    transitions += 1;
+                    if transitions > MAX_TRANSITIONS_PER_ADVANCE {
+                        return self.end_stuck();
+                    }
                     if !self.jump(target) {
                         return Event::End;
                     }
@@ -370,6 +423,7 @@ impl<'a> Story<'a> {
                         })
                         .map(|(index, _)| index)
                         .collect();
+                    self.state.visual.current_line = None;
                     if visible.is_empty() {
                         self.state.finished = true;
                         return Event::End;
@@ -388,6 +442,7 @@ impl<'a> Story<'a> {
                     return Event::Choice { options: views };
                 }
                 Exit::End => {
+                    self.state.visual.current_line = None;
                     self.state.finished = true;
                     return Event::End;
                 }
@@ -450,15 +505,49 @@ impl<'a> Story<'a> {
         }
     }
 
-    /// Move to `target`, resetting the step. Returns false if the scene is gone.
+    /// Move to `target`, resetting the step. Returns false (and records why) if
+    /// the scene is gone.
     fn jump(&mut self, target: String) -> bool {
         if self.project.scene(&target).is_none() {
+            self.state.stuck = Some(target);
             self.state.finished = true;
+            self.state.visual.current_line = None;
             return false;
         }
         self.state.scene = target;
         self.state.step = 0;
         true
+    }
+
+    /// Stop after exceeding the transition budget, recording the scene.
+    fn end_stuck(&mut self) -> Event {
+        self.state.stuck = Some(self.state.scene.clone());
+        self.state.finished = true;
+        self.state.visual.current_line = None;
+        Event::End
+    }
+
+    fn push_backlog(&mut self, line: BacklogLine) {
+        self.state.backlog.push(line);
+        if self.state.backlog.len() > MAX_BACKLOG {
+            let excess = self.state.backlog.len() - MAX_BACKLOG;
+            self.state.backlog.drain(0..excess);
+        }
+    }
+}
+
+/// Resolve a line's speaker against the character library. A free-form name that
+/// is not a character id is used as-is with no colour.
+fn resolve_speaker(project: &Project, speaker: Option<&str>) -> (Option<String>, Option<String>) {
+    match speaker {
+        None => (None, None),
+        Some(id) => match project.character(id) {
+            Some(character) => (
+                Some(character.display_name.clone()),
+                character.name_color.clone(),
+            ),
+            None => (Some(id.to_string()), None),
+        },
     }
 }
 
@@ -520,15 +609,25 @@ fn apply_effect(variables: &mut BTreeMap<String, Value>, effect: Effect) {
     }
 }
 
-/// Ensure the start scene and every link target exists, so `advance` can rely on
-/// the graph being intact.
+/// Ensure the start scene and every link reachable from it exists, so `advance`
+/// can rely on the reachable graph being intact. Scenes that cannot be reached
+/// from `start` are not checked (an unfinished scene elsewhere must not block
+/// "play from this scene").
 fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError> {
     if project.scene(start).is_none() {
         return Err(StoryError::UnknownScene {
             id: start.to_string(),
         });
     }
-    for (id, scene) in &project.scenes {
+    let mut visited = BTreeSet::new();
+    let mut stack = vec![start.to_string()];
+    while let Some(id) = stack.pop() {
+        if !visited.insert(id.clone()) {
+            continue;
+        }
+        let Some(scene) = project.scene(&id) else {
+            continue;
+        };
         let targets: Vec<&str> = match &scene.exit {
             Exit::Goto { scene } => vec![scene.as_str()],
             Exit::Choice { options } => options.iter().map(|o| o.target.as_str()).collect(),
@@ -546,6 +645,7 @@ fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError
                     target: target.to_string(),
                 });
             }
+            stack.push(target.to_string());
         }
     }
     Ok(())
