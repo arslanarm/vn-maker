@@ -23,14 +23,25 @@ struct ThumbKey {
     px: u32,
 }
 
-pub fn response(app: &tauri::AppHandle, request: tauri::http::Request<Vec<u8>>) -> Response {
-    let Some(root) = app.state::<AppState>().active_project_root() else {
+pub fn spawn_response(
+    app: &tauri::AppHandle,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let root = app.state::<AppState>().active_project_root();
+    let path = request.uri().path().trim_start_matches('/').to_string();
+    let query = request.uri().query().map(str::to_string);
+    std::thread::spawn(move || {
+        responder.respond(response(root, &path, query.as_deref()));
+    });
+}
+
+fn response(root: Option<PathBuf>, path: &str, query: Option<&str>) -> Response {
+    let Some(root) = root else {
         return reply(404, "no active project", "text/plain");
     };
-    let path = percent_decode(request.uri().path().trim_start_matches('/'));
-    let thumb = request
-        .uri()
-        .query()
+    let path = percent_decode(path);
+    let thumb = query
         .and_then(|query| query_value(query, "thumb"))
         .and_then(|value| value.parse::<u32>().ok())
         .map(|value| value.clamp(16, 1024));
@@ -72,7 +83,12 @@ fn thumbnail(file: &Path, px: u32) -> Result<Vec<u8>, String> {
         .write_to(&mut out, image::ImageFormat::Png)
         .map_err(|error| error.to_string())?;
     let bytes = out.into_inner();
-    cache.lock().unwrap().insert(key, bytes.clone());
+    let mut cache = cache.lock().unwrap();
+    cache.retain(|cached, _| !(cached.path == key.path && cached.px == key.px));
+    if cache.len() >= 256 {
+        cache.clear();
+    }
+    cache.insert(key, bytes.clone());
     Ok(bytes)
 }
 
@@ -131,7 +147,6 @@ fn reply(status: u16, body: impl Into<Vec<u8>>, mime: &str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     fn temp(name: &str) -> PathBuf {
         let path =
@@ -206,13 +221,13 @@ mod tests {
         let root = temp("cache");
         let file = root.join("assets/images/c.png");
         std::fs::write(&file, png(40, 40)).unwrap();
-        assert!(thumbnail(&file, 20).is_ok());
-        let mut handle = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&file)
-            .unwrap();
-        handle.write_all(&png(40, 40)).unwrap();
-        assert!(thumbnail(&file, 20).is_ok());
+        let first = image::load_from_memory(&thumbnail(&file, 20).unwrap()).unwrap();
+        assert_eq!(first.width(), 20);
+        assert_eq!(first.height(), 20);
+        std::fs::write(&file, png(80, 20)).unwrap();
+        let second = image::load_from_memory(&thumbnail(&file, 20).unwrap()).unwrap();
+        assert_eq!(second.width(), 20);
+        assert_eq!(second.height(), 5);
         std::fs::remove_dir_all(root).ok();
     }
 }
