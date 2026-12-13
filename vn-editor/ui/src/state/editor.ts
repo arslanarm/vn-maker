@@ -19,6 +19,7 @@ import {
   duplicateStep,
   moveStep,
   removeScene,
+  reorderStep,
   updateScene,
 } from "../scene/model";
 import type { StepType } from "../scene/model";
@@ -76,6 +77,7 @@ export interface EditorState {
   removeStep(sceneId: string, index: number): void;
   duplicateAt(sceneId: string, index: number): void;
   moveStepAt(sceneId: string, index: number, delta: number): void;
+  reorderStep(sceneId: string, from: number, to: number): void;
   setExit(sceneId: string, exit: Exit): void;
   updateTheme(theme: Theme): void;
   startPreview(): Promise<void>;
@@ -310,6 +312,11 @@ export function createEditorStore(api: EditorApi) {
     moveStepAt(sceneId, index, delta) {
       get().mutateProject((project) =>
         updateScene(project, sceneId, (scene) => moveStep(scene, index, delta)),
+      );
+    },
+    reorderStep(sceneId, from, to) {
+      get().mutateProject((project) =>
+        updateScene(project, sceneId, (scene) => reorderStep(scene, from, to)),
       );
     },
     setExit(sceneId, exit) {

@@ -13,7 +13,7 @@ test("export dialog lists targets, streams progress and reports success", async 
   await page.getByRole("button", { name: "Start export" }).click();
 
   await expect(page.getByLabel("Export progress")).toContainText("Validating the story");
-  await expect(page.getByRole("status")).toContainText("Export finished");
-  await expect(page.getByRole("status")).toContainText("web");
+  await expect(page.locator(".export-result[role=\"status\"]")).toContainText("Export finished");
+  await expect(page.locator(".export-result[role=\"status\"]")).toContainText("web");
   await expect(page.getByRole("button", { name: "Open folder" })).toBeVisible();
 });

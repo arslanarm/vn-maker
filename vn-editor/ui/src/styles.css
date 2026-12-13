@@ -291,3 +291,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .preview-choices div { border: 2px solid #50648c; border-radius: 7px; padding: 0.55rem; background: #141a28; color: #fff; text-align: center; }
 .preview-menu { display: grid; gap: 0.6rem; color: #d2e6ff; }
 .preview-slider { height: 8px; border-radius: 4px; }
+
+/* Drag-and-drop reorder */
+.steps li { grid-template-columns: auto 1fr auto; }
+.drag-handle { cursor: grab; border: 1px solid #33415c; background: #0f1420; color: #8ea1c4; border-radius: 6px; padding: 0.2rem 0.35rem; line-height: 1; }
+.drag-handle:active { cursor: grabbing; }
+.sortable-dragging { opacity: 0.55; }
+.sortable-option { position: relative; padding-left: 1.9rem; }
+.sortable-option > .drag-handle { position: absolute; left: 0.4rem; top: 0.5rem; }
