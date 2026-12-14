@@ -29,6 +29,10 @@ GStreamer autoaudiosink and an audio output plugin. Install gst-plugins-base and
 gst-plugins-good (Arch: gst-plugins-base gst-plugins-good, plus gst-plugin-pipewire \
 on PipeWire; Debian/Ubuntu: gstreamer1.0-plugins-base gstreamer1.0-plugins-good).";
 
+const APPIMAGE_REASON: &str = "Audio preview is unavailable: this AppImage does \
+not contain usable GStreamer audio plugins. Reinstall the editor AppImage or use \
+the .deb with the system GStreamer plugins.";
+
 /// Pure decision over plugin directories, so tests can use a temporary folder.
 pub fn support_from_dirs(dirs: &[PathBuf]) -> AudioSupport {
     let present = |name: &str| dirs.iter().any(|dir| dir.join(name).is_file());
@@ -47,16 +51,23 @@ pub fn support_from_dirs(dirs: &[PathBuf]) -> AudioSupport {
 
 /// GStreamer's search path: `*_SYSTEM_PATH_1_0` replaces the built-in dirs,
 /// `*_PATH_1_0` adds to them. `None` means the variable is unset.
-pub fn plugin_dirs(system_path: Option<&OsStr>, extra_path: Option<&OsStr>) -> Vec<PathBuf> {
+pub fn plugin_dirs(
+    system_path: Option<&OsStr>,
+    extra_path: Option<&OsStr>,
+    app_dir: Option<&std::path::Path>,
+) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(value) = system_path {
-        dirs.extend(
-            value
-                .to_string_lossy()
-                .split(':')
-                .filter(|part| !part.is_empty())
-                .map(PathBuf::from),
-        );
+    if let Some(app_dir) = app_dir {
+        // Inside an AppImage never trust the host plugin dirs: the bundled
+        // GStreamer must use the plugins shipped with the AppImage. If AppRun
+        // did not set GST_PLUGIN_SYSTEM_PATH, find the bundled dirs ourselves.
+        if let Some(value) = system_path {
+            dirs.extend(split_paths(value));
+        } else {
+            dirs.extend(bundled_plugin_dirs(&app_dir.join("usr/lib")));
+        }
+    } else if let Some(value) = system_path {
+        dirs.extend(split_paths(value));
     } else {
         for path in [
             "/usr/lib/gstreamer-1.0",
@@ -69,15 +80,45 @@ pub fn plugin_dirs(system_path: Option<&OsStr>, extra_path: Option<&OsStr>) -> V
         }
     }
     if let Some(value) = extra_path {
-        dirs.extend(
-            value
-                .to_string_lossy()
-                .split(':')
-                .filter(|part| !part.is_empty())
-                .map(PathBuf::from),
-        );
+        dirs.extend(split_paths(value));
     }
     dirs
+}
+
+fn split_paths(value: &OsStr) -> Vec<PathBuf> {
+    value
+        .to_string_lossy()
+        .split(':')
+        .filter(|part| !part.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// Find `gstreamer-1.0` plugin dirs under an AppImage's `usr/lib` tree.
+fn bundled_plugin_dirs(usr_lib: &std::path::Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![(usr_lib.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        if depth > 4 {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            if path.file_name().and_then(OsStr::to_str) == Some("gstreamer-1.0") {
+                found.push(path);
+            } else if depth < 4 {
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 pub fn audio_support() -> AudioSupport {
@@ -87,8 +128,19 @@ pub fn audio_support() -> AudioSupport {
             .or_else(|| std::env::var_os("GST_PLUGIN_SYSTEM_PATH"));
         let extra =
             std::env::var_os("GST_PLUGIN_PATH_1_0").or_else(|| std::env::var_os("GST_PLUGIN_PATH"));
-        let dirs = plugin_dirs(system.as_deref(), extra.as_deref());
-        support_from_dirs(&dirs)
+        let app_dir = std::env::var_os("APPDIR").map(PathBuf::from);
+        if std::env::var_os("APPIMAGE").is_some() && app_dir.is_none() {
+            return AudioSupport {
+                available: false,
+                reason: Some(APPIMAGE_REASON.to_string()),
+            };
+        }
+        let dirs = plugin_dirs(system.as_deref(), extra.as_deref(), app_dir.as_deref());
+        let mut support = support_from_dirs(&dirs);
+        if !support.available && app_dir.is_some() {
+            support.reason = Some(APPIMAGE_REASON.to_string());
+        }
+        support
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -146,8 +198,29 @@ mod tests {
     }
 
     #[test]
+    fn appimage_uses_only_bundled_plugin_dirs() {
+        let app = temp_dir("appimage");
+        let bundled = app.join("usr/lib/x86_64-linux-gnu/gstreamer-1.0");
+        fs::create_dir_all(&bundled).unwrap();
+        fs::write(bundled.join(AUTODETECT_PLUGIN), b"plugin").unwrap();
+        fs::write(bundled.join("libgstalsa.so"), b"plugin").unwrap();
+        let dirs = plugin_dirs(None, None, Some(&app));
+        assert!(dirs.iter().any(|dir| dir.ends_with("gstreamer-1.0")));
+        assert!(support_from_dirs(&dirs).available);
+
+        // A partial AppImage fails closed and does not fall back to host dirs.
+        fs::remove_file(bundled.join("libgstalsa.so")).unwrap();
+        let dirs = plugin_dirs(None, None, Some(&app));
+        assert!(!dirs
+            .iter()
+            .any(|dir| dir == std::path::Path::new("/usr/lib/gstreamer-1.0")));
+        assert!(!support_from_dirs(&dirs).available);
+        fs::remove_dir_all(app).ok();
+    }
+
+    #[test]
     fn parses_system_and_extra_plugin_paths() {
-        let dirs = plugin_dirs(Some(OsStr::new("/a:/b")), Some(OsStr::new("/c")));
+        let dirs = plugin_dirs(Some(OsStr::new("/a:/b")), Some(OsStr::new("/c")), None);
         assert_eq!(
             dirs,
             vec![
@@ -156,7 +229,7 @@ mod tests {
                 PathBuf::from("/c")
             ]
         );
-        let defaults = plugin_dirs(None, None);
+        let defaults = plugin_dirs(None, None, None);
         assert!(defaults.iter().any(|dir| dir.ends_with("gstreamer-1.0")));
     }
 }

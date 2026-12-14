@@ -63,3 +63,9 @@ When the probe reports no audio output the preview shows "Audio preview is
 unavailable. Install the GStreamer base and good plugins…" immediately and
 never creates a media element; selecting assets in the picker never touches
 GStreamer either.
+
+The AppImage is built with `bundle.linux.appimage.bundleMediaFramework: true`,
+so it ships the GStreamer libraries/plugins it needs and its AppRun hook points
+the bundled WebKit at `$APPDIR/usr/lib/gstreamer-1.0`; the probe checks those
+bundled dirs and never the host's plugins. The `.deb` instead depends on the
+system `gstreamer1.0-plugins-base`/`-good`.
