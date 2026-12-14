@@ -63,6 +63,7 @@ pub fn run() {
             commands::asset_preview,
             commands::validate_project,
             commands::preview_start,
+            commands::preview_still,
             commands::preview_stuck,
             commands::preview_error,
             commands::preview_warning,

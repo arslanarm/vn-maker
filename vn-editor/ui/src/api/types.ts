@@ -137,4 +137,5 @@ export interface EditorApi {
   ): Promise<ExportReport>;
   revealExport(): Promise<void>;
   previewStart(req: { start_scene: string; start_step?: string }): Promise<PreviewInfo>;
+  previewStill(req: { scene: string; step_id?: string; play?: boolean }): Promise<PreviewInfo>;
 }

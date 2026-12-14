@@ -88,6 +88,18 @@ pub fn url() -> &'static str {
     }
 }
 
+/// The player page inside the preview cache (still frames and animation play).
+pub fn player_url() -> &'static str {
+    #[cfg(any(windows, target_os = "android"))]
+    {
+        "http://vnprev.localhost/player.html"
+    }
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        "vnprev://localhost/player.html"
+    }
+}
+
 /// Write the wrapper page with the preview iframe and bridge forwarding.
 pub fn write_wrapper(cache_dir: &Path, scene: &str, audio: bool) -> Result<(), String> {
     let scene_json = serde_json::to_string(scene).map_err(|error| error.to_string())?;

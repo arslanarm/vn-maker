@@ -368,6 +368,9 @@ export const mockApi: EditorApi = {
   async revealExport() {
     /* no filesystem in the browser mock */
   },
+  async previewStill() {
+    return { url: "/mock-player/index.html?still=1&audio=0", mock: true };
+  },
   async previewStart(req) {
     if (!snapshot || !snapshot.project.scenes[req.start_scene]) {
       fail(

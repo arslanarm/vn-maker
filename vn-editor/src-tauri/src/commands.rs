@@ -698,6 +698,37 @@ pub fn preview_start(
     Ok(PreviewInfo { url, mock: false })
 }
 
+/// Prepare the preview cache and return the embedded player URL for the
+/// editor's step preview panel. `play` runs the player normally from the step
+/// (camera/shake motion once); otherwise it renders a still frame.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn preview_still(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    scene: String,
+    step_id: Option<String>,
+    play: Option<bool>,
+) -> CommandResult<PreviewInfo> {
+    let root = active_root(&state)?;
+    let templates = crate::templates::for_app_or_error(&app)
+        .map_err(|error| CommandError::new("not_found", error))?;
+    let cache = data_dir().join("preview");
+    crate::preview::prepare(&root, &templates, &cache).map_err(CommandError::from)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let mut query = format!("scene={}&audio=0", scene);
+    if let Some(step) = step_id.filter(|step| !step.is_empty()) {
+        query.push_str(&format!("&step={step}"));
+    }
+    if play != Some(true) {
+        query.push_str("&still=1");
+    }
+    let url = format!("{}?{query}&v={stamp}", crate::preview::player_url());
+    Ok(PreviewInfo { url, mock: false })
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct PreviewStuckPayload {
     pub scene: String,
