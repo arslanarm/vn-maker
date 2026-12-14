@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../i18n";
 import { useEditor } from "../store";
 
 /// The browser mock has no wasm player window; the iframe stands in for the
@@ -42,23 +43,23 @@ export function MockPreview() {
   const scene = sceneId ?? snapshot?.project.meta.start_scene ?? "";
   const title = snapshot?.project.scenes[scene]?.title ?? scene;
   return (
-    <div className="preview-overlay" role="dialog" aria-label="Mock preview">
+    <div className="preview-overlay" role="dialog" aria-label={t("mock.aria")}>
       <div className="preview-window">
         <header className="row spread">
-          <strong>Preview — {title}</strong>
-          <span className="badge">mock</span>
+          <strong>{t("mock.preview", { title })}</strong>
+          <span className="badge">{t("app.mock")}</span>
         </header>
         {previewError ? (
           <p className="error" role="alert">
-            Preview failed: {previewError}
+            {t("mock.failed", { message: previewError })}
           </p>
         ) : ended ? (
-          <h3>The End</h3>
+          <h3>{t("mock.end")}</h3>
         ) : null}
         <iframe
           ref={frame}
           className="preview-player"
-          title="Mock player"
+          title={t("mock.playerTitle")}
           src={preview.url}
         />
         <div className="row">
@@ -67,10 +68,10 @@ export function MockPreview() {
               openProblems("problems");
             }}
           >
-            Open Problems
+            {t("mock.openProblems")}
           </button>
           <button className="primary" onClick={() => closePreview()}>
-            Close preview
+            {t("mock.close")}
           </button>
         </div>
       </div>

@@ -12,6 +12,7 @@ import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
+import { t, tp } from "../i18n";
 
 export type Value = boolean | number | string;
 export type StepType = Step["type"];
@@ -101,7 +102,7 @@ export function createStep(
       return {
         type,
         id,
-        options: [{ label: "Continue", then: "continue" }],
+        options: [{ label: t("scene.continueDialogue"), then: "continue" }],
       };
     case "jump":
       return {
@@ -202,7 +203,7 @@ export function createScene(project: Project): Scene {
   while (project.scenes[id]) id = `scene_${++index}`;
   return {
     id,
-    title: "New Scene",
+    title: t("scene.newScene"),
     graph_pos: { x: 0, y: 0 },
     steps: [],
     exit: { type: "end" },
@@ -275,28 +276,37 @@ export function createBranchCase(project: Project, sceneId: string): BranchCase 
   return { condition: emptyCondition(), target };
 }
 
-export function stepSummary(step: Step): string {
+export function stepSummary(step: Step, variables: Variable[] = []): string {
   switch (step.type) {
     case "background":
-      return step.asset || "no image";
+      return step.asset || t("summary.noImage");
     case "show":
       return `${step.character || "?"} · ${step.expression || "?"}`;
     case "choice":
-      return `? ${step.options.length} option${step.options.length === 1 ? "" : "s"}`;
+      return `? ${tp("scene.optionCount", step.options.length)}`;
     case "jump": {
       const condition = formatCondition(step.when);
-      return `→ ${step.to}${condition ? ` [if ${condition}]` : ""}`;
+      return `→ ${step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
     }
     case "hide":
       return step.character || "?";
     case "line":
-      return step.text ? `${step.speaker ?? "narration"}: ${step.text.slice(0, 40)}` : "empty line";
+      return step.text ? `${step.speaker ?? t("summary.narration")}: ${step.text.slice(0, 40)}` : t("summary.emptyLine");
     case "music":
-      return step.asset ? `${step.asset}${step.loop ? " (loop)" : ""}` : "stop music";
+      return step.asset ? `${step.asset}${step.loop ? ` ${t("summary.loop")}` : ""}` : t("summary.stopMusic");
     case "sound":
-      return step.asset || "no sound";
+      return step.asset || t("summary.noSound");
     case "set":
-      return `${step.variable || "?"} = ${String(step.value)}`;
+      {
+        const variable = variables.find((item) => item.id === step.variable);
+        const value =
+          variable?.kind === "bool"
+            ? step.value
+              ? t("project.yes")
+              : t("project.no")
+            : String(step.value);
+        return `${step.variable || "?"} = ${value}`;
+      }
   }
 }
 
@@ -336,13 +346,13 @@ export function sceneReferences(project: Project, sceneId: string): string[] {
     if (scene.id === sceneId) continue;
     scene.steps.forEach((step, index) => {
       if (step.type === "jump" && step.to === sceneId) {
-        references.push(`${scene.title} → step ${index + 1} jump`);
+        references.push(t("scene.refJump", { scene: scene.title, step: index + 1 }));
       }
       if (step.type === "choice") {
         step.options.forEach((option, optionIndex) => {
           if (typeof option.then === "object" && option.then.goto === sceneId) {
             references.push(
-              `${scene.title} → step ${index + 1}, option ${optionIndex + 1}`,
+              t("scene.refChoiceStep", { scene: scene.title, step: index + 1, option: optionIndex + 1 }),
             );
           }
         });
@@ -350,22 +360,22 @@ export function sceneReferences(project: Project, sceneId: string): string[] {
     });
     const exit = scene.exit;
     if (exit.type === "goto" && exit.scene === sceneId) {
-      references.push(`${scene.title} → Go to scene`);
+      references.push(t("scene.refGoto", { scene: scene.title }));
     }
     if (exit.type === "choice") {
       for (const option of exit.options) {
         if (option.target === sceneId) {
-          references.push(`${scene.title} → "${option.text || "untitled option"}"`);
+          references.push(t("scene.refChoiceExit", { scene: scene.title, label: option.text || t("scene.untitledOption") }));
         }
       }
     }
     if (exit.type === "branch") {
       if (exit.default === sceneId) {
-        references.push(`${scene.title} → default target`);
+        references.push(t("scene.refDefault", { scene: scene.title }));
       }
       exit.cases.forEach((branchCase, index) => {
         if (branchCase.target === sceneId) {
-          references.push(`${scene.title} → case ${index + 1}`);
+          references.push(t("scene.refCase", { scene: scene.title, case: index + 1 }));
         }
       });
     }

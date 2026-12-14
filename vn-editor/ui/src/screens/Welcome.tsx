@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { t } from "../i18n";
+import { useI18n } from "../I18nProvider";
+import { LanguageSwitch } from "../components/LanguageSwitch";
 import { useEditor } from "../store";
 
 const RESOLUTIONS = [
@@ -8,6 +11,7 @@ const RESOLUTIONS = [
 ];
 
 export function Welcome() {
+  useI18n();
   const { recent, infoMock, saving, error, openDemo, openPath, create, clearNotices } =
     useEditor();
   const [title, setTitle] = useState("");
@@ -17,7 +21,7 @@ export function Welcome() {
   const picked = RESOLUTIONS[resolution];
 
   async function pickParent() {
-    const folder = await useEditor.getState().api.pickFolder("Choose a folder for the project");
+    const folder = await useEditor.getState().api.pickFolder(t("welcome.pickParentFolder"));
     if (folder) setParent(folder);
   }
 
@@ -34,33 +38,36 @@ export function Welcome() {
   return (
     <main className="welcome">
       <header>
-        <h1>VN-Maker</h1>
-        <p className="muted">Visual novels for artists — no code.</p>
+        <div className="row spread">
+        <h1>{t("app.title")}</h1>
+        <LanguageSwitch />
+        </div>
+        <p className="muted">{t("app.tagline")}</p>
       </header>
 
       {error && (
         <div className="error" role="alert">
-          {error} <button onClick={clearNotices}>Dismiss</button>
+          {error} <button onClick={clearNotices}>{t("common.dismiss")}</button>
         </div>
       )}
 
       <section className="panel">
-        <h2>Open</h2>
+        <h2>{t("welcome.open")}</h2>
         <div className="row">
           <button
             disabled={saving}
             onClick={async () => {
               const folder = await useEditor
                 .getState()
-                .api.pickFolder("Open a VN-Maker project folder");
+                .api.pickFolder(t("welcome.pickProjectFolder"));
               if (folder) await openPath(folder);
             }}
           >
-            Open folder…
+            {t("welcome.openFolder")}
           </button>
           {infoMock && (
             <button className="primary" disabled={saving} onClick={() => void openDemo()}>
-              Open demo project
+              {t("welcome.openDemo")}
             </button>
           )}
         </div>
@@ -79,26 +86,26 @@ export function Welcome() {
       </section>
 
       <section className="panel">
-        <h2>New project</h2>
+        <h2>{t("welcome.newProject")}</h2>
         {!creating ? (
-          <button onClick={() => setCreating(true)}>Create a new project…</button>
+          <button onClick={() => setCreating(true)}>{t("welcome.createProject")}</button>
         ) : (
           <form onSubmit={submit} className="form">
             <label>
-              Title
+              {t("welcome.title")}
               <input value={title} onChange={(event) => setTitle(event.target.value)} required />
             </label>
             <label>
-              Parent folder
+              {t("welcome.parent")}
               <div className="row">
                 <input value={parent} onChange={(event) => setParent(event.target.value)} required />
                 <button type="button" onClick={() => void pickParent()}>
-                  Choose…
+                  {t("common.choose")}
                 </button>
               </div>
             </label>
             <label>
-              Base resolution
+              {t("welcome.resolution")}
               <select
                 value={resolution}
                 onChange={(event) => setResolution(Number(event.target.value))}
@@ -112,10 +119,10 @@ export function Welcome() {
             </label>
             <div className="row">
               <button className="primary" type="submit" disabled={saving || !title.trim()}>
-                Create
+                {t("welcome.create")}
               </button>
               <button type="button" onClick={() => setCreating(false)}>
-                Cancel
+                {t("common.cancel")}
               </button>
             </div>
           </form>

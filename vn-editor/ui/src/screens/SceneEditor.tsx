@@ -27,6 +27,7 @@ import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
 import type { AssetEntry, Theme } from "../api/types";
+import { getLocale, t, tp } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import {
@@ -149,9 +150,9 @@ export function SceneEditor() {
     <div className="scenes">
       <section className="list scene-list">
         <div className="row spread">
-          <h2>Scenes</h2>
+          <h2>{t("scene.title")}</h2>
           <button className="small" onClick={() => addScene()}>
-            + Scene
+            {t("scene.add")}
           </button>
         </div>
         <ul>
@@ -167,7 +168,7 @@ export function SceneEditor() {
                   <span className="muted">{item.id}</span>
                   <span className="scene-meta">
                     {item.id === snapshot.project.meta.start_scene && (
-                      <span className="badge">start</span>
+                      <span className="badge">{t("shell.start")}</span>
                     )}
                     {warnings > 0 && <span className="badge warn">{warnings}</span>}
                   </span>
@@ -184,11 +185,11 @@ export function SceneEditor() {
             <div className="row spread">
               <input
                 className="scene-title"
-                aria-label="Scene title"
+                aria-label={t("scene.titleAria")}
                 value={scene.title}
                 onChange={(event) => renameScene(scene.id, event.target.value)}
               />
-              <span className="muted">id: {scene.id}</span>
+              <span className="muted">{t("scene.id", { id: scene.id })}</span>
             </div>
             <div className="row scene-actions">
               <button
@@ -197,15 +198,15 @@ export function SceneEditor() {
                 onClick={() => setStartScene(scene.id)}
               >
                 {scene.id === snapshot.project.meta.start_scene
-                  ? "Start scene"
-                  : "Set as start"}
+                  ? t("scene.start")
+                  : t("scene.setStart")}
               </button>
               <button
                 className="small"
-                title="Show this scene on the branching graph"
+                title={t("scene.showOnGraphTitle")}
                 onClick={() => showSceneOnGraph(scene.id)}
               >
-                Show on graph
+                {t("scene.showOnGraph")}
               </button>
               <button
                 className="small danger"
@@ -215,17 +216,15 @@ export function SceneEditor() {
                 }
                 title={
                   scene.id === snapshot.project.meta.start_scene
-                    ? "Make another scene the start scene first."
-                    : "Delete this scene"
+                    ? t("scene.deleteStartFirst")
+                    : t("scene.deleteTitle")
                 }
                 onClick={() => {
                   const references = sceneReferences(snapshot.project, scene.id);
                   if (
                     references.length > 0 &&
                     !window.confirm(
-                      `This scene is used by:\n\n${references.join(
-                        "\n",
-                      )}\n\nDelete it anyway? The links will show in Problems.`,
+                      t("scene.deleteConfirm", { references: references.join("\n") }),
                     )
                   ) {
                     return;
@@ -233,19 +232,19 @@ export function SceneEditor() {
                   deleteScene(scene.id);
                 }}
               >
-                Delete scene
+                {t("scene.delete")}
               </button>
             </div>
             {scene.id === snapshot.project.meta.start_scene &&
               Object.keys(snapshot.project.scenes).length > 1 && (
                 <p className="muted">
-                  Make another scene the start scene before deleting this one.
+                  {t("scene.deleteStartHint")}
                 </p>
               )}
 
             <div className="step-columns">
               <div className="steps">
-                <h3>Steps</h3>
+                <h3>{t("scene.steps")}</h3>
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
@@ -265,6 +264,7 @@ export function SceneEditor() {
                         <SortableStep
                           key={item.id}
                           step={item}
+                          variables={snapshot.project.meta.variables}
                           index={index}
                           active={index === stepIndex}
                           onSelect={() => setStepIndex(index)}
@@ -283,7 +283,7 @@ export function SceneEditor() {
               </div>
 
               <div className="inspector">
-                <h3>Step</h3>
+                <h3>{t("scene.step")}</h3>
                 {step ? (
                   <StepForm
                     key={`${scene.id}-${step.id}`}
@@ -295,10 +295,10 @@ export function SceneEditor() {
                     onChange={(next) => updateStep(scene.id, stepIndex, next)}
                   />
                 ) : (
-                  <p className="muted">Add a step or select one.</p>
+                  <p className="muted">{t("scene.noStep")}</p>
                 )}
 
-                <h3>After the last step</h3>
+                <h3>{t("scene.afterLast")}</h3>
                 <ExitForm
                   project={snapshot.project}
                   scene={scene}
@@ -309,15 +309,20 @@ export function SceneEditor() {
             </div>
           </>
         ) : (
-          <p className="muted">Select a scene.</p>
+          <p className="muted">{t("scene.select")}</p>
         )}
       </section>
     </div>
   );
 }
 
+function variableKindLabel(kind: VariableKind): string {
+  return t(kind === "bool" ? "project.kind.bool" : kind === "int" ? "project.kind.int" : "project.kind.text");
+}
+
 function SortableStep({
   step,
+  variables,
   index,
   active,
   onSelect,
@@ -326,6 +331,7 @@ function SortableStep({
   onRemove,
 }: {
   step: Step;
+  variables: Variable[];
   index: number;
   active: boolean;
   onSelect: () => void;
@@ -352,8 +358,8 @@ function SortableStep({
       <button
         type="button"
         className="drag-handle"
-        title="Drag to reorder; Alt+Up/Down"
-        aria-label={`Reorder ${step.type} step`}
+        title={t("scene.dragReorder")}
+        aria-label={t("scene.reorderStep", { type: getLocale() === "en" ? step.type : t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : "step.set") })}
         {...attributes}
         {...listeners}
         onKeyDown={(event) => {
@@ -365,14 +371,14 @@ function SortableStep({
         ⋮⋮
       </button>
       <button className={active ? "step active" : "step"} onClick={onSelect}>
-        <span className="step-kind">{step.type}</span>
-        <span>{stepSummary(step)}</span>
+        <span className="step-kind">{t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : "step.set")}</span>
+        <span>{stepSummary(step, variables)}</span>
       </button>
       <div className="step-buttons">
-        <button className="icon" title="Duplicate" onClick={onDuplicate}>
+        <button className="icon" title={t("scene.duplicate")} onClick={onDuplicate}>
           ⧉
         </button>
-        <button className="icon danger" title="Delete" onClick={onRemove}>
+        <button className="icon danger" title={t("scene.deleteStep")} onClick={onRemove}>
           ×
         </button>
       </div>
@@ -387,11 +393,11 @@ function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
       <select value={type} onChange={(event) => setType(event.target.value as Step["type"])}>
         {STEP_TYPES.map((item) => (
           <option key={item.type} value={item.type}>
-            {item.label}
+            {t(item.type === "background" ? "step.background" : item.type === "show" ? "step.show" : item.type === "hide" ? "step.hide" : item.type === "line" ? "step.line" : item.type === "music" ? "step.music" : item.type === "sound" ? "step.sound" : item.type === "choice" ? "step.choice" : item.type === "jump" ? "step.jump" : "step.set")}
           </option>
         ))}
       </select>
-      <button onClick={() => onAdd(type)}>Add step</button>
+      <button onClick={() => onAdd(type)}>{t("scene.addStep")}</button>
     </div>
   );
 }
@@ -422,7 +428,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
         <div className="form">
           <AssetField
             field="asset"
-            label="Background image"
+            label={t("scene.background")}
             kind="image"
             assets={assets}
             value={step.asset}
@@ -450,7 +456,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             onChange={(expression) => update({ expression })}
           />
           <label>
-            Position
+            {t("scene.position")}
             <select
               data-issue-field="position"
               value={positionMode(step.position)}
@@ -464,16 +470,16 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
                 });
               }}
             >
-              <option value="left">Left</option>
-              <option value="center">Center</option>
-              <option value="right">Right</option>
-              <option value="custom">Custom…</option>
+              <option value="left">{t("scene.left")}</option>
+              <option value="center">{t("scene.center")}</option>
+              <option value="right">{t("scene.right")}</option>
+              <option value="custom">{t("scene.custom")}</option>
             </select>
           </label>
           {positionMode(step.position) === "custom" && (
             <div className="condition-row">
               <input
-                aria-label="Custom position"
+                aria-label={t("scene.customPosition")}
                 type="range"
                 min={0}
                 max={1}
@@ -484,7 +490,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
                 }
               />
               <input
-                aria-label="Custom position value"
+                aria-label={t("scene.customPositionValue")}
                 type="number"
                 min={0}
                 max={1}
@@ -515,7 +521,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       return (
         <div className="form">
           <label>
-            Speaker
+            {t("scene.speaker")}
             <select
               data-issue-field="speaker"
               value={step.speaker ?? ""}
@@ -525,7 +531,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
                 })
               }
             >
-              <option value="">Narration</option>
+              <option value="">{t("scene.narration")}</option>
               {characters.map((character) => (
                 <option key={character.id} value={character.id}>
                   {character.display_name}
@@ -534,7 +540,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             </select>
           </label>
           <label>
-            Text
+            {t("scene.text")}
             <textarea
               data-issue-field="text"
               rows={5}
@@ -543,12 +549,10 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             />
           </label>
           <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
-            {step.text || "Dialogue preview"}
+            {step.text || t("scene.dialoguePreview")}
           </div>
           <p className="muted">
-            ≈ {estimate.pages} page{estimate.pages === 1 ? "" : "s"} · {estimate.lines} line
-            {estimate.lines === 1 ? "" : "s"} · {estimate.columns} characters per line
-            (theme box estimate)
+            {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
           </p>
         </div>
       );
@@ -558,12 +562,12 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
         <div className="form">
           <AssetField
             field="asset"
-            label="Music"
+            label={t("scene.music")}
             kind="audio"
             assets={assets}
             value={step.asset ?? ""}
             allowEmpty
-            emptyLabel="Stop music"
+            emptyLabel={t("scene.stopMusic")}
             onChange={(asset) => update({ asset: asset || null })}
           />
           <label className="checkbox">
@@ -572,7 +576,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
               checked={step.loop}
               onChange={(event) => update({ loop: event.target.checked })}
             />
-            Loop
+            {t("scene.loop")}
           </label>
         </div>
       );
@@ -581,7 +585,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
         <div className="form">
           <AssetField
             field="asset"
-            label="Sound effect"
+            label={t("scene.sound")}
             kind="audio"
             assets={assets}
             value={step.asset}
@@ -593,7 +597,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       return (
         <div className="form">
           <label>
-            Target scene
+            {t("scene.targetScene")}
             <SceneSelect
               field="to"
               scenes={Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id))}
@@ -609,7 +613,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
                 update({ when: event.target.checked ? emptyCondition() : null })
               }
             />
-            Only when conditions hold
+            {t("scene.onlyWhen")}
           </label>
           {step.when && (
             <ConditionsEditor
@@ -624,7 +628,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       return (
         <div className="form">
           <label>
-            Variable
+            {t("scene.variable")}
             <VariableSelect
               field="variable"
               variables={variables}
@@ -675,7 +679,7 @@ function VariableSelect({
       default: kind === "bool" ? false : kind === "int" ? 0 : "",
     };
     if (!useEditor.getState().addVariable(variable)) {
-      setError("Use a unique lowercase name (letters, digits, underscores).");
+      setError(t("scene.uniqueName"));
       return;
     }
     onChange(variable.id);
@@ -690,31 +694,31 @@ function VariableSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        {variables.length === 0 && <option value="">No variables declared</option>}
+        {variables.length === 0 && <option value="">{t("scene.noVariables")}</option>}
         {variables.map((variable) => (
           <option key={variable.id} value={variable.id}>
-            {variable.id} ({variable.kind})
+            {variable.id} ({variableKindLabel(variable.kind)})
           </option>
         ))}
       </select>
       <button type="button" className="small" onClick={() => setCreating((open) => !open)}>
-        + New
+        {t("scene.new")}
       </button>
       {creating && (
         <div className="variable-create">
           <input
-            placeholder="variable_name"
+            placeholder={t("scene.variablePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            aria-label="New variable name"
+            aria-label={t("scene.newVariableName")}
           />
-          <select value={kind} onChange={(event) => setKind(event.target.value as VariableKind)} aria-label="New variable type">
-            <option value="bool">Yes / No</option>
-            <option value="int">Number</option>
-            <option value="text">Text</option>
+          <select value={kind} onChange={(event) => setKind(event.target.value as VariableKind)} aria-label={t("scene.newVariableType")}>
+            <option value="bool">{t("project.kind.bool")}</option>
+            <option value="int">{t("project.kind.int")}</option>
+            <option value="text">{t("project.kind.text")}</option>
           </select>
           <button type="button" className="small" onClick={create}>
-            Add
+            {t("scene.addButton")}
           </button>
           {error && <span className="error-text">{error}</span>}
         </div>
@@ -740,14 +744,14 @@ function ValueField({
   if (kind === "bool") {
     return (
       <label>
-        Value
+        {t("scene.value")}
         <select
           data-issue-field={field}
           value={String(value)}
           onChange={(event) => onChange(event.target.value === "true")}
         >
-          <option value="true">true</option>
-          <option value="false">false</option>
+          <option value="true">{t("project.yes")}</option>
+          <option value="false">{t("project.no")}</option>
         </select>
       </label>
     );
@@ -755,7 +759,7 @@ function ValueField({
   if (kind === "int") {
     return (
       <label>
-        Value
+        {t("scene.value")}
         <input
           data-issue-field={field}
           type="number"
@@ -767,7 +771,7 @@ function ValueField({
   }
   return (
     <label>
-      Value
+      {t("scene.value")}
       <input
         data-issue-field={field}
         value={String(value)}
@@ -790,13 +794,13 @@ function CharacterField({
 }) {
   return (
     <label>
-      Character
+      {t("scene.character")}
       <select
         data-issue-field={field}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        {characters.length === 0 && <option value="">No characters yet</option>}
+        {characters.length === 0 && <option value="">{t("scene.noCharacters")}</option>}
         {characters.map((character) => (
           <option key={character.id} value={character.id}>
             {character.display_name}
@@ -822,7 +826,7 @@ function ExpressionField({
   const current = expressions.find(([name]) => name === value);
   return (
     <div className="expression-picker" data-issue-field={field} tabIndex={0}>
-      <span>Expression</span>
+      <span>{t("scene.expression")}</span>
       <div className="expression-picker-current">
         {current ? (
           <AssetThumb asset={{ path: current[1], kind: "image", bytes: 0 }} />
@@ -831,7 +835,7 @@ function ExpressionField({
             ?
           </span>
         )}
-        <strong>{value || "none"}</strong>
+        <strong>{value || t("scene.noneExpression")}</strong>
       </div>
       <div className="expression-picker-options">
         {expressions.map(([name, path]) => (
@@ -840,14 +844,14 @@ function ExpressionField({
             type="button"
             className={name === value ? "active" : undefined}
             aria-pressed={name === value}
-            aria-label={`Expression ${name}`}
+            aria-label={t("scene.expression") + ` ${name}`}
             onClick={() => onChange(name)}
           >
             <AssetThumb asset={{ path, kind: "image", bytes: 0 }} />
             <span>{name}</span>
           </button>
         ))}
-        {expressions.length === 0 && <span className="muted">No expressions defined.</span>}
+        {expressions.length === 0 && <span className="muted">{t("scene.noExpressions")}</span>}
       </div>
     </div>
   );
@@ -899,7 +903,7 @@ function ExitForm({
   return (
     <div className="form">
       <label>
-        Exit type
+        {t("scene.exitType")}
         <select
           data-issue-field="exit"
           value={exit.type}
@@ -909,14 +913,14 @@ function ExitForm({
         >
           {EXIT_TYPES.map((item) => (
             <option key={item.type} value={item.type}>
-              {item.label}
+              {t(item.type === "goto" ? "exit.goto" : item.type === "choice" ? "exit.choice" : item.type === "branch" ? "exit.branch" : "exit.end")}
             </option>
           ))}
         </select>
       </label>
       {exit.type === "goto" && (
         <label>
-          Target scene
+          {t("scene.targetScene")}
           <SceneSelect
             field="target"
             scenes={scenes}
@@ -963,7 +967,7 @@ function StepChoiceEditor({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLButtonElement>(
-          `[aria-label="Reorder step option ${to + 1}"]`,
+          `[data-reorder-step-option="${to + 1}"]`,
         )
         ?.focus();
     });
@@ -1010,7 +1014,7 @@ function StepChoiceEditor({
           })
         }
       >
-        + Option
+        {t("scene.addOption")}
       </button>
     </div>
   );
@@ -1054,8 +1058,8 @@ function SortableStepChoice({
       <button
         type="button"
         className="drag-handle"
-        title="Drag to reorder; Alt+Up/Down"
-        aria-label={`Reorder step option ${index + 1}`}
+        title={t("scene.dragReorder")}
+        aria-label={t("scene.reorderStepOption", { number: index + 1 })} data-reorder-step-option={index + 1}
         {...attributes}
         {...listeners}
         onKeyDown={(event) => {
@@ -1067,13 +1071,13 @@ function SortableStepChoice({
         ⋮⋮
       </button>
       <div className="row spread">
-        <strong>Option {index + 1}</strong>
+        <strong>{t("scene.option", { number: index + 1 })}</strong>
         <button className="icon danger" onClick={onRemove}>
           ×
         </button>
       </div>
       <label>
-        Label
+        {t("scene.label")}
         <input
           data-issue-field={`options[${index}].label`}
           value={option.label}
@@ -1081,7 +1085,7 @@ function SortableStepChoice({
         />
       </label>
       <label>
-        Then
+        {t("scene.then")}
         <select
           value={goto === null ? "continue" : "goto"}
           onChange={(event) =>
@@ -1094,13 +1098,13 @@ function SortableStepChoice({
             })
           }
         >
-          <option value="continue">Continue dialogue</option>
-          <option value="goto">Go to scene</option>
+          <option value="continue">{t("scene.continueDialogue")}</option>
+          <option value="goto">{t("scene.goToScene")}</option>
         </select>
       </label>
       {goto !== null && (
         <label>
-          Target scene
+          {t("scene.targetScene")}
           <SceneSelect
             field={`options[${index}].then.goto`}
             scenes={scenes}
@@ -1120,7 +1124,7 @@ function SortableStepChoice({
             })
           }
         />
-        Only show when conditions hold
+        {t("scene.onlyShowWhen")}
       </label>
       {option.condition && (
         <ConditionsEditor
@@ -1192,7 +1196,7 @@ function ChoiceEditor({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLButtonElement>(
-          `[aria-label="Reorder option ${to + 1}"]`,
+          `[data-reorder-option="${to + 1}"]`,
         )
         ?.focus();
     });
@@ -1236,7 +1240,7 @@ function ChoiceEditor({
           onChange({ ...exit, options: [...exit.options, createChoiceOption(project, scene.id)] })
         }
       >
-        + Option
+        {t("scene.addOption")}
       </button>
     </div>
   );
@@ -1279,8 +1283,8 @@ function SortableChoice({
       <button
         type="button"
         className="drag-handle"
-        title="Drag to reorder; Alt+Up/Down"
-        aria-label={`Reorder option ${index + 1}`}
+        title={t("scene.dragReorder")}
+        aria-label={t("scene.reorderOption", { number: index + 1 })} data-reorder-option={index + 1}
         {...attributes}
         {...listeners}
         onKeyDown={(event) => {
@@ -1292,13 +1296,13 @@ function SortableChoice({
         ⋮⋮
       </button>
       <div className="row spread">
-        <strong>Option {index + 1}</strong>
+        <strong>{t("scene.option", { number: index + 1 })}</strong>
         <button className="icon danger" onClick={onRemove}>
           ×
         </button>
       </div>
       <label>
-        Label
+        {t("scene.label")}
         <input
           data-issue-field={`options[${index}].text`}
           value={option.text}
@@ -1306,7 +1310,7 @@ function SortableChoice({
         />
       </label>
       <label>
-        Target scene
+        {t("scene.targetScene")}
         <SceneSelect
           field={`options[${index}].target`}
           scenes={scenes}
@@ -1325,7 +1329,7 @@ function SortableChoice({
             })
           }
         />
-        Only show when conditions hold
+        {t("scene.onlyShowWhen")}
       </label>
       {option.condition && (
         <ConditionsEditor
@@ -1368,7 +1372,7 @@ function BranchEditor({
       {exit.cases.map((branchCase, index) => (
         <div className="nested-item" key={index}>
           <div className="row spread">
-            <strong>Case {index + 1}</strong>
+            <strong>{t("scene.case", { number: index + 1 })}</strong>
             <button
               className="icon danger"
               onClick={() =>
@@ -1384,7 +1388,7 @@ function BranchEditor({
             onChange={(condition) => update(index, { ...branchCase, condition })}
           />
           <label>
-            Target scene
+            {t("scene.targetScene")}
             <SceneSelect
               field={`cases[${index}].target`}
               scenes={scenes}
@@ -1400,10 +1404,10 @@ function BranchEditor({
           onChange({ ...exit, cases: [...exit.cases, createBranchCase(project, scene.id)] })
         }
       >
-        + Case
+        {t("scene.addCase")}
       </button>
       <label>
-        Default target
+        {t("scene.defaultTarget")}
         <SceneSelect
           field="default"
           scenes={scenes}
@@ -1433,7 +1437,7 @@ function ConditionsEditor({
   };
   return (
     <div className="nested">
-      <span className="muted">All of these must be true:</span>
+      <span className="muted">{t("scene.allTrue")}</span>
       {condition.all.map((comparison, index) => (
         <div className="condition-row" key={index}>
           <VariableSelect
@@ -1467,7 +1471,7 @@ function ConditionsEditor({
           />
           <button
             className="icon danger"
-            title="Remove condition"
+            title={t("scene.removeCondition")}
             onClick={() =>
               onChange({ all: condition.all.filter((_, i) => i !== index) })
             }
@@ -1480,7 +1484,7 @@ function ConditionsEditor({
         className="small"
         onClick={() => onChange({ all: [...condition.all, defaultComparison(variables)] })}
       >
-        + Condition
+        {t("scene.addCondition")}
       </button>
     </div>
   );
@@ -1500,7 +1504,7 @@ function EffectsEditor({
   };
   return (
     <div className="nested">
-      <span className="muted">When chosen, set:</span>
+      <span className="muted">{t("scene.whenChosen")}</span>
       {effects.map((effect, index) => (
         <div className="condition-row" key={index}>
           <VariableSelect
@@ -1523,7 +1527,7 @@ function EffectsEditor({
           />
           <button
             className="icon danger"
-            title="Remove effect"
+            title={t("scene.removeEffect")}
             onClick={() => onChange(effects.filter((_, i) => i !== index))}
           >
             ×
@@ -1534,7 +1538,7 @@ function EffectsEditor({
         className="small"
         onClick={() => onChange([...effects, defaultEffect(variables)])}
       >
-        + Effect
+        {t("scene.addEffect")}
       </button>
     </div>
   );

@@ -1,4 +1,7 @@
 import { useEffect } from "react";
+import { t, tp } from "../i18n";
+import { useI18n } from "../I18nProvider";
+import { LanguageSwitch } from "../components/LanguageSwitch";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { useEditor } from "../store";
@@ -11,17 +14,18 @@ import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "scenes", label: "Scenes" },
-  { id: "project", label: "Project" },
-  { id: "characters", label: "Characters" },
-  { id: "assets", label: "Assets" },
-  { id: "theme", label: "Theme" },
-  { id: "problems", label: "Problems" },
-  { id: "export", label: "Export" },
+const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
+  { id: "scenes", labelKey: "shell.tab.scenes" },
+  { id: "project", labelKey: "shell.tab.project" },
+  { id: "characters", labelKey: "shell.tab.characters" },
+  { id: "assets", labelKey: "shell.tab.assets" },
+  { id: "theme", labelKey: "shell.tab.theme" },
+  { id: "problems", labelKey: "shell.tab.problems" },
+  { id: "export", labelKey: "shell.tab.export" },
 ];
 
 export function Shell() {
+  useI18n();
   const {
     snapshot,
     tab,
@@ -80,23 +84,24 @@ export function Shell() {
       <header className="topbar">
         <div>
           <strong>{project.meta.title}</strong>
-          {dirty && <span className="dirty" title="Unsaved changes"> ●</span>}
-          {infoMock && <span className="badge">mock</span>}
+          {dirty && <span className="dirty" title={t("shell.unsavedTitle")}> ●</span>}
+          {infoMock && <span className="badge">{t("app.mock")}</span>}
         </div>
         <div className="actions">
+          <LanguageSwitch />
           <button
             className="primary"
             disabled={saveDisabled(saving, dirty)}
             onClick={() => void save()}
           >
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("common.saving") : t("common.save")}
           </button>
           <button
             disabled={saving}
-            title="Save and play from this scene"
+            title={t("shell.savePlayTitle")}
             onClick={() => void startPreview()}
           >
-            Play from here
+            {t("shell.playFromHere")}
           </button>
         </div>
       </header>
@@ -104,7 +109,7 @@ export function Shell() {
       {(error || notice) && (
         <div className={error ? "error" : "notice"} role="status">
           {error ?? notice}{" "}
-          <button onClick={clearNotices}>Dismiss</button>
+          <button onClick={clearNotices}>{t("common.dismiss")}</button>
         </div>
       )}
 
@@ -116,7 +121,7 @@ export function Shell() {
               className={tab === item.id ? "active" : ""}
               onClick={() => setTab(item.id)}
             >
-              {item.label}
+              {t(item.labelKey)}
               {item.id === "problems" && problems > 0 && (
                 <span className="count">{problems}</span>
               )}
@@ -132,13 +137,13 @@ export function Shell() {
                   className={sceneView === "editor" ? "active" : ""}
                   onClick={() => setSceneView("editor")}
                 >
-                  Scene editor
+                  {t("shell.sceneEditor")}
                 </button>
                 <button
                   className={sceneView === "graph" ? "active" : ""}
                   onClick={() => setSceneView("graph")}
                 >
-                  Branching graph
+                  {t("shell.branchingGraph")}
                 </button>
               </div>
               {sceneView === "graph" ? <GraphView /> : <SceneEditor />}
@@ -155,8 +160,8 @@ export function Shell() {
       </div>
 
       <footer className="status">
-        <span>{allIssues.length} problem(s)</span>
-        <span>{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span>
+        <span>{tp("problems.count", allIssues.length)}</span>
+        <span>{saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}</span>
       </footer>
     </div>
   );

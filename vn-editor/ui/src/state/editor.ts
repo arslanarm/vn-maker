@@ -5,6 +5,7 @@ import {
   variableDefault,
   withRenamedVariable,
 } from "../project/variables";
+import { t } from "../i18n";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
 import type {
@@ -214,7 +215,7 @@ export function createEditorStore(api: EditorApi) {
           project: snapshot.project,
           theme: snapshot.theme,
         });
-        set({ saving: false, dirty: false, notice: "Saved" });
+        set({ saving: false, dirty: false, notice: t("notice.saved") });
         return true;
       } catch (error) {
         set({ saving: false, error: errorMessage(error) });
@@ -285,12 +286,12 @@ export function createEditorStore(api: EditorApi) {
       const { snapshot } = get();
       if (!snapshot) return;
       if (sceneId === snapshot.project.meta.start_scene) {
-        set({ error: "Choose another start scene before deleting this one." });
+        set({ error: t("error.chooseStart") });
         return;
       }
       const project = removeScene(snapshot.project, sceneId);
       if (!project) {
-        set({ error: "A project needs at least one scene." });
+        set({ error: t("error.needScene") });
         return;
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
@@ -475,14 +476,14 @@ export function createEditorStore(api: EditorApi) {
         scene,
         step: null,
         field: "runtime",
-        message: `The story got stuck in scene "${scene}": it loops forever without dialogue or a choice.`,
+        message: t("error.stuck", { scene }),
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
     previewFailed(message) {
       set((state) => ({
         previewError: message,
-        error: state.preview ? state.error : `Preview failed: ${message}`,
+        error: state.preview ? state.error : t("error.previewFailed", { message }),
       }));
     },
     previewWarning(message) {

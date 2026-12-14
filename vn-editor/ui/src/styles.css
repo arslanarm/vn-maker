@@ -247,6 +247,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 }
 .issue-row.error { border-left-color: #a5495b; }
 .issue-message { font-weight: 500; }
+.issue-detail { grid-column: 2; font-size: 0.88em; }
 .issue-location { grid-column: 2; }
 .graph-handle { width: 6px; height: 6px; background: #6f95dd; border: 0; }
 .react-flow__minimap { background: #0f1420; }
@@ -322,7 +323,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .drag-handle { cursor: grab; border: 1px solid #33415c; background: #0f1420; color: #8ea1c4; border-radius: 6px; padding: 0.2rem 0.35rem; line-height: 1; }
 .drag-handle:active { cursor: grabbing; }
 .sortable-dragging { opacity: 0.55; }
-.sortable-option { position: relative; padding-left: 1.9rem; }
+.sortable-option { position: relative; padding-left: 3.4rem; }
 .sortable-option > .drag-handle { position: absolute; left: 0.4rem; top: 0.5rem; }
 
 /* Asset picker */

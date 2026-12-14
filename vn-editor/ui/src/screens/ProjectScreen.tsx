@@ -12,6 +12,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { t, tp } from "../i18n";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
 import {
@@ -22,10 +23,10 @@ import {
 import { coerceValue } from "../scene/model";
 import { useEditor } from "../store";
 
-const KIND_LABEL: Record<VariableKind, string> = {
-  bool: "Yes / No",
-  int: "Number",
-  text: "Text",
+const KIND_LABEL: Record<VariableKind, Parameters<typeof t>[0]> = {
+  bool: "project.kind.bool",
+  int: "project.kind.int",
+  text: "project.kind.text",
 };
 
 function nextVariableId(variables: Variable[]): string {
@@ -73,11 +74,11 @@ export function ProjectScreen() {
     setError(null);
     setNotice(null);
     if (!isValidVariableId(next)) {
-      setError("Use lowercase letters, digits and underscores for a variable name.");
+      setError(t("project.invalidVariable"));
       return false;
     }
     if (!renameVariable(variable.id, next)) {
-      setError(`"${next}" is already used by another variable.`);
+      setError(t("project.duplicateVariable", { name: next }));
       return false;
     }
     return true;
@@ -86,9 +87,7 @@ export function ProjectScreen() {
   function commitGameId() {
     const next = gameId.trim();
     if (next && !isValidGameId(next)) {
-      setGameIdError(
-        "Use lowercase letters, digits and underscores; Windows device names like CON are not allowed.",
-      );
+      setGameIdError(t("project.invalidGameId"));
       return;
     }
     setGameIdError(null);
@@ -103,7 +102,7 @@ export function ProjectScreen() {
     if (
       references > 0 &&
       !window.confirm(
-        `Changing the type of "${variable.id}" will affect ${references} reference(s). Continue?`,
+        t("project.changeTypeConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
       )
     ) {
       return;
@@ -116,7 +115,7 @@ export function ProjectScreen() {
     if (
       references > 0 &&
       !window.confirm(
-        `"${variable.id}" is used by ${references} reference(s). Delete it anyway? Problems will show the broken references.`,
+        t("project.deleteConfirm", { id: variable.id, references: tp("scene.referenceCount", references) }),
       )
     ) {
       return;
@@ -127,22 +126,22 @@ export function ProjectScreen() {
   return (
     <section className="panel grow project-screen">
       <div className="row spread">
-        <h2>Project</h2>
-        <span className="muted">Story settings and variables</span>
+        <h2>{t("project.title")}</h2>
+        <span className="muted">{t("project.subtitle")}</span>
       </div>
       {(error || notice) && (
         <div className={error ? "error" : "notice"} role="status">
           {error ?? notice}
-          <button onClick={() => { setError(null); setNotice(null); }}>Dismiss</button>
+          <button onClick={() => { setError(null); setNotice(null); }}>{t("common.dismiss")}</button>
         </div>
       )}
 
       <div className="project-grid">
         <section>
-          <h3>Game</h3>
+          <h3>{t("project.game")}</h3>
           <div className="form">
             <label>
-              Title
+              {t("project.gameTitle")}
               <input
                 value={project.meta.title}
                 onChange={(event) =>
@@ -154,10 +153,10 @@ export function ProjectScreen() {
               />
             </label>
             <label>
-              Save ID
+              {t("project.saveId")}
               <input
                 value={gameId}
-                placeholder="my_visual_novel"
+                placeholder={t("project.saveIdPlaceholder")}
                 onChange={(event) => {
                   setGameId(event.target.value);
                   setGameIdError(null);
@@ -169,12 +168,11 @@ export function ProjectScreen() {
               />
               {gameIdError && <span className="error-text">{gameIdError}</span>}
               <span className="muted">
-                Changing this makes existing player saves invisible. Use lowercase letters, digits
-                and underscores.
+                {t("project.saveIdHint")}
               </span>
             </label>
             <label>
-              Start scene
+              {t("project.startScene")}
               <select
                 value={project.meta.start_scene}
                 onChange={(event) => setStartScene(event.target.value)}
@@ -191,24 +189,23 @@ export function ProjectScreen() {
 
         <section>
           <div className="row spread">
-            <h3>Story variables</h3>
+            <h3>{t("project.storyVariables")}</h3>
             <button
               className="small"
               onClick={() => {
                 const id = nextVariableId(variables);
                 addVariable({ id, kind: "bool", default: false });
-                setNotice(`Added ${id}.`);
+                setNotice(t("project.addedVariable", { id }));
               }}
             >
-              + New variable
+              {t("project.newVariable")}
             </button>
           </div>
           <p className="muted">
-            Variables are flags, numbers or text the story can remember; use them in conditions,
-            choices and set-variable steps.
+            {t("project.variablesHint")}
           </p>
           {variables.length === 0 ? (
-            <p className="placeholder">No variables yet.</p>
+            <p className="placeholder">{t("project.noVariables")}</p>
           ) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               <SortableContext
@@ -271,17 +268,17 @@ function SortableVariable({
       <button
         type="button"
         className="drag-handle"
-        title="Drag to reorder"
-        aria-label={`Reorder variable ${variable.id}`}
+        title={t("project.dragReorder")}
+        aria-label={`${t("project.dragReorder")}: ${variable.id}`}
         {...attributes}
         {...listeners}
       >
         ⋮⋮
       </button>
       <label>
-        Name
+        {t("project.name")}
         <input
-          aria-label={`Variable name ${variable.id}`}
+          aria-label={t("project.variableName", { id: variable.id })}
           value={name}
           onChange={(event) => setName(event.target.value)}
           onBlur={() => {
@@ -293,47 +290,47 @@ function SortableVariable({
         />
       </label>
       <label>
-        Type
+        {t("project.type")}
         <select
           value={variable.kind}
-          aria-label={`Variable type ${variable.id}`}
+          aria-label={t("project.variableType", { id: variable.id })}
           onChange={(event) => onKind(event.target.value as VariableKind)}
         >
           {(Object.keys(KIND_LABEL) as VariableKind[]).map((kind) => (
             <option key={kind} value={kind}>
-              {KIND_LABEL[kind]}
+              {t(KIND_LABEL[kind])}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Default
+        {t("project.default")}
         {variable.kind === "bool" ? (
           <select
             value={String(variable.default)}
-            aria-label={`Variable default ${variable.id}`}
+            aria-label={t("project.variableDefault", { id: variable.id })}
             onChange={(event) => onDefault(event.target.value === "true")}
           >
-            <option value="true">Yes</option>
-            <option value="false">No</option>
+            <option value="true">{t("project.yes")}</option>
+            <option value="false">{t("project.no")}</option>
           </select>
         ) : variable.kind === "int" ? (
           <input
             type="number"
             step={1}
             value={Number(variable.default)}
-            aria-label={`Variable default ${variable.id}`}
+            aria-label={t("project.variableDefault", { id: variable.id })}
             onChange={(event) => onDefault(Number(event.target.value))}
           />
         ) : (
           <input
             value={String(variable.default)}
-            aria-label={`Variable default ${variable.id}`}
+            aria-label={t("project.variableDefault", { id: variable.id })}
             onChange={(event) => onDefault(event.target.value)}
           />
         )}
       </label>
-      <button className="icon danger" title="Delete variable" aria-label={`Delete variable ${variable.id}`} onClick={onRemove}>
+      <button className="icon danger" title={t("project.deleteVariable", { id: variable.id })} aria-label={t("project.deleteVariable", { id: variable.id })} onClick={onRemove}>
         ×
       </button>
     </li>

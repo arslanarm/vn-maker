@@ -1,6 +1,7 @@
 import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
+import { getLocale, t } from "../i18n";
 
 /// Symbols shown to the artist; kept close to maths notation so `trust ≥ 2`
 /// reads the same in a scene form and on a graph edge.
@@ -14,6 +15,9 @@ export const OP_SYMBOLS: Record<CompareOp, string> = {
 };
 
 export function formatValue(value: boolean | number | string): string {
+  if (typeof value === "boolean" && getLocale() === "ru") {
+    return t(value ? "project.yes" : "project.no");
+  }
   return typeof value === "string" ? JSON.stringify(value) : String(value);
 }
 
@@ -27,13 +31,13 @@ export function formatComparison(comparison: Comparison): string {
 /// therefore has no text.
 export function formatCondition(condition: Condition | null | undefined): string {
   if (!condition || condition.all.length === 0) return "";
-  return condition.all.map(formatComparison).join(" and ");
+  return condition.all.map(formatComparison).join(` ${t("graph.and")} `);
 }
 
 /// Label for a choice edge: option text, then the condition when there is one.
 export function choiceLabel(text: string | undefined, condition: Condition | null | undefined): string {
   const conditionText = formatCondition(condition);
-  const base = text?.trim() || "Choice";
+  const base = text?.trim() || t("graph.choice");
   return conditionText ? `${base} · ${conditionText}` : base;
 }
 
@@ -44,7 +48,8 @@ export function caseLabel(
   condition: Condition | null | undefined,
 ): string {
   const conditionText = formatCondition(condition);
-  return conditionText ? `case ${index + 1}: ${conditionText}` : `case ${index + 1}`;
+  const label = t("graph.case", { number: index + 1 });
+  return conditionText ? `${label}: ${conditionText}` : label;
 }
 
 /// Shorten edge labels on the canvas; the full text stays in the tooltip.

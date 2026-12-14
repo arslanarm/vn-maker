@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
+import { t, tp } from "../i18n";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
-const LABELS: Record<TargetInfo["target"], string> = {
-  linux: "Linux",
-  windows: "Windows",
-  web: "web",
-  macos: "macOS",
+const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
+  linux: "export.linux",
+  windows: "export.windows",
+  web: "export.web",
+  macos: "export.macos",
 };
 
 function formatSize(bytes: number): string {
@@ -56,7 +57,7 @@ export function ExportScreen() {
     .map((item) => item.target);
 
   async function pickFolder() {
-    const picked = await api.pickSaveFolder("Choose the export folder");
+    const picked = await api.pickSaveFolder(t("export.pickFolder"));
     if (picked) setOutDir(picked);
   }
 
@@ -87,7 +88,7 @@ export function ExportScreen() {
     setError(null);
     try {
       if (!(await saveIfDirty())) {
-        throw new Error("Saving the project failed; export cancelled.");
+        throw new Error(t("export.saveFailed"));
       }
       const result = await api.exportProject(
         { run_id: runId, target, out_dir: outDir.trim() },
@@ -104,13 +105,13 @@ export function ExportScreen() {
 
   return (
     <section className="panel grow export">
-      <h2>Export</h2>
+      <h2>{t("export.title")}</h2>
       <p className="muted">
-        Build a playable copy with the prebuilt player. Save first if you have unsaved changes.
+        {t("export.hint")}
       </p>
 
       <fieldset className="targets">
-        <legend>Target</legend>
+        <legend>{t("export.target")}</legend>
         {targets.map((item) => (
           <label key={item.target} className={item.available ? "" : "unavailable"}>
             <input
@@ -121,7 +122,7 @@ export function ExportScreen() {
               disabled={!item.available}
               onChange={() => setTarget(item.target)}
             />
-            <span>{LABELS[item.target]}</span>
+            <span>{t(LABELS[item.target])}</span>
             {!item.available && <span className="muted"> — {item.reason}</span>}
           </label>
         ))}
@@ -129,7 +130,7 @@ export function ExportScreen() {
 
       <div className="form">
         <label>
-          Output folder
+          {t("export.outputFolder")}
           <span className="row">
             <input
               value={outDir}
@@ -137,35 +138,35 @@ export function ExportScreen() {
               placeholder="/path/to/exports"
             />
             <button type="button" onClick={() => void pickFolder()}>
-              Choose folder…
+              {t("export.chooseFolder")}
             </button>
           </span>
         </label>
       </div>
 
       <p className="muted">
-        Font: {font ? `${font.source}${font.path ? ` (${font.path})` : ""}` : "checking…"}
+        {t("export.font", { font: font ? `${font.source === "full" ? t("export.fontSource.full") : font.source === "placeholder" ? t("export.fontSource.placeholder") : t("export.fontSource.missing")}${font.path ? ` (${font.path})` : ""}` : t("export.checking") })}
       </p>
       {errors > 0 && (
         <p className="muted" role="note">
-          {errors} error(s) in Problems — the export will be refused until they are fixed.
+          {tp("export.errorCount", errors)}
         </p>
       )}
 
       <div className="row">
         {canBuild && staleTargets.length > 0 && (
           <button disabled={building || running} onClick={() => void buildTemplates()}>
-            {building ? "Building templates…" : "Build templates"}
+            {building ? t("export.buildingTemplates") : t("export.buildTemplates")}
           </button>
         )}
         <button className="primary" disabled={!canRun} onClick={() => void runExport()}>
-          {running ? "Exporting…" : "Start export"}
+          {running ? t("export.running") : t("export.start")}
         </button>
-        {running && <span className="muted">One export at a time.</span>}
+        {running && <span className="muted">{t("export.oneAtATime")}</span>}
       </div>
 
       {log.length > 0 && (
-        <ol className="progress" aria-label="Export progress">
+        <ol className="progress" aria-label={t("export.progress")}>
           {log.map((message, index) => (
             <li key={`${index}-${message}`}>{message}</li>
           ))}
@@ -180,16 +181,16 @@ export function ExportScreen() {
 
       {report && (
         <div className="export-result" role="status">
-          <strong>Export finished</strong>
+          <strong>{t("export.finished")}</strong>
           <p>{report.output}</p>
           <p className="muted">
-            {LABELS[report.target]} · {formatSize(report.bundle_size)}
+            {t(LABELS[report.target])} · {formatSize(report.bundle_size)}
             {report.warnings.length > 0 &&
-              ` · ${report.warnings.length} warning(s) added to Problems`}
-            {` · credits: ${report.credits ?? "none"}`}
+              ` · ${tp("export.warningCount", report.warnings.length)}`}
+            {` · ${t("export.credits", { credits: report.credits ?? t("common.none") })}`}
           </p>
           <button type="button" onClick={() => void api.revealExport()}>
-            Open folder
+            {t("export.openFolder")}
           </button>
         </div>
       )}
