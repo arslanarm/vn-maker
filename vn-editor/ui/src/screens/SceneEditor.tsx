@@ -432,6 +432,129 @@ function PlainRichText({ text, fallback }: { text: string; fallback: string }) {
   return <>{plain || fallback}</>;
 }
 
+function LineFields({
+  project,
+  step,
+  theme,
+  onChange,
+}: {
+  project: Project;
+  step: Extract<Step, { type: "line" }>;
+  theme: Theme | null;
+  onChange: (step: Step) => void;
+}) {
+  const characters = Object.values(project.characters);
+  const [rememberedSpeaker, setRememberedSpeaker] = useState<string | null>(step.speaker ?? null);
+  const line = step as typeof step & { presentation?: string; caption_style?: string };
+  const presentation = line.presentation === "caption" ? "caption" : "box";
+  const captionStyles = Object.keys(
+    ((theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles ?? {}) as Record<string, unknown>,
+  );
+  if (!captionStyles.includes("default")) captionStyles.unshift("default");
+  const captionStyle = line.caption_style && captionStyles.includes(line.caption_style)
+    ? line.caption_style
+    : "default";
+  const estimate = paginationEstimate(step.text, theme);
+  const update = (patch: Partial<Extract<Step, { type: "line" }>>) => onChange({ ...step, ...patch } as Step);
+  const setPresentation = (next: "box" | "caption") => {
+    const updated = { ...(step as Record<string, unknown>) };
+    if (next === "caption") {
+      if (typeof step.speaker === "string" && step.speaker) setRememberedSpeaker(step.speaker);
+      updated.presentation = "caption";
+      updated.caption_style = captionStyle;
+      delete updated.speaker;
+    } else {
+      delete updated.presentation;
+      delete updated.caption_style;
+      if (rememberedSpeaker) updated.speaker = rememberedSpeaker;
+      else delete updated.speaker;
+    }
+    onChange(updated as Step);
+  };
+  return (
+    <div className="form">
+      <div className="line-presentation">
+        <span>{t("scene.presentation")}</span>
+        <div className="row">
+          <button
+            type="button"
+            className={`small${presentation === "box" ? " active" : ""}`}
+            data-testid="line-box"
+            aria-pressed={presentation === "box"}
+            onClick={() => setPresentation("box")}
+          >
+            {t("scene.box")}
+          </button>
+          <button
+            type="button"
+            className={`small${presentation === "caption" ? " active" : ""}`}
+            data-testid="line-caption"
+            aria-pressed={presentation === "caption"}
+            onClick={() => setPresentation("caption")}
+          >
+            {t("scene.caption")}
+          </button>
+        </div>
+      </div>
+      {presentation === "caption" ? (
+        <label>
+          {t("scene.captionStyle")}
+          <select
+            data-issue-field="caption_style"
+            value={captionStyle}
+            onChange={(event) =>
+              onChange({ ...step, caption_style: event.target.value } as Step)
+            }
+          >
+            {captionStyles.map((style) => (
+              <option key={style} value={style}>
+                {style}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label>
+          {t("scene.speaker")}
+          <select
+            data-issue-field="speaker"
+            value={step.speaker ?? ""}
+            onChange={(event) => {
+              const speaker = event.target.value === "" ? null : event.target.value;
+              setRememberedSpeaker(speaker);
+              update({ speaker });
+            }}
+          >
+            <option value="">{t("scene.narration")}</option>
+            {characters.map((character) => (
+              <option key={character.id} value={character.id}>
+                {character.display_name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="rich-label">
+        <label htmlFor="line-text-editor">{t("scene.text")}</label>
+        <RichTextEditor
+          id="line-text-editor"
+          field="text"
+          value={step.text}
+          onChange={(text) => update({ text })}
+          theme={theme}
+          rows={5}
+        />
+      </div>
+      <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
+        <PlainRichText text={step.text} fallback={t("scene.dialoguePreview")} />
+      </div>
+      <p className="muted">
+        {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
+      </p>
+    </div>
+  );
+}
+
 interface StepFormProps {
   project: Project;
   scene: Scene;
@@ -581,112 +704,8 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
           />
         </div>
       );
-    case "line": {
-      const line = step as typeof step & { presentation?: string; caption_style?: string };
-      const presentation = line.presentation === "caption" ? "caption" : "box";
-      const captionStyles = Object.keys(
-        ((theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles ?? {}) as Record<string, unknown>,
-      );
-      if (!captionStyles.includes("default")) captionStyles.unshift("default");
-      const captionStyle = line.caption_style && captionStyles.includes(line.caption_style)
-        ? line.caption_style
-        : "default";
-      const estimate = paginationEstimate(step.text, theme);
-      const setPresentation = (next: "box" | "caption") => {
-        const updated = { ...(step as Record<string, unknown>) };
-        if (next === "caption") {
-          updated.presentation = "caption";
-          updated.caption_style = captionStyle;
-          updated.speaker = null;
-        } else {
-          delete updated.presentation;
-          delete updated.caption_style;
-        }
-        onChange(updated as Step);
-      };
-      return (
-        <div className="form">
-          <div className="line-presentation">
-            <span>{t("scene.presentation")}</span>
-            <div className="row">
-              <button
-                type="button"
-                className={`small${presentation === "box" ? " active" : ""}`}
-                data-testid="line-box"
-                aria-pressed={presentation === "box"}
-                onClick={() => setPresentation("box")}
-              >
-                {t("scene.box")}
-              </button>
-              <button
-                type="button"
-                className={`small${presentation === "caption" ? " active" : ""}`}
-                data-testid="line-caption"
-                aria-pressed={presentation === "caption"}
-                onClick={() => setPresentation("caption")}
-              >
-                {t("scene.caption")}
-              </button>
-            </div>
-          </div>
-          {presentation === "caption" ? (
-            <label>
-              {t("scene.captionStyle")}
-              <select
-                data-issue-field="caption_style"
-                value={captionStyle}
-                onChange={(event) =>
-                  onChange({ ...step, caption_style: event.target.value } as Step)
-                }
-              >
-                {captionStyles.map((style) => (
-                  <option key={style} value={style}>
-                    {style}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label>
-              {t("scene.speaker")}
-              <select
-                data-issue-field="speaker"
-                value={step.speaker ?? ""}
-                onChange={(event) =>
-                  update({
-                    speaker: event.target.value === "" ? null : event.target.value,
-                  })
-                }
-              >
-                <option value="">{t("scene.narration")}</option>
-                {characters.map((character) => (
-                  <option key={character.id} value={character.id}>
-                    {character.display_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="rich-label">
-            <label htmlFor="line-text-editor">{t("scene.text")}</label>
-            <RichTextEditor
-              id="line-text-editor"
-              field="text"
-              value={step.text}
-              onChange={(text) => update({ text })}
-              theme={theme}
-              rows={5}
-            />
-          </div>
-          <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
-            <PlainRichText text={step.text} fallback={t("scene.dialoguePreview")} />
-          </div>
-          <p className="muted">
-            {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
-          </p>
-        </div>
-      );
-    }
+    case "line":
+      return <LineFields project={project} step={step} theme={theme} onChange={onChange} />;
     case "music":
       return (
         <div className="form">
@@ -970,7 +989,7 @@ function TransitionFields({
               max={5000}
               step={50}
               aria-label={t("scene.transitionDuration")}
-              value={transition.duration_ms}
+              value={transition.duration_ms ?? 200}
               onChange={(event) =>
                 update({ duration_ms: Math.max(0, Math.min(5000, Number(event.target.value) || 0)) })
               }
@@ -980,7 +999,7 @@ function TransitionFields({
             {t("scene.transitionEasing")}
             <select
               aria-label={t("scene.transitionEasing")}
-              value={transition.easing}
+              value={transition.easing ?? "ease_in_out"}
               onChange={(event) =>
                 update({ easing: event.target.value as InsertTransition["easing"] })
               }
@@ -1106,14 +1125,14 @@ function SceneEffectFields({
         {t("scene.effectDuration")}
         <div className="row">
           <input type="range" min={0} max={5000} step={50} value={duration} onChange={(event) => update({ duration_ms: Number(event.target.value) })} />
-          <input type="number" min={0} max={5000} step={50} data-issue-field="duration_ms" value={duration} onChange={(event) => update({ duration_ms: Math.max(0, Math.min(5000, Number(event.target.value) || 0)) })} />
+          <input type="number" min={0} max={5000} step={50} data-issue-field="duration_ms" value={step.duration_ms ?? 0} onChange={(event) => update({ duration_ms: Math.max(0, Math.min(5000, Number(event.target.value) || 0)) })} />
         </div>
       </label>
       <label>
         {t("scene.effectEasing")}
         <select
           data-issue-field="easing"
-          value={easing}
+          value={step.easing ?? "linear"}
           onChange={(event) => update({ easing: event.target.value as NonNullable<Extract<Step, { type: "scene_effect" }>["easing"]> })}
         >
           {EASING_OPTIONS.map((value) => (
