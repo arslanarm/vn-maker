@@ -107,12 +107,11 @@ export function waitTag(seconds: number): string {
   return `{w=${rounded}}`;
 }
 
-/** Insert a zero-width `{w=...}` tag at the caret (or replace selection). */
-export function insertWait(value: string, start: number, end: number, seconds: number): RichTransformResult {
+/** Insert a zero-width `{w=...}` tag at the caret without deleting selection. */
+export function insertWait(value: string, start: number, _end: number, seconds: number): RichTransformResult {
   const from = Math.max(0, Math.min(start, value.length));
-  const to = Math.max(from, Math.min(end, value.length));
   const tag = waitTag(seconds);
-  const next = value.slice(0, from) + tag + value.slice(to);
+  const next = value.slice(0, from) + tag + value.slice(from);
   const caret = from + tag.length;
   return { value: next, start: caret, end: caret };
 }

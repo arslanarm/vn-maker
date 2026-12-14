@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
+import { DEFAULT_THEME } from "../theme/defaults";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -173,6 +174,10 @@ export function StepPreview({
             ? ((styles?.[next.line.caption_style ?? "default"] ?? styles?.default ?? null) as Record<string, unknown> | null)
             : null;
           (enriched as VisualStateAt & { captionStyle?: unknown }).captionStyle = captionStyle;
+          enriched.insertStyles = {
+            ...(((DEFAULT_THEME as { inserts?: { styles?: Record<string, unknown> } }).inserts?.styles) ?? {}),
+            ...(((snapshot?.theme as { inserts?: { styles?: Record<string, unknown> } } | null)?.inserts?.styles ?? {}) as Record<string, unknown>),
+          };
           if (cancelled || generation.current !== seq) return;
           if (prev?.choice?.length) {
             next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];

@@ -27,10 +27,13 @@ import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
 import type { AssetEntry, Theme } from "../api/types";
+import { DEFAULT_THEME } from "../theme/defaults";
 import { getLocale, t, tp } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { RichTextEditor } from "../components/RichTextEditor";
+import { TransitionPatchEditor } from "../components/TransitionPatchEditor";
+import { resolveShowTransitionInherited } from "../scene/transitions";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import {
@@ -53,6 +56,7 @@ import {
   reorderItems,
   sceneIssueCount,
   sceneReferences,
+  stepKindKey,
   stepSummary,
   type Value,
 } from "../scene/model";
@@ -121,9 +125,13 @@ export function SceneEditor() {
     if (targetStep != null && stepIndex !== targetStep) return;
     const frame = requestAnimationFrame(() => {
       const root = document.querySelector(".inspector");
-      const exact = requestedField.replace(/"/g, '\\"');
+      // Core reports some step fields (scene_effect) as `steps[N].field`;
+      // step forms bind the inner field name.
+      const innerField = requestedField.replace(/^steps\[\d+\]\./, "");
+      const exact = innerField.replace(/"/g, '\\"');
       const target =
         root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`) ??
+        root?.querySelector<HTMLElement>(`[data-issue-field="${requestedField.replace(/"/g, '\\"')}"]`) ??
         root?.querySelector<HTMLElement>("input, select, textarea");
       if (target) {
         target.scrollIntoView({ block: "center" });
@@ -364,7 +372,7 @@ function SortableStep({
         type="button"
         className="drag-handle"
         title={t("scene.dragReorder")}
-        aria-label={t("scene.reorderStep", { type: getLocale() === "en" ? step.type : t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : step.type === "camera" ? "step.camera" : step.type === "camera_shake" ? "step.camera_shake" : "step.set") })}
+        aria-label={t("scene.reorderStep", { type: getLocale() === "en" ? step.type : t(stepKindKey(step.type)) })}
         {...attributes}
         {...listeners}
         onKeyDown={(event) => {
@@ -376,7 +384,7 @@ function SortableStep({
         ⋮⋮
       </button>
       <button className={active ? "step active" : "step"} onClick={onSelect}>
-        <span className="step-kind">{t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : step.type === "camera" ? "step.camera" : step.type === "camera_shake" ? "step.camera_shake" : "step.set")}</span>
+        <span className="step-kind">{t(stepKindKey(step.type))}</span>
         <span>{stepSummary(step, variables)}</span>
       </button>
       <div className="step-buttons">
@@ -398,7 +406,7 @@ function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
       <select value={type} onChange={(event) => setType(event.target.value as Step["type"])}>
         {STEP_TYPES.map((item) => (
           <option key={item.type} value={item.type}>
-            {t(item.type === "background" ? "step.background" : item.type === "show" ? "step.show" : item.type === "hide" ? "step.hide" : item.type === "line" ? "step.line" : item.type === "music" ? "step.music" : item.type === "sound" ? "step.sound" : item.type === "choice" ? "step.choice" : item.type === "jump" ? "step.jump" : item.type === "camera" ? "step.camera" : item.type === "camera_shake" ? "step.camera_shake" : "step.set")}
+            {t(stepKindKey(item.type))}
           </option>
         ))}
       </select>
@@ -424,6 +432,129 @@ function PlainRichText({ text, fallback }: { text: string; fallback: string }) {
     };
   }, [text]);
   return <>{plain || fallback}</>;
+}
+
+function LineFields({
+  project,
+  step,
+  theme,
+  onChange,
+}: {
+  project: Project;
+  step: Extract<Step, { type: "line" }>;
+  theme: Theme | null;
+  onChange: (step: Step) => void;
+}) {
+  const characters = Object.values(project.characters);
+  const [rememberedSpeaker, setRememberedSpeaker] = useState<string | null>(step.speaker ?? null);
+  const line = step as typeof step & { presentation?: string; caption_style?: string };
+  const presentation = line.presentation === "caption" ? "caption" : "box";
+  const captionStyles = Object.keys(
+    ((theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles ?? {}) as Record<string, unknown>,
+  );
+  if (!captionStyles.includes("default")) captionStyles.unshift("default");
+  const captionStyle = line.caption_style && captionStyles.includes(line.caption_style)
+    ? line.caption_style
+    : "default";
+  const estimate = paginationEstimate(step.text, theme);
+  const update = (patch: Partial<Extract<Step, { type: "line" }>>) => onChange({ ...step, ...patch } as Step);
+  const setPresentation = (next: "box" | "caption") => {
+    const updated = { ...(step as Record<string, unknown>) };
+    if (next === "caption") {
+      if (typeof step.speaker === "string" && step.speaker) setRememberedSpeaker(step.speaker);
+      updated.presentation = "caption";
+      updated.caption_style = captionStyle;
+      delete updated.speaker;
+    } else {
+      delete updated.presentation;
+      delete updated.caption_style;
+      if (rememberedSpeaker) updated.speaker = rememberedSpeaker;
+      else delete updated.speaker;
+    }
+    onChange(updated as Step);
+  };
+  return (
+    <div className="form">
+      <div className="line-presentation">
+        <span>{t("scene.presentation")}</span>
+        <div className="row">
+          <button
+            type="button"
+            className={`small${presentation === "box" ? " active" : ""}`}
+            data-testid="line-box"
+            aria-pressed={presentation === "box"}
+            onClick={() => setPresentation("box")}
+          >
+            {t("scene.box")}
+          </button>
+          <button
+            type="button"
+            className={`small${presentation === "caption" ? " active" : ""}`}
+            data-testid="line-caption"
+            aria-pressed={presentation === "caption"}
+            onClick={() => setPresentation("caption")}
+          >
+            {t("scene.caption")}
+          </button>
+        </div>
+      </div>
+      {presentation === "caption" ? (
+        <label>
+          {t("scene.captionStyle")}
+          <select
+            data-issue-field="caption_style"
+            value={captionStyle}
+            onChange={(event) =>
+              onChange({ ...step, caption_style: event.target.value } as Step)
+            }
+          >
+            {captionStyles.map((style) => (
+              <option key={style} value={style}>
+                {style}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label>
+          {t("scene.speaker")}
+          <select
+            data-issue-field="speaker"
+            value={step.speaker ?? ""}
+            onChange={(event) => {
+              const speaker = event.target.value === "" ? null : event.target.value;
+              setRememberedSpeaker(speaker);
+              update({ speaker });
+            }}
+          >
+            <option value="">{t("scene.narration")}</option>
+            {characters.map((character) => (
+              <option key={character.id} value={character.id}>
+                {character.display_name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="rich-label">
+        <label htmlFor="line-text-editor">{t("scene.text")}</label>
+        <RichTextEditor
+          id="line-text-editor"
+          field="text"
+          value={step.text}
+          onChange={(text) => update({ text })}
+          theme={theme}
+          rows={5}
+        />
+      </div>
+      <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
+        <PlainRichText text={step.text} fallback={t("scene.dialoguePreview")} />
+      </div>
+      <p className="muted">
+        {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
+      </p>
+    </div>
+  );
 }
 
 interface StepFormProps {
@@ -462,6 +593,24 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       return (
         <div className="form">
           <CameraShakeFields step={step} onChange={onChange} />
+        </div>
+      );
+    case "scene_effect":
+      return (
+        <div className="form">
+          <SceneEffectFields step={step} onChange={onChange} />
+        </div>
+      );
+    case "insert_show":
+      return (
+        <div className="form">
+          <InsertShowFields step={step} assets={assets} theme={theme} onChange={onChange} />
+        </div>
+      );
+    case "insert_hide":
+      return (
+        <div className="form">
+          <InsertHideFields step={step} theme={theme} onChange={onChange} />
         </div>
       );
     case "background":
@@ -557,112 +706,8 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
           />
         </div>
       );
-    case "line": {
-      const line = step as typeof step & { presentation?: string; caption_style?: string };
-      const presentation = line.presentation === "caption" ? "caption" : "box";
-      const captionStyles = Object.keys(
-        ((theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles ?? {}) as Record<string, unknown>,
-      );
-      if (!captionStyles.includes("default")) captionStyles.unshift("default");
-      const captionStyle = line.caption_style && captionStyles.includes(line.caption_style)
-        ? line.caption_style
-        : "default";
-      const estimate = paginationEstimate(step.text, theme);
-      const setPresentation = (next: "box" | "caption") => {
-        const updated = { ...(step as Record<string, unknown>) };
-        if (next === "caption") {
-          updated.presentation = "caption";
-          updated.caption_style = captionStyle;
-          updated.speaker = null;
-        } else {
-          delete updated.presentation;
-          delete updated.caption_style;
-        }
-        onChange(updated as Step);
-      };
-      return (
-        <div className="form">
-          <div className="line-presentation">
-            <span>{t("scene.presentation")}</span>
-            <div className="row">
-              <button
-                type="button"
-                className={`small${presentation === "box" ? " active" : ""}`}
-                data-testid="line-box"
-                aria-pressed={presentation === "box"}
-                onClick={() => setPresentation("box")}
-              >
-                {t("scene.box")}
-              </button>
-              <button
-                type="button"
-                className={`small${presentation === "caption" ? " active" : ""}`}
-                data-testid="line-caption"
-                aria-pressed={presentation === "caption"}
-                onClick={() => setPresentation("caption")}
-              >
-                {t("scene.caption")}
-              </button>
-            </div>
-          </div>
-          {presentation === "caption" ? (
-            <label>
-              {t("scene.captionStyle")}
-              <select
-                data-issue-field="caption_style"
-                value={captionStyle}
-                onChange={(event) =>
-                  onChange({ ...step, caption_style: event.target.value } as Step)
-                }
-              >
-                {captionStyles.map((style) => (
-                  <option key={style} value={style}>
-                    {style}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label>
-              {t("scene.speaker")}
-              <select
-                data-issue-field="speaker"
-                value={step.speaker ?? ""}
-                onChange={(event) =>
-                  update({
-                    speaker: event.target.value === "" ? null : event.target.value,
-                  })
-                }
-              >
-                <option value="">{t("scene.narration")}</option>
-                {characters.map((character) => (
-                  <option key={character.id} value={character.id}>
-                    {character.display_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="rich-label">
-            <label htmlFor="line-text-editor">{t("scene.text")}</label>
-            <RichTextEditor
-              id="line-text-editor"
-              field="text"
-              value={step.text}
-              onChange={(text) => update({ text })}
-              theme={theme}
-              rows={5}
-            />
-          </div>
-          <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
-            <PlainRichText text={step.text} fallback={t("scene.dialoguePreview")} />
-          </div>
-          <p className="muted">
-            {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
-          </p>
-        </div>
-      );
-    }
+    case "line":
+      return <LineFields project={project} step={step} theme={theme} onChange={onChange} />;
     case "music":
       return (
         <div className="form">
@@ -872,6 +917,252 @@ function CameraShakeFields({
           <input type="number" min={0} max={5000} step={50} value={step.duration_ms} onChange={(event) => update({ duration_ms: Number(event.target.value) })} aria-label={t("scene.cameraShakeDuration")} />
         </div>
       </label>
+    </>
+  );
+}
+
+function SceneEffectFields({
+  step,
+  onChange,
+}: {
+  step: Extract<Step, { type: "scene_effect" }>;
+  onChange: (step: Step) => void;
+}) {
+  const update = (patch: Partial<Extract<Step, { type: "scene_effect" }>>) => onChange({ ...step, ...patch });
+  function setOptional(key: "blur" | "dim" | "tint" | "tint_strength" | "desaturate", value: number | string | null) {
+    const next = { ...step } as Record<string, unknown>;
+    if (value === null) delete next[key];
+    else next[key] = value;
+    onChange(next as Step);
+  }
+  const easing = step.easing ?? "linear";
+  const duration = step.duration_ms ?? 0;
+  return (
+    <>
+      <div className="effect-row">
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            aria-label={t("scene.effectApply", { field: t("scene.effectBlur") })}
+            checked={step.blur != null}
+            onChange={(event) => setOptional("blur", event.target.checked ? 8 : null)}
+          />
+          {t("scene.effectBlur")}
+        </label>
+        {step.blur != null && (
+          <div className="row">
+            <input type="range" min={0} max={24} step={0.5} value={step.blur} aria-label={t("scene.effectBlur")} onChange={(event) => update({ blur: Number(event.target.value) })} />
+            <input type="number" min={0} max={24} step={0.5} data-issue-field="blur" value={step.blur} onChange={(event) => update({ blur: Math.max(0, Math.min(24, Number(event.target.value) || 0)) })} />
+          </div>
+        )}
+      </div>
+      <div className="effect-row">
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            aria-label={t("scene.effectApply", { field: t("scene.effectDim") })}
+            checked={step.dim != null}
+            onChange={(event) => setOptional("dim", event.target.checked ? 0.25 : null)}
+          />
+          {t("scene.effectDim")}
+        </label>
+        {step.dim != null && (
+          <div className="row">
+            <input type="range" min={0} max={1} step={0.01} value={step.dim} aria-label={t("scene.effectDim")} onChange={(event) => update({ dim: Number(event.target.value) })} />
+            <input type="number" min={0} max={1} step={0.01} data-issue-field="dim" value={step.dim} onChange={(event) => update({ dim: Math.max(0, Math.min(1, Number(event.target.value) || 0)) })} />
+          </div>
+        )}
+      </div>
+      <div className="effect-row">
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            aria-label={t("scene.effectApply", { field: t("scene.effectTint") })}
+            checked={step.tint != null}
+            onChange={(event) => {
+              if (event.target.checked) {
+                onChange({ ...step, tint: "#204060", tint_strength: step.tint_strength ?? 0.15 });
+              } else {
+                const next = { ...step } as Record<string, unknown>;
+                delete next.tint;
+                delete next.tint_strength;
+                onChange(next as Step);
+              }
+            }}
+          />
+          {t("scene.effectTint")}
+        </label>
+        {step.tint != null && (
+          <div className="row">
+            <input type="color" aria-label={t("scene.effectTint")} value={step.tint} onChange={(event) => update({ tint: event.target.value })} />
+            <input type="text" className="color-text" data-issue-field="tint" value={step.tint} onChange={(event) => update({ tint: event.target.value })} aria-label={`${t("scene.effectTint")} #rrggbb`} />
+          </div>
+        )}
+      </div>
+      {step.tint != null && (
+        <label>
+          {t("scene.effectTintStrength")}: {Number(step.tint_strength ?? 0).toFixed(2)}
+          <div className="row">
+            <input type="range" min={0} max={1} step={0.01} value={step.tint_strength ?? 0} onChange={(event) => update({ tint_strength: Number(event.target.value) })} />
+            <input type="number" min={0} max={1} step={0.01} data-issue-field="tint_strength" value={step.tint_strength ?? 0} onChange={(event) => update({ tint_strength: Math.max(0, Math.min(1, Number(event.target.value) || 0)) })} />
+          </div>
+        </label>
+      )}
+      <div className="effect-row">
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            aria-label={t("scene.effectApply", { field: t("scene.effectDesaturate") })}
+            checked={step.desaturate != null}
+            onChange={(event) => setOptional("desaturate", event.target.checked ? 0.5 : null)}
+          />
+          {t("scene.effectDesaturate")}
+        </label>
+        {step.desaturate != null && (
+          <div className="row">
+            <input type="range" min={0} max={1} step={0.01} value={step.desaturate} aria-label={t("scene.effectDesaturate")} onChange={(event) => update({ desaturate: Number(event.target.value) })} />
+            <input type="number" min={0} max={1} step={0.01} data-issue-field="desaturate" value={step.desaturate} onChange={(event) => update({ desaturate: Math.max(0, Math.min(1, Number(event.target.value) || 0)) })} />
+          </div>
+        )}
+      </div>
+      <label>
+        {t("scene.effectDuration")}
+        <div className="row">
+          <input type="range" min={0} max={5000} step={50} value={duration} onChange={(event) => update({ duration_ms: Number(event.target.value) })} />
+          <input type="number" min={0} max={5000} step={50} data-issue-field="duration_ms" value={step.duration_ms ?? 0} onChange={(event) => update({ duration_ms: Math.max(0, Math.min(5000, Number(event.target.value) || 0)) })} />
+        </div>
+      </label>
+      <label>
+        {t("scene.effectEasing")}
+        <select
+          data-issue-field="easing"
+          value={step.easing ?? "linear"}
+          onChange={(event) => update({ easing: event.target.value as NonNullable<Extract<Step, { type: "scene_effect" }>["easing"]> })}
+        >
+          {EASING_OPTIONS.map((value) => (
+            <option key={value} value={value}>
+              {t(value === "linear" ? "easing.linear" : value === "ease_in" ? "easing.ease_in" : value === "ease_out" ? "easing.ease_out" : "easing.ease_in_out")}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
+function InsertShowFields({
+  step,
+  assets,
+  theme,
+  onChange,
+}: {
+  step: Extract<Step, { type: "insert_show" }>;
+  assets: AssetEntry[];
+  theme: Theme | null;
+  onChange: (step: Step) => void;
+}) {
+  const update = (patch: Partial<Extract<Step, { type: "insert_show" }>>) => onChange({ ...step, ...patch });
+  const styles = Object.keys({
+    ...(((DEFAULT_THEME as { inserts?: { styles?: Record<string, unknown> } }).inserts?.styles) ?? {}),
+    ...(((theme as { inserts?: { styles?: Record<string, unknown> } } | null)?.inserts?.styles ?? {}) as Record<string, unknown>),
+  });
+  if (!styles.includes("default")) styles.unshift("default");
+  if (step.style && !styles.includes(step.style)) styles.push(step.style);
+  const x = Number(step.position?.x ?? 0.5);
+  const y = Number(step.position?.y ?? 0.43);
+  const width = Number(step.width ?? 0.24);
+  const height = step.height == null ? "" : String(step.height);
+  return (
+    <>
+      <label>
+        {t("scene.insertId")}
+        <input data-issue-field="insert" value={step.insert} onChange={(event) => update({ insert: event.target.value })} />
+      </label>
+      <AssetPicker
+        label={t("scene.insertImage")}
+        kind="image"
+        assets={assets}
+        value={step.asset ?? null}
+        field="asset"
+        allowEmpty
+        onChange={(asset) => update({ asset: asset ?? null })}
+      />
+      <label>
+        {t("scene.insertStyle")}
+        <select data-issue-field="style" value={step.style || "default"} onChange={(event) => update({ style: event.target.value })}>
+          {styles.map((style) => (
+            <option key={style} value={style}>
+              {style}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="row">
+        <label>
+          {t("scene.insertX")}
+          <input type="number" min={0} max={1} step={0.01} data-issue-field="position" value={x} onChange={(event) => update({ position: { x: Math.max(0, Math.min(1, Number(event.target.value) || 0)), y } })} />
+        </label>
+        <label>
+          {t("scene.insertY")}
+          <input type="number" min={0} max={1} step={0.01} value={y} onChange={(event) => update({ position: { x, y: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } })} />
+        </label>
+      </div>
+      <label>
+        {t("scene.insertWidth")}
+        <div className="row">
+          <input type="range" min={0.01} max={1} step={0.01} value={width} onChange={(event) => update({ width: Number(event.target.value) })} />
+          <input type="number" min={0.01} max={1} step={0.01} data-issue-field="width" value={width} onChange={(event) => update({ width: Math.max(0.01, Math.min(1, Number(event.target.value) || 0.01)) })} />
+        </div>
+      </label>
+      <label>
+        {t("scene.insertHeight")}
+        <input
+          type="number"
+          min={0.01}
+          max={1}
+          step={0.01}
+          data-issue-field="height"
+          value={height}
+          onChange={(event) => {
+            const raw = event.target.value;
+            update({ height: raw === "" ? null : Math.max(0.01, Math.min(1, Number(raw) || 0.01)) });
+          }}
+        />
+      </label>
+      <label>
+        {t("scene.insertZ")}
+        <input type="number" step={1} value={step.z} onChange={(event) => update({ z: Math.trunc(Number(event.target.value) || 0) })} />
+      </label>
+      <TransitionPatchEditor
+        value={step.transition ?? null}
+        inherited={resolveShowTransitionInherited(theme)}
+        onChange={(transition) => update({ transition: transition as Extract<Step, { type: "insert_show" }>["transition"] })}
+      />
+    </>
+  );
+}
+
+function InsertHideFields({
+  step,
+  theme,
+  onChange,
+}: {
+  step: Extract<Step, { type: "insert_hide" }>;
+  theme: Theme | null;
+  onChange: (step: Step) => void;
+}) {
+  const update = (patch: Partial<Extract<Step, { type: "insert_hide" }>>) => onChange({ ...step, ...patch });
+  return (
+    <>
+      <label>
+        {t("scene.insertId")}
+        <input data-issue-field="insert" value={step.insert} onChange={(event) => update({ insert: event.target.value })} />
+      </label>
+      <TransitionPatchEditor
+        value={step.transition ?? null}
+        inherited={resolveShowTransitionInherited(theme)}
+        onChange={(transition) => update({ transition: transition as Extract<Step, { type: "insert_show" }>["transition"] })}
+      />
     </>
   );
 }
