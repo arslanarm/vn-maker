@@ -13,6 +13,18 @@ const ASPECTS = [
 ] as const;
 
 type AspectId = (typeof ASPECTS)[number]["id"];
+type SlotId = "a" | "b";
+
+let generationCounter = 0;
+function nextGeneration(): string {
+  generationCounter += 1;
+  return `g${Date.now()}-${generationCounter}`;
+}
+
+function generationFromUrl(url: string): string | null {
+  const match = url.match(/\/still\/([^/]+)\/player\.html/);
+  return match ? match[1] : null;
+}
 
 function aspectRatio(id: AspectId, projectWidth: number, projectHeight: number): string {
   if (id === "project") return `${projectWidth} / ${projectHeight}`;
@@ -37,31 +49,86 @@ export function StepPreview({
   const [aspect, setAspect] = useState<AspectId>("project");
   const [stateAt, setStateAt] = useState<VisualStateAt | null>(null);
   const [fromState, setFromState] = useState<VisualStateAt | null>(null);
-  const [displayedUrl, setDisplayedUrl] = useState("");
-  const [preloadUrl, setPreloadUrl] = useState("");
+  const [slotUrls, setSlotUrls] = useState<Record<SlotId, string>>({ a: "", b: "" });
+  const [visibleSlot, setVisibleSlot] = useState<SlotId>("a");
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const frameA = useRef<HTMLIFrameElement>(null);
+  const frameB = useRef<HTMLIFrameElement>(null);
+  const slotUrlsRef = useRef<Record<SlotId, string>>({ a: "", b: "" });
+  const visibleSlotRef = useRef<SlotId>("a");
+  const stateAtRef = useRef<VisualStateAt | null>(null);
   const generation = useRef(0);
   const contentKey = useRef("");
-  const displayedUrlRef = useRef("");
+  const pointerDown = useRef(false);
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(snapshot?.theme ?? null);
 
+  function frameFor(slot: SlotId) {
+    return slot === "a" ? frameA.current : frameB.current;
+  }
+
+  function setSlotUrl(slot: SlotId, url: string) {
+    slotUrlsRef.current = { ...slotUrlsRef.current, [slot]: url };
+    setSlotUrls((current) => ({ ...current, [slot]: url }));
+  }
+
+  function sendStateTo(slot: SlotId) {
+    const target = stateAtRef.current;
+    if (!target) return;
+    frameFor(slot)?.contentWindow?.postMessage(
+      { type: "show_state", scene: scene.id, step: step?.id, still: true, state: target, mock: infoMock },
+      "*",
+    );
+  }
+
+  function onSlotLoad(slot: SlotId) {
+    const previous = visibleSlotRef.current;
+    const url = slotUrlsRef.current[slot];
+    if (slot !== previous) {
+      visibleSlotRef.current = slot;
+      setVisibleSlot(slot);
+      // Drop the old frame (and its generation) once the preloaded one is shown.
+      setSlotUrl(previous, "");
+      const gen = generationFromUrl(url);
+      if (gen) void api.previewStillCleanup({ keep: [gen] });
+    }
+    sendStateTo(slot);
+  }
+
+  useEffect(() => {
+    const down = () => { pointerDown.current = true; };
+    const up = () => { pointerDown.current = false; };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+
   // Debounced (150 ms) still state. Step/scene changes only send show_state into
-  // the already-loaded player; content/theme changes prepare a new bundle and
-  // swap the iframe once (keeping the old frame visible until loaded).
+  // the displayed player; content/theme changes prepare one new bundle into the
+  // hidden A/B slot and swap on load (no remount, no black frame).
   useEffect(() => {
     if (!snapshot?.project.scenes) return;
     const project = snapshot.project;
     const seq = generation.current + 1;
     generation.current = seq;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
+    let timer = 0;
+    const run = () => {
+      // Never rebuild or repaint the preview while the artist is dragging a
+      // step/option/variable (dnd-kit pointer gesture on a sibling panel).
+      if (pointerDown.current) {
+        timer = window.setTimeout(run, 40);
+        return;
+      }
       void (async () => {
         try {
           const next = await visualStateAt(project, scene.id, stepIndex);
@@ -71,77 +138,56 @@ export function StepPreview({
             next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];
           }
           const key = `${projectJson}\n${themeJson}`;
-          const currentUrl = displayedUrlRef.current;
+          const displayed = visibleSlotRef.current;
+          const currentUrl = slotUrlsRef.current[displayed];
           const contentChanged = key !== contentKey.current || !currentUrl;
           contentKey.current = key;
           let nextUrl = currentUrl;
-          if (contentChanged || !currentUrl) {
+          let preloadSlot: SlotId | null = null;
+          if (contentChanged) {
             const info = await api.previewStill({
               scene: scene.id,
               step_id: step?.id,
               play: false,
               project_json: projectJson,
               theme_json: themeJson,
+              generation: nextGeneration(),
             });
             if (cancelled || generation.current !== seq) return;
             nextUrl = info.url;
-          } else if (cancelled || generation.current !== seq) {
-            return;
+            if (!currentUrl) {
+              preloadSlot = "a";
+              setSlotUrl("a", nextUrl);
+            } else if (nextUrl !== currentUrl) {
+              preloadSlot = displayed === "a" ? "b" : "a";
+              setSlotUrl(preloadSlot, nextUrl);
+            }
           }
+          stateAtRef.current = next;
           setStateAt(next);
           setFromState(prev);
           setError(null);
-          if (!currentUrl) {
-            displayedUrlRef.current = nextUrl;
-            setDisplayedUrl(nextUrl);
-          } else if (contentChanged && nextUrl !== currentUrl) {
-            // Keep the old frame on screen while the new bundle loads.
-            setPreloadUrl(nextUrl);
-          } else {
-            frame.current?.contentWindow?.postMessage(
-              { type: "show_state", scene: scene.id, step: step?.id, still: true, state: next, mock: infoMock },
-              "*",
-            );
-          }
+          if (!preloadSlot) sendStateTo(displayed);
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
           setError(cause instanceof Error ? cause.message : String(cause));
         }
       })();
-    }, 150);
+    };
+    timer = window.setTimeout(run, 150);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
   }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock]);
 
-  function sendState() {
-    if (!stateAt) return;
-    frame.current?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, still: true, state: stateAt, mock: infoMock },
-      "*",
-    );
-  }
-
-  useEffect(() => {
-    if (loaded && displayedUrl && stateAt) sendState();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayedUrl, stateAt, loaded]);
-
-  function finishPreload() {
-    if (!preloadUrl) return;
-    displayedUrlRef.current = preloadUrl;
-    setDisplayedUrl(preloadUrl);
-    setPreloadUrl("");
-    setLoaded(true);
-  }
-
   async function playMotion() {
     if (!step || playing) return;
     const duration = Number((step as { duration_ms?: number }).duration_ms ?? 0);
     setPlaying(true);
     if (infoMock) {
-      frame.current?.contentWindow?.postMessage(
+      const displayed = visibleSlotRef.current;
+      frameFor(displayed)?.contentWindow?.postMessage(
         {
           type: "play_state",
           scene: scene.id,
@@ -162,8 +208,10 @@ export function StepPreview({
         play: true,
         project_json: projectJson,
         theme_json: themeJson,
+        generation: nextGeneration(),
       });
-      setPreloadUrl(playInfo.url);
+      const targetSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
+      setSlotUrl(targetSlot, playInfo.url);
       window.setTimeout(async () => {
         try {
           const still = await api.previewStill({
@@ -172,8 +220,10 @@ export function StepPreview({
             play: false,
             project_json: projectJson,
             theme_json: themeJson,
+            generation: nextGeneration(),
           });
-          setPreloadUrl(still.url);
+          const returnSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
+          setSlotUrl(returnSlot, still.url);
           setPlaying(false);
         } catch {
           setPlaying(false);
@@ -230,32 +280,21 @@ export function StepPreview({
             </p>
           )}
           <div className="step-preview-stage" style={{ aspectRatio: ratio }}>
-            {displayedUrl ? (
-              <iframe
-                key={displayedUrl}
-                ref={frame}
-                className="step-preview-frame"
-                data-testid="preview-frame"
-                title={t("preview.frameTitle")}
-                src={displayedUrl}
-                onLoad={() => {
-                  setLoaded(true);
-                  sendState();
-                }}
-              />
-            ) : (
-              <span className="muted">{t("common.loadingPreview")}</span>
+            {(["a", "b"] as const).map((slot) =>
+              slotUrls[slot] ? (
+                <iframe
+                  key={`slot-${slot}`}
+                  ref={slot === "a" ? frameA : frameB}
+                  className={`step-preview-frame${visibleSlot === slot ? "" : " step-preview-hidden"}`}
+                  data-slot={slot}
+                  data-testid={visibleSlot === slot ? "preview-frame" : `preview-frame-${slot}`}
+                  title={t("preview.frameTitle")}
+                  src={slotUrls[slot]}
+                  onLoad={() => onSlotLoad(slot)}
+                />
+              ) : null,
             )}
-            {preloadUrl && (
-              <iframe
-                key={preloadUrl}
-                className="step-preview-frame step-preview-preload"
-                data-testid="preview-frame-preload"
-                title={t("preview.frameTitle")}
-                src={preloadUrl}
-                onLoad={finishPreload}
-              />
-            )}
+            {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>
         </>
       )}

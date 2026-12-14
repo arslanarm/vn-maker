@@ -51,15 +51,17 @@ describe("StepPreview", () => {
   let container: HTMLDivElement;
   let root: Root;
   let previewStill: ReturnType<typeof vi.fn>;
+  let previewStillCleanup: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     previewStill = vi.fn(async () => ({ url: "/mock-player/index.html?still=1&audio=0", mock: true }));
+    previewStillCleanup = vi.fn(async () => undefined);
     useEditor.setState({
       snapshot: { project: projectFor("T"), theme: null, assets: [], issues: [] },
-      api: { previewStill } as unknown as EditorApi,
+      api: { previewStill, previewStillCleanup } as unknown as EditorApi,
       infoMock: true,
       tab: "scenes",
     });
@@ -105,5 +107,43 @@ describe("StepPreview", () => {
     });
     await waitDebounce();
     expect(previewStill).toHaveBeenCalledTimes(2);
+  });
+
+  it("swaps the already-loaded preloaded iframe without remounting or reloading it", async () => {
+    previewStill.mockImplementation(async (req: { generation?: string }) => ({
+      url: `/still/${req.generation}/player.html?still=1&audio=0`,
+      mock: false,
+    }));
+    useEditor.setState({ infoMock: false });
+    await act(async () => {
+      root.render(createElement(StepPreview, { scene, step: scene.steps[0], stepIndex: 0 }));
+    });
+    await waitDebounce();
+    expect(previewStill).toHaveBeenCalledTimes(1);
+    const first = container.querySelector('iframe[data-testid="preview-frame"]') as HTMLIFrameElement;
+    expect(first).toBeTruthy();
+    await act(async () => {
+      first.dispatchEvent(new Event("load"));
+      await sleep(0);
+    });
+
+    await act(async () => {
+      useEditor.setState({ snapshot: { project: projectFor("T-edited"), theme: null, assets: [], issues: [] } });
+    });
+    await waitDebounce();
+    expect(previewStill).toHaveBeenCalledTimes(2);
+    const second = container.querySelector('iframe[data-slot="b"]') as HTMLIFrameElement;
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+    await act(async () => {
+      second.dispatchEvent(new Event("load"));
+      await sleep(0);
+    });
+    // The loaded iframe element is promoted as-is (no new iframe, same src).
+    const shown = container.querySelector('iframe[data-testid="preview-frame"]') as HTMLIFrameElement;
+    expect(shown).toBe(second);
+    expect(shown.getAttribute("src")).toContain("/still/");
+    expect(container.querySelectorAll("iframe").length).toBe(1);
+    expect(previewStillCleanup).toHaveBeenCalledWith({ keep: [expect.any(String)] });
   });
 });

@@ -410,3 +410,4 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .camera-focus-dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; background: rgba(255, 207, 138, 0.6); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); pointer-events: none; }
 .step-preview-stage { position: relative; }
 .step-preview-preload { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.step-preview-frame.step-preview-hidden { position: absolute; inset: 0; opacity: 0; pointer-events: none; }

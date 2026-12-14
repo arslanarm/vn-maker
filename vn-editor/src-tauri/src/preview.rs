@@ -4,6 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+static PREPARE_LOCK: Mutex<()> = Mutex::new(());
 
 const TEMPLATE_FILES: [&str; 4] = [
     "mq_js_bundle.js",
@@ -29,10 +32,17 @@ pub fn prepare_from_snapshot(
     cache_dir: &Path,
     overrides: &BTreeMap<String, Vec<u8>>,
 ) -> Result<PathBuf, String> {
-    if cache_dir.exists() {
-        std::fs::remove_dir_all(cache_dir).map_err(|error| error.to_string())?;
+    let _guard = PREPARE_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let tmp = cache_dir.with_file_name(format!(
+        "{}.tmp",
+        cache_dir.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp).map_err(|error| error.to_string())?;
     }
-    std::fs::create_dir_all(cache_dir).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&tmp).map_err(|error| error.to_string())?;
 
     let options = font_options();
     let bundle = vn_export::pack_project_dir_with_overrides(
@@ -44,7 +54,7 @@ pub fn prepare_from_snapshot(
         },
     )
     .map_err(|error| format!("cannot pack the preview: {error}"))?;
-    std::fs::write(cache_dir.join("game.vnb"), bundle).map_err(|error| error.to_string())?;
+    std::fs::write(tmp.join("game.vnb"), bundle).map_err(|error| error.to_string())?;
 
     let web = templates_dir.join("web");
     if !web.join("vn-player.wasm").is_file() {
@@ -55,7 +65,7 @@ pub fn prepare_from_snapshot(
     }
     let index = std::fs::read_to_string(web.join("index.html"))
         .map_err(|error| format!("cannot read the web template: {error}"))?;
-    std::fs::write(cache_dir.join("player.html"), index).map_err(|error| error.to_string())?;
+    std::fs::write(tmp.join("player.html"), index).map_err(|error| error.to_string())?;
     for name in TEMPLATE_FILES {
         let source = web.join(name);
         if !source.is_file() {
@@ -63,9 +73,38 @@ pub fn prepare_from_snapshot(
                 "Web template is missing `{name}`. Run scripts/build-player.sh web."
             ));
         }
-        std::fs::copy(&source, cache_dir.join(name)).map_err(|error| error.to_string())?;
+        std::fs::copy(&source, tmp.join(name)).map_err(|error| error.to_string())?;
     }
+    if cache_dir.exists() {
+        std::fs::remove_dir_all(cache_dir).map_err(|error| error.to_string())?;
+    }
+    std::fs::rename(&tmp, cache_dir).map_err(|error| error.to_string())?;
     Ok(cache_dir.to_path_buf())
+}
+
+/// Remove still-preview generation directories not in `keep`. Used by the
+/// editor after swapping to a new preloaded frame.
+pub fn clean_preview_still(data_dir: &Path, keep: &[String]) -> Result<(), String> {
+    let _guard = PREPARE_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let root = data_dir.join("preview-still");
+    if !root.is_dir() {
+        return Ok(());
+    }
+    let entries = std::fs::read_dir(&root).map_err(|error| error.to_string())?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".tmp") || !keep.contains(&name) {
+            let path = entry.path();
+            if path.is_dir() {
+                let _ = std::fs::remove_dir_all(path);
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    Ok(())
 }
 
 struct FontOptions {
@@ -128,8 +167,19 @@ pub fn encode_query(value: &str) -> String {
     out
 }
 
-/// Build the still/play player URL for `scene`/`step`, with query escaping.
-pub fn still_url(scene: &str, step: Option<&str>, play: bool, stamp: u128) -> String {
+/// Build the still/play player URL for a generation directory + `scene`/`step`.
+pub fn still_url(
+    generation: &str,
+    scene: &str,
+    step: Option<&str>,
+    play: bool,
+    stamp: u128,
+) -> String {
+    let encoded_gen = encode_query(generation);
+    let base = player_url().replace(
+        "/still/player.html",
+        &format!("/still/{encoded_gen}/player.html"),
+    );
     let mut query = format!("scene={}&audio=0", encode_query(scene));
     if let Some(step) = step.filter(|step| !step.is_empty()) {
         query.push_str(&format!("&step={}", encode_query(step)));
@@ -137,16 +187,27 @@ pub fn still_url(scene: &str, step: Option<&str>, play: bool, stamp: u128) -> St
     if !play {
         query.push_str("&still=1");
     }
-    format!("{}?{query}&v={stamp}", player_url())
+    format!("{base}?{query}&v={stamp}")
+}
+
+/// Safe generation directory name (no path traversal).
+pub fn valid_generation(generation: &str) -> bool {
+    !generation.is_empty()
+        && generation.len() <= 80
+        && generation
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 /// Serve a request from either the full-preview cache (`/...`) or the dedicated
 /// still-preview cache (`/still/...`).
 pub fn response_for(data_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
     if let Some(rest) = path.strip_prefix("/still/") {
-        response(&data_dir.join("preview-still"), rest)
-    } else if path == "/still" {
-        response(&data_dir.join("preview-still"), "")
+        let (generation, file) = rest.split_once('/').unwrap_or((rest, ""));
+        if !valid_generation(generation) {
+            return reply(400, "bad request", "text/plain");
+        }
+        response(&data_dir.join("preview-still").join(generation), file)
     } else {
         response(&data_dir.join("preview"), path)
     }
@@ -290,7 +351,7 @@ mod tests {
         let project = dir.join("project");
         let templates = dir.join("templates");
         let full_cache = dir.join("preview");
-        let still_cache = dir.join("preview-still");
+        let still_cache = dir.join("preview-still").join("gen1");
         std::fs::create_dir_all(project.join("scenes")).unwrap();
         std::fs::create_dir_all(project.join("assets")).unwrap();
         std::fs::create_dir_all(templates.join("web")).unwrap();
@@ -342,9 +403,9 @@ mod tests {
         );
 
         let data_dir = dir.clone();
-        let still = response_for(&data_dir, "/still/player.html");
+        let still = response_for(&data_dir, "/still/gen1/player.html");
         assert_eq!(still.status(), 200);
-        let still_missing = response_for(&data_dir, "/still/index.html");
+        let still_missing = response_for(&data_dir, "/still/gen1/index.html");
         assert_eq!(still_missing.status(), 404);
         let full = response_for(&data_dir, "/player.html");
         assert_eq!(full.status(), 200);
@@ -353,15 +414,79 @@ mod tests {
 
     #[test]
     fn still_url_encodes_scene_and_step_and_drops_still_for_play() {
-        let still = still_url("scene/one", Some("step two"), false, 42);
+        let still = still_url("gen1", "scene/one", Some("step two"), false, 42);
         assert!(still.contains("scene=scene%2Fone"), "{still}");
         assert!(still.contains("step=step%20two"), "{still}");
         assert!(still.contains("still=1"), "{still}");
-        assert!(still.contains("/still/player.html?"), "{still}");
-        let play = still_url("s", Some("s1"), true, 42);
+        assert!(still.contains("/still/gen1/player.html?"), "{still}");
+        let play = still_url("gen2", "s", Some("s1"), true, 42);
         assert!(!play.contains("still=1"), "{play}");
         assert!(play.contains("audio=0"), "{play}");
+        assert!(play.contains("/still/gen2/player.html?"), "{play}");
     }
+    #[test]
+    fn still_generations_are_isolated_and_cleanup_keeps_the_active_one() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-preview-gen-{}-{unique}", std::process::id()));
+        let project = dir.join("project");
+        let templates = dir.join("templates");
+        let still_root = dir.join("preview-still");
+        std::fs::create_dir_all(project.join("scenes")).unwrap();
+        std::fs::create_dir_all(templates.join("web")).unwrap();
+        std::fs::write(
+            project.join("project.json"),
+            br#"{"format_version":5,"title":"S","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            project.join("scenes/s.json"),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#,
+        )
+        .unwrap();
+        for name in [
+            "vn-player.wasm",
+            "mq_js_bundle.js",
+            "vn_localstorage.js",
+            "vn_preview.js",
+        ] {
+            std::fs::write(templates.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
+        prepare_from_snapshot(
+            &project,
+            &templates,
+            &still_root.join("gen1"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let first = response_for(&dir, "/still/gen1/player.html");
+        assert_eq!(first.status(), 200);
+        let first_bundle = std::fs::read(still_root.join("gen1/game.vnb")).unwrap();
+        prepare_from_snapshot(
+            &project,
+            &templates,
+            &still_root.join("gen2"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        // Building gen2 must not clobber gen1; both stay readable until cleanup.
+        assert_eq!(
+            first_bundle,
+            std::fs::read(still_root.join("gen1/game.vnb")).unwrap()
+        );
+        assert_eq!(response_for(&dir, "/still/gen1/player.html").status(), 200);
+        assert_eq!(response_for(&dir, "/still/gen2/player.html").status(), 200);
+        assert_eq!(response_for(&dir, "/still/../project.json").status(), 400);
+        clean_preview_still(&dir, &["gen2".into()]).unwrap();
+        assert_eq!(response_for(&dir, "/still/gen1/player.html").status(), 404);
+        assert_eq!(response_for(&dir, "/still/gen2/player.html").status(), 200);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn missing_template_is_a_clear_error() {
         let dir = std::env::temp_dir().join(format!("vn-preview-test-{}", std::process::id()));

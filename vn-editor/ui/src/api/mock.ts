@@ -368,8 +368,11 @@ export const mockApi: EditorApi = {
   async revealExport() {
     /* no filesystem in the browser mock */
   },
-  async previewStill(_req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null }) {
+  async previewStill(_req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; generation?: string }) {
     return { url: "/mock-player/index.html?still=1&audio=0", mock: true };
+  },
+  async previewStillCleanup() {
+    /* no filesystem/cache in the browser mock */
   },
   async previewStart(req) {
     if (!snapshot || !snapshot.project.scenes[req.start_scene]) {

@@ -178,6 +178,7 @@ export function SceneEditor() {
             );
           })}
         </ul>
+        {scene && <StepPreview scene={scene} step={step} stepIndex={stepIndex} />}
       </section>
 
       <section className="panel grow scene-panel">
@@ -284,7 +285,6 @@ export function SceneEditor() {
               </div>
 
               <div className="inspector">
-                <StepPreview scene={scene} step={step} stepIndex={stepIndex} />
                 <h3>{t("scene.step")}</h3>
                 {step ? (
                   <StepForm
