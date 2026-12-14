@@ -60,7 +60,7 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   await expect(page.getByTestId("transition-inherited")).toContainText("200 ms");
   await duration.fill("450");
   await expect.poll(transitionOf).toEqual({ kind: "fade", duration_ms: 450 });
-  await page.getByRole("button", { name: "Reset field to theme" }).click();
+  await page.getByRole("button", { name: "Reset field to theme", exact: true }).click();
   await expect(duration).toHaveValue("");
   await expect.poll(transitionOf).toEqual({ kind: "fade" });
 
