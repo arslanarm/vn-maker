@@ -4,6 +4,8 @@ import { t } from "../i18n";
 import { themePathLabel, themeWord } from "../theme/labels";
 import { useEditor } from "../store";
 import { AssetPicker } from "../components/AssetPicker";
+import { FontsEditor } from "../components/FontsEditor";
+import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
@@ -147,6 +149,22 @@ export function ThemeScreen() {
                     assets={assets}
                     onChange={(fonts) => change("fonts", fonts)}
                   />
+                ) : group.id === "controls" ? (
+                  <>
+                    {fields.some((field) => field.startsWith("inserts.")) && (
+                      <InsertStylesEditor
+                        inserts={theme.inserts}
+                        assets={assets}
+                        onChange={(inserts) => change("inserts", inserts)}
+                      />
+                    )}
+                    {fields.some((field) => !field.startsWith("inserts.")) && (
+                      <GroupFields
+                        paths={fields.filter((field) => !field.startsWith("inserts."))}
+                        ctx={ctx}
+                      />
+                    )}
+                  </>
                 ) : (
                   <GroupFields paths={fields} ctx={ctx} />
                 )}
@@ -535,73 +553,6 @@ function AssetControl({
         hideLabel={hideLabel}
         allowEmpty
       />
-    </div>
-  );
-}
-
-function FontsEditor({
-  fonts,
-  assets,
-  onChange,
-}: {
-  fonts: Record<string, any>;
-  assets: AssetEntry[];
-  onChange: (next: Record<string, any>) => void;
-}) {
-  const fontAssets = assets.filter((asset) => asset.kind === "font");
-  const licenceAssets = assets.filter((asset) => asset.kind === "licence");
-  return (
-    <div className="theme-group">
-      {(["dialogue", "name", "ui"] as const).map((role) => {
-        const spec = fonts[role];
-        return (
-          <div className="theme-subgroup" key={role}>
-            <span className="theme-subtitle">{themeWord(role)}</span>
-            <label className="theme-field">
-              <span>{t("theme.fontFile")}</span>
-              <div className="theme-control">
-                <select
-                  value={spec?.path ?? ""}
-                  onChange={(event) => {
-                    const path = event.target.value;
-                    onChange({
-                      ...fonts,
-                      [role]: path ? { path, license: spec?.license ?? "" } : null,
-                    });
-                  }}
-                >
-                  <option value="">{t("theme.defaultInherit")}</option>
-                  {fontAssets.map((asset) => (
-                    <option key={asset.path} value={asset.path}>
-                      {asset.path.split("/").pop()}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </label>
-            {spec && (
-              <label className="theme-field">
-                <span>{t("theme.licenceFile")}</span>
-                <div className="theme-control">
-                  <select
-                    value={spec.license ?? ""}
-                    onChange={(event) =>
-                      onChange({ ...fonts, [role]: { ...spec, license: event.target.value } })
-                    }
-                  >
-                    <option value="">{t("theme.chooseLicence")}</option>
-                    {licenceAssets.map((asset) => (
-                      <option key={asset.path} value={asset.path}>
-                        {asset.path.split("/").pop()}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </label>
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 }
