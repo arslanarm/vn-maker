@@ -44,6 +44,7 @@ pub fn shake_offset(strength: f64, elapsed: f64, duration: f64) -> (f64, f64) {
 }
 
 /// Screen position of a world point for a zoom/focus camera (`sw`/`sh` sized).
+#[allow(dead_code)]
 pub fn world_to_screen(
     world_x: f64,
     world_y: f64,
@@ -57,6 +58,25 @@ pub fn world_to_screen(
         sw * 0.5 + (world_x - fx) * camera.zoom,
         sh * 0.5 + (world_y - fy) * camera.zoom,
     )
+}
+
+/// Exact aspect-dependent clamp: keep the visible window inside the
+/// cover-scaled background image. `focus` is in image coordinates 0..1.
+/// Without a background pass `tex_w = sw`, `tex_h = sh` (world = frame).
+pub fn clamp_to_view(camera: CameraState, tex_w: f64, tex_h: f64, sw: f64, sh: f64) -> CameraState {
+    if tex_w <= 0.0 || tex_h <= 0.0 || sw <= 0.0 || sh <= 0.0 {
+        return camera;
+    }
+    let zoom = camera.zoom.max(1.0);
+    let world_w = tex_w * (sw / tex_w).max(sh / tex_h);
+    let world_h = tex_h * (sw / tex_w).max(sh / tex_h);
+    let half_x = (0.5 * sw / (world_w * zoom)).clamp(0.0, 0.5);
+    let half_y = (0.5 * sh / (world_h * zoom)).clamp(0.0, 0.5);
+    CameraState {
+        zoom,
+        x: camera.x.clamp(half_x, 1.0 - half_x),
+        y: camera.y.clamp(half_y, 1.0 - half_y),
+    }
 }
 
 #[cfg(test)]
@@ -99,6 +119,32 @@ mod tests {
         let (x, y) = world_to_screen(0.0, 0.0, zoomed, 1000.0, 500.0);
         assert!((x + 500.0).abs() < 1e-9);
         assert!((y + 250.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn clamp_to_view_depends_on_aspect() {
+        let cam = CameraState {
+            zoom: 2.0,
+            x: 0.0,
+            y: 0.0,
+        };
+        // Background same aspect as the screen: half = 0.5/zoom.
+        let same = clamp_to_view(cam, 1000.0, 500.0, 1000.0, 500.0);
+        assert!((same.x - 0.25).abs() < 1e-9);
+        assert!((same.y - 0.25).abs() < 1e-9);
+        // Wider background (2000x500 in 1000x500 screen): world 2000x500,
+        // half_x = 0.5*1000/(2000*2)=0.125, half_y=0.25.
+        let wide = clamp_to_view(cam, 2000.0, 500.0, 1000.0, 500.0);
+        assert!((wide.x - 0.125).abs() < 1e-9);
+        assert!((wide.y - 0.25).abs() < 1e-9);
+        // Taller background (500x1000): cover scale 2 -> world 1000x2000,
+        // half_x = 0.25, half_y = 0.5*500/(2000*2) = 0.0625.
+        let tall = clamp_to_view(cam, 500.0, 1000.0, 1000.0, 500.0);
+        assert!((tall.x - 0.25).abs() < 1e-9);
+        assert!((tall.y - 0.0625).abs() < 1e-9);
+        // No background: world == frame.
+        let bare = clamp_to_view(cam, 1000.0, 500.0, 1000.0, 500.0);
+        assert!((bare.x - 0.25).abs() < 1e-9);
     }
 
     #[test]

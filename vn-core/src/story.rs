@@ -195,8 +195,10 @@ pub struct SpriteState {
 }
 
 /// Persistent camera state. `zoom` 1.0 shows the whole visible frame; `x`/`y`
-/// are the focus point in **visible-frame-normalised** coordinates (0..1,
-/// 0.5/0.5 = centre of the game frame).
+/// are the focus point in **background image** coordinates (0..1 of the whole
+/// cover-scaled image, 0.5/0.5 = image centre). Without a background the image
+/// is the visible frame. The stored value is the requested focus; the runtime
+/// clamps it to the aspect-dependent visible window when drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CameraState {
     pub zoom: f64,
@@ -214,13 +216,15 @@ impl Default for CameraState {
     }
 }
 
-/// Clamp a requested camera so the view never leaves the background.
+/// Clamp only the stored ranges (zoom 1..=8, focus 0..=1). Aspect-dependent
+/// clamping to the background happens at render time (`camera::clamp_to_view`)
+/// so saves and `visual_state_at` keep the requested focus independent of the
+/// window size.
 pub fn clamp_camera(zoom: f64, x: f64, y: f64) -> (f64, f64, f64) {
     let zoom = if zoom.is_finite() { zoom } else { 1.0 }.clamp(1.0, 8.0);
-    let half = 0.5 / zoom;
     let clamp_focus = |value: f64| {
         if value.is_finite() {
-            value.clamp(half, 1.0 - half)
+            value.clamp(0.0, 1.0)
         } else {
             0.5
         }

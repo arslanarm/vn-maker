@@ -21,7 +21,7 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
-use crate::camera::{ease, interpolate, shake_offset, world_to_screen};
+use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
 use crate::layout::{
     paginate_with, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
 };
@@ -2492,13 +2492,34 @@ fn draw_world(
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
     let visual = story.visual();
-    let (camera, shake_x, shake_y) = camera_view();
-    if let Some(asset) = &visual.background {
-        if let Some(texture) = textures.get(bundle, asset) {
-            draw_cover_camera(&texture, sw, sh, camera, shake_x, shake_y);
+    let (requested, shake_x, shake_y) = camera_view();
+    let background = visual
+        .background
+        .as_deref()
+        .and_then(|asset| textures.get(bundle, asset));
+    let (world_w, world_h) = match &background {
+        Some(texture) => {
+            let scale = (sw / texture.width()).max(sh / texture.height());
+            (texture.width() * scale, texture.height() * scale)
         }
+        None => (sw, sh),
+    };
+    let camera = match &background {
+        Some(texture) => clamp_to_view(
+            requested,
+            texture.width() as f64,
+            texture.height() as f64,
+            sw as f64,
+            sh as f64,
+        ),
+        None => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
+    };
+    if let Some(texture) = &background {
+        draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
     }
-    draw_sprites(visual, sw, sh, bundle, textures, camera, shake_x, shake_y);
+    draw_sprites(
+        visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+    );
 
     match screen {
         StoryScreen::Line(dialogue) => {
@@ -2526,22 +2547,22 @@ fn draw_cover(texture: &Texture2D, sw: f32, sh: f32) {
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_cover_camera(
     texture: &Texture2D,
     sw: f32,
     sh: f32,
+    world_w: f32,
+    world_h: f32,
     camera: CameraState,
     shake_x: f64,
     shake_y: f64,
 ) {
-    let base_scale = (sw / texture.width()).max(sh / texture.height());
-    let world_w = texture.width() * base_scale;
-    let world_h = texture.height() * base_scale;
     let zoom = camera.zoom as f32;
-    let focus_x = camera.x as f32 * sw;
-    let focus_y = camera.y as f32 * sh;
-    let x = sw * 0.5 + (0.0 - focus_x) * zoom + shake_x as f32 * sw;
-    let y = sh * 0.5 + (0.0 - focus_y) * zoom + shake_y as f32 * sh;
+    let focus_x = camera.x as f32 * world_w;
+    let focus_y = camera.y as f32 * world_h;
+    let x = sw * 0.5 - focus_x * zoom + shake_x as f32 * sw;
+    let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh;
     draw_texture_ex(
         texture,
         x,
@@ -2559,6 +2580,8 @@ fn draw_sprites(
     visual: &vn_core::story::VisualState,
     sw: f32,
     sh: f32,
+    world_w: f32,
+    world_h: f32,
     bundle: &Bundle,
     textures: &mut Textures,
     camera: CameraState,
@@ -2568,7 +2591,9 @@ fn draw_sprites(
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
     for (_, sprite) in visual.sprites_in_draw_order() {
-        draw_sprite(sprite, sw, sh, bundle, textures, camera, shake_x, shake_y);
+        draw_sprite(
+            sprite, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+        );
     }
 }
 
@@ -2577,6 +2602,8 @@ fn draw_sprite(
     sprite: &vn_core::story::SpriteState,
     sw: f32,
     sh: f32,
+    world_w: f32,
+    world_h: f32,
     bundle: &Bundle,
     textures: &mut Textures,
     camera: CameraState,
@@ -2598,15 +2625,18 @@ fn draw_sprite(
         Position::Free { x } => sw * x as f32 - width / 2.0,
     };
     let y = sh * 0.92 - height;
-    let (screen_x, screen_y) = world_to_screen(x as f64, y as f64, camera, sw as f64, sh as f64);
-    let zoom = camera.zoom as f32;
+    let world_x = x as f64 + (world_w - sw) as f64 * 0.5;
+    let world_y = y as f64 + (world_h - sh) as f64 * 0.5;
+    let zoom = camera.zoom;
+    let screen_x = sw as f64 * 0.5 + (world_x - camera.x * world_w as f64) * zoom;
+    let screen_y = sh as f64 * 0.5 + (world_y - camera.y * world_h as f64) * zoom;
     draw_texture_ex(
         &texture,
         screen_x as f32 + shake_x as f32 * sw,
         screen_y as f32 + shake_y as f32 * sh,
         Color::new(1.0, 1.0, 1.0, 0.98),
         DrawTextureParams {
-            dest_size: Some(vec2(width * zoom, height * zoom)),
+            dest_size: Some(vec2(width * zoom as f32, height * zoom as f32)),
             ..Default::default()
         },
     );

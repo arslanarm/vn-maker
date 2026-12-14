@@ -701,7 +701,7 @@ impl<'a> Validator<'a> {
                                         Some(index),
                                         field,
                                         format!(
-                                            "Scene \"{}\" step {} camera focus {field}={value} is outside what zoom {effective_zoom} can show; it will be clamped to {half:.2}..={:.2}.",
+                                            "Scene \"{}\" step {} camera focus {field}={value} may be clamped at zoom {effective_zoom}; the exact range depends on the window/background aspect (approximately {half:.2}..={:.2}).",
                                             self.label(scene_id),
                                             index + 1,
                                             1.0 - half
