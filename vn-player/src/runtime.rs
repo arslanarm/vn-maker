@@ -233,7 +233,26 @@ async fn run_loaded(
                 &layout,
             );
         }
-        let intent = if camera_waiting() && !ui.skip_mode {
+        if camera_waiting() && (ui.skip_mode || is_key_down(KeyCode::LeftControl)) {
+            camera_finish();
+        }
+        if pump_stalled() && !camera_waiting() {
+            set_pump_stalled(false);
+            pump(
+                &mut story,
+                &bundle,
+                &mut ui.story_screen,
+                &mut audio,
+                &mut persistent,
+                &mut ui.dirty_persistent,
+                &fonts,
+                &theme,
+                &layout,
+            );
+        }
+        let intent = if crate::preview::still() {
+            Intent::None
+        } else if camera_waiting() && !ui.skip_mode {
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             menu_input(menu, story.backlog().len(), &theme, &layout)
@@ -1337,6 +1356,7 @@ fn apply<'a>(
                 ui.story_screen = StoryScreen::Blank;
                 ui.menu = None;
                 ui.auto_wait = 0.0;
+                set_pump_stalled(false);
                 audio.stop_music();
                 pump(
                     story,
@@ -1558,6 +1578,7 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);
+            set_pump_stalled(false);
             ui.menu = None;
             ui.game_thumbnail = None;
             ui.capture_game_frame = false;
@@ -1973,7 +1994,12 @@ fn pump(
                 easing,
                 wait,
             } => {
-                camera_animate(zoom, x, y, duration_ms, easing, wait);
+                if wait && duration_ms > 0 && !crate::preview::still() {
+                    camera_animate(zoom, x, y, duration_ms, easing, true);
+                    set_pump_stalled(true);
+                    return;
+                }
+                camera_animate(zoom, x, y, duration_ms, easing, false);
             }
             Event::CameraShake {
                 strength,
@@ -2406,6 +2432,14 @@ impl Default for CameraAnim {
 
 thread_local! {
     static CAMERA: RefCell<CameraAnim> = RefCell::new(CameraAnim::default());
+    static PUMP_STALLED: RefCell<bool> = const { RefCell::new(false) };
+}
+
+fn pump_stalled() -> bool {
+    PUMP_STALLED.with(|cell| *cell.borrow())
+}
+fn set_pump_stalled(value: bool) {
+    PUMP_STALLED.with(|cell| *cell.borrow_mut() = value);
 }
 
 fn camera_animate(zoom: f64, x: f64, y: f64, duration_ms: u32, easing: Easing, wait: bool) {
@@ -2452,6 +2486,18 @@ fn camera_snap(state: CameraState) {
 
 fn camera_waiting() -> bool {
     CAMERA.with(|cell| cell.borrow().wait_until > get_time())
+}
+
+/// Finish a `wait` camera move immediately (skip, Ctrl, still).
+fn camera_finish() {
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        cam.current = cam.to;
+        cam.from = cam.to;
+        cam.duration = 0.0;
+        cam.wait_until = 0.0;
+        cam.shake = None;
+    });
 }
 
 fn camera_view() -> (CameraState, f64, f64) {
