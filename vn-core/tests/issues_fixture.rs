@@ -122,6 +122,42 @@ fn fixture_issues() -> Vec<Issue> {
         r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/anim3.webp"},"scale":0.25}"#,
         Some(&error_frames),
     ));
+    for reason in vn_core::screens::SCREENS_REASONS {
+        let mut params = std::collections::BTreeMap::new();
+        params.insert("field".to_string(), "screens".to_string());
+        params.insert("reason".to_string(), (*reason).to_string());
+        match *reason {
+            "invalid_id" | "duplicate_id" | "empty_section" | "unlocks_immediately" => {
+                params.insert("id".to_string(), "sample_id".to_string());
+            }
+            "unknown_achievement" | "unknown_extra" => {
+                params.insert("value".to_string(), "sample_value".to_string());
+            }
+            "version" | "text_too_long" | "range" => {
+                params.insert("actual".to_string(), "1".to_string());
+            }
+            "unknown_variable" | "bool_ordering" | "value_type" => {
+                params.insert("variable".to_string(), "sample_var".to_string());
+            }
+            "invalid_path" | "missing_asset" => {
+                params.insert("asset".to_string(), "assets/images/sample.png".to_string());
+            }
+            _ => {}
+        }
+        issues.push(Issue {
+            severity: if *reason == "empty_section" || *reason == "unlocks_immediately" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            kind: IssueKind::ScreensInvalid,
+            scene: None,
+            step: None,
+            field: "screens".into(),
+            message: format!("screens fixture issue `{reason}`"),
+            params,
+        });
+    }
     issues
 }
 

@@ -40,7 +40,7 @@ describe("Russian rendering of real validator issues", () => {
       if (values.length > 0) {
         expect(
           values.some((value) => text.includes(value)),
-          `${issue.kind}: ${text}`,
+          `${issue.kind}${issue.params?.reason ? `/${issue.params.reason}` : ""}: ${text}`,
         ).toBe(true);
       }
     }
