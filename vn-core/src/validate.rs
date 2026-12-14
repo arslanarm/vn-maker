@@ -4,6 +4,7 @@
 //! ([`AssetIndex`]); the core never lists files. Every [`Issue`] carries a
 //! severity, a machine-usable location (`scene` + optional `step` + `field`) and
 //! a stable, plain-language message an artist can act on.
+#![allow(clippy::needless_borrows_for_generic_args)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -90,6 +91,10 @@ pub enum IssueKind {
     CaptionStyleIgnored,
     /// Caption line has a speaker (forbidden).
     CaptionSpeakerForbidden,
+    /// Transition value/context is invalid.
+    TransitionInvalid,
+    /// Hotspots step/area/target/views/required invalid.
+    HotspotInvalid,
     /// Rich text has malformed braces/nesting.
     RichTextSyntax,
     /// Rich text uses an unknown tag name.
@@ -138,6 +143,8 @@ impl IssueKind {
             IssueKind::CaptionUnknownStyle => "caption_unknown_style",
             IssueKind::CaptionStyleIgnored => "caption_style_ignored",
             IssueKind::CaptionSpeakerForbidden => "caption_speaker_forbidden",
+            IssueKind::TransitionInvalid => "transition_invalid",
+            IssueKind::HotspotInvalid => "hotspot_invalid",
             IssueKind::RichTextSyntax => "rich_text_syntax",
             IssueKind::RichTextUnknownTag => "rich_text_unknown_tag",
             IssueKind::RichTextBadValue => "rich_text_bad_value",
@@ -403,6 +410,40 @@ fn check_animation_references(
     }
     issues
 }
+
+pub const HOTSPOT_REASONS: &[&str] = &[
+    "hotspots_and_views",
+    "view_count",
+    "view_id",
+    "duplicate_view",
+    "view_background",
+    "view_camera",
+    "view_nav",
+    "hotspot_count",
+    "hotspot_id",
+    "duplicate_hotspot",
+    "area_target_xor",
+    "rect_bounds",
+    "polygon_points",
+    "polygon_bounds",
+    "polygon_self_intersection",
+    "unknown_target",
+    "hover_image",
+    "required_goto",
+    "missing_target",
+    "empty_examine",
+    "examine_step",
+    "examine_nested",
+    "missing_then",
+    "empty_hotspots",
+    "no_required",
+    "conditional_required",
+    "all_conditional",
+    "all_hidden",
+    "tiny_target",
+    "overlap",
+    "aspect_outside",
+];
 
 struct Validator<'a> {
     project: &'a Project,
@@ -751,9 +792,29 @@ impl<'a> Validator<'a> {
     fn check_scene(&mut self, scene: &'a Scene) {
         let scene_id = scene.id.as_str();
         self.check_renderable(Some(scene_id), None, "title", &scene.title);
+        if let Some(t) = &scene.enter_transition {
+            self.check_transition(
+                scene_id,
+                None,
+                "enter_transition",
+                t,
+                crate::transitions::TransitionContext::Scene,
+            );
+        }
+        if let Some(t) = &scene.exit_transition {
+            self.check_transition(
+                scene_id,
+                None,
+                "exit_transition",
+                t,
+                crate::transitions::TransitionContext::Scene,
+            );
+        }
 
         let mut step_ids = BTreeSet::new();
         for (index, step) in scene.steps.iter().enumerate() {
+            self.check_step_transitions(scene_id, index, step);
+            self.check_hotspots(scene_id, index, step);
             let id = step.id();
             if !is_valid_id(id) {
                 self.push(
@@ -1117,7 +1178,7 @@ impl<'a> Validator<'a> {
                                 IssueKind::SceneEffectValue,
                                 Some(scene_id),
                                 Some(index),
-                                field("blur"),
+                                &field("blur"),
                                 format!("Scene effect blur must be 0..=24 (got {blur})."),
                                 &[("value", &blur.to_string()), ("reason", "blur")],
                             );
@@ -1130,7 +1191,7 @@ impl<'a> Validator<'a> {
                                 IssueKind::SceneEffectValue,
                                 Some(scene_id),
                                 Some(index),
-                                field("dim"),
+                                &field("dim"),
                                 format!("Scene effect dim must be 0..=1 (got {dim})."),
                                 &[("value", &dim.to_string()), ("reason", "dim")],
                             );
@@ -1147,7 +1208,7 @@ impl<'a> Validator<'a> {
                                 IssueKind::SceneEffectValue,
                                 Some(scene_id),
                                 Some(index),
-                                field("tint"),
+                                &field("tint"),
                                 format!("Scene effect tint \"{tint}\" must be #rgb or #rrggbb."),
                                 &[("value", tint.as_str()), ("reason", "tint")],
                             );
@@ -1160,7 +1221,7 @@ impl<'a> Validator<'a> {
                                 IssueKind::SceneEffectValue,
                                 Some(scene_id),
                                 Some(index),
-                                field("tint_strength"),
+                                &field("tint_strength"),
                                 format!(
                                     "Scene effect tint_strength must be 0..=1 (got {strength})."
                                 ),
@@ -1178,7 +1239,7 @@ impl<'a> Validator<'a> {
                                 IssueKind::SceneEffectValue,
                                 Some(scene_id),
                                 Some(index),
-                                field("desaturate"),
+                                &field("desaturate"),
                                 format!(
                                     "Scene effect desaturate must be 0..=1 (got {desaturate})."
                                 ),
@@ -1193,7 +1254,7 @@ impl<'a> Validator<'a> {
                                 IssueKind::SceneEffectValue,
                                 Some(scene_id),
                                 Some(index),
-                                field("duration_ms"),
+                                &field("duration_ms"),
                                 format!(
                                     "Scene effect duration_ms must be 0..=5000 (got {duration})."
                                 ),
@@ -1340,10 +1401,689 @@ impl<'a> Validator<'a> {
                         );
                     }
                 }
+
+                Step::Hotspots { .. } => {}
             }
         }
 
         self.check_exit(scene);
+    }
+
+    fn check_transition(
+        &mut self,
+        scene: &str,
+        step: Option<usize>,
+        field: &str,
+        transition: &crate::model::Transition,
+        context: crate::transitions::TransitionContext,
+    ) {
+        for problem in crate::transitions::validate(transition, context) {
+            let mut params = vec![("reason", problem.reason)];
+            if let Some(value) = problem.value.as_deref() {
+                params.push(("value", value));
+            }
+            self.push(
+                Severity::Error,
+                IssueKind::TransitionInvalid,
+                Some(scene),
+                step,
+                field,
+                problem.message,
+                &params,
+            );
+        }
+    }
+
+    fn check_step_transitions(&mut self, scene: &str, index: usize, step: &Step) {
+        use crate::model::TransitionKind;
+        use crate::transitions::TransitionContext;
+        let field = |name: &str| format!("steps[{index}].{name}");
+        match step {
+            Step::Background {
+                transition: Some(t),
+                ..
+            } => self.check_transition(
+                scene,
+                Some(index),
+                &field("transition"),
+                t,
+                TransitionContext::Background,
+            ),
+            Step::Show {
+                transition,
+                move_transition,
+                expression_transition,
+                ..
+            } => {
+                if let Some(t) = transition {
+                    self.check_transition(
+                        scene,
+                        Some(index),
+                        &field("transition"),
+                        t,
+                        TransitionContext::Show,
+                    );
+                }
+                if let Some(t) = move_transition {
+                    self.check_transition(
+                        scene,
+                        Some(index),
+                        &field("move_transition"),
+                        t,
+                        TransitionContext::Move,
+                    );
+                }
+                if let Some(t) = expression_transition {
+                    self.check_transition(
+                        scene,
+                        Some(index),
+                        &field("expression_transition"),
+                        t,
+                        TransitionContext::Expression,
+                    );
+                }
+            }
+            Step::Hide {
+                transition: Some(t),
+                ..
+            } => self.check_transition(
+                scene,
+                Some(index),
+                &field("transition"),
+                t,
+                TransitionContext::Hide,
+            ),
+            Step::Jump {
+                transition: Some(t),
+                ..
+            } => self.check_transition(
+                scene,
+                Some(index),
+                &field("transition"),
+                t,
+                TransitionContext::Scene,
+            ),
+            Step::Choice { options, .. } => {
+                for (i, option) in options.iter().enumerate() {
+                    if let Some(t) = &option.transition {
+                        self.check_transition(
+                            scene,
+                            Some(index),
+                            &format!("options[{i}].transition"),
+                            t,
+                            TransitionContext::Scene,
+                        );
+                        if matches!(option.then, crate::model::StepThen::Continue(_))
+                            && t.kind.is_some_and(|kind| kind != TransitionKind::None)
+                        {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::TransitionInvalid,
+                                Some(scene),
+                                Some(index),
+                                format!("options[{i}].transition"),
+                                "Transition on a `continue` choice option is ignored.".into(),
+                                &[("reason", "continue_transition")],
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn check_hotspots(&mut self, scene: &str, step_index: usize, step: &Step) {
+        let Step::Hotspots {
+            complete,
+            appear_transition,
+            hover_transition,
+            view_transition,
+            hotspots,
+            views,
+            ..
+        } = step
+        else {
+            return;
+        };
+        let base = format!("steps[{step_index}]");
+        use crate::model::{HotspotArea, HotspotComplete, HotspotTarget, HotspotThen, Step as S};
+        let element = crate::transitions::TransitionContext::Show;
+        if let Some(t) = appear_transition {
+            self.check_transition(
+                scene,
+                Some(step_index),
+                &format!("{base}.appear_transition"),
+                t,
+                element,
+            );
+        }
+        if let Some(t) = hover_transition {
+            self.check_transition(
+                scene,
+                Some(step_index),
+                &format!("{base}.hover_transition"),
+                t,
+                element,
+            );
+        }
+        if !views.is_empty() && !hotspots.is_empty() {
+            self.push(
+                Severity::Error,
+                IssueKind::HotspotInvalid,
+                Some(scene),
+                Some(step_index),
+                format!("{base}.hotspots"),
+                "A hotspots step must use either `hotspots` or `views`, not both.".into(),
+                &[("reason", "hotspots_and_views")],
+            );
+        }
+        if views.is_empty() {
+            if let Some(t) = view_transition {
+                self.check_transition(
+                    scene,
+                    Some(step_index),
+                    &format!("{base}.view_transition"),
+                    t,
+                    crate::transitions::TransitionContext::Scene,
+                );
+            }
+        } else if let Some(t) = view_transition {
+            self.check_transition(
+                scene,
+                Some(step_index),
+                &format!("{base}.view_transition"),
+                t,
+                crate::transitions::TransitionContext::Scene,
+            );
+        }
+        // Collect hotspot lists and view checks.
+        let mut all_groups: Vec<(String, &Vec<crate::model::Hotspot>)> = Vec::new();
+        if !views.is_empty() {
+            if views.len() > 16 {
+                self.push(
+                    Severity::Error,
+                    IssueKind::HotspotInvalid,
+                    Some(scene),
+                    Some(step_index),
+                    format!("{base}.views"),
+                    format!("A hotspots step allows 1..=16 views (got {}).", views.len()),
+                    &[("reason", "view_count")],
+                );
+            }
+            let mut view_ids = BTreeSet::new();
+            for (vi, view) in views.iter().enumerate() {
+                let vf = format!("{base}.views[{vi}]");
+                if !is_valid_id(&view.id) {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::HotspotInvalid,
+                        Some(scene),
+                        Some(step_index),
+                        format!("{vf}.id"),
+                        format!("View id \"{}\" is invalid.", view.id),
+                        &[("reason", "view_id")],
+                    );
+                } else if !view_ids.insert(view.id.as_str()) {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::HotspotInvalid,
+                        Some(scene),
+                        Some(step_index),
+                        format!("{vf}.id"),
+                        format!("Duplicate view id \"{}\".", view.id),
+                        &[("reason", "duplicate_view")],
+                    );
+                }
+                if let Some(bg) = &view.background {
+                    if !is_valid_asset_path(bg) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{vf}.background"),
+                            format!("View background \"{bg}\" is not a valid assets/ path."),
+                            &[("asset", bg.as_str()), ("reason", "view_background")],
+                        );
+                    } else if !self.assets.contains(bg) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{vf}.background"),
+                            format!("View background \"{bg}\" is missing."),
+                            &[("asset", bg.as_str()), ("reason", "view_background")],
+                        );
+                    }
+                }
+                if let Some(cam) = &view.camera {
+                    if !(1.0..=8.0).contains(&cam.zoom)
+                        || cam.zoom.is_nan()
+                        || !(0.0..=1.0).contains(&cam.x)
+                        || !(0.0..=1.0).contains(&cam.y)
+                    {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{vf}.camera"),
+                            "View camera must have zoom 1..=8 and x/y 0..=1.".into(),
+                            &[("reason", "view_camera")],
+                        );
+                    }
+                }
+                all_groups.push((format!("{vf}.hotspots"), &view.hotspots));
+            }
+            // nav links after all view ids are known
+            for (vi, view) in views.iter().enumerate() {
+                if let Some(nav) = &view.nav {
+                    for (side, target) in [
+                        ("left", &nav.left),
+                        ("right", &nav.right),
+                        ("up", &nav.up),
+                        ("down", &nav.down),
+                    ] {
+                        if let Some(target) = target {
+                            if target == &view.id || !view_ids.contains(target.as_str()) {
+                                self.push(
+                                    Severity::Error,
+                                    IssueKind::HotspotInvalid,
+                                    Some(scene),
+                                    Some(step_index),
+                                    format!("{base}.views[{vi}].nav.{side}"),
+                                    format!(
+                                        "View nav {side} references invalid view \"{target}\"."
+                                    ),
+                                    &[("value", target.as_str()), ("reason", "view_nav")],
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            all_groups.push((format!("{base}.hotspots"), hotspots));
+        }
+        let mut hotspot_ids = BTreeSet::new();
+        let mut required_count = 0usize;
+        let mut conditional_required = 0usize;
+        let mut total_hotspots = 0usize;
+        for (prefix, group) in &all_groups {
+            total_hotspots += group.len();
+            let mut rects: Vec<(String, f64, f64, f64, f64)> = Vec::new();
+            if group.len() > 64 {
+                self.push(
+                    Severity::Error,
+                    IssueKind::HotspotInvalid,
+                    Some(scene),
+                    Some(step_index),
+                    prefix,
+                    format!("A view allows at most 64 hotspots (got {}).", group.len()),
+                    &[("reason", "hotspot_count")],
+                );
+            }
+            for (hi, h) in group.iter().enumerate() {
+                let hf = format!("{prefix}[{hi}]");
+                if !is_valid_id(&h.id) {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::HotspotInvalid,
+                        Some(scene),
+                        Some(step_index),
+                        format!("{hf}.id"),
+                        format!("Hotspot id \"{}\" is invalid.", h.id),
+                        &[("reason", "hotspot_id")],
+                    );
+                } else if !hotspot_ids.insert(h.id.as_str()) {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::HotspotInvalid,
+                        Some(scene),
+                        Some(step_index),
+                        format!("{hf}.id"),
+                        format!("Hotspot id \"{}\" is not unique within the step.", h.id),
+                        &[("id", h.id.as_str()), ("reason", "duplicate_hotspot")],
+                    );
+                }
+                if h.area.is_some() == h.target.is_some() {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::HotspotInvalid,
+                        Some(scene),
+                        Some(step_index),
+                        &hf,
+                        "Hotspot needs exactly one of `area` or `target`.".into(),
+                        &[("reason", "area_target_xor")],
+                    );
+                }
+                match &h.area {
+                    Some(HotspotArea::Rect { x, y, w, h: height }) => {
+                        if !(0.0..=1.0).contains(x)
+                            || !(0.0..=1.0).contains(y)
+                            || *w <= 0.0
+                            || *height <= 0.0
+                            || x + w > 1.000001
+                            || y + height > 1.000001
+                        {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.area"),
+                                "Hotspot rect must be inside 0..1 with positive width/height."
+                                    .into(),
+                                &[("reason", "rect_bounds")],
+                            );
+                        }
+                    }
+                    Some(HotspotArea::Polygon { points }) => {
+                        if !(3..=64).contains(&points.len()) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.area.points"),
+                                format!("Polygon needs 3..=64 points (got {}).", points.len()),
+                                &[("reason", "polygon_points")],
+                            );
+                        }
+                        if points
+                            .iter()
+                            .any(|p| !(0.0..=1.0).contains(&p.x) || !(0.0..=1.0).contains(&p.y))
+                        {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.area.points"),
+                                "Polygon points must be 0..=1.".into(),
+                                &[("reason", "polygon_bounds")],
+                            );
+                        } else if points.len() >= 3 && polygon_self_intersects(points) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.area.points"),
+                                "Polygon edges must not self-intersect.".into(),
+                                &[("reason", "polygon_self_intersection")],
+                            );
+                        }
+                    }
+                    None => {}
+                }
+                match &h.area {
+                    Some(HotspotArea::Rect { x, y, w, h: hh }) => {
+                        if w * 1280.0 < 24.0 || hh * 720.0 < 24.0 {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot is smaller than 24x24 px at 1280x720.".into(),
+                                &[("id", h.id.as_str()), ("reason", "tiny_target")],
+                            );
+                        }
+                        // TODO(spec/hotspots §4.1 "with step camera"): include step/view camera zoom/focus.
+                        if aspect_outside(*x, *y, x + w, y + hh) {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot may be outside the visible frame at 4:3 or 21:9.".into(),
+                                &[("id", h.id.as_str()), ("reason", "aspect_outside")],
+                            );
+                        }
+                    }
+                    Some(HotspotArea::Polygon { points }) if !points.is_empty() => {
+                        let minx = points.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
+                        let maxx = points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+                        let miny = points.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+                        let maxy = points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+                        if (maxx - minx) * 1280.0 < 24.0 || (maxy - miny) * 720.0 < 24.0 {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot is smaller than 24x24 px at 1280x720.".into(),
+                                &[("id", h.id.as_str()), ("reason", "tiny_target")],
+                            );
+                        }
+                        // TODO(spec/hotspots §4.1 "with step camera"): include step/view camera zoom/focus.
+                        if aspect_outside(minx, miny, maxx, maxy) {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot may be outside the visible frame at 4:3 or 21:9.".into(),
+                                &[("id", h.id.as_str()), ("reason", "aspect_outside")],
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(HotspotArea::Rect { x, y, w, h: hh }) = &h.area {
+                    for (oid, ox, oy, ow, oh) in &rects {
+                        if *x < ox + ow && ox < &(*x + *w) && *y < oy + oh && oy < &(*y + *hh) {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{prefix}[{hi}].area"),
+                                format!("Hotspot overlaps \"{oid}\"."),
+                                &[
+                                    ("id", h.id.as_str()),
+                                    ("value", oid.as_str()),
+                                    ("reason", "overlap"),
+                                ],
+                            );
+                        }
+                    }
+                    rects.push((h.id.clone(), *x, *y, *w, *hh));
+                }
+                if let Some(HotspotTarget::Sprite { character }) = &h.target {
+                    if self.project.character(character).is_none() {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{hf}.target"),
+                            format!("Hotspot targets unknown character \"{character}\"."),
+                            &[("value", character.as_str()), ("reason", "unknown_target")],
+                        );
+                    }
+                } else if let Some(HotspotTarget::Insert { insert }) = &h.target {
+                    if insert.trim().is_empty() {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{hf}.target"),
+                            "Hotspot targets an empty insert id.".into(),
+                            &[("reason", "unknown_target")],
+                        );
+                    }
+                }
+                if let Some(image) = &h.hover_image {
+                    if !is_valid_asset_path(image) || !self.assets.contains(image) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{hf}.hover_image"),
+                            format!("Hotspot hover_image \"{image}\" is missing or invalid."),
+                            &[("asset", image.as_str()), ("reason", "hover_image")],
+                        );
+                    }
+                }
+                if h.required {
+                    required_count += 1;
+                    if h.condition.is_some() {
+                        conditional_required += 1;
+                    }
+                    if matches!(h.then, Some(HotspotThen::Goto { .. })) {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::HotspotInvalid,
+                            Some(scene),
+                            Some(step_index),
+                            format!("{hf}.then"),
+                            "Required hotspot with goto ends the step before completion.".into(),
+                            &[("reason", "required_goto")],
+                        );
+                    }
+                }
+                match &h.then {
+                    Some(HotspotThen::Goto { goto }) => {
+                        if self.project.scene(goto).is_none() {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.then.goto"),
+                                format!("Hotspot jumps to unknown scene \"{goto}\"."),
+                                &[("target", goto.as_str()), ("reason", "missing_target")],
+                            );
+                        }
+                    }
+                    Some(HotspotThen::Examine { examine }) => {
+                        if examine.steps.is_empty() {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.then.examine"),
+                                "Examine has no steps.".into(),
+                                &[("reason", "empty_examine")],
+                            );
+                        }
+                        let mut nested = false;
+                        for s in &examine.steps {
+                            match s {
+                                S::Line { .. }
+                                | S::InsertShow { .. }
+                                | S::InsertHide { .. }
+                                | S::SceneEffect { .. }
+                                | S::Camera { .. }
+                                | S::Set { .. }
+                                | S::Music { .. }
+                                | S::Sound { .. } => {}
+                                S::Hotspots { .. } | S::Choice { .. } => {
+                                    nested = true;
+                                }
+                                _ => {
+                                    self.push(Severity::Error, IssueKind::HotspotInvalid, Some(scene), Some(step_index), format!("{hf}.then.examine.steps"), "Examine allows only line/insert_show/insert_hide/scene_effect/camera/set/music/sound.".into(), &[("reason", "examine_step")]);
+                                }
+                            }
+                        }
+                        if nested {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.then.examine.steps"),
+                                "Nested interactive steps are not allowed in examine.".into(),
+                                &[("reason", "examine_nested")],
+                            );
+                        }
+                    }
+                    Some(HotspotThen::Continue(_)) | None => {
+                        if h.then.is_none() {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                format!("{hf}.then"),
+                                "Hotspot is missing `then`.".into(),
+                                &[("reason", "missing_then")],
+                            );
+                        }
+                    }
+                }
+                if let Some(condition) = &h.condition {
+                    self.check_condition(
+                        scene,
+                        Some(step_index),
+                        &format!("{hf}.condition"),
+                        condition,
+                    );
+                }
+                self.check_effects(scene, &hf, &h.effects);
+            }
+        }
+        if views.is_empty() && total_hotspots == 0 {
+            self.push(
+                Severity::Error,
+                IssueKind::HotspotInvalid,
+                Some(scene),
+                Some(step_index),
+                format!("{base}.hotspots"),
+                "Hotspots step has no hotspots.".into(),
+                &[("reason", "empty_hotspots")],
+            );
+        }
+        if *complete == HotspotComplete::AllRequired {
+            if required_count == 0 {
+                self.push(
+                    Severity::Error,
+                    IssueKind::HotspotInvalid,
+                    Some(scene),
+                    Some(step_index),
+                    &base,
+                    "complete: all_required needs at least one required hotspot.".into(),
+                    &[("reason", "no_required")],
+                );
+            }
+            if conditional_required > 0 {
+                self.push(
+                    Severity::Warning,
+                    IssueKind::HotspotInvalid,
+                    Some(scene),
+                    Some(step_index),
+                    &base,
+                    "A required hotspot has a condition; completion may be impossible.".into(),
+                    &[("reason", "conditional_required")],
+                );
+            }
+        }
+        let all_conditional = total_hotspots > 0
+            && all_groups
+                .iter()
+                .all(|(_, g)| g.iter().all(|h| h.condition.is_some()));
+        if all_conditional {
+            self.push(
+                Severity::Warning,
+                IssueKind::HotspotInvalid,
+                Some(scene),
+                Some(step_index),
+                &base,
+                "All hotspots are conditional; the step may be skipped when none are visible."
+                    .into(),
+                &[("reason", "all_conditional")],
+            );
+        }
     }
 
     fn check_insert_id(&mut self, scene: &str, step: Option<usize>, insert: &str) {
@@ -1367,56 +2107,22 @@ impl<'a> Validator<'a> {
         field: &str,
         t: &crate::model::Transition,
     ) {
-        use crate::model::TransitionKind;
-        let allowed = matches!(
-            t.kind,
-            TransitionKind::None
-                | TransitionKind::Fade
-                | TransitionKind::Dissolve
-                | TransitionKind::Slide
-                | TransitionKind::Zoom
-                | TransitionKind::FadeZoom
-        );
-        if !allowed {
-            self.push(
-                Severity::Error,
-                IssueKind::InsertValue,
-                Some(scene),
-                step,
-                field,
-                format!("Transition kind {:?} is not allowed on inserts.", t.kind),
-                &[("reason", "transition_kind")],
-            );
-        }
-        if !(0.0..=5000.0).contains(&t.duration_ms) || !t.duration_ms.is_finite() {
-            self.push(
-                Severity::Error,
-                IssueKind::InsertValue,
-                Some(scene),
-                step,
-                field,
-                format!(
-                    "Transition duration_ms must be 0..=5000 (got {}).",
-                    t.duration_ms
-                ),
-                &[
-                    ("value", &t.duration_ms.to_string()),
-                    ("reason", "duration"),
-                ],
-            );
-        }
-        for scale in [t.scale_from, t.scale_to].into_iter().flatten() {
-            if !(0.1..=4.0).contains(&scale) || !scale.is_finite() {
-                self.push(
-                    Severity::Error,
-                    IssueKind::InsertValue,
-                    Some(scene),
-                    step,
-                    field,
-                    format!("Transition scale must be 0.1..=4 (got {scale})."),
-                    &[("value", &scale.to_string()), ("reason", "scale")],
-                );
+        for problem in
+            crate::transitions::validate(t, crate::transitions::TransitionContext::Insert)
+        {
+            let mut params = vec![("reason", problem.reason)];
+            if let Some(value) = problem.value.as_deref() {
+                params.push(("value", value));
             }
+            self.push(
+                Severity::Error,
+                IssueKind::InsertValue,
+                Some(scene),
+                step,
+                field,
+                problem.message,
+                &params,
+            );
         }
     }
 
@@ -1559,6 +2265,15 @@ impl<'a> Validator<'a> {
                         &format!("options[{index}].text"),
                         &option.text,
                     );
+                    if let Some(transition) = &option.transition {
+                        self.check_transition(
+                            scene_id,
+                            None,
+                            &format!("options[{index}].transition"),
+                            transition,
+                            crate::transitions::TransitionContext::Scene,
+                        );
+                    }
                     self.check_rich_text(
                         Some(scene_id),
                         None,
@@ -1917,6 +2632,54 @@ fn value_kind_name(value: &Value) -> &'static str {
         Value::Int(_) => "an integer",
         Value::Text(_) => "text",
     }
+}
+
+/// Visible frame at 16:9 is the full 0..1 image; 4:3 shows x 0.125..0.875
+/// and 21:9 shows y 0.119..0.881 of the 16:9 cover image. Warn when the area
+/// is not fully visible at some aspect ratio.
+fn aspect_outside(x1: f64, y1: f64, x2: f64, y2: f64) -> bool {
+    let in_4_3 = x1 >= 0.125 && x2 <= 0.875 && y1 >= 0.0 && y2 <= 1.0;
+    let in_21_9 = x1 >= 0.0 && x2 <= 1.0 && y1 >= 0.119 && y2 <= 0.881;
+    !in_4_3 || !in_21_9
+}
+
+fn polygon_self_intersects(points: &[crate::model::FractionPoint]) -> bool {
+    fn orient(
+        a: &crate::model::FractionPoint,
+        b: &crate::model::FractionPoint,
+        c: &crate::model::FractionPoint,
+    ) -> f64 {
+        (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+    }
+    fn seg(
+        a: &crate::model::FractionPoint,
+        b: &crate::model::FractionPoint,
+        c: &crate::model::FractionPoint,
+        d: &crate::model::FractionPoint,
+    ) -> bool {
+        let o1 = orient(a, b, c);
+        let o2 = orient(a, b, d);
+        let o3 = orient(c, d, a);
+        let o4 = orient(c, d, b);
+        (o1 > 0.0) != (o2 > 0.0) && (o3 > 0.0) != (o4 > 0.0)
+    }
+    let n = points.len();
+    for i in 0..n {
+        for j in (i + 2)..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            if seg(
+                &points[i],
+                &points[(i + 1) % n],
+                &points[j],
+                &points[(j + 1) % n],
+            ) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]

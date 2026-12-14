@@ -611,6 +611,18 @@
   },
   {
     "severity": "warning",
+    "kind": "font_fallback",
+    "field": "fonts",
+    "message": "Custom font `assets/fonts/MyFont.otf` has no bold face; faux bold will be used.",
+    "params": {
+      "field": "fonts",
+      "reason": "faux",
+      "style": "bold",
+      "value": "assets/fonts/MyFont.otf"
+    }
+  },
+  {
+    "severity": "warning",
     "kind": "animated_gif_raw",
     "field": "assets/images/raw.gif",
     "message": "`assets/images/raw.gif` is an animated GIF (12 frames) — import it as an animation asset.",
@@ -1298,6 +1310,396 @@
       "span": "15..23",
       "tag": "speed",
       "tag_source": "{speed}"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `kind`",
+    "params": {
+      "field": "v7",
+      "reason": "kind"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `duration`",
+    "params": {
+      "field": "v7",
+      "reason": "duration"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `wait`",
+    "params": {
+      "field": "v7",
+      "reason": "wait"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `scale`",
+    "params": {
+      "field": "v7",
+      "reason": "scale"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `phase`",
+    "params": {
+      "field": "v7",
+      "reason": "phase"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `color`",
+    "params": {
+      "field": "v7",
+      "reason": "color"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `direction`",
+    "params": {
+      "field": "v7",
+      "reason": "direction"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "transition_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `continue_transition`",
+    "params": {
+      "field": "v7",
+      "reason": "continue_transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `hotspots_and_views`",
+    "params": {
+      "field": "v7",
+      "reason": "hotspots_and_views"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `view_count`",
+    "params": {
+      "field": "v7",
+      "reason": "view_count"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `view_id`",
+    "params": {
+      "field": "v7",
+      "reason": "view_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `duplicate_view`",
+    "params": {
+      "field": "v7",
+      "reason": "duplicate_view"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `view_background`",
+    "params": {
+      "field": "v7",
+      "reason": "view_background"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `view_camera`",
+    "params": {
+      "field": "v7",
+      "reason": "view_camera"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `view_nav`",
+    "params": {
+      "field": "v7",
+      "reason": "view_nav"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `hotspot_count`",
+    "params": {
+      "field": "v7",
+      "reason": "hotspot_count"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `hotspot_id`",
+    "params": {
+      "field": "v7",
+      "reason": "hotspot_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `duplicate_hotspot`",
+    "params": {
+      "field": "v7",
+      "reason": "duplicate_hotspot"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `area_target_xor`",
+    "params": {
+      "field": "v7",
+      "reason": "area_target_xor"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `rect_bounds`",
+    "params": {
+      "field": "v7",
+      "reason": "rect_bounds"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `polygon_points`",
+    "params": {
+      "field": "v7",
+      "reason": "polygon_points"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `polygon_bounds`",
+    "params": {
+      "field": "v7",
+      "reason": "polygon_bounds"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `polygon_self_intersection`",
+    "params": {
+      "field": "v7",
+      "reason": "polygon_self_intersection"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `unknown_target`",
+    "params": {
+      "field": "v7",
+      "reason": "unknown_target"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `hover_image`",
+    "params": {
+      "field": "v7",
+      "reason": "hover_image"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `required_goto`",
+    "params": {
+      "field": "v7",
+      "reason": "required_goto"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `missing_target`",
+    "params": {
+      "field": "v7",
+      "reason": "missing_target"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `empty_examine`",
+    "params": {
+      "field": "v7",
+      "reason": "empty_examine"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `examine_step`",
+    "params": {
+      "field": "v7",
+      "reason": "examine_step"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `examine_nested`",
+    "params": {
+      "field": "v7",
+      "reason": "examine_nested"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `missing_then`",
+    "params": {
+      "field": "v7",
+      "reason": "missing_then"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `empty_hotspots`",
+    "params": {
+      "field": "v7",
+      "reason": "empty_hotspots"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `no_required`",
+    "params": {
+      "field": "v7",
+      "reason": "no_required"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `conditional_required`",
+    "params": {
+      "field": "v7",
+      "reason": "conditional_required"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `all_conditional`",
+    "params": {
+      "field": "v7",
+      "reason": "all_conditional"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `all_hidden`",
+    "params": {
+      "field": "v7",
+      "reason": "all_hidden"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `tiny_target`",
+    "params": {
+      "field": "v7",
+      "reason": "tiny_target"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `overlap`",
+    "params": {
+      "field": "v7",
+      "reason": "overlap"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "hotspot_invalid",
+    "field": "v7",
+    "message": "v7 fixture issue `aspect_outside`",
+    "params": {
+      "field": "v7",
+      "reason": "aspect_outside"
     }
   }
 ]

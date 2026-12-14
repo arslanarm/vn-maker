@@ -273,7 +273,7 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
   await page.getByRole("button", { name: "Add step" }).click();
   const form = page.locator(".inspector div.form").first();
   await form.getByRole("button", { name: "+ Option" }).click();
-  await form.locator('input[data-issue-field="options[1].label"]').fill("Leave");
+  await form.locator('[data-issue-field="options[1].label"]').fill("Leave");
   const option2 = form.locator(".nested-item", { hasText: "Option 2" });
   await option2.getByLabel("Only show when conditions hold").check();
   await option2.getByRole("button", { name: "+ Condition" }).click();

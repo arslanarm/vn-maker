@@ -19,6 +19,7 @@ pub mod save;
 pub mod screens;
 pub mod story;
 pub mod theme;
+pub mod transitions;
 pub mod validate;
 
 pub use bundle::*;

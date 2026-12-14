@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -202,6 +202,10 @@ pub struct Scene {
     pub steps: Vec<Step>,
     /// What happens after the last step.
     pub exit: Exit,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter_transition: Option<Transition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_transition: Option<Transition>,
 }
 
 /// Position in the branching graph.
@@ -225,6 +229,8 @@ pub enum Step {
         #[serde(default)]
         id: String,
         asset: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition: Option<Transition>,
     },
     /// Show (or move/restyle) a character sprite at a position.
     Show {
@@ -237,12 +243,20 @@ pub enum Step {
             ts(type = "\"left\" | \"center\" | \"right\" | { x: number }")
         )]
         position: Position,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition: Option<Transition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        move_transition: Option<Transition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expression_transition: Option<Transition>,
     },
     /// Hide a character sprite.
     Hide {
         #[serde(default)]
         id: String,
         character: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition: Option<Transition>,
     },
     /// One dialogue line. `speaker` is a character id when it matches one,
     /// otherwise a literal display name; absent for narration.
@@ -287,6 +301,8 @@ pub enum Step {
         to: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         when: Option<Condition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition: Option<Transition>,
     },
     /// Set a story variable.
     Set {
@@ -373,6 +389,173 @@ pub enum Step {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         transition: Option<Transition>,
     },
+    /// Point-and-click hotspots (flat list or multi-view investigation).
+    Hotspots {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        complete: HotspotComplete,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        appear_transition: Option<Transition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_transition: Option<Transition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view_transition: Option<Transition>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hotspots: Vec<Hotspot>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        views: Vec<HotspotView>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum HotspotComplete {
+    #[default]
+    Manual,
+    AllRequired,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum HotspotCursor {
+    #[default]
+    Pointer,
+    Default,
+    Crosshair,
+    Help,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FractionPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum HotspotArea {
+    Rect { x: f64, y: f64, w: f64, h: f64 },
+    Polygon { points: Vec<FractionPoint> },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum HotspotTarget {
+    Sprite { character: String },
+    Insert { insert: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum HotspotThen {
+    Goto { goto: String },
+    Continue(ContinueWord),
+    Examine { examine: Examine },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Examine {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Hotspot {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<HotspotArea>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<HotspotTarget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+    pub cursor: HotspotCursor,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    pub once: bool,
+    pub required: bool,
+    pub then: Option<HotspotThen>,
+}
+
+impl Default for Hotspot {
+    fn default() -> Self {
+        Hotspot {
+            id: String::new(),
+            area: None,
+            target: None,
+            tooltip: None,
+            cursor: HotspotCursor::Pointer,
+            hover_image: None,
+            condition: None,
+            effects: Vec::new(),
+            once: false,
+            required: false,
+            then: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct HotspotNav {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub up: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub down: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct HotspotCamera {
+    pub zoom: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Default for HotspotCamera {
+    fn default() -> Self {
+        HotspotCamera {
+            zoom: 1.0,
+            x: 0.5,
+            y: 0.5,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct HotspotView {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera: Option<HotspotCamera>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nav: Option<HotspotNav>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hotspots: Vec<Hotspot>,
 }
 
 fn is_box_presentation(value: &LinePresentation) -> bool {
@@ -443,14 +626,18 @@ pub enum TransitionPhase {
     In,
 }
 
-/// Shared transition shape folded into project v6 (inserts and later v7 steps).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Shared transition patch folded into project v6/v7. Absent fields are
+/// `None` and inherit field-wise from lower-priority patches/theme defaults.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Transition {
-    pub kind: TransitionKind,
-    pub duration_ms: f64,
-    pub easing: Easing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TransitionKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub easing: Option<Easing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<TransitionDirection>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -461,25 +648,10 @@ pub struct Transition {
     pub scale_from: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale_to: Option<f64>,
-    pub skippable: bool,
-    pub wait: bool,
-}
-
-impl Default for Transition {
-    fn default() -> Self {
-        Transition {
-            kind: TransitionKind::None,
-            duration_ms: 0.0,
-            easing: Easing::EaseInOut,
-            direction: None,
-            color: None,
-            phase: None,
-            scale_from: None,
-            scale_to: None,
-            skippable: true,
-            wait: false,
-        }
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skippable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wait: Option<bool>,
 }
 
 /// Settled background filter state.
@@ -561,7 +733,8 @@ impl Step {
             | Step::CameraShake { id, .. }
             | Step::SceneEffect { id, .. }
             | Step::InsertShow { id, .. }
-            | Step::InsertHide { id, .. } => id,
+            | Step::InsertHide { id, .. }
+            | Step::Hotspots { id, .. } => id,
         }
     }
 }
@@ -632,6 +805,8 @@ pub struct StepChoiceOption {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
     pub then: StepThen,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
 }
 
 /// What follows a mid-scene choice option.
@@ -686,6 +861,8 @@ pub struct ChoiceOption {
     /// Variable assignments applied when this option is chosen.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
 }
 
 /// One case of a `branch` exit.

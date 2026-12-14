@@ -100,6 +100,21 @@ fn fixture_issues() -> Vec<Issue> {
         message: "No font is available.".into(),
         params: [("field".to_string(), "font".to_string())].into(),
     });
+    let mut faux_params = BTreeMap::new();
+    faux_params.insert("field".to_string(), "fonts".to_string());
+    faux_params.insert("value".to_string(), "assets/fonts/MyFont.otf".to_string());
+    faux_params.insert("reason".to_string(), "faux".to_string());
+    faux_params.insert("style".to_string(), "bold".to_string());
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::FontFallback,
+        scene: None,
+        step: None,
+        field: "fonts".into(),
+        message: "Custom font `assets/fonts/MyFont.otf` has no bold face; faux bold will be used."
+            .into(),
+        params: faux_params,
+    });
     issues.push(animated_gif_hint("assets/images/raw.gif", 12));
     issues.extend(validate_animation_with_dims(
         "assets/images/broken.anim.json",
@@ -213,6 +228,47 @@ fn fixture_issues() -> Vec<Issue> {
                 )
             }),
     );
+    for (kind, reasons) in [
+        (
+            IssueKind::TransitionInvalid,
+            vn_core::transitions::TRANSITION_REASONS,
+        ),
+        (
+            IssueKind::HotspotInvalid,
+            vn_core::validate::HOTSPOT_REASONS,
+        ),
+    ] {
+        for reason in reasons {
+            let mut params = BTreeMap::new();
+            params.insert("field".to_string(), "v7".to_string());
+            params.insert("reason".to_string(), (*reason).to_string());
+            issues.push(Issue {
+                severity: if matches!(
+                    *reason,
+                    "continue_transition"
+                        | "unknown_target"
+                        | "required_goto"
+                        | "empty_examine"
+                        | "conditional_required"
+                        | "all_conditional"
+                        | "all_hidden"
+                        | "tiny_target"
+                        | "overlap"
+                        | "aspect_outside"
+                ) {
+                    Severity::Warning
+                } else {
+                    Severity::Error
+                },
+                kind,
+                scene: None,
+                step: None,
+                field: "v7".into(),
+                message: format!("v7 fixture issue `{reason}`"),
+                params,
+            });
+        }
+    }
     issues
 }
 

@@ -566,6 +566,9 @@ impl<'a> Story<'a> {
                     .map(|step| step.id().to_string())
                     .filter(|id| !id.is_empty());
                 match step {
+                    Step::Hotspots { .. } => {
+                        continue;
+                    }
                     Step::Background { asset, .. } => {
                         self.state.visual.background = Some(asset.clone());
                         self.state.visual.current_line = None;

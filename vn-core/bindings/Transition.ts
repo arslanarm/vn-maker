@@ -5,6 +5,7 @@ import type { TransitionKind } from "./TransitionKind";
 import type { TransitionPhase } from "./TransitionPhase";
 
 /**
- * Shared transition shape folded into project v6 (inserts and later v7 steps).
+ * Shared transition patch folded into project v6/v7. Absent fields are
+ * `None` and inherit field-wise from lower-priority patches/theme defaults.
  */
-export type Transition = { kind: TransitionKind, duration_ms: number, easing: Easing, direction: TransitionDirection | null, color: string | null, phase: TransitionPhase | null, scale_from: number | null, scale_to: number | null, skippable: boolean, wait: boolean, };
+export type Transition = { kind: TransitionKind | null, duration_ms: number | null, easing: Easing | null, direction: TransitionDirection | null, color: string | null, phase: TransitionPhase | null, scale_from: number | null, scale_to: number | null, skippable: boolean | null, wait: boolean | null, };

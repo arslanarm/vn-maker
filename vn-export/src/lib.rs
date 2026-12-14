@@ -334,13 +334,19 @@ fn font_text(project: &Project) -> String {
                     text.push_str(speaker);
                     text.push(' ');
                 }
-                text.push_str(line);
+                text.push_str(&vn_core::rich::plain_text(line));
                 text.push('\n');
+            }
+            if let Step::Choice { options, .. } = step {
+                for option in options {
+                    text.push_str(&vn_core::rich::plain_text(&option.label));
+                    text.push('\n');
+                }
             }
         }
         if let Exit::Choice { options } = &scene.exit {
             for option in options {
-                text.push_str(&option.text);
+                text.push_str(&vn_core::rich::plain_text(&option.text));
                 text.push('\n');
             }
         }

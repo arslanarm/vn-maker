@@ -293,6 +293,8 @@ pub fn create_project(
                 graph_pos: GraphPos { x: 0.0, y: 0.0 },
                 steps: Vec::new(),
                 exit: Exit::End,
+                enter_transition: None,
+                exit_transition: None,
             },
         )]),
     };
@@ -433,6 +435,8 @@ mod tests {
                 graph_pos: GraphPos { x: 0.0, y: 0.0 },
                 steps: Vec::new(),
                 exit: Exit::End,
+                enter_transition: None,
+                exit_transition: None,
             },
         );
         let result = write_project(&root, &project, &None).unwrap();
@@ -505,6 +509,7 @@ mod tests {
             .push(vn_core::Step::Background {
                 id: "bg".into(),
                 asset: "assets/images/sub/x.anim.json".into(),
+                transition: None,
             });
         let report = validate_project(&root, &project, &None).unwrap();
         assert!(
