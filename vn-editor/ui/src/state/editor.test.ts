@@ -61,6 +61,8 @@ function api(): EditorApi {
     })),
     revealExport: vi.fn(async () => undefined),
     previewStart: vi.fn(async () => ({ url: "/?preview=1&scene=start", mock: true })),
+    previewStill: vi.fn(async () => ({ url: "/mock-player/index.html?still=1&audio=0", mock: true })),
+    previewStillCleanup: vi.fn(async () => undefined),
   };
 }
 

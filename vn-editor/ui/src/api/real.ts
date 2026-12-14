@@ -114,4 +114,6 @@ export const tauriApi: EditorApi = {
   },
   revealExport: () => invoke("export_reveal"),
   previewStart: (req) => invoke("preview_start", args(req)),
+  previewStill: (req) => invoke("preview_still", args(req)),
+  previewStillCleanup: (req) => invoke("preview_still_cleanup", args(req)),
 };
