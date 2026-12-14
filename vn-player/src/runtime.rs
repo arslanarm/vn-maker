@@ -2616,10 +2616,6 @@ fn effects_set_instant(instant: bool) {
     EFFECTS_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn effects_instant() -> bool {
-    EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 thread_local! {
     static EFFECTS: RefCell<crate::effects::EffectsAnim> =
         RefCell::new(crate::effects::EffectsAnim::default());

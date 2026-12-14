@@ -100,7 +100,7 @@ mod tests {
 
 #[cfg(feature = "runtime")]
 mod gpu {
-    use super::{gaussian_kernel, reduced_size, BlurSettings, MAX_RADIUS};
+    use super::{reduced_size, BlurSettings, MAX_RADIUS};
     use macroquad::material::{
         gl_use_default_material, gl_use_material, load_material, Material, MaterialParams,
     };
@@ -298,10 +298,6 @@ void main() {
             );
             gl_use_default_material();
         });
-    }
-
-    pub fn kernel_len(radius: f64) -> usize {
-        gaussian_kernel(radius).len()
     }
 }
 
