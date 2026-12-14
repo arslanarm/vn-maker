@@ -446,14 +446,3 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .line-presentation { display: grid; gap: 0.25rem; }
 .form .rich-input { background: transparent; color: transparent; border: 0; border-radius: 0; padding: 0.5rem 0.6rem; resize: vertical; -webkit-text-fill-color: transparent; }
 .form .rich-highlight { padding: 0.5rem 0.6rem; }
-
-/* Scene effects and inserts */
-.effect-row { display: grid; gap: 0.25rem; }
-.color-text { width: 6.5rem; }
-.insert-transition { display: grid; gap: 0.4rem; border-top: 1px solid #26344d; padding-top: 0.5rem; }
-.theme-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 0.35rem; }
-.theme-compact-field { display: grid; grid-template-columns: 1fr; gap: 0.15rem; align-items: stretch; font-size: 0.8rem; }
-.theme-compact-field input { width: 100%; min-width: 0; }
-.theme-face { margin-top: 0.35rem; padding-left: 0.5rem; border-left: 2px solid #26344d; }
-.theme-choice-font { border: 1px solid #2b3a55; border-radius: 8px; padding: 0.5rem; display: grid; gap: 0.4rem; margin: 0.4rem 0; }
-.insert-style-card { border: 1px solid #2b3a55; border-radius: 8px; padding: 0.5rem; display: grid; gap: 0.45rem; margin: 0.4rem 0; }

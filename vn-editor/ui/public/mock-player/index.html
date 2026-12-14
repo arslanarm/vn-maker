@@ -15,10 +15,6 @@
       body.still #still-stage { display: block; position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
       #still-stage .still-scene { position: absolute; inset: 0; transform-origin: center center; overflow: hidden; background: #0a0e1a; }
       #still-stage .still-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-      #still-stage .still-bg-tint { position: absolute; inset: 0; pointer-events: none; }
-      #still-stage .still-inserts { position: absolute; inset: 0; pointer-events: none; }
-      #still-stage .still-insert { position: absolute; transform: translate(-50%, -50%); box-sizing: border-box; background-size: 100% 100%; background-repeat: no-repeat; }
-      #still-stage .still-insert-img { display: block; width: 100%; height: 100%; object-fit: contain; }
       #still-stage .still-sprite { position: absolute; bottom: 6%; max-height: 82%; max-width: 46%; object-fit: contain; transform: translateX(-50%); }
       #still-stage .still-sprite.left { left: 22%; }
       #still-stage .still-sprite.center { left: 50%; }
@@ -47,9 +43,7 @@
     <div id="still-stage" data-testid="mock-still-stage">
       <div class="still-scene" id="still-scene" data-testid="mock-still-scene">
         <img class="still-bg" id="still-bg" alt="" />
-        <div class="still-bg-tint" id="still-bg-tint"></div>
         <div id="still-sprites"></div>
-        <div class="still-inserts" id="still-inserts"></div>
         <div id="still-choices" class="still-choices"></div>
         <div class="still-line" id="still-line"></div>
       </div>
@@ -97,8 +91,6 @@
       const sceneLayer = document.getElementById("still-scene") || document.querySelector(".still-scene");
       const bg = document.getElementById("still-bg");
       const sprites = document.getElementById("still-sprites");
-      const bgTint = document.getElementById("still-bg-tint");
-      const inserts = document.getElementById("still-inserts");
       const line = document.getElementById("still-line");
       const choices = document.getElementById("still-choices");
       let currentState = null;
@@ -186,28 +178,6 @@
           bg.removeAttribute("src");
           bg.style.display = "none";
         }
-        const fx = visual.effects || {};
-        const blur = Number(fx.blur || 0);
-        const dim = Number(fx.dim || 0);
-        const desat = Number(fx.desaturate || 0);
-        bg.dataset.blur = String(blur);
-        bg.dataset.dim = String(dim);
-        bg.dataset.desaturate = String(desat);
-        const blurPx = blur > 0 ? Math.max(0.5, blur * 0.6) : 0;
-        bg.style.filter = blur > 0 || dim > 0 || desat > 0
-          ? `blur(${blurPx}px) brightness(${1 - dim}) saturate(${1 - desat})`
-          : "";
-        if (bgTint) {
-          if (fx.tint && Number(fx.tint_strength || 0) > 0) {
-            bgTint.style.background = fx.tint;
-            bgTint.style.opacity = String(Math.max(0, Math.min(1, Number(fx.tint_strength))));
-            bgTint.dataset.tint = fx.tint;
-          } else {
-            bgTint.style.background = "transparent";
-            bgTint.style.opacity = "0";
-            bgTint.removeAttribute("data-tint");
-          }
-        }
         sprites.innerHTML = "";
         const order = Array.isArray(visual.sprite_order) && visual.sprite_order.length ? visual.sprite_order : Object.keys(visual.sprites || {});
         for (const id of order) {
@@ -219,55 +189,6 @@
           if (typeof sprite.position === "object" && sprite.position) img.style.left = Number(sprite.position.x) * 100 + "%";
           img.dataset.sprite = id;
           sprites.appendChild(img);
-        }
-        if (inserts) {
-          inserts.innerHTML = "";
-          const insertMap = visual.inserts || {};
-          let order = Array.isArray(visual.insert_order) && visual.insert_order.length ? visual.insert_order.slice() : Object.keys(insertMap);
-          for (const id of Object.keys(insertMap)) {
-            if (!order.includes(id)) order.push(id);
-          }
-          order = order.filter((id) => insertMap[id]);
-          order.sort((a, b) => Number(insertMap[a].z || 0) - Number(insertMap[b].z || 0));
-          for (const id of order) {
-            const item = insertMap[id];
-            const el = document.createElement("div");
-            el.className = "still-insert";
-            el.dataset.insert = id;
-            el.dataset.style = item.style || "default";
-            const x = Number(item.position?.x ?? 0.5);
-            const y = Number(item.position?.y ?? 0.43);
-            const width = Number(item.width ?? 0.24);
-            el.style.left = x * 100 + "%";
-            el.style.top = y * 100 + "%";
-            el.style.width = width * 100 + "%";
-            if (item.height != null) el.style.height = Number(item.height) * 100 + "%";
-            const style = (state.insertStyles || {})[item.style || "default"] || {};
-            if (style.background) el.style.backgroundColor = style.background;
-            if (style.opacity != null) el.style.opacity = String(style.opacity);
-            if (style.border && Number(style.border.width || 0) > 0) {
-              el.style.border = Number(style.border.width) + "px solid " + (style.border.color || "#ffffff");
-            }
-            if (style.padding) {
-              const pad = (v) => (Number(v || 0) * 0.5) + "px";
-              el.style.padding = pad(style.padding.top) + " " + pad(style.padding.right) + " " + pad(style.padding.bottom) + " " + pad(style.padding.left);
-            }
-            if (style.shadow) {
-              const sh = style.shadow;
-              el.style.boxShadow = `${Number(sh.offset_x || 0) * 0.5}px ${Number(sh.offset_y || 0) * 0.5}px 6px ${sh.color || "#000000"}`;
-            }
-            if (style.frame) {
-              el.style.backgroundImage = `url("/mock-demo/${style.frame}")`;
-            }
-            if (item.asset) {
-              const img = document.createElement("img");
-              img.className = "still-insert-img";
-              img.src = "/mock-demo/" + item.asset;
-              img.alt = "";
-              el.appendChild(img);
-            }
-            inserts.appendChild(el);
-          }
         }
         if (state.line) {
           line.hidden = false;

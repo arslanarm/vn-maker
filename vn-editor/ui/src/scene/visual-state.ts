@@ -9,19 +9,6 @@ export interface VisualStateAt {
     sprites: Record<string, { expression: string; position: "left" | "center" | "right" | { x: number }; asset?: string | null }>;
     sprite_order?: string[];
     camera?: { zoom: number; x: number; y: number };
-    effects?: { blur: number; dim: number; tint?: string | null; tint_strength: number; desaturate: number };
-    inserts?: Record<string, {
-      insert: string;
-      asset?: string | null;
-      character?: string | null;
-      expression?: string | null;
-      position: { x: number; y: number };
-      width: number;
-      height?: number | null;
-      style: string;
-      z: number;
-    }>;
-    insert_order?: string[];
   };
   line: {
     speaker?: string | null;
@@ -33,7 +20,6 @@ export interface VisualStateAt {
     runs?: import("../rich/rich-text").RichRun[];
   } | null;
   captionStyle?: Record<string, unknown> | null;
-  insertStyles?: Record<string, unknown> | null;
   choice: { text: string; target: string; runs?: import("../rich/rich-text").RichRun[] }[];
   assumed: string[];
   finished: boolean;
