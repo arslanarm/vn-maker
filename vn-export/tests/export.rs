@@ -1771,3 +1771,212 @@ fn template_gate_refuses_hotspots_until_player_supports_them() {
     assert_eq!(vn_export::TemplateMeta::current().hotspots_version, 0);
     std::fs::remove_dir_all(dir).ok();
 }
+
+fn rich_font_project(root: &Path, steps: &str, theme: &str, assets: &[(&str, &[u8])]) {
+    minimal_project(root, steps);
+    let project_path = root.join("project.json");
+    let text = std::fs::read_to_string(&project_path).unwrap().replacen(
+        "\"format_version\":1",
+        "\"format_version\":7",
+        1,
+    );
+    std::fs::write(&project_path, text).unwrap();
+    write(&root.join("theme.json"), theme.as_bytes());
+    write(&root.join("ASSETS.md"), b"credits");
+    for (name, bytes) in assets {
+        write(&root.join(name), bytes);
+    }
+}
+
+#[test]
+fn rich_tags_are_stripped_from_font_collection() {
+    let dir = temp_dir("rich-text-collect");
+    let project = dir.join("project");
+    rich_font_project(
+        &project,
+        r#"{"type":"line","text":"{b}X{/b} {{ok} {color=#f00}Y{/color}"}"#,
+        "{}",
+        &[],
+    );
+    let files = std::collections::BTreeMap::from([
+        (
+            "project.json".to_string(),
+            std::fs::read_to_string(project.join("project.json")).unwrap(),
+        ),
+        (
+            "scenes/s.json".to_string(),
+            std::fs::read_to_string(project.join("scenes/s.json")).unwrap(),
+        ),
+    ]);
+    let loaded = vn_core::Project::from_files(files).unwrap();
+    let text = vn_export::collect_font_text(&loaded);
+    assert!(text.contains('X') && text.contains('Y'), "{text}");
+    assert!(text.contains("{ok}"), "{text}");
+    for tag in ["{b}", "{/b}", "{color", "{/color}"] {
+        assert!(
+            !text.contains(tag),
+            "tag {tag} leaked into subset text: {text}"
+        );
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn rich_face_coverage_licences_and_faux_warning() {
+    let noto = std::fs::read(repo_path("vn-player/assets/font/NotoSansCJKsc-subset.otf")).unwrap();
+    let ofl = std::fs::read(repo_path("vn-player/assets/font/OFL.txt")).unwrap();
+    let latin = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .unwrap();
+    let latin_license = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-LICENSE.txt",
+    ))
+    .unwrap();
+    let dir = temp_dir("rich-face");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    rich_font_project(
+        &project,
+        r#"{"type":"line","id":"l","text":"{b}龍{/b} A"}"#,
+        r##"{"fonts":{"dialogue":{"path":"assets/fonts/MyFont.otf","license":"assets/fonts/MyFont-LICENSE.txt","bold":{"path":"assets/fonts/Bold.ttf","license":"assets/fonts/Bold-LICENSE.txt"}}},"choices":{"button":{"text":{"font":"dialogue"}}}}"##,
+        &[
+            ("assets/fonts/MyFont.otf", &noto),
+            ("assets/fonts/MyFont-LICENSE.txt", &ofl),
+            ("assets/fonts/Bold.ttf", &latin),
+            ("assets/fonts/Bold-LICENSE.txt", &latin_license),
+        ],
+    );
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        report.warnings.iter().any(|w| {
+            w.kind == IssueKind::UnrenderableCharacters
+                && w.params.get("value").map(String::as_str) == Some("assets/fonts/Bold.ttf")
+                && w.message.contains("龍")
+        }),
+        "{:?}",
+        report.warnings
+    );
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.params.get("value").map(String::as_str) == Some("assets/fonts/MyFont.otf")),
+        "{:?}",
+        report.warnings
+    );
+    let entries = tar_entries(&report.output);
+    let names: Vec<String> = entries.iter().map(|(n, _, _)| n.clone()).collect();
+    assert!(
+        names.iter().any(|n| n.contains("font-Bold.txt")),
+        "{names:?}"
+    );
+    let notices = String::from_utf8(
+        find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt")
+            .2
+            .clone(),
+    )
+    .unwrap();
+    assert!(notices.contains("font assets/fonts/Bold.ttf"), "{notices}");
+    assert!(notices.contains("dialogue bold"), "{notices}");
+    // Remove bold face: preflight faux warning.
+    write(&project.join("theme.json"), br##"{"fonts":{"dialogue":{"path":"assets/fonts/MyFont.otf","license":"assets/fonts/MyFont-LICENSE.txt"}}}"##);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out2"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.kind == IssueKind::FontFallback && w.message.contains("faux bold")),
+        "{:?}",
+        report.warnings
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn caption_and_player_choice_fonts_are_collected_and_licensed() {
+    let noto = std::fs::read(repo_path("vn-player/assets/font/NotoSansCJKsc-subset.otf")).unwrap();
+    let ofl = std::fs::read(repo_path("vn-player/assets/font/OFL.txt")).unwrap();
+    let latin = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .unwrap();
+    let latin_license = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-LICENSE.txt",
+    ))
+    .unwrap();
+    let dir = temp_dir("caption-choice-font");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    rich_font_project(
+        &project,
+        r#"{"type":"line","id":"c","text":"龍","presentation":"caption","caption_style":"promise"},{"type":"line","id":"l","text":"{font=reader}龍{/font}"}"#,
+        r##"{"fonts":{"dialogue":{"path":"assets/fonts/MyFont.otf","license":"assets/fonts/MyFont-LICENSE.txt"},"ui":{"path":"assets/fonts/Ui.ttf","license":"assets/fonts/Ui-LICENSE.txt"},"player_choices":[{"id":"reader","label":"Reader","path":"assets/fonts/Reader.ttf","license":"assets/fonts/Reader-LICENSE.txt","roles":["dialogue","name"]}]},"captions":{"styles":{"promise":{"font":"ui","size":32}}}}"##,
+        &[
+            ("assets/fonts/MyFont.otf", &noto),
+            ("assets/fonts/MyFont-LICENSE.txt", &ofl),
+            ("assets/fonts/Ui.ttf", &latin),
+            ("assets/fonts/Ui-LICENSE.txt", &latin_license),
+            ("assets/fonts/Reader.ttf", &latin),
+            ("assets/fonts/Reader-LICENSE.txt", &latin_license),
+        ],
+    );
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    for path in ["assets/fonts/Ui.ttf", "assets/fonts/Reader.ttf"] {
+        assert!(
+            report.warnings.iter().any(|w| {
+                w.kind == IssueKind::UnrenderableCharacters
+                    && w.params.get("value").map(String::as_str) == Some(path)
+                    && w.message.contains("龍")
+            }),
+            "missing warning for {path}: {:?}",
+            report.warnings
+        );
+    }
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.params.get("value").map(String::as_str) == Some("assets/fonts/MyFont.otf")),
+        "{:?}",
+        report.warnings
+    );
+    let entries = tar_entries(&report.output);
+    let notices = String::from_utf8(
+        find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt")
+            .2
+            .clone(),
+    )
+    .unwrap();
+    assert!(notices.contains("font choice reader"), "{notices}");
+    let names: Vec<String> = entries.iter().map(|(n, _, _)| n.clone()).collect();
+    assert!(
+        names.iter().any(|n| n.contains("font-Reader.txt")),
+        "{names:?}"
+    );
+    assert!(names.iter().any(|n| n.contains("font-Ui.txt")), "{names:?}");
+    std::fs::remove_dir_all(dir).ok();
+}

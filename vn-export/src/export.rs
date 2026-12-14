@@ -811,35 +811,58 @@ fn license_files(
             has_credits = true;
         }
         if let Some(theme) = opened.theme() {
-            let mut by_path: std::collections::BTreeMap<
-                String,
-                (vn_core::theme::FontSpec, Vec<&'static str>),
-            > = std::collections::BTreeMap::new();
+            let mut by_path: std::collections::BTreeMap<String, (String, Vec<String>)> =
+                std::collections::BTreeMap::new();
+            let mut add_font = |path: &str, license: &str, label: String| {
+                by_path
+                    .entry(path.to_string())
+                    .or_insert_with(|| (license.to_string(), Vec::new()))
+                    .1
+                    .push(label);
+            };
             for (role, spec) in [
                 ("dialogue", &theme.fonts.dialogue),
                 ("name", &theme.fonts.name),
                 ("ui", &theme.fonts.ui),
             ] {
                 if let Some(spec) = spec {
-                    by_path
-                        .entry(spec.path.clone())
-                        .or_insert_with(|| (spec.clone(), Vec::new()))
-                        .1
-                        .push(role);
+                    add_font(&spec.path, &spec.license, role.to_string());
+                    for (style, face) in [
+                        ("bold", &spec.bold),
+                        ("italic", &spec.italic),
+                        ("bold italic", &spec.bold_italic),
+                    ] {
+                        if let Some(face) = face {
+                            add_font(&face.path, &face.license, format!("{role} {style}"));
+                        }
+                    }
+                }
+            }
+            for choice in &theme.fonts.player_choices {
+                if let (Some(path), Some(license)) = (&choice.path, &choice.license) {
+                    let label = format!("font choice {}", choice.id);
+                    add_font(path, license, label.clone());
+                    for (style, face) in [
+                        ("bold", &choice.bold),
+                        ("italic", &choice.italic),
+                        ("bold italic", &choice.bold_italic),
+                    ] {
+                        if let Some(face) = face {
+                            add_font(&face.path, &face.license, format!("{label} {style}"));
+                        }
+                    }
                 }
             }
             let mut used_names = std::collections::BTreeSet::new();
-            for (path, (spec, roles)) in by_path {
-                let licence = opened
-                    .file(&spec.license)
-                    .ok_or_else(|| ExportError::Font {
-                        path: spec.license.clone(),
-                        message: "licence asset is missing from the bundle".into(),
-                    })?;
+            for (path, (license, labels)) in by_path {
+                let licence = opened.file(&license).ok_or_else(|| ExportError::Font {
+                    path: license.clone(),
+                    message: "licence asset is missing from the bundle".into(),
+                })?;
                 let name = unique_font_licence_name(&path, &mut used_names);
                 notices_extra.push(format!(
                     "font {path} — {name} — roles: {}",
-                    roles.join(", ")
+                    labels.join(", ")
                 ));
                 files.push((name, licence.to_vec()));
             }
@@ -1067,9 +1090,6 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
     }
 
     let mut out: [String; 3] = Default::default();
-    let dialogue_style = &theme.dialogue.text;
-    let name_style = &theme.dialogue.name.text;
-    let choice_style = &theme.choices.button.text;
     let menu_style = &theme.menus.button.text;
     let heading_style = &theme.menus.heading;
     let hint_style = &theme.menus.hint;
@@ -1105,6 +1125,7 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
     }
 
     // Names: all character display names and every speaker name on a line.
+    let name_style = &theme.dialogue.name.text;
     for character in project.characters.values() {
         add(
             &mut out,
@@ -1117,31 +1138,6 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
     // choice options their own button style.
     for scene in project.scenes.values() {
         add(&mut out, style_role(menu_style, FontRole::Ui), &scene.title);
-        for step in &scene.steps {
-            if let vn_core::Step::Line { speaker, text, .. } = step {
-                add(
-                    &mut out,
-                    style_role(dialogue_style, FontRole::Dialogue),
-                    text,
-                );
-                if let Some(speaker) = speaker {
-                    let resolved = project
-                        .character(speaker)
-                        .map(|character| character.display_name.as_str())
-                        .unwrap_or(speaker);
-                    add(&mut out, style_role(name_style, FontRole::Name), resolved);
-                }
-            }
-        }
-        if let vn_core::Exit::Choice { options } = &scene.exit {
-            for option in options {
-                add(
-                    &mut out,
-                    style_role(choice_style, FontRole::Dialogue),
-                    &option.text,
-                );
-            }
-        }
     }
 
     let strings = &theme.strings;
@@ -1213,6 +1209,139 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
 
 /// Subset every custom theme font in `files` to all rendered text.
 /// Coverage warnings use only the text actually drawn with that font's roles.
+#[derive(Clone, Debug)]
+struct FontChunk {
+    role: String,
+    font_override: Option<String>,
+    bold: bool,
+    italic: bool,
+    text: String,
+}
+
+fn role_name(role: vn_core::theme::FontRole) -> String {
+    match role {
+        vn_core::theme::FontRole::Dialogue => "dialogue".into(),
+        vn_core::theme::FontRole::Name => "name".into(),
+        vn_core::theme::FontRole::Ui => "ui".into(),
+    }
+}
+
+fn rich_font_chunks(project: &vn_core::Project, theme: &vn_core::theme::Theme) -> Vec<FontChunk> {
+    use vn_core::theme::FontRole;
+    let dialogue_role = role_name(theme.dialogue.text.font.unwrap_or(FontRole::Dialogue));
+    let name_role = role_name(theme.dialogue.name.text.font.unwrap_or(FontRole::Name));
+    let choice_role = role_name(theme.choices.button.text.font.unwrap_or(FontRole::Dialogue));
+    let mut chunks = Vec::new();
+    fn add_rich(chunks: &mut Vec<FontChunk>, base: &str, text: &str) {
+        for run in vn_core::rich::parse(text).runs {
+            if run.text.is_empty() {
+                continue;
+            }
+            chunks.push(FontChunk {
+                role: base.to_string(),
+                font_override: run.font.clone(),
+                bold: run.bold,
+                italic: run.italic,
+                text: run.text,
+            });
+        }
+    }
+    for scene in project.scenes.values() {
+        for step in &scene.steps {
+            match step {
+                vn_core::Step::Line {
+                    speaker,
+                    text,
+                    presentation,
+                    caption_style,
+                    ..
+                } => {
+                    let base_role = if *presentation == vn_core::model::LinePresentation::Caption {
+                        let style_id = caption_style.as_deref().unwrap_or("default");
+                        theme
+                            .captions
+                            .styles
+                            .get(style_id)
+                            .and_then(|style| style.font)
+                            .map(role_name)
+                            .unwrap_or_else(|| dialogue_role.clone())
+                    } else {
+                        dialogue_role.clone()
+                    };
+                    add_rich(&mut chunks, &base_role, text);
+                    if let Some(speaker) = speaker {
+                        let resolved = project
+                            .character(speaker)
+                            .map(|character| character.display_name.as_str())
+                            .unwrap_or(speaker);
+                        chunks.push(FontChunk {
+                            role: name_role.clone(),
+                            font_override: None,
+                            bold: false,
+                            italic: false,
+                            text: resolved.to_string(),
+                        });
+                    }
+                }
+                vn_core::Step::Choice { options, .. } => {
+                    for option in options {
+                        add_rich(&mut chunks, &choice_role, &option.label);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let vn_core::Exit::Choice { options } = &scene.exit {
+            for option in options {
+                add_rich(&mut chunks, &choice_role, &option.text);
+            }
+        }
+    }
+    chunks
+}
+
+fn font_spec_from_choice(
+    choice: &vn_core::theme::PlayerFontChoice,
+) -> Option<vn_core::theme::FontSpec> {
+    let path = choice.path.as_ref()?;
+    Some(vn_core::theme::FontSpec {
+        path: path.clone(),
+        license: choice.license.clone().unwrap_or_default(),
+        bold: choice.bold.clone(),
+        italic: choice.italic.clone(),
+        bold_italic: choice.bold_italic.clone(),
+    })
+}
+
+fn collect_all_theme_font_paths(
+    theme: &vn_core::theme::Theme,
+) -> std::collections::BTreeSet<String> {
+    let mut paths = std::collections::BTreeSet::new();
+    let mut add_spec = |spec: &vn_core::theme::FontSpec| {
+        paths.insert(spec.path.clone());
+        for face in [&spec.bold, &spec.italic, &spec.bold_italic]
+            .into_iter()
+            .flatten()
+        {
+            paths.insert(face.path.clone());
+        }
+    };
+    for spec in [&theme.fonts.dialogue, &theme.fonts.name, &theme.fonts.ui]
+        .into_iter()
+        .flatten()
+    {
+        add_spec(spec);
+    }
+    for choice in &theme.fonts.player_choices {
+        if let Some(spec) = font_spec_from_choice(choice) {
+            add_spec(&spec);
+        }
+    }
+    paths
+}
+
+/// Subset every custom theme font/face/player-choice to all rendered text.
+/// Coverage is per font/face; missing bold/italic faces produce faux warnings.
 fn subset_theme_fonts(
     files: &mut BTreeMap<String, Vec<u8>>,
     theme: &vn_core::theme::Theme,
@@ -1223,25 +1352,21 @@ fn subset_theme_fonts(
     let dialogue = theme.fonts.dialogue.as_ref();
     let name = theme.fonts.name.as_ref().or(dialogue);
     let ui = theme.fonts.ui.as_ref().or(dialogue);
-
-    // Effective font path per role, including inheritance (name/ui -> dialogue).
-    let role_names = ["dialogue", "name", "ui"];
-    let role_paths = [
-        dialogue.map(|spec| spec.path.clone()),
-        name.map(|spec| spec.path.clone()),
-        ui.map(|spec| spec.path.clone()),
-    ];
-    let mut per_font: BTreeMap<String, (BTreeSet<usize>, BTreeSet<&'static str>)> = BTreeMap::new();
-    for (index, path) in role_paths.iter().enumerate() {
-        if let Some(path) = path {
-            let entry = per_font.entry(path.clone()).or_default();
-            entry.0.insert(index);
-            entry.1.insert(role_names[index]);
+    let role_spec = |role: &str| -> Option<vn_core::theme::FontSpec> {
+        match role {
+            "dialogue" => dialogue.cloned(),
+            "name" => name.cloned(),
+            "ui" => ui.cloned(),
+            other => theme
+                .fonts
+                .player_choices
+                .iter()
+                .find(|choice| choice.id == other)
+                .and_then(font_spec_from_choice),
         }
-    }
+    };
 
-    // Subsetting still covers every rendered character: a TextStyle can switch
-    // roles, and save slots/title draw text not tied to the font's own role.
+    // Subsetting covers every rendered character with rich tags stripped.
     let parsed_screens = files
         .get(vn_core::screens::SCREENS_FILE)
         .and_then(|bytes| std::str::from_utf8(bytes).ok())
@@ -1253,33 +1378,50 @@ fn subset_theme_fonts(
     full_text.push_str(crate::UI_TEXT);
     let chars: BTreeSet<char> = full_text.chars().filter(|c| !c.is_control()).collect();
     let subset_text: String = chars.iter().collect();
-    let mut rendered = rendered_role_text(project, theme);
+
+    // Role-driven UI/plain text plus rich runs for lines/choices.
+    let rendered = rendered_role_text(project, theme);
+    let mut chunks: Vec<FontChunk> = Vec::new();
+    for (index, role) in ["dialogue", "name", "ui"].into_iter().enumerate() {
+        if !rendered[index].is_empty() {
+            chunks.push(FontChunk {
+                role: role.to_string(),
+                font_override: None,
+                bold: false,
+                italic: false,
+                text: rendered[index].clone(),
+            });
+        }
+    }
     if let Some(screens) = &parsed_screens {
         use vn_core::theme::FontRole;
-        let idx = |role: FontRole| match role {
-            FontRole::Dialogue => 0,
-            FontRole::Name => 1,
-            FontRole::Ui => 2,
-        };
-        let mut add = |role: FontRole, text: &str| {
-            rendered[idx(role)].push_str(text);
-            rendered[idx(role)].push('\n');
+        let add = |chunks: &mut Vec<FontChunk>, role: FontRole, text: &str| {
+            chunks.push(FontChunk {
+                role: role_name(role),
+                font_override: None,
+                bold: false,
+                italic: false,
+                text: text.to_string(),
+            });
         };
         let splash_role = screens_role(&theme.splash.text.font, FontRole::Ui);
         for entry in &screens.splash {
-            add(splash_role, &entry.text);
+            add(&mut chunks, splash_role, &entry.text);
         }
         for section in &screens.help {
             add(
+                &mut chunks,
                 screens_role(&theme.help.row.key_style.font, FontRole::Ui),
                 &section.title,
             );
             for row in &section.rows {
                 add(
+                    &mut chunks,
                     screens_role(&theme.help.row.key_style.font, FontRole::Ui),
                     &row.keys,
                 );
                 add(
+                    &mut chunks,
                     screens_role(&theme.help.row.action_style.font, FontRole::Ui),
                     &row.action,
                 );
@@ -1287,15 +1429,18 @@ fn subset_theme_fonts(
         }
         for section in &screens.credits {
             add(
+                &mut chunks,
                 screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
                 &section.title,
             );
             for block in &section.sections {
                 add(
+                    &mut chunks,
                     screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
                     &block.heading,
                 );
                 add(
+                    &mut chunks,
                     screens_role(&theme.extras.credits.body_style.font, FontRole::Ui),
                     &block.body,
                 );
@@ -1303,12 +1448,14 @@ fn subset_theme_fonts(
         }
         for track in &screens.jukebox.tracks {
             add(
+                &mut chunks,
                 screens_role(&theme.extras.jukebox.now_playing_style.font, FontRole::Ui),
                 &track.title,
             );
         }
         for achievement in &screens.achievements {
             add(
+                &mut chunks,
                 screens_role(
                     &theme.extras.achievements.card.title_style.font,
                     FontRole::Ui,
@@ -1316,6 +1463,7 @@ fn subset_theme_fonts(
                 &achievement.title,
             );
             add(
+                &mut chunks,
                 screens_role(
                     &theme.extras.achievements.card.preview_style.font,
                     FontRole::Ui,
@@ -1324,6 +1472,7 @@ fn subset_theme_fonts(
             );
         }
         add(
+            &mut chunks,
             screens_role(
                 &theme.extras.achievements.card.title_style.font,
                 FontRole::Ui,
@@ -1331,10 +1480,68 @@ fn subset_theme_fonts(
             &theme.extras.achievements.locked_text,
         );
     }
+    chunks.extend(rich_font_chunks(project, theme));
+
+    // Per font/face coverage: route each run by {font=...} and bold/italic.
+    let mut coverage: BTreeMap<String, (BTreeSet<String>, String)> = BTreeMap::new();
+    let mut faux: BTreeSet<(String, String)> = BTreeSet::new();
+    for chunk in &chunks {
+        if chunk.text.is_empty() {
+            continue;
+        }
+        let base = role_spec(&chunk.role);
+        let spec = match &chunk.font_override {
+            Some(id) => role_spec(id).or(base),
+            None => base,
+        };
+        let Some(spec) = spec else { continue };
+        let style = match (chunk.bold, chunk.italic) {
+            (true, true) => Some(("bold italic", spec.bold_italic.as_ref())),
+            (true, false) => Some(("bold", spec.bold.as_ref())),
+            (false, true) => Some(("italic", spec.italic.as_ref())),
+            (false, false) => None,
+        };
+        let label = match &chunk.font_override {
+            Some(id) => id.clone(),
+            None => chunk.role.clone(),
+        };
+        let (path, label) = if let Some((style, face)) = style {
+            if let Some(face) = face {
+                (face.path.clone(), format!("{label} {style}"))
+            } else {
+                faux.insert((spec.path.clone(), style.to_string()));
+                (spec.path.clone(), format!("{label} (faux {style})"))
+            }
+        } else {
+            (spec.path.clone(), label)
+        };
+        let entry = coverage.entry(path).or_default();
+        entry.0.insert(label);
+        entry.1.push_str(&chunk.text);
+        entry.1.push('\n');
+    }
 
     let mut warnings = Vec::new();
-    for (path, (role_indices, roles)) in per_font {
-        let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
+    for (path, style) in faux {
+        warnings.push(Issue {
+            severity: Severity::Warning,
+            kind: IssueKind::FontFallback,
+            scene: None,
+            step: None,
+            field: "fonts".into(),
+            params: [
+                ("field".to_string(), "fonts".to_string()),
+                ("value".to_string(), path.clone()),
+                ("reason".to_string(), "faux".to_string()),
+            ]
+            .into(),
+            message: format!(
+                "Custom font \"{path}\" has no {style} face; faux {style} will be used."
+            ),
+        });
+    }
+    for (path, (labels, text)) in &coverage {
+        let bytes = files.get(path).ok_or_else(|| ExportError::Font {
             path: path.clone(),
             message: "theme references a font that is not in the project assets".into(),
         })?;
@@ -1343,15 +1550,14 @@ fn subset_theme_fonts(
                 path: path.clone(),
                 message,
             })?;
-        let mut missing: Vec<char> = role_indices
-            .iter()
-            .flat_map(|index| rendered[*index].chars())
+        let mut missing: Vec<char> = text
+            .chars()
             .filter(|c| !c.is_control() && !coverable.contains(&(*c as u32)))
             .collect();
         missing.sort_unstable();
         missing.dedup();
         if !missing.is_empty() {
-            let roles = roles.into_iter().collect::<Vec<_>>().join(", ");
+            let roles = labels.iter().cloned().collect::<Vec<_>>().join(", ");
             let list: Vec<String> = missing.iter().take(8).map(|c| format!("\"{c}\"")).collect();
             warnings.push(Issue {
                 severity: Severity::Warning,
@@ -1371,7 +1577,13 @@ fn subset_theme_fonts(
                 ),
             });
         }
+    }
 
+    for path in collect_all_theme_font_paths(theme) {
+        let bytes = files.get(&path).ok_or_else(|| ExportError::Font {
+            path: path.clone(),
+            message: "theme references a font that is not in the project assets".into(),
+        })?;
         let subset = crate::font::subset_font_for_text(bytes, &subset_text).map_err(|message| {
             ExportError::Font {
                 path: path.clone(),
