@@ -14,6 +14,8 @@ pub const MAX_MANUAL_SLOTS: usize = 60;
 
 /// Storage key for a manual slot addressed as page × index (both 1-based,
 /// `per_page = columns × rows`). Keys 1..9 stay stable; new slots use 10..60.
+/// The mapping depends on `per_page`, so changing the theme grid may move a
+/// saved slot to another page/index (its storage key is preserved).
 pub fn manual_slot_index(page: usize, index: usize, per_page: usize) -> Option<usize> {
     if page == 0 || index == 0 || index > per_page || per_page == 0 {
         return None;
@@ -80,12 +82,18 @@ pub fn slot_storage_key(game_id: &str, index: usize) -> String {
     format!("vn:{game_id}:slot_{index:02}")
 }
 
-/// Native file name of a slot thumbnail (PNG), next to the slot JSON.
+/// Native file name of a slot thumbnail (JPEG), next to the slot JSON.
+/// Legacy saves used `thumb_NN.png`; `load_thumbnail` still reads them.
 pub fn thumbnail_file_name(index: usize) -> String {
+    format!("thumb_{index:02}.jpg")
+}
+
+/// Legacy PNG thumbnail file name (read-only compatibility).
+pub fn legacy_thumbnail_file_name(index: usize) -> String {
     format!("thumb_{index:02}.png")
 }
 
-/// localStorage key of a slot thumbnail (base64 PNG).
+/// localStorage key of a slot thumbnail (base64 JPEG/legacy PNG).
 pub fn thumbnail_storage_key(game_id: &str, index: usize) -> String {
     format!("vn:{game_id}:slot_{index:02}.thumb")
 }
@@ -168,9 +176,9 @@ impl Store {
         self.write(&self.slot_location(index), &json)
     }
 
-    /// All non-empty slots, sorted by slot index.
+    /// All non-empty manual slots (keys 1..=60), sorted by key.
     pub fn list_slots(&self) -> Vec<(usize, SaveSlot)> {
-        (1..=SLOT_COUNT)
+        (1..=MAX_MANUAL_SLOTS)
             .filter_map(|index| self.load_slot(index).map(|slot| (index, slot)))
             .collect()
     }
@@ -222,24 +230,42 @@ impl Store {
         self.save_slot(key, slot)
     }
 
-    /// The most recently written slot (for "Continue").
+    /// The most recently written manual or auto slot (for "Continue").
+    /// Quick saves are separate (Quick Load); use [`Store::latest_any`] to
+    /// include them too.
     pub fn latest_slot(&self) -> Option<(usize, SaveSlot)> {
-        self.list_slots()
+        let manual = self
+            .list_slots()
             .into_iter()
-            .max_by_key(|(_, slot)| slot.timestamp)
+            .max_by_key(|(_, slot)| slot.timestamp);
+        let auto = self.load_auto().map(|slot| (0usize, slot));
+        match (manual, auto) {
+            (Some(m), Some(a)) => Some(if a.1.timestamp > m.1.timestamp { a } else { m }),
+            (m, a) => m.or(a),
+        }
     }
 
-    /// Store a slot thumbnail (PNG bytes). `index` is 1-based.
-    pub fn save_thumbnail(&self, index: usize, png: &[u8]) -> Result<(), StoreError> {
+    /// Most recent among manual, auto and quick saves.
+    pub fn latest_any(&self) -> Option<(usize, SaveSlot)> {
+        let quick = self.load_quick().map(|slot| (usize::MAX, slot));
+        match (self.latest_slot(), quick) {
+            (Some(m), Some(q)) => Some(if q.1.timestamp > m.1.timestamp { q } else { m }),
+            (m, q) => m.or(q),
+        }
+    }
+
+    /// Store a slot thumbnail (JPEG; legacy PNG bytes are still decodable).
+    /// `index` is 1-based.
+    pub fn save_thumbnail(&self, index: usize, bytes: &[u8]) -> Result<(), StoreError> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.write_bytes(&thumbnail_file_name(index), png)
+            self.write_bytes(&thumbnail_file_name(index), bytes)
         }
         #[cfg(target_arch = "wasm32")]
         {
             self.write(
                 &thumbnail_storage_key(&self.game_id, index),
-                &base64_encode(png),
+                &base64_encode(bytes),
             )
         }
     }
@@ -248,7 +274,9 @@ impl Store {
     pub fn load_thumbnail(&self, index: usize) -> Option<Vec<u8>> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            std::fs::read(self.dir.join(thumbnail_file_name(index))).ok()
+            std::fs::read(self.dir.join(thumbnail_file_name(index)))
+                .or_else(|_| std::fs::read(self.dir.join(legacy_thumbnail_file_name(index))))
+                .ok()
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -263,6 +291,7 @@ impl Store {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = std::fs::remove_file(self.dir.join(thumbnail_file_name(index)));
+            let _ = std::fs::remove_file(self.dir.join(legacy_thumbnail_file_name(index)));
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -742,6 +771,39 @@ mod tests {
         assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"PNGDATA"[..]));
         store.clear_thumbnail(1);
         assert!(store.load_thumbnail(1).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn continue_sees_page_two_and_auto_and_legacy_png_thumbnail_loads() {
+        let dir = temp_dir("continue-new");
+        let store = Store::at(&dir, "g");
+        store.save_slot(1, &slot(10, "old")).unwrap();
+        store.save_slot_at(2, 1, 9, &slot(50, "page2")).unwrap();
+        assert_eq!(store.latest_slot().unwrap().0, 10);
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("page2")
+        );
+        store.save_auto(&slot(100, "auto")).unwrap();
+        assert_eq!(store.latest_slot().unwrap().0, 0);
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("auto")
+        );
+        // Legacy PNG thumbnail file is still readable; new saves use .jpg.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::fs::create_dir_all(&store.dir).unwrap();
+            std::fs::write(store.dir.join(legacy_thumbnail_file_name(1)), b"legacy-png").unwrap();
+        }
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"legacy-png"[..]));
+        store.save_thumbnail(1, b"new-jpeg").unwrap();
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"new-jpeg"[..]));
+        assert!(dir.join(thumbnail_file_name(1)).is_file());
+        store.clear_thumbnail(1);
+        assert!(!dir.join(thumbnail_file_name(1)).exists());
+        assert!(!dir.join(legacy_thumbnail_file_name(1)).exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 

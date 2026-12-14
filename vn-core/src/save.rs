@@ -177,6 +177,8 @@ pub struct Settings {
     pub mute_all: bool,
     pub fullscreen: bool,
     pub skip_after_choices: bool,
+    /// Accessibility: skip scene-effect animations and show settled values.
+    #[serde(default)]
     pub reduce_motion: bool,
     #[serde(default = "default_text_scale")]
     pub text_scale: f32,
