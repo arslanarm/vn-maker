@@ -241,7 +241,7 @@ pub fn motion_offset(
     if let Some(strength) = shake {
         let h = seed
             .wrapping_mul(6364136223846793005)
-            .wrapping_add(glyph_index as u64 * 1442695040888963407);
+            .wrapping_add((glyph_index as u64).wrapping_mul(1442695040888963407));
         let angle = (h % 6283) as f64 / 1000.0;
         dx += angle.cos() * strength;
         dy += angle.sin() * strength;
@@ -351,6 +351,47 @@ mod tests {
         let mut t = Typing::new(8, &controls);
         t.tick(0.0, 40.0, true, false);
         assert!(t.is_done());
+    }
+
+    #[test]
+    fn pause_timeout_resumes_after_wait() {
+        let controls = parse("a{w=0.5}b").controls;
+        let mut t = Typing::new(2, &controls);
+        t.tick(0.01, 100.0, false, false); // reveal "a", hit pause boundary
+        t.tick(0.01, 100.0, false, false); // enter pause
+        assert!(t.wait_remaining > 0.0);
+        t.tick(0.25, 100.0, false, false);
+        assert!(!t.is_done());
+        t.tick(0.3, 100.0, false, false);
+        assert!(t.is_done());
+    }
+
+    #[test]
+    fn save_load_mid_pause_shows_full_line() {
+        let controls = parse("a{w=2.0}b").controls;
+        let mut t = Typing::new(2, &controls);
+        t.tick(0.01, 100.0, false, false);
+        t.tick(0.01, 100.0, false, false);
+        assert!(t.wait_remaining > 0.0);
+        // Restoring from a save/still screen shows the full current line and
+        // clears any pending pause.
+        t.revealed_whole();
+        assert!(t.is_done());
+        assert_eq!(t.wait_remaining, 0.0);
+    }
+
+    #[test]
+    fn click_during_pause_reveals_whole_line_and_skips_later_pauses() {
+        let controls = parse("a{w=1.0}b{w=5.0}c").controls;
+        let mut t = Typing::new(3, &controls);
+        t.tick(0.01, 100.0, false, false);
+        t.tick(0.01, 100.0, false, false);
+        assert!(t.wait_remaining > 0.0);
+        t.click_reveal();
+        assert!(t.is_done());
+        assert_eq!(t.wait_remaining, 0.0);
+        t.tick(0.01, 100.0, false, false);
+        assert_eq!(t.wait_remaining, 0.0);
     }
 
     #[test]

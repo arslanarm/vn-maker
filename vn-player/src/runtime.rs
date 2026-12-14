@@ -26,9 +26,7 @@ use crate::animation::{
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
-use crate::layout::{
-    paginate_with, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
-};
+use crate::layout::{Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
 use vn_core::story::CameraState;
@@ -2195,7 +2193,7 @@ fn pump(
                     let size = layout.font_size(style.size).min(240) as u16;
                     let width = layout.area.w * style.max_width as f32;
                     let lines = ((layout.area.h * style.max_height as f32)
-                        / (style.size as f32 * layout.scale.max(0.1) * 1.25))
+                        / (style.size as f32 * layout.font_scale.max(0.1) * 1.25))
                         .floor()
                         .max(1.0) as usize;
                     (size, width, lines)
@@ -2358,7 +2356,7 @@ impl Dialogue {
                 measure_text(
                     s,
                     Some(font),
-                    (size_px * glyph.size_percent as f32 / 100.0).max(1.0),
+                    (size_px * glyph.size_percent as f32 / 100.0).max(1.0) as u16,
                     1.0,
                 )
                 .width
@@ -2490,6 +2488,7 @@ impl Dialogue {
         true
     }
 
+    #[allow(dead_code)]
     fn visible_text(&self) -> String {
         let count = self.revealed.floor().max(0.0) as usize;
         let mut out = String::new();
@@ -3365,7 +3364,6 @@ fn draw_dialogue(
     );
 
     let name_style = &dialog.name;
-    let text_font = style_font(fonts, dialog.text.font, vn_core::theme::FontRole::Dialogue);
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
     let text_size = layout.font_size(dialog.text.size);
     let name_size = layout.font_size(name_style.text.size);
@@ -3445,7 +3443,7 @@ fn draw_dialogue(
                     .map(theme_color)
                     .unwrap_or(base_color);
                 let mut buf = [0u8; 4];
-                let text = glyph.ch.encode_utf8(&mut buf);
+                let text: &str = glyph.ch.encode_utf8(&mut buf);
                 let (dx, dy) = if crate::preview::still() {
                     (0.0, 0.0)
                 } else {
@@ -3463,7 +3461,7 @@ fn draw_dialogue(
                     text_y + dy,
                     TextParams {
                         font: Some(font),
-                        font_size: size,
+                        font_size: size as u16,
                         color,
                         ..Default::default()
                     },
@@ -3475,13 +3473,13 @@ fn draw_dialogue(
                         text_y + dy,
                         TextParams {
                             font: Some(font),
-                            font_size: size,
+                            font_size: size as u16,
                             color,
                             ..Default::default()
                         },
                     );
                 }
-                let advance = measure_text(text, Some(font), size, 1.0).width;
+                let advance = measure_text(text, Some(font), size as u16, 1.0).width;
                 if glyph.underline {
                     draw_rectangle(
                         x,
@@ -3573,7 +3571,7 @@ fn draw_choice(
             theme.choices.button.text.font,
             vn_core::theme::FontRole::Dialogue,
         );
-        let size = layout.font_size(theme.choices.button.text.size);
+        let size = layout.font_size(theme.choices.button.text.size) as f32;
         let color = theme_color(&theme.choices.button.text.color);
         let laid = crate::rich_layout::layout(
             &option.text,
@@ -3582,7 +3580,7 @@ fn draw_choice(
             (rect.w - layout.w(40.0)).max(40.0),
             |ch, _g, sz| {
                 let mut buf = [0u8; 4];
-                measure_text(ch.encode_utf8(&mut buf), Some(font), sz, 1.0).width
+                measure_text(ch.encode_utf8(&mut buf), Some(font), sz as u16, 1.0).width
             },
         );
         let line_h = size * 1.25;
@@ -3602,14 +3600,14 @@ fn draw_choice(
                     warn_faux_italic();
                 }
                 let mut buf = [0u8; 4];
-                let text = glyph.ch.encode_utf8(&mut buf);
+                let text: &str = glyph.ch.encode_utf8(&mut buf);
                 draw_text_ex(
                     text,
                     x,
                     y,
                     TextParams {
                         font: Some(gfont),
-                        font_size: gsize,
+                        font_size: gsize as u16,
                         color: gcolor,
                         ..Default::default()
                     },
@@ -3621,13 +3619,13 @@ fn draw_choice(
                         y,
                         TextParams {
                             font: Some(gfont),
-                            font_size: gsize,
+                            font_size: gsize as u16,
                             color: gcolor,
                             ..Default::default()
                         },
                     );
                 }
-                x += measure_text(text, Some(font), gsize, 1.0).width;
+                x += measure_text(text, Some(font), gsize as u16, 1.0).width;
             }
             y += line_h;
         }
@@ -3650,7 +3648,6 @@ fn draw_caption(
         .cloned()
         .unwrap_or_default();
     let role = style.font.unwrap_or(vn_core::theme::FontRole::Dialogue);
-    let font = fonts.for_role(role);
     let base_color = theme_color(&style.color);
     let line_h = (dialogue.text_size as f32 * 1.25).max(1.0);
     let lines = dialogue
@@ -3662,8 +3659,8 @@ fn draw_caption(
     let anchor_x = sw * style.position.x as f32;
     let anchor_y = sh * style.position.y as f32;
     if let Some(frame) = &style.frame {
-        let pad_x = layout.w(frame.padding.x * 2.0);
-        let pad_y = layout.h(frame.padding.y * 2.0);
+        let pad_x = layout.w(frame.padding.left + frame.padding.right);
+        let pad_y = layout.h(frame.padding.top + frame.padding.bottom);
         let w = (layout.area.w * style.max_width as f32 + pad_x).min(sw);
         let h = total_h + pad_y;
         let rect = Area {
@@ -3705,14 +3702,14 @@ fn draw_caption(
                 warn_faux_italic();
             }
             let mut buf = [0u8; 4];
-            let text = glyph.ch.encode_utf8(&mut buf);
+            let text: &str = glyph.ch.encode_utf8(&mut buf);
             draw_text_ex(
                 text,
                 x,
                 y,
                 TextParams {
                     font: Some(font),
-                    font_size: size,
+                    font_size: size as u16,
                     color,
                     ..Default::default()
                 },
@@ -3724,13 +3721,13 @@ fn draw_caption(
                     y,
                     TextParams {
                         font: Some(font),
-                        font_size: size,
+                        font_size: size as u16,
                         color,
                         ..Default::default()
                     },
                 );
             }
-            let advance = measure_text(text, Some(font), size, 1.0).width;
+            let advance = measure_text(text, Some(font), size as u16, 1.0).width;
             if glyph.underline {
                 draw_rectangle(x, y + size * 0.92, advance, (size * 0.06).max(1.0), color);
             }
@@ -3762,7 +3759,7 @@ fn draw_end(
         sh * 0.42,
         TextParams {
             font: Some(font),
-            font_size: size,
+            font_size: size as u16,
             color: WHITE,
             ..Default::default()
         },
@@ -4162,7 +4159,7 @@ fn draw_menu_text(
         y,
         TextParams {
             font: Some(draw_font),
-            font_size: size,
+            font_size: size as u16,
             color: theme_color(&style.color),
             ..Default::default()
         },
@@ -4973,7 +4970,7 @@ fn draw_quick_menu(
                 y + 20.0,
                 TextParams {
                     font: Some(font),
-                    font_size: size,
+                    font_size: size as u16,
                     color: Color::from_rgba(220, 235, 255, 255),
                     ..Default::default()
                 },
@@ -5151,7 +5148,7 @@ fn draw_status_indicators(
         34.0,
         TextParams {
             font: Some(font),
-            font_size: size,
+            font_size: size as u16,
             color: Color::from_rgba(180, 220, 255, 255),
             ..Default::default()
         },
@@ -5232,7 +5229,7 @@ fn draw_backlog(
             (layout.area.w * 0.8).max(100.0),
             |ch, _g, sz| {
                 let mut buf = [0u8; 4];
-                measure_text(ch.encode_utf8(&mut buf), Some(line_font), sz, 1.0).width
+                measure_text(ch.encode_utf8(&mut buf), Some(line_font), sz as u16, 1.0).width
             },
         );
         let mut x = text_x;
@@ -5254,14 +5251,14 @@ fn draw_backlog(
                     warn_faux_italic();
                 }
                 let mut buf = [0u8; 4];
-                let text = glyph.ch.encode_utf8(&mut buf);
+                let text: &str = glyph.ch.encode_utf8(&mut buf);
                 draw_text_ex(
                     text,
                     x,
                     y + name_gap,
                     TextParams {
                         font: Some(gfont),
-                        font_size: size,
+                        font_size: size as u16,
                         color,
                         ..Default::default()
                     },
@@ -5273,13 +5270,13 @@ fn draw_backlog(
                         y + name_gap,
                         TextParams {
                             font: Some(gfont),
-                            font_size: size,
+                            font_size: size as u16,
                             color,
                             ..Default::default()
                         },
                     );
                 }
-                let advance = measure_text(text, Some(gfont), size, 1.0).width;
+                let advance = measure_text(text, Some(gfont), size as u16, 1.0).width;
                 if glyph.underline {
                     draw_rectangle(
                         x,
@@ -5450,7 +5447,7 @@ fn parse_hex_color(value: &str) -> Option<Color> {
 }
 
 fn clip_to_width(text: &str, font: &Font, size: u16, max_width: f32) -> String {
-    if text.is_empty() || measure_text(text, Some(font), size, 1.0).width <= max_width {
+    if text.is_empty() || measure_text(text, Some(font), size as u16, 1.0).width <= max_width {
         return text.to_string();
     }
     let ellipsis = "…";
@@ -6543,5 +6540,45 @@ mod tests {
         let buttons = quick_buttons(&theme);
         assert_eq!(buttons.len(), 1);
         assert_eq!(buttons[0].action, QuickAction::Save);
+    }
+
+    fn test_dialogue(text: &str) -> Dialogue {
+        Dialogue::new(None, None, text.to_string(), &Font::default(), 800.0, 4, 22)
+    }
+
+    #[test]
+    fn dialogue_pause_click_and_timeout() {
+        let mut d = test_dialogue("Hi{w=1.0} there");
+        d.tick(0.01, 1000.0);
+        d.tick(0.01, 1000.0);
+        assert!(d.wait_remaining > 0.0);
+        let before = d.revealed;
+        d.tick(0.4, 1000.0);
+        assert_eq!(d.revealed, before);
+        d.advance();
+        assert!(d.page_fully_revealed());
+        assert_eq!(d.wait_remaining, 0.0);
+        assert!(!d.advance());
+    }
+
+    #[test]
+    fn dialogue_save_load_mid_pause_is_full_line() {
+        let mut d = test_dialogue("Hi{w=2.0} there");
+        d.tick(0.01, 1000.0);
+        d.tick(0.01, 1000.0);
+        assert!(d.wait_remaining > 0.0);
+        let restored = Dialogue::new(
+            None,
+            None,
+            "Hi{w=2.0} there".to_string(),
+            &Font::default(),
+            800.0,
+            4,
+            22,
+        );
+        let mut restored = restored;
+        restored.revealed = restored.page_len(0) as f32;
+        assert!(restored.page_fully_revealed());
+        assert_eq!(restored.wait_remaining, 0.0);
     }
 }
