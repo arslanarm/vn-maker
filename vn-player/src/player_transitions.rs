@@ -1,6 +1,6 @@
 //! Shared player-side transition resolution helpers.
 
-use vn_core::model::{Easing, Transition};
+use vn_core::model::{Easing, Transition, TransitionDirection, TransitionKind, TransitionPhase};
 use vn_core::transitions::ResolvedTransition;
 
 /// Resolve a step/event transition patch against its theme default using the
@@ -31,6 +31,111 @@ pub fn progress(elapsed_ms: f64, duration_ms: f64) -> f64 {
     }
 }
 
+/// Normalized screen-space offset for a transition direction.
+pub fn direction_vec(direction: Option<TransitionDirection>) -> (f32, f32) {
+    match direction {
+        Some(TransitionDirection::Right) => (1.0, 0.0),
+        Some(TransitionDirection::Up) => (0.0, -1.0),
+        Some(TransitionDirection::Down) => (0.0, 1.0),
+        _ => (-1.0, 0.0),
+    }
+}
+
+/// Per-frame composite parameters for old (`from`) and new (`to`) frames.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Composite {
+    pub old_alpha: f32,
+    pub new_alpha: f32,
+    pub old_offset: (f32, f32),
+    pub new_offset: (f32, f32),
+    pub old_scale: f32,
+    pub new_scale: f32,
+    /// Fraction of the screen revealed for `Wipe` (1.0 for other kinds).
+    pub wipe: f32,
+    pub backdrop_alpha: f32,
+}
+
+/// Evaluate a full-frame composite at eased progress `t`.
+pub fn composite(
+    kind: TransitionKind,
+    phase: TransitionPhase,
+    t: f64,
+    direction: Option<TransitionDirection>,
+    scale_from: f64,
+) -> Composite {
+    let t = t.clamp(0.0, 1.0);
+    let (dx, dy) = direction_vec(direction);
+    let mut out = Composite {
+        old_alpha: 1.0,
+        new_alpha: 0.0,
+        old_offset: (0.0, 0.0),
+        new_offset: (0.0, 0.0),
+        old_scale: 1.0,
+        new_scale: 1.0,
+        wipe: 1.0,
+        backdrop_alpha: 0.0,
+    };
+    match kind {
+        TransitionKind::None => {
+            out.old_alpha = 0.0;
+            out.new_alpha = 1.0;
+        }
+        TransitionKind::Fade => match phase {
+            TransitionPhase::OutIn => {
+                if t < 0.5 {
+                    out.old_alpha = (1.0 - 2.0 * t) as f32;
+                    out.new_alpha = 0.0;
+                    out.backdrop_alpha = (2.0 * t) as f32;
+                } else {
+                    out.old_alpha = 0.0;
+                    out.new_alpha = (2.0 * t - 1.0) as f32;
+                    out.backdrop_alpha = (2.0 - 2.0 * t) as f32;
+                }
+            }
+            TransitionPhase::In => {
+                out.old_alpha = 1.0;
+                out.new_alpha = t as f32;
+            }
+        },
+        TransitionKind::Dissolve | TransitionKind::FadeZoom => {
+            out.old_alpha = (1.0 - t) as f32;
+            out.new_alpha = t as f32;
+            if kind == TransitionKind::FadeZoom {
+                let sf = scale_from.clamp(0.1, 4.0);
+                let old_scale = 1.0 + (sf - 1.0) * t;
+                let new_scale = sf + (1.0 - sf) * t;
+                out.old_scale = old_scale as f32;
+                out.new_scale = new_scale as f32;
+            }
+        }
+        TransitionKind::Slide => {
+            let r = (1.0 - t) as f32;
+            out.old_alpha = 1.0;
+            out.new_alpha = 1.0;
+            out.new_offset = (dx * r, dy * r);
+        }
+        TransitionKind::Push => {
+            let r = t as f32;
+            out.old_alpha = 1.0;
+            out.new_alpha = 1.0;
+            out.old_offset = (-dx * r, -dy * r);
+            out.new_offset = (dx * (1.0 - r), dy * (1.0 - r));
+        }
+        TransitionKind::Wipe => {
+            out.old_alpha = 1.0;
+            out.new_alpha = 1.0;
+            out.wipe = t as f32;
+        }
+        TransitionKind::Zoom => {
+            let sf = scale_from.clamp(0.1, 4.0);
+            out.old_alpha = 1.0;
+            out.new_alpha = t as f32;
+            out.new_scale = (sf + (1.0 - sf) * t) as f32;
+        }
+    }
+    out
+}
+
 pub fn resolve_transition(
     patch: Option<&Transition>,
     theme_default: &Transition,
@@ -52,6 +157,60 @@ mod tests {
         assert_eq!(progress(100.0, 200.0), 0.5);
         assert_eq!(progress(10.0, 0.0), 1.0);
         assert_eq!(progress(500.0, 200.0), 1.0);
+    }
+
+    #[test]
+    fn composites_fade_dissolve_and_motion() {
+        let f = composite(
+            TransitionKind::Fade,
+            TransitionPhase::OutIn,
+            0.25,
+            None,
+            1.0,
+        );
+        assert!((f.old_alpha - 0.5).abs() < 1e-5);
+        assert_eq!(f.new_alpha, 0.0);
+        let f = composite(
+            TransitionKind::Fade,
+            TransitionPhase::OutIn,
+            0.75,
+            None,
+            1.0,
+        );
+        assert_eq!(f.old_alpha, 0.0);
+        assert!((f.new_alpha - 0.5).abs() < 1e-5);
+        let d = composite(
+            TransitionKind::Dissolve,
+            TransitionPhase::In,
+            0.25,
+            None,
+            1.0,
+        );
+        assert!((d.old_alpha - 0.75).abs() < 1e-5);
+        assert!((d.new_alpha - 0.25).abs() < 1e-5);
+        let s = composite(
+            TransitionKind::Slide,
+            TransitionPhase::In,
+            0.25,
+            Some(TransitionDirection::Right),
+            1.0,
+        );
+        assert_eq!(s.new_offset, (0.75, 0.0));
+        let p = composite(
+            TransitionKind::Push,
+            TransitionPhase::In,
+            0.25,
+            Some(TransitionDirection::Up),
+            1.0,
+        );
+        assert_eq!(p.old_offset, (0.0, 0.25));
+        assert_eq!(p.new_offset, (0.0, -0.75));
+        let w = composite(TransitionKind::Wipe, TransitionPhase::In, 0.4, None, 1.0);
+        assert!((w.wipe - 0.4).abs() < 1e-5);
+        let z = composite(TransitionKind::Zoom, TransitionPhase::In, 0.5, None, 0.8);
+        assert!((z.new_scale - 0.9).abs() < 1e-5);
+        let n = composite(TransitionKind::None, TransitionPhase::In, 0.0, None, 1.0);
+        assert_eq!((n.old_alpha, n.new_alpha), (0.0, 1.0));
     }
 
     #[test]
