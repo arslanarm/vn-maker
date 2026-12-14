@@ -33,7 +33,7 @@ import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { TransitionPatchEditor } from "../components/TransitionPatchEditor";
-import { resolveShowTransitionInherited } from "../scene/transitions";
+import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import {
@@ -75,6 +75,7 @@ export function SceneEditor() {
   const duplicateAt = useEditor((state) => state.duplicateAt);
   const removeStep = useEditor((state) => state.removeStep);
   const updateStep = useEditor((state) => state.updateStep);
+  const mutateProject = useEditor((state) => state.mutateProject);
   const setExit = useEditor((state) => state.setExit);
   const requestedStep = useEditor((state) => state.requestedStep);
   const requestedField = useEditor((state) => state.requestedField);
@@ -247,6 +248,19 @@ export function SceneEditor() {
                 {t("scene.delete")}
               </button>
             </div>
+            <SceneTransitions
+              scene={scene}
+              theme={snapshot.theme}
+              onChange={(patch) =>
+                mutateProject((project) => ({
+                  ...project,
+                  scenes: {
+                    ...project.scenes,
+                    [scene.id]: { ...project.scenes[scene.id], ...patch } as Scene,
+                  },
+                }))
+              }
+            />
             {scene.id === snapshot.project.meta.start_scene &&
               Object.keys(snapshot.project.scenes).length > 1 && (
                 <p className="muted">
@@ -557,6 +571,41 @@ function LineFields({
   );
 }
 
+function SceneTransitions({
+  scene,
+  theme,
+  onChange,
+}: {
+  scene: Scene;
+  theme: Theme | null;
+  onChange: (patch: { enter_transition?: unknown; exit_transition?: unknown }) => void;
+}) {
+  const inherited = useTransitionInherited(theme, "scene");
+  return (
+    <details className="scene-transitions" data-testid="scene-transitions">
+      <summary>{t("scene.sceneTransitions")}</summary>
+      <div className="form">
+        <span className="muted">{t("scene.enterTransition")}</span>
+        <TransitionPatchEditor
+          value={(scene.enter_transition as import("../scene/transitions").TransitionPatch | null) ?? null}
+          inherited={inherited}
+          context="background"
+          onChange={(enter_transition) => onChange({ enter_transition })}
+          mode="compact"
+        />
+        <span className="muted">{t("scene.exitTransition")}</span>
+        <TransitionPatchEditor
+          value={(scene.exit_transition as import("../scene/transitions").TransitionPatch | null) ?? null}
+          inherited={inherited}
+          context="background"
+          onChange={(exit_transition) => onChange({ exit_transition })}
+          mode="compact"
+        />
+      </div>
+    </details>
+  );
+}
+
 interface StepFormProps {
   project: Project;
   scene: Scene;
@@ -567,6 +616,12 @@ interface StepFormProps {
 }
 
 function StepForm({ project, scene, step, assets, theme, onChange }: StepFormProps) {
+  const inheritedBackground = useTransitionInherited(theme, "background");
+  const inheritedShow = useTransitionInherited(theme, "show");
+  const inheritedHide = useTransitionInherited(theme, "hide");
+  const inheritedMove = useTransitionInherited(theme, "move");
+  const inheritedExpression = useTransitionInherited(theme, "expression");
+  const inheritedScene = useTransitionInherited(theme, "scene");
   const characters = Object.values(project.characters);
   const variables = project.meta.variables;
   const update = (patch: Partial<Step>) => onChange({ ...step, ...patch } as Step);
@@ -623,6 +678,13 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             assets={assets}
             value={step.asset}
             onChange={(asset) => update({ asset })}
+          />
+          <TransitionPatchEditor
+            value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
+            inherited={inheritedBackground}
+            context="background"
+            onChange={(transition) => update({ transition } as Partial<Step>)}
+            mode="compact"
           />
         </div>
       );
@@ -692,6 +754,27 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
               />
             </div>
           )}
+          <TransitionPatchEditor
+            value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
+            inherited={inheritedShow}
+            context="show"
+            onChange={(transition) => update({ transition } as Partial<Step>)}
+            mode="compact"
+          />
+          <TransitionPatchEditor
+            value={(step as { move_transition?: import("../scene/transitions").TransitionPatch | null }).move_transition ?? null}
+            inherited={inheritedMove}
+            context="move"
+            onChange={(move_transition) => update({ move_transition } as Partial<Step>)}
+            mode="compact"
+          />
+          <TransitionPatchEditor
+            value={(step as { expression_transition?: import("../scene/transitions").TransitionPatch | null }).expression_transition ?? null}
+            inherited={inheritedExpression}
+            context="expression"
+            onChange={(expression_transition) => update({ expression_transition } as Partial<Step>)}
+            mode="compact"
+          />
         </div>
       );
     }
@@ -703,6 +786,13 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             value={step.character}
             characters={characters}
             onChange={(value) => update({ character: value })}
+          />
+          <TransitionPatchEditor
+            value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
+            inherited={inheritedHide}
+            context="hide"
+            onChange={(transition) => update({ transition } as Partial<Step>)}
+            mode="compact"
           />
         </div>
       );
@@ -773,6 +863,13 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
               onChange={(when) => update({ when })}
             />
           )}
+          <TransitionPatchEditor
+            value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
+            inherited={inheritedScene}
+            context="background"
+            onChange={(transition) => update({ transition } as Partial<Step>)}
+            mode="compact"
+          />
         </div>
       );
     case "set":
@@ -1062,6 +1159,7 @@ function InsertShowFields({
   onChange: (step: Step) => void;
 }) {
   const update = (patch: Partial<Extract<Step, { type: "insert_show" }>>) => onChange({ ...step, ...patch });
+  const inherited = useTransitionInherited(theme, "insert");
   const styles = Object.keys({
     ...(((DEFAULT_THEME as { inserts?: { styles?: Record<string, unknown> } }).inserts?.styles) ?? {}),
     ...(((theme as { inserts?: { styles?: Record<string, unknown> } } | null)?.inserts?.styles ?? {}) as Record<string, unknown>),
@@ -1135,7 +1233,8 @@ function InsertShowFields({
       </label>
       <TransitionPatchEditor
         value={step.transition ?? null}
-        inherited={resolveShowTransitionInherited(theme)}
+        inherited={inherited}
+        context="insert"
         onChange={(transition) => update({ transition: transition as Extract<Step, { type: "insert_show" }>["transition"] })}
       />
     </>
@@ -1152,6 +1251,7 @@ function InsertHideFields({
   onChange: (step: Step) => void;
 }) {
   const update = (patch: Partial<Extract<Step, { type: "insert_hide" }>>) => onChange({ ...step, ...patch });
+  const inherited = useTransitionInherited(theme, "insert");
   return (
     <>
       <label>
@@ -1160,7 +1260,8 @@ function InsertHideFields({
       </label>
       <TransitionPatchEditor
         value={step.transition ?? null}
-        inherited={resolveShowTransitionInherited(theme)}
+        inherited={inherited}
+        context="insert"
         onChange={(transition) => update({ transition: transition as Extract<Step, { type: "insert_show" }>["transition"] })}
       />
     </>
@@ -1565,6 +1666,7 @@ function SortableStepChoice({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: `step-choice-${index}`,
   });
+  const inheritedScene = useTransitionInherited(theme, "scene");
   const goto = typeof option.then === "object" ? option.then.goto : null;
   return (
     <div
@@ -1630,16 +1732,27 @@ function SortableStepChoice({
         </select>
       </label>
       {goto !== null && (
-        <label>
-          {t("scene.targetScene")}
-          <SceneSelect
-            field={`options[${index}].then.goto`}
-            scenes={scenes}
-            value={goto}
-            onChange={(target) => onUpdate({ ...option, then: { goto: target } })}
+        <>
+          <label>
+            {t("scene.targetScene")}
+            <SceneSelect
+              field={`options[${index}].then.goto`}
+              scenes={scenes}
+              value={goto}
+              onChange={(target) => onUpdate({ ...option, then: { goto: target } })}
+            />
+          </label>
+          <TransitionPatchEditor
+            value={(option.transition as import("../scene/transitions").TransitionPatch | null) ?? null}
+            inherited={inheritedScene}
+            context="background"
+            field={`options[${index}].transition`}
+            onChange={(next) => onUpdate({ ...option, transition: next as StepChoiceOption["transition"] })}
+            mode="compact"
           />
-        </label>
+        </>
       )}
+      {goto === null && <p className="muted">{t("scene.continueIgnoresTransition")}</p>}
       <label className="checkbox">
         <input
           type="checkbox"
@@ -1800,6 +1913,7 @@ function SortableChoice({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: `choice-${index}`,
   });
+  const inheritedScene = useTransitionInherited(theme, "scene");
   return (
     <div
       ref={setNodeRef}
@@ -1854,6 +1968,14 @@ function SortableChoice({
           onChange={(target) => onUpdate({ ...option, target })}
         />
       </label>
+      <TransitionPatchEditor
+        value={(option.transition as import("../scene/transitions").TransitionPatch | null) ?? null}
+        inherited={inheritedScene}
+        context="background"
+        field={`options[${index}].transition`}
+        onChange={(next) => onUpdate({ ...option, transition: next as ChoiceOption["transition"] })}
+        mode="compact"
+      />
       <label className="checkbox">
         <input
           type="checkbox"
