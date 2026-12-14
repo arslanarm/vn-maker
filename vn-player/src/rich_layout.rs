@@ -36,6 +36,7 @@ pub struct LaidRich {
 
 fn glyphs_from_runs(runs: &[RichRun], text_scale: f64) -> Vec<StyledGlyph> {
     let mut out = Vec::new();
+    let mut char_index = 0usize;
     for run in runs {
         let size_percent = run.size.unwrap_or(100.0).clamp(50.0, 200.0);
         let _ = text_scale;
@@ -51,8 +52,9 @@ fn glyphs_from_runs(runs: &[RichRun], text_scale: f64) -> Vec<StyledGlyph> {
                 font: run.font.clone(),
                 shake: run.shake,
                 wave: run.wave,
-                char_index: out.len(),
+                char_index,
             });
+            char_index += 1;
         }
     }
     out
@@ -294,6 +296,23 @@ mod tests {
         assert_eq!(g.font.as_deref(), Some("ui"));
         assert_eq!(g.shake, Some(8.0));
         assert_eq!(g.wave, Some(4.0));
+    }
+
+    #[test]
+    fn char_indices_include_newlines_for_controls() {
+        let laid = layout("a\nb{w=0.5}c", 1.0, 10.0, 500.0, measure);
+        let control = laid
+            .controls
+            .iter()
+            .find(|c| matches!(c.kind, RichControlKind::Wait))
+            .unwrap();
+        let c = laid
+            .lines
+            .iter()
+            .flat_map(|line| line.glyphs.iter())
+            .find(|g| g.ch == 'c')
+            .unwrap();
+        assert_eq!(control.char_index, c.char_index);
     }
 
     #[test]
