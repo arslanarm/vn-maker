@@ -94,8 +94,18 @@ test("steps and choice options reorder by drag and keyboard", async ({ page }) =
   await expect(page.getByRole("button", { name: "Reorder option 2" })).toBeFocused();
   await expect.poll(options).toEqual(["Say hello", "好的 — уйти"]);
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  // dnd-kit keeps a capture-phase click listener on `document` for 50 ms after a
+  // drop (AbstractPointerSensor.detach) to swallow the click that ends a drag.
+  // A click right after the keyboard reorder can land inside that window, so
+  // retry until the app shows the saved state instead of assuming one click lands.
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const savedNotice = page.locator(".notice[role=\"status\"]");
+  await expect(async () => {
+    if (!(await savedNotice.isVisible())) {
+      await save.click({ timeout: 2000 }).catch(() => {});
+    }
+    await expect(savedNotice).toContainText("Saved", { timeout: 1500 });
+  }).toPass({ timeout: 10_000 });
   const savedOrder = await page.evaluate(() => {
     const saved = (
       window as unknown as {
