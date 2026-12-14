@@ -683,6 +683,16 @@ impl<'a> Story<'a> {
     /// While a choice is pending this returns the same [`Event::Choice`] again;
     /// after the story ended it keeps returning [`Event::End`].
     pub fn advance(&mut self) -> Event {
+        let event = self.advance_inner();
+        // A real presentation event breaks any run of silent scene changes, so
+        // long stories with hubs/cycles never hit the scene-change cycle guard.
+        if !matches!(event, Event::SceneChange { .. }) {
+            self.scene_change_streak = 0;
+        }
+        event
+    }
+
+    fn advance_inner(&mut self) -> Event {
         let mut transitions = 0usize;
         loop {
             if let Some((from, to, transition)) = self.pending_scene_change.take() {

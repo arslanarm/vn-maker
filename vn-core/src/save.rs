@@ -328,12 +328,14 @@ fn reconcile(project: &Project, state: &mut StoryState) {
     if let Some(line) = state.visual.current_line.clone() {
         let matched = (line.key.scene == state.scene)
             .then(|| {
-                if let Some(path) = line.key.path.as_ref() {
-                    Some(path.clone())
-                } else if !line.key.id.is_empty() {
+                if !line.key.id.is_empty() {
                     find_step(scene, &line.key.id)
+                } else if let Some(path) = line.key.path.as_ref() {
+                    Some(path.clone())
                 } else {
-                    None
+                    Some(StepPath::Top {
+                        index: line.key.step,
+                    })
                 }
             })
             .flatten()
@@ -358,6 +360,11 @@ fn reconcile(project: &Project, state: &mut StoryState) {
     }
 
     if let Some(mut pending) = state.pending_hotspots.clone() {
+        if let Some(id) = pending.step_id.as_deref().filter(|id| !id.is_empty()) {
+            if let Some(index) = scene.steps.iter().position(|step| step.id() == id) {
+                pending.step = index;
+            }
+        }
         if let Some(step) = scene.steps.get(pending.step) {
             if let Step::Hotspots { views, .. } = step {
                 if !views.is_empty() {
@@ -379,7 +386,18 @@ fn reconcile(project: &Project, state: &mut StoryState) {
             state.pending_hotspots = None;
         }
     }
-    if let Some(examine) = state.examine.clone() {
+    if let Some(mut examine) = state.examine.clone() {
+        if let Some(scene) = project.scene(&examine.scene) {
+            if !examine.hotspot_step_id.is_empty() {
+                if let Some(index) = scene
+                    .steps
+                    .iter()
+                    .position(|step| step.id() == examine.hotspot_step_id)
+                {
+                    examine.hotspot_step = index;
+                }
+            }
+        }
         let valid = project
             .scene(&examine.scene)
             .and_then(|scene| {
@@ -399,10 +417,12 @@ fn reconcile(project: &Project, state: &mut StoryState) {
                 else {
                     return None;
                 };
-                ex.steps.get(examine.substep).map(|_| ())
+                (examine.substep <= ex.steps.len()).then_some(())
             })
             .is_some();
-        if !valid {
+        if valid {
+            state.examine = Some(examine);
+        } else {
             state.examine = None;
         }
     }

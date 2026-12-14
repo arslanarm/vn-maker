@@ -71,9 +71,11 @@ fn start_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
     step_id: Option<&str>,
+    theme: &Theme,
 ) -> Result<Story<'a>, String> {
     let story = Story::start_at(project, scene)
-        .map_err(|error| format!("cannot start at scene `{scene}`: {error}"))?;
+        .map_err(|error| format!("cannot start at scene `{scene}`: {error}"))?
+        .with_transition_defaults(&theme.transitions);
     let Some(step_id) = step_id else {
         return Ok(story);
     };
@@ -88,7 +90,9 @@ fn start_story_at<'a>(
     let mut state = story.state().clone();
     state.step = index;
     state.step_id = Some(step_id.to_string());
-    Story::from_state(project, state).map_err(|error| error.to_string())
+    Story::from_state(project, state)
+        .map_err(|error| error.to_string())
+        .map(|story| story.with_transition_defaults(&theme.transitions))
 }
 
 async fn run_loaded(
@@ -128,10 +132,13 @@ async fn run_loaded(
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
+    let theme = bundle.theme().cloned().unwrap_or_default();
 
     let started = match &start_scene {
-        Some(scene) => start_story_at(project, scene, start_step.as_deref()),
-        None => Story::new(project).map_err(|error| error.to_string()),
+        Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
+        None => Story::new(project)
+            .map_err(|error| error.to_string())
+            .map(|story| story.with_transition_defaults(&theme.transitions)),
     };
     let mut story = match started {
         Ok(story) => story,
@@ -142,7 +149,6 @@ async fn run_loaded(
         }
     };
 
-    let theme = bundle.theme().cloned().unwrap_or_default();
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
     anim_reset(if crate::preview::still() {
@@ -1395,7 +1401,9 @@ fn apply<'a>(
                 }
             }
         }
-        Intent::NewGame => match Story::new(bundle.project()) {
+        Intent::NewGame => match Story::new(bundle.project())
+            .map(|story| story.with_transition_defaults(&theme.transitions))
+        {
             Ok(fresh) => {
                 *story = fresh;
                 camera_snap(story.visual().camera);
@@ -1623,7 +1631,9 @@ fn load_slot<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) {
-    match Story::from_save(bundle.project(), slot) {
+    match Story::from_save(bundle.project(), slot)
+        .map(|story| story.with_transition_defaults(&theme.transitions))
+    {
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);
@@ -1976,7 +1986,9 @@ fn still_story_at<'a>(
     state.backlog = at.line.clone().into_iter().collect();
     state.pending = None;
     state.finished = at.finished;
-    let story = Story::from_state(project, state).map_err(|error| error.to_string())?;
+    let story = Story::from_state(project, state)
+        .map_err(|error| error.to_string())?
+        .with_transition_defaults(&theme.transitions);
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
     Ok((story, screen))
 }
@@ -5926,11 +5938,12 @@ mod tests {
         );
         let project = vn_core::Project::from_files(files).unwrap();
 
-        let story = start_story_at(&project, "s", Some("s2")).expect("start at s2");
+        let theme = Theme::default();
+        let story = start_story_at(&project, "s", Some("s2"), &theme).expect("start at s2");
         assert_eq!(story.state().step, 1);
         assert_eq!(story.state().step_id.as_deref(), Some("s2"));
 
-        let missing = start_story_at(&project, "s", Some("nope")).unwrap_err();
+        let missing = start_story_at(&project, "s", Some("nope"), &theme).unwrap_err();
         assert!(missing.contains("unknown step `nope`"), "{missing}");
     }
 

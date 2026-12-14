@@ -7,9 +7,10 @@ use vn_core::{Event, Project, Story};
 
 fn make_project(scenes: &[(&str, &str)]) -> Project {
     let mut files: BTreeMap<String, String> = BTreeMap::new();
+    let start_scene = scenes.first().map(|(id, _)| *id).unwrap_or("start");
     files.insert(
         "project.json".into(),
-        r#"{"format_version":7,"title":"Hot","start_scene":"start","variables":[{"id":"v","kind":"bool","default":false}]}"#.into(),
+        format!(r#"{{"format_version":7,"title":"Hot","start_scene":"{start_scene}","variables":[{{"id":"v","kind":"bool","default":false}}]}}"#),
     );
     for (id, scene) in scenes {
         files.insert(format!("scenes/{id}.json"), (*scene).to_string());
@@ -295,4 +296,154 @@ fn rollback_snapshot_restores_hotspots_state() {
         "Examine"
     );
     assert!(restored.state().examine.is_some());
+}
+
+#[test]
+fn scene_change_streak_resets_on_real_events_but_empty_cycles_stick() {
+    let a = r#"{"id":"a","title":"A","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"la","text":"A"}],"exit":{"type":"goto","scene":"b"}}"#;
+    let b = r#"{"id":"b","title":"B","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"lb","text":"B"}],"exit":{"type":"goto","scene":"a"}}"#;
+    let project = make_project(&[("a", a), ("b", b)]);
+    let mut story = Story::new(&project).unwrap();
+    let mut scene_changes = 0;
+    while scene_changes < 1100 {
+        match story.advance() {
+            Event::SceneChange { .. } => scene_changes += 1,
+            Event::Line { .. } => {}
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(story.stuck_at().is_none());
+    }
+    assert_eq!(scene_changes, 1100);
+
+    // Empty cycle still ends stuck (no real event resets the streak).
+    let a_empty = r#"{"id":"a","title":"A","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"b"}}"#;
+    let b_empty = r#"{"id":"b","title":"B","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"a"}}"#;
+    let project = make_project(&[("a", a_empty), ("b", b_empty)]);
+    let mut story = Story::new(&project).unwrap();
+    let mut last = story.advance();
+    for _ in 0..2000 {
+        if matches!(last, Event::End) {
+            break;
+        }
+        last = story.advance();
+    }
+    assert!(matches!(last, Event::End));
+    assert!(story.stuck_at().is_some());
+}
+
+#[test]
+fn scene_change_priority_exit_enter_explicit_and_choice_hotspot_gotos() {
+    let theme = vn_core::theme::Theme::from_json(
+        r##"{"theme_version":3,"transitions":{"color":"#010203","scene":{"kind":"fade","duration_ms":300,"easing":"linear","skippable":true}}}"##,
+    )
+    .unwrap();
+    // 1) source exit > target enter > theme; field-wise duration from theme.
+    let start = r##"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"next"},"exit_transition":{"kind":"wipe","direction":"left"}}"##;
+    let next = r##"{"id":"next","title":"N","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"l","text":"N"}],"exit":{"type":"end"},"enter_transition":{"kind":"slide","direction":"left"}}"##;
+    let project = make_project(&[("start", start), ("next", next)]);
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let Event::SceneChange { transition, .. } = story.advance() else {
+        panic!()
+    };
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::Wipe);
+    assert_eq!(transition.duration_ms, 300.0);
+    assert_eq!(transition.color, "#010203");
+    assert_eq!(transition.easing, vn_core::model::Easing::Linear);
+
+    // 2) no exit transition -> target enter wins.
+    let start = r##"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"next"}}"##;
+    let project = make_project(&[("start", start), ("next", next)]);
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let Event::SceneChange { transition, .. } = story.advance() else {
+        panic!()
+    };
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::Slide);
+    assert_eq!(transition.duration_ms, 300.0);
+
+    // 3) choice-option transition explicit wins, kind none disables.
+    let choice_scene = r##"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"choice","id":"c","options":[{"label":"go","then":{"goto":"next"},"transition":{"kind":"zoom","direction":"in"}}]}
+    ],"exit":{"type":"end"}}"##;
+    let project = make_project(&[("start", choice_scene), ("next", next)]);
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    assert!(matches!(story.advance(), Event::Choice { .. }));
+    story.choose(0).unwrap();
+    let Event::SceneChange { transition, .. } = story.advance() else {
+        panic!()
+    };
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::Zoom);
+    assert_eq!(transition.duration_ms, 300.0);
+
+    let none_scene = r##"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"next"},"exit_transition":{"kind":"none"}}"##;
+    let project = make_project(&[("start", none_scene), ("next", next)]);
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let Event::SceneChange { transition, .. } = story.advance() else {
+        panic!()
+    };
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::None);
+
+    // 4) hotspot goto -> target enter transition.
+    let hotspot_scene = r##"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"h","hotspots":[{"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"goto":"next"}}]}
+    ],"exit":{"type":"end"}}"##;
+    let enter_scene = r##"{"id":"next","title":"N","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"l","text":"N"}],"exit":{"type":"end"},"enter_transition":{"kind":"dissolve"}}"##;
+    let project = make_project(&[("start", hotspot_scene), ("next", enter_scene)]);
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+    story.choose_hotspot(0).unwrap();
+    let Event::SceneChange { transition, .. } = story.advance() else {
+        panic!()
+    };
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::Dissolve);
+}
+
+#[test]
+fn reconcile_uses_stable_ids_when_a_step_is_inserted_before_hotspots() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"h","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"examine":{"steps":[{"type":"line","id":"sub1","text":"Examined"}]}}}
+        ]},
+        {"type":"line","id":"after","text":"After"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+    story.choose_hotspot(0).unwrap();
+    assert!(matches!(story.advance(), Event::Line { text, .. } if text == "Examined"));
+    let slot = story.to_save(1);
+
+    let scene2 = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"set","id":"inserted","variable":"v","value":true},
+        {"type":"hotspots","id":"h","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"examine":{"steps":[{"type":"line","id":"sub1","text":"Examined"}]}}}
+        ]},
+        {"type":"line","id":"after","text":"After"}
+    ],"exit":{"type":"end"}}"#;
+    let project2 = make_project(&[("start", scene2)]);
+    let resumed = Story::from_save(&project2, &slot).unwrap();
+    let current = resumed
+        .state()
+        .visual
+        .current_line
+        .as_ref()
+        .expect("current line restored");
+    assert_eq!(current.text, "Examined");
+    let examine = resumed.state().examine.as_ref().expect("examine restored");
+    assert_eq!(examine.hotspot_step, 1, "step index updated via stable id");
+    assert_eq!(examine.hotspot_step_id, "h");
+    let pending = resumed.state().pending_hotspots.as_ref().unwrap();
+    assert_eq!(
+        pending.step, 1,
+        "pending hotspots step index updated via step_id"
+    );
 }
