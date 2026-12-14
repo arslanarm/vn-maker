@@ -100,6 +100,7 @@ pub fn run(
                     .choose(index)
                     .map_err(|error| format!("cannot choose option {index}: {error}"))?;
             }
+            Event::SceneChange { .. } => {}
             Event::End => {
                 if let Some(scene) = story.stuck_at() {
                     trace.push(format!("stuck {scene}"));
@@ -189,7 +190,7 @@ fn explore(
 /// `Choice` also return `None`; the caller handles them.
 fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String> {
     match event {
-        Event::Background { asset } => {
+        Event::Background { asset, .. } => {
             require_asset(bundle, asset)?;
             Ok(Some(format!("background {asset}")))
         }
@@ -198,6 +199,7 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
             expression,
             position,
             asset,
+            ..
         } => {
             let asset = asset.as_deref().ok_or_else(|| {
                 format!(
@@ -210,7 +212,7 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
                 "show {character} {expression} {position:?} {asset}"
             )))
         }
-        Event::Hide { character } => Ok(Some(format!("hide {character}"))),
+        Event::Hide { character, .. } => Ok(Some(format!("hide {character}"))),
         Event::Line {
             speaker_name,
             text,
@@ -266,7 +268,9 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
             Ok(Some(format!("insert_show {insert}")))
         }
         Event::InsertHide { insert, .. } => Ok(Some(format!("insert_hide {insert}"))),
-        Event::Choice { .. } | Event::End => Ok(None),
+        Event::SceneChange { .. } | Event::Hotspots { .. } | Event::Choice { .. } | Event::End => {
+            Ok(None)
+        }
     }
 }
 

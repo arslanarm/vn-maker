@@ -314,3 +314,78 @@ pub fn resolve_scene_change(
 ) -> ResolvedTransition {
     resolve(&[explicit, source_exit, target_enter], theme)
 }
+
+/// Theme transition defaults converted to project transition patches.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TransitionDefaults {
+    pub scene: Transition,
+    pub background: Transition,
+    pub show: Transition,
+    pub hide: Transition,
+    pub expression: Transition,
+}
+
+fn from_theme_easing(e: crate::theme::Easing) -> Easing {
+    match e {
+        crate::theme::Easing::Linear => Easing::Linear,
+        crate::theme::Easing::EaseIn => Easing::EaseIn,
+        crate::theme::Easing::EaseOut => Easing::EaseOut,
+        crate::theme::Easing::EaseInOut => Easing::EaseInOut,
+    }
+}
+
+fn from_theme_transition(t: &crate::theme::Transition) -> Transition {
+    use crate::theme::TransitionDirection as D;
+    use crate::theme::TransitionKind as K;
+    use crate::theme::TransitionPhase as P;
+    Transition {
+        kind: Some(match t.kind {
+            K::None => TransitionKind::None,
+            K::Fade => TransitionKind::Fade,
+            K::Dissolve => TransitionKind::Dissolve,
+            K::Slide => TransitionKind::Slide,
+            K::Push => TransitionKind::Push,
+            K::Wipe => TransitionKind::Wipe,
+            K::Zoom => TransitionKind::Zoom,
+            K::FadeZoom => TransitionKind::FadeZoom,
+        }),
+        duration_ms: Some(t.duration_ms),
+        easing: Some(from_theme_easing(t.easing)),
+        direction: t.direction.map(|d| match d {
+            D::Left => TransitionDirection::Left,
+            D::Right => TransitionDirection::Right,
+            D::Up => TransitionDirection::Up,
+            D::Down => TransitionDirection::Down,
+            D::In => TransitionDirection::In,
+            D::Out => TransitionDirection::Out,
+        }),
+        color: t.color.clone(),
+        phase: t.phase.map(|p| match p {
+            P::OutIn => TransitionPhase::OutIn,
+            P::In => TransitionPhase::In,
+        }),
+        scale_from: t.scale_from,
+        scale_to: t.scale_to,
+        skippable: Some(t.skippable),
+        wait: Some(t.wait),
+    }
+}
+
+impl TransitionDefaults {
+    pub fn from_theme(transitions: &crate::theme::Transitions) -> Self {
+        let convert = |t: &crate::theme::Transition| {
+            let mut patch = from_theme_transition(t);
+            if patch.color.is_none() {
+                patch.color = Some(transitions.color.clone());
+            }
+            patch
+        };
+        TransitionDefaults {
+            scene: convert(&transitions.scene),
+            background: convert(&transitions.background),
+            show: convert(&transitions.show),
+            hide: convert(&transitions.hide),
+            expression: convert(&transitions.expression),
+        }
+    }
+}
