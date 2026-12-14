@@ -1,0 +1,210 @@
+use std::collections::BTreeMap;
+
+use vn_core::model::{find_step, StepPath};
+use vn_core::save::SaveSlot;
+use vn_core::story::HotspotKey;
+use vn_core::{Event, Project, Story};
+
+fn make_project(scenes: &[(&str, &str)]) -> Project {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":7,"title":"Hot","start_scene":"start","variables":[{"id":"v","kind":"bool","default":false}]}"#.into(),
+    );
+    for (id, scene) in scenes {
+        files.insert(format!("scenes/{id}.json"), (*scene).to_string());
+    }
+    Project::from_files(files).unwrap()
+}
+
+#[test]
+fn examine_runs_inline_camera_restores_and_save_continues_mid_examine() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"h1","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"examine":{"steps":[
+                {"type":"line","id":"sub1","text":"Examined"},
+                {"type":"camera","id":"cam","zoom":2,"x":0.3,"y":0.7,"duration_ms":0},
+                {"type":"set","id":"set","variable":"v","value":true}
+            ]}}},
+            {"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"then":"continue"}
+        ]},
+        {"type":"line","id":"l2","text":"After"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    assert_eq!(
+        find_step(project.scene("start").unwrap(), "sub1"),
+        Some(StepPath::Examine {
+            view_id: None,
+            hotspot_step: 0,
+            hotspot_id: "a".into(),
+            substep: 0
+        })
+    );
+    let mut story = Story::new(&project).unwrap();
+    let event = story.advance();
+    let Event::Hotspots { hotspots, .. } = &event else {
+        panic!("{event:?}")
+    };
+    assert_eq!(hotspots.len(), 2);
+    story.choose_hotspot(0).unwrap();
+    let event = story.advance();
+    let Event::Line { key, text, .. } = &event else {
+        panic!("{event:?}")
+    };
+    assert_eq!(text, "Examined");
+    let line_key = key.clone();
+
+    // Save mid-examine and load: line stays, seen key resolves, examine continues.
+    let slot = story.to_save(5);
+    assert!(slot.story_state.examine.is_some());
+    let json = slot.to_json().unwrap();
+    let loaded = SaveSlot::from_json(&json).unwrap();
+    let mut resumed = Story::from_save(&project, &loaded).unwrap();
+    let current = resumed.state().visual.current_line.as_ref().unwrap();
+    assert_eq!(current.text, "Examined");
+    assert_eq!(current.key, line_key);
+    assert_eq!(resumed.state().examine.as_ref().unwrap().substep, 1);
+    assert!(matches!(resumed.advance(), Event::Camera { zoom, .. } if zoom == 2.0));
+    // Set is silent, then examine returns to hotspots with camera restored.
+    let event = resumed.advance();
+    assert!(matches!(event, Event::Hotspots { .. }), "{event:?}");
+    assert_eq!(resumed.variable("v"), Some(&vn_core::Value::Bool(true)));
+    assert_eq!(resumed.visual().camera.zoom, 1.0);
+    resumed.choose_hotspot(1).unwrap();
+    assert!(matches!(resumed.advance(), Event::Line { text, .. } if text == "After"));
+}
+
+#[test]
+fn views_switch_save_current_view_and_hint_is_deterministic() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"hall","complete":"all_required","views":[
+            {"id":"front","background":"assets/images/front.png","camera":{"zoom":1.5,"x":0.4,"y":0.5},"nav":{"right":"side"},"hotspots":[
+                {"id":"a","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"required":true,"then":"continue"}
+            ]},
+            {"id":"side","background":"assets/images/side.png","nav":{"left":"front"},"hotspots":[
+                {"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"required":true,"then":"continue"}
+            ]}
+        ]},
+        {"type":"line","id":"done","text":"Done"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    let Event::Hotspots {
+        hotspots, view_id, ..
+    } = story.advance()
+    else {
+        panic!()
+    };
+    assert_eq!(view_id.as_deref(), Some("front"));
+    assert_eq!(hotspots[0].id, "a");
+    assert_eq!(
+        story.visual().background.as_deref(),
+        Some("assets/images/front.png")
+    );
+    assert_eq!(story.visual().camera.zoom, 1.5);
+    assert_eq!(story.hint_target().unwrap().hotspot_id, "a");
+    story.switch_view("side").unwrap();
+    let Event::Hotspots {
+        view_id, hotspots, ..
+    } = story.advance()
+    else {
+        panic!()
+    };
+    assert_eq!(view_id.as_deref(), Some("side"));
+    assert_eq!(hotspots[0].id, "b");
+    assert_eq!(
+        story.visual().background.as_deref(),
+        Some("assets/images/side.png")
+    );
+    assert_eq!(story.hint_target().unwrap().hotspot_id, "b");
+    let slot = story.to_save(9);
+    let json = slot.to_json().unwrap();
+    assert!(json.contains("\"current_view\": \"side\""), "{json}");
+    let loaded = SaveSlot::from_json(&json).unwrap();
+    let resumed = Story::from_save(&project, &loaded).unwrap();
+    assert_eq!(
+        resumed
+            .state()
+            .pending_hotspots
+            .as_ref()
+            .unwrap()
+            .current_view
+            .as_deref(),
+        Some("side")
+    );
+    let mut resumed = resumed;
+    let Event::Hotspots {
+        view_id, hotspots, ..
+    } = resumed.advance()
+    else {
+        panic!()
+    };
+    assert_eq!(view_id.as_deref(), Some("side"));
+    assert_eq!(hotspots[0].id, "b");
+
+    // Complete both required across views; last view stays after completion.
+    resumed.switch_view("front").unwrap();
+    assert!(matches!(resumed.advance(), Event::Hotspots { .. }));
+    resumed.choose_hotspot(0).unwrap();
+    // Not complete yet (b remains) -> hotspots again.
+    let Event::Hotspots { hint, .. } = resumed.advance() else {
+        panic!()
+    };
+    let hint_key: HotspotKey = hint.expect("hint for remaining required");
+    assert_eq!(hint_key.hotspot_id, "b");
+    assert_eq!(hint_key.view_id.as_deref(), Some("side"));
+}
+
+#[test]
+fn all_required_examine_completes_after_return_and_goto_wins() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"req","complete":"all_required","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"required":true,"then":"continue"},
+            {"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"required":true,"then":{"examine":{"steps":[{"type":"line","id":"ex","text":"See"}]}}}
+        ]},
+        {"type":"line","id":"done","text":"Done"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+    story.choose_hotspot(0).unwrap();
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+    // choose b (second visible, a still visible non-once)
+    let visible = story.current_hotspots();
+    let _ = visible;
+    story.choose_hotspot(1).unwrap();
+    assert!(matches!(story.advance(), Event::Line { text, .. } if text == "See"));
+    // All required visited; after examine return step completes to next line.
+    let event = story.advance();
+    assert!(
+        matches!(&event, Event::Line { text, .. } if text == "Done"),
+        "{event:?}"
+    );
+
+    let goto_scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"req","complete":"all_required","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"required":true,"then":{"goto":"next"}},
+            {"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"required":true,"then":"continue"}
+        ]}
+    ],"exit":{"type":"end"}}"#;
+    let next = r#"{"id":"next","title":"Next","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"n","text":"Next line"}],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", goto_scene), ("next", next)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+    story.choose_hotspot(0).unwrap();
+    assert_eq!(story.current_scene(), "next");
+    assert!(matches!(story.advance(), Event::Line { text, .. } if text == "Next line"));
+}
+
+#[test]
+fn hotspots_are_skipped_when_all_hidden() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"h","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"condition":{"all":[{"variable":"v","op":"eq","value":true}]},"then":"continue"}
+        ]},
+        {"type":"line","id":"l","text":"Skipped"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Line { text, .. } if text == "Skipped"));
+}

@@ -3,6 +3,7 @@
 //! I/O-free like the rest of `vn-core`: the player stores the returned text in a
 //! file (native) or localStorage (web). Both blobs are versioned JSON with
 //! migrations, so an older save keeps loading after the format changes.
+#![allow(clippy::collapsible_if, clippy::collapsible_match)]
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -11,14 +12,14 @@ use serde::de::{DeserializeOwned, IntoDeserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Exit, Project, Step, StepThen};
+use crate::model::{find_step, Exit, Project, Scene, Step, StepPath, StepThen};
 use crate::story::{
     evaluate_condition, resolve_speaker, BacklogLine, LineKey, PendingChoice, Story, StoryError,
     StoryState, MAX_BACKLOG,
 };
 
 /// Version of the [`SaveSlot`] JSON.
-pub const SAVE_FORMAT_VERSION: u32 = 2;
+pub const SAVE_FORMAT_VERSION: u32 = 3;
 /// Version of the [`Persistent`] JSON.
 pub const PERSISTENT_FORMAT_VERSION: u32 = 1;
 
@@ -326,8 +327,17 @@ fn reconcile(project: &Project, state: &mut StoryState) {
 
     if let Some(line) = state.visual.current_line.clone() {
         let matched = (line.key.scene == state.scene)
-            .then(|| scene.steps.get(line.key.step))
+            .then(|| {
+                if let Some(path) = line.key.path.as_ref() {
+                    Some(path.clone())
+                } else if !line.key.id.is_empty() {
+                    find_step(scene, &line.key.id)
+                } else {
+                    None
+                }
+            })
             .flatten()
+            .and_then(|path| step_at_path(scene, &path))
             .and_then(|step| match step {
                 Step::Line {
                     text,
@@ -344,6 +354,56 @@ fn reconcile(project: &Project, state: &mut StoryState) {
             }
         } else {
             state.visual.current_line = None;
+        }
+    }
+
+    if let Some(mut pending) = state.pending_hotspots.clone() {
+        if let Some(step) = scene.steps.get(pending.step) {
+            if let Step::Hotspots { views, .. } = step {
+                if !views.is_empty() {
+                    let valid = pending
+                        .current_view
+                        .as_deref()
+                        .is_some_and(|id| views.iter().any(|v| v.id == id));
+                    if !valid {
+                        pending.current_view = views.first().map(|v| v.id.clone());
+                    }
+                } else {
+                    pending.current_view = None;
+                }
+                state.pending_hotspots = Some(pending);
+            } else {
+                state.pending_hotspots = None;
+            }
+        } else {
+            state.pending_hotspots = None;
+        }
+    }
+    if let Some(examine) = state.examine.clone() {
+        let valid = project
+            .scene(&examine.scene)
+            .and_then(|scene| {
+                let step = scene.steps.get(examine.hotspot_step)?;
+                let Step::Hotspots {
+                    hotspots, views, ..
+                } = step
+                else {
+                    return None;
+                };
+                let list = match &examine.view_id {
+                    Some(id) => &views.iter().find(|v| &v.id == id)?.hotspots,
+                    None => hotspots,
+                };
+                let hotspot = list.iter().find(|h| h.id == examine.hotspot_id)?;
+                let crate::model::HotspotThen::Examine { examine: ex } = hotspot.then.as_ref()?
+                else {
+                    return None;
+                };
+                ex.steps.get(examine.substep).map(|_| ())
+            })
+            .is_some();
+        if !valid {
+            state.examine = None;
         }
     }
 
@@ -434,9 +494,44 @@ fn resolve_line_key(project: &Project, line: &mut BacklogLine) {
     if line.key.id.is_empty() {
         if let Some(Step::Line { id, .. }) = scene.steps.get(line.key.step) {
             line.key.id = id.clone();
+            line.key.path = Some(StepPath::Top {
+                index: line.key.step,
+            });
         }
-    } else if let Some(index) = scene.steps.iter().position(|step| step.id() == line.key.id) {
-        line.key.step = index;
+    } else if let Some(path) = find_step(scene, &line.key.id) {
+        match &path {
+            StepPath::Top { index } => line.key.step = *index,
+            StepPath::Examine { hotspot_step, .. } => line.key.step = *hotspot_step,
+        }
+        line.key.path = Some(path);
+    }
+}
+
+fn step_at_path<'a>(scene: &'a Scene, path: &StepPath) -> Option<&'a Step> {
+    match path {
+        StepPath::Top { index } => scene.steps.get(*index),
+        StepPath::Examine {
+            view_id,
+            hotspot_step,
+            hotspot_id,
+            substep,
+        } => {
+            let Step::Hotspots {
+                hotspots, views, ..
+            } = scene.steps.get(*hotspot_step)?
+            else {
+                return None;
+            };
+            let list = match view_id {
+                Some(id) => &views.iter().find(|v| &v.id == id)?.hotspots,
+                None => hotspots,
+            };
+            let hotspot = list.iter().find(|h| &h.id == hotspot_id)?;
+            let crate::model::HotspotThen::Examine { examine } = hotspot.then.as_ref()? else {
+                return None;
+            };
+            examine.steps.get(*substep)
+        }
     }
 }
 
@@ -516,6 +611,7 @@ fn migrate_save(value: Value, from: u32) -> Result<Value, SaveError> {
         value = match version {
             0 => migrate_save_0_to_1(value)?,
             1 => migrate_save_1_to_2(value)?,
+            2 => migrate_save_2_to_3(value)?,
             other => {
                 return Err(SaveError::Parse {
                     message: format!("no save migration from version {other}"),
@@ -566,6 +662,18 @@ fn migrate_save_1_to_2(value: Value) -> Result<Value, SaveError> {
             }
         }
     }
+    Ok(Value::Object(map))
+}
+
+/// v2 → v3 adds hotspots/examine/visited defaults (serde defaults); only the
+/// version marker changes.
+fn migrate_save_2_to_3(value: Value) -> Result<Value, SaveError> {
+    let Value::Object(mut map) = value else {
+        return Err(SaveError::Parse {
+            message: "a save slot must be a JSON object".into(),
+        });
+    };
+    map.insert("format_version".into(), Value::from(3));
     Ok(Value::Object(map))
 }
 

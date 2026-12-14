@@ -812,9 +812,18 @@ impl<'a> Validator<'a> {
         }
 
         let mut step_ids = BTreeSet::new();
+        let mut scene_camera = crate::story::CameraState::default();
         for (index, step) in scene.steps.iter().enumerate() {
+            if let Step::Camera { zoom, x, y, .. } = step {
+                let (z, x, y) = crate::story::clamp_camera(
+                    zoom.unwrap_or(scene_camera.zoom),
+                    x.unwrap_or(scene_camera.x),
+                    y.unwrap_or(scene_camera.y),
+                );
+                scene_camera = crate::story::CameraState { zoom: z, x, y };
+            }
             self.check_step_transitions(scene_id, index, step);
-            self.check_hotspots(scene_id, index, step);
+            self.check_hotspots(scene_id, index, step, scene_camera);
             let id = step.id();
             if !is_valid_id(id) {
                 self.push(
@@ -1533,7 +1542,13 @@ impl<'a> Validator<'a> {
         }
     }
 
-    fn check_hotspots(&mut self, scene: &str, step_index: usize, step: &Step) {
+    fn check_hotspots(
+        &mut self,
+        scene: &str,
+        step_index: usize,
+        step: &Step,
+        scene_camera: crate::story::CameraState,
+    ) {
         let Step::Hotspots {
             complete,
             appear_transition,
@@ -1598,7 +1613,11 @@ impl<'a> Validator<'a> {
             );
         }
         // Collect hotspot lists and view checks.
-        let mut all_groups: Vec<(String, &Vec<crate::model::Hotspot>)> = Vec::new();
+        let mut all_groups: Vec<(
+            String,
+            &Vec<crate::model::Hotspot>,
+            crate::story::CameraState,
+        )> = Vec::new();
         if !views.is_empty() {
             if views.len() > 16 {
                 self.push(
@@ -1675,7 +1694,16 @@ impl<'a> Validator<'a> {
                         );
                     }
                 }
-                all_groups.push((format!("{vf}.hotspots"), &view.hotspots));
+                let cam = view
+                    .camera
+                    .as_ref()
+                    .map(|c| crate::story::CameraState {
+                        zoom: c.zoom,
+                        x: c.x,
+                        y: c.y,
+                    })
+                    .unwrap_or(scene_camera);
+                all_groups.push((format!("{vf}.hotspots"), &view.hotspots, cam));
             }
             // nav links after all view ids are known
             for (vi, view) in views.iter().enumerate() {
@@ -1705,13 +1733,13 @@ impl<'a> Validator<'a> {
                 }
             }
         } else {
-            all_groups.push((format!("{base}.hotspots"), hotspots));
+            all_groups.push((format!("{base}.hotspots"), hotspots, scene_camera));
         }
         let mut hotspot_ids = BTreeSet::new();
         let mut required_count = 0usize;
         let mut conditional_required = 0usize;
         let mut total_hotspots = 0usize;
-        for (prefix, group) in &all_groups {
+        for (prefix, group, group_camera) in &all_groups {
             total_hotspots += group.len();
             let mut rects: Vec<(String, f64, f64, f64, f64)> = Vec::new();
             if group.len() > 64 {
@@ -1832,8 +1860,7 @@ impl<'a> Validator<'a> {
                                 &[("id", h.id.as_str()), ("reason", "tiny_target")],
                             );
                         }
-                        // TODO(spec/hotspots §4.1 "with step camera"): include step/view camera zoom/focus.
-                        if aspect_outside(*x, *y, x + w, y + hh) {
+                        if aspect_outside(*x, *y, x + w, y + hh, *group_camera) {
                             self.push(
                                 Severity::Warning,
                                 IssueKind::HotspotInvalid,
@@ -1861,8 +1888,7 @@ impl<'a> Validator<'a> {
                                 &[("id", h.id.as_str()), ("reason", "tiny_target")],
                             );
                         }
-                        // TODO(spec/hotspots §4.1 "with step camera"): include step/view camera zoom/focus.
-                        if aspect_outside(minx, miny, maxx, maxy) {
+                        if aspect_outside(minx, miny, maxx, maxy, *group_camera) {
                             self.push(
                                 Severity::Warning,
                                 IssueKind::HotspotInvalid,
@@ -2071,7 +2097,7 @@ impl<'a> Validator<'a> {
         let all_conditional = total_hotspots > 0
             && all_groups
                 .iter()
-                .all(|(_, g)| g.iter().all(|h| h.condition.is_some()));
+                .all(|(_, g, _)| g.iter().all(|h| h.condition.is_some()));
         if all_conditional {
             self.push(
                 Severity::Warning,
@@ -2637,9 +2663,20 @@ fn value_kind_name(value: &Value) -> &'static str {
 /// Visible frame at 16:9 is the full 0..1 image; 4:3 shows x 0.125..0.875
 /// and 21:9 shows y 0.119..0.881 of the 16:9 cover image. Warn when the area
 /// is not fully visible at some aspect ratio.
-fn aspect_outside(x1: f64, y1: f64, x2: f64, y2: f64) -> bool {
-    let in_4_3 = x1 >= 0.125 && x2 <= 0.875 && y1 >= 0.0 && y2 <= 1.0;
-    let in_21_9 = x1 >= 0.0 && x2 <= 1.0 && y1 >= 0.119 && y2 <= 0.881;
+fn aspect_outside(x1: f64, y1: f64, x2: f64, y2: f64, camera: crate::story::CameraState) -> bool {
+    let zoom = camera.zoom.clamp(1.0, 8.0);
+    let half_x_16_9 = 0.5 / zoom;
+    let half_y_16_9 = 0.5 / zoom;
+    let half_x_4_3 = half_x_16_9 * 0.75;
+    let half_y_21_9 = half_y_16_9 * (16.0 / 21.0);
+    let in_4_3 = x1 >= camera.x - half_x_4_3
+        && x2 <= camera.x + half_x_4_3
+        && y1 >= camera.y - half_y_16_9
+        && y2 <= camera.y + half_y_16_9;
+    let in_21_9 = x1 >= camera.x - half_x_16_9
+        && x2 <= camera.x + half_x_16_9
+        && y1 >= camera.y - half_y_21_9
+        && y2 <= camera.y + half_y_21_9;
     !in_4_3 || !in_21_9
 }
 
