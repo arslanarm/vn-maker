@@ -237,6 +237,34 @@ impl LruIndex {
     }
 }
 
+/// Per-instance once-per-frame guard: each animation advances at most once in
+/// a rendered frame, even if the frame is drawn twice (e.g. thumbnail capture).
+#[derive(Debug, Default)]
+pub struct AdvanceTracker {
+    frame: u64,
+    last: BTreeMap<String, u64>,
+}
+
+impl AdvanceTracker {
+    pub fn begin_frame(&mut self) {
+        self.frame += 1;
+    }
+
+    pub fn current_frame(&self) -> u64 {
+        self.frame
+    }
+
+    /// True when `instance` has not advanced in the current frame yet.
+    pub fn should_advance(&mut self, instance: &str) -> bool {
+        if self.last.get(instance) == Some(&self.frame) {
+            false
+        } else {
+            self.last.insert(instance.to_string(), self.frame);
+            true
+        }
+    }
+}
+
 /// Queue for deferred atlas decoding: at most one atlas is decoded per frame,
 /// so a cache miss draws a fallback this frame and the animation appears on the
 /// next frame (no synchronous PNG decode mid-line).
@@ -360,6 +388,27 @@ mod tests {
         let mut p = Playback::settled(&once);
         p.advance(&once, 100.0);
         assert_eq!(p.frame, 2, "loaded once animation holds rest");
+    }
+
+    #[test]
+    fn every_instance_advances_once_per_frame() {
+        let mut tracker = AdvanceTracker::default();
+        let mut bg = 0usize;
+        let mut sprite = 0usize;
+        for _ in 0..5 {
+            tracker.begin_frame();
+            if tracker.should_advance("bg") {
+                bg += 1;
+            }
+            if tracker.should_advance("sprite:anna") {
+                sprite += 1;
+            }
+            // Drawing the same instance a second time in the same frame must not advance it.
+            assert!(!tracker.should_advance("bg"));
+            assert!(!tracker.should_advance("sprite:anna"));
+        }
+        assert_eq!(bg, 5);
+        assert_eq!(sprite, 5);
     }
 
     #[test]

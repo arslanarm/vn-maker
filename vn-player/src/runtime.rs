@@ -21,8 +21,8 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::animation::{
-    parse_manifest, AnimationExt, AnimationsManifest, AtlasQueue, LruIndex, Playback,
-    ATLAS_BUDGET_BYTES,
+    parse_manifest, AdvanceTracker, AnimationExt, AnimationsManifest, AtlasQueue, LruIndex,
+    Playback, ATLAS_BUDGET_BYTES,
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
@@ -2580,11 +2580,11 @@ thread_local! {
 fn anim_reset(phase: AnimPhase) {
     ANIM_PHASE.with(|cell| *cell.borrow_mut() = phase);
     ANIM_PLAYBACK.with(|cell| cell.borrow_mut().clear());
-    ANIM_ADVANCED.with(|flag| flag.set(false));
+    ANIM_TRACKER.with(|tracker| *tracker.borrow_mut() = AdvanceTracker::default());
 }
 
 thread_local! {
-    static ANIM_ADVANCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ANIM_TRACKER: RefCell<AdvanceTracker> = RefCell::new(AdvanceTracker::default());
     static ANIM_DT_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
@@ -2592,7 +2592,7 @@ thread_local! {
 /// animation instance to advance at most once per frame (thumbnails/double draw).
 fn anim_begin_frame(dt_ms: f64) {
     ANIM_DT_MS.with(|dt| dt.set(dt_ms));
-    ANIM_ADVANCED.with(|flag| flag.set(false));
+    ANIM_TRACKER.with(|tracker| tracker.borrow_mut().begin_frame());
 }
 
 /// Settled-on-load mode only applies to instances created in this frame; later
@@ -2629,11 +2629,11 @@ fn animation_frame(
             map.insert(instance.to_string(), (asset.to_string(), playback));
         }
         let (_, playback) = map.get_mut(instance)?;
-        if phase == AnimPhase::Running && !still {
-            let already = ANIM_ADVANCED.with(|flag| flag.replace(true));
-            if !already {
-                playback.advance(&def, ANIM_DT_MS.with(|dt| dt.get()));
-            }
+        if phase == AnimPhase::Running
+            && !still
+            && ANIM_TRACKER.with(|tracker| tracker.borrow_mut().should_advance(instance))
+        {
+            playback.advance(&def, ANIM_DT_MS.with(|dt| dt.get()));
         }
         Some(playback.frame.min(def.frames.len() - 1))
     })?;
