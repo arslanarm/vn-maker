@@ -38,6 +38,26 @@ pub fn contain_rect(
     ((cw - dw) / 2.0, (ch - dh) / 2.0, dw, dh)
 }
 
+/// Inset a rect by asymmetric padding (already in the same units as the rect).
+#[allow(clippy::too_many_arguments)]
+pub fn padded_rect(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+) -> (f32, f32, f32, f32) {
+    (
+        x + left,
+        y + top,
+        (w - left - right).max(1.0),
+        (h - top - bottom).max(1.0),
+    )
+}
+
 /// `(alpha, scale)` for a transition at eased progress `t`.
 pub fn transition_factors(
     kind: TransitionKind,
@@ -71,11 +91,6 @@ pub fn transition_factors(
     (alpha, scale)
 }
 
-/// Whether insert transitions should be instant.
-pub fn instant_for(still: bool, reduce_motion: bool, ctrl: bool, skip: bool) -> bool {
-    still || reduce_motion || ctrl || skip
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,6 +110,46 @@ mod tests {
     }
 
     #[test]
+    fn padded_rect_handles_asymmetric_padding() {
+        let (x, y, w, h) = padded_rect(10.0, 20.0, 100.0, 80.0, 4.0, 12.0, 6.0, 2.0);
+        assert!((x - 14.0).abs() < 1e-6);
+        assert!((y - 26.0).abs() < 1e-6);
+        assert!((w - 84.0).abs() < 1e-6);
+        assert!((h - 72.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn insert_transitions_inherit_theme_and_fallback() {
+        use vn_core::model::Transition;
+        let fallback = vn_core::transitions::insert_fallback(None);
+        let resolved = vn_core::transitions::resolve(&[None], Some(&fallback));
+        assert_eq!(resolved.kind, TransitionKind::Fade);
+        assert_eq!(resolved.duration_ms, 200.0);
+
+        let theme_show = Transition {
+            kind: Some(TransitionKind::Zoom),
+            duration_ms: Some(350.0),
+            ..Default::default()
+        };
+        let themed = vn_core::transitions::insert_fallback(Some(&theme_show));
+        let kind_only = Transition {
+            kind: Some(TransitionKind::Fade),
+            ..Default::default()
+        };
+        let resolved = vn_core::transitions::resolve(&[Some(&kind_only)], Some(&themed));
+        assert_eq!(resolved.kind, TransitionKind::Fade);
+        assert_eq!(resolved.duration_ms, 350.0);
+
+        let explicit_none = Transition {
+            kind: Some(TransitionKind::None),
+            ..Default::default()
+        };
+        let resolved = vn_core::transitions::resolve(&[Some(&explicit_none)], Some(&themed));
+        assert_eq!(resolved.kind, TransitionKind::None);
+        assert_eq!(resolved.duration_ms, 0.0);
+    }
+
+    #[test]
     fn transitions_fade_zoom_and_exit() {
         let (a, s) = transition_factors(TransitionKind::Fade, 0.5, false, 0.8);
         assert!((a - 0.5).abs() < 1e-6);
@@ -107,14 +162,5 @@ mod tests {
         assert!((s - 0.95).abs() < 1e-6);
         let (a, s) = transition_factors(TransitionKind::None, 0.0, false, 0.8);
         assert_eq!((a, s), (1.0, 1.0));
-    }
-
-    #[test]
-    fn instant_sources() {
-        assert!(!instant_for(false, false, false, false));
-        assert!(instant_for(true, false, false, false));
-        assert!(instant_for(false, true, false, false));
-        assert!(instant_for(false, false, true, false));
-        assert!(instant_for(false, false, false, true));
     }
 }

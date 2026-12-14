@@ -348,7 +348,6 @@ async fn run_loaded(
         if scene_now != last_scene {
             let saved = story.visual().camera;
             camera_snap(saved);
-            inserts_reset(story.visual());
             anim_reset(AnimPhase::Running);
             preload_scene_animations(&bundle, bundle.project(), &scene_now, &mut ui.textures);
         }
@@ -2142,6 +2141,9 @@ fn pump(
 ) {
     let music_volume = persistent.settings.music_volume;
     let sound_volume = persistent.settings.sound_volume;
+    let theme_defaults = vn_core::transitions::TransitionDefaults::from_theme(&theme.transitions);
+    let insert_show_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.show));
+    let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
 
     loop {
         match story.advance() {
@@ -2181,10 +2183,20 @@ fn pump(
                     style,
                     z,
                 };
-                insert_show(state, transition, effects_instant_flag());
+                insert_show(
+                    state,
+                    transition,
+                    &insert_show_fallback,
+                    effects_instant_flag(),
+                );
             }
             Event::InsertHide { insert, transition } => {
-                insert_hide(&insert, transition, effects_instant_flag());
+                insert_hide(
+                    &insert,
+                    transition,
+                    &insert_hide_fallback,
+                    effects_instant_flag(),
+                );
             }
             Event::Hotspots { .. } => {}
             Event::Camera {
@@ -2703,14 +2715,11 @@ fn inserts_reset(visual: &vn_core::story::VisualState) {
 fn insert_show(
     state: vn_core::model::InsertState,
     transition: Option<vn_core::model::Transition>,
+    fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
-    let tr = transition.unwrap_or_default();
-    let duration = if instant {
-        0.0
-    } else {
-        tr.duration_ms.unwrap_or(0.0)
-    };
+    let tr = vn_core::transitions::resolve(&[transition.as_ref()], Some(fallback));
+    let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
         list.retain(|a| a.state.insert != state.insert || a.exiting);
@@ -2718,31 +2727,32 @@ fn insert_show(
             existing.state = state;
             existing.elapsed_ms = 0.0;
             existing.duration_ms = duration;
-            existing.kind = tr.kind.unwrap_or_default();
-            existing.easing = tr.easing.unwrap_or_default();
-            existing.scale_from = tr.scale_from.unwrap_or(0.85);
+            existing.kind = tr.kind;
+            existing.easing = tr.easing;
+            existing.scale_from = tr.scale_from;
             existing.exiting = false;
         } else {
             list.push(InsertAnim {
                 state,
                 elapsed_ms: 0.0,
                 duration_ms: duration,
-                kind: tr.kind.unwrap_or_default(),
-                easing: tr.easing.unwrap_or_default(),
-                scale_from: tr.scale_from.unwrap_or(0.85),
+                kind: tr.kind,
+                easing: tr.easing,
+                scale_from: tr.scale_from,
                 exiting: false,
             });
         }
     });
 }
 
-fn insert_hide(insert: &str, transition: Option<vn_core::model::Transition>, instant: bool) {
-    let tr = transition.unwrap_or_default();
-    let duration = if instant {
-        0.0
-    } else {
-        tr.duration_ms.unwrap_or(0.0)
-    };
+fn insert_hide(
+    insert: &str,
+    transition: Option<vn_core::model::Transition>,
+    fallback: &vn_core::model::Transition,
+    instant: bool,
+) {
+    let tr = vn_core::transitions::resolve(&[transition.as_ref()], Some(fallback));
+    let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
         if let Some(a) = list
@@ -2755,15 +2765,14 @@ fn insert_hide(insert: &str, transition: Option<vn_core::model::Transition>, ins
                 a.exiting = true;
                 a.elapsed_ms = 0.0;
                 a.duration_ms = duration;
-                a.kind = tr.kind.unwrap_or_default();
-                a.easing = tr.easing.unwrap_or_default();
-                a.scale_from = tr.scale_to.unwrap_or(0.85);
+                a.kind = tr.kind;
+                a.easing = tr.easing;
+                a.scale_from = tr.scale_to;
             }
         }
     });
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_inserts(
     bundle: &Bundle,
     textures: &mut Textures,
@@ -2772,12 +2781,14 @@ fn draw_inserts(
     sw: f32,
     sh: f32,
     dt_ms: f64,
-    _instant: bool,
+    instant: bool,
 ) {
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
         for a in list.iter_mut() {
-            if a.duration_ms > 0.0 {
+            if instant && a.duration_ms > 0.0 {
+                a.elapsed_ms = a.duration_ms;
+            } else if a.duration_ms > 0.0 {
                 a.elapsed_ms = (a.elapsed_ms + dt_ms.max(0.0)).min(a.duration_ms);
             }
         }
@@ -2793,11 +2804,8 @@ fn draw_inserts(
                 a.elapsed_ms / a.duration_ms
             };
             let t = crate::inserts::ease(a.easing, t);
-            let progress = if a.exiting { 1.0 - t } else { t };
-            let elapsed_t = if a.exiting { t } else { t };
-            let _ = progress;
             let (alpha, scale) =
-                crate::inserts::transition_factors(a.kind, elapsed_t, a.exiting, a.scale_from);
+                crate::inserts::transition_factors(a.kind, t, a.exiting, a.scale_from);
             let Some(asset) = state.asset.as_deref() else {
                 continue;
             };
@@ -2809,8 +2817,6 @@ fn draw_inserts(
                 .or_else(|| theme.inserts.styles.get("default"))
                 .cloned()
                 .unwrap_or_default();
-            let pad_x = layout.w(style.padding.left + style.padding.right);
-            let pad_y = layout.h(style.padding.top + style.padding.bottom);
             let base_w = state.width as f32 * sw;
             let (aspect, base_h) = match (&texture, state.height) {
                 (_, Some(h)) => (None, h as f32 * sh),
@@ -2862,11 +2868,21 @@ fn draw_inserts(
                 layout,
             );
             if let Some(tex) = &texture {
+                let (cx, cy, cw, ch) = crate::inserts::padded_rect(
+                    outer.x,
+                    outer.y,
+                    outer.w,
+                    outer.h,
+                    layout.w(style.padding.left) * scale as f32,
+                    layout.w(style.padding.right) * scale as f32,
+                    layout.h(style.padding.top) * scale as f32,
+                    layout.h(style.padding.bottom) * scale as f32,
+                );
                 let content = Area {
-                    x: outer.x + pad_x * scale as f32,
-                    y: outer.y + pad_y * scale as f32,
-                    w: (outer.w - pad_x * 2.0 * scale as f32).max(1.0),
-                    h: (outer.h - pad_y * 2.0 * scale as f32).max(1.0),
+                    x: cx,
+                    y: cy,
+                    w: cw,
+                    h: ch,
                 };
                 let (dx, dy, dw, dh) =
                     crate::inserts::contain_rect(content.w, content.h, tex.width(), tex.height());
