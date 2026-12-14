@@ -63,6 +63,11 @@ pub enum BundleError {
         found: u32,
         supported: u32,
     },
+    /// Bundle contains a newer `screens.json` than this player understands.
+    UnsupportedScreensVersion {
+        found: u32,
+        supported: u32,
+    },
     /// A path is not a safe project-relative path.
     InvalidPath {
         path: String,
@@ -105,6 +110,8 @@ pub enum BundleError {
     Project(FormatError),
     /// `theme.json` is present but cannot be parsed.
     Theme(FormatError),
+    /// `screens.json` is present but cannot be parsed.
+    Screens(FormatError),
     /// A `game_id` (project or manifest) is not a safe `[a-z0-9_]+` slug.
     InvalidGameId {
         id: String,
@@ -142,6 +149,10 @@ impl fmt::Display for BundleError {
             BundleError::UnsupportedAnimationsVersion { found, supported } => write!(
                 f,
                 "bundle animations version {found} is newer than supported version {supported}; use a newer player"
+            ),
+            BundleError::UnsupportedScreensVersion { found, supported } => write!(
+                f,
+                "bundle screens version {found} is newer than supported version {supported}; use a newer player"
             ),
             BundleError::InvalidPath { path } => {
                 write!(f, "`{path}` is not a safe project-relative path")
@@ -185,6 +196,7 @@ impl fmt::Display for BundleError {
             }
             BundleError::Project(error) => write!(f, "project in bundle: {error}"),
             BundleError::Theme(error) => write!(f, "theme in bundle: {error}"),
+            BundleError::Screens(error) => write!(f, "screens in bundle: {error}"),
             BundleError::InvalidGameId { id } => write!(
                 f,
                 "invalid game_id \"{id}\": use lowercase letters, digits and underscores"
@@ -329,6 +341,20 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
                 .filter(|issue| issue.severity == Severity::Error),
         );
     }
+    if let Some(bytes) = files.get(crate::screens::SCREENS_FILE) {
+        let text = std::str::from_utf8(bytes).map_err(|_| {
+            BundleError::Screens(FormatError::Parse {
+                path: crate::screens::SCREENS_FILE.into(),
+                message: "screens.json is not valid UTF-8".into(),
+            })
+        })?;
+        let screens = crate::screens::Screens::from_json(text).map_err(BundleError::Screens)?;
+        blocking.extend(
+            crate::screens::validate(&screens, &project, &assets)
+                .into_iter()
+                .filter(|issue| issue.severity == Severity::Error),
+        );
+    }
     if !blocking.is_empty() {
         return Err(BundleError::Invalid { issues: blocking });
     }
@@ -388,6 +414,7 @@ pub struct Bundle {
     manifest: BundleManifest,
     project: Project,
     theme: Option<Theme>,
+    screens: Option<crate::screens::Screens>,
     files: BTreeMap<String, Vec<u8>>,
 }
 
@@ -468,6 +495,24 @@ impl Bundle {
                 });
             }
         }
+        let screens = match raw.get(crate::screens::SCREENS_FILE) {
+            Some(bytes) => {
+                let text = std::str::from_utf8(bytes).map_err(|_| {
+                    BundleError::Screens(FormatError::Parse {
+                        path: crate::screens::SCREENS_FILE.into(),
+                        message: "screens.json is not valid UTF-8".into(),
+                    })
+                })?;
+                match crate::screens::Screens::from_json(text) {
+                    Ok(screens) => Some(screens),
+                    Err(FormatError::UnsupportedVersion { found, supported }) => {
+                        return Err(BundleError::UnsupportedScreensVersion { found, supported });
+                    }
+                    Err(error) => return Err(BundleError::Screens(error)),
+                }
+            }
+            None => None,
+        };
 
         if let Some(game_id) = &manifest.game_id {
             if !game_id.is_empty() && !is_valid_game_id(game_id) {
@@ -521,6 +566,7 @@ impl Bundle {
             manifest,
             project,
             theme,
+            screens,
             files: raw,
         })
     }
@@ -536,6 +582,11 @@ impl Bundle {
     /// Parsed `theme.json`, or `None` for the built-in default look.
     pub fn theme(&self) -> Option<&Theme> {
         self.theme.as_ref()
+    }
+
+    /// Parsed `screens.json`, or `None` when the bundle has no screen content.
+    pub fn screens(&self) -> Option<&crate::screens::Screens> {
+        self.screens.as_ref()
     }
 
     /// Raw bytes of any packed file (asset or project JSON).
@@ -786,6 +837,29 @@ mod tests {
         assert!(matches!(
             Bundle::open(&bytes).unwrap_err(),
             BundleError::UnsupportedAnimationsVersion { found: 99, .. }
+        ));
+    }
+    #[test]
+    fn open_rejects_newer_screens_manifest() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":1,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        files.insert(
+            "screens.json".to_string(),
+            br#"{"screens_version":99}"#.to_vec(),
+        );
+        let project = load_project(&files).unwrap();
+        let manifest = build_manifest(&project, &files);
+        let bytes = write_archive(&manifest, &files).unwrap();
+        assert!(matches!(
+            Bundle::open(&bytes).unwrap_err(),
+            BundleError::UnsupportedScreensVersion { found: 99, .. }
         ));
     }
 }

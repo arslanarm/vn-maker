@@ -9,7 +9,7 @@
 //!   wasm32.
 
 mod supported_versions;
-pub use supported_versions::SUPPORTED_ANIMATIONS_VERSION;
+pub use supported_versions::{SUPPORTED_ANIMATIONS_VERSION, SUPPORTED_SCREENS_VERSION};
 
 pub mod headless;
 pub mod preview;

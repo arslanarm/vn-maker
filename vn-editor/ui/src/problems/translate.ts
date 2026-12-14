@@ -21,6 +21,7 @@ const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   animation_invalid: "issue.animation_invalid",
   animation_frames: "issue.animation_frames",
   animated_gif_raw: "issue.animated_gif_raw",
+  screens_invalid: "issue.screens_invalid",
   font_fallback: "issue.font_fallback",
   theme_value: "issue.theme_value",
   theme_missing_asset: "issue.theme_missing_asset",

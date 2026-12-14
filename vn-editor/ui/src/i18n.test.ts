@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { detectLocale, getLocale, setCurrentLocale, t, tp } from "./i18n";
+import { detectLocale, en, getLocale, ru, setCurrentLocale, t, tp } from "./i18n";
+import issues from "./problems/__fixtures__/issues.json";
 
 afterEach(() => {
   setCurrentLocale("en");
@@ -43,5 +44,19 @@ describe("i18n", () => {
     expect(t("project.addedVariable", { id: "score" })).toBe(
       "Добавлена переменная score.",
     );
+  });
+
+  it("has en and ru templates for every screens_invalid reason in the fixture", () => {
+    const reasons = new Set(
+      (issues as unknown as { kind: string; params?: Record<string, string> }[])
+        .filter((issue) => issue.kind === "screens_invalid")
+        .map((issue) => issue.params?.reason ?? ""),
+    );
+    expect(reasons.size).toBeGreaterThan(0);
+    for (const reason of reasons) {
+      const key = `issue.screens_invalid.${reason}`;
+      expect(en, key).toHaveProperty(key);
+      expect(ru, key).toHaveProperty(key);
+    }
   });
 });

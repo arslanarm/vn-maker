@@ -68,6 +68,8 @@ pub enum IssueKind {
     AnimationFrames,
     /// A raw animated GIF should be imported as an animation asset.
     AnimatedGifRaw,
+    /// `screens.json` content has an invalid id, asset, reference or value.
+    ScreensInvalid,
     /// Export-only: the exporter fell back to a font that cannot render all text.
     FontFallback,
     ThemeValue,
@@ -97,6 +99,7 @@ impl IssueKind {
             IssueKind::AnimationInvalid => "animation_invalid",
             IssueKind::AnimationFrames => "animation_frames",
             IssueKind::AnimatedGifRaw => "animated_gif_raw",
+            IssueKind::ScreensInvalid => "screens_invalid",
             IssueKind::FontFallback => "font_fallback",
             IssueKind::ThemeValue => "theme_value",
             IssueKind::ThemeMissingAsset => "theme_missing_asset",

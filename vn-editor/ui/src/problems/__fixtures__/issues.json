@@ -692,5 +692,169 @@
       "path": "assets/images/anim3.anim.json",
       "reason": "frame_count"
     }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `version`",
+    "params": {
+      "actual": "1",
+      "field": "screens",
+      "reason": "version"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `invalid_id`",
+    "params": {
+      "field": "screens",
+      "id": "sample_id",
+      "reason": "invalid_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `duplicate_id`",
+    "params": {
+      "field": "screens",
+      "id": "sample_id",
+      "reason": "duplicate_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `empty_text`",
+    "params": {
+      "field": "screens",
+      "reason": "empty_text"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `text_too_long`",
+    "params": {
+      "actual": "1",
+      "field": "screens",
+      "reason": "text_too_long"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `invalid_path`",
+    "params": {
+      "asset": "assets/images/sample.png",
+      "field": "screens",
+      "reason": "invalid_path"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `missing_asset`",
+    "params": {
+      "asset": "assets/images/sample.png",
+      "field": "screens",
+      "reason": "missing_asset"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `unknown_variable`",
+    "params": {
+      "field": "screens",
+      "reason": "unknown_variable",
+      "variable": "sample_var"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `bool_ordering`",
+    "params": {
+      "field": "screens",
+      "reason": "bool_ordering",
+      "variable": "sample_var"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `value_type`",
+    "params": {
+      "field": "screens",
+      "reason": "value_type",
+      "variable": "sample_var"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `empty_section`",
+    "params": {
+      "field": "screens",
+      "id": "sample_id",
+      "reason": "empty_section"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `unlocks_immediately`",
+    "params": {
+      "field": "screens",
+      "id": "sample_id",
+      "reason": "unlocks_immediately"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `unknown_achievement`",
+    "params": {
+      "field": "screens",
+      "reason": "unknown_achievement",
+      "value": "sample_value"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `unknown_extra`",
+    "params": {
+      "field": "screens",
+      "reason": "unknown_extra",
+      "value": "sample_value"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "screens_invalid",
+    "field": "screens",
+    "message": "screens fixture issue `range`",
+    "params": {
+      "actual": "1",
+      "field": "screens",
+      "reason": "range"
+    }
   }
 ]
