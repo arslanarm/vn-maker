@@ -2718,7 +2718,7 @@ fn insert_show(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
-    let tr = vn_core::transitions::resolve(&[transition.as_ref()], Some(fallback));
+    let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
     let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
@@ -2751,7 +2751,7 @@ fn insert_hide(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
-    let tr = vn_core::transitions::resolve(&[transition.as_ref()], Some(fallback));
+    let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
     let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
@@ -2846,15 +2846,22 @@ fn draw_inserts(
                 h: outer_h,
             };
             if let Some(shadow) = &style.shadow {
-                let mut color = theme_color(&shadow.color);
-                color.a *= alpha as f32;
-                draw_rectangle(
-                    outer.x + layout.w(shadow.offset_x),
-                    outer.y + layout.h(shadow.offset_y),
-                    outer.w,
-                    outer.h,
-                    color,
-                );
+                // Cheap soft shadow without an extra RT: a few expanding
+                // translucent rectangles approximating the blur radius.
+                let layers = 4;
+                let blur = layout.w(shadow.blur).max(0.0);
+                for layer in (1..=layers).rev() {
+                    let spread = blur * layer as f32 / layers as f32;
+                    let mut color = theme_color(&shadow.color);
+                    color.a *= alpha as f32 * (1.0 / layers as f32);
+                    draw_rectangle(
+                        outer.x + layout.w(shadow.offset_x) - spread,
+                        outer.y + layout.h(shadow.offset_y) - spread,
+                        outer.w + spread * 2.0,
+                        outer.h + spread * 2.0,
+                        color,
+                    );
+                }
             }
             draw_panel(
                 outer,
