@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Build the editor mock's wasm validator into vn-editor/ui/src/wasm/.
+# Build the editor mock's wasm validator into vn-editor/ui/src/wasm/ (or $1).
 # Requires: rustup target add wasm32-unknown-unknown; cargo install wasm-bindgen-cli --version 0.2.130
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+
+# Keep the wasm byte-reproducible across machines: normalise the workspace,
+# cargo registry and rustup paths embedded in panic/format strings.
+root="$(pwd)"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$root=/vn-maker --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$rustup_home=/rustup"
 
 target="wasm32-unknown-unknown"
 out="${1:-vn-editor/ui/src/wasm}"
@@ -18,9 +25,6 @@ command -v wasm-bindgen >/dev/null 2>&1 || {
     exit 1
 }
 
-# Remove the checkout path from debug/custom sections so the artifact is
-# reproducible across machines (the CI freshness guard compares bytes).
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$(pwd)=/vn-maker"
 cargo build -p vn-core-wasm --release --target "$target"
 mkdir -p "$out"
 wasm-bindgen "target/$target/release/vn_core_wasm.wasm" \

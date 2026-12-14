@@ -36,23 +36,13 @@ trap 'rm -f "$notices_tmp"' EXIT
 scripts/editor-notices.sh "$notices_tmp" >/dev/null
 diff -u vn-editor/THIRD_PARTY.txt "$notices_tmp"
 
-echo "==> editor wasm validator is current"
-export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-if command -v wasm-bindgen >/dev/null 2>&1 && rustup target list --installed | grep -qx wasm32-unknown-unknown; then
-    wasm_tmp="target/wasm-check"
-    rm -rf "$wasm_tmp"
-    scripts/build-wasm.sh "$wasm_tmp" >/dev/null
-    python3 scripts/compare-wasm.py vn-editor/ui/src/wasm/vn_core_wasm_bg.wasm "$wasm_tmp/vn_core_wasm_bg.wasm"
-    cmp vn-editor/ui/src/wasm/vn_core_wasm.js "$wasm_tmp/vn_core_wasm.js"
-    rm -rf "$wasm_tmp"
-else
-    echo "    skipped (install wasm-bindgen-cli 0.2.130 + wasm32 target)"
-fi
-
 echo "==> cargo test (vn-core editor DTOs with the ts feature)"
 cargo test -p vn-core --features ts
 echo "==> generated TS bindings are committed and current"
 git diff --exit-code -- vn-editor/ui/src/gen
+
+echo "==> editor wasm validator is committed and current"
+scripts/check-wasm.sh
 
 # Editor UI joins in wave 5; run its checks only once it exists.
 if [ -f vn-editor/ui/package.json ]; then

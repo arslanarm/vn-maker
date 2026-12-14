@@ -13,27 +13,25 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: vn-editor/ui/package-lock.json
-      - name: wasm target + wasm-bindgen cache
+      - name: Cache wasm-bindgen-cli
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/bin/wasm-bindgen
-            ~/.cargo/bin/wasm-bindgen-test-runner
-            ~/.cargo/bin/wasm2es6js
-            ~/.cargo/registry
-          key: wasm-bindgen-0.2.130-${{ runner.os }}
-      - name: Install wasm-bindgen-cli (same as Cargo.lock)
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
         run: |
-          rustup target add wasm32-unknown-unknown
-          command -v wasm-bindgen >/dev/null 2>&1 ||             cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          if ! command -v wasm-bindgen >/dev/null 2>&1; then
+            cargo install wasm-bindgen-cli --version 0.2.130
+          fi
       - name: System dependencies (audio + Tauri/GTK)
         run: |
           sudo apt-get update
@@ -43,5 +41,5 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - name: Full check (cargo + editor UI + wasm freshness)
         run: scripts/check.sh
-      - name: wasm validator matches native on the demo
+      - name: Wasm validator smoke test
         run: scripts/smoke-wasm.sh
