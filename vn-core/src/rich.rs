@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::validate::{IssueKind, Severity};
+use crate::validate::IssueKind;
 
 pub const MAX_DEPTH: usize = 16;
 pub const MAX_TAGS: usize = 256;
@@ -24,6 +24,29 @@ pub const DEFAULT_SHAKE: f64 = 8.0;
 pub const MIN_WAVE: f64 = 1.0;
 pub const MAX_WAVE: f64 = 50.0;
 pub const DEFAULT_WAVE: f64 = 10.0;
+
+pub const RICH_SYNTAX_REASONS: &[&str] = &[
+    "unmatched_brace",
+    "tag_count",
+    "invalid_tag",
+    "closing_value",
+    "unexpected_close",
+    "mismatched_close",
+    "depth",
+    "nested_motion",
+    "unclosed",
+];
+pub const RICH_BAD_VALUE_REASONS: &[&str] = &[
+    "unexpected_value",
+    "invalid_color",
+    "invalid_size",
+    "invalid_font",
+    "unknown_font",
+    "invalid_wait",
+    "invalid_speed",
+    "invalid_shake",
+    "invalid_wave",
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RichSpan {
@@ -208,6 +231,7 @@ fn valid_font_id(value: &str) -> bool {
 pub fn parse(text: &str) -> RichText {
     let mut out = RichText::default();
     let mut stack: Vec<Frame> = Vec::new();
+    let mut ignored_closes: Vec<String> = Vec::new();
     let mut tags_seen = 0usize;
     let mut tag_overflow_reported = false;
 
@@ -274,7 +298,10 @@ pub fn parse(text: &str) -> RichText {
             visible_char += 1;
             continue;
         }
-        let Some(rel_end) = text[byte + 1..].find('}') else {
+        let next_close = text[byte + 1..].find('}');
+        let next_open = text[byte + 1..].find('{');
+        let stolen = matches!((next_open, next_close), (Some(open), Some(close)) if open < close);
+        let Some(rel_end) = next_close.filter(|_| !stolen) else {
             let (line, column) = line_col(text, byte);
             out.diagnostics.push(RichDiagnostic {
                 kind: RichDiagnosticKind::Syntax,
@@ -412,13 +439,6 @@ pub fn parse(text: &str) -> RichText {
             visible_char += tag_chars;
             continue;
         }
-        out.tags.push(RichTag {
-            name: name.to_string(),
-            value: value.map(str::to_string),
-            closing,
-            span,
-        });
-
         let mut literal = false;
         if closing {
             if value.is_some() {
@@ -431,13 +451,8 @@ pub fn parse(text: &str) -> RichText {
                 if pos + 1 != stack.len() {
                     syntax_error(&mut out, "mismatched_close");
                 }
-                let prev = stack[pos..]
-                    .iter()
-                    .rev()
-                    .find(|frame| frame.name == "speed");
-                let _ = prev;
-                stack.truncate(pos);
-                if name == "speed" {
+                let removed = stack.remove(pos);
+                if removed.name == "speed" {
                     let current_speed = stack
                         .iter()
                         .rev()
@@ -451,6 +466,9 @@ pub fn parse(text: &str) -> RichText {
                         span,
                     });
                 }
+            } else if let Some(pos) = ignored_closes.iter().rposition(|tag| tag == name) {
+                ignored_closes.remove(pos);
+                literal = true;
             } else {
                 syntax_error(&mut out, "unexpected_close");
                 literal = true;
@@ -600,7 +618,17 @@ pub fn parse(text: &str) -> RichText {
                 _ => unreachable!(),
             }
         }
-        if literal {
+        if literal && !closing {
+            ignored_closes.push(name.to_string());
+        }
+        if !literal {
+            out.tags.push(RichTag {
+                name: name.to_string(),
+                value: value.map(str::to_string),
+                closing,
+                span,
+            });
+        } else {
             buffer_start_byte = byte;
             buffer_start_char = source_char;
             buffer.push_str(raw);
@@ -721,6 +749,7 @@ pub fn validate_text(
             let mut params = BTreeMap::new();
             params.insert("reason".into(), "control_in_choice".into());
             params.insert("tag".into(), tag.name.clone());
+            params.insert("tag_source".into(), format!("{{{}}}", tag.name));
             if let Some(value) = &tag.value {
                 params.insert("value".into(), value.clone());
             }
@@ -734,14 +763,13 @@ pub fn validate_text(
             issues.push(RichIssue {
                 kind: IssueKind::TextControlInChoice,
                 message: format!(
-                    "Choice labels cannot use timing control tag `{{{}}}`.",
+                    "Choice labels cannot use timing control tag {{{}}}.",
                     tag.name
                 ),
                 params,
             });
         }
     }
-    let _ = Severity::Error;
     issues
 }
 
@@ -975,5 +1003,41 @@ mod fixture_tests {
                 .collect();
             assert_eq!(actual_diags, expected_diags, "{}", case["name"]);
         }
+    }
+    #[test]
+    fn literal_tags_are_not_reported_as_accepted_tags() {
+        let parsed = parse("{font=Foo Bar}x{/font}");
+        assert!(parsed.tags.is_empty(), "{:?}", parsed.tags);
+        let issues = validate_text("{font=Foo Bar}x{/font}", false, None);
+        assert!(issues.iter().any(|i| i.kind == IssueKind::RichTextBadValue
+            && i.params.get("reason").map(String::as_str) == Some("invalid_font")));
+        assert!(!issues
+            .iter()
+            .any(|i| i.params.get("reason").map(String::as_str) == Some("unknown_font")));
+        assert!(!issues
+            .iter()
+            .any(|i| i.params.get("reason").map(String::as_str) == Some("unexpected_close")));
+    }
+
+    #[test]
+    fn mismatched_closers_keep_outer_frames_and_emit_speed_reset() {
+        let parsed = parse("{b}{speed=2}x{/b}y{/speed}");
+        assert_eq!(parsed.plain_text, "xy");
+        assert_eq!(parsed.controls.len(), 2);
+        assert_eq!(parsed.controls[1].kind, RichControlKind::Speed);
+        assert_eq!(parsed.controls[1].value, 1.0);
+        assert!(parse("{b}{i}x{/b}y{/i}").plain_text == "xy");
+    }
+
+    #[test]
+    fn tag_stops_at_the_next_open_brace() {
+        let parsed = parse("{a {b}x{/b}");
+        assert_eq!(parsed.plain_text, "{a x");
+        assert!(parsed.runs.iter().find(|r| r.text == "x").unwrap().bold);
+        assert!(parsed
+            .diagnostics
+            .iter()
+            .any(|d| d.reason == "unmatched_brace"));
+        assert!(!parsed.diagnostics.iter().any(|d| d.reason == "unknown_tag"));
     }
 }

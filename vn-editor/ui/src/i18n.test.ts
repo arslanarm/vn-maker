@@ -59,4 +59,19 @@ describe("i18n", () => {
       expect(ru, key).toHaveProperty(key);
     }
   });
+
+  it("has en and ru templates for every rich_text reason in the fixture", () => {
+    const rows = issues as unknown as { kind: string; params?: Record<string, string> }[];
+    for (const [kind, prefix] of [
+      ["rich_text_syntax", "issue.rich_text_syntax"],
+      ["rich_text_bad_value", "issue.rich_text_bad_value"],
+    ] as const) {
+      const reasons = new Set(rows.filter((issue) => issue.kind === kind).map((issue) => issue.params?.reason ?? ""));
+      expect(reasons.size, kind).toBeGreaterThan(0);
+      for (const reason of reasons) {
+        expect(en, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
+        expect(ru, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
+      }
+    }
+  });
 });
