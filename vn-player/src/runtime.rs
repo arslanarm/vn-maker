@@ -734,6 +734,16 @@ fn story_input(
 
     match screen {
         StoryScreen::Line(dialogue) => {
+            if dialogue.caption {
+                if is_key_pressed(KeyCode::H) {
+                    dialogue.caption_hidden = true;
+                    return Intent::None;
+                }
+                if dialogue.caption_hidden && confirm {
+                    dialogue.caption_hidden = false;
+                    return Intent::None;
+                }
+            }
             let skipping = should_skip(ctrl || *skip_mode, settings.skip_unread, dialogue.was_seen);
             if skipping {
                 return Intent::Advance;
@@ -1936,6 +1946,8 @@ fn make_still_screen(
             geometry.max_lines,
             layout.font_size(theme.dialogue.text.size),
         );
+        dialogue.caption = line.presentation == vn_core::model::LinePresentation::Caption;
+        dialogue.caption_style = line.caption_style.clone();
         dialogue.revealed = dialogue.page_len(0) as f32;
         return StoryScreen::Line(dialogue);
     }
@@ -2070,6 +2082,8 @@ fn pump(
                 name_color,
                 text,
                 key,
+                presentation,
+                caption_style,
                 ..
             } => {
                 // Capture whether the line was read before this showing. `insert`
@@ -2084,15 +2098,39 @@ fn pump(
                     theme.dialogue.text.font,
                     vn_core::theme::FontRole::Dialogue,
                 );
+                let caption = presentation == vn_core::model::LinePresentation::Caption;
+                let (text_size, max_width, max_lines) = if caption {
+                    let style = caption_style
+                        .as_deref()
+                        .and_then(|id| theme.captions.styles.get(id))
+                        .or_else(|| theme.captions.styles.get("default"))
+                        .cloned()
+                        .unwrap_or_default();
+                    let size = layout.font_size(style.size).min(240) as u16;
+                    let width = layout.area.w * style.max_width as f32;
+                    let lines = ((layout.area.h * style.max_height as f32)
+                        / (style.size as f32 * layout.scale.max(0.1) * 1.25))
+                        .floor()
+                        .max(1.0) as usize;
+                    (size, width, lines)
+                } else {
+                    (
+                        layout.font_size(theme.dialogue.text.size),
+                        geometry.inner_w,
+                        geometry.max_lines,
+                    )
+                };
                 let mut dialogue = Dialogue::new(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
                     text,
                     text_font,
-                    geometry.inner_w,
-                    geometry.max_lines,
-                    layout.font_size(theme.dialogue.text.size),
+                    max_width,
+                    max_lines,
+                    text_size,
                 );
+                dialogue.caption = caption;
+                dialogue.caption_style = caption_style;
                 dialogue.was_seen = was_seen;
                 if crate::preview::still() {
                     dialogue.revealed = dialogue.page_len(0) as f32;
@@ -2127,6 +2165,9 @@ struct Dialogue {
     name_color: Option<Color>,
     raw: String,
     pages: Vec<Vec<crate::rich_layout::LaidLine>>,
+    caption: bool,
+    caption_style: Option<String>,
+    caption_hidden: bool,
     starts: Vec<usize>,
     controls: Vec<vn_core::rich::RichControl>,
     page: usize,
@@ -2159,6 +2200,9 @@ impl Dialogue {
             name_color,
             raw: text,
             pages: Vec::new(),
+            caption: false,
+            caption_style: None,
+            caption_hidden: false,
             starts: Vec::new(),
             controls: Vec::new(),
             page: 0,
@@ -2186,7 +2230,7 @@ impl Dialogue {
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             name_color,
-            crate::display_text(&line.text),
+            line.text,
             font,
             max_width,
             max_lines,
@@ -2516,7 +2560,14 @@ fn draw_all(
             );
         }
         None => {
-            if matches!(story_screen, StoryScreen::Line(_)) {
+            if matches!(
+                story_screen,
+                StoryScreen::Line(Dialogue {
+                    caption: false,
+                    caption_hidden: false,
+                    ..
+                })
+            ) {
                 draw_quick_menu(
                     &persistent.settings,
                     skip_mode,
@@ -2870,7 +2921,13 @@ fn draw_world(
 
     match screen {
         StoryScreen::Line(dialogue) => {
-            draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
+            if dialogue.caption {
+                if !dialogue.caption_hidden {
+                    draw_caption(dialogue, fonts, theme, layout, sw, sh);
+                }
+            } else {
+                draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
+            }
         }
         StoryScreen::Choice { options, selected } => draw_choice(
             options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
@@ -3403,23 +3460,177 @@ fn draw_choice(
     let rects = choice_rects(theme, layout, options.len());
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
-        let option_text = crate::display_text(&option.text);
-        draw_button(
-            rect,
-            &option_text,
-            &theme.choices.button,
-            if index == selected {
-                ButtonState::Hover
-            } else {
-                ButtonState::Normal
-            },
-            true,
+        let state = if index == selected {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        };
+        let style = match state {
+            ButtonState::Normal => &theme.choices.button.normal,
+            ButtonState::Hover => &theme.choices.button.hover,
+            ButtonState::Pressed => &theme.choices.button.pressed,
+        };
+        draw_state_style(rect, style, 1.0, layout, bundle, textures);
+        let font = style_font(
             fonts,
+            theme.choices.button.text.font,
             vn_core::theme::FontRole::Dialogue,
-            layout,
-            bundle,
-            textures,
         );
+        let size = layout.font_size(theme.choices.button.text.size);
+        let color = theme_color(&theme.choices.button.text.color);
+        let laid = crate::rich_layout::layout(
+            &option.text,
+            1.0,
+            size,
+            (rect.w - layout.w(40.0)).max(40.0),
+            |ch, _g, sz| {
+                let mut buf = [0u8; 4];
+                measure_text(ch.encode_utf8(&mut buf), Some(font), sz, 1.0).width
+            },
+        );
+        let line_h = size * 1.25;
+        let total_h = laid.lines.len() as f32 * line_h;
+        let mut y = rect.y + (rect.h - total_h) / 2.0 + size;
+        for line in &laid.lines {
+            let mut x = rect.x + (rect.w - line.width) / 2.0;
+            for glyph in &line.glyphs {
+                let gsize = size * glyph.size_percent as f32 / 100.0;
+                let gcolor = glyph.color.as_deref().map(theme_color).unwrap_or(color);
+                let mut buf = [0u8; 4];
+                let text = glyph.ch.encode_utf8(&mut buf);
+                draw_text_ex(
+                    text,
+                    x,
+                    y,
+                    TextParams {
+                        font: Some(font),
+                        font_size: gsize,
+                        color: gcolor,
+                        ..Default::default()
+                    },
+                );
+                if glyph.bold {
+                    draw_text_ex(
+                        text,
+                        x + (gsize * 0.04).max(0.5),
+                        y,
+                        TextParams {
+                            font: Some(font),
+                            font_size: gsize,
+                            color: gcolor,
+                            ..Default::default()
+                        },
+                    );
+                }
+                x += measure_text(text, Some(font), gsize, 1.0).width;
+            }
+            y += line_h;
+        }
+    }
+}
+
+fn draw_caption(
+    dialogue: &Dialogue,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+) {
+    let style = dialogue
+        .caption_style
+        .as_deref()
+        .and_then(|id| theme.captions.styles.get(id))
+        .or_else(|| theme.captions.styles.get("default"))
+        .cloned()
+        .unwrap_or_default();
+    let role = style.font.unwrap_or(vn_core::theme::FontRole::Dialogue);
+    let font = fonts.for_role(role);
+    let base_color = theme_color(&style.color);
+    let line_h = (dialogue.text_size as f32 * 1.25).max(1.0);
+    let lines = dialogue
+        .pages
+        .get(dialogue.page)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let total_h = lines.len() as f32 * line_h;
+    let anchor_x = sw * style.position.x as f32;
+    let anchor_y = sh * style.position.y as f32;
+    if let Some(frame) = &style.frame {
+        let pad_x = layout.w(frame.padding.x * 2.0);
+        let pad_y = layout.h(frame.padding.y * 2.0);
+        let w = (layout.area.w * style.max_width as f32 + pad_x).min(sw);
+        let h = total_h + pad_y;
+        let rect = Area {
+            x: (anchor_x - w / 2.0).clamp(0.0, (sw - w).max(0.0)),
+            y: (anchor_y - h / 2.0).clamp(0.0, (sh - h).max(0.0)),
+            w,
+            h,
+        };
+        if frame.image.is_none() {
+            let color = frame.color.as_deref().unwrap_or("#000000");
+            draw_rectangle(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                with_opacity(theme_color(color), frame.opacity),
+            );
+        }
+    }
+    let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
+    for line in lines {
+        let count = dialogue.revealed.floor() as usize;
+        let mut seen = 0usize;
+        // Only the current page's reveal count applies.
+        let mut x = anchor_x - line.width / 2.0;
+        for glyph in &line.glyphs {
+            if seen >= count {
+                break;
+            }
+            seen += 1;
+            let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
+            let color = glyph
+                .color
+                .as_deref()
+                .map(theme_color)
+                .unwrap_or(base_color);
+            let mut buf = [0u8; 4];
+            let text = glyph.ch.encode_utf8(&mut buf);
+            draw_text_ex(
+                text,
+                x,
+                y,
+                TextParams {
+                    font: Some(font),
+                    font_size: size,
+                    color,
+                    ..Default::default()
+                },
+            );
+            if glyph.bold {
+                draw_text_ex(
+                    text,
+                    x + (size * 0.04).max(0.5),
+                    y,
+                    TextParams {
+                        font: Some(font),
+                        font_size: size,
+                        color,
+                        ..Default::default()
+                    },
+                );
+            }
+            let advance = measure_text(text, Some(font), size, 1.0).width;
+            if glyph.underline {
+                draw_rectangle(x, y + size * 0.92, advance, (size * 0.06).max(1.0), color);
+            }
+            if glyph.strike {
+                draw_rectangle(x, y - size * 0.32, advance, (size * 0.06).max(1.0), color);
+            }
+            x += advance;
+        }
+        y += line_h;
     }
 }
 
@@ -4905,18 +5116,74 @@ fn draw_backlog(
                 },
             );
         }
-        let text = clip(&crate::display_text(&line.text), 90);
-        draw_text_ex(
-            &text,
-            text_x,
-            y + name_gap,
-            TextParams {
-                font: Some(line_font),
-                font_size: line_size,
-                color: WHITE,
-                ..Default::default()
+        let laid = crate::rich_layout::layout(
+            &line.text,
+            1.0,
+            line_size as f32,
+            (layout.area.w * 0.8).max(100.0),
+            |ch, _g, sz| {
+                let mut buf = [0u8; 4];
+                measure_text(ch.encode_utf8(&mut buf), Some(line_font), sz, 1.0).width
             },
         );
+        let mut x = text_x;
+        let mut seen = 0usize;
+        'outer: for laid_line in &laid.lines {
+            for glyph in &laid_line.glyphs {
+                if seen >= 90 {
+                    break 'outer;
+                }
+                seen += 1;
+                let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
+                let color = glyph.color.as_deref().map(theme_color).unwrap_or(WHITE);
+                let mut buf = [0u8; 4];
+                let text = glyph.ch.encode_utf8(&mut buf);
+                draw_text_ex(
+                    text,
+                    x,
+                    y + name_gap,
+                    TextParams {
+                        font: Some(line_font),
+                        font_size: size,
+                        color,
+                        ..Default::default()
+                    },
+                );
+                if glyph.bold {
+                    draw_text_ex(
+                        text,
+                        x + (size * 0.04).max(0.5),
+                        y + name_gap,
+                        TextParams {
+                            font: Some(line_font),
+                            font_size: size,
+                            color,
+                            ..Default::default()
+                        },
+                    );
+                }
+                let advance = measure_text(text, Some(line_font), size, 1.0).width;
+                if glyph.underline {
+                    draw_rectangle(
+                        x,
+                        y + name_gap + size * 0.92,
+                        advance,
+                        (size * 0.06).max(1.0),
+                        color,
+                    );
+                }
+                if glyph.strike {
+                    draw_rectangle(
+                        x,
+                        y + name_gap - size * 0.32,
+                        advance,
+                        (size * 0.06).max(1.0),
+                        color,
+                    );
+                }
+                x += advance;
+            }
+        }
         y += step;
     }
 
