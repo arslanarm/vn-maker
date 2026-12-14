@@ -22,6 +22,8 @@ pub mod preview;
 pub mod storage;
 
 pub mod audio;
+pub mod rich_layout;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod audio_probe;
 #[cfg(feature = "runtime")]
