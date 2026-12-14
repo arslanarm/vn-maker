@@ -33,8 +33,21 @@
       "id": "choice_continue",
       "options": [
         {
-          "label": "Продолжить",
+          "label": "Ask about school",
+          "effects": [
+            {
+              "type": "set",
+              "variable": "met_anna",
+              "value": true
+            }
+          ],
           "then": "continue"
+        },
+        {
+          "label": "Leave now",
+          "then": {
+            "goto": "hallway"
+          }
         }
       ]
     },

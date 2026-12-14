@@ -578,6 +578,11 @@ impl<'a> Validator<'a> {
                                 condition,
                             );
                         }
+                        self.check_effects(
+                            scene_id,
+                            &format!("options[{option_index}]"),
+                            &option.effects,
+                        );
                     }
                 }
                 Step::Jump { to, when, .. } => {
@@ -923,9 +928,16 @@ impl<'a> Validator<'a> {
             let Some(scene) = self.project.scene(&id) else {
                 continue;
             };
-            let jump_targets = scene.steps.iter().filter_map(|step| match step {
-                Step::Jump { to, .. } => Some(to.as_str()),
-                _ => None,
+            let jump_targets = scene.steps.iter().flat_map(|step| match step {
+                Step::Jump { to, .. } => vec![to.as_str()],
+                Step::Choice { options, .. } => options
+                    .iter()
+                    .filter_map(|option| match &option.then {
+                        StepThen::Goto { goto } => Some(goto.as_str()),
+                        StepThen::Continue(_) => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
             });
             for target in jump_targets.chain(all_targets(&scene.exit)) {
                 if self.project.scene(target).is_some() {
@@ -1020,7 +1032,7 @@ fn is_silent(scene: &Scene) -> bool {
         .steps
         .iter()
         .take_while(|step| !matches!(step, Step::Jump { when: None, .. }))
-        .any(|step| matches!(step, Step::Line { .. }))
+        .any(|step| matches!(step, Step::Line { .. } | Step::Choice { .. }))
 }
 
 /// Targets followed without player interaction: jumps plus goto/branch exits.
@@ -1028,9 +1040,16 @@ fn silent_targets(scene: &Scene) -> Vec<&str> {
     scene
         .steps
         .iter()
-        .filter_map(|step| match step {
-            Step::Jump { to, .. } => Some(to.as_str()),
-            _ => None,
+        .flat_map(|step| match step {
+            Step::Jump { to, .. } => vec![to.as_str()],
+            Step::Choice { options, .. } => options
+                .iter()
+                .filter_map(|option| match &option.then {
+                    StepThen::Goto { goto } => Some(goto.as_str()),
+                    StepThen::Continue(_) => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         })
         .chain(exit_targets(&scene.exit))
         .collect()

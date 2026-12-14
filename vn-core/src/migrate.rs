@@ -73,7 +73,6 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
 ///
 /// Adds a stable `id` to every scene step (not present in v1 files). The
 /// generation rule is deterministic: `s1`, `s2`, … in step order.
-/// v2 → v3 adds the optional jump step; existing files need no field changes.
 /// v3 → v4 adds the mid-scene choice step; existing files need no changes.
 fn migrate_3_to_4(value: Value) -> Result<Value> {
     let Value::Object(mut map) = value else {
@@ -85,6 +84,7 @@ fn migrate_3_to_4(value: Value) -> Result<Value> {
     Ok(Value::Object(map))
 }
 
+/// v2 → v3 adds the optional jump step; existing files need no field changes.
 fn migrate_2_to_3(value: Value) -> Result<Value> {
     let Value::Object(mut map) = value else {
         return Ok(value);

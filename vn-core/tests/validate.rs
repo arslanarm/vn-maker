@@ -661,3 +661,33 @@ fn steps_after_an_unconditional_jump_warn() {
         && issue.field == "steps"
         && issue.step == Some(1)));
 }
+
+#[test]
+fn mid_scene_choice_options_are_validated_and_reachable() {
+    let mut files = base_files();
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"choice","id":"c1","options":[{"label":"go","then":{"goto":"end"}},{"label":"stay","then":"continue"}]}],"exit":{"type":"end"}}"#.into(),
+    );
+    let issues = validate(&Project::from_files(files.clone()).unwrap(), &base_assets());
+    assert!(!issues.iter().any(|i| i.kind == IssueKind::UnreachableScene));
+
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"choice","id":"c1","options":[{"label":"bad","then":{"goto":"missing"}},{"label":"noop","then":"continue","effects":[{"type":"set","variable":"missing","value":1}]}]}],"exit":{"type":"end"}}"#.into(),
+    );
+    let issues = validate(&Project::from_files(files.clone()).unwrap(), &base_assets());
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::DeadEnd && i.field == "options[0].then.goto"));
+    assert!(issues.iter().any(|i| i.kind == IssueKind::UnknownVariable));
+
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"choice","id":"c1","options":[]}],"exit":{"type":"end"}}"#.into(),
+    );
+    let issues = validate(&Project::from_files(files).unwrap(), &base_assets());
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::DeadEnd && i.severity == Severity::Error));
+}

@@ -11,7 +11,7 @@ use serde::de::{DeserializeOwned, IntoDeserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Exit, Project, Step};
+use crate::model::{Exit, Project, Step, StepThen};
 use crate::story::{
     evaluate_condition, resolve_speaker, BacklogLine, LineKey, PendingChoice, Story, StoryError,
     StoryState, MAX_BACKLOG,
@@ -336,9 +336,37 @@ fn reconcile(project: &Project, state: &mut StoryState) {
     }
 
     if let Some(pending) = state.pending.clone() {
-        match project.scene(&pending.scene).map(|scene| &scene.exit) {
-            Some(Exit::Choice { options }) => {
-                let valid: Vec<usize> = pending
+        let step_choice = pending.step.and_then(|index| {
+            project
+                .scene(&pending.scene)
+                .and_then(|scene| match scene.steps.get(index) {
+                    Some(Step::Choice { options, .. }) => Some(options.as_slice()),
+                    _ => None,
+                })
+        });
+        let valid: Vec<usize> = if let Some(options) = step_choice {
+            pending
+                .options
+                .iter()
+                .copied()
+                .filter(|&index| {
+                    options.get(index).is_some_and(|option| {
+                        option
+                            .condition
+                            .as_ref()
+                            .is_none_or(|c| evaluate_condition(&state.variables, c))
+                            && match &option.then {
+                                StepThen::Goto { goto } => project.scene(goto).is_some(),
+                                StepThen::Continue(_) => true,
+                            }
+                    })
+                })
+                .collect()
+        } else if pending.step.is_some() {
+            Vec::new()
+        } else {
+            match project.scene(&pending.scene).map(|scene| &scene.exit) {
+                Some(Exit::Choice { options }) => pending
                     .options
                     .iter()
                     .copied()
@@ -351,21 +379,20 @@ fn reconcile(project: &Project, state: &mut StoryState) {
                                 && project.scene(&option.target).is_some()
                         })
                     })
-                    .collect();
-                state.pending = if valid.is_empty() {
-                    None
-                } else {
-                    Some(PendingChoice {
-                        scene: pending.scene,
-                        options: valid,
-                        step: pending.step,
-                    })
-                };
+                    .collect(),
+                _ => Vec::new(),
             }
-            _ => state.pending = None,
-        }
+        };
+        state.pending = if valid.is_empty() {
+            None
+        } else {
+            Some(PendingChoice {
+                scene: pending.scene,
+                options: valid,
+                step: pending.step,
+            })
+        };
     }
-
     for variable in &project.meta.variables {
         state
             .variables

@@ -736,3 +736,30 @@ fn save_and_load_before_a_jump_still_takes_it() {
         "loaded jump skipped the remaining talk lines"
     );
 }
+
+#[test]
+fn save_and_load_inside_a_mid_scene_choice_keeps_it() {
+    let project = demo_project();
+    let mut story = Story::new(&project).unwrap();
+    advance_to_choice(&mut story);
+    story.choose(0).unwrap();
+    loop {
+        match story.advance() {
+            Event::Choice { options } if options.iter().any(|o| o.text == "Ask about school") => {
+                break
+            }
+            Event::End => panic!("mid-scene choice not reached"),
+            Event::Choice { .. } => panic!("unexpected earlier choice"),
+            _ => {}
+        }
+    }
+    let slot = story.to_save(0);
+    let mut resumed = Story::from_save(&project, &slot).unwrap();
+    match resumed.advance() {
+        Event::Choice { options } => assert!(options.iter().any(|o| o.text == "Ask about school")),
+        other => panic!("pending choice lost after load: {other:?}"),
+    }
+    resumed.choose(0).unwrap();
+    let _ = resumed.advance();
+    assert_eq!(resumed.current_scene(), "hallway");
+}
