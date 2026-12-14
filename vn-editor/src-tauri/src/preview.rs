@@ -82,9 +82,28 @@ pub fn prepare_from_snapshot(
     Ok(cache_dir.to_path_buf())
 }
 
-/// Remove still-preview generation directories not in `keep`. Used by the
-/// editor after swapping to a new preloaded frame.
+/// Numeric ordering key for editor generation ids `g<timestamp>-<counter>`.
+/// Anything else is garbage/in-flight and is never treated as a generation.
+fn generation_key(name: &str) -> Option<(u64, u64)> {
+    let rest = name.strip_prefix('g')?;
+    let (timestamp, counter) = rest.split_once('-')?;
+    if timestamp.is_empty()
+        || counter.is_empty()
+        || !timestamp.bytes().all(|byte| byte.is_ascii_digit())
+        || !counter.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    Some((timestamp.parse().ok()?, counter.parse().ok()?))
+}
+
+/// Remove still-preview generations strictly older than the oldest `keep`
+/// generation (numeric `(timestamp, counter)` order). Newer built or in-flight
+/// generations, `.tmp` builds, and invalid names are left alone.
 pub fn clean_preview_still(data_dir: &Path, keep: &[String]) -> Result<(), String> {
+    let Some(min_keep) = keep.iter().filter_map(|name| generation_key(name)).min() else {
+        return Ok(());
+    };
     let _guard = PREPARE_LOCK
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
@@ -95,13 +114,17 @@ pub fn clean_preview_still(data_dir: &Path, keep: &[String]) -> Result<(), Strin
     let entries = std::fs::read_dir(&root).map_err(|error| error.to_string())?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.ends_with(".tmp") || !keep.contains(&name) {
-            let path = entry.path();
-            if path.is_dir() {
-                let _ = std::fs::remove_dir_all(path);
-            } else {
-                let _ = std::fs::remove_file(path);
-            }
+        let Some(key) = generation_key(&name) else {
+            continue;
+        };
+        if key >= min_keep {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            let _ = std::fs::remove_dir_all(path);
+        } else {
+            let _ = std::fs::remove_file(path);
         }
     }
     Ok(())
@@ -459,31 +482,109 @@ mod tests {
         prepare_from_snapshot(
             &project,
             &templates,
-            &still_root.join("gen1"),
+            &still_root.join("g100-1"),
             &BTreeMap::new(),
         )
         .unwrap();
-        let first = response_for(&dir, "/still/gen1/player.html");
+        let first = response_for(&dir, "/still/g100-1/player.html");
         assert_eq!(first.status(), 200);
-        let first_bundle = std::fs::read(still_root.join("gen1/game.vnb")).unwrap();
+        let first_bundle = std::fs::read(still_root.join("g100-1/game.vnb")).unwrap();
         prepare_from_snapshot(
             &project,
             &templates,
-            &still_root.join("gen2"),
+            &still_root.join("g200-1"),
             &BTreeMap::new(),
         )
         .unwrap();
-        // Building gen2 must not clobber gen1; both stay readable until cleanup.
+        // Building g200-1 must not clobber g100-1; both stay readable until cleanup.
         assert_eq!(
             first_bundle,
-            std::fs::read(still_root.join("gen1/game.vnb")).unwrap()
+            std::fs::read(still_root.join("g100-1/game.vnb")).unwrap()
         );
-        assert_eq!(response_for(&dir, "/still/gen1/player.html").status(), 200);
-        assert_eq!(response_for(&dir, "/still/gen2/player.html").status(), 200);
+        assert_eq!(
+            response_for(&dir, "/still/g100-1/player.html").status(),
+            200
+        );
+        assert_eq!(
+            response_for(&dir, "/still/g200-1/player.html").status(),
+            200
+        );
         assert_eq!(response_for(&dir, "/still/../project.json").status(), 400);
-        clean_preview_still(&dir, &["gen2".into()]).unwrap();
-        assert_eq!(response_for(&dir, "/still/gen1/player.html").status(), 404);
-        assert_eq!(response_for(&dir, "/still/gen2/player.html").status(), 200);
+        clean_preview_still(&dir, &["g200-1".into()]).unwrap();
+        assert_eq!(
+            response_for(&dir, "/still/g100-1/player.html").status(),
+            404
+        );
+        assert_eq!(
+            response_for(&dir, "/still/g200-1/player.html").status(),
+            200
+        );
+        // A newer generation may be built while an older one is still kept:
+        // cleanup(keep=[g300-1]) must not touch g400-1, newer than keep.
+        prepare_from_snapshot(
+            &project,
+            &templates,
+            &still_root.join("g300-1"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        prepare_from_snapshot(
+            &project,
+            &templates,
+            &still_root.join("g400-2"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        // Garbage, invalid names, and in-flight .tmp builds are ignored.
+        std::fs::create_dir_all(still_root.join("garbage")).unwrap();
+        std::fs::create_dir_all(still_root.join("g400-1.tmp")).unwrap();
+        std::fs::write(still_root.join("g500-abc"), b"x").unwrap();
+        clean_preview_still(&dir, &["g300-1".into()]).unwrap();
+        assert_eq!(
+            response_for(&dir, "/still/g200-1/player.html").status(),
+            404
+        );
+        assert_eq!(
+            response_for(&dir, "/still/g300-1/player.html").status(),
+            200
+        );
+        assert_eq!(
+            response_for(&dir, "/still/g400-2/player.html").status(),
+            200
+        );
+        assert!(still_root.join("garbage").is_dir());
+        assert!(still_root.join("g400-1.tmp").is_dir());
+        assert!(still_root.join("g500-abc").is_file());
+        // Numeric order: g1000-1 is newer than g999-99 (string order would differ).
+        prepare_from_snapshot(
+            &project,
+            &templates,
+            &still_root.join("g999-99"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        prepare_from_snapshot(
+            &project,
+            &templates,
+            &still_root.join("g1000-1"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        clean_preview_still(&dir, &["g1000-1".into()]).unwrap();
+        assert_eq!(
+            response_for(&dir, "/still/g999-99/player.html").status(),
+            404
+        );
+        assert_eq!(
+            response_for(&dir, "/still/g1000-1/player.html").status(),
+            200
+        );
+        // No valid keep => nothing is deleted.
+        clean_preview_still(&dir, &["garbage".into()]).unwrap();
+        assert_eq!(
+            response_for(&dir, "/still/g1000-1/player.html").status(),
+            200
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
