@@ -4459,6 +4459,10 @@ async fn load_sound_with_timeout(bytes: &[u8], timeout: f64) -> Result<Sound, St
 
 async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
     let mut sounds = HashMap::new();
+    if !crate::preview::audio_enabled() {
+        eprintln!("preview audio disabled: no system audio output; continuing muted");
+        return sounds;
+    }
     let paths: Vec<String> = bundle
         .paths()
         .filter(|path| crate::audio::extension(path).is_some())

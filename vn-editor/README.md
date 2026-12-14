@@ -59,6 +59,7 @@ the base and good plugin sets:
 - Debian/Ubuntu: `sudo apt install gstreamer1.0-plugins-base
   gstreamer1.0-plugins-good` (the `.deb` declares both as dependencies).
 
-Without an audio sink the preview shows "Audio preview is unavailable. Install
-the GStreamer base and good plugins…" after a short timeout instead of creating a
-media element eagerly; selecting assets in the picker never touches GStreamer.
+When the probe reports no audio output the preview shows "Audio preview is
+unavailable. Install the GStreamer base and good plugins…" immediately and
+never creates a media element; selecting assets in the picker never touches
+GStreamer either.
