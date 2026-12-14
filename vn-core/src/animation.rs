@@ -3,6 +3,8 @@
 //! Core is I/O-free: callers decode frames and pass `(width, height)` pairs to
 //! [`validate_animation_with_dims`]; the editor and exporter own decoding.
 
+pub mod manifest;
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -442,7 +444,7 @@ pub fn animation_collision(path: &str, own_sources: &[&str], assets: &AssetIndex
     None
 }
 
-/// Read pixel dimensions from PNG/WebP bytes without decoding pixels.
+/// Report a frame that could not be read as an image during export/validation.
 pub fn unreadable_frame_issue(path: &str, frame: &str) -> Issue {
     issue(
         IssueKind::AnimationFrames,
