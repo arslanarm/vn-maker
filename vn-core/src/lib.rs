@@ -8,6 +8,7 @@
 //! `spec/project-format`): [`Project::from_files`] / [`Project::to_files`] parse
 //! and serialise a project as an in-memory map of relative path → text.
 
+pub mod animation;
 pub mod bundle;
 pub mod error;
 pub mod files;

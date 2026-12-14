@@ -10,7 +10,9 @@ export function filterAssets(
 ): AssetEntry[] {
   const needle = query.trim().toLowerCase();
   return assets
-    .filter((asset) => asset.kind === kind)
+    .filter(
+      (asset) => asset.kind === kind || (kind === "image" && asset.kind === "animation"),
+    )
     .filter((asset) => !folder || asset.path.startsWith(`${folder}/`))
     .filter((asset) => !needle || asset.path.toLowerCase().includes(needle))
     .sort((a, b) => a.path.localeCompare(b.path));

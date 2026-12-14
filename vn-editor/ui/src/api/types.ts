@@ -11,7 +11,7 @@ export interface PreviewInfo {
 
 export interface AssetEntry {
   path: string;
-  kind: "image" | "audio" | "font" | "licence" | "other";
+  kind: "image" | "animation" | "audio" | "font" | "licence" | "other";
   bytes: number;
   modified_ms?: number | null;
 }
