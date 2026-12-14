@@ -21,7 +21,7 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::animation::{
-    parse_manifest, AnimationsManifest, LruIndex, Playback, ATLAS_BUDGET_BYTES,
+    parse_manifest, AnimationExt, AnimationsManifest, LruIndex, Playback, ATLAS_BUDGET_BYTES,
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
@@ -2711,7 +2711,7 @@ fn draw_world(
         None => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
     };
     if let Some((texture, def, frame)) = &bg_anim {
-        let (lw, lh) = def.logical_size();
+        let (lw, lh) = def.logical_dimensions();
         let scale = (sw / lw as f32).max(sh / lh as f32);
         let aw = lw as f32 * scale;
         let ah = lh as f32 * scale;
@@ -2843,7 +2843,7 @@ fn draw_sprites(
             }
         });
         if let Some((texture, def, frame)) = anim {
-            let (lw, lh) = def.logical_size();
+            let (lw, lh) = def.logical_dimensions();
             let height = sh * 0.8;
             let width = height * (lw as f32 / lh as f32);
             let bx = match sprite.position {

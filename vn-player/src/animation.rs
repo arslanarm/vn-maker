@@ -4,57 +4,35 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use vn_core::animation::manifest::ANIMATIONS_VERSION;
+pub use vn_core::animation::manifest::{
+    AnimationEntry as AnimationDef, AnimationFrame, AnimationsManifest,
+};
 use vn_core::animation::AnimationMode;
 
-pub const SUPPORTED_ANIMATIONS_VERSION: u32 = 1;
 pub const ATLAS_BUDGET_BYTES: usize = 96 * 1024 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct AnimationFrame {
-    pub x: u32,
-    pub y: u32,
-    pub w: u32,
-    pub h: u32,
-    #[serde(default)]
-    pub delay_ms: u32,
+/// Convenience accessors over the shared `vn-core` manifest entry.
+pub trait AnimationExt {
+    fn delay_ms(&self, frame: usize) -> f64;
+    fn logical_dimensions(&self) -> (u32, u32);
+    fn stop_frame(&self) -> usize;
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct AnimationDef {
-    pub atlas: String,
-    pub frames: Vec<AnimationFrame>,
-    #[serde(default)]
-    pub logical_size: Option<[u32; 2]>,
-    #[serde(default)]
-    pub mode: AnimationMode,
-    #[serde(default)]
-    pub loop_start: u32,
-    #[serde(default)]
-    pub rest_frame: Option<u32>,
-}
-
-impl AnimationDef {
-    pub fn frame_count(&self) -> usize {
-        self.frames.len()
-    }
-
-    pub fn delay_ms(&self, frame: usize) -> f64 {
+impl AnimationExt for AnimationDef {
+    fn delay_ms(&self, frame: usize) -> f64 {
         self.frames
             .get(frame)
             .map(|f| f.delay_ms.max(1) as f64)
             .unwrap_or(80.0)
     }
 
-    pub fn logical_size(&self) -> (u32, u32) {
-        let [w, h] = self
-            .logical_size
-            .or_else(|| self.frames.first().map(|f| [f.w, f.h]))
-            .unwrap_or([1, 1]);
-        (w, h)
+    fn logical_dimensions(&self) -> (u32, u32) {
+        let [w, h] = self.logical_size;
+        (w.max(1), h.max(1))
     }
 
-    pub fn stop_frame(&self) -> usize {
+    fn stop_frame(&self) -> usize {
         match self.mode {
             AnimationMode::Once => self
                 .rest_frame
@@ -68,21 +46,14 @@ impl AnimationDef {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct AnimationsManifest {
-    pub animations_version: u32,
-    #[serde(default)]
-    pub animations: BTreeMap<String, AnimationDef>,
-}
-
 /// Parse `animations.json`; refuses future versions and malformed frames.
 pub fn parse_manifest(bytes: &[u8]) -> Result<AnimationsManifest, String> {
     let manifest: AnimationsManifest = serde_json::from_slice(bytes)
         .map_err(|error| format!("invalid animations.json: {error}"))?;
-    if manifest.animations_version > SUPPORTED_ANIMATIONS_VERSION {
+    if manifest.animations_version > ANIMATIONS_VERSION {
         return Err(format!(
             "animations_version {} is newer than supported version {}",
-            manifest.animations_version, SUPPORTED_ANIMATIONS_VERSION
+            manifest.animations_version, ANIMATIONS_VERSION
         ));
     }
     for (path, def) in &manifest.animations {
@@ -289,7 +260,7 @@ mod tests {
                     delay_ms: *delay,
                 })
                 .collect(),
-            logical_size: Some([10, 10]),
+            logical_size: [10, 10],
             mode,
             loop_start,
             rest_frame: rest,
@@ -366,9 +337,26 @@ mod tests {
     }
 
     #[test]
+    fn fixture_manifest_and_atlas_parse() {
+        let manifest = parse_manifest(include_bytes!(
+            "../tests/fixtures/animations/animations.json"
+        ))
+        .expect("fixture manifest");
+        let def = manifest
+            .animations
+            .get("assets/images/test.anim.json")
+            .expect("fixture entry");
+        assert_eq!(def.frames.len(), 2);
+        assert_eq!(def.logical_dimensions(), (32, 32));
+        assert_eq!(def.frames[1].x, 38);
+        let atlas = include_bytes!("../tests/fixtures/animations/atlas_0.png");
+        assert_eq!(&atlas[1..4], b"PNG");
+    }
+
+    #[test]
     fn manifest_parser_rejects_future_versions_and_bad_frames() {
         let ok = parse_manifest(
-            br#"{"animations_version":1,"animations":{"a.anim.json":{"atlas":"atlas.png","frames":[{"x":0,"y":0,"w":10,"h":10,"delay_ms":50}],"mode":"loop"}}}"#,
+            br#"{"animations_version":1,"animations":{"a.anim.json":{"atlas":"atlas.png","frames":[{"x":0,"y":0,"w":10,"h":10,"delay_ms":50}],"logical_size":[10,10],"mode":"loop"}}}"#,
         )
         .unwrap();
         assert_eq!(ok.animations.len(), 1);
