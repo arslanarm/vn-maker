@@ -23,7 +23,7 @@ describe("issueText", () => {
     });
     setCurrentLocale("ru");
     expect(issueText(value)).toBe(
-      "Не найден файл `assets/images/foo.png` в сцене «Утро», шаг 3.",
+      "Не найден файл `assets/images/foo.png`, сцена «Утро», шаг 3.",
     );
     expect(issueDetail(value)).toBeNull();
   });
@@ -39,5 +39,34 @@ describe("issueText", () => {
     const value = issue("theme_value", "Invalid colour at dialogue.box.color.");
     expect(issueText(value)).toBe("Invalid colour at dialogue.box.color.");
     expect(issueDetail(value)).toBeNull();
+  });
+});
+
+describe("Russian templates use structured params for every kind", () => {
+  const kinds: IssueKind[] = [
+    "missing_start_scene", "invalid_id", "invalid_game_id", "duplicate_id",
+    "unreachable_scene", "dead_end", "cycle", "missing_asset",
+    "invalid_asset_path", "unknown_character", "unknown_expression",
+    "unknown_variable", "type_mismatch", "unrenderable_characters",
+    "missing_credits", "font_fallback", "theme_value", "theme_missing_asset",
+    "theme_invalid_asset_path", "theme_missing_font_license",
+  ];
+  it("names the concrete value, scene or field", () => {
+    setCurrentLocale("ru");
+    for (const kind of kinds) {
+      const text = issueText(
+        issue(kind, "English fallback", {
+          value: "demo-value",
+          scene: "demo_scene",
+          scene_title: "demo-scene-title",
+          step: "3",
+          field: "demo.field",
+        }),
+      );
+      expect(text, kind).not.toBe("English fallback");
+      if (kind !== "missing_credits" && kind !== "font_fallback") {
+        expect(text, kind).toMatch(/demo-value|demo-scene-title|demo\.field/);
+      }
+    }
   });
 });

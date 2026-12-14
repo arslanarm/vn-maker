@@ -25,66 +25,34 @@ const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   theme_missing_font_license: "issue.theme_missing_font_license",
 };
 
-function ruSentence(issue: Issue): string | null {
-  const params = issue.params ?? {};
-  const value = params.value;
-  const scene = params.scene_title ?? params.scene;
-  const step = params.step;
-  const where =
-    (scene ? ` в сцене «${scene}»` : "") + (step ? `, шаг ${step}` : "");
-  switch (issue.kind) {
-    case "missing_asset":
-    case "theme_missing_asset":
-      return value ? `Не найден файл \`${value}\`${where}.` : null;
-    case "invalid_asset_path":
-    case "theme_invalid_asset_path":
-      return value ? `Некорректный путь к файлу \`${value}\`${where}.` : null;
-    case "invalid_id":
-      return value ? `Некорректный id «${value}»${where}.` : null;
-    case "duplicate_id":
-      return value ? `Повторяющийся id «${value}»${where}.` : null;
-    case "unknown_character":
-      return value ? `Неизвестный персонаж «${value}»${where}.` : null;
-    case "unknown_expression":
-      return value ? `Неизвестное выражение «${value}»${where}.` : null;
-    case "unknown_variable":
-      return value ? `Неизвестная переменная «${value}»${where}.` : null;
-    case "type_mismatch":
-      return value ? `Неверный тип значения «${value}» в поле ${issue.field}${where}.` : null;
-    case "unreachable_scene":
-      return scene ? `Сцена «${scene}» недостижима из начальной.` : null;
-    case "cycle":
-      return scene ? `Сцена «${scene}» зациклена без диалога.` : null;
-    case "dead_end":
-      return value ? `Тупик: «${value}»${where}.` : null;
-    case "missing_start_scene":
-      return value ? `Начальная сцена «${value}» не найдена.` : null;
-    case "missing_credits":
-      return "Добавьте CREDITS.md с источниками и лицензиями ассетов.";
-    case "unrenderable_characters":
-      return value ? `Шрифт «${value}» не содержит нужных символов.` : null;
-    case "font_fallback":
-      return "Для экспорта не найден полноценный шрифт.";
-    case "theme_value":
-      return `Неверное значение темы в поле ${issue.field}.`;
-    case "theme_missing_font_license":
-      return value ? `Не найдена лицензия шрифта «${value}».` : null;
-    default:
-      return null;
-  }
+function phrase(issue: Issue): { key: MessageKey; params: Record<string, string> } | null {
+  const key = ISSUE_KEYS[issue.kind as IssueKind];
+  if (!key) return null;
+  const raw = issue.params ?? {};
+  const scene = raw.scene_title ?? raw.scene ?? "";
+  const step = raw.step ?? "";
+  const where = `${scene ? `, сцена «${scene}»` : ""}${step ? `, шаг ${step}` : ""}`;
+  return {
+    key: `${key}.detail` as MessageKey,
+    params: {
+      ...raw,
+      value: raw.value ?? "",
+      scene,
+      step,
+      field: raw.field ?? issue.field,
+      where,
+    },
+  };
 }
 
 export function issueText(issue: Issue): string {
   if (getLocale() === "en") return issue.message;
-  const key = ISSUE_KEYS[issue.kind as IssueKind];
-  return ruSentence(issue) ?? (key ? t(key) : issue.message);
+  const phraseData = phrase(issue);
+  return phraseData ? t(phraseData.key, phraseData.params) : issue.message;
 }
 
-/// The original English sentence carries the concrete file/path/id detail that
-/// Issue does not expose as structured params yet. In Russian it is shown
-/// under the translated summary; in English it is already the main line.
-export function issueDetail(issue: Issue): string | null {
-  if (getLocale() !== "ru") return null;
-  if (ruSentence(issue)) return null;
-  return ISSUE_KEYS[issue.kind as IssueKind] ? issue.message : null;
+export function issueDetail(_issue: Issue): string | null {
+  // Every known kind is translated from structured params; the English message
+  // is only a fallback in issueText for unknown kinds.
+  return null;
 }
