@@ -9,7 +9,7 @@ fn fixture_issues() -> Vec<Issue> {
     let mut files: BTreeMap<String, String> = BTreeMap::new();
     files.insert(
         "project.json".into(),
-        r#"{"format_version":4,"title":"Test","game_id":"CON","start_scene":"start","variables":[
+        r#"{"format_version":5,"title":"Test","game_id":"CON","start_scene":"start","variables":[
         {"id":"Bad","kind":"bool","default":false},
         {"id":"flag","kind":"bool","default":"oops"},
         {"id":"flag","kind":"int","default":1}
@@ -33,8 +33,8 @@ fn fixture_issues() -> Vec<Issue> {
         {"type":"choice","id":"s7","options":[]},
         {"type":"choice","id":"s8","options":[{"label":"only","condition":{"all":[{"variable":"flag","op":"eq","value":true}]},"then":"continue"}]},
         {"type":"jump","id":"s9","to":"start","when":{"all":[{"variable":"flag","op":"lt","value":1}]}},
-        {"type":"camera","id":"cam1","zoom":9.0,"x":2.0},
-        {"type":"camera","id":"cam2","zoom":2.0,"x":0.0},
+        {"type":"camera","id":"cam1","zoom":9.0,"x":1.5},
+        {"type":"camera","id":"cam2","zoom":4.0,"x":0.05},
         {"type":"camera_shake","id":"shake","strength":2.0,"duration_ms":0}
     ],"exit":{"type":"end"}}"#.to_string());
     files.insert(
@@ -63,6 +63,9 @@ fn fixture_issues() -> Vec<Issue> {
             expressions: Default::default(),
         },
     );
+    let mut bad_scene = bad.scenes.get("loop").unwrap().clone();
+    bad_scene.id = "Bad Scene".into();
+    bad.scenes.insert("Bad Scene".into(), bad_scene);
     for step in &mut bad.scenes.get_mut("start").unwrap().steps {
         if let vn_core::Step::Show { id, .. } = step {
             *id = "Bad Id".into();

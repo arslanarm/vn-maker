@@ -377,9 +377,9 @@
     "scene": "start",
     "step": 10,
     "field": "x",
-    "message": "Scene \"Утро\" step 11 camera x must be between 0 and 1 (got 2).",
+    "message": "Scene \"Утро\" step 11 camera x must be between 0 and 1 (got 1.5).",
     "params": {
-      "actual": "2",
+      "actual": "1.5",
       "field": "x",
       "reason": "camera_focus",
       "scene": "start",
@@ -409,15 +409,15 @@
     "scene": "start",
     "step": 11,
     "field": "x",
-    "message": "Scene \"Утро\" step 12 camera focus x=0 may be clamped at zoom 2; the exact range depends on the window/background aspect (approximately 0.25..=0.75).",
+    "message": "Scene \"Утро\" step 12 camera focus x=0.05 may be clamped at zoom 4; the exact range depends on the window/background aspect (approximately 0.12..=0.88).",
     "params": {
-      "actual": "0",
+      "actual": "0.05",
       "field": "x",
       "reason": "camera_focus_clamped",
       "scene": "start",
       "scene_title": "Утро",
       "step": "12",
-      "zoom": "2"
+      "zoom": "4"
     }
   },
   {
@@ -518,6 +518,20 @@
       "field": "variables[0].id",
       "id": "Bad",
       "reason": "variable_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "scene": "Bad Scene",
+    "field": "id",
+    "message": "Scene id \"Bad Scene\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
+    "params": {
+      "field": "id",
+      "id": "Bad Scene",
+      "reason": "scene_id",
+      "scene": "Bad Scene",
+      "scene_title": "Петля"
     }
   },
   {
