@@ -51,16 +51,31 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
   const edges: GraphEdge[] = [];
   for (const scene of scenes) {
     scene.steps.forEach((step, index) => {
-      if (step.type !== "jump") return;
-      const condition = formatCondition(step.when);
-      edges.push({
-        id: `${scene.id}:jump:${step.id || index}`,
-        source: scene.id,
-        target: step.to,
-        label: condition || "jump",
-        kind: "jump",
-        conditional: condition !== "",
-      });
+      if (step.type === "jump") {
+        const condition = formatCondition(step.when);
+        edges.push({
+          id: `${scene.id}:jump:${step.id || index}`,
+          source: scene.id,
+          target: step.to,
+          label: condition || "jump",
+          kind: "jump",
+          conditional: condition !== "",
+        });
+      }
+      if (step.type === "choice") {
+        step.options.forEach((option, optionIndex) => {
+          if (typeof option.then !== "object" || !("goto" in option.then)) return;
+          const condition = formatCondition(option.condition);
+          edges.push({
+            id: `${scene.id}:stepchoice:${step.id || index}:${optionIndex}`,
+            source: scene.id,
+            target: option.then.goto,
+            label: choiceLabel(option.label, option.condition),
+            kind: "choice",
+            conditional: condition !== "",
+          });
+        });
+      }
     });
     const exit = scene.exit;
     if (exit.type === "goto") {
