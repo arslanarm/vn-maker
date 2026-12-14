@@ -213,6 +213,47 @@ fn fixture_issues() -> Vec<Issue> {
                 )
             }),
     );
+    for (kind, reasons) in [
+        (
+            IssueKind::TransitionInvalid,
+            vn_core::transitions::TRANSITION_REASONS,
+        ),
+        (
+            IssueKind::HotspotInvalid,
+            vn_core::validate::HOTSPOT_REASONS,
+        ),
+    ] {
+        for reason in reasons {
+            let mut params = BTreeMap::new();
+            params.insert("field".to_string(), "v7".to_string());
+            params.insert("reason".to_string(), (*reason).to_string());
+            issues.push(Issue {
+                severity: if matches!(
+                    *reason,
+                    "continue_transition"
+                        | "unknown_target"
+                        | "required_goto"
+                        | "empty_examine"
+                        | "conditional_required"
+                        | "all_conditional"
+                        | "all_hidden"
+                        | "tiny_target"
+                        | "overlap"
+                        | "aspect_outside"
+                ) {
+                    Severity::Warning
+                } else {
+                    Severity::Error
+                },
+                kind,
+                scene: None,
+                step: None,
+                field: "v7".into(),
+                message: format!("v7 fixture issue `{reason}`"),
+                params,
+            });
+        }
+    }
     issues
 }
 

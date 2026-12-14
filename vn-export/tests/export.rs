@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":6,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"test"}"#,
+            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -145,7 +145,7 @@ fn template_theme_version_is_checked() {
     // A player that only reads theme v1 is refused with the theme reason.
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"theme_version":1,"player_version":"old"}"#,
+        br#"{"format_version":7,"theme_version":1,"player_version":"old"}"#,
     )
     .unwrap();
     let error = export(
@@ -167,7 +167,7 @@ fn template_theme_version_is_checked() {
     // Missing metadata field also refuses (old template.json without it).
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"player_version":"old"}"#,
+        br#"{"format_version":7,"player_version":"old"}"#,
     )
     .unwrap();
     let error = export(
@@ -1472,7 +1472,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     );
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"theme_version":3,"player_version":"old"}"#,
+        br#"{"format_version":7,"theme_version":3,"player_version":"old"}"#,
     )
     .unwrap();
     let err = export(
@@ -1490,7 +1490,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     assert!(err.to_string().contains("animations v1"), "{err}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"theme_version":3,"animations_version":0,"player_version":"old"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"player_version":"old"}"#,
     )
     .unwrap();
     let err = export(
@@ -1504,7 +1504,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     assert!(err.to_string().contains("animations v1"), "{err}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"ok"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"ok"}"#,
     )
     .unwrap();
     export(
@@ -1607,7 +1607,7 @@ fn screens_json_is_packed_validated_coverage_and_version_gated() {
     fake_templates(&templates);
     std::fs::write(
         templates.join("web/template.json"),
-        br#"{"format_version":6,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     let report = export(
@@ -1628,7 +1628,7 @@ fn screens_json_is_packed_validated_coverage_and_version_gated() {
     // Template without screens support rejects non-empty content with a clear message.
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"theme_version":3,"animations_version":0,"screens_version":0,"player_version":"old"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":0,"player_version":"old"}"#,
     )
     .unwrap();
     let err = export(
@@ -1700,7 +1700,7 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
     fake_templates(&templates);
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":6,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     let report = export(
@@ -1727,4 +1727,47 @@ fn template_current_declares_animations_and_no_screens_yet() {
     let meta = vn_export::TemplateMeta::current();
     assert_eq!(meta.animations_version, 1);
     assert_eq!(meta.screens_version, 0);
+}
+
+#[test]
+fn template_gate_refuses_hotspots_until_player_supports_them() {
+    let dir = temp_dir("hotspots-gate");
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"hotspots","id":"h","hotspots":[{"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"goto":"s"}}]}"#,
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let text = err.to_string();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(text.contains("supports hotspots v0"), "{text}");
+    assert!(text.contains("project has hotspots v1"), "{text}");
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":0,"hotspots_version":1,"player_version":"new"}"#,
+    )
+    .unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(vn_export::TemplateMeta::current().hotspots_version, 0);
+    std::fs::remove_dir_all(dir).ok();
 }

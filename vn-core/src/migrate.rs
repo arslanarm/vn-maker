@@ -31,6 +31,7 @@ pub fn migrate(value: Value, from: u32) -> Result<Value> {
             3 => migrate_3_to_4(value)?,
             4 => migrate_4_to_5(value)?,
             5 => migrate_5_to_6(value)?,
+            6 => migrate_6_to_7(value)?,
             other => {
                 return Err(FormatError::Migration {
                     message: format!("no migration step from format version {other}"),
@@ -68,6 +69,17 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
         map.insert("format_version".into(), Value::from(1u32));
     }
 
+    Ok(Value::Object(map))
+}
+
+/// v6 → v7 adds transitions and hotspots; existing files need no field changes.
+fn migrate_6_to_7(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+    if map.contains_key("title") && map.contains_key("start_scene") {
+        map.insert("format_version".into(), Value::from(7));
+    }
     Ok(Value::Object(map))
 }
 

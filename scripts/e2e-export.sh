@@ -79,6 +79,12 @@ if "screens_version" not in template:
 if int(template["screens_version"]) != 0:
     print(f"template.json declares screens v{template['screens_version']}, expected 0 until the player shows screens")
     sys.exit(1)
+if "hotspots_version" not in template:
+    print("template.json has no hotspots_version")
+    sys.exit(1)
+if int(template["hotspots_version"]) != 0:
+    print(f"template.json declares hotspots v{template['hotspots_version']}, expected 0 until the hotspots runtime lands")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

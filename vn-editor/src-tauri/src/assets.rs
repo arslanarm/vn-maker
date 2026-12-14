@@ -558,6 +558,8 @@ mod tests {
                         caption_style: None,
                     }],
                     exit: vn_core::Exit::End,
+                    enter_transition: None,
+                    exit_transition: None,
                 },
             )]
             .into(),
@@ -589,8 +591,11 @@ mod tests {
                     steps: vec![Step::Background {
                         id: "s1".into(),
                         asset: "assets/images/bg.png".into(),
+                        transition: None,
                     }],
                     exit: vn_core::Exit::End,
+                    enter_transition: None,
+                    exit_transition: None,
                 },
             )]
             .into(),
@@ -642,6 +647,8 @@ mod tests {
                     graph_pos: vn_core::GraphPos { x: 0.0, y: 0.0 },
                     steps: vec![],
                     exit: vn_core::Exit::End,
+                    enter_transition: None,
+                    exit_transition: None,
                 },
             )]
             .into(),

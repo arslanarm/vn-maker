@@ -43,6 +43,10 @@ pub struct TemplateMeta {
     /// (0 / absent = no screen-content support).
     #[serde(default)]
     pub screens_version: u32,
+    /// Highest hotspots/investigation step version this player can execute
+    /// (0 / absent = no hotspots support).
+    #[serde(default)]
+    pub hotspots_version: u32,
     pub player_version: String,
 }
 
@@ -53,6 +57,7 @@ impl TemplateMeta {
             theme_version: vn_core::theme::THEME_VERSION,
             animations_version: SUPPORTED_ANIMATIONS_VERSION,
             screens_version: SUPPORTED_SCREENS_VERSION,
+            hotspots_version: SUPPORTED_HOTSPOTS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -421,6 +426,16 @@ pub fn export(
     } else {
         0
     };
+    let hotspots_version = if project.scenes.values().any(|scene| {
+        scene
+            .steps
+            .iter()
+            .any(|step| matches!(step, vn_core::Step::Hotspots { .. }))
+    }) {
+        1
+    } else {
+        0
+    };
     check_template(
         templates_dir,
         target,
@@ -428,6 +443,7 @@ pub fn export(
         project_theme_version,
         animations_version,
         screens_version,
+        hotspots_version,
     )?;
 
     say("Packing the game bundle");
@@ -887,6 +903,7 @@ pub fn check_template(
     project_theme: u32,
     project_animations: u32,
     project_screens: u32,
+    project_hotspots: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -907,6 +924,10 @@ pub fn check_template(
             Ok(meta) if meta.screens_version < project_screens => Some(format!(
                 "it supports screens v{} but the project has screens v{}; player {}",
                 meta.screens_version, project_screens, meta.player_version
+            )),
+            Ok(meta) if meta.hotspots_version < project_hotspots => Some(format!(
+                "it supports hotspots v{} but the project has hotspots v{}; player {}",
+                meta.hotspots_version, project_hotspots, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
