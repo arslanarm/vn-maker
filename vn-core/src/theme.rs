@@ -32,6 +32,7 @@ pub struct Theme {
     pub save_slots: SaveSlots,
     pub transitions: Transitions,
     pub strings: Strings,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<OptionsLayout>,
     pub extras: ExtrasStyle,
     pub help: HelpStyle,
@@ -323,8 +324,11 @@ pub struct FontFace {
 pub struct FontSpec {
     pub path: String,
     pub license: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bold: Option<FontFace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub italic: Option<FontFace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bold_italic: Option<FontFace>,
 }
 
@@ -333,11 +337,16 @@ pub struct FontSpec {
 pub struct PlayerFontChoice {
     pub id: String,
     pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
     pub roles: Vec<FontRole>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bold: Option<FontFace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub italic: Option<FontFace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bold_italic: Option<FontFace>,
 }
 
@@ -362,6 +371,7 @@ pub struct Fonts {
     pub dialogue: Option<FontSpec>,
     pub name: Option<FontSpec>,
     pub ui: Option<FontSpec>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub player_choices: Vec<PlayerFontChoice>,
 }
 
@@ -411,7 +421,9 @@ pub enum DecorationLayer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Decoration {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     pub anchor: DecorationAnchor,
     pub position: Point,
@@ -419,6 +431,7 @@ pub struct Decoration {
     pub height: f64,
     pub opacity: f64,
     pub layer: DecorationLayer,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub slice: Option<Slice>,
 }
 
@@ -745,6 +758,7 @@ pub struct AdvContinueIndicator {
     pub size: f64,
     pub anchor: DecorationAnchor,
     pub position: Point,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub pulse: bool,
 }
@@ -992,6 +1006,7 @@ pub struct Title {
     pub buttons: Vec<TitleButton>,
     pub logo_reflection: LogoReflection,
     pub version_label: VersionLabel,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorations: Vec<Decoration>,
 }
 
@@ -1105,11 +1120,16 @@ pub struct SliderStyle {
     pub fill_color: String,
     pub knob_color: String,
     pub knob_size: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub knob_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub track_image: Option<String>,
     pub track_slice: Slice,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub knob_hover_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub knob_active_image: Option<String>,
     pub padding: f64,
 }
@@ -1141,10 +1161,15 @@ pub struct CheckboxStyle {
     pub knob_color: String,
     pub width: f64,
     pub height: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub off_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub on_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub knob_off_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub knob_on_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub knob_hover_image: Option<String>,
 }
 
@@ -1206,6 +1231,7 @@ pub enum Side {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Watermark {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub position: Point,
     pub width: f64,
@@ -1250,6 +1276,7 @@ impl Default for SideTab {
 #[serde(default, deny_unknown_fields)]
 pub struct CloseButton {
     pub style: ButtonStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub position: Point,
     pub label_key: String,
@@ -1288,9 +1315,13 @@ impl Default for Backdrop {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Chrome {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorations: Vec<Decoration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub watermark: Option<Watermark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub side_tab: Option<SideTab>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub close_button: Option<CloseButton>,
     pub backdrop: Backdrop,
 }
@@ -1352,6 +1383,7 @@ pub enum QuickMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DrawerFrame {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub slice: Slice,
     pub background: String,
@@ -1547,7 +1579,9 @@ pub enum ThumbFit {
 pub struct ThumbStyle {
     pub width: f64,
     pub height: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_slice: Option<Slice>,
     pub fit: ThumbFit,
 }
@@ -1569,6 +1603,7 @@ impl Default for ThumbStyle {
 pub struct CardStyle {
     pub background: String,
     pub opacity: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub slice: Slice,
     pub border: BorderStyle,
@@ -1693,10 +1728,15 @@ pub struct Transition {
     pub kind: TransitionKind,
     pub duration_ms: f64,
     pub easing: Easing,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<TransitionDirection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub phase: Option<TransitionPhase>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scale_from: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scale_to: Option<f64>,
     pub skippable: bool,
     pub wait: bool,
@@ -1763,6 +1803,7 @@ pub struct TabBarSpec {
     pub orientation: TabOrientation,
     pub style: ButtonStyle,
     pub gap: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<Point>,
     pub items: Vec<TabItem>,
 }
@@ -1827,6 +1868,7 @@ impl Default for OptionsLayout {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DividerStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub width: f64,
     pub opacity: f64,
@@ -2047,9 +2089,13 @@ impl Default for SplashStyle {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HotspotHighlight {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub outline: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub glow: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub opacity: f64,
 }
@@ -2070,7 +2116,9 @@ impl Default for HotspotHighlight {
 #[serde(default, deny_unknown_fields)]
 pub struct HotspotVisited {
     pub dim: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
 }
 
@@ -2089,6 +2137,7 @@ impl Default for HotspotVisited {
 pub struct HotspotTooltip {
     pub style: TextStyle,
     pub max_width: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
     pub opacity: f64,
 }
@@ -2143,10 +2192,13 @@ impl Default for HotspotOutline {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HotspotNavArrow {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub position: Point,
     pub size: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hover_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hover_style: Option<HotspotHighlight>,
     pub opacity: f64,
     pub visible: String,
@@ -2169,22 +2221,30 @@ impl Default for HotspotNavArrow {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct NavArrows {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub left: Option<HotspotNavArrow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub right: Option<HotspotNavArrow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub up: Option<HotspotNavArrow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub down: Option<HotspotNavArrow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HintButton {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hover_image: Option<String>,
     pub position: Point,
     pub size: f64,
     pub opacity: f64,
     pub style: ButtonStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hover: Option<ButtonStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<ButtonStyle>,
     pub fallback: String,
 }
@@ -2215,6 +2275,7 @@ pub struct HotspotProgress {
     pub format: String,
     pub style: TextStyle,
     pub position: Point,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
     pub opacity: f64,
 }
@@ -2237,6 +2298,7 @@ impl Default for HotspotProgress {
 pub struct HotspotsStyle {
     pub highlight: HotspotHighlight,
     pub focus: HotspotHighlight,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hover_image: Option<String>,
     pub visited: HotspotVisited,
     pub tooltip: HotspotTooltip,
@@ -2330,11 +2392,13 @@ pub enum CaptionFrameMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CaptionFrame {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub mode: CaptionFrameMode,
     pub slice: Slice,
     pub padding: Padding,
     pub opacity: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
 }
 
@@ -2364,12 +2428,15 @@ pub struct CaptionStyle {
     pub color: String,
     pub letter_spacing: f64,
     pub line_spacing: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub outline: Option<TextOutline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub shadow: Option<TextShadow>,
     pub position: Point,
     pub max_width: f64,
     pub max_height: f64,
     pub align: Align,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<CaptionFrame>,
 }
 
@@ -2395,18 +2462,22 @@ impl Default for CaptionStyle {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CaptionsStyle {
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub styles: std::collections::BTreeMap<String, CaptionStyle>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InsertStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<String>,
     pub slice: Slice,
     pub border: BorderStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
     pub padding: Padding,
     pub opacity: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub shadow: Option<TextShadow>,
 }
 
@@ -4494,5 +4565,335 @@ mod tests {
             !issues.iter().any(|i| i.severity == Severity::Error),
             "{issues:?}"
         );
+    }
+    #[test]
+    fn v2_repository_theme_fixtures_migrate_to_identical_canonical_v3() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let fixtures = [
+            (
+                "../examples/demo/theme.json",
+                "fixtures/demo-theme-v2-canonical.json",
+            ),
+            (
+                "../examples/last-sunbeam/theme.json",
+                "fixtures/last-sunbeam-theme-v2-canonical.json",
+            ),
+            (
+                "../vn-core-wasm/fixtures/broken-project/theme.json",
+                "fixtures/broken-project-theme-v2-canonical.json",
+            ),
+        ];
+        for (input_rel, canonical_v2) in fixtures {
+            let input = std::fs::read_to_string(root.join(input_rel)).unwrap();
+            assert!(
+                !input.contains("scene_fade_ms"),
+                "{input_rel}: update expected transitions"
+            );
+            let theme = Theme::from_json(&input).unwrap();
+            assert_eq!(theme.theme_version, 3, "{input_rel}");
+            let out = theme.to_json().unwrap();
+            let v2 = std::fs::read_to_string(root.join("tests").join(canonical_v2)).unwrap();
+            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 3", 1);
+            assert_eq!(
+                out, expected,
+                "{input_rel}: canonical v3 must equal canonical v2 apart from version"
+            );
+        }
+    }
+
+    #[test]
+    #[allow(clippy::type_complexity)]
+    fn v3_validation_rules_table() {
+        let assets = AssetIndex::from_paths([
+            "assets/images/orn.png",
+            "assets/fonts/a.ttf",
+            "assets/fonts/OFL.txt",
+        ]);
+        let base = Theme::default();
+        let cases: Vec<(&str, Box<dyn Fn(&mut Theme)>, &str, Severity)> = vec![
+            (
+                "push in show",
+                Box::new(|t| {
+                    t.transitions.show = Transition {
+                        kind: TransitionKind::Push,
+                        ..Transition::default()
+                    }
+                }),
+                "transitions.show",
+                Severity::Error,
+            ),
+            (
+                "bad direction",
+                Box::new(|t| {
+                    t.transitions.show = Transition {
+                        kind: TransitionKind::Slide,
+                        direction: Some(TransitionDirection::In),
+                        ..Transition::default()
+                    }
+                }),
+                "transitions.show.direction",
+                Severity::Error,
+            ),
+            (
+                "phase on element",
+                Box::new(|t| {
+                    t.transitions.show = Transition {
+                        kind: TransitionKind::Fade,
+                        phase: Some(TransitionPhase::In),
+                        ..Transition::default()
+                    }
+                }),
+                "transitions.show.phase",
+                Severity::Error,
+            ),
+            (
+                "duration > 5000",
+                Box::new(|t| t.transitions.scene.duration_ms = 6000.0),
+                "transitions.scene.duration_ms",
+                Severity::Error,
+            ),
+            (
+                "scale out of range",
+                Box::new(|t| {
+                    t.transitions.scene = Transition {
+                        kind: TransitionKind::Zoom,
+                        scale_from: Some(5.0),
+                        ..Transition::default()
+                    }
+                }),
+                "transitions.scene.scale_from",
+                Severity::Error,
+            ),
+            (
+                "duplicate quick action",
+                Box::new(|t| {
+                    t.quick_bar.buttons.push(QuickButton {
+                        action: QuickAction::Hint,
+                        label: None,
+                        show: true,
+                    });
+                    t.quick_bar.buttons.push(QuickButton {
+                        action: QuickAction::Hint,
+                        label: None,
+                        show: true,
+                    });
+                }),
+                "quick_bar.buttons",
+                Severity::Error,
+            ),
+            (
+                "player choices > 3",
+                Box::new(|t| t.fonts.player_choices = vec![PlayerFontChoice::default(); 4]),
+                "fonts.player_choices",
+                Severity::Error,
+            ),
+            (
+                "face missing licence",
+                Box::new(|t| {
+                    t.fonts.dialogue = Some(FontSpec {
+                        path: "assets/fonts/a.ttf".into(),
+                        license: "assets/fonts/OFL.txt".into(),
+                        bold: Some(FontFace {
+                            path: "assets/fonts/a.ttf".into(),
+                            license: String::new(),
+                        }),
+                        ..FontSpec::default()
+                    })
+                }),
+                "fonts.dialogue.bold.license",
+                Severity::Error,
+            ),
+            (
+                "face bad path",
+                Box::new(|t| {
+                    t.fonts.dialogue = Some(FontSpec {
+                        path: "assets/fonts/a.ttf".into(),
+                        license: "assets/fonts/OFL.txt".into(),
+                        italic: Some(FontFace {
+                            path: "assets/images/orn.png".into(),
+                            license: "assets/fonts/OFL.txt".into(),
+                        }),
+                        ..FontSpec::default()
+                    })
+                }),
+                "fonts.dialogue.italic.path",
+                Severity::Error,
+            ),
+            (
+                "hint seconds",
+                Box::new(|t| t.hotspots.hint_seconds = 11.0),
+                "hotspots.hint_seconds",
+                Severity::Error,
+            ),
+            (
+                "hint cooldown",
+                Box::new(|t| t.hotspots.hint_cooldown_seconds = 31.0),
+                "hotspots.hint_cooldown_seconds",
+                Severity::Error,
+            ),
+            (
+                "nav arrow missing asset",
+                Box::new(|t| {
+                    t.hotspots.nav_arrows.left = Some(HotspotNavArrow {
+                        image: Some("assets/images/missing.png".into()),
+                        ..HotspotNavArrow::default()
+                    })
+                }),
+                "hotspots.nav_arrows.left.image",
+                Severity::Error,
+            ),
+            (
+                "hint button missing asset",
+                Box::new(|t| {
+                    t.hotspots.hint_button.image = Some("assets/images/missing.png".into())
+                }),
+                "hotspots.hint_button.image",
+                Severity::Error,
+            ),
+            (
+                "outline width",
+                Box::new(|t| t.hotspots.outline.width = 9.0),
+                "hotspots.outline.width",
+                Severity::Error,
+            ),
+            (
+                "caption size",
+                Box::new(|t| {
+                    t.captions.styles.insert(
+                        "c".into(),
+                        CaptionStyle {
+                            size: 300.0,
+                            ..CaptionStyle::default()
+                        },
+                    );
+                }),
+                "captions.styles.c.size",
+                Severity::Error,
+            ),
+            (
+                "caption frame opacity",
+                Box::new(|t| {
+                    t.captions.styles.insert(
+                        "c".into(),
+                        CaptionStyle {
+                            frame: Some(CaptionFrame {
+                                opacity: 2.0,
+                                ..CaptionFrame::default()
+                            }),
+                            ..CaptionStyle::default()
+                        },
+                    );
+                }),
+                "captions.styles.c.frame.opacity",
+                Severity::Error,
+            ),
+            (
+                "caption frame missing image",
+                Box::new(|t| {
+                    t.captions.styles.insert(
+                        "c".into(),
+                        CaptionStyle {
+                            frame: Some(CaptionFrame {
+                                image: Some("assets/images/missing.png".into()),
+                                ..CaptionFrame::default()
+                            }),
+                            ..CaptionStyle::default()
+                        },
+                    );
+                }),
+                "captions.styles.c.frame.image",
+                Severity::Error,
+            ),
+            (
+                "insert bad frame",
+                Box::new(|t| {
+                    t.inserts.styles.insert(
+                        "x".into(),
+                        InsertStyle {
+                            frame: Some("assets/images/missing.png".into()),
+                            opacity: 2.0,
+                            ..InsertStyle::default()
+                        },
+                    );
+                }),
+                "inserts.styles.x",
+                Severity::Error,
+            ),
+        ];
+        for (name, mutate, field, severity) in cases {
+            let mut theme = base.clone();
+            mutate(&mut theme);
+            let issues = validate(&theme, &assets);
+            assert!(
+                issues
+                    .iter()
+                    .any(|i| i.field.starts_with(field) && i.severity == severity),
+                "{name}: expected {severity:?} at {field}, got {issues:?}"
+            );
+        }
+        // options: unknown tab error and missing built-in id warning.
+        let mut t = base.clone();
+        t.options = Some(OptionsLayout {
+            tabs: TabBarSpec {
+                items: vec![TabItem {
+                    id: "one".into(),
+                    label_key: "x".into(),
+                }],
+                ..TabBarSpec::default()
+            },
+            groups: vec![OptionGroup {
+                id: "g".into(),
+                tab: "nope".into(),
+                title_key: "x".into(),
+                column: 0,
+                items: vec!["text.speed".into()],
+            }],
+        });
+        let issues = validate(&t, &assets);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.field == "options.groups[0].tab" && i.severity == Severity::Error),
+            "{issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.field == "options.groups" && i.severity == Severity::Warning),
+            "{issues:?}"
+        );
+        // quota warning and large thumbnail >16 manual slots error.
+        let mut t = base.clone();
+        t.save_slots.thumbnail = Thumbnail::Large;
+        t.save_slots.pages.enabled = true;
+        t.save_slots.rows = 6;
+        t.save_slots.columns = 3;
+        t.save_slots.pages.manual_pages = 10;
+        let issues = validate(&t, &assets);
+        assert!(
+            issues.iter().any(
+                |i| i.field == "save_slots.pages.manual_pages" && i.severity == Severity::Error
+            ),
+            "{issues:?}"
+        );
+        let mut t = base.clone();
+        t.save_slots.thumbnail = Thumbnail::Small;
+        t.save_slots.pages.enabled = true;
+        t.save_slots.rows = 6;
+        t.save_slots.columns = 3;
+        t.save_slots.pages.manual_pages = 10;
+        let issues = validate(&t, &assets);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.message.contains("4 MB") && i.severity == Severity::Warning),
+            "{issues:?}"
+        );
+        // built-in insert styles exist and partial override keeps them.
+        let t = Theme::from_json(r#"{"theme_version":3,"inserts":{"styles":{"default":{"opacity":0.5},"custom":{"opacity":0.7}}}}"#).unwrap();
+        assert_eq!(t.inserts.styles["default"].opacity, 0.5);
+        assert!(t.inserts.styles.contains_key("plain"));
+        assert_eq!(t.inserts.styles["custom"].opacity, 0.7);
+        assert_eq!(t.inserts.styles["plain"].border.width, 0.0);
     }
 }

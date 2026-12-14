@@ -11,8 +11,7 @@
   "fonts": {
     "dialogue": null,
     "name": null,
-    "ui": null,
-    "player_choices": []
+    "ui": null
   },
   "dialogue": {
     "box": {
@@ -128,7 +127,6 @@
           "x": 0.96,
           "y": 0.9
         },
-        "image": null,
         "pulse": false
       }
     }
@@ -284,8 +282,7 @@
         "size": 14.0,
         "line_spacing": 0.0
       }
-    },
-    "decorations": []
+    }
   },
   "menus": {
     "background_color": "#04060c",
@@ -396,8 +393,6 @@
       "fill_color": "#7896d2",
       "knob_color": "#d2e6ff",
       "knob_size": 18.0,
-      "knob_image": null,
-      "track_image": null,
       "track_slice": {
         "left": 0,
         "right": 0,
@@ -405,9 +400,6 @@
         "bottom": 0,
         "scale": 1
       },
-      "fill_image": null,
-      "knob_hover_image": null,
-      "knob_active_image": null,
       "padding": 0.0
     },
     "checkbox": {
@@ -415,18 +407,9 @@
       "on_color": "#4682c8",
       "knob_color": "#e1ebff",
       "width": 54.0,
-      "height": 28.0,
-      "off_image": null,
-      "on_image": null,
-      "knob_off_image": null,
-      "knob_on_image": null,
-      "knob_hover_image": null
+      "height": 28.0
     },
     "chrome": {
-      "decorations": [],
-      "watermark": null,
-      "side_tab": null,
-      "close_button": null,
       "backdrop": {
         "game_frame_blur": 0.0,
         "game_frame_dim": 0.0
@@ -569,7 +552,6 @@
       "max_height": 0.86,
       "margin": 0.0,
       "frame": {
-        "image": null,
         "slice": {
           "left": 0,
           "right": 0,
@@ -871,7 +853,6 @@
     "card": {
       "background": "#141a28",
       "opacity": 0.9,
-      "image": null,
       "slice": {
         "left": 0,
         "right": 0,
@@ -887,8 +868,6 @@
       "thumb": {
         "width": 160.0,
         "height": 90.0,
-        "frame_image": null,
-        "frame_slice": null,
         "fit": "cover"
       },
       "title_style": {
@@ -917,11 +896,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -929,11 +903,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -941,11 +910,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -953,11 +917,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -965,11 +924,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -977,11 +931,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     }
@@ -1069,7 +1018,6 @@
       "end": "Click or press Enter to return to the title"
     }
   },
-  "options": null,
   "extras": {
     "tabs": {
       "orientation": "vertical",
@@ -1155,11 +1103,9 @@
         }
       },
       "gap": 8.0,
-      "position": null,
       "items": []
     },
     "divider": {
-      "image": null,
       "width": 180.0,
       "opacity": 1.0
     },
@@ -1251,8 +1197,6 @@
         "fill_color": "#7896d2",
         "knob_color": "#d2e6ff",
         "knob_size": 18.0,
-        "knob_image": null,
-        "track_image": null,
         "track_slice": {
           "left": 0,
           "right": 0,
@@ -1260,9 +1204,6 @@
           "bottom": 0,
           "scale": 1
         },
-        "fill_image": null,
-        "knob_hover_image": null,
-        "knob_active_image": null,
         "padding": 0.0
       },
       "now_playing_style": {
@@ -1284,7 +1225,6 @@
       "card": {
         "background": "#141a28",
         "opacity": 0.9,
-        "image": null,
         "slice": {
           "left": 0,
           "right": 0,
@@ -1300,8 +1240,6 @@
         "thumb": {
           "width": 160.0,
           "height": 90.0,
-          "frame_image": null,
-          "frame_slice": null,
           "fit": "cover"
         },
         "title_style": {
@@ -1425,7 +1363,6 @@
         }
       },
       "gap": 12.0,
-      "position": null,
       "items": []
     },
     "row": {
@@ -1466,24 +1403,13 @@
   },
   "hotspots": {
     "highlight": {
-      "fill": null,
-      "outline": null,
-      "glow": null,
-      "image": null,
       "opacity": 0.4
     },
     "focus": {
-      "fill": null,
-      "outline": null,
-      "glow": null,
-      "image": null,
       "opacity": 0.4
     },
-    "hover_image": null,
     "visited": {
-      "dim": 0.0,
-      "tint": null,
-      "mark": null
+      "dim": 0.0
     },
     "tooltip": {
       "style": {
@@ -1501,11 +1427,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -1513,11 +1434,6 @@
       "kind": "none",
       "duration_ms": 0.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
@@ -1525,24 +1441,12 @@
       "kind": "slide",
       "duration_ms": 300.0,
       "easing": "ease_in_out",
-      "direction": null,
-      "color": null,
-      "phase": null,
-      "scale_from": null,
-      "scale_to": null,
       "skippable": true,
       "wait": false
     },
     "examine_camera_return_transition": "none",
-    "nav_arrows": {
-      "left": null,
-      "right": null,
-      "up": null,
-      "down": null
-    },
+    "nav_arrows": {},
     "hint_button": {
-      "image": null,
-      "hover_image": null,
       "position": {
         "x": 0.94,
         "y": 0.1
@@ -1630,8 +1534,6 @@
           "width": 2.0
         }
       },
-      "hover": null,
-      "disabled": null,
       "fallback": "?"
     },
     "hint_seconds": 3.0,
@@ -1649,7 +1551,6 @@
         "x": 0.5,
         "y": 0.06
       },
-      "background": null,
       "opacity": 0.85
     },
     "outline": {
@@ -1659,13 +1560,10 @@
       "fill": null
     }
   },
-  "captions": {
-    "styles": {}
-  },
+  "captions": {},
   "inserts": {
     "styles": {
       "default": {
-        "frame": null,
         "slice": {
           "left": 0,
           "right": 0,
@@ -1677,18 +1575,15 @@
           "color": null,
           "width": 0.0
         },
-        "background": null,
         "padding": {
           "left": 0.0,
           "top": 0.0,
           "right": 0.0,
           "bottom": 0.0
         },
-        "opacity": 1.0,
-        "shadow": null
+        "opacity": 1.0
       },
       "plain": {
-        "frame": null,
         "slice": {
           "left": 0,
           "right": 0,
@@ -1700,15 +1595,13 @@
           "color": null,
           "width": 0.0
         },
-        "background": null,
         "padding": {
           "left": 0.0,
           "top": 0.0,
           "right": 0.0,
           "bottom": 0.0
         },
-        "opacity": 1.0,
-        "shadow": null
+        "opacity": 1.0
       }
     }
   }
