@@ -19,6 +19,8 @@ runtime = [
 
 [dependencies]
 vn-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 macroquad = { version = "0.4", features = ["audio"], optional = true }
 # macroquad only enables png + tga by default; the VN brief needs jpeg and
 # webp too. Feature unification turns them on inside macroquad's own image dep.

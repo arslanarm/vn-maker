@@ -1,0 +1,381 @@
+//! Animation atlas manifest, deterministic playback and LRU bookkeeping.
+//! Pure (no macroquad) so timing/mode/LRU behaviour is unit-tested.
+#![allow(dead_code)]
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use vn_core::animation::AnimationMode;
+
+pub const SUPPORTED_ANIMATIONS_VERSION: u32 = 1;
+pub const ATLAS_BUDGET_BYTES: usize = 96 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AnimationFrame {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    #[serde(default)]
+    pub delay_ms: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AnimationDef {
+    pub atlas: String,
+    pub frames: Vec<AnimationFrame>,
+    #[serde(default)]
+    pub logical_size: Option<[u32; 2]>,
+    #[serde(default)]
+    pub mode: AnimationMode,
+    #[serde(default)]
+    pub loop_start: u32,
+    #[serde(default)]
+    pub rest_frame: Option<u32>,
+}
+
+impl AnimationDef {
+    pub fn frame_count(&self) -> usize {
+        self.frames.len()
+    }
+
+    pub fn delay_ms(&self, frame: usize) -> f64 {
+        self.frames
+            .get(frame)
+            .map(|f| f.delay_ms.max(1) as f64)
+            .unwrap_or(80.0)
+    }
+
+    pub fn logical_size(&self) -> (u32, u32) {
+        let [w, h] = self
+            .logical_size
+            .or_else(|| self.frames.first().map(|f| [f.w, f.h]))
+            .unwrap_or([1, 1]);
+        (w, h)
+    }
+
+    pub fn stop_frame(&self) -> usize {
+        match self.mode {
+            AnimationMode::Once => self
+                .rest_frame
+                .or(self.frames.len().checked_sub(1).map(|i| i as u32))
+                .unwrap_or(0) as usize,
+            AnimationMode::Loop | AnimationMode::PingPong => {
+                self.loop_start
+                    .min(self.frames.len().saturating_sub(1) as u32) as usize
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AnimationsManifest {
+    pub animations_version: u32,
+    #[serde(default)]
+    pub animations: BTreeMap<String, AnimationDef>,
+}
+
+/// Parse `animations.json`; refuses future versions and malformed frames.
+pub fn parse_manifest(bytes: &[u8]) -> Result<AnimationsManifest, String> {
+    let manifest: AnimationsManifest = serde_json::from_slice(bytes)
+        .map_err(|error| format!("invalid animations.json: {error}"))?;
+    if manifest.animations_version > SUPPORTED_ANIMATIONS_VERSION {
+        return Err(format!(
+            "animations_version {} is newer than supported version {}",
+            manifest.animations_version, SUPPORTED_ANIMATIONS_VERSION
+        ));
+    }
+    for (path, def) in &manifest.animations {
+        if def.frames.is_empty() {
+            return Err(format!("animation `{path}` has no frames"));
+        }
+        if def.loop_start as usize >= def.frames.len() {
+            return Err(format!("animation `{path}` loop_start is out of range"));
+        }
+        if let Some(rest) = def.rest_frame {
+            if rest as usize >= def.frames.len() {
+                return Err(format!("animation `{path}` rest_frame is out of range"));
+            }
+        }
+        for frame in &def.frames {
+            if frame.w == 0 || frame.h == 0 {
+                return Err(format!("animation `{path}` has an empty frame"));
+            }
+        }
+    }
+    Ok(manifest)
+}
+
+/// Runtime playback for one animation instance. Phase is never saved.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Playback {
+    pub frame: usize,
+    pub elapsed_ms: f64,
+    pub direction: i32,
+    pub done: bool,
+}
+
+impl Playback {
+    /// Natural start: loops at loop_start, ping-pong at loop_start, once at 0.
+    pub fn start(def: &AnimationDef) -> Self {
+        let start = match def.mode {
+            AnimationMode::Once => 0,
+            AnimationMode::Loop | AnimationMode::PingPong => {
+                (def.loop_start as usize).min(def.frames.len() - 1)
+            }
+        };
+        Playback {
+            frame: start,
+            elapsed_ms: 0.0,
+            direction: 1,
+            done: false,
+        }
+    }
+
+    /// Deterministic settled state after load/rollback/still:
+    /// once -> rest/last, loop/ping_pong -> loop_start.
+    pub fn settled(def: &AnimationDef) -> Self {
+        Playback {
+            frame: def.stop_frame(),
+            elapsed_ms: 0.0,
+            direction: 1,
+            done: def.mode == AnimationMode::Once,
+        }
+    }
+
+    /// `reduce_motion`: rest_frame ?? 0 (static).
+    pub fn reduced(def: &AnimationDef) -> Self {
+        Playback {
+            frame: def.rest_frame.unwrap_or(0).min(def.frames.len() as u32 - 1) as usize,
+            elapsed_ms: 0.0,
+            direction: 1,
+            done: true,
+        }
+    }
+
+    pub fn advance(&mut self, def: &AnimationDef, dt_ms: f64) {
+        if self.done || def.frames.len() <= 1 {
+            if def.mode == AnimationMode::Once && !self.done {
+                self.done = true;
+            }
+            return;
+        }
+        // dt is clamped to <= 100 ms per frame to avoid huge jumps after a
+        // tab switch / focus loss.
+        self.elapsed_ms += dt_ms.clamp(0.0, 100.0);
+        let count = def.frames.len();
+        let loop_start = (def.loop_start as usize).min(count - 1);
+        let mut guard = 0;
+        while self.elapsed_ms >= def.delay_ms(self.frame) && guard < 1024 {
+            self.elapsed_ms -= def.delay_ms(self.frame);
+            guard += 1;
+            match def.mode {
+                AnimationMode::Once => {
+                    let stop = def.stop_frame();
+                    if self.frame + 1 < count {
+                        self.frame += 1;
+                    } else {
+                        self.frame = stop;
+                        self.done = true;
+                        break;
+                    }
+                }
+                AnimationMode::Loop => {
+                    if self.frame + 1 < count {
+                        self.frame += 1;
+                    } else {
+                        self.frame = loop_start;
+                    }
+                }
+                AnimationMode::PingPong => {
+                    if count == 1 {
+                        break;
+                    }
+                    if self.direction >= 0 {
+                        if self.frame + 1 < count {
+                            self.frame += 1;
+                        } else {
+                            self.direction = -1;
+                            self.frame = count.saturating_sub(2).max(loop_start);
+                        }
+                    } else if self.frame > loop_start {
+                        self.frame -= 1;
+                    } else {
+                        self.direction = 1;
+                        self.frame = (loop_start + 1).min(count - 1);
+                    }
+                }
+            }
+            if self.done {
+                break;
+            }
+        }
+    }
+}
+
+/// Pure LRU index: tracks resident atlas sizes and returns keys evicted to fit
+/// the byte budget.
+#[derive(Debug)]
+pub struct LruIndex {
+    budget: usize,
+    clock: u64,
+    entries: BTreeMap<String, (usize, u64)>,
+}
+
+impl LruIndex {
+    pub fn new(budget: usize) -> Self {
+        LruIndex {
+            budget,
+            clock: 0,
+            entries: BTreeMap::new(),
+        }
+    }
+
+    pub fn total_bytes(&self) -> usize {
+        self.entries.values().map(|(bytes, _)| bytes).sum()
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.entries.contains_key(key)
+    }
+
+    /// Mark `key` resident and most-recently-used; returns evicted keys (never
+    /// the key just touched unless it alone exceeds the budget).
+    pub fn touch(&mut self, key: &str, bytes: usize) -> Vec<String> {
+        self.clock += 1;
+        self.entries.insert(key.to_string(), (bytes, self.clock));
+        let mut evicted = Vec::new();
+        while self.total_bytes() > self.budget {
+            let Some((victim, _)) = self
+                .entries
+                .iter()
+                .filter(|(candidate, _)| candidate.as_str() != key)
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(name, value)| (name.clone(), *value))
+            else {
+                break;
+            };
+            self.entries.remove(&victim);
+            evicted.push(victim);
+        }
+        evicted
+    }
+
+    pub fn remove(&mut self, key: &str) {
+        self.entries.remove(key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn def(
+        mode: AnimationMode,
+        delays: &[u32],
+        loop_start: u32,
+        rest: Option<u32>,
+    ) -> AnimationDef {
+        AnimationDef {
+            atlas: "atlas.png".into(),
+            frames: delays
+                .iter()
+                .enumerate()
+                .map(|(i, delay)| AnimationFrame {
+                    x: i as u32 * 10,
+                    y: 0,
+                    w: 10,
+                    h: 10,
+                    delay_ms: *delay,
+                })
+                .collect(),
+            logical_size: Some([10, 10]),
+            mode,
+            loop_start,
+            rest_frame: rest,
+        }
+    }
+
+    #[test]
+    fn once_steps_to_last_and_holds_rest() {
+        let d = def(AnimationMode::Once, &[50, 50, 50], 0, Some(1));
+        let mut p = Playback::start(&d);
+        assert_eq!(p.frame, 0);
+        p.advance(&d, 50.0);
+        assert_eq!(p.frame, 1);
+        p.advance(&d, 50.0);
+        assert_eq!(p.frame, 2);
+        p.advance(&d, 50.0);
+        assert!(p.done);
+        assert_eq!(p.frame, 1, "once stops at rest_frame");
+    }
+
+    #[test]
+    fn loop_wraps_to_loop_start() {
+        let d = def(AnimationMode::Loop, &[40, 40, 40], 1, None);
+        let mut p = Playback::start(&d);
+        assert_eq!(p.frame, 1);
+        p.advance(&d, 40.0);
+        assert_eq!(p.frame, 2);
+        p.advance(&d, 40.0);
+        assert_eq!(p.frame, 1);
+    }
+
+    #[test]
+    fn ping_pong_bounces() {
+        let d = def(AnimationMode::PingPong, &[50, 50, 50], 0, None);
+        let mut p = Playback::start(&d);
+        p.advance(&d, 50.0);
+        assert_eq!(p.frame, 1);
+        p.advance(&d, 50.0);
+        assert_eq!(p.frame, 2);
+        p.advance(&d, 50.0);
+        assert_eq!(p.frame, 1);
+        p.advance(&d, 50.0);
+        assert_eq!(p.frame, 0);
+    }
+
+    #[test]
+    fn dt_is_clamped_to_100ms() {
+        let d = def(AnimationMode::Loop, &[100, 100, 100], 0, None);
+        let mut p = Playback::start(&d);
+        p.advance(&d, 10_000.0);
+        assert_eq!(p.frame, 1, "a huge dt advances at most ~one 100ms frame");
+    }
+
+    #[test]
+    fn settled_and_reduced_are_deterministic() {
+        let once = def(AnimationMode::Once, &[50, 50, 50], 0, Some(2));
+        assert_eq!(Playback::settled(&once).frame, 2);
+        assert!(Playback::settled(&once).done);
+        assert_eq!(Playback::reduced(&once).frame, 2);
+        let looped = def(AnimationMode::Loop, &[50, 50, 50], 1, None);
+        assert_eq!(Playback::settled(&looped).frame, 1);
+        assert_eq!(Playback::reduced(&looped).frame, 0);
+    }
+
+    #[test]
+    fn lru_evicts_least_recently_used_by_bytes() {
+        let mut lru = LruIndex::new(100);
+        assert!(lru.touch("a", 40).is_empty());
+        assert!(lru.touch("b", 40).is_empty());
+        lru.touch("a", 40); // a is now newer
+        assert_eq!(lru.touch("c", 40), vec!["b".to_string()]);
+        assert!(lru.contains("a"));
+        assert!(!lru.contains("b"));
+    }
+
+    #[test]
+    fn manifest_parser_rejects_future_versions_and_bad_frames() {
+        let ok = parse_manifest(
+            br#"{"animations_version":1,"animations":{"a.anim.json":{"atlas":"atlas.png","frames":[{"x":0,"y":0,"w":10,"h":10,"delay_ms":50}],"mode":"loop"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(ok.animations.len(), 1);
+        assert!(parse_manifest(br#"{"animations_version":2,"animations":{}}"#).is_err());
+        assert!(parse_manifest(
+            br#"{"animations_version":1,"animations":{"a.anim.json":{"atlas":"atlas.png","frames":[]}}}"#
+        )
+        .is_err());
+    }
+}
