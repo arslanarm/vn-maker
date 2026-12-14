@@ -137,3 +137,69 @@ fn v6_to_v7_keeps_data_and_validates_transition_policy() {
         project_json["scenes/s.json"]
     );
 }
+
+#[test]
+fn hotspot_aspect_tiny_and_overlap_warnings_through_validate() {
+    let scene = r##"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"left","hotspots":[{"id":"a","area":{"kind":"rect","x":0.0,"y":0.4,"w":0.1,"h":0.2},"then":"continue"}]},
+        {"type":"hotspots","id":"top","hotspots":[{"id":"a","area":{"kind":"rect","x":0.4,"y":0.0,"w":0.2,"h":0.1},"then":"continue"}]},
+        {"type":"hotspots","id":"center","hotspots":[{"id":"a","area":{"kind":"rect","x":0.45,"y":0.45,"w":0.1,"h":0.1},"then":"continue"}]},
+        {"type":"hotspots","id":"poly","hotspots":[{"id":"a","area":{"kind":"polygon","points":[{"x":0.0,"y":0.4},{"x":0.1,"y":0.4},{"x":0.05,"y":0.5}]},"then":"continue"}]},
+        {"type":"hotspots","id":"tiny","hotspots":[{"id":"a","area":{"kind":"rect","x":0.5,"y":0.5,"w":0.01,"h":0.01},"then":"continue"}]},
+        {"type":"hotspots","id":"overlap","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"then":"continue"},
+            {"id":"b","area":{"kind":"rect","x":0.45,"y":0.45,"w":0.2,"h":0.2},"then":"continue"}
+        ]}
+    ],"exit":{"type":"end"}}"##;
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":7,"title":"T","start_scene":"start","variables":[]}"#.into(),
+    );
+    files.insert("scenes/start.json".into(), scene.into());
+    let project = Project::from_files(files).unwrap();
+    let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+    let issues = validate(&project, &assets);
+    let reasons = |step_id: &str| -> Vec<String> {
+        let index = project.scenes["start"]
+            .steps
+            .iter()
+            .position(|s| s.id() == step_id)
+            .unwrap();
+        issues
+            .iter()
+            .filter(|i| i.kind == IssueKind::HotspotInvalid && i.step == Some(index))
+            .filter_map(|i| i.params.get("reason").cloned())
+            .collect()
+    };
+    assert!(
+        reasons("left").contains(&"aspect_outside".to_string()),
+        "{:?}",
+        reasons("left")
+    );
+    assert!(
+        reasons("top").contains(&"aspect_outside".to_string()),
+        "{:?}",
+        reasons("top")
+    );
+    assert!(
+        !reasons("center").contains(&"aspect_outside".to_string()),
+        "{:?}",
+        reasons("center")
+    );
+    assert!(
+        reasons("poly").contains(&"aspect_outside".to_string()),
+        "{:?}",
+        reasons("poly")
+    );
+    assert!(
+        reasons("tiny").contains(&"tiny_target".to_string()),
+        "{:?}",
+        reasons("tiny")
+    );
+    assert!(
+        reasons("overlap").contains(&"overlap".to_string()),
+        "{:?}",
+        reasons("overlap")
+    );
+}

@@ -1832,9 +1832,8 @@ impl<'a> Validator<'a> {
                                 &[("id", h.id.as_str()), ("reason", "tiny_target")],
                             );
                         }
-                        let in_4_3 = *x >= 0.125 && x + w <= 0.875 && *y >= 0.0 && y + hh <= 1.0;
-                        let in_21_9 = *x >= 0.0 && x + w <= 1.0 && *y >= 0.119 && y + hh <= 0.881;
-                        if !in_4_3 && !in_21_9 {
+                        // TODO(spec/hotspots §4.1 "with step camera"): include step/view camera zoom/focus.
+                        if aspect_outside(*x, *y, x + w, y + hh) {
                             self.push(
                                 Severity::Warning,
                                 IssueKind::HotspotInvalid,
@@ -1860,6 +1859,18 @@ impl<'a> Validator<'a> {
                                 &format!("{hf}.area"),
                                 "Hotspot is smaller than 24x24 px at 1280x720.".into(),
                                 &[("id", h.id.as_str()), ("reason", "tiny_target")],
+                            );
+                        }
+                        // TODO(spec/hotspots §4.1 "with step camera"): include step/view camera zoom/focus.
+                        if aspect_outside(minx, miny, maxx, maxy) {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot may be outside the visible frame at 4:3 or 21:9.".into(),
+                                &[("id", h.id.as_str()), ("reason", "aspect_outside")],
                             );
                         }
                     }
@@ -2621,6 +2632,15 @@ fn value_kind_name(value: &Value) -> &'static str {
         Value::Int(_) => "an integer",
         Value::Text(_) => "text",
     }
+}
+
+/// Visible frame at 16:9 is the full 0..1 image; 4:3 shows x 0.125..0.875
+/// and 21:9 shows y 0.119..0.881 of the 16:9 cover image. Warn when the area
+/// is not fully visible at some aspect ratio.
+fn aspect_outside(x1: f64, y1: f64, x2: f64, y2: f64) -> bool {
+    let in_4_3 = x1 >= 0.125 && x2 <= 0.875 && y1 >= 0.0 && y2 <= 1.0;
+    let in_21_9 = x1 >= 0.0 && x2 <= 1.0 && y1 >= 0.119 && y2 <= 0.881;
+    !in_4_3 || !in_21_9
 }
 
 fn polygon_self_intersects(points: &[crate::model::FractionPoint]) -> bool {
