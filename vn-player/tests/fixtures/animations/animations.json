@@ -1,0 +1,16 @@
+{
+  "animations_version": 1,
+  "animations": {
+    "assets/images/test.anim.json": {
+      "atlas": "assets/animations/atlas_0.png",
+      "frames": [
+        { "x": 2, "y": 2, "w": 32, "h": 32, "delay_ms": 120 },
+        { "x": 38, "y": 2, "w": 32, "h": 32, "delay_ms": 120 }
+      ],
+      "logical_size": [32, 32],
+      "mode": "loop",
+      "loop_start": 0,
+      "rest_frame": 1
+    }
+  }
+}

@@ -3959,6 +3959,8 @@ dependencies = [
  "lewton 0.9.4",
  "macroquad",
  "read-fonts",
+ "serde",
+ "serde_json",
  "vn-core",
  "vn-export",
 ]

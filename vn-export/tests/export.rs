@@ -1579,9 +1579,9 @@ fn export_dedupes_identical_sequence_frames_and_warns_above_128() {
 }
 
 #[test]
-fn template_current_declares_no_animation_support_until_player_loader_lands() {
+fn template_current_declares_animation_support() {
     let meta = vn_export::TemplateMeta::current();
-    assert_eq!(meta.animations_version, 0);
+    assert_eq!(meta.animations_version, 1);
 }
 
 #[test]
@@ -1723,8 +1723,8 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
 }
 
 #[test]
-fn template_current_declares_no_screens_or_animations_yet() {
+fn template_current_declares_animations_and_no_screens_yet() {
     let meta = vn_export::TemplateMeta::current();
-    assert_eq!(meta.animations_version, 0);
+    assert_eq!(meta.animations_version, 1);
     assert_eq!(meta.screens_version, 0);
 }

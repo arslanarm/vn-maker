@@ -21,7 +21,10 @@ pub mod headless;
 pub mod preview;
 pub mod storage;
 
+#[cfg(feature = "runtime")]
+mod animation;
 pub mod audio;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod audio_probe;
 #[cfg(feature = "runtime")]
