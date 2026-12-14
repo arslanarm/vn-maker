@@ -698,6 +698,70 @@ pub fn preview_start(
     Ok(PreviewInfo { url, mock: false })
 }
 
+/// Prepare the preview cache and return the embedded player URL for the
+/// editor's step preview panel. `play` runs the player normally from the step
+/// (camera/shake motion once); otherwise it renders a still frame.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn preview_still(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    scene: String,
+    step_id: Option<String>,
+    play: Option<bool>,
+    project_json: String,
+    theme_json: Option<String>,
+    generation: Option<String>,
+) -> CommandResult<PreviewInfo> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let generation = generation.unwrap_or_else(|| format!("g{stamp}"));
+    if !crate::preview::valid_generation(&generation) {
+        return Err(CommandError::new(
+            "validation",
+            "invalid preview generation id",
+        ));
+    }
+    let root = active_root(&state)?;
+    let templates = crate::templates::for_app_or_error(&app)
+        .map_err(|error| CommandError::new("not_found", error))?;
+    let project: vn_core::Project = serde_json::from_str(&project_json).map_err(|error| {
+        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+    })?;
+    let mut overrides: std::collections::BTreeMap<String, Vec<u8>> =
+        std::collections::BTreeMap::new();
+    let files = project
+        .to_files()
+        .map_err(|error| CommandError::new("validation", error.to_string()))?;
+    for (path, text) in files {
+        overrides.insert(path, text.into_bytes());
+    }
+    if let Some(theme) = theme_json {
+        if !theme.trim().is_empty() && theme.trim() != "null" {
+            overrides.insert(vn_core::theme::THEME_FILE.to_string(), theme.into_bytes());
+        }
+    }
+    let cache = data_dir().join("preview-still").join(&generation);
+    crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
+        .map_err(CommandError::from)?;
+    let url = crate::preview::still_url(
+        &generation,
+        &scene,
+        step_id.as_deref(),
+        play == Some(true),
+        stamp,
+    );
+    Ok(PreviewInfo { url, mock: false })
+}
+
+/// Delete still-preview generations no longer displayed or loading.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn preview_still_cleanup(keep: Vec<String>) -> CommandResult<()> {
+    crate::preview::clean_preview_still(&data_dir(), &keep).map_err(CommandError::from)
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct PreviewStuckPayload {
     pub scene: String,

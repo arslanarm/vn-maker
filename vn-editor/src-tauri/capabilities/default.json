@@ -23,6 +23,8 @@
     "allow-asset-preview",
     "allow-validate-project",
     "allow-preview-start",
+    "allow-preview-still",
+    "allow-preview-still-cleanup",
     "allow-preview-stuck",
     "allow-preview-error",
     "allow-preview-warning",

@@ -294,10 +294,20 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
       const condition = formatCondition(step.when);
       return `→ ${step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
     }
-    case "camera":
-      return `zoom ${step.zoom ?? 1} (${step.x ?? 0.5}, ${step.y ?? 0.5})`;
+    case "camera": {
+      const num = (value: number) => String(Math.round(value * 100) / 100);
+      return t("summary.camera", {
+        zoom: num(step.zoom ?? 1),
+        x: num(step.x ?? 0.5),
+        y: num(step.y ?? 0.5),
+        duration: step.duration_ms ?? 0,
+      });
+    }
     case "camera_shake":
-      return `shake ${step.strength} · ${step.duration_ms} ms`;
+      return t("summary.cameraShake", {
+        strength: Math.round(step.strength * 100) / 100,
+        duration: step.duration_ms,
+      });
     case "hide":
       return step.character || "?";
     case "line":

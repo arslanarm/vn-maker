@@ -40,11 +40,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("vnprev", |_app, request| {
-            let cache = commands::data_dir().join("preview");
-            preview::response(&cache, request.uri().path())
+            preview::response_for(&commands::data_dir(), request.uri().path())
         })
         .register_asynchronous_uri_scheme_protocol("vnasset", |app, request, responder| {
             asset_protocol::spawn_response(app.app_handle(), request, responder)
+        })
+        .setup(|_app| {
+            let _ = std::fs::remove_dir_all(commands::data_dir().join("preview-still"));
+            Ok(())
         })
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
@@ -63,6 +66,8 @@ pub fn run() {
             commands::asset_preview,
             commands::validate_project,
             commands::preview_start,
+            commands::preview_still,
+            commands::preview_still_cleanup,
             commands::preview_stuck,
             commands::preview_error,
             commands::preview_warning,

@@ -30,6 +30,7 @@ import type { AssetEntry, Theme } from "../api/types";
 import { getLocale, t, tp } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
+import { StepPreview } from "./StepPreview";
 import {
   COMPARE_OPS,
   EXIT_TYPES,
@@ -177,6 +178,7 @@ export function SceneEditor() {
             );
           })}
         </ul>
+        {scene && <StepPreview scene={scene} step={step} stepIndex={stepIndex} />}
       </section>
 
       <section className="panel grow scene-panel">
@@ -359,7 +361,7 @@ function SortableStep({
         type="button"
         className="drag-handle"
         title={t("scene.dragReorder")}
-        aria-label={t("scene.reorderStep", { type: getLocale() === "en" ? step.type : t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : "step.set") })}
+        aria-label={t("scene.reorderStep", { type: getLocale() === "en" ? step.type : t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : step.type === "camera" ? "step.camera" : step.type === "camera_shake" ? "step.camera_shake" : "step.set") })}
         {...attributes}
         {...listeners}
         onKeyDown={(event) => {
@@ -371,7 +373,7 @@ function SortableStep({
         ⋮⋮
       </button>
       <button className={active ? "step active" : "step"} onClick={onSelect}>
-        <span className="step-kind">{t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : "step.set")}</span>
+        <span className="step-kind">{t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : step.type === "camera" ? "step.camera" : step.type === "camera_shake" ? "step.camera_shake" : "step.set")}</span>
         <span>{stepSummary(step, variables)}</span>
       </button>
       <div className="step-buttons">
@@ -393,7 +395,7 @@ function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
       <select value={type} onChange={(event) => setType(event.target.value as Step["type"])}>
         {STEP_TYPES.map((item) => (
           <option key={item.type} value={item.type}>
-            {t(item.type === "background" ? "step.background" : item.type === "show" ? "step.show" : item.type === "hide" ? "step.hide" : item.type === "line" ? "step.line" : item.type === "music" ? "step.music" : item.type === "sound" ? "step.sound" : item.type === "choice" ? "step.choice" : item.type === "jump" ? "step.jump" : "step.set")}
+            {t(item.type === "background" ? "step.background" : item.type === "show" ? "step.show" : item.type === "hide" ? "step.hide" : item.type === "line" ? "step.line" : item.type === "music" ? "step.music" : item.type === "sound" ? "step.sound" : item.type === "choice" ? "step.choice" : item.type === "jump" ? "step.jump" : item.type === "camera" ? "step.camera" : item.type === "camera_shake" ? "step.camera_shake" : "step.set")}
           </option>
         ))}
       </select>
@@ -421,6 +423,23 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       return (
         <div className="form">
           <StepChoiceEditor project={project} scene={scene} step={step} onChange={onChange} />
+        </div>
+      );
+    case "camera": {
+      const background = scene.steps
+        .slice(0, Math.max(0, scene.steps.findIndex((item) => item.id === step.id)) + 1)
+        .reverse()
+        .find((item) => item.type === "background")?.asset;
+      return (
+        <div className="form">
+          <CameraFields step={step} background={background} onChange={onChange} />
+        </div>
+      );
+    }
+    case "camera_shake":
+      return (
+        <div className="form">
+          <CameraShakeFields step={step} onChange={onChange} />
         </div>
       );
     case "background":
@@ -649,6 +668,125 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       );
   }
   return null;
+}
+
+const EASING_OPTIONS = ["linear", "ease_in", "ease_out", "ease_in_out"] as const;
+
+function CameraFields({
+  step,
+  background,
+  onChange,
+}: {
+  step: Extract<Step, { type: "camera" }>;
+  background?: string;
+  onChange: (step: Step) => void;
+}) {
+  const api = useEditor((state) => state.api);
+  const [bgUrl, setBgUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setBgUrl(null);
+    if (!background) return;
+    void api.assetPreview(background).then((url) => { if (alive) setBgUrl(url); });
+    return () => { alive = false; };
+  }, [api, background]);
+  const zoom = Number(step.zoom ?? 1);
+  const x = Number(step.x ?? 0.5);
+  const y = Number(step.y ?? 0.5);
+  const duration = Number(step.duration_ms ?? 0);
+  const update = (patch: Partial<Extract<Step, { type: "camera" }>>) => onChange({ ...step, ...patch });
+  function pick(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const nx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const ny = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    update({ x: Math.round(nx * 100) / 100, y: Math.round(ny * 100) / 100 });
+  }
+  return (
+    <>
+      <label>
+        {t("scene.cameraZoom")}: {zoom.toFixed(2)}×
+        <div className="row">
+          <input type="range" min={1} max={8} step={0.1} value={zoom} onChange={(event) => update({ zoom: Number(event.target.value) })} />
+          <input type="number" min={1} max={8} step={0.1} value={zoom} onChange={(event) => update({ zoom: Number(event.target.value) })} aria-label={t("scene.cameraZoom")} />
+        </div>
+      </label>
+      <div className="camera-focus">
+        <span>{t("scene.cameraFocus")}: ({x.toFixed(2)}, {y.toFixed(2)})</span>
+        {bgUrl && (
+          <div
+            className="camera-focus-image"
+            style={{ backgroundImage: `url(${bgUrl})` }}
+            onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); pick(event); }}
+            onPointerMove={(event) => { if (event.buttons === 1) pick(event); }}
+            data-testid="camera-focus-picker"
+            title={t("scene.cameraFocusHint")}
+          >
+            <span className="camera-focus-dot" style={{ left: `${x * 100}%`, top: `${y * 100}%` }} />
+          </div>
+        )}
+        {!bgUrl && <span className="muted">{t("scene.cameraFocusHint")}</span>}
+        <div className="row">
+          <label>
+            X
+            <input type="range" min={0} max={1} step={0.01} value={x} onChange={(event) => update({ x: Number(event.target.value) })} />
+          </label>
+          <input type="number" min={0} max={1} step={0.01} value={x} onChange={(event) => update({ x: Number(event.target.value) })} aria-label="X" />
+          <label>
+            Y
+            <input type="range" min={0} max={1} step={0.01} value={y} onChange={(event) => update({ y: Number(event.target.value) })} />
+          </label>
+          <input type="number" min={0} max={1} step={0.01} value={y} onChange={(event) => update({ y: Number(event.target.value) })} aria-label="Y" />
+        </div>
+      </div>
+      <label>
+        {t("scene.cameraDuration")}
+        <div className="row">
+          <input type="range" min={0} max={5000} step={50} value={duration} onChange={(event) => update({ duration_ms: Number(event.target.value) })} />
+          <input type="number" min={0} max={5000} step={50} value={duration} onChange={(event) => update({ duration_ms: Number(event.target.value) })} aria-label={t("scene.cameraDuration")} />
+        </div>
+      </label>
+      <label>
+        {t("scene.cameraEasing")}
+        <select value={step.easing ?? "linear"} onChange={(event) => update({ easing: event.target.value as Extract<Step, { type: "camera" }> extends { easing?: infer E } ? E : never })}>
+          {EASING_OPTIONS.map((value) => (
+            <option key={value} value={value}>{t(value === "linear" ? "easing.linear" : value === "ease_in" ? "easing.ease_in" : value === "ease_out" ? "easing.ease_out" : "easing.ease_in_out")}</option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox">
+        <input type="checkbox" checked={Boolean(step.wait)} onChange={(event) => update({ wait: event.target.checked })} />
+        {t("scene.cameraWait")}
+      </label>
+    </>
+  );
+}
+
+function CameraShakeFields({
+  step,
+  onChange,
+}: {
+  step: Extract<Step, { type: "camera_shake" }>;
+  onChange: (step: Step) => void;
+}) {
+  const update = (patch: Partial<Extract<Step, { type: "camera_shake" }>>) => onChange({ ...step, ...patch });
+  return (
+    <>
+      <label>
+        {t("scene.cameraShakeStrength")}: {step.strength.toFixed(2)}
+        <div className="row">
+          <input type="range" min={0} max={1} step={0.01} value={step.strength} onChange={(event) => update({ strength: Number(event.target.value) })} />
+          <input type="number" min={0} max={1} step={0.01} value={step.strength} onChange={(event) => update({ strength: Number(event.target.value) })} aria-label={t("scene.cameraShakeStrength")} />
+        </div>
+      </label>
+      <label>
+        {t("scene.cameraShakeDuration")}
+        <div className="row">
+          <input type="range" min={0} max={5000} step={50} value={step.duration_ms} onChange={(event) => update({ duration_ms: Number(event.target.value) })} />
+          <input type="number" min={0} max={5000} step={50} value={step.duration_ms} onChange={(event) => update({ duration_ms: Number(event.target.value) })} aria-label={t("scene.cameraShakeDuration")} />
+        </div>
+      </label>
+    </>
+  );
 }
 
 function findVariable(variables: Variable[], id: string): Variable | undefined {
