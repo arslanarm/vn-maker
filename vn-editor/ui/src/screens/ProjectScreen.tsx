@@ -281,7 +281,6 @@ function SortableVariable({
       <label>
         Name
         <input
-          defaultValue={variable.id}
           aria-label={`Variable name ${variable.id}`}
           value={name}
           onChange={(event) => setName(event.target.value)}
