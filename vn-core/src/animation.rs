@@ -277,7 +277,10 @@ fn validate_dims(
     dims: &[(u32, u32)],
     issues: &mut Vec<Issue>,
 ) {
-    let count = dims.len() as u32;
+    let count = match &sidecar.source {
+        AnimationSource::Sequence { frames, .. } => frames.len() as u32,
+        AnimationSource::File { .. } => dims.len() as u32,
+    };
     if count == 0 || count > MAX_FRAMES {
         issues.push(issue(
             IssueKind::AnimationFrames,
@@ -440,32 +443,15 @@ pub fn animation_collision(path: &str, own_sources: &[&str], assets: &AssetIndex
 }
 
 /// Read pixel dimensions from PNG/WebP bytes without decoding pixels.
-pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.len() >= 24 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        let w = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
-        let h = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
-        return Some((w, h));
-    }
-    if bytes.len() >= 16 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        match &bytes[12..16] {
-            b"VP8X" if bytes.len() >= 30 => {
-                let w = 1 + u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]);
-                let h = 1 + u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]);
-                return Some((w, h));
-            }
-            b"VP8L" if bytes.len() >= 25 => {
-                let bits = u32::from_le_bytes([bytes[21], bytes[22], bytes[23], bytes[24]]);
-                return Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1));
-            }
-            b"VP8 " if bytes.len() >= 30 => {
-                let w = u16::from_le_bytes([bytes[26], bytes[27]]) as u32 & 0x3FFF;
-                let h = u16::from_le_bytes([bytes[28], bytes[29]]) as u32 & 0x3FFF;
-                return Some((w, h));
-            }
-            _ => {}
-        }
-    }
-    None
+pub fn unreadable_frame_issue(path: &str, frame: &str) -> Issue {
+    issue(
+        IssueKind::AnimationFrames,
+        Severity::Error,
+        path,
+        "unreadable_frame",
+        format!("Animation `{path}` frame `{frame}` could not be read as an image."),
+        &[("value", frame)],
+    )
 }
 
 pub fn parse_sidecar(path: &str, text: &str) -> Result<AnimationSidecar> {
@@ -608,36 +594,5 @@ mod tests {
             Some("assets/images/raw.gif")
         );
         assert_eq!(hint.params.get("frames").map(String::as_str), Some("12"));
-    }
-}
-
-#[cfg(test)]
-mod size_tests {
-    use super::image_size;
-
-    #[test]
-    fn reads_png_and_webp_headers() {
-        let mut png = vec![0u8; 24];
-        png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
-        png[16..20].copy_from_slice(&640u32.to_be_bytes());
-        png[20..24].copy_from_slice(&480u32.to_be_bytes());
-        assert_eq!(image_size(&png), Some((640, 480)));
-
-        let mut vp8x = vec![0u8; 30];
-        vp8x[..4].copy_from_slice(b"RIFF");
-        vp8x[8..12].copy_from_slice(b"WEBP");
-        vp8x[12..16].copy_from_slice(b"VP8X");
-        vp8x[24..27].copy_from_slice(&[0x7f, 0x02, 0x00]); // 640 - 1
-        vp8x[27..30].copy_from_slice(&[0xdf, 0x01, 0x00]); // 480 - 1
-        assert_eq!(image_size(&vp8x), Some((640, 480)));
-
-        let mut vp8l = vec![0u8; 25];
-        vp8l[..4].copy_from_slice(b"RIFF");
-        vp8l[8..12].copy_from_slice(b"WEBP");
-        vp8l[12..16].copy_from_slice(b"VP8L");
-        let bits = (639u32) | (479u32 << 14);
-        vp8l[21..25].copy_from_slice(&bits.to_le_bytes());
-        assert_eq!(image_size(&vp8l), Some((640, 480)));
-        assert_eq!(image_size(b"nope"), None);
     }
 }

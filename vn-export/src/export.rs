@@ -266,20 +266,23 @@ pub fn export(
         }
     }
     let mut anim_dims = std::collections::BTreeMap::new();
+    let mut anim_extra_issues = Vec::new();
     for (path, text) in &anim_texts {
         if let Ok(sidecar) = vn_core::animation::parse_sidecar(path, text) {
             if let vn_core::animation::AnimationSource::Sequence { frames, .. } = &sidecar.source {
-                let dims: Vec<(u32, u32)> = frames
-                    .iter()
-                    .filter_map(|frame| {
-                        files
-                            .get(frame)
-                            .and_then(|bytes| vn_core::animation::image_size(bytes))
-                    })
-                    .collect();
-                if dims.len() == frames.len() {
-                    anim_dims.insert(path.clone(), dims);
+                let mut dims = Vec::new();
+                for frame in frames {
+                    let size = image::io::Reader::open(project_dir.join(frame))
+                        .and_then(|reader| reader.with_guessed_format())
+                        .ok()
+                        .and_then(|reader| reader.into_dimensions().ok());
+                    match size {
+                        Some(size) => dims.push(size),
+                        None => anim_extra_issues
+                            .push(vn_core::animation::unreadable_frame_issue(path, frame)),
+                    }
                 }
+                anim_dims.insert(path.clone(), dims);
             }
         }
     }
@@ -297,6 +300,7 @@ pub fn export(
     if let Some(theme) = &theme {
         issues.extend(vn_core::theme::validate(theme, &assets));
     }
+    issues.extend(anim_extra_issues);
     let errors: Vec<Issue> = issues
         .iter()
         .filter(|issue| issue.severity == Severity::Error)

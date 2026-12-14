@@ -18,6 +18,7 @@ chelys-vorbis = { workspace = true }
 chelys-ogg = { workspace = true }
 skera = { workspace = true }
 read-fonts = { workspace = true }
+image = { version = "0.24.9", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 [dev-dependencies]
 lewton = { workspace = true }

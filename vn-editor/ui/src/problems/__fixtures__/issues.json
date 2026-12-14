@@ -624,6 +624,18 @@
   {
     "severity": "error",
     "kind": "animation_invalid",
+    "field": "assets/images/broken.anim.json",
+    "message": "Animation sidecar `assets/images/broken.anim.json` is invalid: EOF while parsing an object at line 1 column 1",
+    "params": {
+      "detail": "EOF while parsing an object at line 1 column 1",
+      "field": "assets/images/broken.anim.json",
+      "path": "assets/images/broken.anim.json",
+      "reason": "parse"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
     "field": "assets/images/anim.anim.json",
     "message": "Animation `assets/images/anim.anim.json` scale 0.1 must be between 0.25 and 1.",
     "params": {

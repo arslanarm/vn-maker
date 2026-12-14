@@ -3938,6 +3938,7 @@ dependencies = [
  "chelys-ogg",
  "chelys-vorbis",
  "flate2",
+ "image",
  "lewton 0.10.2",
  "puremp3",
  "read-fonts",

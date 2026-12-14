@@ -101,6 +101,11 @@ fn fixture_issues() -> Vec<Issue> {
     });
     issues.push(animated_gif_hint("assets/images/raw.gif", 12));
     issues.extend(validate_animation_with_dims(
+        "assets/images/broken.anim.json",
+        "{",
+        None,
+    ));
+    issues.extend(validate_animation_with_dims(
         "assets/images/anim.anim.json",
         r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/other/a.webp"},"scale":0.1,"fps":0}"#,
         Some(&[(3000, 10), (3000, 10)]),

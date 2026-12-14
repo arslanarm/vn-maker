@@ -1118,3 +1118,97 @@ fn nested_animation_sidecar_validates_in_export() {
     );
     std::fs::remove_dir_all(dir).ok();
 }
+
+fn sequence_project(
+    dir: &std::path::Path,
+    frames: &[(&str, bool)],
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"background","id":"bg","asset":"assets/images/seq.anim.json"}"#,
+    );
+    let listing: Vec<String> = frames
+        .iter()
+        .map(|(name, _)| format!("\"assets/images/{name}\""))
+        .collect();
+    let sidecar = format!(
+        r#"{{"animation_version":1,"source":{{"kind":"sequence","frames":[{}],"fps":8}}}}"#,
+        listing.join(",")
+    );
+    write(
+        &project.join("assets/images/seq.anim.json"),
+        sidecar.as_bytes(),
+    );
+    for (i, (name, broken)) in frames.iter().enumerate() {
+        let path = project.join("assets/images").join(name);
+        if *broken {
+            write(&path, b"not an image");
+        } else {
+            let img = image::RgbaImage::new(if i == 0 { 4 } else { 6 }, 4);
+            img.save(&path).unwrap();
+        }
+    }
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    (project, templates)
+}
+
+#[test]
+fn export_reports_sequence_frame_size_mismatch() {
+    let dir = temp_dir("seq-mismatch");
+    let (project, templates) = sequence_project(&dir, &[("a.png", false), ("b.png", false)]);
+    let err = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let ExportError::Validation { errors } = err else {
+        panic!("unexpected error: {err:?}")
+    };
+    assert!(
+        errors
+            .iter()
+            .any(|i| i.kind == vn_core::IssueKind::AnimationFrames
+                && i.params.get("reason").map(String::as_str) == Some("frame_size_mismatch")),
+        "{errors:?}"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn export_reports_unreadable_sequence_frame_and_checks_rest() {
+    let dir = temp_dir("seq-broken");
+    let (project, templates) =
+        sequence_project(&dir, &[("a.png", false), ("b.png", true), ("c.png", false)]);
+    let err = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let ExportError::Validation { errors } = err else {
+        panic!("unexpected error: {err:?}")
+    };
+    assert!(
+        errors
+            .iter()
+            .any(|i| i.kind == vn_core::IssueKind::AnimationFrames
+                && i.params.get("reason").map(String::as_str) == Some("unreadable_frame")
+                && i.params.get("value").map(String::as_str) == Some("assets/images/b.png")),
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|i| i.params.get("reason").map(String::as_str) == Some("frame_size_mismatch")),
+        "{errors:?}"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
