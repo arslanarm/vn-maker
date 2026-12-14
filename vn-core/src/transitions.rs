@@ -159,3 +159,14 @@ pub fn resolve_scene_change(
         .cloned()
         .unwrap_or_default()
 }
+
+pub const TRANSITION_REASONS: &[&str] = &[
+    "kind",
+    "duration",
+    "wait",
+    "scale",
+    "phase",
+    "color",
+    "direction",
+    "continue_transition",
+];

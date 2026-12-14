@@ -74,4 +74,19 @@ describe("i18n", () => {
       }
     }
   });
+
+  it("has en and ru templates for every transition/hotspot reason in the fixture", () => {
+    const rows = issues as unknown as { kind: string; params?: Record<string, string> }[];
+    for (const [kind, prefix] of [
+      ["transition_invalid", "issue.transition_invalid"],
+      ["hotspot_invalid", "issue.hotspot_invalid"],
+    ] as const) {
+      const reasons = new Set(rows.filter((issue) => issue.kind === kind).map((issue) => issue.params?.reason ?? ""));
+      expect(reasons.size, kind).toBeGreaterThan(0);
+      for (const reason of reasons) {
+        expect(en, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
+        expect(ru, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
+      }
+    }
+  });
 });

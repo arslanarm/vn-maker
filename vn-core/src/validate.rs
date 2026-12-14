@@ -411,6 +411,40 @@ fn check_animation_references(
     issues
 }
 
+pub const HOTSPOT_REASONS: &[&str] = &[
+    "hotspots_and_views",
+    "view_count",
+    "view_id",
+    "duplicate_view",
+    "view_background",
+    "view_camera",
+    "view_nav",
+    "hotspot_count",
+    "hotspot_id",
+    "duplicate_hotspot",
+    "area_target_xor",
+    "rect_bounds",
+    "polygon_points",
+    "polygon_bounds",
+    "polygon_self_intersection",
+    "unknown_target",
+    "hover_image",
+    "required_goto",
+    "missing_target",
+    "empty_examine",
+    "examine_step",
+    "examine_nested",
+    "missing_then",
+    "empty_hotspots",
+    "no_required",
+    "conditional_required",
+    "all_conditional",
+    "all_hidden",
+    "tiny_target",
+    "overlap",
+    "aspect_outside",
+];
+
 struct Validator<'a> {
     project: &'a Project,
     assets: &'a AssetIndex,
@@ -1679,6 +1713,7 @@ impl<'a> Validator<'a> {
         let mut total_hotspots = 0usize;
         for (prefix, group) in &all_groups {
             total_hotspots += group.len();
+            let mut rects: Vec<(String, f64, f64, f64, f64)> = Vec::new();
             if group.len() > 64 {
                 self.push(
                     Severity::Error,
@@ -1783,6 +1818,60 @@ impl<'a> Validator<'a> {
                         }
                     }
                     None => {}
+                }
+                match &h.area {
+                    Some(HotspotArea::Rect { x, y, w, h: hh }) => {
+                        if w * 1280.0 < 24.0 || hh * 720.0 < 24.0 {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot is smaller than 24x24 px at 1280x720.".into(),
+                                &[("id", h.id.as_str()), ("reason", "tiny_target")],
+                            );
+                        }
+                        let _ = (x, y);
+                    }
+                    Some(HotspotArea::Polygon { points }) if !points.is_empty() => {
+                        let minx = points.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
+                        let maxx = points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+                        let miny = points.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+                        let maxy = points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+                        if (maxx - minx) * 1280.0 < 24.0 || (maxy - miny) * 720.0 < 24.0 {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot is smaller than 24x24 px at 1280x720.".into(),
+                                &[("id", h.id.as_str()), ("reason", "tiny_target")],
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(HotspotArea::Rect { x, y, w, h: hh }) = &h.area {
+                    for (oid, ox, oy, ow, oh) in &rects {
+                        if *x < ox + ow && ox < &(*x + *w) && *y < oy + oh && oy < &(*y + *hh) {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{prefix}[{hi}].area"),
+                                format!("Hotspot overlaps \"{oid}\"."),
+                                &[
+                                    ("id", h.id.as_str()),
+                                    ("value", oid.as_str()),
+                                    ("reason", "overlap"),
+                                ],
+                            );
+                        }
+                    }
+                    rects.push((h.id.clone(), *x, *y, *w, *hh));
                 }
                 if let Some(HotspotTarget::Sprite { character }) = &h.target {
                     if self.project.character(character).is_none() {

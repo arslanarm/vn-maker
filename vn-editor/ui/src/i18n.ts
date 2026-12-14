@@ -566,6 +566,10 @@ export const en = {
   "issue.hotspot_invalid.no_required": "complete all_required needs at least one required hotspot.",
   "issue.hotspot_invalid.conditional_required": "A required hotspot has a condition; completion may be impossible.",
   "issue.hotspot_invalid.all_conditional": "All hotspots are conditional; the step may be skipped.",
+  "issue.hotspot_invalid.all_hidden": "All hotspots may be hidden by their conditions.",
+  "issue.hotspot_invalid.tiny_target": "Hotspot is smaller than 24x24 px at 1280x720.",
+  "issue.hotspot_invalid.overlap": "Hotspot overlaps another hotspot.",
+  "issue.hotspot_invalid.aspect_outside": "Hotspot may be outside the visible frame at some aspect ratios.",
 
 
 
@@ -1194,6 +1198,10 @@ export const ru: Record<MessageKey, string> = {
   "issue.hotspot_invalid.no_required": "all_required требует хотя бы один обязательный хотспот.",
   "issue.hotspot_invalid.conditional_required": "У обязательного хотспота есть условие; завершение может быть невозможно.",
   "issue.hotspot_invalid.all_conditional": "Все хотспоты условные; шаг может быть пропущен.",
+  "issue.hotspot_invalid.all_hidden": "Все хотспоты могут быть скрыты условиями.",
+  "issue.hotspot_invalid.tiny_target": "Хотспот меньше 24x24 px при 1280x720.",
+  "issue.hotspot_invalid.overlap": "Хотспот перекрывает другой хотспот.",
+  "issue.hotspot_invalid.aspect_outside": "Хотспот может выходить за видимый кадр при некоторых соотношениях сторон.",
 
 
 
