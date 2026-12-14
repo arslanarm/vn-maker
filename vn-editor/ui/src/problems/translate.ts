@@ -62,6 +62,7 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
       target: raw.target ?? "",
       expected: raw.expected ?? "",
       actual: raw.actual ?? "",
+      zoom: raw.zoom ?? "",
     },
   };
 }

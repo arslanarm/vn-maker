@@ -32,7 +32,10 @@ fn fixture_issues() -> Vec<Issue> {
         {"type":"line","id":"s6","speaker":"anna","text":"Привет"},
         {"type":"choice","id":"s7","options":[]},
         {"type":"choice","id":"s8","options":[{"label":"only","condition":{"all":[{"variable":"flag","op":"eq","value":true}]},"then":"continue"}]},
-        {"type":"jump","id":"s9","to":"start","when":{"all":[{"variable":"flag","op":"lt","value":1}]}}
+        {"type":"jump","id":"s9","to":"start","when":{"all":[{"variable":"flag","op":"lt","value":1}]}},
+        {"type":"camera","id":"cam1","zoom":9.0,"x":2.0},
+        {"type":"camera","id":"cam2","zoom":2.0,"x":0.0},
+        {"type":"camera_shake","id":"shake","strength":2.0,"duration_ms":0}
     ],"exit":{"type":"end"}}"#.to_string());
     files.insert(
         "scenes/loop.json".into(),

@@ -456,6 +456,11 @@ export const en = {
   "issue.type_mismatch.default": 'Variable "{variable}" has a default of the wrong type.',
   "issue.type_mismatch.bool_ordering": 'Variable "{variable}" can only be compared with eq/ne.',
   "issue.type_mismatch.value": 'Variable "{variable}" expects {expected}, got {actual}.',
+  "issue.type_mismatch.camera_zoom": "Camera zoom {actual} is outside 1..8.",
+  "issue.type_mismatch.camera_focus": "Camera focus {field}={actual} is outside 0..1.",
+  "issue.type_mismatch.camera_focus_clamped": "Camera focus {field}={actual} at zoom {zoom} may be clamped; the exact range depends on the window.",
+  "issue.type_mismatch.shake_strength": "Camera shake strength {actual} is outside 0..1.",
+  "issue.type_mismatch.shake_duration": "Camera shake duration is {actual}; it will not be visible.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -920,6 +925,11 @@ const ru: Record<MessageKey, string> = {
   "issue.type_mismatch.default": "У переменной «{variable}» значение по умолчанию неверного типа.",
   "issue.type_mismatch.bool_ordering": "Переменную «{variable}» можно сравнивать только через равно/не равно.",
   "issue.type_mismatch.value": "Переменная «{variable}» ожидает {expected}, получено {actual}.",
+  "issue.type_mismatch.camera_zoom": "Зум камеры {actual} вне диапазона 1–8.",
+  "issue.type_mismatch.camera_focus": "Фокус камеры {field}={actual} вне диапазона 0–1.",
+  "issue.type_mismatch.camera_focus_clamped": "Фокус камеры {field}={actual} при зуме {zoom} может быть сдвинут; точный диапазон зависит от окна.",
+  "issue.type_mismatch.shake_strength": "Сила тряски камеры {actual} вне диапазона 0–1.",
+  "issue.type_mismatch.shake_duration": "Длительность тряски камеры {actual} — эффект не будет виден.",
 };
 
 const enPlural = {

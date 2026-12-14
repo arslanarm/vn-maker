@@ -372,6 +372,87 @@
     }
   },
   {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 10,
+    "field": "x",
+    "message": "Scene \"Утро\" step 11 camera x must be between 0 and 1 (got 2).",
+    "params": {
+      "actual": "2",
+      "field": "x",
+      "reason": "camera_focus",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "11"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 10,
+    "field": "zoom",
+    "message": "Scene \"Утро\" step 11 has camera zoom 9; use 1.0 (whole background) up to 8.0.",
+    "params": {
+      "actual": "9",
+      "field": "zoom",
+      "reason": "camera_zoom",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "11"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 11,
+    "field": "x",
+    "message": "Scene \"Утро\" step 12 camera focus x=0 may be clamped at zoom 2; the exact range depends on the window/background aspect (approximately 0.25..=0.75).",
+    "params": {
+      "actual": "0",
+      "field": "x",
+      "reason": "camera_focus_clamped",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "12",
+      "zoom": "2"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 12,
+    "field": "duration_ms",
+    "message": "Scene \"Утро\" step 13 camera shake duration is 0 ms; it will not be visible.",
+    "params": {
+      "actual": "0 ms",
+      "field": "duration_ms",
+      "reason": "shake_duration",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "13"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 12,
+    "field": "strength",
+    "message": "Scene \"Утро\" step 13 camera shake strength must be between 0 and 1 (got 2).",
+    "params": {
+      "actual": "2",
+      "field": "strength",
+      "reason": "shake_strength",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "13"
+    }
+  },
+  {
     "severity": "warning",
     "kind": "cycle",
     "scene": "start",

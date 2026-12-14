@@ -692,7 +692,7 @@ impl<'a> Validator<'a> {
                                     self.label(scene_id),
                                     index + 1
                                 ),
-                            &[("variable", "camera"), ("expected", "1.0..8.0"), ("actual", &zoom.to_string()), ("reason", "value")]);
+                            &[("field", "zoom"), ("actual", &zoom.to_string()), ("reason", "camera_zoom")]);
                         }
                     }
                     for (field, value) in [("x", x), ("y", y)] {
@@ -709,7 +709,7 @@ impl<'a> Validator<'a> {
                                         self.label(scene_id),
                                         index + 1
                                     ),
-                                &[("variable", "camera"), ("expected", "0..1"), ("actual", &value.to_string()), ("reason", "value")]);
+                                &[("field", field), ("actual", &value.to_string()), ("reason", "camera_focus")]);
                             }
                         }
                     }
@@ -734,7 +734,7 @@ impl<'a> Validator<'a> {
                                             index + 1,
                                             1.0 - half
                                         ),
-                                    &[("variable", "camera"), ("expected", "inside clamp range"), ("actual", &value.to_string()), ("reason", "value")]);
+                                    &[("field", field), ("actual", &value.to_string()), ("zoom", &effective_zoom.to_string()), ("reason", "camera_focus_clamped")]);
                                 }
                             }
                         }
@@ -757,7 +757,7 @@ impl<'a> Validator<'a> {
                                 self.label(scene_id),
                                 index + 1
                             ),
-                        &[("variable", "camera_shake"), ("expected", "0..1"), ("actual", &strength.to_string()), ("reason", "value")]);
+                        &[("field", "strength"), ("actual", &strength.to_string()), ("reason", "shake_strength")]);
                     }
                     if *duration_ms == 0 {
                         self.push(
@@ -771,7 +771,7 @@ impl<'a> Validator<'a> {
                                 self.label(scene_id),
                                 index + 1
                             ),
-                        &[("variable", "camera_shake"), ("expected", ">0 ms"), ("actual", "0 ms"), ("reason", "value")]);
+                        &[("field", "duration_ms"), ("actual", "0 ms"), ("reason", "shake_duration")]);
                     }
                 }
             }
