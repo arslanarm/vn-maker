@@ -1247,7 +1247,11 @@ impl<'a> Validator<'a> {
         let mut params = std::collections::BTreeMap::new();
         params.insert("field".to_string(), field.to_string());
         if let Some(value) = value {
-            params.insert("value".to_string(), value.to_string());
+            let key = match kind {
+                IssueKind::ThemeMissingAsset | IssueKind::ThemeInvalidAssetPath => "asset",
+                _ => "value",
+            };
+            params.insert(key.to_string(), value.to_string());
         }
         self.issues.push(Issue {
             severity,

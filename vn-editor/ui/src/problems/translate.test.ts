@@ -77,3 +77,19 @@ describe("Russian templates use structured params for every kind", () => {
     }
   });
 });
+
+describe("params edge cases", () => {
+  it("uses id for start scene and game id", () => {
+    setCurrentLocale("ru");
+    expect(issueText(issue("missing_start_scene", "x", { id: "intro" }))).toContain("intro");
+    expect(issueText(issue("invalid_game_id", "x", { id: "con" }))).toContain("con");
+  });
+
+  it("falls back to detail for an unknown reason", () => {
+    setCurrentLocale("ru");
+    const text = issueText(
+      issue("dead_end", "x", { reason: "future_reason", target: "hall" }),
+    );
+    expect(text).toContain("hall");
+  });
+});

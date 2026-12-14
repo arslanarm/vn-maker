@@ -421,9 +421,9 @@ export const en = {
   "issue.theme_missing_asset": "A theme asset is missing.",
   "issue.theme_invalid_asset_path": "A theme asset path is invalid.",
   "issue.theme_missing_font_license": "A theme font licence is missing.",
-  "issue.missing_start_scene.detail": 'The start scene "{value}" does not exist.',
-  "issue.invalid_id.detail": 'Invalid id "{value}".',
-  "issue.invalid_game_id.detail": 'The save ID "{value}" is invalid.',
+  "issue.missing_start_scene.detail": 'The start scene "{id}" does not exist.',
+  "issue.invalid_id.detail": 'Invalid id "{id}".',
+  "issue.invalid_game_id.detail": 'The save ID "{id}" is invalid.',
   "issue.duplicate_id.detail": 'Id "{id}" is used more than once.',
   "issue.unreachable_scene.detail": 'Scene "{scene}" cannot be reached from the start.',
   "issue.dead_end.detail": 'Dead end: "{target}".',
@@ -885,9 +885,9 @@ const ru: Record<MessageKey, string> = {
   "issue.theme_missing_asset": "Не найден ресурс темы.",
   "issue.theme_invalid_asset_path": "Недопустимый путь к ресурсу темы.",
   "issue.theme_missing_font_license": "Не указана лицензия шрифта темы.",
-  "issue.missing_start_scene.detail": "Стартовая сцена «{value}» не найдена.",
-  "issue.invalid_id.detail": "Некорректный идентификатор «{value}».",
-  "issue.invalid_game_id.detail": "ID сохранения «{value}» недопустим.",
+  "issue.missing_start_scene.detail": "Стартовая сцена «{id}» не найдена.",
+  "issue.invalid_id.detail": "Некорректный идентификатор «{id}».",
+  "issue.invalid_game_id.detail": "ID сохранения «{id}» недопустим.",
   "issue.duplicate_id.detail": "Идентификатор «{id}» используется несколько раз.",
   "issue.unreachable_scene.detail": "Сцену «{scene}» нельзя достичь из стартовой.",
   "issue.dead_end.detail": "Тупик: «{target}».",
@@ -1043,6 +1043,10 @@ export function t(
 ): string {
   const table = currentLocale === "ru" ? ru : en;
   return interpolate(table[key], params);
+}
+
+export function hasMessageKey(key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(en, key);
 }
 
 export function tp(

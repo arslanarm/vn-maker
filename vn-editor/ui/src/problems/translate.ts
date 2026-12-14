@@ -1,6 +1,6 @@
 import type { Issue } from "../gen/Issue";
 import type { IssueKind } from "../gen/IssueKind";
-import { getLocale, t, type MessageKey } from "../i18n";
+import { getLocale, hasMessageKey, t, type MessageKey } from "../i18n";
 
 const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   missing_start_scene: "issue.missing_start_scene",
@@ -42,8 +42,10 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
           : "";
   const asset = raw.asset ?? raw.value ?? "";
   const reason = raw.reason;
+  const specific = reason ? `${key}.${reason}` : null;
+  const chosen = specific && hasMessageKey(specific) ? specific : `${key}.detail`;
   return {
-    key: (reason ? `${key}.${reason}` : `${key}.detail`) as MessageKey,
+    key: chosen as MessageKey,
     params: {
       ...raw,
       asset,
