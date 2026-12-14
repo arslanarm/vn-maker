@@ -21,6 +21,19 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: vn-editor/ui/package-lock.json
+      - name: wasm target + wasm-bindgen cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/bin/wasm-bindgen-test-runner
+            ~/.cargo/bin/wasm2es6js
+            ~/.cargo/registry
+          key: wasm-bindgen-0.2.130-${{ runner.os }}
+      - name: Install wasm-bindgen-cli (same as Cargo.lock)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          command -v wasm-bindgen >/dev/null 2>&1 ||             cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - name: System dependencies (audio + Tauri/GTK)
         run: |
           sudo apt-get update
@@ -28,5 +41,7 @@ jobs:
             build-essential curl wget file libssl-dev \
             libgtk-3-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-      - name: Full check (cargo + editor UI)
+      - name: Full check (cargo + editor UI + wasm freshness)
         run: scripts/check.sh
+      - name: wasm validator matches native on the demo
+        run: scripts/smoke-wasm.sh
