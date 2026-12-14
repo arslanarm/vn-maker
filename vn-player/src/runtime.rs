@@ -2960,6 +2960,23 @@ fn draw_world(
         ),
         _ => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
     };
+    let effects = effects_current();
+    let tint_rgb = effects
+        .tint
+        .as_deref()
+        .and_then(parse_hex_color)
+        .map(|c| [c.r, c.g, c.b])
+        .unwrap_or([0.0, 0.0, 0.0]);
+    let blur_settings = crate::blur::BlurSettings {
+        blur: effects.blur,
+        dim: effects.dim,
+        tint: effects.tint.clone(),
+        tint_strength: effects.tint_strength,
+        desaturate: effects.desaturate,
+    };
+    let use_gpu =
+        (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
+            && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     if let Some((texture, def, frame)) = &bg_anim {
         let (lw, lh) = def.logical_dimensions();
         let scale = (sw / lw as f32).max(sh / lh as f32);
@@ -2973,8 +2990,14 @@ fn draw_world(
     } else if let Some(texture) = &background {
         draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
     }
-    let effects = effects_current();
-    if effects.dim > 0.0 {
+    if use_gpu {
+        crate::blur::gpu_finish(
+            sw.round().max(1.0) as u32,
+            sh.round().max(1.0) as u32,
+            &blur_settings,
+            tint_rgb,
+        );
+    } else if effects.dim > 0.0 {
         draw_rectangle(
             0.0,
             0.0,
@@ -2983,7 +3006,7 @@ fn draw_world(
             Color::from_rgba(0, 0, 0, (effects.dim * 255.0).round() as u8),
         );
     }
-    if effects.tint_strength > 0.0 {
+    if !use_gpu && effects.tint_strength > 0.0 {
         if let Some(tint) = effects.tint.as_deref() {
             let mut color = theme_color(tint);
             color.a = effects.tint_strength as f32;
