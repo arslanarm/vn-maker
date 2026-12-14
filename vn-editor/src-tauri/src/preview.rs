@@ -2,6 +2,7 @@
 //! template into the cache preview dir, and serve it through the `vnprev://`
 //! custom scheme (no localhost server).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const TEMPLATE_FILES: [&str; 4] = [
@@ -17,14 +18,26 @@ pub fn prepare(
     templates_dir: &Path,
     cache_dir: &Path,
 ) -> Result<PathBuf, String> {
+    prepare_from_snapshot(project_root, templates_dir, cache_dir, &BTreeMap::new())
+}
+
+/// Like [`prepare`], but replaces project/theme JSON files with unsaved bytes
+/// from the editor snapshot. Assets stay on disk; the project is not written.
+pub fn prepare_from_snapshot(
+    project_root: &Path,
+    templates_dir: &Path,
+    cache_dir: &Path,
+    overrides: &BTreeMap<String, Vec<u8>>,
+) -> Result<PathBuf, String> {
     if cache_dir.exists() {
         std::fs::remove_dir_all(cache_dir).map_err(|error| error.to_string())?;
     }
     std::fs::create_dir_all(cache_dir).map_err(|error| error.to_string())?;
 
     let options = font_options();
-    let bundle = vn_export::pack_project_dir_with(
+    let bundle = vn_export::pack_project_dir_with_overrides(
         project_root,
+        overrides,
         vn_export::PackOptions {
             font: options.font.as_deref(),
             font_license: options.font_license.as_deref(),
@@ -88,15 +101,54 @@ pub fn url() -> &'static str {
     }
 }
 
-/// The player page inside the preview cache (still frames and animation play).
+/// The player page inside the dedicated still-preview cache.
 pub fn player_url() -> &'static str {
     #[cfg(any(windows, target_os = "android"))]
     {
-        "http://vnprev.localhost/player.html"
+        "http://vnprev.localhost/still/player.html"
     }
     #[cfg(not(any(windows, target_os = "android")))]
     {
-        "vnprev://localhost/player.html"
+        "vnprev://localhost/still/player.html"
+    }
+}
+
+/// Percent-encode one URL query value (slugs are normally safe, but never trust
+/// arbitrary editor text in a URL).
+pub fn encode_query(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Build the still/play player URL for `scene`/`step`, with query escaping.
+pub fn still_url(scene: &str, step: Option<&str>, play: bool, stamp: u128) -> String {
+    let mut query = format!("scene={}&audio=0", encode_query(scene));
+    if let Some(step) = step.filter(|step| !step.is_empty()) {
+        query.push_str(&format!("&step={}", encode_query(step)));
+    }
+    if !play {
+        query.push_str("&still=1");
+    }
+    format!("{}?{query}&v={stamp}", player_url())
+}
+
+/// Serve a request from either the full-preview cache (`/...`) or the dedicated
+/// still-preview cache (`/still/...`).
+pub fn response_for(data_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
+    if let Some(rest) = path.strip_prefix("/still/") {
+        response(&data_dir.join("preview-still"), rest)
+    } else if path == "/still" {
+        response(&data_dir.join("preview-still"), "")
+    } else {
+        response(&data_dir.join("preview"), path)
     }
 }
 
@@ -227,6 +279,89 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    #[test]
+    fn snapshot_preview_uses_its_own_cache_and_never_touches_project_or_full_preview() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-preview-still-{}-{unique}", std::process::id()));
+        let project = dir.join("project");
+        let templates = dir.join("templates");
+        let full_cache = dir.join("preview");
+        let still_cache = dir.join("preview-still");
+        std::fs::create_dir_all(project.join("scenes")).unwrap();
+        std::fs::create_dir_all(project.join("assets")).unwrap();
+        std::fs::create_dir_all(templates.join("web")).unwrap();
+        std::fs::write(
+            project.join("project.json"),
+            br#"{"format_version":5,"title":"Disk","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            project.join("scenes/s.json"),
+            br#"{"id":"s","title":"DiskScene","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#,
+        )
+        .unwrap();
+        std::fs::write(project.join("assets/a.bin"), b"asset").unwrap();
+        std::fs::write(templates.join("web/vn-player.wasm"), b"stub").unwrap();
+        for name in ["mq_js_bundle.js", "vn_localstorage.js", "vn_preview.js"] {
+            std::fs::write(templates.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
+        prepare(&project, &templates, &full_cache).unwrap();
+        let full_bundle = std::fs::read(full_cache.join("game.vnb")).unwrap();
+        let disk_project = std::fs::read(project.join("project.json")).unwrap();
+
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            "project.json".into(),
+            br#"{"format_version":5,"title":"Memory","start_scene":"s"}"#.to_vec(),
+        );
+        overrides.insert(
+            "scenes/s.json".into(),
+            br#"{"id":"s","title":"MemoryScene","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        prepare_from_snapshot(&project, &templates, &still_cache, &overrides).unwrap();
+        assert!(still_cache.join("player.html").is_file());
+        let still_bundle = std::fs::read(still_cache.join("game.vnb")).unwrap();
+        assert_ne!(still_bundle, full_bundle);
+        let packed = vn_core::bundle::Bundle::open(&still_bundle).unwrap();
+        assert_eq!(packed.project().meta.title, "Memory");
+        assert_eq!(packed.project().scenes["s"].title, "MemoryScene");
+        assert_eq!(packed.asset("assets/a.bin"), Some(&b"asset"[..]));
+        // Project files and the full preview cache are untouched.
+        assert_eq!(
+            std::fs::read(project.join("project.json")).unwrap(),
+            disk_project
+        );
+        assert_eq!(
+            std::fs::read(full_cache.join("game.vnb")).unwrap(),
+            full_bundle
+        );
+
+        let data_dir = dir.clone();
+        let still = response_for(&data_dir, "/still/player.html");
+        assert_eq!(still.status(), 200);
+        let still_missing = response_for(&data_dir, "/still/index.html");
+        assert_eq!(still_missing.status(), 404);
+        let full = response_for(&data_dir, "/player.html");
+        assert_eq!(full.status(), 200);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn still_url_encodes_scene_and_step_and_drops_still_for_play() {
+        let still = still_url("scene/one", Some("step two"), false, 42);
+        assert!(still.contains("scene=scene%2Fone"), "{still}");
+        assert!(still.contains("step=step%20two"), "{still}");
+        assert!(still.contains("still=1"), "{still}");
+        assert!(still.contains("/still/player.html?"), "{still}");
+        let play = still_url("s", Some("s1"), true, 42);
+        assert!(!play.contains("still=1"), "{play}");
+        assert!(play.contains("audio=0"), "{play}");
+    }
     #[test]
     fn missing_template_is_a_clear_error() {
         let dir = std::env::temp_dir().join(format!("vn-preview-test-{}", std::process::id()));

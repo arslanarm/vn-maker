@@ -37,23 +37,27 @@ export function StepPreview({
   const [aspect, setAspect] = useState<AspectId>("project");
   const [stateAt, setStateAt] = useState<VisualStateAt | null>(null);
   const [fromState, setFromState] = useState<VisualStateAt | null>(null);
-  const [url, setUrl] = useState<string>("");
+  const [displayedUrl, setDisplayedUrl] = useState("");
+  const [preloadUrl, setPreloadUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const generation = useRef(0);
-  const project = snapshot?.project;
+  const contentKey = useRef("");
+  const displayedUrlRef = useRef("");
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
-  const projectJson = project ? JSON.stringify(project) : "";
+  const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(snapshot?.theme ?? null);
 
-  // Debounced (150 ms) still-state + player URL; only the last edit in the
-  // window triggers a render / bundle preparation.
+  // Debounced (150 ms) still state. Step/scene changes only send show_state into
+  // the already-loaded player; content/theme changes prepare a new bundle and
+  // swap the iframe once (keeping the old frame visible until loaded).
   useEffect(() => {
-    if (!project) return;
+    if (!snapshot?.project.scenes) return;
+    const project = snapshot.project;
     const seq = generation.current + 1;
     generation.current = seq;
     let cancelled = false;
@@ -63,12 +67,42 @@ export function StepPreview({
           const next = await visualStateAt(project, scene.id, stepIndex);
           const prev = stepIndex > 0 ? await visualStateAt(project, scene.id, stepIndex - 1) : null;
           if (cancelled || generation.current !== seq) return;
-          const info = await api.previewStill({ scene: scene.id, step_id: step?.id, play: false });
-          if (cancelled || generation.current !== seq) return;
+          if (prev?.choice?.length) {
+            next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];
+          }
+          const key = `${projectJson}\n${themeJson}`;
+          const currentUrl = displayedUrlRef.current;
+          const contentChanged = key !== contentKey.current || !currentUrl;
+          contentKey.current = key;
+          let nextUrl = currentUrl;
+          if (contentChanged || !currentUrl) {
+            const info = await api.previewStill({
+              scene: scene.id,
+              step_id: step?.id,
+              play: false,
+              project_json: projectJson,
+              theme_json: themeJson,
+            });
+            if (cancelled || generation.current !== seq) return;
+            nextUrl = info.url;
+          } else if (cancelled || generation.current !== seq) {
+            return;
+          }
           setStateAt(next);
           setFromState(prev);
           setError(null);
-          setUrl((current) => (current === info.url ? current : info.url));
+          if (!currentUrl) {
+            displayedUrlRef.current = nextUrl;
+            setDisplayedUrl(nextUrl);
+          } else if (contentChanged && nextUrl !== currentUrl) {
+            // Keep the old frame on screen while the new bundle loads.
+            setPreloadUrl(nextUrl);
+          } else {
+            frame.current?.contentWindow?.postMessage(
+              { type: "show_state", scene: scene.id, step: step?.id, still: true, state: next, mock: infoMock },
+              "*",
+            );
+          }
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
           setError(cause instanceof Error ? cause.message : String(cause));
@@ -79,20 +113,28 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, step?.type, (step as { duration_ms?: number } | undefined)?.duration_ms]);
+  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock]);
 
   function sendState() {
-    const frameWindow = frame.current?.contentWindow;
-    if (!frameWindow || !stateAt) return;
-    frameWindow.postMessage(
+    if (!stateAt) return;
+    frame.current?.contentWindow?.postMessage(
       { type: "show_state", scene: scene.id, step: step?.id, still: true, state: stateAt, mock: infoMock },
       "*",
     );
   }
 
   useEffect(() => {
-    if (loaded) sendState();
-  }, [loaded, stateAt, url]);
+    if (loaded && displayedUrl && stateAt) sendState();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayedUrl, stateAt, loaded]);
+
+  function finishPreload() {
+    if (!preloadUrl) return;
+    displayedUrlRef.current = preloadUrl;
+    setDisplayedUrl(preloadUrl);
+    setPreloadUrl("");
+    setLoaded(true);
+  }
 
   async function playMotion() {
     if (!step || playing) return;
@@ -114,13 +156,24 @@ export function StepPreview({
       return;
     }
     try {
-      const playInfo = await api.previewStill({ scene: scene.id, step_id: step.id, play: true });
-      setLoaded(false);
-      setUrl(playInfo.url);
+      const playInfo = await api.previewStill({
+        scene: scene.id,
+        step_id: step.id,
+        play: true,
+        project_json: projectJson,
+        theme_json: themeJson,
+      });
+      setPreloadUrl(playInfo.url);
       window.setTimeout(async () => {
         try {
-          const still = await api.previewStill({ scene: scene.id, step_id: step.id, play: false });
-          setUrl(still.url);
+          const still = await api.previewStill({
+            scene: scene.id,
+            step_id: step.id,
+            play: false,
+            project_json: projectJson,
+            theme_json: themeJson,
+          });
+          setPreloadUrl(still.url);
           setPlaying(false);
         } catch {
           setPlaying(false);
@@ -177,13 +230,14 @@ export function StepPreview({
             </p>
           )}
           <div className="step-preview-stage" style={{ aspectRatio: ratio }}>
-            {url ? (
+            {displayedUrl ? (
               <iframe
+                key={displayedUrl}
                 ref={frame}
                 className="step-preview-frame"
                 data-testid="preview-frame"
                 title={t("preview.frameTitle")}
-                src={url}
+                src={displayedUrl}
                 onLoad={() => {
                   setLoaded(true);
                   sendState();
@@ -191,6 +245,16 @@ export function StepPreview({
               />
             ) : (
               <span className="muted">{t("common.loadingPreview")}</span>
+            )}
+            {preloadUrl && (
+              <iframe
+                key={preloadUrl}
+                className="step-preview-frame step-preview-preload"
+                data-testid="preview-frame-preload"
+                title={t("preview.frameTitle")}
+                src={preloadUrl}
+                onLoad={finishPreload}
+              />
             )}
           </div>
         </>

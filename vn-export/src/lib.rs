@@ -152,9 +152,28 @@ pub fn pack_project_dir_with(
     root: impl AsRef<Path>,
     options: PackOptions<'_>,
 ) -> Result<Vec<u8>, BundleError> {
+    pack_project_dir_with_overrides(root, &BTreeMap::new(), options)
+}
+
+/// Pack a project folder from disk, replacing project JSON files (`project.json`,
+/// `theme.json`, `scenes/*`, `characters/*`) with in-memory snapshot bytes.
+/// Assets and credits stay on disk; nothing is written to the project folder.
+pub fn pack_project_dir_with_overrides(
+    root: impl AsRef<Path>,
+    overrides: &BTreeMap<String, Vec<u8>>,
+    options: PackOptions<'_>,
+) -> Result<Vec<u8>, BundleError> {
     let root = root.as_ref();
     let mut files = BTreeMap::new();
     collect_files(root, root, &mut files)?;
+    if overrides.contains_key("project.json") {
+        files.retain(|path, _| !is_project_json(path) && path != vn_core::theme::THEME_FILE);
+    }
+    for (path, bytes) in overrides {
+        if is_project_json(path) || path == vn_core::theme::THEME_FILE {
+            files.insert(path.clone(), bytes.clone());
+        }
+    }
     pack_project_with(files, options)
 }
 
@@ -408,6 +427,42 @@ mod tests {
     #[test]
     fn exposes_version() {
         assert!(!VERSION.is_empty());
+    }
+
+    #[test]
+    fn pack_project_dir_with_overrides_uses_snapshot_without_writing_root() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("vn-export-snap-{}-{unique}", std::process::id()));
+        std::fs::create_dir_all(root.join("scenes")).unwrap();
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::write(
+            root.join("project.json"),
+            r#"{"format_version":1,"title":"Disk","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("scenes/s.json"), r#"{"id":"s","title":"DiskScene","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#).unwrap();
+        std::fs::write(root.join("assets/a.bin"), b"asset").unwrap();
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            "project.json".into(),
+            br#"{"format_version":1,"title":"Memory","start_scene":"s"}"#.to_vec(),
+        );
+        overrides.insert("scenes/s.json".into(), br#"{"id":"s","title":"MemoryScene","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#.to_vec());
+        let packed =
+            pack_project_dir_with_overrides(&root, &overrides, PackOptions::default()).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        assert_eq!(bundle.project().meta.title, "Memory");
+        assert_eq!(bundle.project().scenes["s"].title, "MemoryScene");
+        assert_eq!(bundle.asset("assets/a.bin"), Some(&b"asset"[..]));
+        assert!(std::fs::read_to_string(root.join("project.json"))
+            .unwrap()
+            .contains("Disk"));
+        assert!(!root.join("theme.json").exists());
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

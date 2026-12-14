@@ -368,7 +368,7 @@ export const mockApi: EditorApi = {
   async revealExport() {
     /* no filesystem in the browser mock */
   },
-  async previewStill() {
+  async previewStill(_req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null }) {
     return { url: "/mock-player/index.html?still=1&audio=0", mock: true };
   },
   async previewStart(req) {
