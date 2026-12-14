@@ -13,10 +13,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
-        with:
-          components: rustfmt, clippy
-          targets: wasm32-unknown-unknown
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -1,0 +1,13 @@
+{
+  "format_version": 4,
+  "title": "Broken fixture",
+  "game_id": "broken_fixture",
+  "start_scene": "start",
+  "variables": [
+    {
+      "id": "trust",
+      "kind": "int",
+      "default": 0
+    }
+  ]
+}
