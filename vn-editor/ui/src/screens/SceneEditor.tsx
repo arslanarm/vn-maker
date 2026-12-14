@@ -23,6 +23,7 @@ import type { Exit } from "../gen/Exit";
 import type { Scene } from "../gen/Scene";
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
+import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
@@ -34,6 +35,7 @@ import {
   coerceValue,
   createBranchCase,
   createChoiceOption,
+  createStepChoiceOption,
   createExit,
   defaultComparison,
   defaultEffect,
@@ -285,6 +287,7 @@ export function SceneEditor() {
                   <StepForm
                     key={`${scene.id}-${step.id}`}
                     project={snapshot.project}
+                    scene={scene}
                     step={step}
                     assets={snapshot.assets}
                     theme={snapshot.theme}
@@ -394,18 +397,25 @@ function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
 
 interface StepFormProps {
   project: Project;
+  scene: Scene;
   step: Step;
   assets: AssetEntry[];
   theme: Theme | null;
   onChange: (step: Step) => void;
 }
 
-function StepForm({ project, step, assets, theme, onChange }: StepFormProps) {
+function StepForm({ project, scene, step, assets, theme, onChange }: StepFormProps) {
   const characters = Object.values(project.characters);
   const variables = project.meta.variables;
   const update = (patch: Partial<Step>) => onChange({ ...step, ...patch } as Step);
 
   switch (step.type) {
+    case "choice":
+      return (
+        <div className="form">
+          <StepChoiceEditor project={project} scene={scene} step={step} onChange={onChange} />
+        </div>
+      );
     case "background":
       return (
         <div className="form">
@@ -875,6 +885,209 @@ function ExitForm({
       {exit.type === "branch" && (
         <BranchEditor project={project} scene={scene} exit={exit} onChange={onChange} />
       )}
+    </div>
+  );
+}
+
+function StepChoiceEditor({
+  project,
+  scene,
+  step,
+  onChange,
+}: {
+  project: Project;
+  scene: Scene;
+  step: Extract<Step, { type: "choice" }>;
+  onChange: (step: Step) => void;
+}) {
+  const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+  );
+  const update = (index: number, option: StepChoiceOption) => {
+    onChange({
+      ...step,
+      options: step.options.map((current, currentIndex) =>
+        currentIndex === index ? option : current,
+      ),
+    });
+  };
+  const move = (from: number, to: number) => {
+    onChange({ ...step, options: reorderItems(step.options, from, to) });
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          `[aria-label="Reorder step option ${to + 1}"]`,
+        )
+        ?.focus();
+    });
+  };
+  return (
+    <div className="nested">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={(event) => {
+          const from = Number(String(event.active.id).replace("step-choice-", ""));
+          const to = Number(String(event.over?.id ?? "").replace("step-choice-", ""));
+          if (Number.isNaN(from) || Number.isNaN(to) || from === to) return;
+          move(from, to);
+        }}
+      >
+        <SortableContext
+          items={step.options.map((_, index) => `step-choice-${index}`)}
+          strategy={verticalListSortingStrategy}
+        >
+          {step.options.map((option, index) => (
+            <SortableStepChoice
+              key={`step-choice-${index}`}
+              option={option}
+              index={index}
+              project={project}
+              scene={scene}
+              scenes={scenes}
+              onUpdate={(next) => update(index, next)}
+              onRemove={() =>
+                onChange({ ...step, options: step.options.filter((_, i) => i !== index) })
+              }
+              onMove={move}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+      <button
+        className="small"
+        onClick={() =>
+          onChange({
+            ...step,
+            options: [...step.options, createStepChoiceOption(project, scene.id)],
+          })
+        }
+      >
+        + Option
+      </button>
+    </div>
+  );
+}
+
+function SortableStepChoice({
+  option,
+  index,
+  project,
+  scene,
+  scenes,
+  onUpdate,
+  onRemove,
+  onMove,
+}: {
+  option: StepChoiceOption;
+  index: number;
+  project: Project;
+  scene: Scene;
+  scenes: Scene[];
+  onUpdate: (option: StepChoiceOption) => void;
+  onRemove: () => void;
+  onMove: (from: number, to: number) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
+    id: `step-choice-${index}`,
+  });
+  const goto = typeof option.then === "object" ? option.then.goto : null;
+  return (
+    <div
+      ref={setNodeRef}
+      className={`nested-item sortable-option${isOver ? " drop-target" : ""}`}
+      style={{
+        transform: transform
+          ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
+          : undefined,
+        transition,
+        opacity: isDragging ? 0.55 : undefined,
+      }}
+    >
+      <button
+        type="button"
+        className="drag-handle"
+        title="Drag to reorder; Alt+Up/Down"
+        aria-label={`Reorder step option ${index + 1}`}
+        {...attributes}
+        {...listeners}
+        onKeyDown={(event) => {
+          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          event.preventDefault();
+          onMove(index, index + (event.key === "ArrowUp" ? -1 : 1));
+        }}
+      >
+        ⋮⋮
+      </button>
+      <div className="row spread">
+        <strong>Option {index + 1}</strong>
+        <button className="icon danger" onClick={onRemove}>
+          ×
+        </button>
+      </div>
+      <label>
+        Label
+        <input
+          data-issue-field={`options[${index}].label`}
+          value={option.label}
+          onChange={(event) => onUpdate({ ...option, label: event.target.value })}
+        />
+      </label>
+      <label>
+        Then
+        <select
+          value={goto === null ? "continue" : "goto"}
+          onChange={(event) =>
+            onUpdate({
+              ...option,
+              then:
+                event.target.value === "continue"
+                  ? "continue"
+                  : { goto: Object.keys(project.scenes).find((id) => id !== scene.id) ?? scene.id },
+            })
+          }
+        >
+          <option value="continue">Continue dialogue</option>
+          <option value="goto">Go to scene</option>
+        </select>
+      </label>
+      {goto !== null && (
+        <label>
+          Target scene
+          <SceneSelect
+            field={`options[${index}].then.goto`}
+            scenes={scenes}
+            value={goto}
+            onChange={(target) => onUpdate({ ...option, then: { goto: target } })}
+          />
+        </label>
+      )}
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={Boolean(option.condition)}
+          onChange={(event) =>
+            onUpdate({
+              ...option,
+              condition: event.target.checked ? emptyCondition() : null,
+            })
+          }
+        />
+        Only show when conditions hold
+      </label>
+      {option.condition && (
+        <ConditionsEditor
+          variables={project.meta.variables}
+          condition={option.condition}
+          onChange={(condition) => onUpdate({ ...option, condition })}
+        />
+      )}
+      <EffectsEditor
+        variables={project.meta.variables}
+        effects={option.effects ?? []}
+        onChange={(effects) => onUpdate({ ...option, effects })}
+      />
     </div>
   );
 }

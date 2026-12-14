@@ -7,7 +7,7 @@ test("branching graph: nodes, choice labels, node click selects the scene", asyn
 
   await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
   await expect(page.getByTestId("scene-node-hallway")).toBeVisible();
-  await expect(page.locator(".react-flow__edge")).toHaveCount(4);
+  await expect(page.locator(".react-flow__edge")).toHaveCount(5);
   await expect(
     page.locator(".graph-edge-label").filter({ hasText: "Say hello" }),
   ).toHaveCount(1);
@@ -261,4 +261,90 @@ test("jump step with a condition appears on the graph", async ({ page }) => {
   await expect(
     page.locator(".graph-edge-label.jump").filter({ hasText: "met_anna" }),
   ).toHaveCount(2);
+});
+
+test("choice step supports continue and goto and draws a Goto edge", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+
+  await page.locator(".add-step select").selectOption("choice");
+  await page.getByRole("button", { name: "Add step" }).click();
+  const form = page.locator(".inspector div.form").first();
+  await form.getByRole("button", { name: "+ Option" }).click();
+  await form.locator('input[data-issue-field="options[1].label"]').fill("Leave");
+  const option2 = form.locator(".nested-item", { hasText: "Option 2" });
+  await option2.getByLabel("Only show when conditions hold").check();
+  await option2.getByRole("button", { name: "+ Condition" }).click();
+  await expect(option2.locator(".condition-row")).toHaveCount(1);
+  await form
+    .locator('select[data-issue-field="options[1].then.goto"]')
+    .selectOption("talk");
+  await expect(page.locator(".steps .step", { hasText: "? 2 options" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Branching graph" }).click();
+  await expect(
+    page.locator(".graph-edge-label").filter({ hasText: "Leave · met_anna" }),
+  ).toHaveCount(1);
+});
+
+test("jump and choice target errors focus their target selects", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+
+  await page.evaluate(async () => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => {
+          mutateProject: (mutator: (project: unknown) => unknown) => void;
+          validateNow: () => Promise<void>;
+        };
+      };
+    }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    state.mutateProject((project) => {
+      const value = project as {
+        scenes: Record<string, { steps: unknown[] }>;
+      };
+      return {
+        ...value,
+        scenes: {
+          ...value.scenes,
+          rooftop: {
+            ...value.scenes.rooftop,
+            steps: [
+              { type: "jump", id: "j_missing", to: "missing" },
+              {
+                type: "choice",
+                id: "c_missing",
+                options: [{ label: "Bad", then: { goto: "missing" } }],
+              },
+            ],
+          },
+        },
+      };
+    });
+    await store.getState().validateNow();
+  });
+
+  await page.getByRole("button", { name: /Problems/ }).click();
+  const jumpIssue = page
+    .locator(".issue-row", { hasText: /jumps to "missing"/ })
+    .filter({ hasNotText: "choice" })
+    .first();
+  await expect(jumpIssue).toBeVisible();
+  await jumpIssue.click();
+  await expect(page.locator('select[data-issue-field="to"]')).toBeFocused();
+
+  await page.getByRole("button", { name: /Problems/ }).click();
+  const choiceIssue = page
+    .locator(".issue-row", { hasText: /choice jumps to "missing"/ })
+    .first();
+  await expect(choiceIssue).toBeVisible();
+  await choiceIssue.click();
+  await expect(
+    page.locator('select[data-issue-field="options[0].then.goto"]'),
+  ).toBeFocused();
 });
