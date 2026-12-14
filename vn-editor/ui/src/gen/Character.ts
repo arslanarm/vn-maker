@@ -11,4 +11,8 @@ name_color?: string | null,
 /**
  * Named expressions mapped to project-relative image paths.
  */
-expressions: { [key in string]: string }, };
+expressions: { [key in string]: string }, 
+/**
+ * Optional talking-animation assets per expression (`.anim.json` path).
+ */
+talk?: { [key in string]: string }, };

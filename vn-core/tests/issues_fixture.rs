@@ -62,6 +62,7 @@ fn fixture_issues() -> Vec<Issue> {
             display_name: "Bad".into(),
             name_color: None,
             expressions: Default::default(),
+            talk: Default::default(),
         },
     );
     let mut bad_scene = bad.scenes.get("loop").unwrap().clone();
@@ -161,7 +162,7 @@ fn fixture_issues() -> Vec<Issue> {
     let mut rich_files: BTreeMap<String, String> = BTreeMap::new();
     rich_files.insert(
         "project.json".into(),
-        r#"{"format_version":5,"title":"Rich","start_scene":"start","variables":[]}"#.into(),
+        r#"{"format_version":6,"title":"Rich","start_scene":"start","variables":[]}"#.into(),
     );
     let mut texts = vec![
         "open {".to_string(),
@@ -197,8 +198,7 @@ fn fixture_issues() -> Vec<Issue> {
         ]}
     });
     rich_files.insert("scenes/start.json".into(), scene.to_string());
-    let mut rich_project = Project::from_files(rich_files).unwrap();
-    rich_project.meta.format_version = 6;
+    let rich_project = Project::from_files(rich_files).unwrap();
     let rich_assets = AssetIndex::from_paths(std::iter::empty::<&str>());
     issues.extend(
         validate(&rich_project, &rich_assets)

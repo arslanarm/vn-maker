@@ -935,7 +935,7 @@ fn rich_text_diagnostics_are_structured_project_issues() {
     let mut files = base_files();
     files.insert(
         "project.json".into(),
-        r#"{"format_version":5,"title":"Test","start_scene":"start","variables":[]}"#.into(),
+        r#"{"format_version":6,"title":"Test","start_scene":"start","variables":[]}"#.into(),
     );
     files.insert(
         "scenes/start.json".into(),
@@ -997,7 +997,7 @@ fn rich_text_diagnostics_are_structured_project_issues() {
     let mut files: BTreeMap<String, String> = BTreeMap::new();
     files.insert(
         "project.json".into(),
-        r#"{"format_version":5,"title":"Test","start_scene":"start","variables":[]}"#.into(),
+        r#"{"format_version":6,"title":"Test","start_scene":"start","variables":[]}"#.into(),
     );
     files.insert("scenes/start.json".into(), clean.into());
     let project = Project::from_files(files).unwrap();
@@ -1035,13 +1035,17 @@ fn v5_projects_do_not_get_rich_text_validation_but_v6_does() {
         )
     };
     // Loaded as a v5 project from disk: literal braces are plain text.
-    let project = Project::from_files(files).unwrap();
+    let project = Project::from_files(files.clone()).unwrap();
     let issues = validate(&project, &assets);
     assert_eq!(issues.iter().filter(is_rich).count(), 0, "{issues:?}");
 
-    // The same project as v6 gets the rich-text checks (line, step choice, exit choice).
-    let mut v6 = project.clone();
-    v6.meta.format_version = 6;
+    // A v6 project on disk (no `{` escaping migration) gets the rich-text checks.
+    let mut v6_files = files.clone();
+    v6_files.insert(
+        "project.json".into(),
+        r#"{"format_version":6,"title":"Test","start_scene":"start","variables":[]}"#.into(),
+    );
+    let v6 = Project::from_files(v6_files).unwrap();
     let issues = validate(&v6, &assets);
     let rich: Vec<_> = issues.iter().filter(is_rich).collect();
     assert!(

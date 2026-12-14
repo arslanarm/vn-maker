@@ -336,12 +336,22 @@ pub fn export(
                 .collect()
         })
         .unwrap_or_default();
-    let mut issues = vn_core::validate::validate_with_fonts(
+    let insert_styles: std::collections::BTreeSet<String> = theme
+        .as_ref()
+        .map(|theme| theme.inserts.styles.keys().cloned().collect())
+        .unwrap_or_default();
+    let caption_styles: std::collections::BTreeSet<String> = theme
+        .as_ref()
+        .map(|theme| theme.captions.styles.keys().cloned().collect())
+        .unwrap_or_default();
+    let mut issues = vn_core::validate::validate_with_context(
         &project,
         &assets,
         coverable.as_ref(),
         Some(&anim_sources),
         Some(&extra_fonts),
+        Some(&insert_styles),
+        Some(&caption_styles),
     );
     if let Some(theme) = &theme {
         issues.extend(vn_core::theme::validate(theme, &assets));

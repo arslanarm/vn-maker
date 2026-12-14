@@ -30,6 +30,7 @@ pub fn migrate(value: Value, from: u32) -> Result<Value> {
             2 => migrate_2_to_3(value)?,
             3 => migrate_3_to_4(value)?,
             4 => migrate_4_to_5(value)?,
+            5 => migrate_5_to_6(value)?,
             other => {
                 return Err(FormatError::Migration {
                     message: format!("no migration step from format version {other}"),
@@ -67,6 +68,48 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
         map.insert("format_version".into(), Value::from(1u32));
     }
 
+    Ok(Value::Object(map))
+}
+
+/// v5 → v6: rich-text sources escape literal `{` as `{{` in line text, step
+/// choice labels and exit choice texts. The same helper is used by save v1→v2.
+fn migrate_5_to_6(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+    if map.contains_key("title") && map.contains_key("start_scene") {
+        map.insert("format_version".into(), Value::from(6));
+    }
+    if let Some(Value::Array(steps)) = map.get_mut("steps") {
+        for step in steps {
+            let Value::Object(step) = step else { continue };
+            if step.get("type").and_then(Value::as_str) == Some("line") {
+                if let Some(Value::String(text)) = step.get_mut("text") {
+                    *text = crate::rich::escape_braces(text);
+                }
+            }
+            if step.get("type").and_then(Value::as_str) == Some("choice") {
+                if let Some(Value::Array(options)) = step.get_mut("options") {
+                    for option in options {
+                        if let Some(Value::String(label)) = option.get_mut("label") {
+                            *label = crate::rich::escape_braces(label);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(Value::Object(exit)) = map.get_mut("exit") {
+        if exit.get("type").and_then(Value::as_str) == Some("choice") {
+            if let Some(Value::Array(options)) = exit.get_mut("options") {
+                for option in options {
+                    if let Some(Value::String(text)) = option.get_mut("text") {
+                        *text = crate::rich::escape_braces(text);
+                    }
+                }
+            }
+        }
+    }
     Ok(Value::Object(map))
 }
 
