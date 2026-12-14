@@ -29,6 +29,16 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
   const key = ISSUE_KEYS[issue.kind as IssueKind];
   if (!key) return null;
   const raw = issue.params ?? {};
+  const value =
+    raw.value ??
+    raw.asset ??
+    raw.character_name ??
+    raw.character ??
+    raw.expression ??
+    raw.variable ??
+    raw.id ??
+    raw.target ??
+    "";
   const scene = raw.scene_title ?? raw.scene ?? "";
   const step = raw.step ?? "";
   const where = `${scene ? `, сцена «${scene}»` : ""}${step ? `, шаг ${step}` : ""}`;
@@ -36,7 +46,7 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
     key: `${key}.detail` as MessageKey,
     params: {
       ...raw,
-      value: raw.value ?? "",
+      value,
       scene,
       step,
       field: raw.field ?? issue.field,
