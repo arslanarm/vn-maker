@@ -8,7 +8,6 @@
 //! `Deserialize` so wave 2 can build save slots on top of it. The visual state
 //! (background, sprites, music) is updated as events are produced, so restoring
 //! a `StoryState` restores the screen.
-#![allow(clippy::question_mark)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -16,9 +15,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    BranchCase, CompareOp, Comparison, Condition, Easing, Effect, Exit, HotspotComplete,
-    HotspotCursor, HotspotThen, InsertPosition, InsertState, LinePresentation, Position, Project,
-    Scene, SceneEffects, Step, StepPath, StepThen, Transition, Value,
+    BranchCase, CompareOp, Comparison, Condition, Easing, Effect, Exit, InsertPosition,
+    InsertState, LinePresentation, Position, Project, SceneEffects, Step, StepThen, Transition,
+    Value,
 };
 
 /// Safety net for a transition cycle with no presentable steps in one
@@ -33,7 +32,6 @@ pub const MAX_BACKLOG: usize = 200;
 pub enum Event {
     Background {
         asset: String,
-        transition: crate::transitions::ResolvedTransition,
     },
     Show {
         character: String,
@@ -41,13 +39,9 @@ pub enum Event {
         position: Position,
         /// Resolved image path from the character library, if known.
         asset: Option<String>,
-        transition: crate::transitions::ResolvedTransition,
-        move_transition: crate::transitions::ResolvedTransition,
-        expression_transition: crate::transitions::ResolvedTransition,
     },
     Hide {
         character: String,
-        transition: crate::transitions::ResolvedTransition,
     },
     /// A dialogue line. `key` is stable for this line (scene id + step index) so
     /// the player can mark it seen for skip-read-text. `speaker_name` and
@@ -113,74 +107,8 @@ pub enum Event {
         insert: String,
         transition: Option<Transition>,
     },
-    /// Waiting for the player to choose a hotspot.
-    Hotspots {
-        hotspots: Vec<HotspotViewInfo>,
-        view_id: Option<String>,
-        progress: Option<(usize, usize)>,
-        hint: Option<HotspotKey>,
-    },
     /// The story has ended (or has nowhere left to go).
     End,
-}
-
-/// A visible hotspot in the current view, with visited state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct HotspotViewInfo {
-    pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub area: Option<crate::model::HotspotArea>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target: Option<crate::model::HotspotTarget>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tooltip: Option<String>,
-    pub cursor: HotspotCursor,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hover_image: Option<String>,
-    pub required: bool,
-    pub visited: bool,
-}
-
-/// Stable identity of a visited hotspot (includes view id).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct HotspotKey {
-    pub scene: String,
-    #[serde(default)]
-    pub step_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view_id: Option<String>,
-    pub hotspot_id: String,
-}
-
-/// Pending hotspots screen. `step` is the hotspots step index; `step_id` is
-/// stable when present. `current_view` is set for multi-view investigation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PendingHotspots {
-    pub scene: String,
-    pub step: usize,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub current_view: Option<String>,
-}
-
-/// Inline examine substeps running inside a hotspot activation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ExamineState {
-    pub scene: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view_id: Option<String>,
-    pub hotspot_step: usize,
-    #[serde(default)]
-    pub hotspot_step_id: String,
-    pub hotspot_id: String,
-    pub substep: usize,
-    pub pre_camera: CameraState,
-    /// True when returning should complete an `all_required` hotspot step.
-    #[serde(default)]
-    pub complete_after: bool,
 }
 
 /// One selectable option, in display order. The index passed to
@@ -202,9 +130,6 @@ pub struct LineKey {
     /// Step index cache (legacy v1 saves and old keys).
     #[serde(default)]
     pub step: usize,
-    /// Nested step path cache (save v3); empty id falls back to `step`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<StepPath>,
 }
 
 impl LineKey {
@@ -214,7 +139,6 @@ impl LineKey {
             scene: scene.into(),
             id: String::new(),
             step,
-            path: None,
         }
     }
 
@@ -224,7 +148,6 @@ impl LineKey {
             scene: scene.into(),
             id: id.into(),
             step,
-            path: None,
         }
     }
 }
@@ -470,12 +393,6 @@ pub struct StoryState {
     pub backlog: Vec<BacklogLine>,
     /// Present while a choice is awaiting [`Story::choose`].
     pub pending: Option<PendingChoice>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pending_hotspots: Option<PendingHotspots>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub examine: Option<ExamineState>,
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub visited_hotspots: BTreeSet<HotspotKey>,
     pub finished: bool,
     /// Set when the story stopped because it hit a transition cycle (see
     /// [`Story::stuck_at`]); `finished` is also true in that case.
@@ -489,9 +406,6 @@ pub enum StoryError {
     UnknownTarget { scene: String, target: String },
     NoPendingChoice,
     InvalidChoice { index: usize, count: usize },
-    NoPendingHotspots,
-    InvalidHotspot { index: usize, count: usize },
-    UnknownView { id: String },
 }
 
 impl fmt::Display for StoryError {
@@ -505,11 +419,6 @@ impl fmt::Display for StoryError {
             StoryError::InvalidChoice { index, count } => {
                 write!(f, "choice index {index} is out of range (0..{count})")
             }
-            StoryError::NoPendingHotspots => write!(f, "there are no hotspots to choose"),
-            StoryError::InvalidHotspot { index, count } => {
-                write!(f, "hotspot index {index} is out of range (0..{count})")
-            }
-            StoryError::UnknownView { id } => write!(f, "unknown hotspot view `{id}`"),
         }
     }
 }
@@ -555,9 +464,6 @@ impl<'a> Story<'a> {
                 visual: VisualState::default(),
                 backlog: Vec::new(),
                 pending: None,
-                pending_hotspots: None,
-                examine: None,
-                visited_hotspots: BTreeSet::new(),
                 finished: false,
                 stuck: None,
             },
@@ -631,20 +537,6 @@ impl<'a> Story<'a> {
     pub fn advance(&mut self) -> Event {
         let mut transitions = 0usize;
         loop {
-            if self.state.examine.is_some() {
-                if let Some(event) = self.advance_examine() {
-                    return event;
-                }
-                continue;
-            }
-            if self.state.pending_hotspots.is_some() {
-                let pending = self.state.pending_hotspots.clone().unwrap();
-                if let Some(event) = self.hotspots_event(&pending) {
-                    return event;
-                }
-                self.state.pending_hotspots = None;
-                continue;
-            }
             if let Some(pending) = &self.state.pending {
                 return self.pending_event(pending);
             }
@@ -674,61 +566,20 @@ impl<'a> Story<'a> {
                     .map(|step| step.id().to_string())
                     .filter(|id| !id.is_empty());
                 match step {
-                    Step::Hotspots { views, .. } => {
-                        self.state.visual.current_line = None;
-                        let view_id = views.first().map(|v| v.id.clone());
-                        if let Some(view) = views.first() {
-                            if let Some(bg) = &view.background {
-                                self.state.visual.background = Some(bg.clone());
-                            }
-                            if let Some(cam) = &view.camera {
-                                self.state.visual.camera = CameraState {
-                                    zoom: cam.zoom,
-                                    x: cam.x,
-                                    y: cam.y,
-                                };
-                            }
-                        }
-                        let pending = PendingHotspots {
-                            scene: self.state.scene.clone(),
-                            step: index,
-                            step_id: Some(hotspot_step_id(scene, index, step)),
-                            current_view: view_id,
-                        };
-                        let visible = self.visible_hotspots(&pending);
-                        if visible.is_empty() {
-                            continue;
-                        }
-                        self.state.pending_hotspots = Some(pending.clone());
-                        return self.hotspots_event(&pending).unwrap_or(Event::Hotspots {
-                            hotspots: visible,
-                            view_id: pending.current_view,
-                            progress: None,
-                            hint: None,
-                        });
+                    Step::Hotspots { .. } => {
+                        continue;
                     }
-                    Step::Background {
-                        asset,
-                        transition: bg_transition,
-                        ..
-                    } => {
+                    Step::Background { asset, .. } => {
                         self.state.visual.background = Some(asset.clone());
                         self.state.visual.current_line = None;
                         return Event::Background {
                             asset: asset.clone(),
-                            transition: crate::transitions::resolve(
-                                &[bg_transition.as_ref()],
-                                None,
-                            ),
                         };
                     }
                     Step::Show {
                         character,
                         expression,
                         position,
-                        transition: show_transition,
-                        move_transition,
-                        expression_transition,
                         ..
                     } => {
                         let asset = project
@@ -748,33 +599,13 @@ impl<'a> Story<'a> {
                             expression: expression.clone(),
                             position: position.clone(),
                             asset,
-                            transition: crate::transitions::resolve(
-                                &[show_transition.as_ref()],
-                                None,
-                            ),
-                            move_transition: crate::transitions::resolve(
-                                &[move_transition.as_ref().or(show_transition.as_ref())],
-                                None,
-                            ),
-                            expression_transition: crate::transitions::resolve(
-                                &[expression_transition.as_ref().or(show_transition.as_ref())],
-                                None,
-                            ),
                         };
                     }
-                    Step::Hide {
-                        character,
-                        transition: hide_transition,
-                        ..
-                    } => {
+                    Step::Hide { character, .. } => {
                         self.state.visual.hide_sprite(character);
                         self.state.visual.current_line = None;
                         return Event::Hide {
                             character: character.clone(),
-                            transition: crate::transitions::resolve(
-                                &[hide_transition.as_ref()],
-                                None,
-                            ),
                         };
                     }
                     Step::Line {
@@ -1129,7 +960,7 @@ impl<'a> Story<'a> {
         };
 
         for effect in effects {
-            apply_effect(&mut self.state.variables, effect.clone());
+            apply_effect(&mut self.state.variables, effect);
         }
         self.state.pending = None;
         match then {
@@ -1145,600 +976,6 @@ impl<'a> Story<'a> {
                     .and_then(|scene| scene.steps.get(next))
                     .map(|step| step.id().to_string())
                     .filter(|id| !id.is_empty());
-            }
-        }
-        Ok(())
-    }
-
-    fn advance_examine(&mut self) -> Option<Event> {
-        loop {
-            let Some(mut examine) = self.state.examine.clone() else {
-                return None;
-            };
-            let step_opt = self
-                .project
-                .scene(&examine.scene)
-                .and_then(|scene| scene.steps.get(examine.hotspot_step))
-                .cloned();
-            let Some(step) = step_opt else {
-                self.state.examine = None;
-                self.state.pending_hotspots = None;
-                return None;
-            };
-            let Step::Hotspots {
-                views, hotspots, ..
-            } = &step
-            else {
-                self.state.examine = None;
-                return None;
-            };
-            let hotspot = hotspot_groups(views, hotspots)
-                .into_iter()
-                .flat_map(|(_, list)| list.iter())
-                .find(|h| h.id == examine.hotspot_id)
-                .cloned();
-            let substeps = match hotspot.and_then(|h| match h.then {
-                Some(HotspotThen::Examine { examine }) => Some(examine.steps),
-                _ => None,
-            }) {
-                Some(steps) => steps,
-                None => {
-                    self.state.examine = None;
-                    return None;
-                }
-            };
-            if examine.substep >= substeps.len() {
-                self.state.visual.camera = examine.pre_camera;
-                self.state.examine = None;
-                if examine.complete_after {
-                    self.state.pending_hotspots = None;
-                    if let Some(scene) = self.project.scene(&self.state.scene) {
-                        self.state.step_id = scene
-                            .steps
-                            .get(self.state.step)
-                            .map(|s| s.id().to_string())
-                            .filter(|id| !id.is_empty());
-                    }
-                }
-                return None;
-            }
-            let nested = substeps[examine.substep].clone();
-            examine.substep += 1;
-            self.state.examine = Some(examine.clone());
-            match nested {
-                Step::Line {
-                    id,
-                    speaker,
-                    text,
-                    presentation,
-                    caption_style,
-                } => {
-                    let key =
-                        LineKey::with_id(self.state.scene.clone(), id.clone(), examine.substep);
-                    let (speaker_name, name_color) =
-                        resolve_speaker(self.project, speaker.as_deref());
-                    let line = BacklogLine {
-                        speaker: speaker.clone(),
-                        speaker_name: speaker_name.clone(),
-                        name_color: name_color.clone(),
-                        text: text.clone(),
-                        key: key.clone(),
-                        presentation,
-                        caption_style: caption_style.clone(),
-                    };
-                    self.push_backlog(line.clone());
-                    self.state.visual.current_line = Some(line);
-                    return Some(Event::Line {
-                        speaker,
-                        speaker_name,
-                        name_color,
-                        text,
-                        key,
-                        presentation,
-                        caption_style,
-                    });
-                }
-                Step::Music { asset, looping, .. } => {
-                    self.state.visual.music = asset.as_ref().map(|asset| MusicState {
-                        asset: asset.clone(),
-                        looping,
-                    });
-                    return Some(Event::Music { asset, looping });
-                }
-                Step::Sound { asset, .. } => return Some(Event::Sound { asset }),
-                Step::Set {
-                    variable, value, ..
-                } => {
-                    self.state.variables.insert(variable, value);
-                    continue;
-                }
-                Step::SceneEffect {
-                    blur,
-                    dim,
-                    tint,
-                    tint_strength,
-                    desaturate,
-                    duration_ms,
-                    easing,
-                    ..
-                } => {
-                    let effects = &mut self.state.visual.effects;
-                    if let Some(v) = blur {
-                        effects.blur = v.clamp(0.0, 24.0);
-                    }
-                    if let Some(v) = dim {
-                        effects.dim = v.clamp(0.0, 1.0);
-                    }
-                    if let Some(v) = tint {
-                        effects.tint = Some(v);
-                    }
-                    if let Some(v) = tint_strength {
-                        effects.tint_strength = v.clamp(0.0, 1.0);
-                    }
-                    if let Some(v) = desaturate {
-                        effects.desaturate = v.clamp(0.0, 1.0);
-                    }
-                    return Some(Event::SceneEffect {
-                        effects: effects.clone(),
-                        duration_ms: duration_ms.unwrap_or(0),
-                        easing: easing.unwrap_or_default(),
-                    });
-                }
-                Step::Camera {
-                    zoom,
-                    x,
-                    y,
-                    duration_ms,
-                    easing,
-                    wait,
-                    ..
-                } => {
-                    let current = self.state.visual.camera;
-                    let (zoom, x, y) = clamp_camera(
-                        zoom.unwrap_or(current.zoom),
-                        x.unwrap_or(current.x),
-                        y.unwrap_or(current.y),
-                    );
-                    self.state.visual.camera = CameraState { zoom, x, y };
-                    return Some(Event::Camera {
-                        zoom,
-                        x,
-                        y,
-                        duration_ms: duration_ms.unwrap_or(0),
-                        easing: easing.unwrap_or_default(),
-                        wait,
-                    });
-                }
-                Step::InsertShow {
-                    insert,
-                    asset,
-                    character,
-                    expression,
-                    position,
-                    width,
-                    height,
-                    style,
-                    z,
-                    transition,
-                    ..
-                } => {
-                    let resolved_asset =
-                        if let (Some(c), Some(e)) = (character.as_ref(), expression.as_ref()) {
-                            self.project
-                                .character(c)
-                                .and_then(|ch| ch.expressions.get(e).cloned())
-                        } else {
-                            asset.clone()
-                        };
-                    let width = width.clamp(0.01, 1.0);
-                    let height = height.map(|h| h.clamp(0.01, 1.0));
-                    self.state.visual.inserts.insert(
-                        insert.clone(),
-                        InsertState {
-                            insert: insert.clone(),
-                            asset: resolved_asset.clone(),
-                            character: character.clone(),
-                            expression: expression.clone(),
-                            position,
-                            width,
-                            height,
-                            style: style.clone(),
-                            z,
-                        },
-                    );
-                    if !self.state.visual.insert_order.contains(&insert) {
-                        self.state.visual.insert_order.push(insert.clone());
-                    }
-                    return Some(Event::InsertShow {
-                        insert,
-                        asset: resolved_asset,
-                        character,
-                        expression,
-                        position,
-                        width,
-                        height,
-                        style,
-                        z,
-                        transition,
-                    });
-                }
-                Step::InsertHide {
-                    insert, transition, ..
-                } => {
-                    self.state.visual.inserts.remove(&insert);
-                    self.state.visual.insert_order.retain(|id| id != &insert);
-                    return Some(Event::InsertHide { insert, transition });
-                }
-                _ => continue,
-            }
-        }
-    }
-
-    fn visible_hotspots(&self, pending: &PendingHotspots) -> Vec<HotspotViewInfo> {
-        let Some(scene) = self.project.scene(&pending.scene) else {
-            return Vec::new();
-        };
-        let Some(step) = scene.steps.get(pending.step) else {
-            return Vec::new();
-        };
-        let Step::Hotspots {
-            hotspots, views, ..
-        } = step
-        else {
-            return Vec::new();
-        };
-        let selected = if views.is_empty() {
-            (None, hotspots.as_slice())
-        } else {
-            match pending
-                .current_view
-                .as_deref()
-                .and_then(|id| views.iter().find(|v| v.id == id))
-            {
-                Some(view) => (Some(view.id.as_str()), view.hotspots.as_slice()),
-                None => (None, &[][..]),
-            }
-        };
-        let step_id = hotspot_step_id(scene, pending.step, step);
-        let mut out = Vec::new();
-        for h in selected.1 {
-            let key = HotspotKey {
-                scene: pending.scene.clone(),
-                step_id: step_id.clone(),
-                view_id: selected.0.map(str::to_string),
-                hotspot_id: h.id.clone(),
-            };
-            if h.condition
-                .as_ref()
-                .is_some_and(|c| !evaluate_condition(&self.state.variables, c))
-            {
-                continue;
-            }
-            let visited = self.state.visited_hotspots.contains(&key);
-            if h.once && visited {
-                continue;
-            }
-            out.push(HotspotViewInfo {
-                id: h.id.clone(),
-                view_id: selected.0.map(str::to_string),
-                area: h.area.clone(),
-                target: h.target.clone(),
-                tooltip: h.tooltip.clone(),
-                cursor: h.cursor,
-                hover_image: h.hover_image.clone(),
-                required: h.required,
-                visited,
-            });
-        }
-        out
-    }
-
-    fn hotspots_event(&self, pending: &PendingHotspots) -> Option<Event> {
-        let hotspots = self.visible_hotspots(pending);
-        if hotspots.is_empty() {
-            return None;
-        }
-        let Some(scene) = self.project.scene(&pending.scene) else {
-            return None;
-        };
-        let Some(step) = scene.steps.get(pending.step) else {
-            return None;
-        };
-        let Step::Hotspots {
-            complete,
-            hotspots: flat,
-            views,
-            ..
-        } = step
-        else {
-            return None;
-        };
-        let progress = (*complete == HotspotComplete::AllRequired)
-            .then(|| self.hotspot_progress_for_step(step));
-        let hint = self.hint_target_for(pending, step, flat, views);
-        Some(Event::Hotspots {
-            hotspots,
-            view_id: pending.current_view.clone(),
-            progress,
-            hint,
-        })
-    }
-
-    fn all_hotspot_entries<'b>(
-        &self,
-        scene: &'b Scene,
-        step: &'b Step,
-        fallback_step: usize,
-    ) -> Vec<(Option<String>, &'b crate::model::Hotspot)> {
-        let Step::Hotspots {
-            hotspots, views, ..
-        } = step
-        else {
-            return Vec::new();
-        };
-        let step_id = hotspot_step_id(scene, fallback_step, step);
-        let _ = step_id;
-        let mut out = Vec::new();
-        if views.is_empty() {
-            out.extend(hotspots.iter().map(|h| (None, h)));
-        } else {
-            for v in views {
-                out.extend(v.hotspots.iter().map(|h| (Some(v.id.clone()), h)));
-            }
-        }
-        out
-    }
-
-    fn hotspot_progress_for(
-        &self,
-        scene: &Scene,
-        step: &Step,
-        step_index: usize,
-    ) -> (usize, usize) {
-        let step_id = hotspot_step_id(scene, step_index, step);
-        let mut done = 0;
-        let mut total = 0;
-        for (view_id, h) in self.all_hotspot_entries(scene, step, step_index) {
-            if !h.required {
-                continue;
-            }
-            total += 1;
-            if self.state.visited_hotspots.contains(&HotspotKey {
-                scene: self.state.scene.clone(),
-                step_id: step_id.clone(),
-                view_id,
-                hotspot_id: h.id.clone(),
-            }) {
-                done += 1;
-            }
-        }
-        (done, total)
-    }
-
-    fn hotspot_progress_for_step(&self, step: &Step) -> (usize, usize) {
-        let Some(scene) = self.project.scene(&self.state.scene) else {
-            return (0, 0);
-        };
-        let index = self
-            .state
-            .pending_hotspots
-            .as_ref()
-            .map(|p| p.step)
-            .unwrap_or(0);
-        self.hotspot_progress_for(scene, step, index)
-    }
-
-    fn hint_target_for(
-        &self,
-        pending: &PendingHotspots,
-        step: &Step,
-        flat: &[crate::model::Hotspot],
-        views: &[crate::model::HotspotView],
-    ) -> Option<HotspotKey> {
-        let scene = self.project.scene(&pending.scene)?;
-        let step_id = hotspot_step_id(scene, pending.step, step);
-        let mut view_order: Vec<Option<String>> = Vec::new();
-        if views.is_empty() {
-            view_order.push(None);
-        } else {
-            if let Some(cur) = &pending.current_view {
-                view_order.push(Some(cur.clone()));
-            }
-            for v in views {
-                if pending.current_view.as_deref() != Some(v.id.as_str()) {
-                    view_order.push(Some(v.id.clone()));
-                }
-            }
-        }
-        for view_id in view_order {
-            let list = match &view_id {
-                Some(id) => views
-                    .iter()
-                    .find(|v| &v.id == id)
-                    .map(|v| v.hotspots.as_slice())
-                    .unwrap_or(&[]),
-                None => flat,
-            };
-            for h in list {
-                if !h.required {
-                    continue;
-                }
-                let key = HotspotKey {
-                    scene: pending.scene.clone(),
-                    step_id: step_id.clone(),
-                    view_id: view_id.clone(),
-                    hotspot_id: h.id.clone(),
-                };
-                if self.state.visited_hotspots.contains(&key) {
-                    continue;
-                }
-                if h.once && self.state.visited_hotspots.contains(&key) {
-                    continue;
-                }
-                if h.condition
-                    .as_ref()
-                    .is_some_and(|c| !evaluate_condition(&self.state.variables, c))
-                {
-                    continue;
-                }
-                return Some(key);
-            }
-        }
-        None
-    }
-
-    /// Visible hotspots of the current pending hotspots step.
-    pub fn current_hotspots(&self) -> Option<Vec<HotspotViewInfo>> {
-        let pending = self.state.pending_hotspots.as_ref()?;
-        Some(self.visible_hotspots(pending))
-    }
-
-    /// Deterministic hint target for the current hotspots step.
-    pub fn hint_target(&self) -> Option<HotspotKey> {
-        let pending = self.state.pending_hotspots.as_ref()?;
-        let scene = self.project.scene(&pending.scene)?;
-        let step = scene.steps.get(pending.step)?;
-        let Step::Hotspots {
-            hotspots, views, ..
-        } = step
-        else {
-            return None;
-        };
-        self.hint_target_for(pending, step, hotspots, views)
-    }
-
-    /// Required progress `(done, total)` for an all_required hotspots step.
-    pub fn hotspot_progress(&self) -> Option<(usize, usize)> {
-        let pending = self.state.pending_hotspots.as_ref()?;
-        let scene = self.project.scene(&pending.scene)?;
-        let step = scene.steps.get(pending.step)?;
-        let Step::Hotspots { complete, .. } = step else {
-            return None;
-        };
-        (*complete == HotspotComplete::AllRequired)
-            .then(|| self.hotspot_progress_for(scene, step, pending.step))
-    }
-
-    /// Switch the current view of a pending multi-view hotspots step.
-    pub fn switch_view(&mut self, view_id: &str) -> Result<(), StoryError> {
-        let Some(pending) = self.state.pending_hotspots.clone() else {
-            return Err(StoryError::NoPendingHotspots);
-        };
-        let scene = self
-            .project
-            .scene(&pending.scene)
-            .ok_or_else(|| StoryError::UnknownScene {
-                id: pending.scene.clone(),
-            })?;
-        let step = scene
-            .steps
-            .get(pending.step)
-            .ok_or(StoryError::NoPendingHotspots)?;
-        let Step::Hotspots { views, .. } = step else {
-            return Err(StoryError::NoPendingHotspots);
-        };
-        let view =
-            views
-                .iter()
-                .find(|v| v.id == view_id)
-                .ok_or_else(|| StoryError::UnknownView {
-                    id: view_id.to_string(),
-                })?;
-        self.state.pending_hotspots = Some(PendingHotspots {
-            current_view: Some(view.id.clone()),
-            ..pending
-        });
-        if let Some(bg) = &view.background {
-            self.state.visual.background = Some(bg.clone());
-        }
-        if let Some(cam) = &view.camera {
-            self.state.visual.camera = CameraState {
-                zoom: cam.zoom,
-                x: cam.x,
-                y: cam.y,
-            };
-        }
-        Ok(())
-    }
-
-    /// Answer a pending hotspots step with an index into the last emitted list.
-    pub fn choose_hotspot(&mut self, index: usize) -> Result<(), StoryError> {
-        let Some(pending) = self.state.pending_hotspots.clone() else {
-            return Err(StoryError::NoPendingHotspots);
-        };
-        let visible = self.visible_hotspots(&pending);
-        let count = visible.len();
-        let chosen = visible
-            .get(index)
-            .cloned()
-            .ok_or(StoryError::InvalidHotspot { index, count })?;
-        let scene = self
-            .project
-            .scene(&pending.scene)
-            .ok_or_else(|| StoryError::UnknownScene {
-                id: pending.scene.clone(),
-            })?;
-        let step = scene
-            .steps
-            .get(pending.step)
-            .cloned()
-            .ok_or(StoryError::NoPendingHotspots)?;
-        let Step::Hotspots { complete, .. } = &step else {
-            return Err(StoryError::NoPendingHotspots);
-        };
-        let mut hotspot = None;
-        for (view_id, h) in self.all_hotspot_entries(scene, &step, pending.step) {
-            if view_id == chosen.view_id && h.id == chosen.id {
-                hotspot = Some(h.clone());
-                break;
-            }
-        }
-        let hotspot = hotspot.ok_or(StoryError::NoPendingHotspots)?;
-        let step_id = hotspot_step_id(scene, pending.step, &step);
-        let key = HotspotKey {
-            scene: pending.scene.clone(),
-            step_id: step_id.clone(),
-            view_id: chosen.view_id.clone(),
-            hotspot_id: chosen.id.clone(),
-        };
-        self.state.visited_hotspots.insert(key);
-        for effect in &hotspot.effects {
-            apply_effect(&mut self.state.variables, effect.clone());
-        }
-        let (done, total) = self.hotspot_progress_for(scene, &step, pending.step);
-        let step_complete = *complete == HotspotComplete::Manual || (total > 0 && done >= total);
-        match hotspot
-            .then
-            .unwrap_or(HotspotThen::Continue(crate::model::ContinueWord::Continue))
-        {
-            HotspotThen::Goto { goto } => {
-                self.state.pending_hotspots = None;
-                self.state.step = 0;
-                self.jump(goto);
-            }
-            HotspotThen::Continue(_) => {
-                if step_complete {
-                    self.state.pending_hotspots = None;
-                    self.state.step = pending.step + 1;
-                    self.state.step_id = scene
-                        .steps
-                        .get(self.state.step)
-                        .map(|s| s.id().to_string())
-                        .filter(|id| !id.is_empty());
-                }
-            }
-            HotspotThen::Examine { examine } => {
-                let _ = examine;
-                self.state.examine = Some(ExamineState {
-                    scene: pending.scene.clone(),
-                    view_id: chosen.view_id.clone(),
-                    hotspot_step: pending.step,
-                    hotspot_step_id: step_id,
-                    hotspot_id: chosen.id.clone(),
-                    substep: 0,
-                    pre_camera: self.state.visual.camera,
-                    complete_after: *complete == HotspotComplete::AllRequired && step_complete,
-                });
             }
         }
         Ok(())
@@ -1824,29 +1061,6 @@ impl<'a> Story<'a> {
             let excess = self.state.backlog.len() - MAX_BACKLOG;
             self.state.backlog.drain(0..excess);
         }
-    }
-}
-
-fn hotspot_step_id(scene: &Scene, index: usize, step: &Step) -> String {
-    let id = step.id();
-    if id.is_empty() {
-        format!("{}#{}", scene.id, index)
-    } else {
-        id.to_string()
-    }
-}
-
-fn hotspot_groups<'a>(
-    views: &'a [crate::model::HotspotView],
-    flat: &'a [crate::model::Hotspot],
-) -> Vec<(Option<&'a str>, &'a [crate::model::Hotspot])> {
-    if views.is_empty() {
-        vec![(None, flat)]
-    } else {
-        views
-            .iter()
-            .map(|v| (Some(v.id.as_str()), v.hotspots.as_slice()))
-            .collect()
     }
 }
 
@@ -2212,21 +1426,6 @@ pub fn visual_state_at(
                     "step {before}: took the first visible choice option"
                 ));
                 let _ = story.choose(0);
-            }
-            Event::Hotspots { .. } if before == step_index => {
-                return Ok(StateAt {
-                    scene: story.state.scene.clone(),
-                    step: step_index,
-                    visual: story.state.visual.clone(),
-                    line: None,
-                    choice: None,
-                    assumed,
-                    finished: false,
-                });
-            }
-            Event::Hotspots { .. } => {
-                assumed.push(format!("step {before}: took the first visible hotspot"));
-                let _ = story.choose_hotspot(0);
             }
             Event::Line { .. } if before == step_index => {
                 return Ok(StateAt {

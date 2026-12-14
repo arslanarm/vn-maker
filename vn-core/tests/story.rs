@@ -695,7 +695,7 @@ fn conditional_jump_leaves_the_scene_mid_steps() {
     let mut story = Story::new(&project).unwrap();
     loop {
         match story.advance() {
-            Event::Hide { character, .. } => {
+            Event::Hide { character } => {
                 assert_eq!(character, "anna");
                 break;
             }

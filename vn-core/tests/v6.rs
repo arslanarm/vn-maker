@@ -53,7 +53,7 @@ fn v5_to_v6_escapes_texts_and_v1_save_round_trips_without_double_escape() {
     value["story_state"]["visual"]["current_line"]["text"] = serde_json::json!("Hi {sigh}");
     let v1 = serde_json::to_string(&value).unwrap();
     let loaded = SaveSlot::from_json(&v1).unwrap();
-    assert_eq!(loaded.format_version, 3);
+    assert_eq!(loaded.format_version, 2);
     let backlog_text = &loaded.story_state.backlog[0].text;
     let current_text = &loaded
         .story_state
