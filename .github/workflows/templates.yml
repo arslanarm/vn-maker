@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
       - name: System dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       - name: Cache the full Noto CJK font
@@ -56,9 +56,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
       - name: Install binaryen (wasm-opt) and audio deps
         run: sudo apt-get update && sudo apt-get install -y binaryen libasound2-dev pkg-config
       - name: Cache the full Noto CJK font
@@ -83,7 +81,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
       - name: Build player template (MSVC)
         run: |
           cargo build -p vn-player --features runtime --release
@@ -113,9 +111,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          target: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Build universal player and .app template
         run: |
           cargo build -p vn-player --features runtime --release --target aarch64-apple-darwin
