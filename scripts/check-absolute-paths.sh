@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if matches=$(git grep -n -E '(/home/|/Users/)' -- vn-editor/ui/e2e scripts); then
+if matches=$(git grep -n -E '(/home/|/Users/)' -- vn-editor/ui/e2e scripts ':(exclude)scripts/check-absolute-paths.sh'); then
     echo "absolute home paths found in tracked e2e/scripts files:" >&2
     echo "$matches" >&2
     exit 1
