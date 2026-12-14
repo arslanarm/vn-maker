@@ -70,6 +70,11 @@ impl Default for EffectsAnim {
     }
 }
 
+/// Whether scene-effect transitions should be applied instantly.
+pub fn instant_for(still: bool, reduce_motion: bool, ctrl: bool, skip: bool) -> bool {
+    still || reduce_motion || ctrl || skip
+}
+
 impl EffectsAnim {
     pub fn current(&self) -> &SceneEffects {
         &self.current
@@ -110,6 +115,14 @@ impl EffectsAnim {
                 .clamp(0.0, 1.0),
             desaturate: lerp(self.from.desaturate, self.target.desaturate, t).clamp(0.0, 1.0),
         };
+    }
+
+    /// Snap an active animation to its target (used when instant mode turns on).
+    pub fn finish(&mut self) {
+        if self.duration_ms > 0.0 && self.elapsed_ms < self.duration_ms {
+            self.current = self.target.clone();
+            self.elapsed_ms = self.duration_ms;
+        }
     }
 
     pub fn is_done(&self) -> bool {
@@ -156,6 +169,35 @@ mod tests {
         );
         assert_eq!(anim.current().blur, 8.0);
         assert!(anim.is_done());
+    }
+
+    #[test]
+    fn instant_decision_covers_all_sources() {
+        assert!(!instant_for(false, false, false, false));
+        assert!(instant_for(true, false, false, false));
+        assert!(instant_for(false, true, false, false));
+        assert!(instant_for(false, false, true, false));
+        assert!(instant_for(false, false, false, true));
+    }
+
+    #[test]
+    fn jump_scene_effect_midpoint_is_intermediate() {
+        let mut anim = EffectsAnim::default();
+        // SceneChange resets to default before the new scene's events run.
+        anim.snap(&SceneEffects::default());
+        anim.start(
+            SceneEffects {
+                blur: 12.0,
+                dim: 0.5,
+                ..Default::default()
+            },
+            2000,
+            Easing::Linear,
+            false,
+        );
+        anim.tick(1000.0);
+        assert!((anim.current().blur - 6.0).abs() < 1e-6);
+        assert!((anim.current().dim - 0.25).abs() < 1e-6);
     }
 
     #[test]

@@ -43,7 +43,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 7;
+const SETTINGS_COUNT: usize = 8;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -69,9 +69,11 @@ fn start_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
     step_id: Option<&str>,
+    theme: &Theme,
 ) -> Result<Story<'a>, String> {
     let story = Story::start_at(project, scene)
-        .map_err(|error| format!("cannot start at scene `{scene}`: {error}"))?;
+        .map_err(|error| format!("cannot start at scene `{scene}`: {error}"))?
+        .with_transition_defaults(&theme.transitions);
     let Some(step_id) = step_id else {
         return Ok(story);
     };
@@ -86,7 +88,9 @@ fn start_story_at<'a>(
     let mut state = story.state().clone();
     state.step = index;
     state.step_id = Some(step_id.to_string());
-    Story::from_state(project, state).map_err(|error| error.to_string())
+    Story::from_state(project, state)
+        .map_err(|error| error.to_string())
+        .map(|story| story.with_transition_defaults(&theme.transitions))
 }
 
 async fn run_loaded(
@@ -126,10 +130,13 @@ async fn run_loaded(
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
+    let theme = bundle.theme().cloned().unwrap_or_default();
 
     let started = match &start_scene {
-        Some(scene) => start_story_at(project, scene, start_step.as_deref()),
-        None => Story::new(project).map_err(|error| error.to_string()),
+        Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
+        None => Story::new(project)
+            .map_err(|error| error.to_string())
+            .map(|story| story.with_transition_defaults(&theme.transitions)),
     };
     let mut story = match started {
         Ok(story) => story,
@@ -140,7 +147,6 @@ async fn run_loaded(
         }
     };
 
-    let theme = bundle.theme().cloned().unwrap_or_default();
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
     anim_reset(if crate::preview::still() {
@@ -191,12 +197,16 @@ async fn run_loaded(
         let dt = get_frame_time();
         let sw = screen_width();
         let sh = screen_height();
-        effects_set_instant(
-            crate::preview::still()
-                || persistent.settings.reduce_motion
-                || is_key_down(KeyCode::LeftControl)
-                || is_key_down(KeyCode::RightControl),
+        let fx_instant = crate::effects::instant_for(
+            crate::preview::still(),
+            persistent.settings.reduce_motion,
+            is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl),
+            ui.skip_mode,
         );
+        effects_set_instant(fx_instant);
+        if fx_instant {
+            effects_finish_if_active();
+        }
 
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
@@ -338,7 +348,6 @@ async fn run_loaded(
         if scene_now != last_scene {
             let saved = story.visual().camera;
             camera_snap(saved);
-            effects_reset(&story.visual().effects);
             anim_reset(AnimPhase::Running);
             preload_scene_animations(&bundle, bundle.project(), &scene_now, &mut ui.textures);
         }
@@ -1080,7 +1089,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 if setting_spec(*selected).is_some() {
                     return Intent::AdjustSetting(*selected, direction);
                 }
-                if matches!(*selected, 1 | 3) {
+                if matches!(*selected, 1 | 3 | 6) {
                     return Intent::ToggleSetting(*selected);
                 }
             }
@@ -1088,7 +1097,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                 match *selected {
                     i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
-                    1 | 3 => return Intent::ToggleSetting(*selected),
+                    1 | 3 | 6 => return Intent::ToggleSetting(*selected),
                     _ => {}
                 }
             }
@@ -1491,7 +1500,9 @@ fn apply<'a>(
                 }
             }
         }
-        Intent::NewGame => match Story::new(bundle.project()) {
+        Intent::NewGame => match Story::new(bundle.project())
+            .map(|story| story.with_transition_defaults(&theme.transitions))
+        {
             Ok(fresh) => {
                 *story = fresh;
                 camera_snap(story.visual().camera);
@@ -1719,7 +1730,9 @@ fn load_slot<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) {
-    match Story::from_save(bundle.project(), slot) {
+    match Story::from_save(bundle.project(), slot)
+        .map(|story| story.with_transition_defaults(&theme.transitions))
+    {
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);
@@ -1993,6 +2006,7 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
     match index {
         1 => settings.auto_advance = !settings.auto_advance,
         3 => settings.skip_unread = !settings.skip_unread,
+        6 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
     }
 }
@@ -2064,7 +2078,9 @@ fn still_story_at<'a>(
     state.backlog = at.line.clone().into_iter().collect();
     state.pending = None;
     state.finished = at.finished;
-    let story = Story::from_state(project, state).map_err(|error| error.to_string())?;
+    let story = Story::from_state(project, state)
+        .map_err(|error| error.to_string())?
+        .with_transition_defaults(&theme.transitions);
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
     Ok((story, screen))
 }
@@ -2132,9 +2148,12 @@ fn pump(
                 duration_ms,
                 easing,
             } => {
-                effects_start(effects, duration_ms, easing, crate::preview::still());
+                effects_start(effects, duration_ms, easing, effects_instant_flag());
             }
-            Event::InsertShow { .. } | Event::InsertHide { .. } => {}
+            Event::SceneChange { .. } => {
+                effects_reset(&vn_core::model::SceneEffects::default());
+            }
+            Event::InsertShow { .. } | Event::InsertHide { .. } | Event::Hotspots { .. } => {}
             Event::Camera {
                 zoom,
                 x,
@@ -2611,6 +2630,14 @@ fn draw_all(
 }
 
 static EFFECTS_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn effects_instant_flag() -> bool {
+    EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn effects_finish_if_active() {
+    EFFECTS.with(|cell| cell.borrow_mut().finish());
+}
 
 fn effects_set_instant(instant: bool) {
     EFFECTS_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
@@ -4600,6 +4627,7 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
         strings.settings.skip_unread.clone(),
         strings.settings.music_volume.clone(),
         strings.settings.sound_volume.clone(),
+        strings.settings.reduce_motion.clone(),
         strings.menu.back.clone(),
     ]
 }
@@ -4787,10 +4815,11 @@ fn draw_settings(
                 }
             }
             None => {
-                let on = if index == 1 {
-                    settings.auto_advance
-                } else {
-                    settings.skip_unread
+                let on = match index {
+                    1 => settings.auto_advance,
+                    3 => settings.skip_unread,
+                    6 => settings.reduce_motion,
+                    _ => false,
                 };
                 let switch = Rect {
                     x: row.x + row.w - layout.w(18.0) - layout.w(checkbox.width),
@@ -5967,6 +5996,8 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
+        toggle_setting(&mut settings, 6);
+        assert!(settings.reduce_motion);
     }
 
     #[test]
@@ -6490,11 +6521,12 @@ mod tests {
         );
         let project = vn_core::Project::from_files(files).unwrap();
 
-        let story = start_story_at(&project, "s", Some("s2")).expect("start at s2");
+        let theme = Theme::default();
+        let story = start_story_at(&project, "s", Some("s2"), &theme).expect("start at s2");
         assert_eq!(story.state().step, 1);
         assert_eq!(story.state().step_id.as_deref(), Some("s2"));
 
-        let missing = start_story_at(&project, "s", Some("nope")).unwrap_err();
+        let missing = start_story_at(&project, "s", Some("nope"), &theme).unwrap_err();
         assert!(missing.contains("unknown step `nope`"), "{missing}");
     }
 

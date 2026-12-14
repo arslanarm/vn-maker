@@ -12,7 +12,7 @@ import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
-import { t, tp } from "../i18n";
+import { t, tp, type MessageKey } from "../i18n";
 
 export type Value = boolean | number | string;
 export type StepType = Step["type"];
@@ -43,7 +43,14 @@ export const STEP_TYPES: { type: StepType; label: string }[] = [
   { type: "set", label: "Set variable" },
   { type: "camera", label: "Camera" },
   { type: "camera_shake", label: "Camera shake" },
+  { type: "scene_effect", label: "Scene effect" },
+  { type: "insert_show", label: "Show insert" },
+  { type: "insert_hide", label: "Hide insert" },
 ];
+
+export function stepKindKey(type: StepType): MessageKey {
+  return `step.${type}` as MessageKey;
+}
 
 export const EXIT_TYPES: { type: Exit["type"]; label: string }[] = [
   { type: "goto", label: "Go to scene" },
@@ -149,14 +156,15 @@ export function createStep(
       return {
         type,
         id,
-        insert: "",
+        insert: "insert",
+        asset: null,
         position: { x: 0.5, y: 0.43 },
         width: 0.24,
         style: "default",
         z: 0,
       };
     case "insert_hide":
-      return { type, id, insert: "" };
+      return { type, id, insert: "insert" };
     case "hotspots":
       return { type, id, complete: "manual" };
   }
@@ -334,6 +342,18 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
       return step.asset ? `${step.asset}${step.loop ? ` ${t("summary.loop")}` : ""}` : t("summary.stopMusic");
     case "sound":
       return step.asset || t("summary.noSound");
+    case "scene_effect": {
+      const parts: string[] = [];
+      if (step.blur != null) parts.push(`blur ${Math.round(step.blur * 10) / 10}`);
+      if (step.dim != null) parts.push(`dim ${Math.round(step.dim * 100) / 100}`);
+      if (step.tint) parts.push(`tint ${step.tint}`);
+      if (step.desaturate != null) parts.push(`desat ${Math.round(step.desaturate * 100) / 100}`);
+      return parts.length ? parts.join(" · ") : t("summary.emptyEffect");
+    }
+    case "insert_show":
+      return `${step.insert || "?"} · ${step.style || "default"}`;
+    case "insert_hide":
+      return step.insert || "?";
     case "set":
       {
         const variable = variables.find((item) => item.id === step.variable);
@@ -346,7 +366,7 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
         return `${step.variable || "?"} = ${value}`;
       }
     default:
-      return step.type;
+      return t(stepKindKey(step.type));
   }
 }
 

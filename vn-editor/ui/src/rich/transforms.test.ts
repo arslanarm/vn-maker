@@ -60,12 +60,16 @@ describe("rich text toolbar transforms", () => {
     expect(toggleTag("fast", 0, 4, speedTag(2)).value).toBe("{speed=2}fast{/speed}");
   });
 
-  it("inserts a pause tag at the caret or replaces the selection", () => {
+  it("inserts a pause tag at the caret without deleting a selection", () => {
     expect(insertWait("abcd", 2, 2, 0.5)).toEqual({
       value: "ab{w=0.5}cd",
       start: 9,
       end: 9,
     });
-    expect(insertWait("abcd", 1, 3, 1).value).toBe("a{w=1}d");
+    expect(insertWait("abcd", 1, 3, 1)).toEqual({
+      value: "a{w=1}bcd",
+      start: 6,
+      end: 6,
+    });
   });
 });

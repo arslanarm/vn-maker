@@ -86,6 +86,7 @@ test("line presentation toggles to a caption, hides the speaker and previews as 
 
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(page.locator('select[data-issue-field="speaker"]')).toBeVisible();
+  await expect(page.locator('select[data-issue-field="speaker"]')).toHaveValue("anna");
   await page.getByTestId("line-caption").click();
   await expect(page.locator('select[data-issue-field="speaker"]')).toHaveCount(0);
   await expect(page.locator('select[data-issue-field="caption_style"]')).toBeVisible();
@@ -94,7 +95,9 @@ test("line presentation toggles to a caption, hides the speaker and previews as 
   await expect(player.locator("#still-line .still-speaker")).toHaveCount(0);
 
   await page.getByTestId("line-box").click();
-  await expect(page.locator('select[data-issue-field="speaker"]')).toBeVisible();
+  const speaker = page.locator('select[data-issue-field="speaker"]');
+  await expect(speaker).toBeVisible();
+  await expect(speaker).toHaveValue("anna");
   await expect(player.locator("#still-line")).not.toHaveClass(/caption/);
 });
 
