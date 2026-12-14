@@ -338,6 +338,7 @@ async fn run_loaded(
         if scene_now != last_scene {
             let saved = story.visual().camera;
             camera_snap(saved);
+            inserts_reset(story.visual());
             anim_reset(AnimPhase::Running);
             preload_scene_animations(&bundle, bundle.project(), &scene_now, &mut ui.textures);
         }
@@ -1726,6 +1727,7 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);
+            inserts_reset(story.visual());
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -2102,6 +2104,7 @@ fn apply_still_request<'a>(
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
+            inserts_reset(story.visual());
             anim_reset(AnimPhase::Still);
             true
         }
@@ -2130,11 +2133,36 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
-            Event::SceneEffect { .. }
-            | Event::InsertShow { .. }
-            | Event::InsertHide { .. }
-            | Event::Hotspots { .. }
-            | Event::SceneChange { .. } => {}
+            Event::SceneEffect { .. } | Event::Hotspots { .. } | Event::SceneChange { .. } => {}
+            Event::InsertShow {
+                insert,
+                asset,
+                character,
+                expression,
+                position,
+                width,
+                height,
+                style,
+                z,
+                transition,
+                ..
+            } => {
+                let state = vn_core::model::InsertState {
+                    insert,
+                    asset,
+                    character,
+                    expression,
+                    position,
+                    width,
+                    height,
+                    style,
+                    z,
+                };
+                insert_show(state, transition, effects_instant_flag());
+            }
+            Event::InsertHide { insert, transition } => {
+                insert_hide(&insert, transition, effects_instant_flag());
+            }
             Event::Camera {
                 zoom,
                 x,
@@ -2610,6 +2638,274 @@ fn draw_all(
     }
 }
 
+fn effects_instant_flag() -> bool {
+    crate::preview::still()
+        || is_key_down(KeyCode::LeftControl)
+        || is_key_down(KeyCode::RightControl)
+}
+
+struct InsertAnim {
+    state: vn_core::model::InsertState,
+    elapsed_ms: f64,
+    duration_ms: f64,
+    kind: vn_core::model::TransitionKind,
+    easing: vn_core::model::Easing,
+    scale_from: f64,
+    exiting: bool,
+}
+
+thread_local! {
+    static INSERTS: RefCell<Vec<InsertAnim>> = const { RefCell::new(Vec::new()) };
+}
+
+fn inserts_reset(visual: &vn_core::story::VisualState) {
+    let mut list = Vec::new();
+    for id in &visual.insert_order {
+        if let Some(state) = visual.inserts.get(id) {
+            list.push(InsertAnim {
+                state: state.clone(),
+                elapsed_ms: 0.0,
+                duration_ms: 0.0,
+                kind: vn_core::model::TransitionKind::None,
+                easing: vn_core::model::Easing::Linear,
+                scale_from: 0.85,
+                exiting: false,
+            });
+        }
+    }
+    INSERTS.with(|cell| *cell.borrow_mut() = list);
+}
+
+fn insert_show(
+    state: vn_core::model::InsertState,
+    transition: Option<vn_core::model::Transition>,
+    instant: bool,
+) {
+    let tr = transition.unwrap_or_default();
+    let duration = if instant {
+        0.0
+    } else {
+        tr.duration_ms.unwrap_or(0.0)
+    };
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        list.retain(|a| a.state.insert != state.insert || a.exiting);
+        if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert) {
+            existing.state = state;
+            existing.elapsed_ms = 0.0;
+            existing.duration_ms = duration;
+            existing.kind = tr.kind.unwrap_or_default();
+            existing.easing = tr.easing.unwrap_or_default();
+            existing.scale_from = tr.scale_from.unwrap_or(0.85);
+            existing.exiting = false;
+        } else {
+            list.push(InsertAnim {
+                state,
+                elapsed_ms: 0.0,
+                duration_ms: duration,
+                kind: tr.kind.unwrap_or_default(),
+                easing: tr.easing.unwrap_or_default(),
+                scale_from: tr.scale_from.unwrap_or(0.85),
+                exiting: false,
+            });
+        }
+    });
+}
+
+fn insert_hide(insert: &str, transition: Option<vn_core::model::Transition>, instant: bool) {
+    let tr = transition.unwrap_or_default();
+    let duration = if instant {
+        0.0
+    } else {
+        tr.duration_ms.unwrap_or(0.0)
+    };
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        if let Some(a) = list
+            .iter_mut()
+            .find(|a| a.state.insert == insert && !a.exiting)
+        {
+            if duration <= 0.0 {
+                list.retain(|a| a.state.insert != insert);
+            } else {
+                a.exiting = true;
+                a.elapsed_ms = 0.0;
+                a.duration_ms = duration;
+                a.kind = tr.kind.unwrap_or_default();
+                a.easing = tr.easing.unwrap_or_default();
+                a.scale_from = tr.scale_to.unwrap_or(0.85);
+            }
+        }
+    });
+}
+
+fn effects_ease(kind: vn_core::model::Easing, t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    match kind {
+        vn_core::model::Easing::Linear => t,
+        vn_core::model::Easing::EaseIn => t * t,
+        vn_core::model::Easing::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
+        vn_core::model::Easing::EaseInOut => {
+            if t < 0.5 {
+                2.0 * t * t
+            } else {
+                1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_inserts(
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+    dt_ms: f64,
+    _instant: bool,
+) {
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        for a in list.iter_mut() {
+            if a.duration_ms > 0.0 {
+                a.elapsed_ms = (a.elapsed_ms + dt_ms.max(0.0)).min(a.duration_ms);
+            }
+        }
+        list.retain(|a| !(a.exiting && a.elapsed_ms >= a.duration_ms));
+        let mut order: Vec<usize> = (0..list.len()).collect();
+        order.sort_by_key(|&i| (list[i].state.z, i));
+        for index in order {
+            let a = &list[index];
+            let state = &a.state;
+            let t = if a.duration_ms <= 0.0 {
+                1.0
+            } else {
+                a.elapsed_ms / a.duration_ms
+            };
+            let t = effects_ease(a.easing, t);
+            let progress = if a.exiting { 1.0 - t } else { t };
+            let use_fade = matches!(
+                a.kind,
+                vn_core::model::TransitionKind::Fade
+                    | vn_core::model::TransitionKind::Dissolve
+                    | vn_core::model::TransitionKind::FadeZoom
+            );
+            let use_scale = matches!(
+                a.kind,
+                vn_core::model::TransitionKind::Zoom | vn_core::model::TransitionKind::FadeZoom
+            );
+            let alpha = if a.exiting || use_fade { progress } else { 1.0 };
+            let scale = if use_scale {
+                if a.exiting {
+                    1.0 + (a.scale_from - 1.0) * t
+                } else {
+                    a.scale_from + (1.0 - a.scale_from) * t
+                }
+            } else {
+                1.0
+            };
+            let Some(asset) = state.asset.as_deref() else {
+                continue;
+            };
+            let texture = textures.get(bundle, asset);
+            let style = theme
+                .inserts
+                .styles
+                .get(&state.style)
+                .or_else(|| theme.inserts.styles.get("default"))
+                .cloned()
+                .unwrap_or_default();
+            let pad_x = layout.w(style.padding.left + style.padding.right);
+            let pad_y = layout.h(style.padding.top + style.padding.bottom);
+            let base_w = state.width as f32 * sw;
+            let (aspect, base_h) = match (&texture, state.height) {
+                (_, Some(h)) => (None, h as f32 * sh),
+                (Some(tex), None) if tex.width() > 0.0 => {
+                    (Some(tex.height() / tex.width()), base_w)
+                }
+                _ => (None, base_w),
+            };
+            let w = base_w;
+            let mut h = if aspect.is_some() && state.height.is_none() {
+                base_w
+            } else {
+                base_h
+            };
+            // Content keeps its aspect inside padding; the frame wraps it.
+            if let (Some(a), None) = (aspect, state.height) {
+                h = (base_w) * a;
+            }
+            let outer_w = w * scale as f32;
+            let outer_h = h * scale as f32;
+            let cx = state.position.x as f32 * sw;
+            let cy = state.position.y as f32 * sh;
+            let outer = Area {
+                x: cx - outer_w / 2.0,
+                y: cy - outer_h / 2.0,
+                w: outer_w,
+                h: outer_h,
+            };
+            if let Some(shadow) = &style.shadow {
+                let mut color = theme_color(&shadow.color);
+                color.a *= alpha as f32;
+                draw_rectangle(
+                    outer.x + layout.w(shadow.offset_x),
+                    outer.y + layout.h(shadow.offset_y),
+                    outer.w,
+                    outer.h,
+                    color,
+                );
+            }
+            draw_panel(
+                outer,
+                style.background.as_deref().unwrap_or("#000000"),
+                style.opacity * alpha as f64,
+                style.frame.as_deref(),
+                &style.slice,
+                &style.border,
+                bundle,
+                textures,
+                layout,
+            );
+            if let Some(tex) = &texture {
+                let content = Area {
+                    x: outer.x + pad_x * scale as f32,
+                    y: outer.y + pad_y * scale as f32,
+                    w: (outer.w - pad_x * 2.0 * scale as f32).max(1.0),
+                    h: (outer.h - pad_y * 2.0 * scale as f32).max(1.0),
+                };
+                let tex_aspect = tex.height() / tex.width().max(1.0);
+                let box_aspect = content.h / content.w.max(1.0);
+                let (dw, dh) = if tex_aspect > box_aspect {
+                    (content.w, content.w * tex_aspect)
+                } else {
+                    (content.h / tex_aspect.max(0.0001), content.h)
+                };
+                let dst = Area {
+                    x: content.x + (content.w - dw) / 2.0,
+                    y: content.y + (content.h - dh) / 2.0,
+                    w: dw,
+                    h: dh,
+                };
+                let mut tint = WHITE;
+                tint.a = (style.opacity * alpha) as f32;
+                draw_texture_ex(
+                    tex,
+                    dst.x,
+                    dst.y,
+                    tint,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(dst.w, dst.h)),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    });
+}
+
 struct CameraAnim {
     current: CameraState,
     from: CameraState,
@@ -2935,6 +3231,16 @@ fn draw_world(
     }
     draw_sprites(
         visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+    );
+    draw_inserts(
+        bundle,
+        textures,
+        theme,
+        layout,
+        sw,
+        sh,
+        get_frame_time() as f64 * 1000.0,
+        effects_instant_flag(),
     );
 
     match screen {
