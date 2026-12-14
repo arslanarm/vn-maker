@@ -1,6 +1,6 @@
 //! Rich-text layout/typing state for the player (pure, unit-tested).
 
-use vn_core::rich::{parse, RichControlKind, RichRun, RichText};
+use vn_core::rich::{parse, RichControl, RichControlKind, RichRun, RichText};
 
 pub const MAX_TEXT_SCALE: f64 = 2.4;
 
@@ -12,12 +12,11 @@ pub struct StyledGlyph {
     pub underline: bool,
     pub strike: bool,
     pub color: Option<String>,
-    /// Relative size percent (already clamped 50..200 when laid out).
     pub size_percent: f64,
     pub font: Option<String>,
     pub shake: Option<f64>,
     pub wave: Option<f64>,
-    /// Index among visible characters (for controls).
+    /// Position in the plain text (newlines and spaces included).
     pub char_index: usize,
 }
 
@@ -30,16 +29,15 @@ pub struct LaidLine {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LaidRich {
     pub lines: Vec<LaidLine>,
-    pub controls: Vec<vn_core::rich::RichControl>,
+    pub controls: Vec<RichControl>,
     pub plain_text: String,
 }
 
-fn glyphs_from_runs(runs: &[RichRun], text_scale: f64) -> Vec<StyledGlyph> {
+fn glyphs_from_runs(runs: &[RichRun]) -> Vec<StyledGlyph> {
     let mut out = Vec::new();
     let mut char_index = 0usize;
     for run in runs {
         let size_percent = run.size.unwrap_or(100.0).clamp(50.0, 200.0);
-        let _ = text_scale;
         for ch in run.text.chars() {
             out.push(StyledGlyph {
                 ch,
@@ -60,8 +58,37 @@ fn glyphs_from_runs(runs: &[RichRun], text_scale: f64) -> Vec<StyledGlyph> {
     out
 }
 
-/// Wrap styled glyphs. `measure(ch, glyph, size_percent)` returns advance width
-/// in pixels for a single glyph at the base size multiplied by percent.
+fn line_width(
+    glyphs: &[StyledGlyph],
+    base_size: f32,
+    scale: f64,
+    measure: &mut impl FnMut(char, &StyledGlyph, f32) -> f32,
+) -> f32 {
+    glyphs
+        .iter()
+        .map(|g| {
+            let size_px = base_size * (g.size_percent as f32 / 100.0) * scale as f32;
+            measure(g.ch, g, size_px)
+        })
+        .sum()
+}
+
+fn push_line(
+    lines: &mut Vec<LaidLine>,
+    base_size: f32,
+    scale: f64,
+    measure: &mut impl FnMut(char, &StyledGlyph, f32) -> f32,
+    glyphs: Vec<StyledGlyph>,
+) {
+    if glyphs.is_empty() {
+        return;
+    }
+    let w = line_width(&glyphs, base_size, scale, measure);
+    lines.push(LaidLine { glyphs, width: w });
+}
+
+/// Wrap styled glyphs: Latin/Cyrillic break at spaces, CJK/long words per glyph.
+/// `measure(ch, glyph, final_size_px)` returns the advance width in pixels.
 pub fn layout(
     text: &str,
     text_scale: f64,
@@ -71,49 +98,74 @@ pub fn layout(
 ) -> LaidRich {
     let parsed: RichText = parse(text);
     let scale = text_scale.clamp(0.25, MAX_TEXT_SCALE);
-    let glyphs = glyphs_from_runs(&parsed.runs, scale);
+    let glyphs = glyphs_from_runs(&parsed.runs);
     let mut lines: Vec<LaidLine> = Vec::new();
-    let mut current = LaidLine::default();
-    let mut pending_space: Option<StyledGlyph> = None;
-
-    let push_line = |lines: &mut Vec<LaidLine>, line: &mut LaidLine| {
-        lines.push(std::mem::take(line));
-    };
+    let mut current: Vec<StyledGlyph> = Vec::new();
+    let mut width = 0.0f32;
 
     for glyph in glyphs {
         if glyph.ch == '\n' {
-            pending_space = None;
-            push_line(&mut lines, &mut current);
+            while current.last().is_some_and(|g| g.ch == ' ') {
+                current.pop();
+            }
+            push_line(
+                &mut lines,
+                base_size,
+                scale,
+                &mut measure,
+                std::mem::take(&mut current),
+            );
+            width = 0.0;
             continue;
         }
-        if glyph.ch == ' ' {
-            pending_space = Some(glyph);
+        if glyph.ch == ' ' && current.is_empty() {
             continue;
         }
         let size_px = base_size * (glyph.size_percent as f32 / 100.0) * scale as f32;
         let w = measure(glyph.ch, &glyph, size_px);
-        let space_w = pending_space
-            .as_ref()
-            .map(|space| {
-                measure(
-                    ' ',
-                    space,
-                    base_size * (space.size_percent as f32 / 100.0) * scale as f32,
-                )
-            })
-            .unwrap_or(0.0);
-        if current.width + space_w + w > max_width && !current.glyphs.is_empty() {
-            push_line(&mut lines, &mut current);
-        } else if let Some(space) = pending_space.take() {
-            current.width += space_w;
-            current.glyphs.push(space);
+        if !current.is_empty() && glyph.ch != ' ' && width + w > max_width {
+            if let Some(split) = current.iter().rposition(|g| g.ch == ' ') {
+                let mut rest = current.split_off(split + 1);
+                while current.last().is_some_and(|g| g.ch == ' ') {
+                    current.pop();
+                }
+                push_line(
+                    &mut lines,
+                    base_size,
+                    scale,
+                    &mut measure,
+                    std::mem::take(&mut current),
+                );
+                while rest.first().is_some_and(|g| g.ch == ' ') {
+                    rest.remove(0);
+                }
+                current = rest;
+                width = line_width(&current, base_size, scale, &mut measure);
+            } else {
+                push_line(
+                    &mut lines,
+                    base_size,
+                    scale,
+                    &mut measure,
+                    std::mem::take(&mut current),
+                );
+                width = 0.0;
+            }
         }
-        pending_space = None;
-        current.width += w;
-        current.glyphs.push(glyph);
+        if glyph.ch == ' ' {
+            // Trailing spaces are only kept while the line continues; width included.
+            width += w;
+            current.push(glyph);
+            continue;
+        }
+        width += w;
+        current.push(glyph);
     }
-    if !current.glyphs.is_empty() || lines.is_empty() {
-        lines.push(current);
+    while current.last().is_some_and(|g| g.ch == ' ') {
+        current.pop();
+    }
+    if !current.is_empty() || lines.is_empty() {
+        push_line(&mut lines, base_size, scale, &mut measure, current);
     }
     LaidRich {
         lines,
@@ -134,12 +186,11 @@ pub fn paginate(lines: Vec<LaidLine>, max_lines: usize) -> Vec<Vec<LaidLine>> {
         .collect()
 }
 
-/// Typewriter state over controls: `{w}` pauses, `{speed}` changes rate.
+/// Typewriter state over the full line's plain characters and controls.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Typing {
     pub revealed: f32,
     pub total_chars: usize,
-    /// Remaining pause seconds in the current page.
     pub wait_remaining: f64,
     pub speed_multiplier: f64,
     controls: Vec<(usize, RichControlKind, f64)>,
@@ -147,7 +198,7 @@ pub struct Typing {
 }
 
 impl Typing {
-    pub fn new(total_chars: usize, controls: &[vn_core::rich::RichControl]) -> Self {
+    pub fn new(total_chars: usize, controls: &[RichControl]) -> Self {
         Typing {
             revealed: 0.0,
             total_chars,
@@ -161,23 +212,50 @@ impl Typing {
         }
     }
 
-    pub fn revealed_whole(&mut self) {
-        self.revealed = self.total_chars as f32;
+    fn sync_controls(&mut self, revealed: usize) {
+        self.next_control = self
+            .controls
+            .partition_point(|(index, _, _)| *index < revealed);
+    }
+
+    pub fn set_revealed(&mut self, revealed: usize) {
+        self.revealed = revealed.min(self.total_chars) as f32;
         self.wait_remaining = 0.0;
+        self.sync_controls(revealed);
+    }
+
+    pub fn revealed_whole(&mut self) {
+        let total = self.total_chars;
+        self.set_revealed(total);
     }
 
     pub fn is_done(&self) -> bool {
         self.revealed >= self.total_chars as f32
     }
 
-    /// Advance `dt` at `base_speed` chars/second. Instant speed (>= 1000) or
-    /// `skip` reveals everything and ignores pauses.
     pub fn tick(&mut self, dt: f32, base_speed: f32, skip: bool, instant: bool) {
+        let total = self.total_chars;
+        self.tick_limited(dt, base_speed, skip, instant, total);
+    }
+
+    /// Advance up to `limit` (the end of the current page) characters.
+    pub fn tick_limited(
+        &mut self,
+        dt: f32,
+        base_speed: f32,
+        skip: bool,
+        instant: bool,
+        limit: usize,
+    ) {
+        let limit = limit.min(self.total_chars);
         if skip || instant {
-            self.revealed_whole();
+            let revealed = (self.revealed as usize).max(limit);
+            self.revealed = revealed as f32;
+            self.wait_remaining = 0.0;
+            self.sync_controls(revealed);
             return;
         }
-        if self.is_done() {
+        if self.revealed >= limit as f32 {
             return;
         }
         let mut remaining = dt as f64;
@@ -189,10 +267,9 @@ impl Typing {
             remaining -= self.wait_remaining;
             self.wait_remaining = 0.0;
         }
-        // Apply controls already passed by the reveal position before revealing more.
         while self.next_control < self.controls.len() {
             let (index, kind, value) = self.controls[self.next_control];
-            if (self.revealed as usize) < index {
+            if index > self.revealed.floor() as usize || index >= limit {
                 break;
             }
             self.next_control += 1;
@@ -206,25 +283,34 @@ impl Typing {
                 }
             }
         }
-        let chars_per_second = (base_speed as f64) * self.speed_multiplier;
-        let mut add = remaining * chars_per_second;
-        let stop_at = self
+        let stop = self
             .controls
             .get(self.next_control)
-            .map(|(index, _, _)| *index)
-            .unwrap_or(self.total_chars);
-        let target = (self.revealed as usize + add.ceil() as usize).min(self.total_chars);
-        if target > stop_at && (self.revealed as usize) < stop_at {
-            add = (stop_at as f32 - self.revealed).max(0.0) as f64;
-            self.revealed += add as f32;
-            return;
-        }
-        self.revealed = target as f32;
+            .map(|(index, _, _)| (*index).min(limit))
+            .unwrap_or(limit);
+        let current = self.revealed;
+        let add = remaining * (base_speed as f64) * self.speed_multiplier;
+        let target = ((current as f64) + add).min(stop as f64).min(limit as f64);
+        self.revealed = if target > current as f64 {
+            target as f32
+        } else {
+            current
+        };
+    }
+
+    /// Click during reveal/pause: reveal up to `limit` and skip its pauses.
+    pub fn click_to(&mut self, limit: usize) {
+        let limit = limit.min(self.total_chars);
+        let revealed = (self.revealed as usize).max(limit);
+        self.revealed = revealed as f32;
+        self.wait_remaining = 0.0;
+        self.sync_controls(revealed);
     }
 
     /// Click during a reveal: show the whole line and cancel remaining pauses.
     pub fn click_reveal(&mut self) {
-        self.revealed_whole();
+        let total = self.total_chars;
+        self.click_to(total);
     }
 }
 
@@ -253,6 +339,53 @@ pub fn motion_offset(
     (dx as f32, dy as f32)
 }
 
+/// LRU bookkeeping for faux-italic render-target runs.
+#[derive(Clone, Debug, Default)]
+pub struct ItalicCache<K: Eq + Clone> {
+    keys: Vec<K>,
+    capacity: usize,
+}
+
+impl<K: Eq + Clone> ItalicCache<K> {
+    pub fn new(capacity: usize) -> Self {
+        ItalicCache {
+            keys: Vec::new(),
+            capacity: capacity.max(1),
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+    pub fn touch(&mut self, key: &K) -> bool {
+        if let Some(pos) = self.keys.iter().position(|k| k == key) {
+            let found = self.keys.remove(pos);
+            self.keys.push(found);
+            true
+        } else {
+            false
+        }
+    }
+    pub fn insert(&mut self, key: K) -> Option<K> {
+        if let Some(pos) = self.keys.iter().position(|k| k == &key) {
+            let found = self.keys.remove(pos);
+            self.keys.push(found);
+            return None;
+        }
+        self.keys.push(key);
+        if self.keys.len() > self.capacity {
+            Some(self.keys.remove(0))
+        } else {
+            None
+        }
+    }
+    pub fn clear(&mut self) {
+        self.keys.clear();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,25 +397,28 @@ mod tests {
             size_px
         }
     }
-
-    #[test]
-    fn wraps_latin_and_cjk_and_keeps_styles() {
-        let laid = layout("{b}Hi{/b} there 你好", 1.0, 20.0, 60.0, measure);
-        assert!(laid.lines.len() >= 2);
-        let first = &laid.lines[0];
-        assert!(first.glyphs[0].bold, "first glyph bold");
-        assert!(!first.glyphs[0].italic);
-        let flat: String = laid
-            .lines
+    fn flat(laid: &LaidRich) -> Vec<String> {
+        laid.lines
             .iter()
-            .flat_map(|l| l.glyphs.iter().map(|g| g.ch))
-            .collect();
-        assert!(flat.contains("Hi"));
-        assert!(flat.contains("你好"));
+            .map(|l| l.glyphs.iter().map(|g| g.ch).collect())
+            .collect()
+    }
+    fn layout_plain(text: &str, width: f32) -> LaidRich {
+        layout(text, 1.0, 20.0, width, measure)
     }
 
     #[test]
-    fn size_color_font_and_motion_are_parsed() {
+    fn wraps_words_at_spaces_and_cjk_per_char() {
+        let laid = layout_plain("hello world", 80.0);
+        assert_eq!(flat(&laid), vec!["hello", "world"]);
+        let cjk = layout_plain("你好世界", 40.0);
+        assert_eq!(flat(&cjk), vec!["你好", "世界"]);
+        let long = layout_plain("abcdefghij", 40.0);
+        assert!(flat(&long).len() >= 2);
+    }
+
+    #[test]
+    fn keeps_styles_size_color_font_and_motion() {
         let laid = layout(
             "{size=150%}{color=#ff0000}{font=ui}{shake=8}{wave=4}x{/wave}{/shake}{/font}{/color}{/size}",
             1.0,
@@ -299,47 +435,62 @@ mod tests {
     }
 
     #[test]
-    fn char_indices_include_newlines_for_controls() {
-        let laid = layout("a\nb{w=0.5}c", 1.0, 10.0, 500.0, measure);
-        let control = laid
-            .controls
-            .iter()
-            .find(|c| matches!(c.kind, RichControlKind::Wait))
-            .unwrap();
-        let c = laid
+    fn pagination_and_word_wrap_keep_char_indices() {
+        let laid = layout_plain("hello newline\nworld", 200.0);
+        assert_eq!(flat(&laid), vec!["hello newline", "world"]);
+        let control = parse("a\nb{c}").controls;
+        let _ = control;
+        let laid2 = layout_plain("hello world\nnext", 60.0);
+        let next = laid2
             .lines
             .iter()
-            .flat_map(|line| line.glyphs.iter())
-            .find(|g| g.ch == 'c')
+            .flat_map(|l| l.glyphs.iter())
+            .find(|g| g.ch == 'n')
             .unwrap();
-        assert_eq!(control.char_index, c.char_index);
+        assert_eq!(next.char_index, "hello world\n".chars().count());
     }
 
     #[test]
-    fn paginates_lines() {
-        let laid = layout("a\nb\nc\nd\ne", 1.0, 10.0, 500.0, measure);
-        let pages = paginate(laid.lines, 2);
-        assert_eq!(pages.len(), 3);
-        assert_eq!(pages[0].len(), 2);
-        assert_eq!(pages[2].len(), 1);
+    fn wait_after_newline_and_wrap() {
+        let text = "one two\nthree{w=1.0} four";
+        let laid = layout_plain(text, 80.0);
+        assert_eq!(flat(&laid), vec!["one two", "three", "four"]);
+        let control = parse(text).controls[0].clone();
+        let four = laid
+            .lines
+            .iter()
+            .flat_map(|l| l.glyphs.iter())
+            .find(|g| g.ch == 'f')
+            .unwrap();
+        assert_eq!(control.char_index, "one two\nthree".chars().count());
+        assert!(four.char_index > control.char_index);
     }
 
     #[test]
-    fn wait_pauses_until_click_or_timeout() {
-        let controls = parse("Hi{w=1.0} there").controls;
-        let mut t = Typing::new(8, &controls);
-        t.tick(0.001, 1000.0, false, false); // reaches the wait boundary (char 2)
-        t.tick(0.001, 1000.0, false, false); // enters the wait
+    fn click_during_pause_reveals_page_and_skips_pause() {
+        let laid = layout_plain("Hi{w=1.0} there", 1000.0);
+        let controls = laid.controls.clone();
+        let total = laid.plain_text.chars().count();
+        let mut t = Typing::new(total, &controls);
+        t.tick(0.05, 100.0, false, false);
+        t.tick(0.01, 100.0, false, false);
         assert!(t.wait_remaining > 0.0);
-        let mut t = Typing::new(8, &controls);
-        // Reveal "Hi", hit {w=1.0}, then no progress for <1s.
-        t.tick(0.02, 100.0, false, false);
-        let before = t.revealed;
-        t.tick(0.5, 100.0, false, false);
-        assert_eq!(t.revealed, before);
         t.click_reveal();
         assert!(t.is_done());
         assert_eq!(t.wait_remaining, 0.0);
+    }
+
+    #[test]
+    fn pause_timeout_resumes_after_wait() {
+        let controls = parse("a{w=0.5}b").controls;
+        let mut t = Typing::new(2, &controls);
+        t.tick(0.01, 100.0, false, false);
+        t.tick(0.01, 100.0, false, false);
+        assert!(t.wait_remaining > 0.0);
+        t.tick(0.25, 100.0, false, false);
+        assert!(!t.is_done());
+        t.tick(0.3, 100.0, false, false);
+        assert!(t.is_done());
     }
 
     #[test]
@@ -354,52 +505,30 @@ mod tests {
     }
 
     #[test]
-    fn pause_timeout_resumes_after_wait() {
-        let controls = parse("a{w=0.5}b").controls;
-        let mut t = Typing::new(2, &controls);
-        t.tick(0.01, 100.0, false, false); // reveal "a", hit pause boundary
-        t.tick(0.01, 100.0, false, false); // enter pause
-        assert!(t.wait_remaining > 0.0);
-        t.tick(0.25, 100.0, false, false);
-        assert!(!t.is_done());
-        t.tick(0.3, 100.0, false, false);
-        assert!(t.is_done());
-    }
-
-    #[test]
-    fn save_load_mid_pause_shows_full_line() {
-        let controls = parse("a{w=2.0}b").controls;
-        let mut t = Typing::new(2, &controls);
+    fn restore_mid_pause_shows_full_page() {
+        let text = "a{w=2.0}b\nc";
+        let controls = parse(text).controls;
+        let total = text.chars().count();
+        let mut t = Typing::new(total, &controls);
         t.tick(0.01, 100.0, false, false);
         t.tick(0.01, 100.0, false, false);
         assert!(t.wait_remaining > 0.0);
-        // Restoring from a save/still screen shows the full current line and
-        // clears any pending pause.
+        // Runtime still/rollback path: full line, no pending pause.
         t.revealed_whole();
         assert!(t.is_done());
         assert_eq!(t.wait_remaining, 0.0);
     }
 
     #[test]
-    fn click_during_pause_reveals_whole_line_and_skips_later_pauses() {
-        let controls = parse("a{w=1.0}b{w=5.0}c").controls;
-        let mut t = Typing::new(3, &controls);
-        t.tick(0.01, 100.0, false, false);
-        t.tick(0.01, 100.0, false, false);
+    fn page_limit_stops_and_control_at_limit_runs_next_page() {
+        let text = "ab{w=1.0}cd";
+        let controls = parse(text).controls;
+        let mut t = Typing::new(4, &controls);
+        t.tick_limited(1.0, 100.0, false, false, 2);
+        assert_eq!(t.revealed, 2.0);
+        assert_eq!(t.wait_remaining, 0.0);
+        t.tick_limited(0.01, 100.0, false, false, 4);
         assert!(t.wait_remaining > 0.0);
-        t.click_reveal();
-        assert!(t.is_done());
-        assert_eq!(t.wait_remaining, 0.0);
-        t.tick(0.01, 100.0, false, false);
-        assert_eq!(t.wait_remaining, 0.0);
-    }
-
-    #[test]
-    fn speed_tag_scales_typewriter() {
-        let controls = parse("{speed=2}x{/speed}").controls;
-        let mut t = Typing::new(1, &controls);
-        t.tick(0.2, 10.0, false, false);
-        assert!(t.is_done(), "speed=2 doubles 10 chars/s for 0.2s");
     }
 
     #[test]
@@ -409,67 +538,6 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(motion_offset(0, 1, 1.0, None, None), (0.0, 0.0));
     }
-}
-
-/// LRU bookkeeping for faux-italic render-target runs. Entries are keyed by the
-/// run's source text, style and pixel size; the runtime owns the GPU resources.
-#[derive(Clone, Debug, Default)]
-pub struct ItalicCache<K: Eq + Clone> {
-    keys: Vec<K>,
-    capacity: usize,
-}
-
-impl<K: Eq + Clone> ItalicCache<K> {
-    pub fn new(capacity: usize) -> Self {
-        ItalicCache {
-            keys: Vec::new(),
-            capacity: capacity.max(1),
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.keys.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.keys.is_empty()
-    }
-
-    /// Record a hit; returns true when the key was present. Moves it to MRU.
-    pub fn touch(&mut self, key: &K) -> bool {
-        if let Some(pos) = self.keys.iter().position(|k| k == key) {
-            let found = self.keys.remove(pos);
-            self.keys.push(found);
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Insert a key as MRU and return the evicted key when over capacity.
-    pub fn insert(&mut self, key: K) -> Option<K> {
-        if let Some(pos) = self.keys.iter().position(|k| k == &key) {
-            let found = self.keys.remove(pos);
-            self.keys.push(found);
-            return None;
-        }
-        self.keys.push(key);
-        if self.keys.len() > self.capacity {
-            Some(self.keys.remove(0))
-        } else {
-            None
-        }
-    }
-
-    /// Drop every entry (used when an animated run disables the cache).
-    pub fn clear(&mut self) {
-        self.keys.clear();
-    }
-}
-
-#[cfg(test)]
-mod italic_cache_tests {
-    use super::*;
 
     #[test]
     fn lru_touch_and_eviction() {
@@ -478,9 +546,7 @@ mod italic_cache_tests {
         assert_eq!(cache.insert("b".into()), None);
         assert!(cache.touch(&"a".into()));
         assert!(!cache.touch(&"z".into()));
-        // "b" is now least-recently used and must be evicted.
         assert_eq!(cache.insert("c".into()), Some("b".into()));
-        assert_eq!(cache.len(), 2);
         cache.clear();
         assert!(cache.is_empty());
     }

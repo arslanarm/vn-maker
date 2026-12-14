@@ -198,13 +198,8 @@ async fn run_loaded(
             layout = UiLayout::new(&theme, sw, sh);
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
                 let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
-                let text_font = style_font(
-                    &fonts,
-                    theme.dialogue.text.font,
-                    vn_core::theme::FontRole::Dialogue,
-                );
                 dialogue.relayout(
-                    text_font,
+                    &fonts,
                     geometry.inner_w,
                     geometry.max_lines,
                     layout.font_size(theme.dialogue.text.size),
@@ -1738,14 +1733,9 @@ fn load_slot<'a>(
             }
             if let Some(line) = story.visual().current_line.clone() {
                 let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
-                let text_font = style_font(
-                    fonts,
-                    theme.dialogue.text.font,
-                    vn_core::theme::FontRole::Dialogue,
-                );
                 ui.story_screen = StoryScreen::Line(Dialogue::from_backlog(
                     line,
-                    text_font,
+                    fonts,
                     geometry.inner_w,
                     geometry.max_lines,
                     layout.font_size(theme.dialogue.text.size),
@@ -2016,23 +2006,18 @@ fn make_still_screen(
     }
     if let Some(line) = line {
         let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
-        let text_font = style_font(
-            fonts,
-            theme.dialogue.text.font,
-            vn_core::theme::FontRole::Dialogue,
-        );
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             line.name_color.as_deref().and_then(parse_hex_color),
             line.text,
-            text_font,
+            fonts,
             geometry.inner_w,
             geometry.max_lines,
             layout.font_size(theme.dialogue.text.size),
         );
         dialogue.caption = line.presentation == vn_core::model::LinePresentation::Caption;
         dialogue.caption_style = line.caption_style.clone();
-        dialogue.revealed = dialogue.page_len(0) as f32;
+        dialogue.reveal_all();
         return StoryScreen::Line(dialogue);
     }
     StoryScreen::Blank
@@ -2177,11 +2162,6 @@ fn pump(
                     *dirty = true;
                 }
                 let geometry = DialogueGeometry::new(theme, layout, speaker_name.is_some());
-                let text_font = style_font(
-                    fonts,
-                    theme.dialogue.text.font,
-                    vn_core::theme::FontRole::Dialogue,
-                );
                 let caption = presentation == vn_core::model::LinePresentation::Caption;
                 let (text_size, max_width, max_lines) = if caption {
                     let style = caption_style
@@ -2208,7 +2188,7 @@ fn pump(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
                     text,
-                    text_font,
+                    fonts,
                     max_width,
                     max_lines,
                     text_size,
@@ -2217,7 +2197,7 @@ fn pump(
                 dialogue.caption_style = caption_style;
                 dialogue.was_seen = was_seen;
                 if crate::preview::still() {
-                    dialogue.revealed = dialogue.page_len(0) as f32;
+                    dialogue.reveal_all();
                 }
                 *screen = StoryScreen::Line(dialogue);
                 return;
@@ -2249,23 +2229,16 @@ struct Dialogue {
     name_color: Option<Color>,
     raw: String,
     pages: Vec<Vec<crate::rich_layout::LaidLine>>,
+    starts: Vec<usize>,
+    ends: Vec<usize>,
+    typing: crate::rich_layout::Typing,
+    page: usize,
     caption: bool,
     caption_style: Option<String>,
     caption_hidden: bool,
-    starts: Vec<usize>,
-    controls: Vec<vn_core::rich::RichControl>,
-    page: usize,
-    revealed: f32,
-    wait_remaining: f64,
-    speed_multiplier: f64,
-    next_control: usize,
-    /// Font size used for pagination (theme text size at the current scale).
     text_size: u16,
-    /// Typewriter-sound bookkeeping (characters revealed since the last click).
     typed_since_sound: u32,
     last_sound_at: f64,
-    /// Whether this line was already in `seen` *before* it was shown here. Skip
-    /// must use this, not the current seen set (showing the line adds it).
     was_seen: bool,
 }
 
@@ -2274,7 +2247,7 @@ impl Dialogue {
         speaker: Option<String>,
         name_color: Option<Color>,
         text: String,
-        font: &Font,
+        fonts: &FontRoles,
         max_width: f32,
         max_lines: usize,
         text_size: u16,
@@ -2284,28 +2257,25 @@ impl Dialogue {
             name_color,
             raw: text,
             pages: Vec::new(),
+            starts: Vec::new(),
+            ends: Vec::new(),
+            typing: crate::rich_layout::Typing::new(0, &[]),
+            page: 0,
             caption: false,
             caption_style: None,
             caption_hidden: false,
-            starts: Vec::new(),
-            controls: Vec::new(),
-            page: 0,
-            revealed: 0.0,
-            wait_remaining: 0.0,
-            speed_multiplier: 1.0,
-            next_control: 0,
             text_size,
             typed_since_sound: 0,
             last_sound_at: 0.0,
             was_seen: false,
         };
-        dialogue.relayout(font, max_width, max_lines, text_size);
+        dialogue.relayout(fonts, max_width, max_lines, text_size);
         dialogue
     }
 
     fn from_backlog(
         line: BacklogLine,
-        font: &Font,
+        fonts: &FontRoles,
         max_width: f32,
         max_lines: usize,
         text_size: u16,
@@ -2315,13 +2285,14 @@ impl Dialogue {
             line.speaker_name,
             name_color,
             line.text,
-            font,
+            fonts,
             max_width,
             max_lines,
             text_size,
         );
-        let first = dialogue.page_len(0);
-        dialogue.revealed = first as f32;
+        dialogue.caption = line.presentation == vn_core::model::LinePresentation::Caption;
+        dialogue.caption_style = line.caption_style.clone();
+        dialogue.typing.revealed_whole();
         dialogue.was_seen = true;
         dialogue
     }
@@ -2330,121 +2301,91 @@ impl Dialogue {
         self.speaker.is_some()
     }
 
-    fn page_len(&self, page: usize) -> usize {
-        self.pages
-            .get(page)
-            .map(|lines| lines.iter().map(|line| line.glyphs.len()).sum::<usize>())
-            .unwrap_or(0)
+    fn page_end(&self) -> usize {
+        self.ends.get(self.page).copied().unwrap_or(0)
     }
 
     fn page_fully_revealed(&self) -> bool {
-        self.revealed >= self.page_len(self.page) as f32
+        self.typing.revealed >= self.page_end() as f32
     }
 
-    fn relayout(&mut self, font: &Font, max_width: f32, max_lines: usize, text_size: u16) {
+    fn reveal_all(&mut self) {
+        self.typing.revealed_whole();
+    }
+
+    fn relayout(&mut self, fonts: &FontRoles, max_width: f32, max_lines: usize, text_size: u16) {
         self.text_size = text_size;
-        let old_start = self.starts.get(self.page).copied().unwrap_or(0);
-        let absolute = old_start + self.revealed as usize;
+        let absolute = self.typing.revealed as usize;
         let laid = crate::rich_layout::layout(
             &self.raw,
             1.0,
             text_size as f32,
             max_width,
             |ch, glyph, size_px| {
+                let role = match glyph.font.as_deref() {
+                    Some("name") => vn_core::theme::FontRole::Name,
+                    Some("ui") => vn_core::theme::FontRole::Ui,
+                    _ => vn_core::theme::FontRole::Dialogue,
+                };
+                let (font, _, _) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
                 let mut buf = [0u8; 4];
-                let s = ch.encode_utf8(&mut buf);
                 measure_text(
-                    s,
+                    ch.encode_utf8(&mut buf) as &str,
                     Some(font),
-                    (size_px * glyph.size_percent as f32 / 100.0).max(1.0) as u16,
+                    size_px.round().max(1.0) as u16,
                     1.0,
                 )
                 .width
             },
         );
-        self.controls = laid.controls;
-        let paginated = crate::rich_layout::paginate(laid.lines, max_lines);
-        self.pages = paginated;
+        let total = laid.plain_text.chars().count();
+        self.pages = crate::rich_layout::paginate(laid.lines, max_lines);
         self.starts.clear();
-        let mut acc = 0;
+        self.ends.clear();
         for index in 0..self.pages.len() {
-            self.starts.push(acc);
-            acc += self.page_len(index);
+            let start = self.pages[index]
+                .iter()
+                .flat_map(|line| line.glyphs.iter())
+                .map(|g| g.char_index)
+                .min()
+                .unwrap_or(total);
+            let start = if index == 0 { 0 } else { start };
+            self.starts.push(start);
         }
-        let total = acc;
-        let absolute = absolute.min(total);
+        for index in 0..self.pages.len() {
+            let end = if index + 1 < self.pages.len() {
+                self.starts[index + 1]
+            } else {
+                total
+            };
+            self.ends.push(end.max(self.starts[index]));
+        }
+        let mut typing = crate::rich_layout::Typing::new(total, &laid.controls);
+        let mut absolute = absolute.min(total);
         let mut page = 0;
         for index in 0..self.pages.len() {
-            let start = self.starts[index];
-            let end = start + self.page_len(index);
-            if absolute < end || index + 1 == self.pages.len() {
+            if absolute < self.ends[index] || index + 1 == self.pages.len() {
                 page = index;
                 break;
             }
         }
+        if absolute == total && !self.pages.is_empty() {
+            page = self.pages.len() - 1;
+        }
+        absolute = absolute.max(self.starts[page]);
+        typing.set_revealed(absolute);
+        self.typing = typing;
         self.page = page;
-        self.revealed = (absolute - self.starts[page]).min(self.page_len(page)) as f32;
-        self.wait_remaining = 0.0;
-        self.next_control = self
-            .controls
-            .iter()
-            .position(|c| c.char_index >= self.starts[page] + self.revealed as usize)
-            .unwrap_or(self.controls.len());
     }
 
-    /// Reveal more characters; returns how many were newly shown.
     fn tick(&mut self, dt: f32, chars_per_second: f32) -> u32 {
-        let target = self.page_len(self.page);
-        if self.revealed as usize >= target && self.wait_remaining <= 0.0 {
-            return 0;
-        }
-        let before = self.revealed.floor() as u32;
-        let page_start = self.starts.get(self.page).copied().unwrap_or(0);
-        let page_end = page_start + target;
-        let mut remaining = dt as f64;
-        if self.wait_remaining > 0.0 {
-            if remaining <= self.wait_remaining {
-                self.wait_remaining -= remaining;
-                return 0;
-            }
-            remaining -= self.wait_remaining;
-            self.wait_remaining = 0.0;
-        }
-        while self.next_control < self.controls.len() {
-            let control = self.controls[self.next_control].clone();
-            if control.char_index >= page_end {
-                break;
-            }
-            if page_start + (self.revealed.floor() as usize) < control.char_index {
-                break;
-            }
-            self.next_control += 1;
-            match control.kind {
-                vn_core::rich::RichControlKind::Speed => {
-                    self.speed_multiplier = control.value.clamp(0.25, 4.0);
-                }
-                vn_core::rich::RichControlKind::Wait => {
-                    self.wait_remaining = control.value.max(0.0);
-                    if self.wait_remaining > 0.0 {
-                        return 0;
-                    }
-                }
-            }
-        }
-        let stop_at = self
-            .controls
-            .get(self.next_control)
-            .filter(|c| c.char_index < page_end)
-            .map(|c| c.char_index.saturating_sub(page_start))
-            .unwrap_or(target);
-        let current = self.revealed.floor() as usize;
-        let add = (remaining * chars_per_second as f64 * self.speed_multiplier).ceil() as usize;
-        let wanted = current.saturating_add(add).min(target);
-        self.revealed = wanted.min(stop_at).min(target) as f32;
-        self.revealed.floor() as u32 - before
+        let before = self.typing.revealed.floor() as u32;
+        let limit = self.page_end();
+        self.typing
+            .tick_limited(dt, chars_per_second, false, false, limit);
+        self.typing.revealed.floor() as u32 - before
     }
 
-    /// Whether the theme's typewriter sound should play for `new_chars` now.
     fn wants_typewriter_click(
         &mut self,
         new_chars: u32,
@@ -2471,40 +2412,16 @@ impl Dialogue {
         true
     }
 
-    /// Advance the reveal/page. Returns true when the whole line has been shown
-    /// and the story should move on.
     fn advance(&mut self) -> bool {
         if !self.page_fully_revealed() {
-            self.revealed = self.page_len(self.page) as f32;
-            self.wait_remaining = 0.0;
+            self.typing.click_to(self.page_end());
             return false;
         }
         if self.page + 1 < self.pages.len() {
             self.page += 1;
-            self.revealed = 0.0;
-            self.wait_remaining = 0.0;
             return false;
         }
         true
-    }
-
-    #[allow(dead_code)]
-    fn visible_text(&self) -> String {
-        let count = self.revealed.floor().max(0.0) as usize;
-        let mut out = String::new();
-        let mut seen = 0usize;
-        if let Some(page) = self.pages.get(self.page) {
-            for line in page {
-                for glyph in &line.glyphs {
-                    if seen >= count {
-                        return out;
-                    }
-                    out.push(glyph.ch);
-                    seen += 1;
-                }
-            }
-        }
-        out
     }
 }
 
@@ -3417,13 +3334,12 @@ fn draw_dialogue(
 
     let base_color = theme_color(&dialog.text.color);
     let mut line_index = 0usize;
+    let revealed = dialogue.typing.revealed.floor() as usize;
     if let Some(lines) = dialogue.pages.get(dialogue.page) {
         for line in lines {
             let mut x = geometry.inner_x;
-            let mut glyph_index = 0usize;
             for glyph in &line.glyphs {
-                glyph_index += 1;
-                if glyph_index > dialogue.revealed.floor() as usize {
+                if glyph.char_index >= revealed {
                     break;
                 }
                 let size = text_size as f32 * (glyph.size_percent as f32 / 100.0);
@@ -3448,7 +3364,7 @@ fn draw_dialogue(
                     (0.0, 0.0)
                 } else {
                     crate::rich_layout::motion_offset(
-                        glyph_index,
+                        glyph.char_index + 1,
                         line_index as u64 + 1,
                         get_time(),
                         glyph.shake,
@@ -3461,7 +3377,7 @@ fn draw_dialogue(
                     text_y + dy,
                     TextParams {
                         font: Some(font),
-                        font_size: size as u16,
+                        font_size: size.round().max(1.0) as u16,
                         color,
                         ..Default::default()
                     },
@@ -3473,17 +3389,18 @@ fn draw_dialogue(
                         text_y + dy,
                         TextParams {
                             font: Some(font),
-                            font_size: size as u16,
+                            font_size: size.round().max(1.0) as u16,
                             color,
                             ..Default::default()
                         },
                     );
                 }
-                let advance = measure_text(text, Some(font), size as u16, 1.0).width;
+                let advance =
+                    measure_text(text, Some(font), size.round().max(1.0) as u16, 1.0).width;
                 if glyph.underline {
                     draw_rectangle(
                         x,
-                        text_y + size * 0.92,
+                        text_y + dy + size * 0.12,
                         advance,
                         (size * 0.06).max(1.0),
                         color,
@@ -3492,7 +3409,7 @@ fn draw_dialogue(
                 if glyph.strike {
                     draw_rectangle(
                         x,
-                        text_y - size * 0.32,
+                        text_y + dy - size * 0.32,
                         advance,
                         (size * 0.06).max(1.0),
                         color,
@@ -3566,11 +3483,12 @@ fn draw_choice(
             ButtonState::Pressed => &theme.choices.button.pressed,
         };
         draw_state_style(rect, style, 1.0, layout, bundle, textures);
-        let font = style_font(
-            fonts,
-            theme.choices.button.text.font,
-            vn_core::theme::FontRole::Dialogue,
-        );
+        let default_role = theme
+            .choices
+            .button
+            .text
+            .font
+            .unwrap_or(vn_core::theme::FontRole::Dialogue);
         let size = layout.font_size(theme.choices.button.text.size) as f32;
         let color = theme_color(&theme.choices.button.text.color);
         let laid = crate::rich_layout::layout(
@@ -3578,9 +3496,16 @@ fn draw_choice(
             1.0,
             size,
             (rect.w - layout.w(40.0)).max(40.0),
-            |ch, _g, sz| {
+            |ch, glyph, sz| {
+                let (gfont, _, _) = fonts.resolve_rich(default_role, glyph.bold, glyph.italic);
                 let mut buf = [0u8; 4];
-                measure_text(ch.encode_utf8(&mut buf), Some(font), sz as u16, 1.0).width
+                measure_text(
+                    ch.encode_utf8(&mut buf),
+                    Some(gfont),
+                    sz.round().max(1.0) as u16,
+                    1.0,
+                )
+                .width
             },
         );
         let line_h = size * 1.25;
@@ -3591,11 +3516,8 @@ fn draw_choice(
             for glyph in &line.glyphs {
                 let gsize = size * glyph.size_percent as f32 / 100.0;
                 let gcolor = glyph.color.as_deref().map(theme_color).unwrap_or(color);
-                let (gfont, faux_bold, faux_italic) = fonts.resolve_rich(
-                    vn_core::theme::FontRole::Dialogue,
-                    glyph.bold,
-                    glyph.italic,
-                );
+                let (gfont, faux_bold, faux_italic) =
+                    fonts.resolve_rich(default_role, glyph.bold, glyph.italic);
                 if faux_italic {
                     warn_faux_italic();
                 }
@@ -3625,7 +3547,26 @@ fn draw_choice(
                         },
                     );
                 }
-                x += measure_text(text, Some(font), gsize as u16, 1.0).width;
+                let advance = measure_text(text, Some(gfont), gsize as u16, 1.0).width;
+                if glyph.underline {
+                    draw_rectangle(
+                        x,
+                        y + gsize * 0.12,
+                        advance,
+                        (gsize * 0.06).max(1.0),
+                        gcolor,
+                    );
+                }
+                if glyph.strike {
+                    draw_rectangle(
+                        x,
+                        y - gsize * 0.32,
+                        advance,
+                        (gsize * 0.06).max(1.0),
+                        gcolor,
+                    );
+                }
+                x += advance;
             }
             y += line_h;
         }
@@ -3682,15 +3623,12 @@ fn draw_caption(
     }
     let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
     for line in lines {
-        let count = dialogue.revealed.floor() as usize;
-        let mut seen = 0usize;
-        // Only the current page's reveal count applies.
+        let revealed = dialogue.typing.revealed.floor() as usize;
         let mut x = anchor_x - line.width / 2.0;
         for glyph in &line.glyphs {
-            if seen >= count {
+            if glyph.char_index >= revealed {
                 break;
             }
-            seen += 1;
             let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
             let color = glyph
                 .color
@@ -3729,7 +3667,7 @@ fn draw_caption(
             }
             let advance = measure_text(text, Some(font), size as u16, 1.0).width;
             if glyph.underline {
-                draw_rectangle(x, y + size * 0.92, advance, (size * 0.06).max(1.0), color);
+                draw_rectangle(x, y + size * 0.12, advance, (size * 0.06).max(1.0), color);
             }
             if glyph.strike {
                 draw_rectangle(x, y - size * 0.32, advance, (size * 0.06).max(1.0), color);
@@ -5280,7 +5218,7 @@ fn draw_backlog(
                 if glyph.underline {
                     draw_rectangle(
                         x,
-                        y + name_gap + size * 0.92,
+                        y + name_gap + size * 0.12,
                         advance,
                         (size * 0.06).max(1.0),
                         color,
