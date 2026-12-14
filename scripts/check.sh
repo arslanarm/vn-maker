@@ -41,6 +41,9 @@ cargo test -p vn-core --features ts
 echo "==> generated TS bindings are committed and current"
 git diff --exit-code -- vn-editor/ui/src/gen
 
+echo "==> editor wasm validator is committed and current"
+scripts/check-wasm.sh
+
 # Editor UI joins in wave 5; run its checks only once it exists.
 if [ -f vn-editor/ui/package.json ]; then
     echo "==> editor package-lock keeps non-Linux optional binaries"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the editor mock's wasm validator into vn-editor/ui/src/wasm/.
+# Build the editor mock's wasm validator into vn-editor/ui/src/wasm/ (or $1).
 # Requires: rustup target add wasm32-unknown-unknown; cargo install wasm-bindgen-cli --version 0.2.130
 set -euo pipefail
 
@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 
 target="wasm32-unknown-unknown"
-out="vn-editor/ui/src/wasm"
+out="${1:-vn-editor/ui/src/wasm}"
 
 rustup target list --installed | grep -qx "$target" || {
     echo "missing $target; run: rustup target add $target" >&2
