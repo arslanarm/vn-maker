@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, AssetSource } from "../api/types";
 import { filterAssets, type PickerKind } from "../assets/filter";
+import { startAudioPreview, type AudioPreviewStatus } from "../assets/audio";
 import { invalidateAllPreviews, invalidatePreview, previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
@@ -67,6 +68,8 @@ export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: 
 export function AssetPreview({ path }: { path: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [audioStatus, setAudioStatus] = useState<AudioPreviewStatus | null>(null);
+  const stopAudio = useRef<(() => void) | null>(null);
   useEffect(() => {
     const refresh = () => {
       if (path) invalidatePreview(path);
@@ -88,19 +91,35 @@ export function AssetPreview({ path }: { path: string | null }) {
       alive = false;
     };
   }, [path, version]);
+  useEffect(() => {
+    stopAudio.current?.();
+    stopAudio.current = null;
+    setAudioStatus(null);
+  }, [path]);
+
+  useEffect(() => () => stopAudio.current?.(), []);
+
   if (!path) return <span className="muted">None</span>;
   if (!url) return <span className="muted">Loading preview…</span>;
   if (/\.(png|jpe?g|webp|gif)$/i.test(path)) return <img className="asset-preview-image" src={url} alt="" />;
   return (
-    <button
-      type="button"
-      className="small"
-      onClick={() => {
-        void new Audio(url).play().catch(() => undefined);
-      }}
-    >
-      ▶ Play
-    </button>
+    <>
+      <button
+        type="button"
+        className="small"
+        onClick={() => {
+          stopAudio.current?.();
+          stopAudio.current = startAudioPreview(url, { onStatus: setAudioStatus });
+        }}
+      >
+        ▶ Play
+      </button>
+      {audioStatus?.state === "unavailable" && (
+        <p className="error" role="alert">
+          {audioStatus.message}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -135,8 +154,11 @@ export function AssetPicker({
   const [selected, setSelected] = useState<string | null>(value);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [previewInfo, setPreviewInfo] = useState<{ width?: number; height?: number; duration?: number }>({});
+  const [previewInfo, setPreviewInfo] = useState<{ width?: number; height?: number }>({});
+  const [audioStatus, setAudioStatus] = useState<AudioPreviewStatus | null>(null);
+  const stopAudio = useRef<(() => void) | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => () => stopAudio.current?.(), []);
   const search = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -147,7 +169,12 @@ export function AssetPicker({
   const visible = filterAssets(assets, kind, query, folder);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      stopAudio.current?.();
+      stopAudio.current = null;
+      setAudioStatus(null);
+      return;
+    }
     setSelected(value);
     setQuery("");
     setFolder("");
@@ -184,19 +211,7 @@ export function AssetPicker({
   useEffect(() => {
     let alive = true;
     setPreviewInfo({});
-    if (!selected) return;
-    if (kind === "audio") {
-      void previewFor(selected).then((value) => {
-        if (!alive || !value) return;
-        const audio = new Audio(value);
-        audio.onloadedmetadata = () => {
-          if (alive) setPreviewInfo({ duration: audio.duration });
-        };
-      });
-      return () => {
-        alive = false;
-      };
-    }
+    if (!selected || kind === "audio") return;
     void previewFor(selected).then((url) => {
       if (!alive || !url) return;
       const image = new Image();
@@ -403,8 +418,13 @@ export function AssetPicker({
                           onClick={(event) => {
                             event.stopPropagation();
                             setSelected(asset.path);
+                            stopAudio.current?.();
                             void previewFor(asset.path).then((url) => {
-                              if (url) void new Audio(url).play().catch(() => undefined);
+                              if (url) {
+                                stopAudio.current = startAudioPreview(url, {
+                                  onStatus: setAudioStatus,
+                                });
+                              }
                             });
                           }}
                         >
@@ -418,10 +438,14 @@ export function AssetPicker({
               <aside className="asset-modal-preview">
                 <h3>Preview</h3>
                 <AssetPreview path={selected} />
+                {audioStatus?.state === "unavailable" && (
+                  <p className="error" role="alert">
+                    {audioStatus.message}
+                  </p>
+                )}
                 <p className="muted">
                   {selected ? selected : "Select an asset"}
                   {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
-                  {previewInfo.duration ? ` · ${previewInfo.duration.toFixed(1)} s` : ""}
                 </p>
                 <div className="row">
                   <button

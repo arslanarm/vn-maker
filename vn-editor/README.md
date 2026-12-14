@@ -44,3 +44,19 @@ fails on Wayland, run through XWayland with `GDK_BACKEND=x11`.
 
 Browser mock (QA): see `how-to-run` → Editor (`npm run dev`, `npm run build:mock`,
 `SWARM_PORT_BASE=... npm run e2e`).
+
+
+## Linux audio preview requirements
+
+The editor creates no media element until the artist presses Play on an audio
+asset. Playback still goes through WebKitGTK/GStreamer, so audio preview needs
+the base and good plugin sets:
+
+- Arch: `sudo pacman -S gst-plugins-base gst-plugins-good` (plus
+  `gst-plugin-pipewire` on a PipeWire desktop).
+- Debian/Ubuntu: `sudo apt install gstreamer1.0-plugins-base
+  gstreamer1.0-plugins-good` (the `.deb` declares both as dependencies).
+
+Without an audio sink the preview shows "Audio preview is unavailable. Install
+the GStreamer base and good plugins…" after a short timeout instead of creating a
+media element eagerly; selecting assets in the picker never touches GStreamer.
