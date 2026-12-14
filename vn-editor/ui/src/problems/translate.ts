@@ -85,6 +85,10 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
       zoom: raw.zoom ?? "",
       path: raw.path ?? "",
       reason: raw.reason ?? "",
+      style:
+        raw.style && hasMessageKey(`issue.font_style.${raw.style}`)
+          ? t(`issue.font_style.${raw.style}` as MessageKey)
+          : raw.style ?? "",
     },
   };
 }
