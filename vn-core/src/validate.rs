@@ -19,6 +19,7 @@ use crate::model::{
 /// The message remains the English fallback; params carry the first quoted or
 /// backticked value plus the structured location.
 pub(crate) fn message_params(
+    kind: IssueKind,
     field: &str,
     scene: Option<&str>,
     step: Option<usize>,
@@ -32,14 +33,53 @@ pub(crate) fn message_params(
     if let Some(step) = step {
         params.insert("step".to_string(), (step + 1).to_string());
     }
-    for quote in ['"', '`'] {
-        if let Some(start) = message.find(quote) {
-            if let Some(end) = message[start + 1..].find(quote) {
-                let value = &message[start + 1..start + 1 + end];
+    // Collect quoted tokens; the rule decides whether the first or last is the
+    // object it talks about (messages often start with the scene name).
+    let mut quoted = Vec::new();
+    let bytes = message.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        let quote = bytes[index];
+        if quote == b'"' || quote == b'`' {
+            if let Some(end) = message[index + 1..].find(quote as char) {
+                let value = &message[index + 1..index + 1 + end];
                 if !value.is_empty() {
-                    params.insert("value".to_string(), value.to_string());
-                    break;
+                    quoted.push(value.to_string());
                 }
+                index += end + 2;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    let last = quoted.last().cloned();
+    let first = quoted.first().cloned();
+    let (key, chosen) = match kind {
+        IssueKind::MissingAsset
+        | IssueKind::ThemeMissingAsset
+        | IssueKind::InvalidAssetPath
+        | IssueKind::ThemeInvalidAssetPath => ("value", last),
+        IssueKind::UnknownCharacter => ("value", last),
+        IssueKind::UnknownExpression => ("value", last),
+        IssueKind::UnknownVariable => ("value", last),
+        IssueKind::DuplicateId => ("value", last),
+        IssueKind::DeadEnd => ("value", last),
+        IssueKind::InvalidId | IssueKind::InvalidGameId => ("value", first.clone()),
+        IssueKind::MissingStartScene => ("value", first.clone()),
+        IssueKind::UnreachableScene | IssueKind::Cycle => ("scene_title", first.clone()),
+        IssueKind::UnrenderableCharacters => ("value", first.clone()),
+        IssueKind::TypeMismatch => ("value", last.clone().or(first.clone())),
+        IssueKind::ThemeValue => ("value", first.clone()),
+        IssueKind::ThemeMissingFontLicense => ("value", last),
+        IssueKind::MissingCredits | IssueKind::FontFallback => ("value", None),
+    };
+    if let Some(chosen) = chosen {
+        params.insert(key.to_string(), chosen);
+    }
+    if let Some(scene_id) = scene {
+        if let Some(title) = first {
+            if title != scene_id {
+                params.insert("scene_title".to_string(), title);
             }
         }
     }
@@ -300,7 +340,7 @@ impl<'a> Validator<'a> {
         message: String,
     ) {
         let field = field.into();
-        let params = message_params(&field, scene, step, &message);
+        let params = message_params(kind, &field, scene, step, &message);
         self.issues.push(Issue {
             severity,
             kind,

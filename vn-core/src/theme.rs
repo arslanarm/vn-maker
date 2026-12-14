@@ -1234,7 +1234,7 @@ struct Validator<'a> {
 impl<'a> Validator<'a> {
     fn issue(&mut self, severity: Severity, kind: IssueKind, field: &str, message: String) {
         let field: String = field.into();
-        let params = crate::validate::message_params(&field, None, None, &message);
+        let params = crate::validate::message_params(kind, &field, None, None, &message);
         self.issues.push(Issue {
             severity,
             kind,

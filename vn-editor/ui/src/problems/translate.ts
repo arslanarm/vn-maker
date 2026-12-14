@@ -28,7 +28,7 @@ const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
 function ruSentence(issue: Issue): string | null {
   const params = issue.params ?? {};
   const value = params.value;
-  const scene = params.scene;
+  const scene = params.scene_title ?? params.scene;
   const step = params.step;
   const where =
     (scene ? ` в сцене «${scene}»` : "") + (step ? `, шаг ${step}` : "");
