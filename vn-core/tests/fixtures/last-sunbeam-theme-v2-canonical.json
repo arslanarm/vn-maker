@@ -1,0 +1,95 @@
+{
+  "theme_version": 2,
+  "choices": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": "#ffcf8a"
+        },
+        "color": "#5a3a20"
+      },
+      "normal": {
+        "border": {
+          "color": "#8a6238"
+        },
+        "color": "#3a2618"
+      },
+      "pressed": {
+        "border": {
+          "color": "#ffcf8a"
+        },
+        "color": "#2a1a10"
+      },
+      "text": {
+        "color": "#ffe5b8"
+      }
+    }
+  },
+  "dialogue": {
+    "box": {
+      "color": "#3a2618",
+      "opacity": 0.9,
+      "padding": {
+        "bottom": 60.0,
+        "left": 30.0,
+        "right": 30.0,
+        "top": 22.0
+      }
+    },
+    "name": {
+      "text": {
+        "color": "#ffcf8a"
+      }
+    },
+    "text": {
+      "color": "#f6e7cf"
+    }
+  },
+  "fonts": {
+    "dialogue": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    },
+    "name": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    },
+    "ui": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    }
+  },
+  "screen": {
+    "letterbox_color": "#120c0a",
+    "scaling": "fit"
+  },
+  "title": {
+    "background_color": "#1a100a",
+    "button": {
+      "hover": {
+        "border": {
+          "color": "#ffcf8a"
+        },
+        "color": "#5a3a20"
+      },
+      "normal": {
+        "border": {
+          "color": "#8a6238"
+        },
+        "color": "#3a2618"
+      },
+      "pressed": {
+        "border": {
+          "color": "#ffcf8a"
+        },
+        "color": "#2a1a10"
+      }
+    },
+    "subtitle_text": {
+      "color": "#d8b98a"
+    },
+    "title_text": {
+      "color": "#ffe0a3"
+    }
+  }
+}

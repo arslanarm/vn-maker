@@ -8,6 +8,9 @@
 //! * `runtime` (cargo feature `runtime`) is the macroquad player for native and
 //!   wasm32.
 
+mod supported_versions;
+pub use supported_versions::SUPPORTED_ANIMATIONS_VERSION;
+
 pub mod headless;
 pub mod preview;
 pub mod storage;

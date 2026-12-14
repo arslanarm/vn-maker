@@ -58,6 +58,11 @@ pub enum BundleError {
         found: u32,
         supported: u32,
     },
+    /// Bundle contains a newer `animations.json` than this player understands.
+    UnsupportedAnimationsVersion {
+        found: u32,
+        supported: u32,
+    },
     /// A path is not a safe project-relative path.
     InvalidPath {
         path: String,
@@ -133,6 +138,10 @@ impl fmt::Display for BundleError {
             BundleError::UnsupportedBundleVersion { found, supported } => write!(
                 f,
                 "bundle version {found} is newer than supported version {supported}"
+            ),
+            BundleError::UnsupportedAnimationsVersion { found, supported } => write!(
+                f,
+                "bundle animations version {found} is newer than supported version {supported}; use a newer player"
             ),
             BundleError::InvalidPath { path } => {
                 write!(f, "`{path}` is not a safe project-relative path")
@@ -283,12 +292,25 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
             });
         }
     }
-    let assets = AssetIndex::from_paths(
-        files
-            .keys()
-            .filter(|path| path.starts_with("assets/"))
-            .cloned(),
-    );
+    let mut asset_paths: Vec<String> = files
+        .keys()
+        .filter(|path| path.starts_with("assets/"))
+        .cloned()
+        .collect();
+    if let Some(bytes) = files.get(crate::animation::manifest::ANIMATIONS_FILE) {
+        let manifest: crate::animation::manifest::AnimationsManifest =
+            serde_json::from_slice(bytes).map_err(|error| BundleError::InvalidManifest {
+                message: error.to_string(),
+            })?;
+        if manifest.animations_version != crate::animation::manifest::ANIMATIONS_VERSION {
+            return Err(BundleError::UnsupportedAnimationsVersion {
+                found: manifest.animations_version,
+                supported: crate::animation::manifest::ANIMATIONS_VERSION,
+            });
+        }
+        asset_paths.extend(manifest.animations.keys().cloned());
+    }
+    let assets = AssetIndex::from_paths(asset_paths);
     let mut blocking: Vec<Issue> = validate(&project, &assets)
         .into_iter()
         .filter(|issue| issue.severity == Severity::Error)
@@ -434,6 +456,18 @@ impl Bundle {
         }
 
         verify_entries(&manifest, &raw)?;
+        if let Some(bytes) = raw.get(crate::animation::manifest::ANIMATIONS_FILE) {
+            let animations: crate::animation::manifest::AnimationsManifest =
+                serde_json::from_slice(bytes).map_err(|error| BundleError::InvalidManifest {
+                    message: format!("animations.json: {error}"),
+                })?;
+            if animations.animations_version > crate::animation::manifest::ANIMATIONS_VERSION {
+                return Err(BundleError::UnsupportedAnimationsVersion {
+                    found: animations.animations_version,
+                    supported: crate::animation::manifest::ANIMATIONS_VERSION,
+                });
+            }
+        }
 
         if let Some(game_id) = &manifest.game_id {
             if !game_id.is_empty() && !is_valid_game_id(game_id) {
@@ -730,5 +764,28 @@ mod tests {
         assert!(is_already_compressed("assets/audio/a.ogg"));
         assert!(!is_already_compressed("assets/audio/a.wav"));
         assert!(!is_already_compressed("project.json"));
+    }
+    #[test]
+    fn open_rejects_newer_animations_manifest() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":1,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        files.insert(
+            "animations.json".to_string(),
+            br#"{"animations_version":99,"animations":{}}"#.to_vec(),
+        );
+        let project = load_project(&files).unwrap();
+        let manifest = build_manifest(&project, &files);
+        let bytes = write_archive(&manifest, &files).unwrap();
+        assert!(matches!(
+            Bundle::open(&bytes).unwrap_err(),
+            BundleError::UnsupportedAnimationsVersion { found: 99, .. }
+        ));
     }
 }

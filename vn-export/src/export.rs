@@ -24,6 +24,8 @@ use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 use crate::{collect_files, discover_font_paths, load_project, FontSource, PackOptions};
 
+include!("../../vn-player/src/supported_versions.rs");
+
 /// Metadata written next to each prebuilt player by `scripts/build-player.sh`.
 pub const TEMPLATE_META_FILE: &str = "template.json";
 
@@ -33,6 +35,10 @@ pub struct TemplateMeta {
     pub format_version: u32,
     /// Highest theme format version this player can read.
     pub theme_version: u32,
+    /// Highest bundle `animations.json` version this player can read
+    /// (0 / absent = no animation support).
+    #[serde(default)]
+    pub animations_version: u32,
     pub player_version: String,
 }
 
@@ -41,6 +47,7 @@ impl TemplateMeta {
         TemplateMeta {
             format_version: vn_core::FORMAT_VERSION,
             theme_version: vn_core::theme::THEME_VERSION,
+            animations_version: SUPPORTED_ANIMATIONS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -99,6 +106,12 @@ pub struct ExportReport {
     pub warnings: Vec<Issue>,
     /// Project credits file copied into `licenses/CREDITS.md`, if any.
     pub credits: Option<String>,
+    /// Animation atlas packing report (frames, pages, bytes, per-scene MP).
+    pub animation_frames: usize,
+    pub animation_pages: usize,
+    pub animation_bytes: usize,
+    /// Per-scene resident atlas pixels (scene id, pixels), for the report/log.
+    pub animation_scenes: Vec<(String, u64)>,
 }
 
 /// Inputs that come from outside the project folder.
@@ -130,6 +143,8 @@ pub enum ExportError {
     Project(vn_core::FormatError),
     /// A custom theme font is missing, unreadable or not a valid font.
     Font { path: String, message: String },
+    /// An animation source could not be decoded or packed.
+    Animation { message: String },
     /// The prebuilt player is older than the project format.
     OutdatedTemplate {
         target: ExportTarget,
@@ -165,6 +180,7 @@ impl fmt::Display for ExportError {
             ExportError::Archive { message } => write!(f, "cannot create the archive: {message}"),
             ExportError::Project(error) => write!(f, "{error}"),
             ExportError::Font { path, message } => write!(f, "font `{path}`: {message}"),
+            ExportError::Animation { message } => write!(f, "animation export failed: {message}"),
             ExportError::OutdatedTemplate {
                 target, message, ..
             } => write!(
@@ -320,6 +336,27 @@ pub fn export(
         warnings.extend(subset_theme_fonts(&mut files, theme, &project)?);
     }
 
+    say("Packing animations");
+    let packed_animations = crate::animations::pack(&mut files, &project, theme.as_ref())
+        .map_err(|message| ExportError::Animation { message })?;
+    let animation_errors: Vec<Issue> = packed_animations
+        .issues
+        .iter()
+        .filter(|issue| issue.severity == Severity::Error)
+        .cloned()
+        .collect();
+    if !animation_errors.is_empty() {
+        return Err(ExportError::Validation {
+            errors: animation_errors,
+        });
+    }
+    warnings.extend(packed_animations.issues);
+    let animations_version = if packed_animations.report.pages > 0 {
+        vn_core::animation::manifest::ANIMATIONS_VERSION
+    } else {
+        0
+    };
+
     let template_dir = templates_dir.join(target.as_str());
     let template_file = match target {
         ExportTarget::Linux => template_dir.join("vn-player"),
@@ -341,6 +378,7 @@ pub fn export(
         target,
         project.meta.format_version,
         project_theme_version,
+        animations_version,
     )?;
 
     say("Packing the game bundle");
@@ -401,6 +439,15 @@ pub fn export(
         bundle_size: bundle.len(),
         warnings,
         credits,
+        animation_frames: packed_animations.report.frames,
+        animation_pages: packed_animations.report.pages,
+        animation_bytes: packed_animations.report.bytes,
+        animation_scenes: packed_animations
+            .report
+            .scenes
+            .iter()
+            .map(|scene| (scene.scene.clone(), scene.pixels))
+            .collect(),
     })
 }
 
@@ -789,6 +836,7 @@ pub fn check_template(
     target: ExportTarget,
     project_format: u32,
     project_theme: u32,
+    project_animations: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -801,6 +849,10 @@ pub fn check_template(
             Ok(meta) if meta.theme_version < project_theme => Some(format!(
                 "it supports theme v{} but the project theme is v{}; player {}",
                 meta.theme_version, project_theme, meta.player_version
+            )),
+            Ok(meta) if meta.animations_version < project_animations => Some(format!(
+                "it supports animations v{} but the project has animations v{}; player {}",
+                meta.animations_version, project_animations, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
@@ -958,6 +1010,9 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
             vn_core::theme::TitleAction::Continue => theme.strings.menu.r#continue.clone(),
             vn_core::theme::TitleAction::Load => theme.strings.menu.load.clone(),
             vn_core::theme::TitleAction::Settings => theme.strings.menu.settings.clone(),
+            vn_core::theme::TitleAction::Extras => theme.strings.menu.extras.clone(),
+            vn_core::theme::TitleAction::Help => theme.strings.menu.help.clone(),
+            vn_core::theme::TitleAction::Credits => theme.strings.menu.credits.clone(),
             vn_core::theme::TitleAction::Quit => theme.strings.menu.quit.clone(),
         });
         add(

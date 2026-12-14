@@ -331,12 +331,23 @@ async fn run_loaded(
             camera_snap(saved);
         }
         if scene_now != last_scene || bg_now != last_bg {
-            if theme.transitions.scene_fade_ms > 0 {
-                ui.fade = Some(Fade {
-                    start: get_time(),
-                    duration: theme.transitions.scene_fade_ms as f32 / 1000.0,
-                    color: theme_color(&theme.transitions.color),
-                });
+            let fade = match theme.transitions.scene.kind {
+                vn_core::theme::TransitionKind::Fade => Some(&theme.transitions.scene),
+                _ => match theme.transitions.background.kind {
+                    vn_core::theme::TransitionKind::Fade => Some(&theme.transitions.background),
+                    _ => None,
+                },
+            };
+            if let Some(fade) = fade {
+                if fade.duration_ms > 0.0 {
+                    ui.fade = Some(Fade {
+                        start: get_time(),
+                        duration: fade.duration_ms as f32 / 1000.0,
+                        color: theme_color(
+                            fade.color.as_deref().unwrap_or(&theme.transitions.color),
+                        ),
+                    });
+                }
             }
             last_scene = scene_now;
             last_bg = bg_now;
@@ -811,6 +822,9 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 Some(TitleAction::Continue) => Intent::Continue,
                 Some(TitleAction::Load) => Intent::OpenLoad(Back::Title),
                 Some(TitleAction::Settings) => Intent::OpenSettings(Back::Title),
+                Some(TitleAction::Extras | TitleAction::Help | TitleAction::Credits) => {
+                    Intent::None
+                }
                 Some(TitleAction::Quit) => Intent::Quit,
                 None => Intent::None,
             }
@@ -986,6 +1000,7 @@ fn title_actions(theme: &Theme, has_continue: bool, has_load: bool) -> Vec<(Titl
             TitleAction::Continue if !has_continue => continue,
             TitleAction::Load if !has_load => continue,
             TitleAction::Quit if cfg!(target_arch = "wasm32") => continue,
+            TitleAction::Extras | TitleAction::Help | TitleAction::Credits => continue,
             _ => {}
         }
         let label = button.label.clone().unwrap_or_else(|| {
@@ -995,6 +1010,9 @@ fn title_actions(theme: &Theme, has_continue: bool, has_load: bool) -> Vec<(Titl
                 TitleAction::Continue => strings.r#continue.clone(),
                 TitleAction::Load => strings.load.clone(),
                 TitleAction::Settings => strings.settings.clone(),
+                TitleAction::Extras => strings.extras.clone(),
+                TitleAction::Help => strings.help.clone(),
+                TitleAction::Credits => strings.credits.clone(),
                 TitleAction::Quit => strings.quit.clone(),
             }
         });
@@ -4083,7 +4101,13 @@ fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
     if !theme.quick_bar.enabled {
         return Vec::new();
     }
-    theme.quick_bar.buttons.iter().filter(|b| b.show).collect()
+    theme
+        .quick_bar
+        .buttons
+        .iter()
+        .filter(|b| b.show)
+        .filter(|b| !matches!(b.action, QuickAction::ShowHotspots | QuickAction::Hint))
+        .collect()
 }
 
 fn quick_action_intent(action: QuickAction) -> Intent {
@@ -4096,6 +4120,7 @@ fn quick_action_intent(action: QuickAction) -> Intent {
         QuickAction::Quicksave => Intent::QuickSave,
         QuickAction::Quickload => Intent::QuickLoad,
         QuickAction::Settings => Intent::OpenSettings(Back::Game),
+        QuickAction::ShowHotspots | QuickAction::Hint => Intent::None,
     }
 }
 
@@ -4113,6 +4138,8 @@ fn quick_action_label<'a>(theme: &'a Theme, button: &'a QuickButton) -> &'a str 
         QuickAction::Quicksave => &strings.quicksave,
         QuickAction::Quickload => &strings.quickload,
         QuickAction::Settings => &strings.settings,
+        QuickAction::ShowHotspots => &strings.show_hotspots,
+        QuickAction::Hint => &strings.hint,
     }
 }
 
@@ -4126,6 +4153,8 @@ fn quick_tooltip(action: QuickAction) -> &'static str {
         QuickAction::Quicksave => "Quick save (F5)",
         QuickAction::Quickload => "Quick load (F9)",
         QuickAction::Settings => "Settings (Esc)",
+        QuickAction::ShowHotspots => "Show hotspots",
+        QuickAction::Hint => "Hint",
     }
 }
 
@@ -5559,5 +5588,55 @@ mod tests {
     fn clip_shortens_with_an_ellipsis() {
         assert_eq!(clip("hello", 10), "hello");
         assert_eq!(clip("hello world", 6), "hello…");
+    }
+    #[test]
+    fn unsupported_title_and_quick_actions_are_not_drawn_yet() {
+        let mut theme = Theme::default();
+        theme.title.buttons = vec![
+            vn_core::theme::TitleButton {
+                action: TitleAction::Extras,
+                label: None,
+                show: true,
+            },
+            vn_core::theme::TitleButton {
+                action: TitleAction::Help,
+                label: None,
+                show: true,
+            },
+            vn_core::theme::TitleButton {
+                action: TitleAction::Credits,
+                label: None,
+                show: true,
+            },
+            vn_core::theme::TitleButton {
+                action: TitleAction::NewGame,
+                label: None,
+                show: true,
+            },
+        ];
+        let actions = title_actions(&theme, false, false);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].0, TitleAction::NewGame);
+
+        theme.quick_bar.buttons = vec![
+            vn_core::theme::QuickButton {
+                action: QuickAction::ShowHotspots,
+                label: None,
+                show: true,
+            },
+            vn_core::theme::QuickButton {
+                action: QuickAction::Hint,
+                label: None,
+                show: true,
+            },
+            vn_core::theme::QuickButton {
+                action: QuickAction::Save,
+                label: None,
+                show: true,
+            },
+        ];
+        let buttons = quick_buttons(&theme);
+        assert_eq!(buttons.len(), 1);
+        assert_eq!(buttons[0].action, QuickAction::Save);
     }
 }

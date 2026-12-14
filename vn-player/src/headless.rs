@@ -54,7 +54,15 @@ pub fn run(
     let mut next_choice = 0usize;
     let fade_ms = bundle
         .theme()
-        .map(|theme| theme.transitions.scene_fade_ms)
+        .map(|theme| {
+            if theme.transitions.scene.kind == vn_core::theme::TransitionKind::Fade {
+                theme.transitions.scene.duration_ms as u64
+            } else if theme.transitions.background.kind == vn_core::theme::TransitionKind::Fade {
+                theme.transitions.background.duration_ms as u64
+            } else {
+                0
+            }
+        })
         .unwrap_or(0);
     let fade_color = bundle
         .theme()
