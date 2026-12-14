@@ -2,6 +2,7 @@
 
 pub mod asset_protocol;
 pub mod assets;
+pub mod audio_probe;
 pub mod commands;
 pub mod export;
 pub mod preview;
@@ -47,6 +48,7 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::editor_info,
+            commands::audio_preview_support,
             commands::recent_projects,
             commands::recent_remove,
             commands::project_create,

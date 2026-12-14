@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, AssetSource } from "../api/types";
 import { filterAssets, type PickerKind } from "../assets/filter";
-import { startAudioPreview, type AudioPreviewStatus } from "../assets/audio";
+import {
+  AUDIO_UNAVAILABLE,
+  loadAudioSupport,
+  startAudioPreview,
+  type AudioPreviewStatus,
+} from "../assets/audio";
 import { invalidateAllPreviews, invalidatePreview, previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
@@ -70,6 +75,7 @@ export function AssetPreview({ path }: { path: string | null }) {
   const [version, setVersion] = useState(0);
   const [audioStatus, setAudioStatus] = useState<AudioPreviewStatus | null>(null);
   const stopAudio = useRef<(() => void) | null>(null);
+  const audioToken = useRef(0);
   useEffect(() => {
     const refresh = () => {
       if (path) invalidatePreview(path);
@@ -92,6 +98,7 @@ export function AssetPreview({ path }: { path: string | null }) {
     };
   }, [path, version]);
   useEffect(() => {
+    audioToken.current += 1;
     stopAudio.current?.();
     stopAudio.current = null;
     setAudioStatus(null);
@@ -108,8 +115,16 @@ export function AssetPreview({ path }: { path: string | null }) {
         type="button"
         className="small"
         onClick={() => {
-          stopAudio.current?.();
-          stopAudio.current = startAudioPreview(url, { onStatus: setAudioStatus });
+          const token = (audioToken.current += 1);
+          void loadAudioSupport(useEditor.getState().api).then((support) => {
+            if (token !== audioToken.current) return;
+            stopAudio.current?.();
+            stopAudio.current = startAudioPreview(url, {
+              available: support.available,
+              unavailableMessage: support.reason ?? AUDIO_UNAVAILABLE,
+              onStatus: setAudioStatus,
+            });
+          });
         }}
       >
         ▶ Play
@@ -157,6 +172,7 @@ export function AssetPicker({
   const [previewInfo, setPreviewInfo] = useState<{ width?: number; height?: number }>({});
   const [audioStatus, setAudioStatus] = useState<AudioPreviewStatus | null>(null);
   const stopAudio = useRef<(() => void) | null>(null);
+  const audioToken = useRef(0);
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => () => stopAudio.current?.(), []);
   const search = useRef<HTMLInputElement>(null);
@@ -170,6 +186,7 @@ export function AssetPicker({
 
   useEffect(() => {
     if (!open) {
+      audioToken.current += 1;
       stopAudio.current?.();
       stopAudio.current = null;
       setAudioStatus(null);
@@ -418,13 +435,20 @@ export function AssetPicker({
                           onClick={(event) => {
                             event.stopPropagation();
                             setSelected(asset.path);
+                            const token = (audioToken.current += 1);
                             stopAudio.current?.();
-                            void previewFor(asset.path).then((url) => {
-                              if (url) {
-                                stopAudio.current = startAudioPreview(url, {
-                                  onStatus: setAudioStatus,
-                                });
-                              }
+                            stopAudio.current = null;
+                            setAudioStatus(null);
+                            void Promise.all([
+                              previewFor(asset.path),
+                              loadAudioSupport(useEditor.getState().api),
+                            ]).then(([url, support]) => {
+                              if (!url || token !== audioToken.current) return;
+                              stopAudio.current = startAudioPreview(url, {
+                                available: support.available,
+                                unavailableMessage: support.reason ?? AUDIO_UNAVAILABLE,
+                                onStatus: setAudioStatus,
+                              });
                             });
                           }}
                         >

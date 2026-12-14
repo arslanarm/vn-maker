@@ -49,7 +49,9 @@ Browser mock (QA): see `how-to-run` → Editor (`npm run dev`, `npm run build:mo
 ## Linux audio preview requirements
 
 The editor creates no media element until the artist presses Play on an audio
-asset. Playback still goes through WebKitGTK/GStreamer, so audio preview needs
+asset, and first asks the host probe (`audio_preview_support`) whether
+`autoaudiosink` plus a real audio sink plugin are installed. On Linux without
+them Play shows the warning below and never touches WebKit's media stack. Playback still goes through WebKitGTK/GStreamer, so audio preview needs
 the base and good plugin sets:
 
 - Arch: `sudo pacman -S gst-plugins-base gst-plugins-good` (plus

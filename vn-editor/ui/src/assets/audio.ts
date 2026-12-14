@@ -5,6 +5,8 @@
 // therefore never create an <audio>/Audio object just to read metadata: only an
 // explicit Play click does, and failures/timeouts become a plain warning.
 
+import type { AudioSupport } from "../api/types";
+
 export type AudioPreviewState = "playing" | "unavailable";
 
 export interface AudioPreviewStatus {
@@ -21,6 +23,8 @@ export interface AudioLike {
   onloadedmetadata: (() => void) | null;
   play(): Promise<void>;
   pause(): void;
+  removeAttribute?(name: string): void;
+  load?(): void;
 }
 
 export const AUDIO_UNAVAILABLE =
@@ -31,6 +35,9 @@ export const AUDIO_UNAVAILABLE =
 export interface StartAudioPreviewOptions {
   onStatus: (status: AudioPreviewStatus) => void;
   onDuration?: (seconds: number) => void;
+  /// Result of the host probe; false means no media element is created at all.
+  available?: boolean;
+  unavailableMessage?: string;
   timeoutMs?: number;
   /** Test seam; production uses the browser Audio constructor. */
   create?: () => AudioLike;
@@ -43,8 +50,13 @@ export function startAudioPreview(
   url: string,
   options: StartAudioPreviewOptions,
 ): () => void {
+  const unavailable = options.unavailableMessage ?? AUDIO_UNAVAILABLE;
+  if (options.available === false) {
+    options.onStatus({ state: "unavailable", message: unavailable });
+    return () => undefined;
+  }
   const create = options.create ?? (() => new Audio() as unknown as AudioLike);
-  const timeoutMs = options.timeoutMs ?? 2000;
+  const timeoutMs = options.timeoutMs ?? 5000;
   const audio = create();
   audio.preload = "none";
   audio.src = url;
@@ -59,7 +71,7 @@ export function startAudioPreview(
   };
 
   audio.onplaying = () => finish("playing");
-  audio.onerror = () => finish("unavailable", AUDIO_UNAVAILABLE);
+  audio.onerror = () => finish("unavailable", unavailable);
   audio.onloadedmetadata = () => {
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
       options.onDuration?.(audio.duration);
@@ -74,18 +86,36 @@ export function startAudioPreview(
     } catch {
       // ignore
     }
-    finish("unavailable", AUDIO_UNAVAILABLE);
+    finish("unavailable", unavailable);
   }, Math.max(1, timeoutMs));
 
-  void audio.play().catch(() => finish("unavailable", AUDIO_UNAVAILABLE));
+  void audio.play().catch(() => finish("unavailable", unavailable));
 
   return () => {
     finished = true;
     if (timer !== undefined) clearTimeout(timer);
     try {
       audio.pause();
+      audio.removeAttribute?.("src");
+      audio.load?.();
     } catch {
       // ignore
     }
   };
+}
+
+
+let supportPromise: Promise<AudioSupport> | null = null;
+
+/// Probe once per editor session. Fall back to available when an older host does
+/// not expose the command, so a missing probe never disables audio forever.
+export function loadAudioSupport(api: {
+  audioPreviewSupport(): Promise<AudioSupport>;
+}): Promise<AudioSupport> {
+  if (!supportPromise) {
+    supportPromise = api
+      .audioPreviewSupport()
+      .catch(() => ({ available: true, reason: null }));
+  }
+  return supportPromise;
 }

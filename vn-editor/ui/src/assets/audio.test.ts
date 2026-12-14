@@ -15,6 +15,8 @@ class FakeAudio implements AudioLike {
   onloadedmetadata: (() => void) | null = null;
   played = 0;
   paused = 0;
+  removed = 0;
+  loads = 0;
   readonly playPromise: Promise<void>;
 
   constructor(pending = false) {
@@ -28,6 +30,14 @@ class FakeAudio implements AudioLike {
 
   pause(): void {
     this.paused += 1;
+  }
+
+  removeAttribute(): void {
+    this.removed += 1;
+  }
+
+  load(): void {
+    this.loads += 1;
   }
 }
 
@@ -45,6 +55,25 @@ describe("audio preview", () => {
       onStatus: (status) => statuses.push(status),
     });
     expect(created).toBe(1);
+    stop();
+  });
+
+  it("creates no element when the host probe says audio is unavailable", () => {
+    let created = 0;
+    const statuses: AudioPreviewStatus[] = [];
+    const stop = startAudioPreview("blob:audio", {
+      available: false,
+      unavailableMessage: "install GStreamer",
+      create: () => {
+        created += 1;
+        return new FakeAudio();
+      },
+      onStatus: (status) => statuses.push(status),
+    });
+    expect(created).toBe(0);
+    expect(statuses).toEqual([
+      { state: "unavailable", message: "install GStreamer" },
+    ]);
     stop();
   });
 
@@ -100,5 +129,7 @@ describe("audio preview", () => {
     expect(audio.paused).toBe(0);
     stop();
     expect(audio.paused).toBe(1);
+    expect(audio.removed).toBe(1);
+    expect(audio.loads).toBe(1);
   });
 });
