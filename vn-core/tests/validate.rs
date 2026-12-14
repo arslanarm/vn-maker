@@ -729,18 +729,49 @@ fn issue_params_name_the_actual_object_not_the_scene() {
             {"type":"show","id":"s2","character":"anna","expression":"sad","position":"center"},
             {"type":"jump","id":"s3","to":"missing"},
             {"type":"line","id":"s4","text":"hi"}
-        ],"exit":{"type":"end"}}"#.into(),
+        ],"exit":{"type":"end"}}"#
+            .into(),
     );
     let issues = validate(&Project::from_files(files).unwrap(), &base_assets());
-    let missing = issues.iter().find(|i| i.kind == IssueKind::MissingAsset).unwrap();
-    assert_eq!(missing.params.get("asset").map(String::as_str), Some("assets/images/missing.png"));
-    let unknown = issues.iter().find(|i| i.kind == IssueKind::UnknownCharacter).unwrap();
-    assert_eq!(unknown.params.get("character").map(String::as_str), Some("bob"));
-    let expr = issues.iter().find(|i| i.kind == IssueKind::UnknownExpression).unwrap();
-    assert_eq!(expr.params.get("expression").map(String::as_str), Some("sad"));
-    let dup = issues.iter().find(|i| i.kind == IssueKind::DuplicateId).unwrap();
+    let missing = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::MissingAsset)
+        .unwrap();
+    assert_eq!(
+        missing.params.get("asset").map(String::as_str),
+        Some("assets/images/missing.png")
+    );
+    let unknown = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::UnknownCharacter)
+        .unwrap();
+    assert_eq!(
+        unknown.params.get("character").map(String::as_str),
+        Some("bob")
+    );
+    let expr = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::UnknownExpression)
+        .unwrap();
+    assert_eq!(
+        expr.params.get("expression").map(String::as_str),
+        Some("sad")
+    );
+    let dup = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::DuplicateId)
+        .unwrap();
     assert_eq!(dup.params.get("id").map(String::as_str), Some("s1"));
-    let dead = issues.iter().find(|i| i.kind == IssueKind::DeadEnd && i.field == "to").unwrap();
-    assert_eq!(dead.params.get("target").map(String::as_str), Some("missing"));
-    assert_eq!(dead.params.get("scene_title").map(String::as_str), Some("Утро"));
+    let dead = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::DeadEnd && i.field == "to")
+        .unwrap();
+    assert_eq!(
+        dead.params.get("target").map(String::as_str),
+        Some("missing")
+    );
+    assert_eq!(
+        dead.params.get("scene_title").map(String::as_str),
+        Some("Утро")
+    );
 }
