@@ -30,6 +30,8 @@ import type { AssetEntry, Theme } from "../api/types";
 import { getLocale, t, tp } from "../i18n";
 import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
+import { RichTextEditor } from "../components/RichTextEditor";
+import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import {
   COMPARE_OPS,
@@ -305,6 +307,7 @@ export function SceneEditor() {
                   project={snapshot.project}
                   scene={scene}
                   exit={scene.exit}
+                  theme={snapshot.theme}
                   onChange={(next) => setExit(scene.id, next)}
                 />
               </div>
@@ -404,6 +407,25 @@ function AddStep({ onAdd }: { onAdd: (type: Step["type"]) => void }) {
   );
 }
 
+
+function PlainRichText({ text, fallback }: { text: string; fallback: string }) {
+  const [plain, setPlain] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void parseRichText(text)
+      .then((parsed) => {
+        if (!cancelled) setPlain(parsed.plain_text);
+      })
+      .catch(() => {
+        if (!cancelled) setPlain(text);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [text]);
+  return <>{plain || fallback}</>;
+}
+
 interface StepFormProps {
   project: Project;
   scene: Scene;
@@ -422,7 +444,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
     case "choice":
       return (
         <div className="form">
-          <StepChoiceEditor project={project} scene={scene} step={step} onChange={onChange} />
+          <StepChoiceEditor project={project} scene={scene} step={step} theme={theme} onChange={onChange} />
         </div>
       );
     case "camera": {
@@ -536,39 +558,104 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
         </div>
       );
     case "line": {
+      const line = step as typeof step & { presentation?: string; caption_style?: string };
+      const presentation = line.presentation === "caption" ? "caption" : "box";
+      const captionStyles = Object.keys(
+        ((theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles ?? {}) as Record<string, unknown>,
+      );
+      if (!captionStyles.includes("default")) captionStyles.unshift("default");
+      const captionStyle = line.caption_style && captionStyles.includes(line.caption_style)
+        ? line.caption_style
+        : "default";
       const estimate = paginationEstimate(step.text, theme);
+      const setPresentation = (next: "box" | "caption") => {
+        const updated = { ...(step as Record<string, unknown>) };
+        if (next === "caption") {
+          updated.presentation = "caption";
+          updated.caption_style = captionStyle;
+          updated.speaker = null;
+        } else {
+          delete updated.presentation;
+          delete updated.caption_style;
+        }
+        onChange(updated as Step);
+      };
       return (
         <div className="form">
-          <label>
-            {t("scene.speaker")}
-            <select
-              data-issue-field="speaker"
-              value={step.speaker ?? ""}
-              onChange={(event) =>
-                update({
-                  speaker: event.target.value === "" ? null : event.target.value,
-                })
-              }
-            >
-              <option value="">{t("scene.narration")}</option>
-              {characters.map((character) => (
-                <option key={character.id} value={character.id}>
-                  {character.display_name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("scene.text")}
-            <textarea
-              data-issue-field="text"
-              rows={5}
+          <div className="line-presentation">
+            <span>{t("scene.presentation")}</span>
+            <div className="row">
+              <button
+                type="button"
+                className={`small${presentation === "box" ? " active" : ""}`}
+                data-testid="line-box"
+                aria-pressed={presentation === "box"}
+                onClick={() => setPresentation("box")}
+              >
+                {t("scene.box")}
+              </button>
+              <button
+                type="button"
+                className={`small${presentation === "caption" ? " active" : ""}`}
+                data-testid="line-caption"
+                aria-pressed={presentation === "caption"}
+                onClick={() => setPresentation("caption")}
+              >
+                {t("scene.caption")}
+              </button>
+            </div>
+          </div>
+          {presentation === "caption" ? (
+            <label>
+              {t("scene.captionStyle")}
+              <select
+                data-issue-field="caption_style"
+                value={captionStyle}
+                onChange={(event) =>
+                  onChange({ ...step, caption_style: event.target.value } as Step)
+                }
+              >
+                {captionStyles.map((style) => (
+                  <option key={style} value={style}>
+                    {style}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label>
+              {t("scene.speaker")}
+              <select
+                data-issue-field="speaker"
+                value={step.speaker ?? ""}
+                onChange={(event) =>
+                  update({
+                    speaker: event.target.value === "" ? null : event.target.value,
+                  })
+                }
+              >
+                <option value="">{t("scene.narration")}</option>
+                {characters.map((character) => (
+                  <option key={character.id} value={character.id}>
+                    {character.display_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="rich-label">
+            <label htmlFor="line-text-editor">{t("scene.text")}</label>
+            <RichTextEditor
+              id="line-text-editor"
+              field="text"
               value={step.text}
-              onChange={(event) => update({ text: event.target.value })}
+              onChange={(text) => update({ text })}
+              theme={theme}
+              rows={5}
             />
-          </label>
+          </div>
           <div className="line-preview" style={{ width: `min(100%, ${estimate.columns}ch)` }}>
-            {step.text || t("scene.dialoguePreview")}
+            <PlainRichText text={step.text} fallback={t("scene.dialoguePreview")} />
           </div>
           <p className="muted">
             {t("scene.pages", { pages: tp("scene.pageCount", estimate.pages), lines: tp("scene.lineCount", estimate.lines), columns: estimate.columns })}
@@ -1030,11 +1117,13 @@ function ExitForm({
   project,
   scene,
   exit,
+  theme,
   onChange,
 }: {
   project: Project;
   scene: Scene;
   exit: Exit;
+  theme: Theme | null;
   onChange: (exit: Exit) => void;
 }) {
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
@@ -1068,7 +1157,7 @@ function ExitForm({
         </label>
       )}
       {exit.type === "choice" && (
-        <ChoiceEditor project={project} scene={scene} exit={exit} onChange={onChange} />
+        <ChoiceEditor project={project} scene={scene} exit={exit} theme={theme} onChange={onChange} />
       )}
       {exit.type === "branch" && (
         <BranchEditor project={project} scene={scene} exit={exit} onChange={onChange} />
@@ -1081,11 +1170,13 @@ function StepChoiceEditor({
   project,
   scene,
   step,
+  theme,
   onChange,
 }: {
   project: Project;
   scene: Scene;
   step: Extract<Step, { type: "choice" }>;
+  theme: Theme | null;
   onChange: (step: Step) => void;
 }) {
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
@@ -1134,6 +1225,7 @@ function StepChoiceEditor({
               project={project}
               scene={scene}
               scenes={scenes}
+              theme={theme}
               onUpdate={(next) => update(index, next)}
               onRemove={() =>
                 onChange({ ...step, options: step.options.filter((_, i) => i !== index) })
@@ -1164,6 +1256,7 @@ function SortableStepChoice({
   project,
   scene,
   scenes,
+  theme,
   onUpdate,
   onRemove,
   onMove,
@@ -1173,6 +1266,7 @@ function SortableStepChoice({
   project: Project;
   scene: Scene;
   scenes: Scene[];
+  theme: Theme | null;
   onUpdate: (option: StepChoiceOption) => void;
   onRemove: () => void;
   onMove: (from: number, to: number) => void;
@@ -1214,14 +1308,18 @@ function SortableStepChoice({
           ×
         </button>
       </div>
-      <label>
-        {t("scene.label")}
-        <input
-          data-issue-field={`options[${index}].label`}
+      <div className="rich-label">
+        <label htmlFor={`step-option-label-${index}`}>{t("scene.label")}</label>
+        <RichTextEditor
+          id={`step-option-label-${index}`}
+          field={`options[${index}].label`}
           value={option.label}
-          onChange={(event) => onUpdate({ ...option, label: event.target.value })}
+          onChange={(label) => onUpdate({ ...option, label })}
+          theme={theme}
+          choice
+          rows={2}
         />
-      </label>
+      </div>
       <label>
         {t("scene.then")}
         <select
@@ -1310,11 +1408,13 @@ function ChoiceEditor({
   project,
   scene,
   exit,
+  theme,
   onChange,
 }: {
   project: Project;
   scene: Scene;
   exit: Extract<Exit, { type: "choice" }>;
+  theme: Theme | null;
   onChange: (exit: Exit) => void;
 }) {
   const scenes = Object.values(project.scenes).sort((a: Scene, b: Scene) => a.id.localeCompare(b.id));
@@ -1363,6 +1463,7 @@ function ChoiceEditor({
               project={project}
               scene={scene}
               scenes={scenes}
+              theme={theme}
               onUpdate={(next) => update(index, next)}
               onRemove={() =>
                 onChange({ ...exit, options: exit.options.filter((_, i) => i !== index) })
@@ -1390,6 +1491,7 @@ function SortableChoice({
   project,
   scene,
   scenes,
+  theme,
   onUpdate,
   onRemove,
   onMove,
@@ -1399,6 +1501,7 @@ function SortableChoice({
   project: Project;
   scene: Scene;
   scenes: Scene[];
+  theme: Theme | null;
   onUpdate: (option: ChoiceOption) => void;
   onRemove: () => void;
   onMove: (from: number, to: number) => void;
@@ -1439,14 +1542,18 @@ function SortableChoice({
           ×
         </button>
       </div>
-      <label>
-        {t("scene.label")}
-        <input
-          data-issue-field={`options[${index}].text`}
+      <div className="rich-label">
+        <label htmlFor={`exit-option-label-${index}`}>{t("scene.label")}</label>
+        <RichTextEditor
+          id={`exit-option-label-${index}`}
+          field={`options[${index}].text`}
           value={option.text}
-          onChange={(event) => onUpdate({ ...option, text: event.target.value })}
+          onChange={(text) => onUpdate({ ...option, text })}
+          theme={theme}
+          choice
+          rows={2}
         />
-      </label>
+      </div>
       <label>
         {t("scene.targetScene")}
         <SceneSelect
