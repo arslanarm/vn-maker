@@ -270,7 +270,12 @@ fn v0_persistent_is_migrated() {
     }"#;
 
     let persistent = Persistent::from_json(v0).unwrap();
-    assert_eq!(persistent.format_version, 1);
+    assert_eq!(persistent.format_version, 2);
+    assert_eq!(persistent.settings.master_volume, 1.0);
+    assert_eq!(persistent.settings.voice_volume, 1.0);
+    assert!(!persistent.settings.mute_all);
+    assert_eq!(persistent.settings.text_scale, 1.0);
+    assert!(persistent.achievements.is_empty());
     assert!(persistent.seen_lines.contains(&LineKey::new("s", 1)));
     assert_eq!(persistent.settings.text_speed, 30.0);
     assert!(
@@ -429,6 +434,7 @@ fn settings_are_sanitised() {
         music_volume: 5.0,
         sound_volume: f32::NAN,
         reduce_motion: true,
+        ..Default::default()
     };
     let safe = bad.sanitized();
     assert_eq!(safe.text_speed, Settings::TEXT_SPEED_MIN);
@@ -583,4 +589,40 @@ fn v2_save_keeps_current_line_when_an_earlier_step_was_inserted() {
     assert_eq!(line.text, "Nice view, isn't it?");
     assert_eq!(line.key.id, "s4");
     assert_eq!(line.key.step, 4, "index cache updated after the insert");
+}
+
+#[test]
+fn persistent_v1_migrates_with_v2_defaults_and_achievements() {
+    let v1 = r#"{
+        "format_version": 1,
+        "seen_lines": [],
+        "settings": {"text_speed": 25.0, "music_volume": 0.7, "sound_volume": 0.6}
+    }"#;
+    let mut p = Persistent::from_json(v1).unwrap();
+    assert_eq!(p.format_version, 2);
+    assert_eq!(p.settings.text_speed, 25.0);
+    assert_eq!(p.settings.master_volume, 1.0);
+    assert_eq!(p.settings.voice_volume, 1.0);
+    assert!(!p.settings.mute_all && !p.settings.fullscreen && !p.settings.skip_after_choices);
+    assert!(!p.settings.reduce_motion);
+    assert_eq!(p.settings.text_scale, 1.0);
+    assert_eq!(p.settings.player_font, None);
+    assert!(p.unlock_achievement("reached_door"));
+    assert!(p.is_achievement_unlocked("reached_door"));
+    let json = p.to_json().unwrap();
+    let back = Persistent::from_json(&json).unwrap();
+    assert_eq!(back, p);
+
+    let bad = Settings {
+        master_volume: 9.0,
+        voice_volume: -2.0,
+        text_scale: 1.4,
+        player_font: Some("  reader  ".into()),
+        ..Default::default()
+    }
+    .sanitized();
+    assert_eq!(bad.master_volume, 1.0);
+    assert_eq!(bad.voice_volume, 0.0);
+    assert_eq!(bad.text_scale, 1.5);
+    assert_eq!(bad.player_font.as_deref(), Some("reader"));
 }

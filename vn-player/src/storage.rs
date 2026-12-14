@@ -7,8 +7,32 @@
 
 use vn_core::save::{Persistent, SaveSlot};
 
-/// Number of save slots (the UI shows 9).
+/// Number of legacy save slots (1..9 keep their storage keys).
 pub const SLOT_COUNT: usize = 9;
+/// Total manual slots cap (small/off thumbnails).
+pub const MAX_MANUAL_SLOTS: usize = 60;
+
+/// Map a page × index view coordinate (both 1-based,
+/// `per_page = columns × rows`) to the fixed manual slot number 1..=60.
+/// The slot number is the storage identity; page/index are presentation only,
+/// so changing the theme grid never moves a save (slot 8 is just page 2,
+/// index 2 at 6 per page). Keys 1..9 remain compatible.
+pub fn manual_slot_index(page: usize, index: usize, per_page: usize) -> Option<usize> {
+    if page == 0 || index == 0 || index > per_page || per_page == 0 {
+        return None;
+    }
+    let key = (page - 1) * per_page + index;
+    (key <= MAX_MANUAL_SLOTS).then_some(key)
+}
+
+/// Present a fixed manual slot number as `(page, index)` (both 1-based) for a
+/// grid with `per_page` slots per page.
+pub fn slot_page_index(slot: usize, per_page: usize) -> Option<(usize, usize)> {
+    if slot == 0 || slot > MAX_MANUAL_SLOTS || per_page == 0 {
+        return None;
+    }
+    Some(((slot - 1) / per_page + 1, (slot - 1) % per_page + 1))
+}
 
 /// A storage failure the UI should show to the player.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,12 +92,18 @@ pub fn slot_storage_key(game_id: &str, index: usize) -> String {
     format!("vn:{game_id}:slot_{index:02}")
 }
 
-/// Native file name of a slot thumbnail (PNG), next to the slot JSON.
+/// Native file name of a slot thumbnail (JPEG), next to the slot JSON.
+/// Legacy saves used `thumb_NN.png`; `load_thumbnail` still reads them.
 pub fn thumbnail_file_name(index: usize) -> String {
+    format!("thumb_{index:02}.jpg")
+}
+
+/// Legacy PNG thumbnail file name (read-only compatibility).
+pub fn legacy_thumbnail_file_name(index: usize) -> String {
     format!("thumb_{index:02}.png")
 }
 
-/// localStorage key of a slot thumbnail (base64 PNG).
+/// localStorage key of a slot thumbnail (base64 JPEG/legacy PNG).
 pub fn thumbnail_storage_key(game_id: &str, index: usize) -> String {
     format!("vn:{game_id}:slot_{index:02}.thumb")
 }
@@ -91,6 +121,16 @@ pub fn quick_file_name() -> &'static str {
 /// localStorage key of the quick-save slot (web).
 pub fn quick_storage_key(game_id: &str) -> String {
     format!("vn:{game_id}:quick")
+}
+
+/// File name of the auto-save slot (native). Separate from manual/quick keys.
+pub fn auto_file_name() -> &'static str {
+    "auto.json"
+}
+
+/// localStorage key of the auto-save slot (web).
+pub fn auto_storage_key(game_id: &str) -> String {
+    format!("vn:{game_id}:auto")
 }
 
 /// Save slots and persistent data for one game.
@@ -146,9 +186,9 @@ impl Store {
         self.write(&self.slot_location(index), &json)
     }
 
-    /// All non-empty slots, sorted by slot index.
+    /// All non-empty manual slots (keys 1..=60), sorted by key.
     pub fn list_slots(&self) -> Vec<(usize, SaveSlot)> {
-        (1..=SLOT_COUNT)
+        (1..=MAX_MANUAL_SLOTS)
             .filter_map(|index| self.load_slot(index).map(|slot| (index, slot)))
             .collect()
     }
@@ -167,24 +207,71 @@ impl Store {
         self.write(&self.quick_location(), &json)
     }
 
-    /// The most recently written slot (for "Continue").
+    /// Load the auto-save slot (separate key from manual and quick slots).
+    pub fn load_auto(&self) -> Option<SaveSlot> {
+        let text = self.read(&self.auto_location())?;
+        SaveSlot::from_json(&text).ok()
+    }
+
+    /// Write the auto-save slot (never touches manual or quick slots).
+    pub fn save_auto(&self, slot: &SaveSlot) -> Result<(), StoreError> {
+        let json = slot.to_json().map_err(|error| StoreError::Write {
+            message: format!("cannot auto-save: {error}"),
+        })?;
+        self.write(&self.auto_location(), &json)
+    }
+
+    /// Load a manual slot by page × index (1-based).
+    pub fn load_slot_at(&self, page: usize, index: usize, per_page: usize) -> Option<SaveSlot> {
+        manual_slot_index(page, index, per_page).and_then(|key| self.load_slot(key))
+    }
+
+    /// Save a manual slot by page × index (1-based).
+    pub fn save_slot_at(
+        &self,
+        page: usize,
+        index: usize,
+        per_page: usize,
+        slot: &SaveSlot,
+    ) -> Result<(), StoreError> {
+        let key = manual_slot_index(page, index, per_page).ok_or_else(|| StoreError::Write {
+            message: "slot page/index is outside 1..=60".into(),
+        })?;
+        self.save_slot(key, slot)
+    }
+
+    /// The most recently written save for "Continue": manual (1..=60), quick
+    /// or auto, whichever has the newest timestamp.
     pub fn latest_slot(&self) -> Option<(usize, SaveSlot)> {
-        self.list_slots()
+        let manual = self
+            .list_slots()
             .into_iter()
+            .max_by_key(|(_, slot)| slot.timestamp);
+        let auto = self.load_auto().map(|slot| (0usize, slot));
+        let quick = self.load_quick().map(|slot| (usize::MAX, slot));
+        [manual, auto, quick]
+            .into_iter()
+            .flatten()
             .max_by_key(|(_, slot)| slot.timestamp)
     }
 
-    /// Store a slot thumbnail (PNG bytes). `index` is 1-based.
-    pub fn save_thumbnail(&self, index: usize, png: &[u8]) -> Result<(), StoreError> {
+    /// Alias of [`Store::latest_slot`] (manual, auto and quick included).
+    pub fn latest_any(&self) -> Option<(usize, SaveSlot)> {
+        self.latest_slot()
+    }
+
+    /// Store a slot thumbnail (JPEG; legacy PNG bytes are still decodable).
+    /// `index` is 1-based.
+    pub fn save_thumbnail(&self, index: usize, bytes: &[u8]) -> Result<(), StoreError> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.write_bytes(&thumbnail_file_name(index), png)
+            self.write_bytes(&thumbnail_file_name(index), bytes)
         }
         #[cfg(target_arch = "wasm32")]
         {
             self.write(
                 &thumbnail_storage_key(&self.game_id, index),
-                &base64_encode(png),
+                &base64_encode(bytes),
             )
         }
     }
@@ -193,7 +280,9 @@ impl Store {
     pub fn load_thumbnail(&self, index: usize) -> Option<Vec<u8>> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            std::fs::read(self.dir.join(thumbnail_file_name(index))).ok()
+            std::fs::read(self.dir.join(thumbnail_file_name(index)))
+                .or_else(|_| std::fs::read(self.dir.join(legacy_thumbnail_file_name(index))))
+                .ok()
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -208,6 +297,7 @@ impl Store {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = std::fs::remove_file(self.dir.join(thumbnail_file_name(index)));
+            let _ = std::fs::remove_file(self.dir.join(legacy_thumbnail_file_name(index)));
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -248,6 +338,16 @@ impl Store {
     #[cfg(target_arch = "wasm32")]
     fn quick_location(&self) -> String {
         quick_storage_key(&self.game_id)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn auto_location(&self) -> String {
+        auto_file_name().to_string()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn auto_location(&self) -> String {
+        auto_storage_key(&self.game_id)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -594,10 +694,63 @@ mod tests {
             store.load_quick().unwrap().line_preview.as_deref(),
             Some("quick")
         );
-        // The quick save is not listed or chosen by "Continue".
+        // The quick save stays out of the manual list, but is the newest save
+        // for "Continue".
         assert_eq!(store.list_slots().len(), 1);
-        assert_eq!(store.latest_slot().unwrap().0, 1);
+        assert_eq!(store.latest_slot().unwrap().0, usize::MAX);
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("quick")
+        );
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn auto_and_page_slots_use_separate_keys_and_old_keys_stay_readable() {
+        let dir = temp_dir("auto-pages");
+        let store = Store::at(&dir, "g");
+        store.save_slot(1, &slot(10, "legacy1")).unwrap();
+        store.save_slot(9, &slot(90, "legacy9")).unwrap();
+        store.save_quick(&slot(20, "quick")).unwrap();
+        store.save_auto(&slot(30, "auto")).unwrap();
+        assert_eq!(
+            store.load_slot(1).unwrap().line_preview.as_deref(),
+            Some("legacy1")
+        );
+        assert_eq!(
+            store.load_slot(9).unwrap().line_preview.as_deref(),
+            Some("legacy9")
+        );
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick")
+        );
+        assert_eq!(
+            store.load_auto().unwrap().line_preview.as_deref(),
+            Some("auto")
+        );
+        assert_ne!(quick_file_name(), auto_file_name());
+        assert_ne!(quick_storage_key("g"), auto_storage_key("g"));
+        assert_eq!(manual_slot_index(1, 1, 9), Some(1));
+        assert_eq!(manual_slot_index(1, 9, 9), Some(9));
+        assert_eq!(manual_slot_index(2, 1, 9), Some(10));
+        assert_eq!(manual_slot_index(7, 9, 9), None);
+        store.save_slot_at(2, 1, 9, &slot(100, "page2")).unwrap();
+        assert_eq!(
+            store.load_slot_at(2, 1, 9).unwrap().line_preview.as_deref(),
+            Some("page2")
+        );
+        // Slot 8 stays slot 8 when the theme grid changes 9 -> 6 per page:
+        // page 1/index 8 becomes page 2/index 2, same file.
+        store.save_slot_at(1, 8, 9, &slot(80, "slot8")).unwrap();
+        assert!(dir.join(slot_file_name(8)).is_file());
+        assert_eq!(slot_page_index(8, 6), Some((2, 2)));
+        assert_eq!(manual_slot_index(2, 2, 6), Some(8));
+        assert_eq!(
+            store.load_slot_at(2, 2, 6).unwrap().line_preview.as_deref(),
+            Some("slot8")
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -639,6 +792,39 @@ mod tests {
         assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"PNGDATA"[..]));
         store.clear_thumbnail(1);
         assert!(store.load_thumbnail(1).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn continue_sees_page_two_and_auto_and_legacy_png_thumbnail_loads() {
+        let dir = temp_dir("continue-new");
+        let store = Store::at(&dir, "g");
+        store.save_slot(1, &slot(10, "old")).unwrap();
+        store.save_slot_at(2, 1, 9, &slot(50, "page2")).unwrap();
+        assert_eq!(store.latest_slot().unwrap().0, 10);
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("page2")
+        );
+        store.save_auto(&slot(100, "auto")).unwrap();
+        assert_eq!(store.latest_slot().unwrap().0, 0);
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("auto")
+        );
+        // Legacy PNG thumbnail file is still readable; new saves use .jpg.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::fs::create_dir_all(&store.dir).unwrap();
+            std::fs::write(store.dir.join(legacy_thumbnail_file_name(1)), b"legacy-png").unwrap();
+        }
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"legacy-png"[..]));
+        store.save_thumbnail(1, b"new-jpeg").unwrap();
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"new-jpeg"[..]));
+        assert!(dir.join(thumbnail_file_name(1)).is_file());
+        store.clear_thumbnail(1);
+        assert!(!dir.join(thumbnail_file_name(1)).exists());
+        assert!(!dir.join(legacy_thumbnail_file_name(1)).exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 
