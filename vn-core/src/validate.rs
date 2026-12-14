@@ -391,6 +391,11 @@ impl<'a> Validator<'a> {
         text: &str,
         choice: bool,
     ) {
+        // Rich text (and its `{` escaping migration) starts at format v6.
+        // Older projects may still contain literal braces like "Hmm {sigh}".
+        if self.project.meta.format_version < 6 {
+            return;
+        }
         let issues = crate::rich::validate_text(text, choice, Some(&self.rich_fonts));
         for issue in issues {
             let params: Vec<(&str, &str)> = issue

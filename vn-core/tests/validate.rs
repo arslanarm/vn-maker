@@ -947,7 +947,8 @@ fn rich_text_diagnostics_are_structured_project_issues() {
             ]}
         ],"exit":{"type":"choice","options":[{"text":"Exit {speed=2}x{/speed}","target":"start"}]}}"##.into(),
     );
-    let project = Project::from_files(files).unwrap();
+    let mut project = Project::from_files(files).unwrap();
+    project.meta.format_version = 6;
     let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
     let issues = validate(&project, &assets);
     let rich: Vec<_> = issues

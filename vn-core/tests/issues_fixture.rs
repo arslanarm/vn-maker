@@ -197,7 +197,8 @@ fn fixture_issues() -> Vec<Issue> {
         ]}
     });
     rich_files.insert("scenes/start.json".into(), scene.to_string());
-    let rich_project = Project::from_files(rich_files).unwrap();
+    let mut rich_project = Project::from_files(rich_files).unwrap();
+    rich_project.meta.format_version = 6;
     let rich_assets = AssetIndex::from_paths(std::iter::empty::<&str>());
     issues.extend(
         validate(&rich_project, &rich_assets)
