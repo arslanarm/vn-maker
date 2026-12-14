@@ -39,12 +39,30 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
   const styleSelect = page.locator('.inspector select[data-issue-field="style"]');
   await expect(styleSelect.locator("option")).toContainText(["default", "plain"]);
 
-  // Insert transition: inherit by default, can choose fade + duration.
+  // Insert transition is a patch: choosing a kind writes only `{kind}`, and
+  // duration/easing inherit from theme.transitions.show until explicitly set.
   const kind = page.getByLabel("Transition kind");
   await expect(kind).toHaveValue("");
   await kind.selectOption("fade");
   await expect(kind).toHaveValue("fade");
-  await expect(page.getByLabel("Transition duration (ms)")).toHaveValue("200");
+  const transitionOf = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as {
+        __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: Array<{ type: string; transition?: unknown }> }> } } } };
+      }).__VN_EDITOR_STORE__;
+      const steps = store.getState().snapshot.project.scenes.rooftop.steps;
+      return steps.find((item) => item.type === "insert_show")?.transition ?? null;
+    });
+  await expect.poll(transitionOf).toEqual({ kind: "fade" });
+  const duration = page.getByLabel("Transition duration (ms)");
+  await expect(duration).toHaveValue("");
+  await expect(duration).toHaveAttribute("placeholder", "200");
+  await expect(page.getByTestId("transition-inherited")).toContainText("200 ms");
+  await duration.fill("450");
+  await expect.poll(transitionOf).toEqual({ kind: "fade", duration_ms: 450 });
+  await page.getByRole("button", { name: "Reset field to theme" }).click();
+  await expect(duration).toHaveValue("");
+  await expect.poll(transitionOf).toEqual({ kind: "fade" });
 
   // Add insert_hide; it appears in the add-step menu and the preview removes the insert.
   await page.locator(".add-step select").selectOption("insert_hide");
@@ -60,7 +78,7 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
 
   // Font role: choose a font, then add a bold face with a licence.
   const dialogue = page.locator('[data-theme-path="fonts.dialogue"]');
-  await dialogue.locator('select[aria-label="dialogue — Font file"]').selectOption("assets/fonts/LiberationSerif-Regular.ttf");
+  await dialogue.locator('select[aria-label="Dialogue — Font file"]').selectOption("assets/fonts/LiberationSerif-Regular.ttf");
   await expect(dialogue.locator('[data-theme-path="fonts.dialogue.bold"]')).toBeVisible();
   await dialogue.locator('select[aria-label="Bold face — Font file"]').selectOption("assets/fonts/LiberationSerif-Regular.ttf");
   await dialogue.locator('select[aria-label="Bold face — Licence file"]').selectOption("assets/fonts/LiberationSerif-LICENSE.txt");

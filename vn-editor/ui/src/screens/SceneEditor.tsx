@@ -608,7 +608,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
     case "insert_hide":
       return (
         <div className="form">
-          <InsertHideFields step={step} onChange={onChange} />
+          <InsertHideFields step={step} theme={theme} onChange={onChange} />
         </div>
       );
     case "background":
@@ -930,36 +930,56 @@ const INSERT_TRANSITION_LABELS: Record<string, string> = {
   fade_zoom: "scene.transitionFadeZoom",
 };
 
+function cleanTransition(transition: Record<string, unknown>): InsertTransition {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(transition)) {
+    if (value !== undefined && value !== null) cleaned[key] = value;
+  }
+  return cleaned as unknown as InsertTransition;
+}
+
+function easingMessageKey(value: string): Parameters<typeof t>[0] {
+  return (value === "linear"
+    ? "easing.linear"
+    : value === "ease_in"
+      ? "easing.ease_in"
+      : value === "ease_out"
+        ? "easing.ease_out"
+        : "easing.ease_in_out") as Parameters<typeof t>[0];
+}
+
 function TransitionFields({
   transition,
+  theme,
   onChange,
 }: {
   transition?: InsertTransition | null;
+  theme: Theme | null;
   onChange: (transition: InsertTransition | null) => void;
 }) {
+  const themeShow = ((theme as { transitions?: { show?: Record<string, unknown> } } | null)?.transitions?.show ?? {});
+  const inheritedDuration = Number(themeShow.duration_ms ?? 200);
+  const inheritedEasing = String(themeShow.easing ?? "ease_in_out");
   const kind = transition?.kind ?? "";
   function changeKind(next: string) {
     if (!next) {
       onChange(null);
       return;
     }
-    const base: InsertTransition = {
-      kind: next as InsertTransition["kind"],
-      duration_ms: transition?.duration_ms ?? 200,
-      easing: transition?.easing ?? "ease_in_out",
-      direction: transition?.direction ?? null,
-      color: transition?.color ?? null,
-      phase: transition?.phase ?? null,
-      scale_from: transition?.scale_from ?? (next === "fade_zoom" || next === "zoom" ? 0.92 : null),
-      scale_to: transition?.scale_to ?? (next === "fade_zoom" || next === "zoom" ? 1.0 : null),
-      skippable: transition?.skippable ?? true,
-      wait: transition?.wait ?? false,
-    };
-    onChange(base);
+    const patch = cleanTransition({
+      ...((transition ?? {}) as Record<string, unknown>),
+      kind: next,
+    });
+    onChange(patch);
   }
   const update = (patch: Partial<InsertTransition>) => {
     if (!transition) return;
-    onChange({ ...transition, ...patch });
+    const merged: Record<string, unknown> = { ...transition };
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined || value === null) delete merged[key];
+      else merged[key] = value;
+    }
+    onChange(cleanTransition(merged));
   };
   return (
     <div className="insert-transition">
@@ -981,32 +1001,62 @@ function TransitionFields({
       </label>
       {transition && (
         <>
+          <p className="muted" data-testid="transition-inherited">
+            {t("scene.transitionInherited", {
+              duration: inheritedDuration,
+              easing: t(easingMessageKey(inheritedEasing)),
+            })}
+          </p>
           <label>
             {t("scene.transitionDuration")}
-            <input
-              type="number"
-              min={0}
-              max={5000}
-              step={50}
-              aria-label={t("scene.transitionDuration")}
-              value={transition.duration_ms ?? 200}
-              onChange={(event) =>
-                update({ duration_ms: Math.max(0, Math.min(5000, Number(event.target.value) || 0)) })
-              }
-            />
+            <div className="row">
+              <input
+                type="number"
+                min={0}
+                max={5000}
+                step={50}
+                aria-label={t("scene.transitionDuration")}
+                value={transition.duration_ms ?? ""}
+                placeholder={String(inheritedDuration)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  update({
+                    duration_ms:
+                      raw === "" ? undefined : Math.max(0, Math.min(5000, Number(raw) || 0)),
+                  });
+                }}
+              />
+              <button
+                type="button"
+                className="small"
+                aria-label={t("scene.transitionResetField")}
+                title={t("scene.transitionResetField")}
+                disabled={transition.duration_ms == null}
+                onClick={() => update({ duration_ms: undefined })}
+              >
+                {t("common.reset")}
+              </button>
+            </div>
           </label>
           <label>
             {t("scene.transitionEasing")}
             <select
               aria-label={t("scene.transitionEasing")}
-              value={transition.easing ?? "ease_in_out"}
+              value={transition.easing ?? ""}
               onChange={(event) =>
-                update({ easing: event.target.value as InsertTransition["easing"] })
+                update({
+                  easing: event.target.value === ""
+                    ? undefined
+                    : (event.target.value as InsertTransition["easing"]),
+                })
               }
             >
+              <option value="">
+                {t("scene.transitionInheritEasing", { easing: t(easingMessageKey(inheritedEasing)) })}
+              </option>
               {EASING_OPTIONS.map((value) => (
                 <option key={value} value={value}>
-                  {t(value === "linear" ? "easing.linear" : value === "ease_in" ? "easing.ease_in" : value === "ease_out" ? "easing.ease_out" : "easing.ease_in_out")}
+                  {t(easingMessageKey(value))}
                 </option>
               ))}
             </select>
@@ -1229,16 +1279,18 @@ function InsertShowFields({
         {t("scene.insertZ")}
         <input type="number" step={1} value={step.z} onChange={(event) => update({ z: Math.trunc(Number(event.target.value) || 0) })} />
       </label>
-      <TransitionFields transition={step.transition ?? null} onChange={(transition) => update({ transition })} />
+      <TransitionFields transition={step.transition ?? null} theme={theme} onChange={(transition) => update({ transition })} />
     </>
   );
 }
 
 function InsertHideFields({
   step,
+  theme,
   onChange,
 }: {
   step: Extract<Step, { type: "insert_hide" }>;
+  theme: Theme | null;
   onChange: (step: Step) => void;
 }) {
   const update = (patch: Partial<Extract<Step, { type: "insert_hide" }>>) => onChange({ ...step, ...patch });
@@ -1248,7 +1300,7 @@ function InsertHideFields({
         {t("scene.insertId")}
         <input data-issue-field="insert" value={step.insert} onChange={(event) => update({ insert: event.target.value })} />
       </label>
-      <TransitionFields transition={step.transition ?? null} onChange={(transition) => update({ transition })} />
+      <TransitionFields transition={step.transition ?? null} theme={theme} onChange={(transition) => update({ transition })} />
     </>
   );
 }

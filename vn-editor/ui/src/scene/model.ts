@@ -366,7 +366,7 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
         return `${step.variable || "?"} = ${value}`;
       }
     default:
-      return "";
+      return t(stepKindKey(step.type));
   }
 }
 

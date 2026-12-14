@@ -1,5 +1,6 @@
 import type { AssetEntry } from "../api/types";
 import { t } from "../i18n";
+import { themeWord } from "../theme/labels";
 
 type FontFaceValue = { path: string; license: string };
 type FaceKey = "bold" | "italic" | "bold_italic";
@@ -106,12 +107,12 @@ export function FontsEditor({
         const spec = fonts[role];
         return (
           <div className="theme-subgroup" key={role} data-theme-path={`fonts.${role}`}>
-            <span className="theme-subtitle">{role}</span>
+            <span className="theme-subtitle">{themeWord(role)}</span>
             <label className="theme-field">
               <span>{t("theme.fontFile")}</span>
               <div className="theme-control">
                 <select
-                  aria-label={`${role} — ${t("theme.fontFile")}`}
+                  aria-label={`${themeWord(role)} — ${t("theme.fontFile")}`}
                   value={spec?.path ?? ""}
                   onChange={(event) => {
                     const path = event.target.value;
@@ -136,7 +137,7 @@ export function FontsEditor({
                   <span>{t("theme.licenceFile")}</span>
                   <div className="theme-control">
                     <select
-                      aria-label={`${role} — ${t("theme.licenceFile")}`}
+                      aria-label={`${themeWord(role)} — ${t("theme.licenceFile")}`}
                       value={spec.license ?? ""}
                       onChange={(event) =>
                         onChange({ ...fonts, [role]: { ...spec, license: event.target.value } })
@@ -258,7 +259,7 @@ export function FontsEditor({
                             })
                           }
                         />
-                        {role}
+                        {themeWord(role)}
                       </label>
                     );
                   })}
