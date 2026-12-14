@@ -6,6 +6,7 @@
   "scripts": {
     "seed": "node scripts/seed-demo.mjs",
     "wasm": "bash ../../scripts/build-core-wasm.sh",
+    "pretest": "npm run wasm",
     "predev": "npm run seed && npm run wasm",
     "dev": "node scripts/vite.mjs dev",
     "prebuild": "npm run seed && npm run wasm",

@@ -25,8 +25,8 @@ See the project wiki for the architecture, plan and decisions.
 
 The editor's `vn_core` wasm and JS/d.ts glue are **generated at build time** into
 `vn-editor/ui/src/wasm/` (gitignored), never committed. `scripts/build-core-wasm.sh`
-is the single builder; `npm run dev`/`npm run build`/Playwright, `scripts/check.sh`,
-CI and the Tauri `beforeBuildCommand` call it automatically.
+is the single builder; `npm run dev`/`npm run build`/`npm test`/Playwright,
+`scripts/check.sh`, CI and Tauri (through npm `prebuild`) call it automatically.
 
 ## Check (must pass before review)
 

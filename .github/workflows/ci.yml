@@ -25,7 +25,7 @@ jobs:
       - name: Cache wasm-bindgen-cli
         uses: actions/cache@v4
         with:
-          path: ~/.cargo/bin/wasm-bindgen
+          path: ~/.cargo/bin/wasm-bindgen*
           key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
       - name: Install wasm-bindgen-cli
         run: |
@@ -67,7 +67,7 @@ jobs:
       - name: Cache wasm-bindgen-cli
         uses: actions/cache@v4
         with:
-          path: ~/.cargo/bin/wasm-bindgen
+          path: ~/.cargo/bin/wasm-bindgen*
           key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
       - name: Install wasm-bindgen-cli
         run: |
