@@ -21,7 +21,8 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::animation::{
-    parse_manifest, AnimationExt, AnimationsManifest, LruIndex, Playback, ATLAS_BUDGET_BYTES,
+    parse_manifest, AnimationExt, AnimationsManifest, AtlasQueue, LruIndex, Playback,
+    ATLAS_BUDGET_BYTES,
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
@@ -2561,6 +2562,30 @@ thread_local! {
 fn anim_reset(phase: AnimPhase) {
     ANIM_PHASE.with(|cell| *cell.borrow_mut() = phase);
     ANIM_PLAYBACK.with(|cell| cell.borrow_mut().clear());
+    ANIM_ADVANCED.with(|flag| flag.set(false));
+}
+
+thread_local! {
+    static ANIM_ADVANCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ANIM_DT_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// Call once per rendered frame before drawing: stores dt and allows each
+/// animation instance to advance at most once per frame (thumbnails/double draw).
+fn anim_begin_frame(dt_ms: f64) {
+    ANIM_DT_MS.with(|dt| dt.set(dt_ms));
+    ANIM_ADVANCED.with(|flag| flag.set(false));
+}
+
+/// Settled-on-load mode only applies to instances created in this frame; later
+/// frames/instances play normally.
+fn anim_end_frame() {
+    ANIM_PHASE.with(|cell| {
+        let mut phase = cell.borrow_mut();
+        if *phase == AnimPhase::Settled {
+            *phase = AnimPhase::Running;
+        }
+    });
 }
 
 fn animation_frame(
@@ -2569,7 +2594,6 @@ fn animation_frame(
     instance: &str,
     asset: &str,
     still: bool,
-    dt_ms: f64,
 ) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
     let def = textures.animation(bundle, asset)?;
     let phase = ANIM_PHASE.with(|cell| *cell.borrow());
@@ -2588,7 +2612,10 @@ fn animation_frame(
         }
         let (_, playback) = map.get_mut(instance)?;
         if phase == AnimPhase::Running && !still {
-            playback.advance(&def, dt_ms);
+            let already = ANIM_ADVANCED.with(|flag| flag.replace(true));
+            if !already {
+                playback.advance(&def, ANIM_DT_MS.with(|dt| dt.get()));
+            }
         }
         Some(playback.frame.min(def.frames.len() - 1))
     })?;
@@ -2676,11 +2703,12 @@ fn draw_world(
     clear_background(Color::from_rgba(8, 10, 16, 255));
     let visual = story.visual();
     let (requested, shake_x, shake_y) = camera_view();
-    let dt_ms = get_frame_time() as f64 * 1000.0;
+    anim_begin_frame(get_frame_time() as f64 * 1000.0);
+    textures.decode_pending_atlas(bundle);
     let still = crate::preview::still();
     let bg_anim = visual.background.as_deref().and_then(|asset| {
         if textures.animation(bundle, asset).is_some() {
-            animation_frame(bundle, textures, "bg", asset, still, dt_ms)
+            animation_frame(bundle, textures, "bg", asset, still)
         } else {
             None
         }
@@ -2693,22 +2721,28 @@ fn draw_world(
             .as_deref()
             .and_then(|asset| textures.get(bundle, asset))
     };
-    let (world_w, world_h) = match &background {
-        Some(texture) => {
+    let anim_dims = bg_anim.as_ref().map(|(_, def, _)| def.logical_dimensions());
+    let (world_w, world_h) = match (anim_dims, &background) {
+        (Some((lw, lh)), _) => {
+            let scale = (sw / lw as f32).max(sh / lh as f32);
+            (lw as f32 * scale, lh as f32 * scale)
+        }
+        (None, Some(texture)) => {
             let scale = (sw / texture.width()).max(sh / texture.height());
             (texture.width() * scale, texture.height() * scale)
         }
-        None => (sw, sh),
+        _ => (sw, sh),
     };
-    let camera = match &background {
-        Some(texture) => clamp_to_view(
+    let camera = match (anim_dims, &background) {
+        (Some((lw, lh)), _) => clamp_to_view(requested, lw as f64, lh as f64, sw as f64, sh as f64),
+        (None, Some(texture)) => clamp_to_view(
             requested,
             texture.width() as f64,
             texture.height() as f64,
             sw as f64,
             sh as f64,
         ),
-        None => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
+        _ => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
     };
     if let Some((texture, def, frame)) = &bg_anim {
         let (lw, lh) = def.logical_dimensions();
@@ -2737,6 +2771,7 @@ fn draw_world(
         StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
         StoryScreen::Blank => {}
     }
+    anim_end_frame();
 }
 
 fn draw_cover(texture: &Texture2D, sw: f32, sh: f32) {
@@ -2825,19 +2860,11 @@ fn draw_sprites(
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
-    let dt_ms = get_frame_time() as f64 * 1000.0;
     let still = crate::preview::still();
     for (id, sprite) in visual.sprites_in_draw_order() {
         let anim = sprite.asset.as_deref().and_then(|asset| {
             if textures.animation(bundle, asset).is_some() {
-                animation_frame(
-                    bundle,
-                    textures,
-                    &format!("sprite:{id}"),
-                    asset,
-                    still,
-                    dt_ms,
-                )
+                animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
             } else {
                 None
             }
@@ -4894,6 +4921,7 @@ struct Textures {
     anim_checked: bool,
     atlases: HashMap<String, Option<Texture2D>>,
     atlas_lru: LruIndex,
+    atlas_queue: AtlasQueue,
 }
 
 impl Textures {
@@ -4904,6 +4932,7 @@ impl Textures {
             anim_checked: false,
             atlases: HashMap::new(),
             atlas_lru: LruIndex::new(ATLAS_BUDGET_BYTES),
+            atlas_queue: AtlasQueue::default(),
         }
     }
 
@@ -4925,9 +4954,17 @@ impl Textures {
             .and_then(|manifest| manifest.animations.get(path).cloned())
     }
 
-    fn ensure_atlas(&mut self, bundle: &Bundle, atlas: &str) -> Option<Texture2D> {
-        if let Some(existing) = self.atlases.get(atlas) {
-            return existing.clone();
+    fn load_atlas_now(&mut self, bundle: &Bundle, atlas: &str) -> Option<Texture2D> {
+        if let Some(existing) = self.atlases.get(atlas).cloned() {
+            if let Some(texture) = &existing {
+                let bytes = texture.width() as usize * texture.height() as usize * 4;
+                for evicted in self.atlas_lru.touch(atlas, bytes) {
+                    if evicted != atlas {
+                        self.atlases.remove(&evicted);
+                    }
+                }
+            }
+            return existing;
         }
         let loaded = bundle.asset(atlas).and_then(|bytes| {
             match Image::from_file_with_format(bytes, Some(ImageFormat::Png)) {
@@ -4945,16 +4982,46 @@ impl Textures {
         if let Some(texture) = &loaded {
             let bytes = texture.width() as usize * texture.height() as usize * 4;
             for evicted in self.atlas_lru.touch(atlas, bytes) {
-                self.atlases.remove(&evicted);
+                if evicted != atlas {
+                    self.atlases.remove(&evicted);
+                }
             }
         }
         self.atlases.insert(atlas.to_string(), loaded.clone());
         loaded
     }
 
+    /// Return a resident atlas (refreshing LRU on every hit). A miss is queued
+    /// for `decode_pending_atlas` on the next frame and returns None now.
+    fn ensure_atlas(&mut self, bundle: &Bundle, atlas: &str) -> Option<Texture2D> {
+        if let Some(existing) = self.atlases.get(atlas).cloned() {
+            if let Some(texture) = &existing {
+                let bytes = texture.width() as usize * texture.height() as usize * 4;
+                for evicted in self.atlas_lru.touch(atlas, bytes) {
+                    if evicted != atlas {
+                        self.atlases.remove(&evicted);
+                    }
+                }
+            }
+            return existing;
+        }
+        self.atlas_queue.request(atlas);
+        let _ = bundle;
+        None
+    }
+
+    /// Decode at most one queued atlas per frame.
+    fn decode_pending_atlas(&mut self, bundle: &Bundle) {
+        if let Some(atlas) = self.atlas_queue.next() {
+            if !self.atlases.contains_key(&atlas) {
+                self.load_atlas_now(bundle, &atlas);
+            }
+        }
+    }
+
     fn preload_animation(&mut self, bundle: &Bundle, path: &str) {
         if let Some(def) = self.animation(bundle, path) {
-            let _ = self.ensure_atlas(bundle, &def.atlas);
+            let _ = self.load_atlas_now(bundle, &def.atlas);
         }
     }
 

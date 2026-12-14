@@ -237,6 +237,30 @@ impl LruIndex {
     }
 }
 
+/// Queue for deferred atlas decoding: at most one atlas is decoded per frame,
+/// so a cache miss draws a fallback this frame and the animation appears on the
+/// next frame (no synchronous PNG decode mid-line).
+#[derive(Debug, Default)]
+pub struct AtlasQueue {
+    queue: Vec<String>,
+}
+
+impl AtlasQueue {
+    pub fn request(&mut self, atlas: &str) {
+        if !self.queue.iter().any(|item| item == atlas) {
+            self.queue.push(atlas.to_string());
+        }
+    }
+
+    pub fn next(&mut self) -> Option<String> {
+        if self.queue.is_empty() {
+            None
+        } else {
+            Some(self.queue.remove(0))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +347,31 @@ mod tests {
         let looped = def(AnimationMode::Loop, &[50, 50, 50], 1, None);
         assert_eq!(Playback::settled(&looped).frame, 1);
         assert_eq!(Playback::reduced(&looped).frame, 0);
+    }
+
+    #[test]
+    fn settled_loop_starts_playing_but_once_holds() {
+        let looped = def(AnimationMode::Loop, &[50, 50, 50], 1, None);
+        let mut p = Playback::settled(&looped);
+        assert_eq!(p.frame, 1);
+        p.advance(&looped, 50.0);
+        assert_eq!(p.frame, 2, "loaded loop animation continues playing");
+        let once = def(AnimationMode::Once, &[50, 50, 50], 0, Some(2));
+        let mut p = Playback::settled(&once);
+        p.advance(&once, 100.0);
+        assert_eq!(p.frame, 2, "loaded once animation holds rest");
+    }
+
+    #[test]
+    fn atlas_queue_decodes_one_per_frame_and_dedupes() {
+        let mut queue = AtlasQueue::default();
+        assert_eq!(queue.next(), None);
+        queue.request("a");
+        queue.request("a");
+        queue.request("b");
+        assert_eq!(queue.next().as_deref(), Some("a"));
+        assert_eq!(queue.next().as_deref(), Some("b"));
+        assert_eq!(queue.next(), None);
     }
 
     #[test]
