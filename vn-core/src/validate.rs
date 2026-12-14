@@ -11,7 +11,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, Value,
+    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, StepThen, Value,
     VariableKind,
 };
 
@@ -528,6 +528,63 @@ impl<'a> Validator<'a> {
                 Step::Sound { asset, .. } => {
                     self.check_asset(scene_id, Some(index), "asset", asset);
                 }
+                Step::Choice { options, .. } => {
+                    if options.is_empty() {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            Some(index),
+                            "options",
+                            format!(
+                                "Scene \"{}\" has a mid-scene choice with no options, so the story stops there.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    } else if options.iter().all(|option| option.condition.is_some()) {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::DeadEnd,
+                            Some(scene_id),
+                            Some(index),
+                            "options",
+                            format!(
+                                "Scene \"{}\" only offers conditional mid-scene choices; add an unconditional fallback.",
+                                self.label(scene_id)
+                            ),
+                        );
+                    }
+                    for (option_index, option) in options.iter().enumerate() {
+                        if let StepThen::Goto { goto } = &option.then {
+                            if self.project.scene(goto).is_none() {
+                                self.push(
+                                    Severity::Error,
+                                    IssueKind::DeadEnd,
+                                    Some(scene_id),
+                                    Some(index),
+                                    format!("options[{option_index}].then.goto"),
+                                    format!(
+                                        "Scene \"{}\" choice jumps to \"{goto}\", which does not exist.",
+                                        self.label(scene_id)
+                                    ),
+                                );
+                            }
+                        }
+                        if let Some(condition) = &option.condition {
+                            self.check_condition(
+                                scene_id,
+                                Some(index),
+                                &format!("options[{option_index}].condition"),
+                                condition,
+                            );
+                        }
+                        self.check_effects(
+                            scene_id,
+                            &format!("options[{option_index}]"),
+                            &option.effects,
+                        );
+                    }
+                }
                 Step::Jump { to, when, .. } => {
                     if when.is_none() && index + 1 < scene.steps.len() {
                         self.push(
@@ -871,9 +928,16 @@ impl<'a> Validator<'a> {
             let Some(scene) = self.project.scene(&id) else {
                 continue;
             };
-            let jump_targets = scene.steps.iter().filter_map(|step| match step {
-                Step::Jump { to, .. } => Some(to.as_str()),
-                _ => None,
+            let jump_targets = scene.steps.iter().flat_map(|step| match step {
+                Step::Jump { to, .. } => vec![to.as_str()],
+                Step::Choice { options, .. } => options
+                    .iter()
+                    .filter_map(|option| match &option.then {
+                        StepThen::Goto { goto } => Some(goto.as_str()),
+                        StepThen::Continue(_) => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
             });
             for target in jump_targets.chain(all_targets(&scene.exit)) {
                 if self.project.scene(target).is_some() {
@@ -968,7 +1032,7 @@ fn is_silent(scene: &Scene) -> bool {
         .steps
         .iter()
         .take_while(|step| !matches!(step, Step::Jump { when: None, .. }))
-        .any(|step| matches!(step, Step::Line { .. }))
+        .any(|step| matches!(step, Step::Line { .. } | Step::Choice { .. }))
 }
 
 /// Targets followed without player interaction: jumps plus goto/branch exits.
@@ -976,9 +1040,16 @@ fn silent_targets(scene: &Scene) -> Vec<&str> {
     scene
         .steps
         .iter()
-        .filter_map(|step| match step {
-            Step::Jump { to, .. } => Some(to.as_str()),
-            _ => None,
+        .flat_map(|step| match step {
+            Step::Jump { to, .. } => vec![to.as_str()],
+            Step::Choice { options, .. } => options
+                .iter()
+                .filter_map(|option| match &option.then {
+                    StepThen::Goto { goto } => Some(goto.as_str()),
+                    StepThen::Continue(_) => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         })
         .chain(exit_targets(&scene.exit))
         .collect()

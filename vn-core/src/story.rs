@@ -15,7 +15,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    BranchCase, CompareOp, Comparison, Condition, Effect, Exit, Position, Project, Step, Value,
+    BranchCase, CompareOp, Comparison, Condition, Effect, Exit, Position, Project, Step, StepThen,
+    Value,
 };
 
 /// Safety net for a transition cycle with no presentable steps in one
@@ -262,6 +263,8 @@ impl VisualState {
 pub struct PendingChoice {
     pub scene: String,
     pub options: Vec<usize>,
+    #[serde(default)]
+    pub step: Option<usize>,
 }
 
 /// Complete resumable story state. Built by [`Story`] methods; serialisable for
@@ -530,6 +533,44 @@ impl<'a> Story<'a> {
                             asset: asset.clone(),
                         };
                     }
+                    Step::Choice { options, .. } => {
+                        let visible: Vec<usize> = options
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, option)| {
+                                option.condition.as_ref().is_none_or(|condition| {
+                                    evaluate_condition(&self.state.variables, condition)
+                                })
+                            })
+                            .map(|(index, _)| index)
+                            .collect();
+                        self.state.visual.current_line = None;
+                        if visible.is_empty() {
+                            // All options are hidden: behave like an implicit
+                            // `continue` without effects.
+                            continue;
+                        }
+                        let views = visible
+                            .iter()
+                            .map(|&option_index| {
+                                let option = &options[option_index];
+                                let target = match &option.then {
+                                    StepThen::Goto { goto } => goto.clone(),
+                                    StepThen::Continue(_) => self.state.scene.clone(),
+                                };
+                                ChoiceView {
+                                    text: option.label.clone(),
+                                    target,
+                                }
+                            })
+                            .collect();
+                        self.state.pending = Some(PendingChoice {
+                            scene: self.state.scene.clone(),
+                            options: visible,
+                            step: Some(index),
+                        });
+                        return Event::Choice { options: views };
+                    }
                     Step::Jump { to, when, .. } => {
                         if when.as_ref().is_none_or(|condition| {
                             evaluate_condition(&self.state.variables, condition)
@@ -602,6 +643,7 @@ impl<'a> Story<'a> {
                     self.state.pending = Some(PendingChoice {
                         scene: self.state.scene.clone(),
                         options: visible,
+                        step: None,
                     });
                     return Event::Choice { options: views };
                 }
@@ -629,31 +671,83 @@ impl<'a> Story<'a> {
             .ok_or(StoryError::InvalidChoice { index, count })?;
 
         let project = self.project;
-        let option = project
-            .scene(&pending.scene)
-            .and_then(|scene| match &scene.exit {
-                Exit::Choice { options } => options.get(original),
-                _ => None,
-            })
-            .ok_or_else(|| StoryError::UnknownScene {
-                id: pending.scene.clone(),
-            })?;
-
-        let target = option.target.clone();
-        let effects = option.effects.clone();
+        let step = pending.step;
+        let (effects, then) = if let Some(step_index) = step {
+            let option = project
+                .scene(&pending.scene)
+                .and_then(|scene| match scene.steps.get(step_index) {
+                    Some(Step::Choice { options, .. }) => options.get(original),
+                    _ => None,
+                })
+                .ok_or_else(|| StoryError::UnknownScene {
+                    id: pending.scene.clone(),
+                })?;
+            (option.effects.clone(), option.then.clone())
+        } else {
+            let option = project
+                .scene(&pending.scene)
+                .and_then(|scene| match &scene.exit {
+                    Exit::Choice { options } => options.get(original),
+                    _ => None,
+                })
+                .ok_or_else(|| StoryError::UnknownScene {
+                    id: pending.scene.clone(),
+                })?;
+            (
+                option.effects.clone(),
+                StepThen::Goto {
+                    goto: option.target.clone(),
+                },
+            )
+        };
 
         for effect in effects {
             apply_effect(&mut self.state.variables, effect);
         }
         self.state.pending = None;
-        self.state.step = 0;
-        self.jump(target);
+        match then {
+            StepThen::Goto { goto } => {
+                self.state.step = 0;
+                self.jump(goto);
+            }
+            StepThen::Continue(_) => {
+                let next = step.unwrap_or(0) + 1;
+                self.state.step = next;
+                self.state.step_id = project
+                    .scene(&self.state.scene)
+                    .and_then(|scene| scene.steps.get(next))
+                    .map(|step| step.id().to_string())
+                    .filter(|id| !id.is_empty());
+            }
+        }
         Ok(())
     }
 
     fn pending_event(&self, pending: &PendingChoice) -> Event {
-        let options = match self.project.scene(&pending.scene).map(|s| &s.exit) {
-            Some(Exit::Choice { options }) => options,
+        let Some(scene) = self.project.scene(&pending.scene) else {
+            return Event::End;
+        };
+        if let Some(step_index) = pending.step {
+            let Some(Step::Choice { options, .. }) = scene.steps.get(step_index) else {
+                return Event::End;
+            };
+            return Event::Choice {
+                options: pending
+                    .options
+                    .iter()
+                    .filter_map(|&index| options.get(index))
+                    .map(|option| ChoiceView {
+                        text: option.label.clone(),
+                        target: match &option.then {
+                            StepThen::Goto { goto } => goto.clone(),
+                            StepThen::Continue(_) => pending.scene.clone(),
+                        },
+                    })
+                    .collect(),
+            };
+        }
+        let options = match &scene.exit {
+            Exit::Choice { options } => options,
             _ => return Event::End,
         };
         Event::Choice {
@@ -804,9 +898,16 @@ fn validate_scene_graph(project: &Project, start: &str) -> Result<(), StoryError
         let mut targets: Vec<&str> = scene
             .steps
             .iter()
-            .filter_map(|step| match step {
-                Step::Jump { to, .. } => Some(to.as_str()),
-                _ => None,
+            .flat_map(|step| match step {
+                Step::Jump { to, .. } => vec![to.as_str()],
+                Step::Choice { options, .. } => options
+                    .iter()
+                    .filter_map(|option| match &option.then {
+                        StepThen::Goto { goto } => Some(goto.as_str()),
+                        StepThen::Continue(_) => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect();
         targets.extend(match &scene.exit {
