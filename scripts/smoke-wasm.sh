@@ -23,5 +23,13 @@ mkdir -p "$out"
 wasm-bindgen "target/$target/release/vn_core_wasm.wasm" \
     --target nodejs --out-dir "$out" --out-name vn_core_wasm
 
-cargo run -q -p vn-core-wasm --example validate_demo -- examples/demo > "$out/native.jsonl"
-node vn-core-wasm/smoke.mjs "$out/vn_core_wasm.js" "$out/native.jsonl" examples/demo
+smoke() {
+    local root="$1" expect_issues="$2" tag
+    tag="$(basename "$root")"
+    cargo run -q -p vn-core-wasm --example validate_demo -- "$root" > "$out/native-$tag.jsonl"
+    VN_SMOKE_EXPECT_ISSUES="$expect_issues" \
+        node vn-core-wasm/smoke.mjs "$out/vn_core_wasm.js" "$out/native-$tag.jsonl" "$root"
+}
+
+smoke examples/demo 0
+smoke vn-core-wasm/fixtures/broken-project 1
