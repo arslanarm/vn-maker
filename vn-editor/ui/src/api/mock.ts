@@ -97,6 +97,11 @@ async function loadDemo(): Promise<ProjectSnapshot> {
   const assets: AssetEntry[] = index.files
     .filter((path) => path.startsWith("assets/"))
     .map((path) => ({ path, kind: fileKind(path), bytes: 0 }));
+  for (const credits of ["CREDITS.md", "ASSETS.md"]) {
+    if (index.files.includes(credits)) {
+      assets.push({ path: credits, kind: "licence", bytes: 0 });
+    }
+  }
   const report = await validate(project, theme, assets);
   return {
     project,

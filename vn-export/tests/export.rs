@@ -993,3 +993,46 @@ fn ui_font_subset_includes_title_text() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn credits_file_is_shipped_for_every_target_when_present() {
+    let dir = temp_dir("credits");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+
+    let no_credits = dir.join("out-none");
+    export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &no_credits,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let zip = std::fs::read(no_credits.join("Test_Game-web.zip")).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+    assert!(archive.by_name("licenses/CREDITS.md").is_err());
+
+    std::fs::write(project.join("ASSETS.md"), b"art by A, CC-BY 4.0").unwrap();
+    let with_credits = dir.join("out-credits");
+    export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &with_credits,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let zip = std::fs::read(with_credits.join("Test_Game-web.zip")).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(
+        &mut archive.by_name("licenses/CREDITS.md").unwrap(),
+        &mut text,
+    )
+    .unwrap();
+    assert_eq!(text, "art by A, CC-BY 4.0");
+    std::fs::remove_dir_all(dir).ok();
+}

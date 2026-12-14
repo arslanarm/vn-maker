@@ -381,6 +381,8 @@ fn should_pack(path: &str) -> bool {
         || path.starts_with("characters/")
         || path.starts_with("scenes/")
         || path.starts_with("assets/")
+        || path == "CREDITS.md"
+        || path == "ASSETS.md"
 }
 
 /// OS metadata that artists' machines drop into asset folders.

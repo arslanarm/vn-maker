@@ -32,6 +32,8 @@ pub struct ExportReportDto {
     pub game_name: String,
     pub bundle_size: usize,
     pub warnings: Vec<Issue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<String>,
 }
 
 const TARGETS: [ExportTarget; 4] = [
@@ -128,6 +130,7 @@ pub fn run_export(
         game_name: report.game_name,
         bundle_size: report.bundle_size,
         warnings: report.warnings,
+        credits: report.credits,
     })
 }
 

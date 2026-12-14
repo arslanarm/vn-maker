@@ -23,8 +23,8 @@ fn pack_project_dir_bundles_the_demo() {
         bundle.asset("assets/images/bg_rooftop.png"),
         Some(image.as_slice())
     );
-    // README/ASSETS.md are not part of the game.
-    assert_eq!(bundle.asset("ASSETS.md"), None);
+    // The credits file is packed so exports can ship licenses/CREDITS.md.
+    assert!(bundle.asset("ASSETS.md").is_some());
 }
 
 #[test]

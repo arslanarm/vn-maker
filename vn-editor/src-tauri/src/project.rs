@@ -160,9 +160,16 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
 }
 
 pub fn asset_paths(root: &Path) -> Result<AssetIndex, String> {
-    Ok(AssetIndex::from_paths(
-        list_assets(root)?.into_iter().map(|asset| asset.path),
-    ))
+    let mut paths: Vec<String> = list_assets(root)?
+        .into_iter()
+        .map(|asset| asset.path)
+        .collect();
+    for credits in ["CREDITS.md", "ASSETS.md"] {
+        if root.join(credits).is_file() {
+            paths.push(credits.to_string());
+        }
+    }
+    Ok(AssetIndex::from_paths(paths))
 }
 
 pub fn validate_project(
