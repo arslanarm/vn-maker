@@ -540,6 +540,7 @@ mod tests {
                     name_color: None,
                     expressions: [("smile".to_string(), "assets/images/anna.png".to_string())]
                         .into(),
+                    talk: Default::default(),
                 },
             )]
             .into(),

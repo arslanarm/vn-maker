@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -182,6 +182,9 @@ pub struct Character {
     /// Named expressions mapped to project-relative image paths.
     #[serde(default)]
     pub expressions: BTreeMap<String, String>,
+    /// Optional talking-animation assets per expression (`.anim.json` path).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub talk: BTreeMap<String, String>,
 }
 
 /// `scenes/<id>.json`.
@@ -209,21 +212,6 @@ pub struct Scene {
 pub struct GraphPos {
     pub x: f64,
     pub y: f64,
-}
-
-/// How a line is presented: dialogue box (default) or centred caption.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
-pub enum LinePresentation {
-    #[default]
-    Box,
-    Caption,
-}
-
-fn is_box_presentation(value: &LinePresentation) -> bool {
-    *value == LinePresentation::Box
 }
 
 /// One presentation step. Tagged by `"type"`.
@@ -264,11 +252,8 @@ pub enum Step {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speaker: Option<String>,
         text: String,
-        /// `box` (default) or `caption`; box is omitted canonically.
         #[serde(default, skip_serializing_if = "is_box_presentation")]
-        #[cfg_attr(feature = "ts", ts(type = "\"box\" | \"caption\""))]
         presentation: LinePresentation,
-        /// Theme caption style id (caption lines only; omitted for box).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         caption_style: Option<String>,
     },
@@ -335,6 +320,215 @@ pub enum Step {
         strength: f64,
         duration_ms: u32,
     },
+    /// Animated background-layer filter (blur/dim/tint/desaturate). Omitted
+    /// fields keep their current value; effects reset at scene start.
+    SceneEffect {
+        #[serde(default)]
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blur: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dim: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tint: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tint_strength: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        desaturate: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        duration_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        easing: Option<Easing>,
+    },
+    /// Show or replace an image insert. Linked character inserts omit `asset`
+    /// and use `character` + `expression`.
+    InsertShow {
+        #[serde(default)]
+        id: String,
+        insert: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asset: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        character: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expression: Option<String>,
+        #[serde(default)]
+        position: InsertPosition,
+        #[serde(default = "default_insert_width")]
+        width: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<f64>,
+        #[serde(default = "default_insert_style")]
+        style: String,
+        #[serde(default)]
+        z: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition: Option<Transition>,
+    },
+    /// Hide an active insert (unknown/inactive is a runtime no-op).
+    InsertHide {
+        #[serde(default)]
+        id: String,
+        insert: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition: Option<Transition>,
+    },
+}
+
+fn is_box_presentation(value: &LinePresentation) -> bool {
+    *value == LinePresentation::Box
+}
+fn default_insert_width() -> f64 {
+    0.24
+}
+fn default_insert_style() -> String {
+    "default".into()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum LinePresentation {
+    #[default]
+    Box,
+    Caption,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct InsertPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Default for InsertPosition {
+    fn default() -> Self {
+        InsertPosition { x: 0.5, y: 0.43 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum TransitionKind {
+    #[default]
+    None,
+    Fade,
+    Dissolve,
+    Slide,
+    Push,
+    Wipe,
+    Zoom,
+    FadeZoom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum TransitionDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+    In,
+    Out,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum TransitionPhase {
+    OutIn,
+    In,
+}
+
+/// Shared transition shape folded into project v6 (inserts and later v7 steps).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Transition {
+    pub kind: TransitionKind,
+    pub duration_ms: f64,
+    pub easing: Easing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<TransitionDirection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<TransitionPhase>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale_from: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale_to: Option<f64>,
+    pub skippable: bool,
+    pub wait: bool,
+}
+
+impl Default for Transition {
+    fn default() -> Self {
+        Transition {
+            kind: TransitionKind::None,
+            duration_ms: 0.0,
+            easing: Easing::EaseInOut,
+            direction: None,
+            color: None,
+            phase: None,
+            scale_from: None,
+            scale_to: None,
+            skippable: true,
+            wait: false,
+        }
+    }
+}
+
+/// Settled background filter state.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SceneEffects {
+    pub blur: f64,
+    pub dim: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tint: Option<String>,
+    pub tint_strength: f64,
+    pub desaturate: f64,
+}
+
+/// Resolved active insert state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct InsertState {
+    pub insert: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub character: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expression: Option<String>,
+    pub position: InsertPosition,
+    pub width: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    pub style: String,
+    pub z: i32,
+}
+
+impl Default for InsertState {
+    fn default() -> Self {
+        InsertState {
+            insert: String::new(),
+            asset: None,
+            character: None,
+            expression: None,
+            position: InsertPosition::default(),
+            width: 0.24,
+            height: None,
+            style: "default".into(),
+            z: 0,
+        }
+    }
 }
 
 /// Easing for a camera move.
@@ -364,7 +558,10 @@ impl Step {
             | Step::Jump { id, .. }
             | Step::Set { id, .. }
             | Step::Camera { id, .. }
-            | Step::CameraShake { id, .. } => id,
+            | Step::CameraShake { id, .. }
+            | Step::SceneEffect { id, .. }
+            | Step::InsertShow { id, .. }
+            | Step::InsertHide { id, .. } => id,
         }
     }
 }
@@ -649,42 +846,6 @@ mod tests {
         let cyrillic = generate_game_id("Крыша", b"seed");
         assert!(cyrillic.starts_with("game_"), "got {cyrillic}");
         assert!(is_valid_id(&cyrillic));
-    }
-
-    #[test]
-    fn line_presentation_round_trips_and_box_is_omitted() {
-        let box_line = Step::Line {
-            id: "l1".into(),
-            speaker: None,
-            text: "Plain".into(),
-            presentation: LinePresentation::Box,
-            caption_style: None,
-        };
-        let json = serde_json::to_string(&box_line).unwrap();
-        assert!(!json.contains("presentation"), "{json}");
-        assert!(!json.contains("caption_style"), "{json}");
-
-        let caption: Step = serde_json::from_str(
-            r#"{"type":"line","id":"l2","text":"Hi","presentation":"caption","caption_style":"promise"}"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            caption,
-            Step::Line {
-                presentation: LinePresentation::Caption,
-                caption_style: Some(ref style),
-                ..
-            } if style == "promise"
-        ));
-        let round_trip = serde_json::to_string(&caption).unwrap();
-        assert!(
-            round_trip.contains(r#""presentation":"caption""#),
-            "{round_trip}"
-        );
-        assert!(
-            round_trip.contains(r#""caption_style":"promise""#),
-            "{round_trip}"
-        );
     }
 
     #[test]

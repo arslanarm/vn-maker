@@ -70,6 +70,26 @@ pub enum IssueKind {
     AnimatedGifRaw,
     /// `screens.json` content has an invalid id, asset, reference or value.
     ScreensInvalid,
+    /// `scene_effect` value is outside its allowed range/format.
+    SceneEffectValue,
+    /// Insert id is invalid.
+    InsertInvalidId,
+    /// Insert image asset is missing.
+    InsertMissingAsset,
+    /// Insert image asset path is invalid.
+    InsertInvalidAssetPath,
+    /// Insert refers to an unknown theme style.
+    InsertUnknownStyle,
+    /// Insert step has an invalid field/transition.
+    InsertValue,
+    /// Insert show has neither an asset nor a linked character.
+    InsertEmptyShow,
+    /// Caption line refers to an unknown caption style.
+    CaptionUnknownStyle,
+    /// Box line sets `caption_style` (ignored with a warning).
+    CaptionStyleIgnored,
+    /// Caption line has a speaker (forbidden).
+    CaptionSpeakerForbidden,
     /// Rich text has malformed braces/nesting.
     RichTextSyntax,
     /// Rich text uses an unknown tag name.
@@ -108,6 +128,16 @@ impl IssueKind {
             IssueKind::AnimationFrames => "animation_frames",
             IssueKind::AnimatedGifRaw => "animated_gif_raw",
             IssueKind::ScreensInvalid => "screens_invalid",
+            IssueKind::SceneEffectValue => "scene_effect_value",
+            IssueKind::InsertInvalidId => "insert_invalid_id",
+            IssueKind::InsertMissingAsset => "insert_missing_asset",
+            IssueKind::InsertInvalidAssetPath => "insert_invalid_asset_path",
+            IssueKind::InsertUnknownStyle => "insert_unknown_style",
+            IssueKind::InsertValue => "insert_value",
+            IssueKind::InsertEmptyShow => "insert_empty_show",
+            IssueKind::CaptionUnknownStyle => "caption_unknown_style",
+            IssueKind::CaptionStyleIgnored => "caption_style_ignored",
+            IssueKind::CaptionSpeakerForbidden => "caption_speaker_forbidden",
             IssueKind::RichTextSyntax => "rich_text_syntax",
             IssueKind::RichTextUnknownTag => "rich_text_unknown_tag",
             IssueKind::RichTextBadValue => "rich_text_bad_value",
@@ -248,7 +278,28 @@ pub fn validate_with_fonts(
     sources: Option<&crate::animation::AnimationSources>,
     extra_fonts: Option<&BTreeSet<String>>,
 ) -> Vec<Issue> {
-    let mut validator = Validator::new(project, assets, coverable, extra_fonts);
+    validate_with_context(project, assets, coverable, sources, extra_fonts, None, None)
+}
+
+/// Full validator context: extra rich-text font choices plus theme insert and
+/// caption style ids.
+pub fn validate_with_context(
+    project: &Project,
+    assets: &AssetIndex,
+    coverable: Option<&BTreeSet<u32>>,
+    sources: Option<&crate::animation::AnimationSources>,
+    extra_fonts: Option<&BTreeSet<String>>,
+    insert_styles: Option<&BTreeSet<String>>,
+    caption_styles: Option<&BTreeSet<String>>,
+) -> Vec<Issue> {
+    let mut validator = Validator::new(
+        project,
+        assets,
+        coverable,
+        extra_fonts,
+        insert_styles,
+        caption_styles,
+    );
     validator.run();
     let mut issues = validator.issues;
     if let Some(sources) = sources {
@@ -359,6 +410,8 @@ struct Validator<'a> {
     coverable: Option<&'a BTreeSet<u32>>,
     variables: BTreeMap<&'a str, VariableKind>,
     rich_fonts: BTreeSet<String>,
+    insert_styles: BTreeSet<String>,
+    caption_styles: BTreeSet<String>,
     issues: Vec<Issue>,
 }
 
@@ -368,10 +421,23 @@ impl<'a> Validator<'a> {
         assets: &'a AssetIndex,
         coverable: Option<&'a BTreeSet<u32>>,
         extra_fonts: Option<&BTreeSet<String>>,
+        insert_styles: Option<&BTreeSet<String>>,
+        caption_styles: Option<&BTreeSet<String>>,
     ) -> Self {
         let mut rich_fonts = crate::rich::default_fonts();
         if let Some(extra) = extra_fonts {
             rich_fonts.extend(extra.iter().cloned());
+        }
+        let mut styles: BTreeSet<String> = ["default", "plain"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        if let Some(extra) = insert_styles {
+            styles.extend(extra.iter().cloned());
+        }
+        let mut captures: BTreeSet<String> = ["default".to_string()].into_iter().collect();
+        if let Some(extra) = caption_styles {
+            captures.extend(extra.iter().cloned());
         }
         Validator {
             project,
@@ -379,6 +445,8 @@ impl<'a> Validator<'a> {
             coverable,
             variables: BTreeMap::new(),
             rich_fonts,
+            insert_styles: styles,
+            caption_styles: captures,
             issues: Vec::new(),
         }
     }
@@ -623,6 +691,33 @@ impl<'a> Validator<'a> {
         for (id, character) in &self.project.characters {
             let field = format!("characters/{id}.display_name");
             self.check_renderable(None, None, &field, &character.display_name);
+            for (expression, path) in &character.talk {
+                let field = format!("characters/{id}.talk.{expression}");
+                if !character.expressions.contains_key(expression) {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::UnknownExpression,
+                        None,
+                        None,
+                        &field,
+                        format!(
+                            "Character \"{}\" talk key \"{expression}\" is not an expression.",
+                            character.display_name
+                        ),
+                        &[
+                            ("character", id),
+                            ("expression", expression),
+                            ("reason", "talk"),
+                        ],
+                    );
+                }
+                if let Some(issue) = crate::animation::check_animation_ref(self.assets, path) {
+                    self.issues.push(Issue {
+                        field: field.clone(),
+                        ..issue
+                    });
+                }
+            }
             for (expression, path) in &character.expressions {
                 if !is_valid_asset_path(path) {
                     self.push(
@@ -742,9 +837,53 @@ impl<'a> Validator<'a> {
                         &[("character", character)]);
                     }
                 }
-                Step::Line { speaker, text, .. } => {
+                Step::Line {
+                    speaker,
+                    text,
+                    presentation,
+                    caption_style,
+                    ..
+                } => {
                     self.check_renderable(Some(scene_id), Some(index), "text", text);
                     self.check_rich_text(Some(scene_id), Some(index), "text", text, false);
+                    if *presentation == crate::model::LinePresentation::Caption {
+                        if let Some(speaker) = speaker {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::CaptionSpeakerForbidden,
+                                Some(scene_id),
+                                Some(index),
+                                "speaker",
+                                format!(
+                                    "Caption line in scene \"{}\" cannot have a speaker \"{speaker}\".",
+                                    self.label(scene_id)
+                                ),
+                                &[("speaker", speaker), ("reason", "caption_speaker")],
+                            );
+                        }
+                        let style = caption_style.as_deref().unwrap_or("default");
+                        if !self.caption_styles.contains(style) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::CaptionUnknownStyle,
+                                Some(scene_id),
+                                Some(index),
+                                "caption_style",
+                                format!("Caption style \"{style}\" is not defined in the theme."),
+                                &[("style", style), ("reason", "unknown_style")],
+                            );
+                        }
+                    } else if let Some(style) = caption_style {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::CaptionStyleIgnored,
+                            Some(scene_id),
+                            Some(index),
+                            "caption_style",
+                            format!("caption_style \"{style}\" is ignored on a box line."),
+                            &[("style", style), ("reason", "ignored")],
+                        );
+                    }
                     if let Some(speaker) = speaker {
                         if self.project.character(speaker).is_none() {
                             self.check_renderable(Some(scene_id), Some(index), "speaker", speaker);
@@ -961,10 +1100,324 @@ impl<'a> Validator<'a> {
                         &[("field", "duration_ms"), ("actual", "0 ms"), ("reason", "shake_duration")]);
                     }
                 }
+                Step::SceneEffect {
+                    blur,
+                    dim,
+                    tint,
+                    tint_strength,
+                    desaturate,
+                    duration_ms,
+                    ..
+                } => {
+                    let field = |name: &str| format!("steps[{index}].{name}");
+                    if let Some(blur) = blur {
+                        if !(0.0..=24.0).contains(blur) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::SceneEffectValue,
+                                Some(scene_id),
+                                Some(index),
+                                field("blur"),
+                                format!("Scene effect blur must be 0..=24 (got {blur})."),
+                                &[("value", &blur.to_string()), ("reason", "blur")],
+                            );
+                        }
+                    }
+                    if let Some(dim) = dim {
+                        if !(0.0..=1.0).contains(dim) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::SceneEffectValue,
+                                Some(scene_id),
+                                Some(index),
+                                field("dim"),
+                                format!("Scene effect dim must be 0..=1 (got {dim})."),
+                                &[("value", &dim.to_string()), ("reason", "dim")],
+                            );
+                        }
+                    }
+                    if let Some(tint) = tint {
+                        let color = tint.strip_prefix('#').is_some_and(|hex| {
+                            (hex.len() == 3 || hex.len() == 6)
+                                && hex.chars().all(|c| c.is_ascii_hexdigit())
+                        });
+                        if !color {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::SceneEffectValue,
+                                Some(scene_id),
+                                Some(index),
+                                field("tint"),
+                                format!("Scene effect tint \"{tint}\" must be #rgb or #rrggbb."),
+                                &[("value", tint.as_str()), ("reason", "tint")],
+                            );
+                        }
+                    }
+                    if let Some(strength) = tint_strength {
+                        if !(0.0..=1.0).contains(strength) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::SceneEffectValue,
+                                Some(scene_id),
+                                Some(index),
+                                field("tint_strength"),
+                                format!(
+                                    "Scene effect tint_strength must be 0..=1 (got {strength})."
+                                ),
+                                &[
+                                    ("value", &strength.to_string()),
+                                    ("reason", "tint_strength"),
+                                ],
+                            );
+                        }
+                    }
+                    if let Some(desaturate) = desaturate {
+                        if !(0.0..=1.0).contains(desaturate) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::SceneEffectValue,
+                                Some(scene_id),
+                                Some(index),
+                                field("desaturate"),
+                                format!(
+                                    "Scene effect desaturate must be 0..=1 (got {desaturate})."
+                                ),
+                                &[("value", &desaturate.to_string()), ("reason", "desaturate")],
+                            );
+                        }
+                    }
+                    if let Some(duration) = duration_ms {
+                        if *duration > 5000 {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::SceneEffectValue,
+                                Some(scene_id),
+                                Some(index),
+                                field("duration_ms"),
+                                format!(
+                                    "Scene effect duration_ms must be 0..=5000 (got {duration})."
+                                ),
+                                &[("value", &duration.to_string()), ("reason", "duration")],
+                            );
+                        }
+                    }
+                }
+                Step::InsertShow {
+                    insert,
+                    asset,
+                    character,
+                    expression,
+                    position,
+                    width,
+                    height,
+                    style,
+                    transition,
+                    ..
+                } => {
+                    self.check_insert_id(scene_id, Some(index), insert);
+                    if let Some(character) = character {
+                        if asset.is_some() {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::InsertValue,
+                                Some(scene_id),
+                                Some(index),
+                                "asset",
+                                "A character-linked insert must not also set `asset`.".into(),
+                                &[("reason", "asset_and_character")],
+                            );
+                        }
+                        match expression {
+                            None => self.push(
+                                Severity::Error,
+                                IssueKind::InsertValue,
+                                Some(scene_id),
+                                Some(index),
+                                "expression",
+                                "A character-linked insert requires `expression`.".into(),
+                                &[("reason", "missing_expression")],
+                            ),
+                            Some(expression) => {
+                                if self.project.character(character).is_none() {
+                                    self.push(
+                                        Severity::Error,
+                                        IssueKind::UnknownCharacter,
+                                        Some(scene_id),
+                                        Some(index),
+                                        "character",
+                                        format!("Insert uses unknown character \"{character}\"."),
+                                        &[
+                                            ("character", character.as_str()),
+                                            ("reason", "insert_character"),
+                                        ],
+                                    );
+                                } else if !self
+                                    .project
+                                    .character(character)
+                                    .is_some_and(|c| c.expressions.contains_key(expression))
+                                {
+                                    self.push(Severity::Error, IssueKind::UnknownExpression, Some(scene_id), Some(index), "expression", format!("Character \"{character}\" has no expression \"{expression}\"."), &[("character", character.as_str()), ("expression", expression.as_str()), ("reason", "insert_expression")]);
+                                }
+                            }
+                        }
+                    } else {
+                        match asset {
+                            None => self.push(Severity::Error, IssueKind::InsertEmptyShow, Some(scene_id), Some(index), "asset", "Insert show needs an `asset` or a linked `character` + `expression`.".into(), &[("reason", "empty_show")]),
+                            Some(asset) => {
+                                if !is_valid_asset_path(asset) {
+                                    self.push(Severity::Error, IssueKind::InsertInvalidAssetPath, Some(scene_id), Some(index), "asset", format!("Insert asset \"{asset}\" is not a valid assets/ path."), &[("asset", asset.as_str()), ("reason", "invalid_path")]);
+                                } else if !self.assets.contains(asset) {
+                                    self.push(Severity::Error, IssueKind::InsertMissingAsset, Some(scene_id), Some(index), "asset", format!("Insert asset \"{asset}\" is missing."), &[("asset", asset.as_str()), ("reason", "missing_asset")]);
+                                }
+                            }
+                        }
+                    }
+                    if !self.insert_styles.contains(style) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::InsertUnknownStyle,
+                            Some(scene_id),
+                            Some(index),
+                            "style",
+                            format!("Insert style \"{style}\" is not defined in the theme."),
+                            &[("style", style.as_str()), ("reason", "unknown_style")],
+                        );
+                    }
+                    if !(0.0..=1.0).contains(&position.x) || !(0.0..=1.0).contains(&position.y) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::InsertValue,
+                            Some(scene_id),
+                            Some(index),
+                            "position",
+                            "Insert position x/y must be 0..=1.".into(),
+                            &[("reason", "position")],
+                        );
+                    }
+                    if !(0.01..=1.0).contains(width) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::InsertValue,
+                            Some(scene_id),
+                            Some(index),
+                            "width",
+                            format!("Insert width must be 0.01..=1 (got {width})."),
+                            &[("value", &width.to_string()), ("reason", "width")],
+                        );
+                    }
+                    if let Some(height) = height {
+                        if !(0.01..=1.0).contains(height) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::InsertValue,
+                                Some(scene_id),
+                                Some(index),
+                                "height",
+                                format!("Insert height must be 0.01..=1 (got {height})."),
+                                &[("value", &height.to_string()), ("reason", "height")],
+                            );
+                        }
+                    }
+                    if let Some(transition) = transition {
+                        self.check_insert_transition(
+                            scene_id,
+                            Some(index),
+                            "transition",
+                            transition,
+                        );
+                    }
+                }
+                Step::InsertHide {
+                    insert, transition, ..
+                } => {
+                    self.check_insert_id(scene_id, Some(index), insert);
+                    if let Some(transition) = transition {
+                        self.check_insert_transition(
+                            scene_id,
+                            Some(index),
+                            "transition",
+                            transition,
+                        );
+                    }
+                }
             }
         }
 
         self.check_exit(scene);
+    }
+
+    fn check_insert_id(&mut self, scene: &str, step: Option<usize>, insert: &str) {
+        if !is_valid_id(insert) {
+            self.push(
+                Severity::Error,
+                IssueKind::InsertInvalidId,
+                Some(scene),
+                step,
+                "insert",
+                format!("Insert id \"{insert}\" is invalid; use lowercase letters, digits and underscores."),
+                &[("id", insert), ("reason", "insert_id")],
+            );
+        }
+    }
+
+    fn check_insert_transition(
+        &mut self,
+        scene: &str,
+        step: Option<usize>,
+        field: &str,
+        t: &crate::model::Transition,
+    ) {
+        use crate::model::TransitionKind;
+        let allowed = matches!(
+            t.kind,
+            TransitionKind::None
+                | TransitionKind::Fade
+                | TransitionKind::Dissolve
+                | TransitionKind::Slide
+                | TransitionKind::Zoom
+                | TransitionKind::FadeZoom
+        );
+        if !allowed {
+            self.push(
+                Severity::Error,
+                IssueKind::InsertValue,
+                Some(scene),
+                step,
+                field,
+                format!("Transition kind {:?} is not allowed on inserts.", t.kind),
+                &[("reason", "transition_kind")],
+            );
+        }
+        if !(0.0..=5000.0).contains(&t.duration_ms) || !t.duration_ms.is_finite() {
+            self.push(
+                Severity::Error,
+                IssueKind::InsertValue,
+                Some(scene),
+                step,
+                field,
+                format!(
+                    "Transition duration_ms must be 0..=5000 (got {}).",
+                    t.duration_ms
+                ),
+                &[
+                    ("value", &t.duration_ms.to_string()),
+                    ("reason", "duration"),
+                ],
+            );
+        }
+        for scale in [t.scale_from, t.scale_to].into_iter().flatten() {
+            if !(0.1..=4.0).contains(&scale) || !scale.is_finite() {
+                self.push(
+                    Severity::Error,
+                    IssueKind::InsertValue,
+                    Some(scene),
+                    step,
+                    field,
+                    format!("Transition scale must be 0.1..=4 (got {scale})."),
+                    &[("value", &scale.to_string()), ("reason", "scale")],
+                );
+            }
+        }
     }
 
     fn check_renderable(
@@ -1486,7 +1939,7 @@ mod params_tests {
             scenes: Default::default(),
         };
         let assets = AssetIndex::new();
-        let mut validator = Validator::new(&project, &assets, None, None);
+        let mut validator = Validator::new(&project, &assets, None, None, None, None);
         let kinds = [
             IssueKind::MissingStartScene,
             IssueKind::InvalidId,

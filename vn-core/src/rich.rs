@@ -666,6 +666,12 @@ pub fn parse(text: &str) -> RichText {
     out
 }
 
+/// Escape literal `{` as `{{` for the project/save v6/v2 migrations and
+/// rich-text sources. Used by both migrations so they can never drift.
+pub fn escape_braces(text: &str) -> String {
+    text.replace('{', "{{")
+}
+
 pub fn plain_text(text: &str) -> String {
     parse(text).plain_text
 }
