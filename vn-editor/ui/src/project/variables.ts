@@ -9,6 +9,16 @@ export function isValidVariableId(id: string): boolean {
   return /^[a-z0-9_]+$/.test(id);
 }
 
+export function isWindowsReservedName(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (["con", "prn", "aux", "nul"].includes(lower)) return true;
+  return /^(com|lpt)[1-9]$/.test(lower);
+}
+
+export function isValidGameId(id: string): boolean {
+  return isValidVariableId(id) && !isWindowsReservedName(id);
+}
+
 export function variableDefault(kind: VariableKind): boolean | number | string {
   if (kind === "bool") return false;
   if (kind === "int") return 0;
@@ -126,6 +136,10 @@ export function withRenamedVariable(project: Project, from: string, to: string):
 
 export function normalizeDefault(kind: VariableKind, value: boolean | number | string): boolean | number | string {
   if (kind === "bool") return typeof value === "boolean" ? value : value === "true";
-  if (kind === "int") return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  if (kind === "int") {
+    const number = typeof value === "number" ? value : Number(value);
+    const truncated = Math.trunc(number);
+    return Number.isFinite(number) && Number.isSafeInteger(truncated) ? truncated : 0;
+  }
   return String(value);
 }

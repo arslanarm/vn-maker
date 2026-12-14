@@ -38,3 +38,23 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
     path: "/home/plony/.swarm/swarm-data/worktrees/urany9dj/dev-ui/screenshots/editor-project-variables.png",
   });
 });
+
+test("project validates Save ID and keeps integer defaults integer", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
+
+  const saveId = page.locator('input[placeholder="my_visual_novel"]');
+  await saveId.fill("My Game");
+  await saveId.blur();
+  await expect(page.locator(".error-text")).toContainText(/Windows device names/);
+  await saveId.fill("my_game_1");
+  await saveId.blur();
+  await expect(page.locator(".error-text")).toBeHidden();
+
+  await page.getByRole("button", { name: "+ New variable" }).click();
+  await page.getByLabel("Variable type variable_1").selectOption("int");
+  const defaultValue = page.getByLabel("Variable default variable_1");
+  await defaultValue.fill("1.5");
+  await expect(defaultValue).toHaveValue("1");
+});

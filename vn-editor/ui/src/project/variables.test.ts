@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../gen/Project";
-import { countVariableReferences, renameVariableInProject, withRenamedVariable } from "./variables";
+import {
+  countVariableReferences,
+  isValidGameId,
+  normalizeDefault,
+  renameVariableInProject,
+  withRenamedVariable,
+} from "./variables";
 
 const project = {
   meta: {
@@ -67,5 +73,16 @@ describe("variable references", () => {
     expect(JSON.stringify(withMeta)).not.toContain('"trust"');
     expect(withMeta.meta.variables[0].id).toBe("courage");
     expect(countVariableReferences(withMeta, "trust")).toBe(0);
+  });
+
+  it("validates save ids and normalizes integer defaults", () => {
+    expect(isValidGameId("my_game_1")).toBe(true);
+    expect(isValidGameId("My Game")).toBe(false);
+    expect(isValidGameId("con")).toBe(false);
+    expect(isValidGameId("lpt9")).toBe(false);
+    expect(isValidGameId("")).toBe(false);
+    expect(normalizeDefault("int", 2.7)).toBe(2);
+    expect(normalizeDefault("int", "3.9")).toBe(3);
+    expect(normalizeDefault("int", Number.NaN)).toBe(0);
   });
 });

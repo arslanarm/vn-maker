@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -14,7 +14,12 @@ import {
 } from "@dnd-kit/sortable";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
-import { countVariableReferences, isValidVariableId } from "../project/variables";
+import {
+  countVariableReferences,
+  isValidGameId,
+  isValidVariableId,
+} from "../project/variables";
+import { coerceValue } from "../scene/model";
 import { useEditor } from "../store";
 
 const KIND_LABEL: Record<VariableKind, string> = {
@@ -43,9 +48,15 @@ export function ProjectScreen() {
   } = useEditor();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [gameId, setGameId] = useState(snapshot?.project.meta.game_id ?? "");
+  const [gameIdError, setGameIdError] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
   );
+  useEffect(() => {
+    setGameId(snapshot?.project.meta.game_id ?? "");
+  }, [snapshot?.project.meta.game_id]);
+
   if (!snapshot) return null;
   const project = snapshot.project;
   const variables = project.meta.variables;
@@ -58,16 +69,33 @@ export function ProjectScreen() {
     reorderVariables(from, to);
   }
 
-  function rename(variable: Variable, next: string) {
+  function rename(variable: Variable, next: string): boolean {
     setError(null);
     setNotice(null);
     if (!isValidVariableId(next)) {
       setError("Use lowercase letters, digits and underscores for a variable name.");
-      return;
+      return false;
     }
     if (!renameVariable(variable.id, next)) {
       setError(`"${next}" is already used by another variable.`);
+      return false;
     }
+    return true;
+  }
+
+  function commitGameId() {
+    const next = gameId.trim();
+    if (next && !isValidGameId(next)) {
+      setGameIdError(
+        "Use lowercase letters, digits and underscores; Windows device names like CON are not allowed.",
+      );
+      return;
+    }
+    setGameIdError(null);
+    mutateProject((project) => ({
+      ...project,
+      meta: { ...project.meta, game_id: next || null },
+    }));
   }
 
   function changeKind(variable: Variable, kind: VariableKind) {
@@ -128,15 +156,18 @@ export function ProjectScreen() {
             <label>
               Save ID
               <input
-                value={project.meta.game_id ?? ""}
+                value={gameId}
                 placeholder="my_visual_novel"
-                onChange={(event) =>
-                  mutateProject((project) => ({
-                    ...project,
-                    meta: { ...project.meta, game_id: event.target.value || null },
-                  }))
-                }
+                onChange={(event) => {
+                  setGameId(event.target.value);
+                  setGameIdError(null);
+                }}
+                onBlur={commitGameId}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
               />
+              {gameIdError && <span className="error-text">{gameIdError}</span>}
               <span className="muted">
                 Changing this makes existing player saves invisible. Use lowercase letters, digits
                 and underscores.
@@ -191,7 +222,12 @@ export function ProjectScreen() {
                       variable={variable}
                       onRename={(next) => rename(variable, next)}
                       onKind={(kind) => changeKind(variable, kind)}
-                      onDefault={(value) => setVariableDefault(variable.id, value)}
+                      onDefault={(value) =>
+                        setVariableDefault(
+                          variable.id,
+                          variable.kind === "int" ? coerceValue("int", String(value)) : value,
+                        )
+                      }
                       onRemove={() => remove(variable)}
                     />
                   ))}
@@ -213,11 +249,13 @@ function SortableVariable({
   onRemove,
 }: {
   variable: Variable;
-  onRename: (next: string) => void;
+  onRename: (next: string) => boolean;
   onKind: (kind: VariableKind) => void;
   onDefault: (value: boolean | number | string) => void;
   onRemove: () => void;
 }) {
+  const [name, setName] = useState(variable.id);
+  useEffect(() => setName(variable.id), [variable.id]);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: variable.id,
   });
@@ -245,8 +283,13 @@ function SortableVariable({
         <input
           defaultValue={variable.id}
           aria-label={`Variable name ${variable.id}`}
-          onBlur={(event) => {
-            if (event.target.value !== variable.id) onRename(event.target.value);
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onBlur={() => {
+            if (name !== variable.id && !onRename(name)) setName(variable.id);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
           }}
         />
       </label>
@@ -278,6 +321,7 @@ function SortableVariable({
         ) : variable.kind === "int" ? (
           <input
             type="number"
+            step={1}
             value={Number(variable.default)}
             aria-label={`Variable default ${variable.id}`}
             onChange={(event) => onDefault(Number(event.target.value))}
