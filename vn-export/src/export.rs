@@ -385,7 +385,7 @@ pub fn export(
     }
 
     say("Packing animations");
-    let packed_animations = crate::animations::pack(&mut files, &project, theme.as_ref())
+    let packed_animations = crate::animations::pack(&mut files, &project)
         .map_err(|message| ExportError::Animation { message })?;
     let animation_errors: Vec<Issue> = packed_animations
         .issues
@@ -1512,7 +1512,7 @@ fn subset_theme_fonts(
         }
         for (spec, label) in targets {
             let style = match (chunk.bold, chunk.italic) {
-                (true, true) => Some(("bold italic", spec.bold_italic.as_ref())),
+                (true, true) => Some(("bold_italic", spec.bold_italic.as_ref())),
                 (true, false) => Some(("bold", spec.bold.as_ref())),
                 (false, true) => Some(("italic", spec.italic.as_ref())),
                 (false, false) => None,

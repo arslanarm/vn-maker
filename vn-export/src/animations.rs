@@ -221,7 +221,7 @@ fn decode_raw_gif_frames(bytes: &[u8]) -> Option<u32> {
     for frame in decoder.into_frames() {
         frame.ok()?;
         count += 1;
-        if count > 1 {
+        if count >= 513 {
             break;
         }
     }
@@ -262,10 +262,107 @@ fn static_strings(files: &BTreeMap<String, Vec<u8>>, project: &Project) -> BTree
     out
 }
 
+fn scene_exit_targets(scene: &vn_core::Scene) -> Vec<String> {
+    let mut targets = Vec::new();
+    for step in &scene.steps {
+        match step {
+            vn_core::Step::Jump { to, .. } => targets.push(to.clone()),
+            vn_core::Step::Hotspots {
+                hotspots, views, ..
+            } => {
+                let mut add = |list: &[vn_core::Hotspot]| {
+                    for h in list {
+                        if let Some(vn_core::HotspotThen::Goto { goto }) = &h.then {
+                            targets.push(goto.clone());
+                        }
+                    }
+                };
+                add(hotspots);
+                for view in views {
+                    add(&view.hotspots);
+                }
+            }
+            _ => {}
+        }
+    }
+    match &scene.exit {
+        vn_core::Exit::Goto { scene } => targets.push(scene.clone()),
+        vn_core::Exit::Branch { cases, default } => {
+            targets.push(default.clone());
+            targets.extend(cases.iter().map(|c| c.target.clone()));
+        }
+        vn_core::Exit::Choice { options } => {
+            targets.extend(options.iter().map(|o| o.target.clone()))
+        }
+        vn_core::Exit::End => {}
+    }
+    targets
+}
+
 fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>> {
+    // Sprites persist across scenes (unlike camera/effects/inserts), so a
+    // scene's resident set includes animated expressions of carried sprites.
+    // Dataflow over scene entries; the start scene always enters blank.
+    let mut entries: BTreeMap<String, BTreeMap<String, String>> = project
+        .scenes
+        .keys()
+        .map(|id| (id.clone(), BTreeMap::new()))
+        .collect();
+    let start_scene = project.meta.start_scene.clone();
+    let rounds = project.scenes.len().max(1) + 2;
+    for _ in 0..rounds {
+        let mut changed = false;
+        for (scene_id, scene) in &project.scenes {
+            let mut sprites = entries.get(scene_id).cloned().unwrap_or_default();
+            for step in &scene.steps {
+                match step {
+                    vn_core::Step::Show {
+                        character,
+                        expression,
+                        ..
+                    } => {
+                        sprites.insert(character.clone(), expression.clone());
+                    }
+                    vn_core::Step::Hide { character, .. } => {
+                        sprites.remove(character);
+                    }
+                    _ => {}
+                }
+            }
+            for target in scene_exit_targets(scene) {
+                if target == start_scene {
+                    continue;
+                }
+                if let Some(entry) = entries.get_mut(&target) {
+                    for (character, expression) in &sprites {
+                        if entry.get(character) != Some(expression) {
+                            entry.insert(character.clone(), expression.clone());
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     let mut out = BTreeMap::new();
     for (scene_id, scene) in &project.scenes {
         let mut refs = BTreeSet::new();
+        if let Some(files) = entries.get(scene_id) {
+            for (character, expression) in files {
+                if let Some(path) = project
+                    .characters
+                    .get(character)
+                    .and_then(|c| c.expressions.get(expression))
+                {
+                    if animation::is_animation_path(path) {
+                        refs.insert(path.clone());
+                    }
+                }
+            }
+        }
         for step in &scene.steps {
             match step {
                 vn_core::Step::Background { asset, .. } => {
@@ -283,6 +380,26 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
                             if animation::is_animation_path(path) {
                                 refs.insert(path.clone());
                             }
+                        }
+                    }
+                }
+                vn_core::Step::InsertShow {
+                    insert: _,
+                    asset,
+                    character,
+                    expression,
+                    ..
+                } => {
+                    let path = if let (Some(c), Some(e)) = (character, expression) {
+                        project
+                            .character(c)
+                            .and_then(|ch| ch.expressions.get(e).cloned())
+                    } else {
+                        asset.clone()
+                    };
+                    if let Some(path) = path {
+                        if animation::is_animation_path(&path) {
+                            refs.insert(path);
                         }
                     }
                 }
@@ -417,9 +534,7 @@ fn issue_budget(scene: &str, pixels: u64) -> Issue {
 pub(crate) fn pack(
     files: &mut BTreeMap<String, Vec<u8>>,
     project: &Project,
-    theme: Option<&vn_core::theme::Theme>,
 ) -> Result<Packed, String> {
-    let _ = theme;
     let mut manifest = AnimationsManifest::default();
     let mut report = AnimationReport::default();
     let mut issues = Vec::new();
@@ -580,5 +695,40 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod carry_tests {
+    use super::*;
+
+    #[test]
+    fn carried_animated_sprites_count_in_later_scenes() {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            r#"{"format_version":7,"title":"T","start_scene":"a","variables":[]}"#.into(),
+        );
+        files.insert("characters/anna.json".into(), r#"{"id":"anna","display_name":"Anna","expressions":{"idle":"assets/images/anna.anim.json"}}"#.into());
+        files.insert("scenes/a.json".into(), r#"{"id":"a","title":"A","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"show","id":"s","character":"anna","expression":"idle","position":"center"}],"exit":{"type":"goto","scene":"b"}}"#.into());
+        files.insert("scenes/b.json".into(), r#"{"id":"b","title":"B","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"background","id":"bg","asset":"assets/images/bg.png"}],"exit":{"type":"goto","scene":"c"}}"#.into());
+        files.insert("scenes/c.json".into(), r#"{"id":"c","title":"C","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.into());
+        let project = Project::from_files(files).unwrap();
+        let paths = scene_animation_paths(&project);
+        assert!(paths
+            .get("a")
+            .is_some_and(|r| r.contains("assets/images/anna.anim.json")));
+        assert!(
+            paths
+                .get("b")
+                .is_some_and(|r| r.contains("assets/images/anna.anim.json")),
+            "{paths:?}"
+        );
+        assert!(
+            paths
+                .get("c")
+                .is_some_and(|r| r.contains("assets/images/anna.anim.json")),
+            "{paths:?}"
+        );
     }
 }
