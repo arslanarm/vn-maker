@@ -13,10 +13,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
-        with:
-          components: rustfmt, clippy
-          targets: wasm32-unknown-unknown
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -43,3 +40,39 @@ jobs:
         run: scripts/check.sh
       - name: Wasm validator smoke test
         run: scripts/smoke-wasm.sh
+
+  e2e:
+    name: Editor Playwright E2E
+    runs-on: ubuntu-22.04
+    env:
+      # The editor's Vite/Playwright scripts read SWARM_PORT_BASE; CI is an
+      # isolated runner, so a fixed non-shared port is fine here.
+      SWARM_PORT_BASE: "4173"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vn-editor/ui/package-lock.json
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('vn-editor/ui/package-lock.json') }}
+      - name: Install dependencies and browsers
+        run: |
+          cd vn-editor/ui
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run editor E2E (mock build + Playwright)
+        run: cd vn-editor/ui && npm run e2e
+      - name: Upload E2E failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-e2e-results
+          path: |
+            vn-editor/ui/test-results/
+            vn-editor/ui/playwright-report/
+          if-no-files-found: ignore

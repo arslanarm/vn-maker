@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 
 const [wasmPath, baselinePath, demoRoot] = process.argv.slice(2);
+const expectIssues = process.env.VN_SMOKE_EXPECT_ISSUES === "1";
 assert.ok(wasmPath && baselinePath && demoRoot, "usage: smoke.mjs <js> <baseline.jsonl> <demo-dir>");
 
 const wasm = createRequire(import.meta.url)(path.resolve(wasmPath));
@@ -51,4 +52,8 @@ assert.deepStrictEqual(themeIssues, baseline[1], "theme validation matches nativ
 const bad = JSON.parse(wasm.validate_project("not json", []));
 assert.ok(typeof bad.error === "string", "bad input returns {error}");
 
+if (expectIssues) {
+    assert.ok(projectIssues.length >= 4, `fixture should have story issues, got ${projectIssues.length}`);
+    assert.ok(themeIssues.length >= 1, `fixture should have theme issues, got ${themeIssues.length}`);
+}
 console.log(`ok: wasm issues match native (project ${projectIssues.length}, theme ${themeIssues.length})`);

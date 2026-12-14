@@ -29,6 +29,7 @@ const snapshot: ProjectSnapshot = {
 function api(): EditorApi {
   return {
     info: vi.fn(async () => ({ version: "test", data_dir: "", templates_dir: "", mock: true })),
+    audioPreviewSupport: vi.fn(async () => ({ available: true, reason: null })),
     recentProjects: vi.fn(async () => []),
     recentRemove: vi.fn(async () => undefined),
     projectCreate: vi.fn(async () => snapshot),
@@ -183,5 +184,37 @@ describe("save before export", () => {
     store.setState({ dirty: true });
     await expect(store.getState().saveIfDirty()).resolves.toBe(false);
     expect(store.getState().error).toContain("disk full");
+  });
+
+  it("adds, renames, retypes, reorders and deletes project variables", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    expect(
+      store.getState().addVariable({ id: "trust", kind: "int", default: 0 }),
+    ).toBe(true);
+    expect(
+      store.getState().addVariable({ id: "trust", kind: "int", default: 0 }),
+    ).toBe(false);
+    expect(store.getState().addVariable({ id: "Bad-Id", kind: "bool", default: false })).toBe(false);
+    expect(
+      store.getState().addVariable({ id: "has_key", kind: "bool", default: false }),
+    ).toBe(true);
+    expect(store.getState().renameVariable("trust", "courage")).toBe(true);
+    expect(store.getState().renameVariable("courage", "has_key")).toBe(false);
+    store.getState().retypeVariable("courage", "bool");
+    expect(store.getState().snapshot?.project.meta.variables[0]).toMatchObject({
+      id: "courage",
+      kind: "bool",
+      default: false,
+    });
+    store.getState().reorderVariables(1, 0);
+    expect(store.getState().snapshot?.project.meta.variables[0].id).toBe("has_key");
+    store.getState().setVariableDefault("has_key", true);
+    expect(store.getState().snapshot?.project.meta.variables[0].default).toBe(true);
+    store.getState().deleteVariable("courage");
+    expect(store.getState().snapshot?.project.meta.variables.map((item) => item.id)).toEqual([
+      "has_key",
+    ]);
   });
 });

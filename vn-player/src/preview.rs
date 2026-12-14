@@ -10,6 +10,8 @@
 pub struct PreviewStart {
     pub scene: String,
     pub step: Option<String>,
+    /// `?audio=0` mutes the preview: sounds are not loaded or played.
+    pub audio: bool,
 }
 
 /// Parse the URL query string (`?scene=s&step=opt`) into a start request.
@@ -18,6 +20,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let query = query.strip_prefix('?').unwrap_or(query);
     let mut scene = None;
     let mut step = None;
+    let mut audio = true;
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
             continue;
@@ -26,12 +29,13 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
         match key {
             "scene" => scene = Some(value),
             "step" => step = Some(value),
+            "audio" => audio = value != "0" && value != "false",
             _ => {}
         }
     }
     let scene = scene.filter(|scene| !scene.is_empty())?;
     let step = step.filter(|step| !step.is_empty());
-    Some(PreviewStart { scene, step })
+    Some(PreviewStart { scene, step, audio })
 }
 
 /// Start request for the player: an explicit CLI `--start-scene` wins over the
@@ -95,6 +99,12 @@ pub fn requested() -> Option<PreviewStart> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn requested() -> Option<PreviewStart> {
     None
+}
+
+/// Whether the preview may load and play sounds. Native builds and exported
+/// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
+pub fn audio_enabled() -> bool {
+    requested().map(|start| start.audio).unwrap_or(true)
 }
 
 /// Tell the wrapper page that the player could not start or run the story.
@@ -183,21 +193,24 @@ mod tests {
             parse_query("?scene=hallway"),
             Some(PreviewStart {
                 scene: "hallway".into(),
-                step: None
+                step: None,
+                audio: true
             })
         );
         assert_eq!(
             parse_query("scene=rooftop&step=step_2&x=1"),
             Some(PreviewStart {
                 scene: "rooftop".into(),
-                step: Some("step_2".into())
+                step: Some("step_2".into()),
+                audio: true
             })
         );
         assert_eq!(
             parse_query("?scene=rooftop&step="),
             Some(PreviewStart {
                 scene: "rooftop".into(),
-                step: None
+                step: None,
+                audio: true
             })
         );
     }
@@ -215,11 +228,20 @@ mod tests {
             parse_query("?scene=a%20b&step=s%2D1"),
             Some(PreviewStart {
                 scene: "a b".into(),
-                step: Some("s-1".into())
+                step: Some("s-1".into()),
+                audio: true
             })
         );
         assert_eq!(parse_query("?scene=a+b").unwrap().scene, "a b");
         assert_eq!(parse_query("?scene=%zz").unwrap().scene, "%zz");
+    }
+
+    #[test]
+    fn parses_audio_mute_flag() {
+        assert!(!parse_query("?scene=a&audio=0").unwrap().audio);
+        assert!(!parse_query("?scene=a&audio=false").unwrap().audio);
+        assert!(parse_query("?scene=a&audio=1").unwrap().audio);
+        assert!(parse_query("?scene=a").unwrap().audio);
     }
 
     #[test]

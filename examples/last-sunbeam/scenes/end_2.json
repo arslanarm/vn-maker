@@ -1,0 +1,11 @@
+{
+  "id": "end_2",
+  "title": "Покоритель порогов",
+  "graph_pos": { "x": 960.0, "y": 320.0 },
+  "steps": [
+    { "type": "background", "id": "bg", "asset": "assets/images/bg_hall_light.jpg" },
+    { "type": "line", "id": "l1", "text": "Концовка 2: Покоритель порогов" },
+    { "type": "line", "id": "l2", "text": "Настоящее приключение — это не путь к горизонту, а умение вовремя вернуться к своему пледу." }
+  ],
+  "exit": { "type": "end" }
+}

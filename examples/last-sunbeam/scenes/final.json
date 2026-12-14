@@ -1,0 +1,12 @@
+{
+  "id": "final",
+  "title": "Финал",
+  "graph_pos": { "x": 640.0, "y": 320.0 },
+  "steps": [
+    { "type": "background", "id": "bg", "asset": "assets/images/bg_hall_light.jpg" },
+    { "type": "show", "id": "show", "character": "mars", "expression": "proud", "position": "center" },
+    { "type": "line", "id": "l1", "speaker": "mars", "text": "(важно) Дверь открыта. Миссия выполнена. Теперь можно и поспать." },
+    { "type": "jump", "id": "jump", "to": "end_2" }
+  ],
+  "exit": { "type": "end" }
+}

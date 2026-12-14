@@ -44,3 +44,28 @@ fails on Wayland, run through XWayland with `GDK_BACKEND=x11`.
 
 Browser mock (QA): see `how-to-run` → Editor (`npm run dev`, `npm run build:mock`,
 `SWARM_PORT_BASE=... npm run e2e`).
+
+
+## Linux audio preview requirements
+
+The editor creates no media element until the artist presses Play on an audio
+asset, and first asks the host probe (`audio_preview_support`) whether
+`autoaudiosink` plus a real audio sink plugin are installed. On Linux without
+them Play shows the warning below and never touches WebKit's media stack. Playback still goes through WebKitGTK/GStreamer, so audio preview needs
+the base and good plugin sets:
+
+- Arch: `sudo pacman -S gst-plugins-base gst-plugins-good` (plus
+  `gst-plugin-pipewire` on a PipeWire desktop).
+- Debian/Ubuntu: `sudo apt install gstreamer1.0-plugins-base
+  gstreamer1.0-plugins-good` (the `.deb` declares both as dependencies).
+
+When the probe reports no audio output the preview shows "Audio preview is
+unavailable. Install the GStreamer base and good plugins…" immediately and
+never creates a media element; selecting assets in the picker never touches
+GStreamer either.
+
+The AppImage is built with `bundle.linux.appimage.bundleMediaFramework: true`,
+so it ships the GStreamer libraries/plugins it needs and its AppRun hook points
+the bundled WebKit at `$APPDIR/usr/lib/gstreamer-1.0`; the probe checks those
+bundled dirs and never the host's plugins. The `.deb` instead depends on the
+system `gstreamer1.0-plugins-base`/`-good`.

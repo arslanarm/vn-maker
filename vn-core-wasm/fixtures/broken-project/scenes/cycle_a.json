@@ -1,0 +1,9 @@
+{
+  "id": "cycle_a",
+  "title": "Cycle A",
+  "graph_pos": { "x": 320.0, "y": 0.0 },
+  "steps": [
+    { "type": "jump", "id": "jump_back", "to": "start" }
+  ],
+  "exit": { "type": "end" }
+}

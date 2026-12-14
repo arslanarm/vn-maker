@@ -1,5 +1,6 @@
 const COMMANDS: &[&str] = &[
     "editor_info",
+    "audio_preview_support",
     "recent_projects",
     "recent_remove",
     "project_create",

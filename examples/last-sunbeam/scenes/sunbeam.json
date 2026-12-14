@@ -1,0 +1,12 @@
+{
+  "id": "sunbeam",
+  "title": "Солнечный якорь",
+  "graph_pos": { "x": 320.0, "y": 0.0 },
+  "steps": [
+    { "type": "background", "id": "bg", "asset": "assets/images/bg_golden.jpg" },
+    { "type": "show", "id": "show", "character": "mars", "expression": "soft", "position": "center" },
+    { "type": "line", "id": "l1", "speaker": "mars", "text": "(мурлычет) Зачем бежать за солнцем, если можно стать его частью?" },
+    { "type": "jump", "id": "jump", "to": "end_1" }
+  ],
+  "exit": { "type": "end" }
+}

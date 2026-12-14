@@ -80,3 +80,48 @@ test("successive imports keep earlier mock thumbnails valid", async ({ page }) =
       .toBeGreaterThan(0);
   }
 });
+
+
+test("rendering audio fields and the Theme tab never asks for asset previews", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => { api: { assetPreview: (path: string) => Promise<string | null> } };
+        setState: (patch: unknown) => void;
+      };
+    }).__VN_EDITOR_STORE__;
+    const api = store.getState().api;
+    const calls: string[] = [];
+    (window as unknown as { __previewCalls: string[] }).__previewCalls = calls;
+    store.setState({
+      api: {
+        ...api,
+        assetPreview: (path: string) => {
+          calls.push(path);
+          return api.assetPreview(path);
+        },
+      },
+    });
+  });
+
+  await page.locator(".steps li button.step").nth(1).click();
+  await page.getByRole("button", { name: "Choose Music" }).click();
+  await expect(page.getByRole("dialog", { name: "Choose audio" })).toBeVisible();
+  await expect(page.locator(".asset-audio-list")).toBeVisible();
+  await page.getByRole("dialog", { name: "Choose audio" }).getByLabel("Close").click();
+
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
+
+  const calls = await page.evaluate(
+    () => (window as unknown as { __previewCalls: string[] }).__previewCalls,
+  );
+  // Image fields on the Theme tab may legitimately load thumbnails; audio
+  // fields must never request/preview an audio file without Play.
+  expect(calls.filter((path) => /\.(ogg|mp3|wav)$/i.test(path))).toEqual([]);
+});

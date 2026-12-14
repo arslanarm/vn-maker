@@ -2,6 +2,7 @@
 
 pub mod asset_protocol;
 pub mod assets;
+pub mod audio_probe;
 pub mod commands;
 pub mod export;
 pub mod preview;
@@ -35,6 +36,7 @@ fn apply_linux_env_defaults() {
 
 pub fn run() {
     apply_linux_env_defaults();
+    audio_probe::apply_appimage_registry();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("vnprev", |_app, request| {
@@ -47,6 +49,7 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::editor_info,
+            commands::audio_preview_support,
             commands::recent_projects,
             commands::recent_remove,
             commands::project_create,

@@ -20,7 +20,7 @@ fn candidates(
     resource_dir: Option<&Path>,
     env: Option<&OsStr>,
     cwd: &Path,
-    manifest_dir: &Path,
+    #[cfg_attr(not(debug_assertions), allow(unused_variables))] manifest_dir: &Path,
 ) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(resources) = resource_dir {
