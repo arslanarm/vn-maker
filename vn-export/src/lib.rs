@@ -129,7 +129,18 @@ pub fn pack_project_with(
                 message: "the OFL licence text is required when embedding the font".into(),
             });
         };
-        let text = collect_font_text_with_theme(&project, theme.as_ref());
+        let mut text = collect_font_text_with_theme(&project, theme.as_ref());
+        if let Some(bytes) = files.get(vn_core::screens::SCREENS_FILE) {
+            let text_screens = std::str::from_utf8(bytes).map_err(|_| {
+                BundleError::Screens(vn_core::FormatError::Parse {
+                    path: vn_core::screens::SCREENS_FILE.into(),
+                    message: "screens.json is not valid UTF-8".into(),
+                })
+            })?;
+            let screens =
+                vn_core::screens::Screens::from_json(text_screens).map_err(BundleError::Screens)?;
+            text.push_str(&screens.collect_text());
+        }
         let subset = font::subset_font_for_text(font_bytes, &text).map_err(|message| {
             BundleError::Media {
                 path: FONT_PATH.into(),
@@ -168,10 +179,17 @@ pub fn pack_project_dir_with_overrides(
     let mut files = BTreeMap::new();
     collect_files(root, root, &mut files)?;
     if overrides.contains_key("project.json") {
-        files.retain(|path, _| !is_project_json(path) && path != vn_core::theme::THEME_FILE);
+        files.retain(|path, _| {
+            !is_project_json(path)
+                && path != vn_core::theme::THEME_FILE
+                && path != vn_core::screens::SCREENS_FILE
+        });
     }
     for (path, bytes) in overrides {
-        if is_project_json(path) || path == vn_core::theme::THEME_FILE {
+        if is_project_json(path)
+            || path == vn_core::theme::THEME_FILE
+            || path == vn_core::screens::SCREENS_FILE
+        {
             files.insert(path.clone(), bytes.clone());
         }
     }
@@ -398,6 +416,7 @@ fn relative_path(root: &Path, path: &Path) -> Result<String, BundleError> {
 fn should_pack(path: &str) -> bool {
     path == "project.json"
         || path == "theme.json"
+        || path == vn_core::screens::SCREENS_FILE
         || path.starts_with("characters/")
         || path.starts_with("scenes/")
         || path.starts_with("assets/")

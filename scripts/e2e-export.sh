@@ -73,6 +73,9 @@ if "animations_version" not in template:
 if int(template["animations_version"]) != 0:
     print(f"template.json declares animations v{template['animations_version']}, expected 0 until the player loader lands")
     sys.exit(1)
+if "screens_version" not in template or int(template["screens_version"]) < 1:
+    print("template.json has no screens_version >= 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

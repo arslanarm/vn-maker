@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":5,"theme_version":3,"animations_version":1,"player_version":"test"}"#,
+            br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -1504,7 +1504,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     assert!(err.to_string().contains("animations v1"), "{err}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":5,"theme_version":3,"animations_version":1,"player_version":"ok"}"#,
+        br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":1,"player_version":"ok"}"#,
     )
     .unwrap();
     export(
@@ -1582,4 +1582,139 @@ fn export_dedupes_identical_sequence_frames_and_warns_above_128() {
 fn template_current_declares_no_animation_support_until_player_loader_lands() {
     let meta = vn_export::TemplateMeta::current();
     assert_eq!(meta.animations_version, 0);
+}
+
+#[test]
+fn screens_json_is_packed_validated_coverage_and_version_gated() {
+    use vn_core::screens::Screens;
+    let dir = temp_dir("screens-pack");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    write(&project.join("assets/audio/theme.ogg"), b"ogg");
+    write(&project.join("assets/images/icon.png"), b"png");
+    let screens_json = r#"{
+      "screens_version": 1,
+      "splash": [{"id":"disclaimer","text":"A work of fiction","click_to_continue":true}],
+      "help": [{"id":"keyboard","title":"Keyboard","rows":[{"keys":"Space","action":"Advance"}]}],
+      "credits": [{"id":"main","title":"Credits","sections":[{"heading":"Story","body":"Me"}]}],
+      "extras_order": ["jukebox","achievements","credits"],
+      "jukebox": {"tracks":[{"id":"theme","title":"Main","asset":"assets/audio/theme.ogg","loop":true,"requires_achievement":null}]},
+      "achievements": [{"id":"done","title":"Done","description":"Finish","hidden":false,"icon":"assets/images/icon.png","condition":{"all":[]}}]
+    }"#;
+    write(&project.join("screens.json"), screens_json.as_bytes());
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
+    assert_eq!(
+        bundle.screens(),
+        Some(&Screens::from_json(screens_json).unwrap())
+    );
+    assert!(bundle.file("screens.json").is_some());
+
+    // Template without screens support rejects non-empty content with a clear message.
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":5,"theme_version":3,"animations_version":0,"screens_version":0,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    let text = err.to_string();
+    assert!(text.contains("supports screens v0"), "{text}");
+    assert!(text.contains("project has screens v1"), "{text}");
+
+    // Empty screens.json needs no template support.
+    write(&project.join("screens.json"), b"{}");
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+
+    // Invalid screens are refused by export validation.
+    write(&project.join("screens.json"), br#"{"achievements":[{"id":"bad id","title":"X","description":"Y","condition":{"all":[]}}]}"#);
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(matches!(err, ExportError::Validation { .. }), "{err:?}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn screens_text_is_included_in_font_coverage_and_subsetting() {
+    let latin_ttf = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .unwrap();
+    let latin_licence = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-LICENSE.txt",
+    ))
+    .unwrap();
+    let dir = temp_dir("screens-coverage");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    write(&project.join("assets/fonts/Ui.ttf"), &latin_ttf);
+    write(&project.join("assets/fonts/Ui-LICENSE.txt"), &latin_licence);
+    write(
+        &project.join("theme.json"),
+        br##"{"fonts":{"ui":{"path":"assets/fonts/Ui.ttf","license":"assets/fonts/Ui-LICENSE.txt"}}}"##,
+    );
+    write(
+        &project.join("screens.json"),
+        r#"{"screens_version":1,"splash":[{"id":"s","text":"龍"}]}"#.as_bytes(),
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| { w.kind == IssueKind::UnrenderableCharacters && w.message.contains("龍") }),
+        "{:?}",
+        report.warnings
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn template_current_declares_screens_v1_and_no_animations_yet() {
+    let meta = vn_export::TemplateMeta::current();
+    assert_eq!(meta.animations_version, 0);
+    assert_eq!(meta.screens_version, 1);
 }
