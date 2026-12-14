@@ -1002,37 +1002,83 @@ fn credits_file_is_shipped_for_every_target_when_present() {
     let templates = dir.join("templates");
     fake_templates(&templates);
 
-    let no_credits = dir.join("out-none");
-    export(
-        &project,
+    for target in [
+        ExportTarget::Linux,
+        ExportTarget::Windows,
         ExportTarget::Web,
-        &templates,
-        &no_credits,
-        ExportOptions::default(),
-    )
-    .unwrap();
-    let zip = std::fs::read(no_credits.join("Test_Game-web.zip")).unwrap();
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
-    assert!(archive.by_name("licenses/CREDITS.md").is_err());
+        ExportTarget::Macos,
+    ] {
+        let suffix = match target {
+            ExportTarget::Linux => "linux.tar.gz",
+            ExportTarget::Windows => "windows.zip",
+            ExportTarget::Web => "web.zip",
+            ExportTarget::Macos => "macos.zip",
+        };
+        std::fs::remove_file(project.join("ASSETS.md")).ok();
+        std::fs::remove_file(project.join("CREDITS.md")).ok();
+        let credit_path = if target == ExportTarget::Macos {
+            "Test_Game.app/Contents/Resources/licenses/CREDITS.md"
+        } else {
+            "licenses/CREDITS.md"
+        };
+        let notices_path = if target == ExportTarget::Macos {
+            "Test_Game.app/Contents/Resources/licenses/THIRD_PARTY.txt"
+        } else {
+            "licenses/THIRD_PARTY.txt"
+        };
+        let out_none = dir.join(format!("none-{suffix}"));
+        export(
+            &project,
+            target,
+            &templates,
+            &out_none,
+            ExportOptions::default(),
+        )
+        .unwrap();
+        let archive_path = out_none.join(format!("Test_Game-{suffix}"));
+        let archive = std::fs::read(&archive_path).unwrap();
+        if target == ExportTarget::Linux {
+            let entries = tar_entries(&archive_path);
+            assert!(entries
+                .iter()
+                .all(|(path, _, _)| !path.ends_with("licenses/CREDITS.md")));
+        } else {
+            let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive)).unwrap();
+            assert!(archive.by_name(credit_path).is_err());
+        }
 
-    std::fs::write(project.join("ASSETS.md"), b"art by A, CC-BY 4.0").unwrap();
-    let with_credits = dir.join("out-credits");
-    export(
-        &project,
-        ExportTarget::Web,
-        &templates,
-        &with_credits,
-        ExportOptions::default(),
-    )
-    .unwrap();
-    let zip = std::fs::read(with_credits.join("Test_Game-web.zip")).unwrap();
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
-    let mut text = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("licenses/CREDITS.md").unwrap(),
-        &mut text,
-    )
-    .unwrap();
-    assert_eq!(text, "art by A, CC-BY 4.0");
+        std::fs::write(project.join("ASSETS.md"), b"asset-level credits").unwrap();
+        std::fs::write(project.join("CREDITS.md"), b"project credits").unwrap();
+        let out = dir.join(format!("with-{suffix}"));
+        export(&project, target, &templates, &out, ExportOptions::default()).unwrap();
+        let archive_path = out.join(format!("Test_Game-{suffix}"));
+        let archive = std::fs::read(&archive_path).unwrap();
+        if target == ExportTarget::Linux {
+            let entries = tar_entries(&archive_path);
+            let credits = entries
+                .iter()
+                .find(|(path, _, _)| path.ends_with("licenses/CREDITS.md"))
+                .expect("credits in linux tar");
+            assert_eq!(credits.2, b"project credits");
+            let notices = entries
+                .iter()
+                .find(|(path, _, _)| path.ends_with("licenses/THIRD_PARTY.txt"))
+                .expect("notices in linux tar");
+            assert!(String::from_utf8_lossy(&notices.2).contains("licenses/CREDITS.md"));
+        } else {
+            let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive)).unwrap();
+            let mut credits = String::new();
+            std::io::Read::read_to_string(&mut archive.by_name(credit_path).unwrap(), &mut credits)
+                .unwrap();
+            assert_eq!(credits, "project credits");
+            let mut notices = String::new();
+            std::io::Read::read_to_string(
+                &mut archive.by_name(notices_path).unwrap(),
+                &mut notices,
+            )
+            .unwrap();
+            assert!(notices.contains("licenses/CREDITS.md"));
+        }
+    }
     std::fs::remove_dir_all(dir).ok();
 }
