@@ -88,7 +88,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await page.getByRole("button", { name: "+ Сцена" }).click();
   await rail.getByRole("button", { name: "Проблемы" }).click();
   await expect(page.getByText(/нельзя достичь из стартовой/)).toBeVisible();
-  await expect(page.locator(".issue-row").first()).toContainText("Сцена «");
+  await expect(page.locator(".issue-row").first()).toContainText("Сцену «");
   const severity = page.locator(".issue-row .badge").first();
   await expect(severity).not.toHaveText(/^(error|warning)$/);
 
