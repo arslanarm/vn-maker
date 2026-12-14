@@ -18,7 +18,7 @@ use crate::story::{
 };
 
 /// Version of the [`SaveSlot`] JSON.
-pub const SAVE_FORMAT_VERSION: u32 = 1;
+pub const SAVE_FORMAT_VERSION: u32 = 2;
 /// Version of the [`Persistent`] JSON.
 pub const PERSISTENT_FORMAT_VERSION: u32 = 1;
 
@@ -325,12 +325,24 @@ fn reconcile(project: &Project, state: &mut StoryState) {
     }
 
     if let Some(line) = state.visual.current_line.clone() {
-        let still_there = line.key.scene == state.scene
-            && scene
-                .steps
-                .get(line.key.step)
-                .is_some_and(|step| matches!(step, Step::Line { text, .. } if *text == line.text));
-        if !still_there {
+        let matched = (line.key.scene == state.scene)
+            .then(|| scene.steps.get(line.key.step))
+            .flatten()
+            .and_then(|step| match step {
+                Step::Line {
+                    text,
+                    presentation,
+                    caption_style,
+                    ..
+                } if *text == line.text => Some((*presentation, caption_style.clone())),
+                _ => None,
+            });
+        if let Some((presentation, caption_style)) = matched {
+            if let Some(current) = state.visual.current_line.as_mut() {
+                current.presentation = presentation;
+                current.caption_style = caption_style;
+            }
+        } else {
             state.visual.current_line = None;
         }
     }
@@ -503,6 +515,7 @@ fn migrate_save(value: Value, from: u32) -> Result<Value, SaveError> {
     while version < SAVE_FORMAT_VERSION {
         value = match version {
             0 => migrate_save_0_to_1(value)?,
+            1 => migrate_save_1_to_2(value)?,
             other => {
                 return Err(SaveError::Parse {
                     message: format!("no save migration from version {other}"),
@@ -524,7 +537,35 @@ fn migrate_save_0_to_1(value: Value) -> Result<Value, SaveError> {
     if let Some(state) = map.remove("state") {
         map.insert("story_state".into(), state);
     }
-    map.insert("format_version".into(), Value::from(SAVE_FORMAT_VERSION));
+    map.insert("format_version".into(), Value::from(1));
+    Ok(Value::Object(map))
+}
+
+/// v1 → v2 escapes literal `{` in the saved dialogue text (`backlog[].text`
+/// and `visual.current_line.text`) with the same helper as project v5→v6.
+fn migrate_save_1_to_2(value: Value) -> Result<Value, SaveError> {
+    let Value::Object(mut map) = value else {
+        return Err(SaveError::Parse {
+            message: "a save slot must be a JSON object".into(),
+        });
+    };
+    map.insert("format_version".into(), Value::from(2));
+    if let Some(Value::Object(state)) = map.get_mut("story_state") {
+        if let Some(Value::Array(backlog)) = state.get_mut("backlog") {
+            for line in backlog {
+                if let Some(Value::String(text)) = line.get_mut("text") {
+                    *text = crate::rich::escape_braces(text);
+                }
+            }
+        }
+        if let Some(Value::Object(visual)) = state.get_mut("visual") {
+            if let Some(Value::Object(line)) = visual.get_mut("current_line") {
+                if let Some(Value::String(text)) = line.get_mut("text") {
+                    *text = crate::rich::escape_braces(text);
+                }
+            }
+        }
+    }
     Ok(Value::Object(map))
 }
 

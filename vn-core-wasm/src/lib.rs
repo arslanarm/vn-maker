@@ -55,14 +55,39 @@ pub fn visual_state_at(project_json: &str, scene: &str, step_index: u32) -> Stri
         Ok(state) => state,
         Err(error) => return error_json(error),
     };
-    let visual = match serde_json::to_value(&state.visual) {
+    let mut visual = match serde_json::to_value(&state.visual) {
         Ok(value) => value,
         Err(error) => return error_json(error),
     };
-    let line = match serde_json::to_value(&state.line) {
+    if let (Some(current), Some(resolved)) = (
+        visual
+            .get_mut("current_line")
+            .and_then(serde_json::Value::as_object_mut),
+        state.visual.current_line.as_ref(),
+    ) {
+        current.insert(
+            "presentation".into(),
+            serde_json::to_value(resolved.presentation).unwrap_or_default(),
+        );
+        current.insert(
+            "caption_style".into(),
+            serde_json::to_value(&resolved.caption_style).unwrap_or_default(),
+        );
+    }
+    let mut line = match serde_json::to_value(&state.line) {
         Ok(value) => value,
         Err(error) => return error_json(error),
     };
+    if let (Some(object), Some(resolved)) = (line.as_object_mut(), state.line.as_ref()) {
+        object.insert(
+            "presentation".into(),
+            serde_json::to_value(resolved.presentation).unwrap_or_default(),
+        );
+        object.insert(
+            "caption_style".into(),
+            serde_json::to_value(&resolved.caption_style).unwrap_or_default(),
+        );
+    }
     let choice: Vec<serde_json::Value> = state
         .choice
         .unwrap_or_default()

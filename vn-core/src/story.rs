@@ -15,8 +15,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    BranchCase, CompareOp, Comparison, Condition, Easing, Effect, Exit, Position, Project, Step,
-    StepThen, Value,
+    BranchCase, CompareOp, Comparison, Condition, Easing, Effect, Exit, InsertPosition,
+    InsertState, LinePresentation, Position, Project, SceneEffects, Step, StepThen, Transition,
+    Value,
 };
 
 /// Safety net for a transition cycle with no presentable steps in one
@@ -52,6 +53,8 @@ pub enum Event {
         name_color: Option<String>,
         text: String,
         key: LineKey,
+        presentation: LinePresentation,
+        caption_style: Option<String>,
     },
     /// `asset: None` means stop the music.
     Music {
@@ -79,6 +82,30 @@ pub enum Event {
     CameraShake {
         strength: f64,
         duration_ms: u32,
+    },
+    /// Background filter settled values (runtime eases from current values).
+    SceneEffect {
+        effects: SceneEffects,
+        duration_ms: u32,
+        easing: Easing,
+    },
+    /// Show or replace an image insert (settled values; `transition` is the
+    /// authored override, the player applies the theme default if `None`).
+    InsertShow {
+        insert: String,
+        asset: Option<String>,
+        character: Option<String>,
+        expression: Option<String>,
+        position: InsertPosition,
+        width: f64,
+        height: Option<f64>,
+        style: String,
+        z: i32,
+        transition: Option<Transition>,
+    },
+    InsertHide {
+        insert: String,
+        transition: Option<Transition>,
     },
     /// The story has ended (or has nowhere left to go).
     End,
@@ -182,6 +209,12 @@ pub struct BacklogLine {
     pub name_color: Option<String>,
     pub text: String,
     pub key: LineKey,
+    /// Resolved presentation/caption metadata from the project step (never
+    /// stored in saves; `none` fields are re-resolved on load).
+    #[serde(skip)]
+    pub presentation: LinePresentation,
+    #[serde(skip)]
+    pub caption_style: Option<String>,
 }
 
 /// A sprite currently on screen. `asset` is the resolved image path so a loaded
@@ -259,6 +292,15 @@ pub struct VisualState {
     /// cleared by the next non-line event (any other event, a choice or the end),
     /// so a save restores the text box exactly.
     pub current_line: Option<BacklogLine>,
+    /// Settled background filter state; resets at scene start.
+    #[serde(default)]
+    pub effects: SceneEffects,
+    /// Active image inserts, keyed by insert id; reset at scene start.
+    #[serde(default)]
+    pub inserts: BTreeMap<String, InsertState>,
+    /// Insert show order (ties broken by z, stable within equal z).
+    #[serde(default)]
+    pub insert_order: Vec<String>,
 }
 
 impl VisualState {
@@ -308,6 +350,17 @@ impl VisualState {
         for id in self.sprites.keys() {
             if seen.insert(id.clone()) {
                 self.sprite_order.push(id.clone());
+            }
+        }
+    }
+
+    pub(crate) fn normalize_insert_order(&mut self) {
+        let mut seen = BTreeSet::new();
+        self.insert_order
+            .retain(|id| self.inserts.contains_key(id) && seen.insert(id.clone()));
+        for id in self.inserts.keys() {
+            if seen.insert(id.clone()) {
+                self.insert_order.push(id.clone());
             }
         }
     }
@@ -425,6 +478,7 @@ impl<'a> Story<'a> {
             });
         }
         state.visual.normalize_sprite_order();
+        state.visual.normalize_insert_order();
         Ok(Story { project, state })
     }
 
@@ -551,7 +605,13 @@ impl<'a> Story<'a> {
                             character: character.clone(),
                         };
                     }
-                    Step::Line { id, speaker, text } => {
+                    Step::Line {
+                        id,
+                        speaker,
+                        text,
+                        presentation,
+                        caption_style,
+                    } => {
                         let key = LineKey::with_id(self.state.scene.clone(), id.clone(), index);
                         let (speaker_name, name_color) =
                             resolve_speaker(project, speaker.as_deref());
@@ -561,6 +621,8 @@ impl<'a> Story<'a> {
                             name_color: name_color.clone(),
                             text: text.clone(),
                             key: key.clone(),
+                            presentation: *presentation,
+                            caption_style: caption_style.clone(),
                         };
                         self.push_backlog(line.clone());
                         self.state.visual.current_line = Some(line);
@@ -570,6 +632,8 @@ impl<'a> Story<'a> {
                             name_color,
                             text: text.clone(),
                             key,
+                            presentation: *presentation,
+                            caption_style: caption_style.clone(),
                         };
                     }
                     Step::Music { asset, looping, .. } => {
@@ -683,6 +747,104 @@ impl<'a> Story<'a> {
                         return Event::CameraShake {
                             strength: strength.clamp(0.0, 1.0),
                             duration_ms: *duration_ms,
+                        };
+                    }
+                    Step::SceneEffect {
+                        blur,
+                        dim,
+                        tint,
+                        tint_strength,
+                        desaturate,
+                        duration_ms,
+                        easing,
+                        ..
+                    } => {
+                        let effects = &mut self.state.visual.effects;
+                        if let Some(blur) = blur {
+                            effects.blur = blur.clamp(0.0, 24.0);
+                        }
+                        if let Some(dim) = dim {
+                            effects.dim = dim.clamp(0.0, 1.0);
+                        }
+                        if let Some(tint) = tint {
+                            effects.tint = Some(tint.clone());
+                        }
+                        if let Some(strength) = tint_strength {
+                            effects.tint_strength = strength.clamp(0.0, 1.0);
+                        }
+                        if let Some(desaturate) = desaturate {
+                            effects.desaturate = desaturate.clamp(0.0, 1.0);
+                        }
+                        let settled = effects.clone();
+                        self.state.visual.current_line = None;
+                        return Event::SceneEffect {
+                            effects: settled,
+                            duration_ms: duration_ms.unwrap_or(0),
+                            easing: easing.unwrap_or_default(),
+                        };
+                    }
+                    Step::InsertShow {
+                        insert,
+                        asset,
+                        character,
+                        expression,
+                        position,
+                        width,
+                        height,
+                        style,
+                        z,
+                        transition,
+                        ..
+                    } => {
+                        let resolved_asset = if let (Some(character), Some(expression)) =
+                            (character.as_ref(), expression.as_ref())
+                        {
+                            project
+                                .character(character)
+                                .and_then(|known| known.expressions.get(expression).cloned())
+                        } else {
+                            asset.clone()
+                        };
+                        let resolved_width = width.clamp(0.01, 1.0);
+                        let resolved_height = height.map(|h| h.clamp(0.01, 1.0));
+                        let state = InsertState {
+                            insert: insert.clone(),
+                            asset: resolved_asset.clone(),
+                            character: character.clone(),
+                            expression: expression.clone(),
+                            position: *position,
+                            width: resolved_width,
+                            height: resolved_height,
+                            style: style.clone(),
+                            z: *z,
+                        };
+                        self.state.visual.inserts.insert(insert.clone(), state);
+                        if !self.state.visual.insert_order.contains(insert) {
+                            self.state.visual.insert_order.push(insert.clone());
+                        }
+                        self.state.visual.current_line = None;
+                        return Event::InsertShow {
+                            insert: insert.clone(),
+                            asset: resolved_asset,
+                            character: character.clone(),
+                            expression: expression.clone(),
+                            position: *position,
+                            width: resolved_width,
+                            height: resolved_height,
+                            style: style.clone(),
+                            z: *z,
+                            transition: transition.clone(),
+                        };
+                    }
+                    Step::InsertHide {
+                        insert, transition, ..
+                    } => {
+                        self.state.visual.inserts.remove(insert);
+                        self.state.visual.insert_order.retain(|id| id != insert);
+                        self.state.visual.current_line = None;
+                        return Event::InsertHide {
+                            insert: insert.clone(),
+                            transition: transition.clone(),
                         };
                     }
                 }
@@ -867,9 +1029,12 @@ impl<'a> Story<'a> {
         }
         self.state.scene = target;
         self.state.step = 0;
-        // Camera resets at scene start; it persists across backgrounds within
+        // Camera, effects and inserts reset at scene start; they persist within
         // a scene.
         self.state.visual.camera = CameraState::default();
+        self.state.visual.effects = SceneEffects::default();
+        self.state.visual.inserts.clear();
+        self.state.visual.insert_order.clear();
         self.state.step_id = self
             .project
             .scene(&self.state.scene)

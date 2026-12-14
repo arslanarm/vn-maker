@@ -2019,6 +2019,7 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
+            Event::SceneEffect { .. } | Event::InsertShow { .. } | Event::InsertHide { .. } => {}
             Event::Camera {
                 zoom,
                 x,

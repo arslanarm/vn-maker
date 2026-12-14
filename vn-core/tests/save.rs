@@ -172,6 +172,8 @@ fn backlog_is_capped_on_load() {
             name_color: None,
             text: format!("old {i}"),
             key: LineKey::new("old", i),
+            presentation: Default::default(),
+            caption_style: None,
         });
     }
 
@@ -189,16 +191,16 @@ fn newer_versions_are_refused() {
         Story::from_save(&project, &slot).unwrap_err(),
         SaveError::UnsupportedVersion {
             found: 99,
-            supported: 1
+            supported: 2
         }
     );
 
-    let json = r#"{"format_version":2,"story_state":{},"timestamp":0}"#;
+    let json = r#"{"format_version":3,"story_state":{},"timestamp":0}"#;
     assert!(matches!(
         SaveSlot::from_json(json).unwrap_err(),
         SaveError::UnsupportedVersion {
-            found: 2,
-            supported: 1
+            found: 3,
+            supported: 2
         }
     ));
 }
@@ -220,7 +222,7 @@ fn v0_save_is_migrated() {
     let text = serde_json::to_string(&value).unwrap();
 
     let loaded = SaveSlot::from_json(&text).unwrap();
-    assert_eq!(loaded.format_version, 1);
+    assert_eq!(loaded.format_version, 2);
     assert_eq!(loaded.story_state, slot.story_state);
     assert_eq!(loaded.scene_title, "");
     assert_eq!(loaded.line_preview, None);

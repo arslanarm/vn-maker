@@ -247,6 +247,21 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
         } => Ok(Some(format!(
             "camera_shake strength {strength:.2} {duration_ms}ms"
         ))),
+        Event::SceneEffect {
+            effects,
+            duration_ms,
+            ..
+        } => Ok(Some(format!(
+            "scene_effect blur {:.2} dim {:.2} desat {:.2} {duration_ms}ms",
+            effects.blur, effects.dim, effects.desaturate
+        ))),
+        Event::InsertShow { insert, asset, .. } => {
+            if let Some(asset) = asset {
+                require_asset(bundle, asset)?;
+            }
+            Ok(Some(format!("insert_show {insert}")))
+        }
+        Event::InsertHide { insert, .. } => Ok(Some(format!("insert_hide {insert}"))),
         Event::Choice { .. } | Event::End => Ok(None),
     }
 }
