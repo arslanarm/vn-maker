@@ -411,3 +411,38 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .step-preview-stage { position: relative; }
 .step-preview-preload { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .step-preview-frame.step-preview-hidden { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+
+/* Rich text editor */
+.rich-label { display: grid; gap: 0.3rem; }
+.rich-field { display: grid; gap: 0.35rem; min-width: 0; }
+.rich-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.rich-group { display: inline-flex; align-items: center; gap: 0.2rem; }
+.rich-btn { padding: 0.2rem 0.4rem; line-height: 1.1; min-width: 1.8rem; }
+.rich-number { width: 4.2rem; padding: 0.25rem 0.3rem; }
+.rich-select { max-width: 7rem; padding: 0.2rem 0.3rem; }
+.rich-toolbar input[type="color"] { width: 2rem; height: 1.7rem; padding: 0; border: 1px solid #33415c; background: transparent; }
+.rich-editor { position: relative; min-width: 0; border: 1px solid #33415c; border-radius: 6px; background: #0f1420; overflow: hidden; }
+.rich-highlight,
+.rich-input {
+  box-sizing: border-box;
+  margin: 0;
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  font: 0.9rem/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.rich-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: #dce7fb; }
+.rich-seg.rich-tag { color: #8fb7ff; background: rgba(80, 130, 220, 0.16); border-radius: 2px; }
+.rich-seg.rich-problem { color: #ffd7d7; background: rgba(220, 70, 70, 0.35); text-decoration: underline wavy #ff7a7a; }
+.rich-input { position: relative; z-index: 1; resize: vertical; background: transparent; color: transparent; caret-color: #fff; -webkit-text-fill-color: transparent; }
+.rich-input::selection { background: rgba(120, 160, 255, 0.35); }
+.rich-input:focus { outline: none; }
+.rich-editor:focus-within { border-color: #aac8ff; }
+.rich-problems { margin: 0; padding-left: 1.1rem; color: #ff9c9c; font-size: 0.82rem; }
+.line-presentation { display: grid; gap: 0.25rem; }
+.form .rich-input { background: transparent; color: transparent; border: 0; border-radius: 0; padding: 0.5rem 0.6rem; resize: vertical; -webkit-text-fill-color: transparent; }
+.form .rich-highlight { padding: 0.5rem 0.6rem; }

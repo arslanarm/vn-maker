@@ -21,6 +21,8 @@
       #still-stage .still-sprite.right { left: 78%; }
       #still-stage .still-line { position: absolute; left: 4%; right: 4%; bottom: 4%; padding: 12px 16px; background: rgba(8, 10, 18, .88); border: 2px solid #7896d2; color: #fff; white-space: pre-wrap; }
       #still-stage .still-line.caption { left: 10%; right: 10%; top: 12%; bottom: auto; background: none; border: 0; text-align: center; font: 600 clamp(18px, 4vw, 48px) Georgia, serif; letter-spacing: 0.06em; }
+      #still-stage .rich-tag { color: #8fb7ff; }
+      #still-stage .rich-shake, #still-stage .rich-wave { display: inline; }
       #still-stage .still-speaker { font-weight: 700; margin-right: 10px; }
       #still-stage .still-choices { position: absolute; left: 20%; right: 20%; top: 45%; display: grid; gap: 8px; }
       #still-stage .still-choices div { background: #141a28; border: 2px solid #50648c; padding: 8px; text-align: center; }
@@ -101,6 +103,55 @@
           .replace(/\u0000/g, "{");
       }
 
+      function renderRuns(parent, runs, fallbackText) {
+        if (!Array.isArray(runs) || runs.length === 0) {
+          parent.appendChild(document.createTextNode(stripTags(fallbackText)));
+          return;
+        }
+        for (const run of runs) {
+          const span = document.createElement("span");
+          span.className = "rich-run";
+          span.textContent = run.text;
+          if (run.bold) span.style.fontWeight = "700";
+          if (run.italic) span.style.fontStyle = "italic";
+          const decorations = [];
+          if (run.underline) decorations.push("underline");
+          if (run.strike) decorations.push("line-through");
+          if (decorations.length) span.style.textDecoration = decorations.join(" ");
+          if (run.color) span.style.color = run.color;
+          if (run.size) span.style.fontSize = run.size + "%";
+          if (run.font === "name") span.style.fontFamily = "Georgia, serif";
+          else if (run.font === "ui") span.style.fontFamily = "system-ui, sans-serif";
+          else if (run.font) span.dataset.font = run.font;
+          if (run.shake) {
+            span.classList.add("rich-shake");
+            span.dataset.shake = String(run.shake);
+          }
+          if (run.wave) {
+            span.classList.add("rich-wave");
+            span.dataset.wave = String(run.wave);
+          }
+          parent.appendChild(span);
+        }
+      }
+
+      function applyCaptionStyle(lineEl, style) {
+        if (!style) return;
+        if (style.color) lineEl.style.color = style.color;
+        if (style.size) lineEl.style.fontSize = Math.max(12, Number(style.size)) / 12.8 + "vw";
+        if (style.letter_spacing != null) lineEl.style.letterSpacing = Number(style.letter_spacing) / 12.8 + "vw";
+        if (style.align) lineEl.style.textAlign = style.align;
+        if (style.max_width) lineEl.style.maxWidth = Number(style.max_width) * 100 + "%";
+        if (style.max_height) lineEl.style.maxHeight = Number(style.max_height) * 100 + "%";
+        if (style.position && style.position.x != null && style.position.y != null) {
+          lineEl.style.left = Number(style.position.x) * 100 + "%";
+          lineEl.style.top = Number(style.position.y) * 100 + "%";
+          lineEl.style.right = "auto";
+          lineEl.style.bottom = "auto";
+          lineEl.style.transform = "translate(-50%, -50%)";
+        }
+      }
+
       function cameraTransform(camera) {
         const cam = camera || { zoom: 1, x: 0.5, y: 0.5 };
         const zoom = Number(cam.zoom || 1);
@@ -144,6 +195,7 @@
           const caption = state.line.presentation === "caption";
           line.className = "still-line" + (caption ? " caption" : "");
           line.dataset.presentation = caption ? "caption" : "box";
+          line.removeAttribute("style");
           line.innerHTML = "";
           if (!caption && state.line.speaker_name) {
             const name = document.createElement("span");
@@ -152,13 +204,17 @@
             if (state.line.name_color) name.style.color = state.line.name_color;
             line.appendChild(name);
           }
+          if (caption && state.line.caption_style) line.dataset.captionStyle = state.line.caption_style;
           const text = document.createElement("span");
-          let body = stripTags(state.line.text);
-          if (!caption && state.line.speaker_name) body = "«" + body + "»";
-          text.textContent = body;
+          text.className = "still-text";
+          if (!caption && state.line.speaker_name) text.appendChild(document.createTextNode("«"));
+          renderRuns(text, state.line.runs, state.line.text);
+          if (!caption && state.line.speaker_name) text.appendChild(document.createTextNode("»"));
           line.appendChild(text);
+          if (caption) applyCaptionStyle(line, state.captionStyle);
         } else {
           line.hidden = true;
+          line.removeAttribute("style");
           line.textContent = "";
         }
         choices.innerHTML = "";
@@ -166,7 +222,7 @@
         choices.hidden = list.length === 0;
         for (const option of list) {
           const item = document.createElement("div");
-          item.textContent = stripTags(option.text);
+          renderRuns(item, option.runs, option.text);
           choices.appendChild(item);
         }
       }
