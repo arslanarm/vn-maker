@@ -191,6 +191,11 @@ async fn run_loaded(
         let dt = get_frame_time();
         let sw = screen_width();
         let sh = screen_height();
+        effects_set_instant(
+            crate::preview::still()
+                || is_key_down(KeyCode::LeftControl)
+                || is_key_down(KeyCode::RightControl),
+        );
 
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
@@ -2602,6 +2607,16 @@ fn draw_all(
     }
 }
 
+static EFFECTS_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn effects_set_instant(instant: bool) {
+    EFFECTS_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn effects_instant() -> bool {
+    EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 thread_local! {
     static EFFECTS: RefCell<crate::effects::EffectsAnim> =
         RefCell::new(crate::effects::EffectsAnim::default());
@@ -2898,6 +2913,9 @@ fn draw_world(
     sh: f32,
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
+    if crate::preview::still() {
+        effects_reset(&story.visual().effects);
+    }
     effects_tick(get_frame_time() as f64 * 1000.0);
     let visual = story.visual();
     let (requested, shake_x, shake_y) = camera_view();
