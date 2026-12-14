@@ -26,7 +26,7 @@ use crate::error::FormatError;
 use crate::files::from_files;
 use crate::model::{is_valid_game_id, Project};
 use crate::theme::{self, Theme};
-use crate::validate::{validate, AssetIndex, Issue, Severity};
+use crate::validate::{AssetIndex, Issue, Severity};
 
 /// Version of the bundle/manifest layout.
 pub const BUNDLE_VERSION: u32 = 1;
@@ -323,20 +323,52 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
         asset_paths.extend(manifest.animations.keys().cloned());
     }
     let assets = AssetIndex::from_paths(asset_paths);
-    let mut blocking: Vec<Issue> = validate(&project, &assets)
-        .into_iter()
-        .filter(|issue| issue.severity == Severity::Error)
-        .collect();
-    if let Some(bytes) = files.get(crate::theme::THEME_FILE) {
-        let text = std::str::from_utf8(bytes).map_err(|_| {
-            BundleError::Theme(FormatError::Parse {
-                path: crate::theme::THEME_FILE.into(),
-                message: "theme.json is not valid UTF-8".into(),
-            })
-        })?;
-        let theme = Theme::from_json(text).map_err(BundleError::Theme)?;
+    let theme = match files.get(crate::theme::THEME_FILE) {
+        Some(bytes) => {
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                BundleError::Theme(FormatError::Parse {
+                    path: crate::theme::THEME_FILE.into(),
+                    message: "theme.json is not valid UTF-8".into(),
+                })
+            })?;
+            Some(Theme::from_json(text).map_err(BundleError::Theme)?)
+        }
+        None => None,
+    };
+    let extra_fonts: BTreeSet<String> = theme
+        .as_ref()
+        .map(|theme| {
+            theme
+                .fonts
+                .player_choices
+                .iter()
+                .map(|c| c.id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let insert_styles: BTreeSet<String> = theme
+        .as_ref()
+        .map(|theme| theme.inserts.styles.keys().cloned().collect())
+        .unwrap_or_default();
+    let caption_styles: BTreeSet<String> = theme
+        .as_ref()
+        .map(|theme| theme.captions.styles.keys().cloned().collect())
+        .unwrap_or_default();
+    let mut blocking: Vec<Issue> = crate::validate::validate_with_context(
+        &project,
+        &assets,
+        None,
+        None,
+        Some(&extra_fonts),
+        Some(&insert_styles),
+        Some(&caption_styles),
+    )
+    .into_iter()
+    .filter(|issue| issue.severity == Severity::Error)
+    .collect();
+    if let Some(theme) = &theme {
         blocking.extend(
-            theme::validate(&theme, &assets)
+            theme::validate(theme, &assets)
                 .into_iter()
                 .filter(|issue| issue.severity == Severity::Error),
         );

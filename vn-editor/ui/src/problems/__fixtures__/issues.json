@@ -611,6 +611,18 @@
   },
   {
     "severity": "warning",
+    "kind": "font_fallback",
+    "field": "fonts",
+    "message": "Custom font `assets/fonts/MyFont.otf` has no bold face; faux bold will be used.",
+    "params": {
+      "field": "fonts",
+      "reason": "faux",
+      "style": "bold",
+      "value": "assets/fonts/MyFont.otf"
+    }
+  },
+  {
+    "severity": "warning",
     "kind": "animated_gif_raw",
     "field": "assets/images/raw.gif",
     "message": "`assets/images/raw.gif` is an animated GIF (12 frames) — import it as an animation asset.",

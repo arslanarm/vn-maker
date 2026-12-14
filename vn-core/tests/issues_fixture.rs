@@ -100,6 +100,21 @@ fn fixture_issues() -> Vec<Issue> {
         message: "No font is available.".into(),
         params: [("field".to_string(), "font".to_string())].into(),
     });
+    let mut faux_params = BTreeMap::new();
+    faux_params.insert("field".to_string(), "fonts".to_string());
+    faux_params.insert("value".to_string(), "assets/fonts/MyFont.otf".to_string());
+    faux_params.insert("reason".to_string(), "faux".to_string());
+    faux_params.insert("style".to_string(), "bold".to_string());
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::FontFallback,
+        scene: None,
+        step: None,
+        field: "fonts".into(),
+        message: "Custom font `assets/fonts/MyFont.otf` has no bold face; faux bold will be used."
+            .into(),
+        params: faux_params,
+    });
     issues.push(animated_gif_hint("assets/images/raw.gif", 12));
     issues.extend(validate_animation_with_dims(
         "assets/images/broken.anim.json",
