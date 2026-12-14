@@ -689,6 +689,7 @@ fn conditional_jump_leaves_the_scene_mid_steps() {
                     value: Value::Bool(true),
                 }],
             }),
+            transition: None,
         },
     );
     let mut story = Story::new(&project).unwrap();
@@ -786,6 +787,7 @@ fn choice_with_all_options_hidden_is_skipped() {
                 }),
                 effects: vec![],
                 then: StepThen::Continue(vn_core::ContinueWord::Continue),
+                transition: None,
             }],
         },
     );
@@ -813,6 +815,7 @@ fn mid_choice_goto_applies_effects_and_moves_scene() {
                 then: StepThen::Goto {
                     goto: "middle".into(),
                 },
+                transition: None,
             }],
         },
     );

@@ -32,6 +32,8 @@ const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   caption_unknown_style: "issue.caption_unknown_style",
   caption_style_ignored: "issue.caption_style_ignored",
   caption_speaker_forbidden: "issue.caption_speaker_forbidden",
+  transition_invalid: "issue.transition_invalid",
+  hotspot_invalid: "issue.hotspot_invalid",
   rich_text_syntax: "issue.rich_text_syntax",
   rich_text_unknown_tag: "issue.rich_text_unknown_tag",
   rich_text_bad_value: "issue.rich_text_bad_value",

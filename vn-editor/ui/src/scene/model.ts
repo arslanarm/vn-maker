@@ -157,6 +157,8 @@ export function createStep(
       };
     case "insert_hide":
       return { type, id, insert: "" };
+    case "hotspots":
+      return { type, id, complete: "manual" };
   }
 }
 

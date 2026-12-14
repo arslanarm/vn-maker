@@ -163,6 +163,7 @@ fn choice_with_only_conditions_is_a_warning() {
             target: "end".into(),
             condition: Some(condition),
             effects: vec![],
+            transition: None,
         }],
     };
     let issues = check_issues(&project);
@@ -204,6 +205,7 @@ fn missing_step_asset_is_an_error() {
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
         id: "x".into(),
         asset: "assets/images/gone.png".into(),
+        transition: None,
     };
     let issues = check_issues(&project);
     assert!(has(
@@ -225,6 +227,9 @@ fn unknown_character_and_expression_are_errors() {
         character: "bob".into(),
         expression: "neutral".into(),
         position: vn_core::Position::Preset(vn_core::PositionPreset::Center),
+        transition: None,
+        move_transition: None,
+        expression_transition: None,
     };
     let issues = check_issues(&project);
     assert!(has(
@@ -240,6 +245,9 @@ fn unknown_character_and_expression_are_errors() {
         character: "anna".into(),
         expression: "sad".into(),
         position: vn_core::Position::Preset(vn_core::PositionPreset::Center),
+        transition: None,
+        move_transition: None,
+        expression_transition: None,
     };
     let issues = check_issues(&project);
     assert!(has(
@@ -301,6 +309,7 @@ fn conditions_report_precise_fields() {
                 target: "end".into(),
                 condition: Some(condition("nope", CompareOp::Eq, Value::Bool(true))),
                 effects: vec![],
+                transition: None,
             },
             ChoiceOption {
                 text: "B".into(),
@@ -310,6 +319,7 @@ fn conditions_report_precise_fields() {
                     variable: "flag".into(),
                     value: Value::Text("x".into()),
                 }],
+                transition: None,
             },
         ],
     };
@@ -519,6 +529,7 @@ fn ordering_comparison_on_bool_is_flagged() {
             target: "end".into(),
             condition: Some(condition("flag", CompareOp::Lt, Value::Bool(false))),
             effects: vec![],
+            transition: None,
         }],
     };
     let issues = check_issues(&project);
@@ -536,6 +547,7 @@ fn unsafe_asset_paths_are_flagged() {
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
         id: "x".into(),
         asset: "..\\x.png".into(),
+        transition: None,
     };
     let issues = check_issues(&project);
     assert!(has(
@@ -588,6 +600,7 @@ fn unrenderable_characters_cover_choice_options_and_titles() {
             target: "end".into(),
             condition: None,
             effects: vec![],
+            transition: None,
         }],
     };
     let mut coverable = BTreeSet::new();
@@ -616,6 +629,7 @@ fn duplicate_or_empty_step_ids_are_errors() {
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
         id: "s2".into(),
         asset: "assets/images/bg.png".into(),
+        transition: None,
     };
     let issues = check_issues(&project);
     assert!(has(&issues, IssueKind::DuplicateId, Some("start"), "id"));
@@ -627,6 +641,7 @@ fn duplicate_or_empty_step_ids_are_errors() {
     project.scenes.get_mut("start").unwrap().steps[0] = vn_core::Step::Background {
         id: String::new(),
         asset: "assets/images/bg.png".into(),
+        transition: None,
     };
     let issues = check_issues(&project);
     assert!(has(&issues, IssueKind::InvalidId, Some("start"), "id"));
