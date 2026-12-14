@@ -15,54 +15,6 @@ use crate::model::{
     VariableKind,
 };
 
-/// Fallback structured params for theme validation messages (theme rules call
-/// the same helper with their field; project rules pass named params directly).
-pub(crate) fn message_params(
-    kind: IssueKind,
-    field: &str,
-    scene: Option<&str>,
-    step: Option<usize>,
-    message: &str,
-) -> BTreeMap<String, String> {
-    let mut params = BTreeMap::new();
-    params.insert("field".to_string(), field.to_string());
-    if let Some(scene) = scene {
-        params.insert("scene".to_string(), scene.to_string());
-    }
-    if let Some(step) = step {
-        params.insert("step".to_string(), (step + 1).to_string());
-    }
-    let mut quoted = Vec::new();
-    let bytes = message.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        let quote = bytes[index];
-        if quote == b'"' || quote == b'`' {
-            if let Some(end) = message[index + 1..].find(quote as char) {
-                let value = &message[index + 1..index + 1 + end];
-                if !value.is_empty() {
-                    quoted.push(value.to_string());
-                }
-                index += end + 2;
-                continue;
-            }
-        }
-        index += 1;
-    }
-    let last = quoted.last().cloned();
-    let first = quoted.first().cloned();
-    let chosen = match kind {
-        IssueKind::ThemeMissingAsset
-        | IssueKind::ThemeInvalidAssetPath
-        | IssueKind::ThemeMissingFontLicense => last,
-        _ => first,
-    };
-    if let Some(chosen) = chosen {
-        params.insert("value".to_string(), chosen);
-    }
-    params
-}
-
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

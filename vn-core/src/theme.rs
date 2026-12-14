@@ -1233,14 +1233,28 @@ struct Validator<'a> {
 
 impl<'a> Validator<'a> {
     fn issue(&mut self, severity: Severity, kind: IssueKind, field: &str, message: String) {
-        let field: String = field.into();
-        let params = crate::validate::message_params(kind, &field, None, None, &message);
+        self.issue_value(severity, kind, field, None, message);
+    }
+
+    fn issue_value(
+        &mut self,
+        severity: Severity,
+        kind: IssueKind,
+        field: &str,
+        value: Option<&str>,
+        message: String,
+    ) {
+        let mut params = std::collections::BTreeMap::new();
+        params.insert("field".to_string(), field.to_string());
+        if let Some(value) = value {
+            params.insert("value".to_string(), value.to_string());
+        }
         self.issues.push(Issue {
             severity,
             kind,
             scene: None,
             step: None,
-            field,
+            field: field.to_string(),
             message,
             params,
         });
@@ -1250,11 +1264,17 @@ impl<'a> Validator<'a> {
         self.issue(Severity::Error, kind, field, message);
     }
 
+    fn error_value(&mut self, kind: IssueKind, field: &str, value: &str, message: String) {
+        self.issue_value(Severity::Error, kind, field, Some(value), message);
+    }
+
     fn number(&mut self, field: &str, value: f64, min: f64, max: f64) {
         if !value.is_finite() || value < min || value > max {
-            self.error(
+            let shown = value.to_string();
+            self.error_value(
                 IssueKind::ThemeValue,
                 field,
+                &shown,
                 format!("{field} must be between {min} and {max} (got {value})."),
             );
         }
@@ -1267,9 +1287,10 @@ impl<'a> Validator<'a> {
     fn color(&mut self, field: &str, value: Option<&str>) {
         if let Some(value) = value {
             if !is_color(value) {
-                self.error(
+                self.error_value(
                     IssueKind::ThemeValue,
                     field,
+                    value,
                     format!("{field} must be #rgb or #rrggbb (got \"{value}\")."),
                 );
             }
@@ -1284,15 +1305,17 @@ impl<'a> Validator<'a> {
     fn asset_in(&mut self, field: &str, path: &str, font: bool) {
         let safe = path.starts_with("assets/") && crate::bundle::validate_entry_path(path).is_ok();
         if !safe || (font && !path.starts_with("assets/fonts/")) {
-            self.error(
+            self.error_value(
                 IssueKind::ThemeInvalidAssetPath,
                 field,
+                path,
                 format!("{field} \"{path}\" must be a project-relative path under {} (forward slashes, no `..`).", if font { "assets/fonts/" } else { "assets/" }),
             );
         } else if !self.assets.contains(path) {
-            self.error(
+            self.error_value(
                 IssueKind::ThemeMissingAsset,
                 field,
+                path,
                 format!("{field} points at missing asset \"{path}\"."),
             );
         }
@@ -1378,24 +1401,27 @@ impl<'a> Validator<'a> {
             let Some(spec) = spec else { continue };
             let field = format!("fonts.{role}.path");
             if !spec.path.ends_with(".ttf") && !spec.path.ends_with(".otf") {
-                self.error(
+                self.error_value(
                     IssueKind::ThemeValue,
                     &field,
+                    &spec.path,
                     format!("{field} must be a .ttf or .otf file."),
                 );
             }
             self.asset_in(&field, &spec.path, true);
             let license_field = format!("fonts.{role}.license");
             if spec.license.trim().is_empty() {
-                self.error(
+                self.error_value(
                     IssueKind::ThemeMissingFontLicense,
                     &license_field,
+                    &format!("fonts.{role}"),
                     format!("{license_field} is required for a custom font."),
                 );
             } else if !self.assets.contains(&spec.license) {
-                self.error(
+                self.error_value(
                     IssueKind::ThemeMissingFontLicense,
                     &license_field,
+                    &spec.license,
                     format!("{license_field} points at missing licence \"{}\" (the font must ship with its licence).", spec.license),
                 );
             }
@@ -1703,9 +1729,11 @@ impl<'a> Validator<'a> {
 
     fn string_limit(&mut self, field: &str, value: &str, max: usize) {
         if value.chars().count() > max {
-            self.error(
+            let value_string = value.to_string();
+            self.error_value(
                 IssueKind::ThemeValue,
                 field,
+                &value_string,
                 format!("{field} must be at most {max} characters."),
             );
         }
