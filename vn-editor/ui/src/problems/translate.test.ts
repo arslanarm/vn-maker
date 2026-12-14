@@ -56,11 +56,18 @@ describe("Russian templates use structured params for every kind", () => {
     for (const kind of kinds) {
       const text = issueText(
         issue(kind, "English fallback", {
+          asset: "demo-value",
+          character: "demo-value",
+          expression: "demo-value",
+          id: "demo-value",
+          target: "demo-value",
+          variable: "demo-value",
           value: "demo-value",
           scene: "demo_scene",
           scene_title: "demo-scene-title",
           step: "3",
           field: "demo.field",
+          chars: "demo-value",
         }),
       );
       expect(text, kind).not.toBe("English fallback");

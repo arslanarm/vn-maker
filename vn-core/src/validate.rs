@@ -344,7 +344,7 @@ impl<'a> Validator<'a> {
                     "The start scene id \"{}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
                     self.project.meta.start_scene
                 ),
-            &[("id", &self.project.meta.start_scene)]);
+            &[("id", &self.project.meta.start_scene), ("reason", "start_scene")]);
         }
 
         for id in self.project.scenes.keys() {
@@ -358,7 +358,7 @@ impl<'a> Validator<'a> {
                     format!(
                         "Scene id \"{id}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\")."
                     ),
-                &[("id", id)]);
+                &[("id", id), ("reason", "scene_id")]);
             }
         }
         for id in self.project.characters.keys() {
@@ -372,7 +372,7 @@ impl<'a> Validator<'a> {
                     format!(
                         "Character id \"{id}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna\")."
                     ),
-                &[("id", id)]);
+                &[("id", id), ("reason", "character_id")]);
             }
         }
 
@@ -389,7 +389,7 @@ impl<'a> Validator<'a> {
                         "Variable id \"{}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
                         variable.id
                     ),
-                &[("id", &variable.id)]);
+                &[("id", &variable.id), ("reason", "variable_id")]);
             }
             if !seen.insert(variable.id.as_str()) {
                 self.push(
@@ -419,7 +419,7 @@ impl<'a> Validator<'a> {
                         kind_name(variable.kind),
                         value_kind_name(&variable.default)
                     ),
-                &[("variable", &variable.id), ("expected", kind_name(variable.kind)), ("actual", value_kind_name(&variable.default))]);
+                &[("variable", &variable.id), ("expected", kind_name(variable.kind)), ("actual", value_kind_name(&variable.default)), ("reason", "default")]);
             }
         }
     }
@@ -493,7 +493,7 @@ impl<'a> Validator<'a> {
                         self.label(scene_id),
                         index + 1
                     ),
-                &[("id", id)]);
+                &[("id", id), ("reason", "step_id")]);
             } else if !step_ids.insert(id) {
                 self.push(
                     Severity::Error,
@@ -591,7 +591,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" has a mid-scene choice with no options, so the story stops there.",
                                 self.label(scene_id)
                             ),
-                        &[]);
+                        &[("reason", "no_options")]);
                     } else if options.iter().all(|option| option.condition.is_some()) {
                         self.push(
                             Severity::Warning,
@@ -603,7 +603,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" only offers conditional mid-scene choices; add an unconditional fallback.",
                                 self.label(scene_id)
                             ),
-                        &[]);
+                        &[("reason", "only_conditional")]);
                     }
                     for (option_index, option) in options.iter().enumerate() {
                         if let StepThen::Goto { goto } = &option.then {
@@ -618,7 +618,7 @@ impl<'a> Validator<'a> {
                                         "Scene \"{}\" choice jumps to \"{goto}\", which does not exist.",
                                         self.label(scene_id)
                                     ),
-                                &[("target", goto)]);
+                                &[("target", goto), ("reason", "missing_target")]);
                             }
                         }
                         if let Some(condition) = &option.condition {
@@ -648,7 +648,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" has steps after an unconditional jump; they can never run. Remove them or add a condition to the jump.",
                                 self.label(scene_id)
                             ),
-                        &[]);
+                        &[("reason", "steps_after_jump")]);
                     }
                     if self.project.scene(to).is_none() {
                         self.push(
@@ -661,7 +661,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" jumps to \"{to}\", which does not exist. Fix the target or add that scene.",
                                 self.label(scene_id)
                             ),
-                        &[("target", to)]);
+                        &[("target", to), ("reason", "missing_target")]);
                     }
                     if let Some(condition) = when {
                         self.check_condition(scene_id, Some(index), "when", condition);
@@ -729,7 +729,7 @@ impl<'a> Validator<'a> {
                 "{where_} uses characters the game font can't show: {}. Add a different font or change the text.",
                 list.join(", ")
             ),
-        &[("value", field)]);
+        &[("chars", &list.join(", "))]);
     }
 
     fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {
@@ -775,7 +775,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" jumps to \"{target}\", which does not exist. Fix the target or add that scene."
                         ),
-                    &[("target", target)]);
+                    &[("target", target), ("reason", "missing_target")]);
                 }
             }
             Exit::Choice { options } => {
@@ -789,7 +789,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" has a choice with no options, so the story stops there. Add at least one option."
                         ),
-                    &[]);
+                    &[("reason", "no_options")]);
                 } else if options.iter().all(|option| option.condition.is_some()) {
                     self.push(
                         Severity::Warning,
@@ -800,7 +800,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" only offers conditional choices. If no condition is true the story stops. Add an option without a condition as a fallback."
                         ),
-                    &[]);
+                    &[("reason", "only_conditional")]);
                 }
                 for (index, option) in options.iter().enumerate() {
                     if self.project.scene(&option.target).is_none() {
@@ -815,7 +815,7 @@ impl<'a> Validator<'a> {
                                 index + 1,
                                 option.target
                             ),
-                        &[("target", &option.target)]);
+                        &[("target", &option.target), ("reason", "missing_target")]);
                     }
                     self.check_renderable(
                         Some(scene_id),
@@ -848,7 +848,7 @@ impl<'a> Validator<'a> {
                                 index + 1,
                                 case.target
                             ),
-                        &[("target", &case.target)]);
+                        &[("target", &case.target), ("reason", "missing_target")]);
                     }
                     self.check_condition(
                         scene_id,
@@ -867,7 +867,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" branch fallback goes to \"{default}\", which does not exist. Fix the target or add that scene."
                         ),
-                    &[("target", default)]);
+                    &[("target", default), ("reason", "missing_target")]);
                 }
             }
             Exit::End => {}
@@ -916,7 +916,7 @@ impl<'a> Validator<'a> {
                         "Variable \"{}\" is a yes/no variable; it can only be compared with \"is\" or \"is not\".",
                         comparison.variable
                     ),
-                &[("variable", &comparison.variable)]);
+                &[("variable", &comparison.variable), ("reason", "bool_ordering")]);
             }
         }
     }
@@ -960,7 +960,7 @@ impl<'a> Validator<'a> {
                 format!(
                     "Variable \"{variable}\" is {expected}, but this value is {found}. Use a matching value."
                 ),
-            &[("variable", variable), ("expected", expected), ("actual", found)]);
+            &[("variable", variable), ("expected", expected), ("actual", found), ("reason", "value")]);
         }
         Some(kind)
     }

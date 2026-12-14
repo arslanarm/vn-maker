@@ -29,28 +29,37 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
   const key = ISSUE_KEYS[issue.kind as IssueKind];
   if (!key) return null;
   const raw = issue.params ?? {};
-  const value =
-    raw.value ??
-    raw.asset ??
-    raw.character_name ??
-    raw.character ??
-    raw.expression ??
-    raw.variable ??
-    raw.id ??
-    raw.target ??
-    "";
   const scene = raw.scene_title ?? raw.scene ?? "";
   const step = raw.step ?? "";
-  const where = `${scene ? `, сцена «${scene}»` : ""}${step ? `, шаг ${step}` : ""}`;
+  const whereMap = { scene, step };
+  const where =
+    scene && step
+      ? t("issue.where.scene_step", whereMap)
+      : scene
+        ? t("issue.where.scene", whereMap)
+        : step
+          ? t("issue.where.step", whereMap)
+          : "";
+  const asset = raw.asset ?? raw.value ?? "";
+  const reason = raw.reason;
   return {
-    key: `${key}.detail` as MessageKey,
+    key: (reason ? `${key}.${reason}` : `${key}.detail`) as MessageKey,
     params: {
       ...raw,
-      value,
+      asset,
+      value: asset,
       scene,
       step,
       field: raw.field ?? issue.field,
       where,
+      chars: raw.chars ?? "",
+      character_name: raw.character_name ?? raw.character ?? "",
+      expression: raw.expression ?? "",
+      variable: raw.variable ?? "",
+      id: raw.id ?? "",
+      target: raw.target ?? "",
+      expected: raw.expected ?? "",
+      actual: raw.actual ?? "",
     },
   };
 }
