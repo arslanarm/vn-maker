@@ -76,7 +76,12 @@ function runKey(run: RichRun | undefined): string {
   ].join("|");
 }
 
-function buildMarks(text: string, parsed: RichText | null, issues: RichIssue[]): CharMark[] {
+function buildMarks(
+  text: string,
+  parsed: RichText | null,
+  issues: RichIssue[],
+  field: string,
+): CharMark[] {
   const length = Array.from(text).length;
   const marks: CharMark[] = Array.from({ length }, () => ({ tag: false, errors: [] }));
   if (!parsed) return marks;
@@ -84,11 +89,6 @@ function buildMarks(text: string, parsed: RichText | null, issues: RichIssue[]):
   for (const tag of parsed.tags) {
     for (let i = clamp(tag.span.start_char); i < clamp(tag.span.end_char); i += 1) {
       marks[i].tag = true;
-    }
-  }
-  for (const diagnostic of parsed.diagnostics) {
-    for (let i = clamp(diagnostic.span.start_char); i < clamp(diagnostic.span.end_char); i += 1) {
-      marks[i].errors.push(diagnostic.reason);
     }
   }
   for (const run of parsed.runs) {
@@ -100,10 +100,11 @@ function buildMarks(text: string, parsed: RichText | null, issues: RichIssue[]):
     const span = issue.params?.span;
     const match = span ? /^(\d+)\.\.(\d+)$/.exec(span) : null;
     if (!match) continue;
+    const label = issueText(richIssueToIssue(issue, field));
     const from = clamp(Number(match[1]));
     const to = clamp(Number(match[2]));
     for (let i = from; i < to; i += 1) {
-      if (!marks[i].errors.includes(issue.message)) marks[i].errors.push(issue.message);
+      if (!marks[i].errors.includes(label)) marks[i].errors.push(label);
     }
   }
   return marks;
@@ -183,7 +184,7 @@ export function RichTextEditor({
     field.setSelectionRange(pending[0], pending[1]);
   }, [value]);
 
-  const marks = useMemo(() => buildMarks(value, parsed, issues), [value, parsed, issues]);
+  const marks = useMemo(() => buildMarks(value, parsed, issues, field), [value, parsed, issues, field]);
 
   const segments = useMemo(() => {
     const chars = Array.from(value);
