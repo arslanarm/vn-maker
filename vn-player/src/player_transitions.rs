@@ -143,6 +143,81 @@ pub fn resolve_transition(
     vn_core::transitions::resolve(&[patch], Some(theme_default))
 }
 
+/// Timing/input state of one full-frame transition.
+#[derive(Clone, Debug)]
+pub struct Playback {
+    pub transition: ResolvedTransition,
+    pub elapsed_ms: f64,
+    pub finished: bool,
+}
+
+impl Playback {
+    pub fn start(transition: ResolvedTransition, instant: bool) -> Self {
+        let finished =
+            instant || transition.kind == TransitionKind::None || transition.duration_ms <= 0.0;
+        Playback {
+            transition,
+            elapsed_ms: 0.0,
+            finished,
+        }
+    }
+
+    pub fn tick(&mut self, dt_ms: f64, instant: bool) {
+        if self.finished {
+            return;
+        }
+        if instant {
+            self.finished = true;
+            self.elapsed_ms = self.transition.duration_ms;
+            return;
+        }
+        self.elapsed_ms = (self.elapsed_ms + dt_ms.max(0.0)).min(self.transition.duration_ms);
+        if self.elapsed_ms >= self.transition.duration_ms {
+            self.finished = true;
+        }
+    }
+
+    /// Click handling: a skippable transition is finished and consumes the
+    /// click; a non-skippable one ignores it (returns false).
+    pub fn click(&mut self) -> bool {
+        if self.finished {
+            return false;
+        }
+        if self.transition.skippable {
+            self.finish();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn finish(&mut self) {
+        self.finished = true;
+        self.elapsed_ms = self.transition.duration_ms;
+    }
+
+    pub fn is_blocking(&self) -> bool {
+        !self.finished && self.transition.wait
+    }
+
+    pub fn eased_progress(&self) -> f64 {
+        ease(
+            self.transition.easing,
+            progress(self.elapsed_ms, self.transition.duration_ms),
+        )
+    }
+
+    pub fn composite(&self) -> Composite {
+        composite(
+            self.transition.kind,
+            self.transition.phase,
+            self.eased_progress(),
+            self.transition.direction,
+            self.transition.scale_from,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +286,35 @@ mod tests {
         assert!((z.new_scale - 0.9).abs() < 1e-5);
         let n = composite(TransitionKind::None, TransitionPhase::In, 0.0, None, 1.0);
         assert_eq!((n.old_alpha, n.new_alpha), (0.0, 1.0));
+    }
+
+    #[test]
+    fn playback_skippable_input_instant_and_auto() {
+        let tr = ResolvedTransition {
+            kind: TransitionKind::Fade,
+            duration_ms: 400.0,
+            skippable: true,
+            wait: true,
+            ..Default::default()
+        };
+        let mut p = Playback::start(tr.clone(), false);
+        assert!(p.is_blocking());
+        assert!(p.click());
+        assert!(p.finished);
+        assert!(!p.is_blocking());
+        let mut p = Playback::start(tr.clone(), false);
+        p.tick(400.0, false);
+        assert!(p.finished);
+        let mut p = Playback::start(tr.clone(), true);
+        assert!(p.finished);
+        let mut nonskip = tr.clone();
+        nonskip.skippable = false;
+        let mut p = Playback::start(nonskip, false);
+        assert!(!p.click());
+        assert!(!p.finished);
+        let mut p = Playback::start(tr, false);
+        p.finish();
+        assert!(p.finished);
     }
 
     #[test]
