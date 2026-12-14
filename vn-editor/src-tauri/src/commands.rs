@@ -12,6 +12,25 @@ use crate::assets::{self, AssetSource, DeleteReport, ImportReport, RenameReport}
 use crate::export::{self, ExportReportDto, FontStatus, TargetInfo};
 use crate::project::{self, AssetEntry, ProjectSnapshot, SaveResult, ValidationReport};
 
+#[derive(Clone, Debug, Serialize)]
+pub struct AudioSupportDto {
+    pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Whether WebKitGTK can build an audio pipeline on this Linux system. The UI
+/// must ask before creating any media element (missing GStreamer sinks can crash
+/// the web process, not just fail playback).
+#[tauri::command(rename_all = "snake_case")]
+pub fn audio_preview_support() -> AudioSupportDto {
+    let support = crate::audio_probe::audio_support();
+    AudioSupportDto {
+        available: support.available,
+        reason: support.reason,
+    }
+}
+
 #[derive(Default)]
 pub struct AppState {
     active: Mutex<Option<ActiveProject>>,

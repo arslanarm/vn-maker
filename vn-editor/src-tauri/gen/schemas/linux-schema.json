@@ -207,6 +207,12 @@
           "markdownDescription": "Enables the assets_rename command without any pre-configured scope."
         },
         {
+          "description": "Enables the audio_preview_support command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-audio-preview-support",
+          "markdownDescription": "Enables the audio_preview_support command without any pre-configured scope."
+        },
+        {
           "description": "Enables the build_templates command without any pre-configured scope.",
           "type": "string",
           "const": "allow-build-templates",
@@ -355,6 +361,12 @@
           "type": "string",
           "const": "deny-assets-rename",
           "markdownDescription": "Denies the assets_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the audio_preview_support command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-audio-preview-support",
+          "markdownDescription": "Denies the audio_preview_support command without any pre-configured scope."
         },
         {
           "description": "Denies the build_templates command without any pre-configured scope.",

@@ -29,6 +29,7 @@ const snapshot: ProjectSnapshot = {
 function api(): EditorApi {
   return {
     info: vi.fn(async () => ({ version: "test", data_dir: "", templates_dir: "", mock: true })),
+    audioPreviewSupport: vi.fn(async () => ({ available: true, reason: null })),
     recentProjects: vi.fn(async () => []),
     recentRemove: vi.fn(async () => undefined),
     projectCreate: vi.fn(async () => snapshot),

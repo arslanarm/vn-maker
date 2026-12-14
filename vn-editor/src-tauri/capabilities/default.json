@@ -9,6 +9,7 @@
     "core:default",
     "dialog:default",
     "allow-editor-info",
+    "allow-audio-preview-support",
     "allow-recent-projects",
     "allow-recent-remove",
     "allow-project-create",

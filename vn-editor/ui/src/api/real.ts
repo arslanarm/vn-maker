@@ -36,6 +36,7 @@ function observeAssets(assets: AssetEntry[]) {
 
 export const tauriApi: EditorApi = {
   info: () => invoke("editor_info"),
+  audioPreviewSupport: () => invoke("audio_preview_support"),
   recentProjects: () => invoke("recent_projects"),
   recentRemove: (path) => invoke("recent_remove", { path }),
   async projectCreate(req) {

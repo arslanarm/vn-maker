@@ -176,6 +176,9 @@ export const mockApi: EditorApi = {
   async info() {
     return info;
   },
+  async audioPreviewSupport() {
+    return { available: true, reason: null };
+  },
   async recentProjects() {
     return recent;
   },

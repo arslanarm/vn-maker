@@ -104,8 +104,14 @@ export interface NewProjectRequest {
   base_height: number;
 }
 
+export interface AudioSupport {
+  available: boolean;
+  reason?: string | null;
+}
+
 export interface EditorApi {
   info(): Promise<EditorInfo>;
+  audioPreviewSupport(): Promise<AudioSupport>;
   recentProjects(): Promise<RecentProject[]>;
   recentRemove(path: string): Promise<void>;
   projectCreate(req: NewProjectRequest): Promise<ProjectSnapshot>;
