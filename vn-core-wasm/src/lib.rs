@@ -127,6 +127,15 @@ pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> St
     }
 }
 
+/// Core info hint for a raw animated GIF (`animated_gif_hint`), as JSON Issue.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn animated_gif_hint(path: &str, frames: u32) -> String {
+    match serde_json::to_string(&vn_core::animation::animated_gif_hint(path, frames)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
 /// Parse rich text leniently into runs, controls, tags, plain text and
 /// diagnostics with source spans. Always returns JSON for the editor.
 #[wasm_bindgen::prelude::wasm_bindgen]

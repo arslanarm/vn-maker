@@ -28,6 +28,8 @@ mod animation;
 pub mod audio;
 pub mod blur;
 pub mod effects;
+pub mod inserts;
+pub mod player_transitions;
 pub mod rich_layout;
 #[cfg(feature = "runtime")]
 pub mod thumbnail;

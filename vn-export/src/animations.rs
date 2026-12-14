@@ -155,6 +155,31 @@ fn decode_animation(
     })
 }
 
+/// Decode one frame of an animated source and encode it as PNG for previews.
+pub fn animation_frame_png(
+    source: &str,
+    bytes: &[u8],
+    frame_index: u32,
+) -> Result<Vec<u8>, String> {
+    let (frames, _delays, _size) = decode_file(source, bytes)?;
+    let frame = frames
+        .get(frame_index as usize)
+        .or_else(|| frames.first())
+        .ok_or_else(|| format!("animation `{source}` has no frames"))?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(frame.clone())
+        .write_to(&mut out, image::ImageOutputFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
+/// Decode an animated source enough for editor import: frame count + logical
+/// dimensions (and embedded delays length). Reuses the exporter decoders.
+pub fn animation_info(source: &str, bytes: &[u8]) -> Result<(u32, u32, u32), String> {
+    let (frames, _delays, size) = decode_file(source, bytes)?;
+    Ok((size[0], size[1], frames.len() as u32))
+}
+
 type DecodedFile = (Vec<RgbaImage>, Vec<u32>, [u32; 2]);
 
 fn decode_file(source: &str, bytes: &[u8]) -> Result<DecodedFile, String> {

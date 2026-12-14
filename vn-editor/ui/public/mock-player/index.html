@@ -168,8 +168,71 @@
         return { zoom, transform: `translate(${dx}%, ${dy}%) scale(${zoom})` };
       }
 
+      let animationTimers = [];
+      function stopAnimations() {
+        for (const timer of animationTimers) clearTimeout(timer);
+        animationTimers = [];
+      }
+      function animateImage(img, animation, talk) {
+        const frames = animation && Array.isArray(animation.frames) ? animation.frames : [];
+        if (!frames.length) return false;
+        img.dataset.animation = "true";
+        img.dataset.animationMode = animation.mode || "loop";
+        if (talk) img.dataset.talk = "true";
+        const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const delays = Array.isArray(animation.delays_ms) && animation.delays_ms.length ? animation.delays_ms : null;
+        const delayFor = (i) => delays && delays[i] != null ? Number(delays[i]) : Math.max(10, Math.round(1000 / Math.max(1, Number(animation.fps ?? 12))));
+        const mode = talk && (animation.mode || "loop") === "once" ? "loop" : (animation.mode || "loop");
+        let index = reduced ? Math.min(frames.length - 1, talk ? (animation.rest_frame ?? frames.length - 1) : (animation.rest_frame ?? 0)) : Math.min(frames.length - 1, Number(animation.loop_start ?? 0));
+        img.src = frames[index];
+        img.dataset.frameIndex = String(index);
+        if (reduced || frames.length <= 1) return true;
+        let direction = 1;
+        const tick = () => {
+          if (mode === "once") {
+            const rest = Math.min(frames.length - 1, Number(animation.rest_frame ?? frames.length - 1));
+            if (index >= frames.length - 1) {
+              index = rest;
+              img.src = frames[index];
+              img.dataset.frameIndex = String(index);
+              return;
+            }
+            index += 1;
+          } else if (mode === "ping_pong") {
+            if (direction === 1 && index >= frames.length - 1) direction = -1;
+            else if (direction === -1 && index <= Math.min(Number(animation.loop_start ?? 0), frames.length - 1)) direction = 1;
+            let next = index + direction;
+            if (next < 0) next = frames.length - 1;
+            if (next >= frames.length) next = 0;
+            index = next;
+          } else {
+            index += 1;
+            if (index >= frames.length) index = Math.max(0, Math.min(frames.length - 1, Number(animation.loop_start ?? 0)));
+          }
+          img.src = frames[index];
+          img.dataset.frameIndex = String(index);
+          animationTimers.push(setTimeout(tick, delayFor(index)));
+        };
+        animationTimers.push(setTimeout(tick, delayFor(index)));
+        return true;
+      }
+      function setStillImage(img, asset, state, options) {
+        const animations = state.animations || {};
+        const talkMap = state.talkMap || {};
+        const opts = options || {};
+        const speaker = state.line && state.line.speaker ? state.line.speaker : null;
+        const talkPath = opts.character && opts.expression && speaker === opts.character
+          ? (talkMap[opts.character] || {})[opts.expression]
+          : null;
+        if (talkPath && animations[talkPath]) return animateImage(img, animations[talkPath], true);
+        if (asset && animations[asset]) return animateImage(img, animations[asset], false);
+        if (asset) img.src = "/mock-demo/" + asset;
+        return false;
+      }
+
       function renderState(state) {
         if (!state) return;
+        stopAnimations();
         currentState = state;
         currentSceneId = state.scene || currentSceneId;
         const visual = state.visual || {};
@@ -180,7 +243,9 @@
         sceneLayer.dataset.y = String(visual.camera?.y ?? 0.5);
         sceneLayer.dataset.scene = currentSceneId;
         if (visual.background) {
-          bg.src = "/mock-demo/" + visual.background;
+          bg.removeAttribute("data-animation");
+          bg.removeAttribute("data-talk");
+          setStillImage(bg, visual.background, state);
           bg.style.display = "";
         } else {
           bg.removeAttribute("src");
@@ -215,9 +280,11 @@
           if (!sprite) continue;
           const img = document.createElement("img");
           img.className = "still-sprite " + (typeof sprite.position === "string" ? sprite.position : "custom");
-          if (sprite.asset) img.src = "/mock-demo/" + sprite.asset;
-          if (typeof sprite.position === "object" && sprite.position) img.style.left = Number(sprite.position.x) * 100 + "%";
           img.dataset.sprite = id;
+          img.dataset.character = id;
+          img.dataset.expression = sprite.expression || "";
+          if (sprite.asset) setStillImage(img, sprite.asset, state, { character: id, expression: sprite.expression });
+          if (typeof sprite.position === "object" && sprite.position) img.style.left = Number(sprite.position.x) * 100 + "%";
           sprites.appendChild(img);
         }
         if (inserts) {
@@ -262,8 +329,8 @@
             if (item.asset) {
               const img = document.createElement("img");
               img.className = "still-insert-img";
-              img.src = "/mock-demo/" + item.asset;
               img.alt = "";
+              setStillImage(img, item.asset, state, { character: item.character, expression: item.expression });
               el.appendChild(img);
             }
             inserts.appendChild(el);
