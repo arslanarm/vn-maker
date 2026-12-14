@@ -8,6 +8,9 @@
 //! * `runtime` (cargo feature `runtime`) is the macroquad player for native and
 //!   wasm32.
 
+mod supported_versions;
+pub use supported_versions::SUPPORTED_ANIMATIONS_VERSION;
+
 pub mod headless;
 pub mod preview;
 pub mod storage;
@@ -16,9 +19,6 @@ pub mod storage;
 mod animation;
 pub mod audio;
 
-/// Highest `animations.json` version this player can read (0 = no animation
-/// support). The template metadata generator takes this value from the player.
-pub const SUPPORTED_ANIMATIONS_VERSION: u32 = 1;
 #[cfg(not(target_arch = "wasm32"))]
 mod audio_probe;
 #[cfg(feature = "runtime")]

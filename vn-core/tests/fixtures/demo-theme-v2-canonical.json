@@ -1,0 +1,356 @@
+{
+  "theme_version": 2,
+  "choices": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#6a3a2a",
+        "image": "assets/images/theme_button_hover.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "normal": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#3a1e2a",
+        "image": "assets/images/theme_button.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "pressed": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#4a2a1e",
+        "image": "assets/images/theme_button_pressed.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffe3b0"
+      }
+    }
+  },
+  "dialogue": {
+    "box": {
+      "border": {
+        "color": null,
+        "width": 0.0
+      },
+      "color": "#2a1420",
+      "image": "assets/images/theme_panel.png",
+      "opacity": 0.92,
+      "padding": {
+        "bottom": 60.0,
+        "left": 30.0,
+        "right": 30.0,
+        "top": 22.0
+      },
+      "slice": {
+        "bottom": 24,
+        "left": 24,
+        "right": 24,
+        "scale": 4,
+        "top": 24
+      }
+    },
+    "continue_indicator": {
+      "color": "#ffcf8a",
+      "size": 18.0
+    },
+    "name": {
+      "offset": {
+        "x": 30.0,
+        "y": 22.0
+      },
+      "plate": {
+        "border": {
+          "color": "#e0a060",
+          "width": 2.0
+        },
+        "color": "#3a1e2a",
+        "opacity": 0.95,
+        "padding": {
+          "x": 10.0,
+          "y": 4.0
+        }
+      },
+      "text": {
+        "color": "#ffd27a"
+      }
+    },
+    "text": {
+      "color": "#fbe8d0"
+    },
+    "typewriter_sound": {
+      "every_chars": 10,
+      "min_interval_ms": 120,
+      "path": "assets/audio/door_close.ogg",
+      "volume": 0.12
+    }
+  },
+  "fonts": {
+    "name": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    },
+    "ui": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    }
+  },
+  "menus": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#6a3a2a",
+        "image": "assets/images/theme_button_hover.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "normal": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#3a1e2a",
+        "image": "assets/images/theme_button.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "pressed": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#4a2a1e",
+        "image": "assets/images/theme_button_pressed.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffe3b0"
+      }
+    },
+    "checkbox": {
+      "knob_color": "#fff1d0",
+      "off_color": "#4a2a2e",
+      "on_color": "#e0a060"
+    },
+    "slider": {
+      "fill_color": "#ffb060",
+      "knob_color": "#ffe3b0",
+      "track_color": "#4a2a2e"
+    }
+  },
+  "quick_bar": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": "#ffd27a"
+        },
+        "color": "#4a2a2e"
+      },
+      "normal": {
+        "border": {
+          "color": "#e0a060"
+        },
+        "color": "#2a1420",
+        "opacity": 0.94
+      },
+      "pressed": {
+        "border": {
+          "color": "#fff1d0"
+        },
+        "color": "#e0a060"
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffcf8a"
+      }
+    }
+  },
+  "screen": {
+    "scaling": "fit"
+  },
+  "strings": {
+    "headings": {
+      "backlog": "История",
+      "load_game": "Загрузить игру",
+      "pause": "Пауза",
+      "save_game": "Сохранить игру",
+      "settings": "Настройки",
+      "the_end": "Конец"
+    },
+    "hints": {
+      "backlog": "Колесо или вверх/вниз — прокрутка; Esc — назад",
+      "end": "Клик или Enter — вернуться в меню",
+      "load": "Выберите сохранение; колесо — прокрутка; Esc — назад",
+      "save": "Выберите слот; колесо — прокрутка; Esc — назад",
+      "settings": "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc — назад"
+    },
+    "menu": {
+      "back": "Назад",
+      "backlog": "История",
+      "continue": "Продолжить",
+      "empty_slot": "— пусто —",
+      "load": "Загрузить",
+      "new_game": "Новая игра",
+      "quit": "Выход",
+      "resume": "Продолжить",
+      "save": "Сохранить",
+      "settings": "Настройки",
+      "title": "В меню"
+    },
+    "quick": {
+      "auto": "Авто",
+      "backlog": "История",
+      "load": "Загрузить",
+      "quickload": "Б.загр.",
+      "quicksave": "Б.сохр.",
+      "save": "Сохранить",
+      "settings": "Настройки",
+      "skip": "Пропуск"
+    },
+    "settings": {
+      "auto_advance": "Автопрокрутка",
+      "auto_delay": "Задержка",
+      "auto_delay_unit": "с",
+      "decimal_separator": ",",
+      "music_volume": "Музыка",
+      "skip_unread": "Пропускать непрочитанное",
+      "sound_volume": "Звуки",
+      "text_speed": "Скорость текста",
+      "text_speed_unit": "симв./с"
+    },
+    "title": {
+      "subtitle": "Демо VN-Maker"
+    },
+    "toasts": {
+      "empty_slot": "Слот {slot} пуст",
+      "loaded_quick_save": "Быстрая загрузка",
+      "no_saved_game": "Сохранений пока нет",
+      "nothing_to_load": "Нечего загружать",
+      "quick_saved": "Быстро сохранено",
+      "saved_slot": "Сохранено в слот {slot}"
+    }
+  },
+  "title": {
+    "background": "assets/images/bg_rooftop.png",
+    "background_color": "#1a0e18",
+    "button": {
+      "hover": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#6a3a2a",
+        "image": "assets/images/theme_button_hover.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "normal": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#3a1e2a",
+        "image": "assets/images/theme_button.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "pressed": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#4a2a1e",
+        "image": "assets/images/theme_button_pressed.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffe3b0"
+      }
+    },
+    "button_gap": 16.0,
+    "button_position": {
+      "y": 0.62
+    },
+    "button_width": 760.0,
+    "music": "assets/audio/theme.ogg",
+    "subtitle_text": {
+      "color": "#5a2a1e",
+      "size": 26.0
+    },
+    "title_text": {
+      "color": "#2a1420",
+      "size": 72.0
+    }
+  }
+}

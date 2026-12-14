@@ -6,8 +6,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use vn_core::animation::manifest::AnimationsManifest;
+use vn_core::bundle::Bundle;
 use vn_core::validate::IssueKind;
-use vn_export::export::{export, ExportError, ExportOptions, ExportTarget};
+use vn_export::export::{export, ExportError, ExportOptions, ExportReport, ExportTarget};
 use vn_export::{PLACEHOLDER_FONT_PATH, PLACEHOLDER_LICENSE_PATH};
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -47,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":5,"theme_version":2,"player_version":"test"}"#,
+            br#"{"format_version":5,"theme_version":3,"animations_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -130,7 +132,7 @@ fn template_theme_version_is_checked() {
     fake_templates(&templates);
     let out = dir.join("out");
 
-    // Current template (theme v2) accepts the theme.
+    // Current template (theme v3) accepts the migrated v2 theme.
     export(
         &project,
         ExportTarget::Linux,
@@ -160,7 +162,7 @@ fn template_theme_version_is_checked() {
     );
     let text = error.to_string();
     assert!(text.contains("theme v1"), "{text}");
-    assert!(text.contains("project theme is v2"), "{text}");
+    assert!(text.contains("project theme is v3"), "{text}");
 
     // Missing metadata field also refuses (old template.json without it).
     std::fs::write(
@@ -1095,7 +1097,10 @@ fn nested_animation_sidecar_validates_in_export() {
         &project.join("assets/images/sub/x.anim.json"),
         br#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/sub/x.webp"}}"#,
     );
-    write(&project.join("assets/images/sub/x.webp"), b"stub");
+    write(
+        &project.join("assets/images/sub/x.webp"),
+        include_bytes!("fixtures/two.webp"),
+    );
     write(&project.join("ASSETS.md"), b"credits");
     let templates = dir.join("templates");
     fake_templates(&templates);
@@ -1211,4 +1216,370 @@ fn export_reports_unreadable_sequence_frame_and_checks_rest() {
         "{errors:?}"
     );
     std::fs::remove_dir_all(dir).ok();
+}
+
+fn animation_project(
+    dir: &Path,
+    source: &str,
+    sidecar: &str,
+    bytes: &[u8],
+    extra_files: &[(&str, &[u8])],
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"background","id":"bg","asset":"assets/images/x.anim.json"}"#,
+    );
+    write(
+        &project.join("assets/images/x.anim.json"),
+        sidecar.as_bytes(),
+    );
+    write(&project.join(source), bytes);
+    for (name, data) in extra_files {
+        write(&project.join(name), data);
+    }
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    (project, templates)
+}
+
+fn bundle_from_zip(path: &Path) -> Vec<u8> {
+    let mut zip = zip_entries(path);
+    let mut file = zip.by_name("game.vnb").unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+    bytes
+}
+
+fn animation_manifest(
+    _path: &Path,
+    source_name: &str,
+    sidecar: &str,
+    bytes: &[u8],
+) -> (ExportReport, AnimationsManifest, Bundle) {
+    let dir = temp_dir("anim");
+    let (project, templates) = animation_project(&dir, source_name, sidecar, bytes, &[]);
+    let out = dir.join("out");
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let bundle_bytes = bundle_from_zip(Path::new(&report.output));
+    let bundle = Bundle::open(&bundle_bytes).unwrap();
+    let manifest: AnimationsManifest =
+        serde_json::from_slice(bundle.file("animations.json").unwrap()).unwrap();
+    std::fs::remove_dir_all(dir).ok();
+    (report, manifest, bundle)
+}
+
+#[test]
+fn export_packs_gif_apng_webp_and_sequence_atlases() {
+    let gif = include_bytes!("fixtures/two.gif");
+    let apng = include_bytes!("fixtures/two.png");
+    let webp = include_bytes!("fixtures/two.webp");
+    for (name, bytes, kind) in [
+        ("assets/images/src.gif", gif.as_slice(), "file"),
+        ("assets/images/src.png", apng.as_slice(), "file"),
+        ("assets/images/src.webp", webp.as_slice(), "file"),
+    ] {
+        let sidecar = format!(
+            r#"{{"animation_version":1,"source":{{"kind":"{kind}","path":"{name}"}},"mode":"loop"}}"#
+        );
+        let (report, manifest, bundle) =
+            animation_manifest(Path::new("/tmp/opencode"), name, &sidecar, bytes);
+        assert_eq!(report.animation_frames, 2, "{name}");
+        assert_eq!(report.animation_pages, 1, "{name}");
+        assert!(report.animation_bytes > 0, "{name}");
+        let entry = manifest
+            .animations
+            .get("assets/images/x.anim.json")
+            .unwrap();
+        assert_eq!(entry.frames.len(), 2, "{name}");
+        assert_eq!(entry.logical_size, [4, 4], "{name}");
+        assert_eq!(entry.mode, vn_core::animation::AnimationMode::Loop);
+        assert!(
+            entry
+                .frames
+                .iter()
+                .all(|f| f.w == 4 && f.h == 4 && f.delay_ms == 80),
+            "{name}"
+        );
+        let atlas = bundle.asset(&entry.atlas).unwrap();
+        let page = image::load_from_memory(atlas).unwrap().to_rgba8();
+        // 2 px extrude duplicates the edge pixel left/top of the frame rect.
+        let f0 = entry.frames[0];
+        assert_eq!(
+            page.get_pixel(f0.x - 2, f0.y - 2),
+            page.get_pixel(f0.x, f0.y)
+        );
+        assert_eq!(
+            page.get_pixel(f0.x + f0.w + 1, f0.y + f0.h + 1),
+            page.get_pixel(f0.x + f0.w - 1, f0.y + f0.h - 1)
+        );
+        assert!(
+            bundle.asset(name).is_none(),
+            "source must be pruned: {name}"
+        );
+        assert!(bundle.asset("assets/images/x.anim.json").is_none());
+    }
+
+    // Generated PNG sequence, fps timing and scale 0.5.
+    let dir = temp_dir("anim-seq");
+    std::fs::create_dir_all(&dir).unwrap();
+    let frame1 = dir.join("0001.png");
+    let frame2 = dir.join("0002.png");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]))
+        .save(&frame1)
+        .unwrap();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 255, 255]))
+        .save(&frame2)
+        .unwrap();
+    let b1 = std::fs::read(&frame1).unwrap();
+    let b2 = std::fs::read(&frame2).unwrap();
+    let (project, templates) = animation_project(
+        &dir,
+        "assets/images/f1.png",
+        r#"{"animation_version":1,"source":{"kind":"sequence","frames":["assets/images/f1.png","assets/images/f2.png"],"fps":10},"scale":0.5}"#,
+        &b1,
+        &[("assets/images/f2.png", b2.as_slice())],
+    );
+    let out = dir.join("out");
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(report.animation_frames, 2);
+    let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
+    let manifest: AnimationsManifest =
+        serde_json::from_slice(bundle.file("animations.json").unwrap()).unwrap();
+    let entry = &manifest.animations["assets/images/x.anim.json"];
+    assert_eq!(entry.logical_size, [4, 4]);
+    assert_eq!((entry.frames[0].w, entry.frames[0].h), (2, 2));
+    assert_eq!(entry.frames[0].delay_ms, 100);
+    assert!(bundle.asset("assets/images/f1.png").is_none());
+    assert!(bundle.asset("assets/images/f2.png").is_none());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn export_prunes_sources_unless_referenced_statically_and_emits_raw_gif_hint() {
+    let dir = temp_dir("anim-static");
+    let (project, templates) = animation_project(
+        &dir,
+        "assets/images/src.gif",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/src.gif"}}"#,
+        include_bytes!("fixtures/two.gif"),
+        &[],
+    );
+    // Also reference the source directly in a second scene step as a static image.
+    let scene_path = project.join("scenes/s.json");
+    let scene = std::fs::read_to_string(&scene_path).unwrap();
+    std::fs::write(
+        &scene_path,
+        scene.replace(
+            r#""steps":["#,
+            r#""steps":[{"type":"background","id":"raw","asset":"assets/images/src.gif"},"#,
+        ),
+    )
+    .unwrap();
+    let out = dir.join("out");
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
+    assert!(
+        bundle.asset("assets/images/src.gif").is_some(),
+        "static use keeps source"
+    );
+    assert!(bundle.asset("assets/images/x.anim.json").is_none());
+    std::fs::remove_dir_all(dir).ok();
+
+    // Raw animated GIF with no sidecar: export succeeds with an AnimatedGifRaw warning.
+    let dir = temp_dir("anim-raw");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    write(
+        &project.join("assets/images/raw.gif"),
+        include_bytes!("fixtures/two.gif"),
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|i| i.kind == vn_core::IssueKind::AnimatedGifRaw),
+        "{:?}",
+        report.warnings
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations() {
+    let dir = temp_dir("anim-errors");
+    let (project, templates) = animation_project(
+        &dir,
+        "assets/images/src.gif",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/src.gif"}}"#,
+        b"not an animation",
+        &[],
+    );
+    let err = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("animation export failed"), "{text}");
+    assert!(text.contains("frame sequence"), "{text}");
+    std::fs::remove_dir_all(dir).ok();
+
+    // Template without animations_version refuses projects with animations.
+    let dir = temp_dir("anim-gate");
+    let (project, templates) = animation_project(
+        &dir,
+        "assets/images/src.gif",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/src.gif"}}"#,
+        include_bytes!("fixtures/two.gif"),
+        &[],
+    );
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":5,"theme_version":3,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("animations v1"), "{err}");
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":5,"theme_version":3,"animations_version":0,"player_version":"old"}"#,
+    )
+    .unwrap();
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("animations v1"), "{err}");
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":5,"theme_version":3,"animations_version":1,"player_version":"ok"}"#,
+    )
+    .unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn export_dedupes_identical_sequence_frames_and_warns_above_128() {
+    let dir = temp_dir("anim-dedupe");
+    let (project, templates) = animation_project(
+        &dir,
+        "assets/images/f1.png",
+        &format!(
+            r#"{{"animation_version":1,"source":{{"kind":"sequence","frames":[{}],"fps":10}}}}"#,
+            std::iter::repeat_n(r#""assets/images/f1.png""#, 129)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        include_bytes!("fixtures/two.webp"),
+        &[],
+    );
+    // Replace the source with a tiny valid PNG frame.
+    let frame = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(frame)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png),
+            image::ImageOutputFormat::Png,
+        )
+        .unwrap();
+    write(&project.join("assets/images/f1.png"), &png);
+    let out = dir.join("out");
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(report.animation_frames, 129);
+    assert!(
+        report.warnings.iter().any(|i| {
+            i.kind == vn_core::IssueKind::AnimationFrames
+                && i.params.get("reason").map(String::as_str) == Some("frame_count_warning")
+        }),
+        "{:?}",
+        report.warnings
+    );
+    let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
+    let manifest: AnimationsManifest =
+        serde_json::from_slice(bundle.file("animations.json").unwrap()).unwrap();
+    let entry = &manifest.animations["assets/images/x.anim.json"];
+    assert_eq!(entry.frames.len(), 129);
+    assert!(entry
+        .frames
+        .iter()
+        .all(|f| f.x == entry.frames[0].x && f.y == entry.frames[0].y));
+    let atlas = image::load_from_memory(bundle.asset(&entry.atlas).unwrap()).unwrap();
+    assert!(
+        atlas.width() <= 16 && atlas.height() <= 16,
+        "deduped atlas stays tiny"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn template_current_declares_animation_support() {
+    let meta = vn_export::TemplateMeta::current();
+    assert_eq!(meta.animations_version, 1);
 }

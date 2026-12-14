@@ -67,7 +67,25 @@ export function groupForPath(path: string): ThemeGroupId | null {
   if (path.startsWith("menus.slider.") || path.startsWith("menus.checkbox.")) {
     return "controls";
   }
-  if (path.startsWith("menus.") || path === "title.buttons") return "menus";
+  if (
+    path.startsWith("dialogue.mode") ||
+    path.startsWith("dialogue.adv.")
+  ) {
+    return "dialogue";
+  }
+  if (path === "options" || path.startsWith("options.")) return "controls";
+  if (path.startsWith("inserts.")) return "controls";
+  if (
+    path.startsWith("menus.") ||
+    path.startsWith("extras.") ||
+    path.startsWith("help.") ||
+    path.startsWith("splash.") ||
+    path.startsWith("hotspots.") ||
+    path.startsWith("captions.") ||
+    path === "title.buttons"
+  ) {
+    return "menus";
+  }
   if (path.startsWith("title.")) return "title";
   if (path.startsWith("choices.")) return "choices";
   if (path.startsWith("quick_bar.")) return "quick_bar";
