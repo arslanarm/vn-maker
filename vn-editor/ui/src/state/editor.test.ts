@@ -39,6 +39,7 @@ function api(): EditorApi {
     assetsList: vi.fn(async () => []),
     assetsImport: vi.fn(async () => ({ imported: [], skipped: [], errors: [] })),
     animationImport: vi.fn(async () => ({ asset: "", frame_count: 0, width: 0, height: 0, frames: [], issues: [] })),
+    animationFrame: vi.fn(async () => null),
     animationInfo: vi.fn(async () => ({
       asset: "",
       source: { kind: "sequence" as const, frames: [] },

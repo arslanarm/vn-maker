@@ -550,8 +550,13 @@ pub fn import_animation(
             }
             let (w, h, count) = vn_export::animation_info(filename, bytes)?;
             let dir = safe_dir(root, "assets/images")?;
-            let stored = write_new(&dir, filename, bytes)?;
-            written_files.push(dir.join(&stored));
+            let stored = format!("{name}.{ext}");
+            let stored_path = dir.join(&stored);
+            if stored_path.exists() {
+                return Err(format!("`assets/images/{stored}` already exists."));
+            }
+            write_bytes_exact(&stored_path, bytes)?;
+            written_files.push(stored_path);
             let source_path = format!("assets/images/{stored}");
             let dims = vec![(w, h)];
             (
@@ -745,6 +750,34 @@ fn source_kept_reason(
     }
     None
 }
+/// Decode one frame of an animation to PNG for editor previews (rest_frame).
+pub fn animation_frame_png(
+    root: &Path,
+    asset: &str,
+    frame: Option<u32>,
+) -> Result<Vec<u8>, String> {
+    let root = canonical_root(root)?;
+    let root = root.as_path();
+    let path = safe_existing_file(root, asset)?;
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let sidecar = vn_core::animation::parse_sidecar(asset, &text).map_err(|e| e.to_string())?;
+    let index = frame.or(sidecar.rest_frame).unwrap_or(0);
+    match &sidecar.source {
+        vn_core::animation::AnimationSource::File { path: source } => {
+            let source_path = safe_existing_file(root, source)?;
+            let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
+            vn_export::animation_frame_png(source, &bytes, index)
+        }
+        vn_core::animation::AnimationSource::Sequence { frames, .. } => {
+            let frame_path = frames
+                .get(index as usize)
+                .ok_or("rest_frame is out of range")?;
+            let path = safe_existing_file(root, frame_path)?;
+            std::fs::read(path).map_err(|e| e.to_string())
+        }
+    }
+}
+
 pub fn delete(
     root: &Path,
     project: &Project,
@@ -1412,6 +1445,44 @@ mod tests {
             .references
             .iter()
             .any(|r| r.contains("owned by another animation")));
+        std::fs::remove_dir_all(root).ok();
+    }
+    #[test]
+    fn file_animation_uses_logical_name_and_rename_moves_source() {
+        let root = root();
+        let bytes: Vec<u8> = vec![
+            71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 44, 0, 0, 0, 0,
+            1, 0, 1, 0, 0, 2, 1, 76, 0, 59,
+        ];
+        let request = AnimationImportRequest {
+            name: "hugo".into(),
+            kind: "file".into(),
+            sources: vec![byte_source("original_name.gif", &bytes)],
+            fps: None,
+            delays_ms: None,
+            mode: Some("loop".into()),
+            loop_start: 0,
+            rest_frame: Some(0),
+            scale: 1.0,
+        };
+        let result = import_animation(&root, &request).unwrap();
+        assert_eq!(result.frames, vec!["assets/images/hugo.gif"]);
+        assert!(root.join("assets/images/hugo.gif").is_file());
+        assert!(!root.join("assets/images/original_name.gif").exists());
+        let report = rename(
+            &root,
+            &empty_project(),
+            "assets/images/hugo.anim.json",
+            "renamed.anim.json",
+        )
+        .unwrap();
+        assert_eq!(report.asset, "assets/images/renamed.anim.json");
+        assert!(root.join("assets/images/renamed.gif").is_file());
+        assert!(!root.join("assets/images/hugo.gif").exists());
+        let info = animation_info(&root, "assets/images/renamed.anim.json").unwrap();
+        assert_eq!(info.frames, vec!["assets/images/renamed.gif"]);
+        let png = animation_frame_png(&root, "assets/images/renamed.anim.json", None).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
         std::fs::remove_dir_all(root).ok();
     }
 }

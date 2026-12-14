@@ -63,6 +63,7 @@ pub fn run() {
             commands::assets_import,
             commands::animation_import,
             commands::animation_info,
+            commands::animation_frame,
             commands::assets_delete,
             commands::assets_rename,
             commands::asset_preview,

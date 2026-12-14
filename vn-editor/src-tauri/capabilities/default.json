@@ -20,6 +20,7 @@
     "allow-assets-import",
     "allow-animation-import",
     "allow-animation-info",
+    "allow-animation-frame",
     "allow-assets-delete",
     "allow-assets-rename",
     "allow-asset-preview",

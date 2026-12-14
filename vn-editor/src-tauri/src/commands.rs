@@ -349,6 +349,16 @@ pub fn animation_info(
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
+pub fn animation_frame(
+    state: State<'_, AppState>,
+    asset: String,
+    frame: Option<u32>,
+) -> CommandResult<Vec<u8>> {
+    let (root, _) = active_project(&state)?;
+    crate::assets::animation_frame_png(&root, &asset, frame).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn assets_delete(
     state: State<'_, AppState>,
     asset: String,

@@ -163,6 +163,7 @@ export interface EditorApi {
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
   animationImport(req: AnimationImportRequest): Promise<AnimationImportResult>;
   animationInfo(asset: string): Promise<AnimationInfo>;
+  animationFrame(asset: string, frame?: number | null): Promise<string | null>;
   assetsDelete(req: { asset: string; force: boolean }): Promise<DeleteReport>;
   assetsRename(req: { asset: string; new_name: string }): Promise<RenameReport>;
   assetPreview(path: string): Promise<string | null>;

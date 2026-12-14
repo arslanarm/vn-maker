@@ -177,6 +177,12 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the animation_frame command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-animation-frame",
+          "markdownDescription": "Enables the animation_frame command without any pre-configured scope."
+        },
+        {
           "description": "Enables the animation_import command without any pre-configured scope.",
           "type": "string",
           "const": "allow-animation-import",
@@ -355,6 +361,12 @@
           "type": "string",
           "const": "allow-validate-project",
           "markdownDescription": "Enables the validate_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the animation_frame command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-animation-frame",
+          "markdownDescription": "Denies the animation_frame command without any pre-configured scope."
         },
         {
           "description": "Denies the animation_import command without any pre-configured scope.",

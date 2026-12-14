@@ -438,6 +438,43 @@ export const mockApi: EditorApi = {
     animationMeta.set(asset, info);
     return info;
   },
+  async animationFrame(asset, frame) {
+    if (!snapshot) fail("not_found", t("error.openFirst"));
+    const sidecarBytes = contents.get(asset);
+    if (!sidecarBytes) return null;
+    const sidecar = JSON.parse(new TextDecoder().decode(new Uint8Array(sidecarBytes)));
+    const index = frame ?? sidecar.rest_frame ?? 0;
+    if (sidecar.source?.kind === "sequence") {
+      const framePath = sidecar.source.frames?.[index];
+      const bytes = framePath ? contents.get(framePath) : null;
+      if (!bytes) return null;
+      return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+    }
+    const sourcePath = sidecar.source?.path;
+    const sourceBytes = sourcePath ? contents.get(sourcePath) : null;
+    if (!sourceBytes) return null;
+    const Decoder = (globalThis as unknown as { ImageDecoder?: new (init: { data: BufferSource; type: string }) => { tracks: { ready: Promise<void>; selectedTrack: { frameCount: number } | null }; decode: (opts: { frameIndex: number }) => Promise<{ image: CanvasImageSource & { close?: () => void } }>; close: () => void } }).ImageDecoder;
+    if (!Decoder) return null;
+    const ext = sourcePath.split(".").pop()?.toLowerCase() ?? "";
+    const mime = ext === "gif" ? "image/gif" : ext === "webp" ? "image/webp" : "image/png";
+    try {
+      const decoder = new Decoder({ data: new Uint8Array(sourceBytes), type: mime });
+      await decoder.tracks.ready;
+      const count = Math.max(1, decoder.tracks.selectedTrack?.frameCount ?? 1);
+      const { image } = await decoder.decode({ frameIndex: Math.min(Math.max(0, index), count - 1) });
+      const canvas = document.createElement("canvas");
+      const width = Number((image as unknown as { displayWidth?: number }).displayWidth ?? 1);
+      const height = Number((image as unknown as { displayHeight?: number }).displayHeight ?? 1);
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d")?.drawImage(image, 0, 0);
+      image.close?.();
+      decoder.close();
+      return canvas.toDataURL("image/png");
+    } catch {
+      return null;
+    }
+  },
   async assetsDelete(req) {
     if (!snapshot) fail("not_found", t("error.openFirst"));
     const references = mockReferences(snapshot.project, req.asset);

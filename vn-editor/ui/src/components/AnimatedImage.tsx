@@ -84,6 +84,7 @@ export function useAnimationPlayback(asset: string, active = true) {
 function FileReducedFrame({
   src,
   asset,
+  restFrame,
   className,
   alt,
   width,
@@ -91,6 +92,7 @@ function FileReducedFrame({
 }: {
   src: string;
   asset: string;
+  restFrame: number | null;
   className?: string;
   alt: string;
   width: number;
@@ -103,18 +105,31 @@ function FileReducedFrame({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const image = new Image();
-    image.onload = () => {
-      if (!alive) return;
-      canvas.width = image.naturalWidth || width;
-      canvas.height = image.naturalHeight || height;
-      ctx.drawImage(image, 0, 0);
+    const api = useEditor.getState().api;
+    const draw = (url: string) => {
+      const image = new Image();
+      image.onload = () => {
+        if (!alive) return;
+        canvas.width = image.naturalWidth || width;
+        canvas.height = image.naturalHeight || height;
+        ctx.drawImage(image, 0, 0);
+      };
+      image.src = url;
     };
-    image.src = src;
+    void (async () => {
+      let url: string | null = null;
+      try {
+        url = typeof api.animationFrame === "function" ? await api.animationFrame(asset, restFrame) : null;
+      } catch {
+        url = null;
+      }
+      if (!alive) return;
+      draw(url ?? src);
+    })();
     return () => {
       alive = false;
     };
-  }, [src, width, height]);
+  }, [src, asset, restFrame, width, height]);
   return (
     <canvas
       ref={ref}
@@ -156,6 +171,7 @@ export function AnimatedImage({
       <FileReducedFrame
         src={src}
         asset={asset}
+        restFrame={info.rest_frame ?? 0}
         className={className}
         alt={alt}
         width={info.width}
