@@ -55,16 +55,6 @@
     }
   },
   {
-    "severity": "error",
-    "kind": "missing_start_scene",
-    "field": "start_scene",
-    "message": "The start scene \"missing\" does not exist. Choose an existing scene as the start scene.",
-    "params": {
-      "field": "start_scene",
-      "id": "missing"
-    }
-  },
-  {
     "severity": "warning",
     "kind": "unrenderable_characters",
     "field": "title",
@@ -139,6 +129,24 @@
     }
   },
   {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "loop",
+    "step": 2,
+    "field": "value",
+    "message": "Variable \"flag\" is a yes/no variable, but this value is an integer. Use a matching value.",
+    "params": {
+      "actual": "an integer",
+      "expected": "a yes/no variable",
+      "field": "value",
+      "reason": "value",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "3",
+      "variable": "flag"
+    }
+  },
+  {
     "severity": "warning",
     "kind": "cycle",
     "scene": "loop",
@@ -146,6 +154,18 @@
     "message": "Scene \"Петля\" loops forever without any dialogue or choice. Add a line, a choice or an ending to break the loop.",
     "params": {
       "field": "exit",
+      "scene": "loop",
+      "scene_title": "Петля"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unreachable_scene",
+    "scene": "loop",
+    "field": "scene",
+    "message": "Scene \"Петля\" cannot be reached from the start scene. Link it from another scene or delete it.",
+    "params": {
+      "field": "scene",
       "scene": "loop",
       "scene_title": "Петля"
     }
@@ -304,6 +324,67 @@
   },
   {
     "severity": "warning",
+    "kind": "dead_end",
+    "scene": "start",
+    "step": 8,
+    "field": "options",
+    "message": "Scene \"Утро\" only offers conditional mid-scene choices; add an unconditional fallback.",
+    "params": {
+      "field": "options",
+      "reason": "only_conditional",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "9"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 9,
+    "field": "when.all[0].op",
+    "message": "Variable \"flag\" is a yes/no variable; it can only be compared with \"is\" or \"is not\".",
+    "params": {
+      "field": "when.all[0].op",
+      "reason": "bool_ordering",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "10",
+      "variable": "flag"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 9,
+    "field": "when.all[0].value",
+    "message": "Variable \"flag\" is a yes/no variable, but this value is an integer. Use a matching value.",
+    "params": {
+      "actual": "an integer",
+      "expected": "a yes/no variable",
+      "field": "when.all[0].value",
+      "reason": "value",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "10",
+      "variable": "flag"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "cycle",
+    "scene": "start",
+    "field": "exit",
+    "message": "Scene \"Утро\" loops forever without any dialogue or choice. Add a line, a choice or an ending to break the loop.",
+    "params": {
+      "field": "exit",
+      "scene": "start",
+      "scene_title": "Утро"
+    }
+  },
+  {
+    "severity": "warning",
     "kind": "unrenderable_characters",
     "scene": "start",
     "field": "title",
@@ -313,6 +394,65 @@
       "field": "title",
       "scene": "start",
       "scene_title": "Утро"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "characters/Bad.id",
+    "message": "Character id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna\").",
+    "params": {
+      "field": "characters/Bad.id",
+      "id": "Bad",
+      "reason": "character_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "start_scene",
+    "message": "The start scene id \"Bad Start\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
+    "params": {
+      "field": "start_scene",
+      "id": "Bad Start",
+      "reason": "start_scene"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "missing_start_scene",
+    "field": "start_scene",
+    "message": "The start scene \"Bad Start\" does not exist. Choose an existing scene as the start scene.",
+    "params": {
+      "field": "start_scene",
+      "id": "Bad Start"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "variables[0].id",
+    "message": "Variable id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
+    "params": {
+      "field": "variables[0].id",
+      "id": "Bad",
+      "reason": "variable_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "scene": "start",
+    "step": 2,
+    "field": "id",
+    "message": "Scene \"Утро\" step 3 has an empty or invalid id \"\". Use lowercase letters, digits and underscores.",
+    "params": {
+      "field": "id",
+      "id": "",
+      "reason": "step_id",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "3"
     }
   },
   {
@@ -356,34 +496,22 @@
     }
   },
   {
+    "severity": "error",
+    "kind": "theme_invalid_asset_path",
+    "field": "title.background",
+    "message": "title.background \"../bad.png\" must be a project-relative path under assets/ (forward slashes, no `..`).",
+    "params": {
+      "asset": "../bad.png",
+      "field": "title.background"
+    }
+  },
+  {
     "severity": "warning",
     "kind": "font_fallback",
     "field": "font",
     "message": "No font is available.",
     "params": {
       "field": "font"
-    }
-  },
-  {
-    "severity": "warning",
-    "kind": "unreachable_scene",
-    "scene": "loop",
-    "field": "scene",
-    "message": "Scene \"Петля\" cannot be reached from the start scene. Link it from another scene or delete it.",
-    "params": {
-      "field": "scene",
-      "scene": "loop",
-      "scene_title": "Петля"
-    }
-  },
-  {
-    "severity": "error",
-    "kind": "theme_invalid_asset_path",
-    "field": "dialogue.box.image",
-    "message": "dialogue.box.image \"../bad.png\" must be a project-relative path under assets/.",
-    "params": {
-      "field": "dialogue.box.image",
-      "asset": "../bad.png"
     }
   }
 ]

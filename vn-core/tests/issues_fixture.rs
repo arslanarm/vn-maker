@@ -1,0 +1,112 @@
+//! Generates the editor's real validator fixture. `UPDATE_FIXTURES=1 cargo test -p vn-core --test issues_fixture` rewrites it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use vn_core::{validate_with_coverage, AssetIndex, Issue, IssueKind, Project, Severity};
+
+fn fixture_issues() -> Vec<Issue> {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":4,"title":"Test","game_id":"CON","start_scene":"start","variables":[
+        {"id":"Bad","kind":"bool","default":false},
+        {"id":"flag","kind":"bool","default":"oops"},
+        {"id":"flag","kind":"int","default":1}
+    ]}"#
+        .to_string(),
+    );
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{
+        "smile":"assets/images/missing.png","bad":"../bad.png"}}"#
+            .to_string(),
+    );
+    files.insert("scenes/start.json".into(), r#"{"id":"start","title":"Утро","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"background","id":"s1","asset":"assets/images/bg.png"},
+        {"type":"background","id":"s1","asset":"assets/images/gone.png"},
+        {"type":"show","id":"s2","character":"bob","expression":"smile","position":"center"},
+        {"type":"show","id":"s3","character":"anna","expression":"sad","position":"center"},
+        {"type":"set","id":"s4","variable":"ghost","value":true},
+        {"type":"jump","id":"s5","to":"nowhere"},
+        {"type":"line","id":"s6","speaker":"anna","text":"Привет"},
+        {"type":"choice","id":"s7","options":[]},
+        {"type":"choice","id":"s8","options":[{"label":"only","condition":{"all":[{"variable":"flag","op":"eq","value":true}]},"then":"continue"}]},
+        {"type":"jump","id":"s9","to":"start","when":{"all":[{"variable":"flag","op":"lt","value":1}]}}
+    ],"exit":{"type":"end"}}"#.to_string());
+    files.insert(
+        "scenes/loop.json".into(),
+        r#"{"id":"loop","title":"Петля","graph_pos":{"x":1.0,"y":0.0},"steps":[
+        {"type":"jump","id":"j","to":"loop"},
+        {"type":"line","id":"never","text":"never"},
+        {"type":"set","id":"badval","variable":"flag","value":1}
+    ],"exit":{"type":"end"}}"#
+            .to_string(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let assets = AssetIndex::from_paths(["assets/images/bg.png"]);
+    let empty: BTreeSet<u32> = BTreeSet::new();
+    let mut issues = validate_with_coverage(&project, &assets, Some(&empty));
+    // Invalid ids cannot be loaded from files (from_files rejects them), so
+    // construct them in memory for the remaining reason variants.
+    let mut bad = project.clone();
+    bad.meta.start_scene = "Bad Start".into();
+    bad.characters.insert(
+        "Bad".into(),
+        vn_core::Character {
+            id: "Bad".into(),
+            display_name: "Bad".into(),
+            name_color: None,
+            expressions: Default::default(),
+        },
+    );
+    for step in &mut bad.scenes.get_mut("start").unwrap().steps {
+        if let vn_core::Step::Show { id, .. } = step {
+            id.clear();
+            break;
+        }
+    }
+    issues.extend(
+        validate_with_coverage(&bad, &assets, Some(&empty))
+            .into_iter()
+            .filter(|issue| {
+                matches!(
+                    issue.kind,
+                    IssueKind::InvalidId | IssueKind::MissingStartScene
+                )
+            }),
+    );
+    let theme = vn_core::theme::Theme::from_json(
+        r##"{"dialogue":{"box":{"color":"red","image":"assets/images/missing.png"}},
+        "title":{"background":"../bad.png"},
+        "fonts":{"ui":{"path":"assets/fonts/missing.otf","license":"assets/fonts/nope.txt"}}}"##,
+    )
+    .unwrap();
+    issues.extend(vn_core::theme::validate(&theme, &assets));
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::FontFallback,
+        scene: None,
+        step: None,
+        field: "font".into(),
+        message: "No font is available.".into(),
+        params: [("field".to_string(), "font".to_string())].into(),
+    });
+    issues
+}
+
+#[test]
+fn editor_issues_fixture_is_current() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../vn-editor/ui/src/problems/__fixtures__/issues.json");
+    let generated = serde_json::to_string_pretty(&fixture_issues()).unwrap() + "\n";
+    if std::env::var("UPDATE_FIXTURES").ok().as_deref() == Some("1") {
+        std::fs::write(&path, &generated).unwrap();
+        return;
+    }
+    let committed = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        committed, generated,
+        "run UPDATE_FIXTURES=1 cargo test -p vn-core --test issues_fixture"
+    );
+}
