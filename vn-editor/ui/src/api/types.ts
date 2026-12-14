@@ -14,6 +14,46 @@ export interface AssetEntry {
   kind: "image" | "animation" | "audio" | "font" | "licence" | "other";
   bytes: number;
   modified_ms?: number | null;
+  animation_source?: boolean;
+}
+
+export interface AnimationImportRequest {
+  name: string;
+  kind: "file" | "sequence";
+  sources: AssetSource[];
+  fps?: number | null;
+  delays_ms?: number[] | null;
+  mode?: "loop" | "once" | "ping_pong";
+  loop_start: number;
+  rest_frame?: number | null;
+  scale: number;
+  /** Browser-read frame dimensions passed to wasm sidecar validation. */
+  frame_dims?: [number, number][];
+  frame_count?: number;
+}
+
+export interface AnimationImportResult {
+  asset: string;
+  frame_count: number;
+  width: number;
+  height: number;
+  frames: string[];
+  issues: Issue[];
+}
+
+export interface AnimationInfo {
+  asset: string;
+  source: { kind: "file"; path: string } | { kind: "sequence"; frames: string[]; fps?: number | null };
+  fps?: number | null;
+  delays_ms?: number[] | null;
+  mode: "loop" | "once" | "ping_pong";
+  loop_start: number;
+  rest_frame?: number | null;
+  scale: number;
+  frames: string[];
+  frame_count: number;
+  width: number;
+  height: number;
 }
 
 export interface ProjectSnapshot {
@@ -121,6 +161,9 @@ export interface EditorApi {
   projectReveal(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
+  animationImport(req: AnimationImportRequest): Promise<AnimationImportResult>;
+  animationInfo(asset: string): Promise<AnimationInfo>;
+  animationFrame(asset: string, frame?: number | null): Promise<string | null>;
   assetsDelete(req: { asset: string; force: boolean }): Promise<DeleteReport>;
   assetsRename(req: { asset: string; new_name: string }): Promise<RenameReport>;
   assetPreview(path: string): Promise<string | null>;

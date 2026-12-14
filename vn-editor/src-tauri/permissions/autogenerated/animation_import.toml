@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-animation-import"
+description = "Enables the animation_import command without any pre-configured scope."
+commands.allow = ["animation_import"]
+
+[[permission]]
+identifier = "deny-animation-import"
+description = "Denies the animation_import command without any pre-configured scope."
+commands.deny = ["animation_import"]

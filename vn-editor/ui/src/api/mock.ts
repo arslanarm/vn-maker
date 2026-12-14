@@ -1,4 +1,6 @@
 import init, {
+  animated_gif_hint as wasmAnimatedGifHint,
+  validate_animation_sidecar as wasmValidateAnimationSidecar,
   validate_project as wasmValidateProject,
   validate_theme as wasmValidateTheme,
 } from "../wasm/vn_core_wasm.js";
@@ -6,6 +8,9 @@ import { t } from "../i18n";
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
 import type {
+  AnimationImportRequest,
+  AnimationImportResult,
+  AnimationInfo,
   AssetEntry,
   EditorApi,
   EditorInfo,
@@ -33,6 +38,7 @@ let creditsPaths: string[] = [];
 let savedProject: Project | null = null;
 const previews = new Map<string, string>();
 const contents = new Map<string, number[]>();
+const animationMeta = new Map<string, AnimationInfo>();
 
 function fail(code: string, message: string): never {
   throw { code, message };
@@ -69,6 +75,21 @@ async function validate(
   await ensureWasm();
   const paths = [...assets.map((asset) => asset.path), ...creditsPaths];
   const issues = parseIssues(wasmValidateProject(JSON.stringify(project), paths));
+  for (const asset of assets) {
+    if (asset.kind === "animation") {
+      const text = contents.get(asset.path);
+      if (text) {
+        const meta = animationMeta.get(asset.path);
+        const dims = meta
+          ? Array.from({ length: Math.max(1, meta.frame_count) }, () => [meta.width, meta.height])
+          : [];
+        const sidecarIssues = parseIssues(
+          wasmValidateAnimationSidecar(asset.path, new TextDecoder().decode(new Uint8Array(text)), JSON.stringify(dims)),
+        );
+        issues.push(...sidecarIssues);
+      }
+    }
+  }
   const themeIssues = theme
     ? parseIssues(wasmValidateTheme(JSON.stringify(theme), paths))
     : [];
@@ -285,6 +306,175 @@ export const mockApi: EditorApi = {
     }
     return report;
   },
+  async animationImport(req: AnimationImportRequest) {
+    if (!snapshot) fail("not_found", t("error.openFirst"));
+    const name = req.name.trim();
+    if (!name || name.includes(".") || name.includes("/") || name.includes("\\")) {
+      fail("validation", "Animation name must be a bare name without dots or folders.");
+    }
+    const asset = `assets/images/${name}.anim.json`;
+    if (snapshot.assets.some((item) => item.path === asset)) {
+      fail("conflict", t("error.alreadyExists", { path: asset }));
+    }
+    const isFile = req.kind === "file";
+    if (req.sources.length === 0 || (isFile && req.sources.length !== 1)) {
+      fail("validation", isFile ? "Animated file import needs one file." : "Choose frame files.");
+    }
+    const frames: string[] = [];
+    const added: AssetEntry[] = [];
+    let sourceFile = "";
+    const bytesByPath = new Map<string, number[]>();
+    for (let index = 0; index < req.sources.length; index += 1) {
+      const source = req.sources[index];
+      if (source.kind !== "bytes" || !source.name || !source.bytes) {
+        fail("validation", t("error.mockBrowserFiles"));
+      }
+      const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
+      if (isFile) {
+        if (!["gif", "png", "apng", "webp"].includes(ext)) {
+          fail("validation", `Unsupported animation source \`${source.name}\`: use GIF/APNG/WebP or a PNG/WebP frame sequence.`);
+        }
+        let storedName = source.name;
+        let n = 2;
+        while (snapshot.assets.some((item) => item.path === `assets/images/${storedName}`)) {
+          storedName = `${source.name.replace(/\.[^.]+$/, "")}_${n++}.${ext}`;
+        }
+        sourceFile = `assets/images/${storedName}`;
+        contents.set(sourceFile, source.bytes);
+        added.push({ path: sourceFile, kind: "image", bytes: source.bytes.length, animation_source: true });
+        frames.push(sourceFile);
+        bytesByPath.set(sourceFile, source.bytes);
+      } else {
+        if (!["png", "webp"].includes(ext)) {
+          fail("validation", `Frame \`${source.name}\` must be PNG or WebP.`);
+        }
+        const framePath = `assets/images/${name}/${String(index + 1).padStart(4, "0")}.${ext}`;
+        contents.set(framePath, source.bytes);
+        added.push({ path: framePath, kind: "image", bytes: source.bytes.length, animation_source: true });
+        frames.push(framePath);
+        bytesByPath.set(framePath, source.bytes);
+      }
+    }
+    const dims = req.frame_dims ?? [];
+    const first = dims[0] ?? [1, 1];
+    const sidecar: Record<string, unknown> = {
+      animation_version: 1,
+      source: isFile ? { kind: "file", path: sourceFile } : { kind: "sequence", frames, fps: req.fps ?? 12 },
+    };
+    if (req.fps != null) sidecar.fps = req.fps;
+    if (req.delays_ms && req.delays_ms.length > 0) sidecar.delays_ms = req.delays_ms;
+    sidecar.mode = req.mode ?? "once";
+    sidecar.loop_start = req.loop_start ?? 0;
+    if (req.rest_frame != null) sidecar.rest_frame = req.rest_frame;
+    sidecar.scale = req.scale ?? 1;
+    const json = JSON.stringify(sidecar, null, 2) + "\n";
+    await ensureWasm();
+    const issues = parseIssues(wasmValidateAnimationSidecar(asset, json, JSON.stringify(dims)));
+    if (isFile && sourceFile.toLowerCase().endsWith(".gif") && (req.frame_count ?? 1) > 1) {
+      issues.push(JSON.parse(wasmAnimatedGifHint(sourceFile, req.frame_count ?? 1)) as Issue);
+    }
+    const error = issues.find((issue) => issue.severity === "error");
+    if (error) {
+      for (const path of [...frames]) {
+        contents.delete(path);
+      }
+      fail("validation", error.message);
+    }
+    const encoder = new TextEncoder();
+    const sidecarBytes = Array.from(encoder.encode(json));
+    contents.set(asset, sidecarBytes);
+    snapshot.assets = [
+      ...snapshot.assets,
+      ...added,
+      { path: asset, kind: "animation" as const, bytes: sidecarBytes.length },
+    ].sort((a, b) => a.path.localeCompare(b.path));
+    const mode = (req.mode ?? "once") as AnimationInfo["mode"];
+    const info: AnimationInfo = {
+      asset,
+      source: isFile ? { kind: "file", path: sourceFile } : { kind: "sequence", frames, fps: req.fps ?? 12 },
+      fps: req.fps ?? null,
+      delays_ms: req.delays_ms ?? null,
+      mode,
+      loop_start: req.loop_start ?? 0,
+      rest_frame: req.rest_frame ?? null,
+      scale: req.scale ?? 1,
+      frames,
+      frame_count: req.frame_count ?? frames.length,
+      width: first[0],
+      height: first[1],
+    };
+    animationMeta.set(asset, info);
+    return {
+      asset,
+      frame_count: info.frame_count,
+      width: info.width,
+      height: info.height,
+      frames,
+      issues,
+    } satisfies AnimationImportResult;
+  },
+  async animationInfo(asset) {
+    if (!snapshot) fail("not_found", t("error.openFirst"));
+    const cached = animationMeta.get(asset);
+    if (cached) return cached;
+    const sidecar = contents.get(asset);
+    if (!sidecar) fail("not_found", t("error.notFound", { path: asset }));
+    const parsed = JSON.parse(new TextDecoder().decode(new Uint8Array(sidecar)));
+    const frames = parsed.source?.kind === "file" ? [parsed.source.path] : (parsed.source?.frames ?? []);
+    const info: AnimationInfo = {
+      asset,
+      source: parsed.source,
+      fps: parsed.fps ?? null,
+      delays_ms: parsed.delays_ms ?? null,
+      mode: parsed.mode ?? "once",
+      loop_start: parsed.loop_start ?? 0,
+      rest_frame: parsed.rest_frame ?? null,
+      scale: parsed.scale ?? 1,
+      frames,
+      frame_count: frames.length,
+      width: 1,
+      height: 1,
+    };
+    animationMeta.set(asset, info);
+    return info;
+  },
+  async animationFrame(asset, frame) {
+    if (!snapshot) fail("not_found", t("error.openFirst"));
+    const sidecarBytes = contents.get(asset);
+    if (!sidecarBytes) return null;
+    const sidecar = JSON.parse(new TextDecoder().decode(new Uint8Array(sidecarBytes)));
+    const index = frame ?? sidecar.rest_frame ?? 0;
+    if (sidecar.source?.kind === "sequence") {
+      const framePath = sidecar.source.frames?.[index];
+      const bytes = framePath ? contents.get(framePath) : null;
+      if (!bytes) return null;
+      return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+    }
+    const sourcePath = sidecar.source?.path;
+    const sourceBytes = sourcePath ? contents.get(sourcePath) : null;
+    if (!sourceBytes) return null;
+    const Decoder = (globalThis as unknown as { ImageDecoder?: new (init: { data: BufferSource; type: string }) => { tracks: { ready: Promise<void>; selectedTrack: { frameCount: number } | null }; decode: (opts: { frameIndex: number }) => Promise<{ image: CanvasImageSource & { close?: () => void } }>; close: () => void } }).ImageDecoder;
+    if (!Decoder) return null;
+    const ext = sourcePath.split(".").pop()?.toLowerCase() ?? "";
+    const mime = ext === "gif" ? "image/gif" : ext === "webp" ? "image/webp" : "image/png";
+    try {
+      const decoder = new Decoder({ data: new Uint8Array(sourceBytes), type: mime });
+      await decoder.tracks.ready;
+      const count = Math.max(1, decoder.tracks.selectedTrack?.frameCount ?? 1);
+      const { image } = await decoder.decode({ frameIndex: Math.min(Math.max(0, index), count - 1) });
+      const canvas = document.createElement("canvas");
+      const width = Number((image as unknown as { displayWidth?: number }).displayWidth ?? 1);
+      const height = Number((image as unknown as { displayHeight?: number }).displayHeight ?? 1);
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d")?.drawImage(image, 0, 0);
+      image.close?.();
+      decoder.close();
+      return canvas.toDataURL("image/png");
+    } catch {
+      return null;
+    }
+  },
   async assetsDelete(req) {
     if (!snapshot) fail("not_found", t("error.openFirst"));
     const references = mockReferences(snapshot.project, req.asset);
@@ -293,7 +483,19 @@ export const mockApi: EditorApi = {
     if (url) URL.revokeObjectURL(url);
     previews.delete(req.asset);
     contents.delete(req.asset);
-    snapshot.assets = snapshot.assets.filter((asset) => asset.path !== req.asset);
+    if (req.asset.endsWith(".anim.json")) {
+      const meta = animationMeta.get(req.asset);
+      for (const frame of meta?.frames ?? []) {
+        previews.delete(frame);
+        contents.delete(frame);
+      }
+      animationMeta.delete(req.asset);
+      snapshot.assets = snapshot.assets.filter(
+        (asset) => asset.path !== req.asset && !(meta?.frames ?? []).includes(asset.path),
+      );
+    } else {
+      snapshot.assets = snapshot.assets.filter((asset) => asset.path !== req.asset);
+    }
     return { removed: true, references };
   },
   async assetsRename(req) {
@@ -301,6 +503,65 @@ export const mockApi: EditorApi = {
     const references = mockReferences(snapshot.project, req.asset);
     const folder = req.asset.split("/").slice(0, -1).join("/");
     const newPath = `${folder}/${req.new_name}`;
+    if (req.asset.endsWith(".anim.json")) {
+      if (!req.new_name.endsWith(".anim.json")) {
+        fail("validation", "Animation names must be bare names ending in .anim.json.");
+      }
+      if (snapshot.assets.some((item) => item.path === newPath)) {
+        fail("conflict", t("error.alreadyExists", { path: newPath }));
+      }
+      const meta = animationMeta.get(req.asset);
+      if (meta) {
+        const oldStem = req.asset.replace(/\.anim\.json$/, "");
+        const newStem = newPath.replace(/\.anim\.json$/, "");
+        const frames = meta.frames.map((frame) => frame.startsWith(`${oldStem}/`) ? `${newStem}/${frame.slice(oldStem.length + 1)}` : !meta.source || meta.source.kind === "file" ? `${newStem}.${frame.split(".").pop()}` : frame);
+        const nextMeta: AnimationInfo = {
+          ...meta,
+          asset: newPath,
+          frames,
+          source: meta.source.kind === "file"
+            ? { kind: "file", path: frames[0] }
+            : { ...meta.source, frames },
+        };
+        animationMeta.delete(req.asset);
+        animationMeta.set(newPath, nextMeta);
+        for (let i = 0; i < meta.frames.length; i += 1) {
+          const oldFrame = meta.frames[i];
+          const newFrame = frames[i];
+          const bytes = contents.get(oldFrame);
+          if (bytes) {
+            contents.delete(oldFrame);
+            contents.set(newFrame, bytes);
+          }
+          for (let j = snapshot.assets.length - 1; j >= 0; j -= 1) {
+            if (snapshot.assets[j].path === oldFrame) snapshot.assets.splice(j, 1);
+          }
+          snapshot.assets.push({ path: newFrame, kind: "image", bytes: bytes?.length ?? 0, animation_source: true });
+        }
+        const sidecarBytes = Array.from(new TextEncoder().encode(JSON.stringify({
+          animation_version: 1,
+          source: nextMeta.source,
+          ...(nextMeta.fps != null ? { fps: nextMeta.fps } : {}),
+          ...(nextMeta.delays_ms ? { delays_ms: nextMeta.delays_ms } : {}),
+          mode: nextMeta.mode,
+          loop_start: nextMeta.loop_start,
+          ...(nextMeta.rest_frame != null ? { rest_frame: nextMeta.rest_frame } : {}),
+          scale: nextMeta.scale,
+        }, null, 2) + "\n"));
+        contents.delete(req.asset);
+        contents.set(newPath, sidecarBytes);
+        const oldSidecar = snapshot.assets.find((item) => item.path === req.asset);
+        const sidecarIndex = snapshot.assets.findIndex((item) => item.path === req.asset);
+        if (sidecarIndex >= 0) {
+          snapshot.assets[sidecarIndex] = { path: newPath, kind: "animation", bytes: sidecarBytes.length };
+        } else {
+          snapshot.assets.push({ path: newPath, kind: "animation", bytes: sidecarBytes.length });
+        }
+        void oldSidecar;
+        snapshot.assets.sort((a, b) => a.path.localeCompare(b.path));
+        return { asset: newPath, references };
+      }
+    }
     if (snapshot.assets.some((asset) => asset.path === newPath)) {
       fail("conflict", t("error.alreadyExists", { path: newPath }));
     }
@@ -402,6 +663,7 @@ export function resetMock() {
   savedProject = null;
   previews.clear();
   contents.clear();
+  animationMeta.clear();
 }
 
 export function mockSavedProject(): Project | null {
@@ -467,6 +729,9 @@ function mockReferences(project: Project, asset: string): string[] {
   for (const [id, character] of Object.entries(project.characters)) {
     for (const [expression, path] of Object.entries(character.expressions)) {
       if (path === asset) refs.push(`character \`${id}\`, expression \`${expression}\``);
+    }
+    for (const [expression, path] of Object.entries(character.talk ?? {})) {
+      if (path === asset) refs.push(`character \`${id}\`, talk \`${expression}\``);
     }
   }
   for (const [sceneId, scene] of Object.entries(project.scenes)) {

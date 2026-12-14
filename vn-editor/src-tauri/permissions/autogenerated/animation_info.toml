@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-animation-info"
+description = "Enables the animation_info command without any pre-configured scope."
+commands.allow = ["animation_info"]
+
+[[permission]]
+identifier = "deny-animation-info"
+description = "Denies the animation_info command without any pre-configured scope."
+commands.deny = ["animation_info"]

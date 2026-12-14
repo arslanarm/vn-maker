@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AnimationImportRequest,
+  AnimationImportResult,
+  AnimationInfo,
   AssetEntry,
   DeleteReport,
   EditorApi,
@@ -62,6 +65,16 @@ export const tauriApi: EditorApi = {
     const result = await invoke<ImportReport>("assets_import", args(req));
     bumpAssets();
     return result;
+  },
+  async animationImport(req: AnimationImportRequest) {
+    const result = await invoke<AnimationImportResult>("animation_import", { request: req });
+    bumpAssets();
+    return result;
+  },
+  animationInfo: (asset) => invoke<AnimationInfo>("animation_info", { asset }),
+  async animationFrame(asset, frame) {
+    const bytes = await invoke<number[]>("animation_frame", { asset, frame: frame ?? null });
+    return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
   },
   async assetsDelete(req) {
     const result = await invoke<DeleteReport>("assets_delete", args(req));
