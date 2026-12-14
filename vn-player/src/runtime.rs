@@ -197,6 +197,12 @@ async fn run_loaded(
         let dt = get_frame_time();
         let sw = screen_width();
         let sh = screen_height();
+        insert_set_instant(crate::inserts::instant_for(
+            crate::preview::still(),
+            false,
+            is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl),
+            ui.skip_mode,
+        ));
 
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
@@ -2638,10 +2644,14 @@ fn draw_all(
     }
 }
 
+static INSERT_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn insert_set_instant(instant: bool) {
+    INSERT_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn effects_instant_flag() -> bool {
-    crate::preview::still()
-        || is_key_down(KeyCode::LeftControl)
-        || is_key_down(KeyCode::RightControl)
+    INSERT_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 struct InsertAnim {
@@ -2739,22 +2749,6 @@ fn insert_hide(insert: &str, transition: Option<vn_core::model::Transition>, ins
     });
 }
 
-fn effects_ease(kind: vn_core::model::Easing, t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    match kind {
-        vn_core::model::Easing::Linear => t,
-        vn_core::model::Easing::EaseIn => t * t,
-        vn_core::model::Easing::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
-        vn_core::model::Easing::EaseInOut => {
-            if t < 0.5 {
-                2.0 * t * t
-            } else {
-                1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
-            }
-        }
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn draw_inserts(
     bundle: &Bundle,
@@ -2784,28 +2778,12 @@ fn draw_inserts(
             } else {
                 a.elapsed_ms / a.duration_ms
             };
-            let t = effects_ease(a.easing, t);
+            let t = crate::inserts::ease(a.easing, t);
             let progress = if a.exiting { 1.0 - t } else { t };
-            let use_fade = matches!(
-                a.kind,
-                vn_core::model::TransitionKind::Fade
-                    | vn_core::model::TransitionKind::Dissolve
-                    | vn_core::model::TransitionKind::FadeZoom
-            );
-            let use_scale = matches!(
-                a.kind,
-                vn_core::model::TransitionKind::Zoom | vn_core::model::TransitionKind::FadeZoom
-            );
-            let alpha = if a.exiting || use_fade { progress } else { 1.0 };
-            let scale = if use_scale {
-                if a.exiting {
-                    1.0 + (a.scale_from - 1.0) * t
-                } else {
-                    a.scale_from + (1.0 - a.scale_from) * t
-                }
-            } else {
-                1.0
-            };
+            let elapsed_t = if a.exiting { t } else { t };
+            let _ = progress;
+            let (alpha, scale) =
+                crate::inserts::transition_factors(a.kind, elapsed_t, a.exiting, a.scale_from);
             let Some(asset) = state.asset.as_deref() else {
                 continue;
             };
@@ -2876,16 +2854,11 @@ fn draw_inserts(
                     w: (outer.w - pad_x * 2.0 * scale as f32).max(1.0),
                     h: (outer.h - pad_y * 2.0 * scale as f32).max(1.0),
                 };
-                let tex_aspect = tex.height() / tex.width().max(1.0);
-                let box_aspect = content.h / content.w.max(1.0);
-                let (dw, dh) = if tex_aspect > box_aspect {
-                    (content.w, content.w * tex_aspect)
-                } else {
-                    (content.h / tex_aspect.max(0.0001), content.h)
-                };
+                let (dx, dy, dw, dh) =
+                    crate::inserts::contain_rect(content.w, content.h, tex.width(), tex.height());
                 let dst = Area {
-                    x: content.x + (content.w - dw) / 2.0,
-                    y: content.y + (content.h - dh) / 2.0,
+                    x: content.x + dx,
+                    y: content.y + dy,
                     w: dw,
                     h: dh,
                 };
