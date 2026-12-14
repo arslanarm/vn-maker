@@ -54,6 +54,26 @@ test("insert transition inherits core theme resolve (show none -> none placehold
   await editor.getByLabel("Transition kind").selectOption("fade");
   await expect(editor.getByLabel("Transition duration (ms)")).toHaveAttribute("placeholder", "0");
   await expect(editor.getByTestId("transition-inherited")).toContainText(/None/i);
+
+  // Field-wise inheritance: explicit duration works without kind; resetting
+  // kind to inherit keeps the configured duration.
+  const transitionOf = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as {
+        __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: Array<{ type: string; transition?: unknown }> }> } } } };
+      }).__VN_EDITOR_STORE__;
+      const steps = store.getState().snapshot.project.scenes.rooftop.steps;
+      return steps.find((step) => step.type === "insert_show")?.transition ?? null;
+    });
+  await editor.getByLabel("Transition kind").selectOption("");
+  await editor.getByLabel("Transition duration (ms)").fill("800");
+  await expect.poll(transitionOf).toEqual({ duration_ms: 800 });
+  await editor.getByLabel("Transition kind").selectOption("fade");
+  await expect.poll(transitionOf).toEqual({ kind: "fade", duration_ms: 800 });
+  await editor.getByLabel("Transition kind").selectOption("");
+  await expect.poll(transitionOf).toEqual({ duration_ms: 800 });
+  await editor.getByLabel("Transition duration (ms)").fill("");
+  await expect.poll(transitionOf).toBeNull();
 });
 
 test("play transition button replays previous settled state into the step", async ({ page }) => {

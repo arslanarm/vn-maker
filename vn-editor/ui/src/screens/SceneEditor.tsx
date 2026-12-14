@@ -589,7 +589,7 @@ function SceneTransitions({
         <TransitionPatchEditor
           value={(scene.enter_transition as import("../scene/transitions").TransitionPatch | null) ?? null}
           inherited={inherited}
-          context="background"
+          context="scene"
           onChange={(enter_transition) => onChange({ enter_transition })}
           mode="compact"
         />
@@ -597,7 +597,7 @@ function SceneTransitions({
         <TransitionPatchEditor
           value={(scene.exit_transition as import("../scene/transitions").TransitionPatch | null) ?? null}
           inherited={inherited}
-          context="background"
+          context="scene"
           onChange={(exit_transition) => onChange({ exit_transition })}
           mode="compact"
         />
@@ -866,7 +866,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
           <TransitionPatchEditor
             value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
             inherited={inheritedScene}
-            context="background"
+            context="scene"
             onChange={(transition) => update({ transition } as Partial<Step>)}
             mode="compact"
           />
@@ -1787,7 +1787,7 @@ function SortableStepChoice({
           <TransitionPatchEditor
             value={(option.transition as import("../scene/transitions").TransitionPatch | null) ?? null}
             inherited={inheritedScene}
-            context="background"
+            context="scene"
             field={`options[${index}].transition`}
             onChange={(next) => onUpdate({ ...option, transition: next as StepChoiceOption["transition"] })}
             mode="compact"
@@ -2013,7 +2013,7 @@ function SortableChoice({
       <TransitionPatchEditor
         value={(option.transition as import("../scene/transitions").TransitionPatch | null) ?? null}
         inherited={inheritedScene}
-        context="background"
+        context="scene"
         field={`options[${index}].transition`}
         onChange={(next) => onUpdate({ ...option, transition: next as ChoiceOption["transition"] })}
         mode="compact"

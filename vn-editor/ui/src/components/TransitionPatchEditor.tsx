@@ -169,27 +169,29 @@ export function TransitionPatchEditor({
   }, [patch, context]);
 
   const inheritedEasingLabel = t(easingLabelKey(inherited.easing));
-  const isDirectional = kind === "slide" || kind === "push" || kind === "wipe";
-  const isZoom = kind === "zoom" || kind === "fade_zoom";
-  const showColorPhase = info.fullFrame && kind === "fade";
-
-  function changeKind(next: string) {
-    if (!next) {
-      onChange(null);
-      return;
-    }
-    onChange(pruneTransitionPatch(patch, next, context));
-  }
-  function update(changes: Partial<TransitionPatch>) {
-    if (!patch) return;
-    onChange(updateTransitionPatch(patch, changes));
-  }
+  const effectiveKind = patch?.kind ?? inherited.kind;
+  const isDirectional = effectiveKind === "slide" || effectiveKind === "push" || effectiveKind === "wipe";
+  const isZoom = effectiveKind === "zoom" || effectiveKind === "fade_zoom";
+  const showColorPhase = info.fullFrame && effectiveKind === "fade";
   const effectiveColor = patch?.color ?? inherited.color ?? "#000000";
   const effectiveDirection = patch?.direction ?? inherited.direction ?? "";
   const effectivePhase = patch?.phase ?? inherited.phase ?? "out_in";
-  const effectiveKind = patch?.kind ?? inherited.kind;
   const effectiveDuration = patch?.duration_ms ?? inherited.duration_ms;
   const effectiveEasing = patch?.easing ?? inherited.easing;
+
+  function changeKind(next: string) {
+    if (!next) {
+      // Inheriting the kind clears only `kind`; other explicit fields stay.
+      const nextPatch = updateTransitionPatch(patch ?? null, { kind: undefined });
+      onChange(Object.keys(nextPatch).length > 0 ? nextPatch : null);
+      return;
+    }
+    onChange(pruneTransitionPatch(patch ?? null, next, context));
+  }
+  function update(changes: Partial<TransitionPatch>) {
+    const nextPatch = updateTransitionPatch(patch ?? null, changes);
+    onChange(Object.keys(nextPatch).length > 0 ? nextPatch : null);
+  }
 
   return (
     <div className="insert-transition" data-testid="transition-patch-editor" data-context={context}>
@@ -229,15 +231,14 @@ export function TransitionPatchEditor({
           })}
         </p>
       )}
-      {patch && (
-        <>
+      <>
           {(isDirectional || isZoom) && (
             <label>
               {t("scene.transitionDirection")}
               <div className="row">
                 <select
                   aria-label={t("scene.transitionDirection")}
-                  value={patch.direction ?? ""}
+                  value={patch?.direction ?? ""}
                   onChange={(event) =>
                     update({ direction: event.target.value === "" ? undefined : event.target.value })
                   }
@@ -255,7 +256,7 @@ export function TransitionPatchEditor({
                   type="button"
                   className="small"
                   aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionDirection")})`}
-                  disabled={patch.direction == null}
+                  disabled={patch?.direction == null}
                   onClick={() => update({ direction: undefined })}
                 >
                   {t("common.reset")}
@@ -272,7 +273,7 @@ export function TransitionPatchEditor({
                 max={5000}
                 step={50}
                 aria-label={t("scene.transitionDuration")}
-                value={patch.duration_ms ?? ""}
+                value={patch?.duration_ms ?? ""}
                 placeholder={String(inherited.duration_ms)}
                 onChange={(event) => {
                   const raw = event.target.value;
@@ -287,7 +288,7 @@ export function TransitionPatchEditor({
                 className="small"
                 aria-label={t("scene.transitionResetField")}
                 title={t("scene.transitionResetField")}
-                disabled={patch.duration_ms == null}
+                disabled={patch?.duration_ms == null}
                 onClick={() => update({ duration_ms: undefined })}
               >
                 {t("common.reset")}
@@ -299,7 +300,7 @@ export function TransitionPatchEditor({
             <div className="row">
               <select
                 aria-label={t("scene.transitionEasing")}
-                value={patch.easing ?? ""}
+                value={patch?.easing ?? ""}
                 onChange={(event) =>
                   update({
                     easing: event.target.value === "" ? undefined : event.target.value,
@@ -320,7 +321,7 @@ export function TransitionPatchEditor({
                 className="small"
                 aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionEasing")})`}
                 title={t("scene.transitionResetField")}
-                disabled={patch.easing == null}
+                disabled={patch?.easing == null}
                 onClick={() => update({ easing: undefined })}
               >
                 {t("common.reset")}
@@ -342,7 +343,7 @@ export function TransitionPatchEditor({
                     type="button"
                     className="small"
                     aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionColor")})`}
-                    disabled={patch.color == null}
+                    disabled={patch?.color == null}
                     onClick={() => update({ color: undefined })}
                   >
                     {t("common.reset")}
@@ -353,7 +354,7 @@ export function TransitionPatchEditor({
                 {t("scene.transitionPhase")}
                 <select
                   aria-label={t("scene.transitionPhase")}
-                  value={patch.phase ?? ""}
+                  value={patch?.phase ?? ""}
                   onChange={(event) =>
                     update({ phase: event.target.value === "" ? undefined : event.target.value })
                   }
@@ -379,7 +380,7 @@ export function TransitionPatchEditor({
                     max={4}
                     step={0.01}
                     aria-label={t("scene.transitionScaleFrom")}
-                    value={patch.scale_from ?? ""}
+                    value={patch?.scale_from ?? ""}
                     placeholder={String(inherited.scale_from)}
                     onChange={(event) =>
                       update({
@@ -387,7 +388,7 @@ export function TransitionPatchEditor({
                       })
                     }
                   />
-                  <button type="button" className="small" aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionScaleFrom")})`} disabled={patch.scale_from == null} onClick={() => update({ scale_from: undefined })}>{t("common.reset")}</button>
+                  <button type="button" className="small" aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionScaleFrom")})`} disabled={patch?.scale_from == null} onClick={() => update({ scale_from: undefined })}>{t("common.reset")}</button>
                 </div>
               </label>
               <label>
@@ -399,7 +400,7 @@ export function TransitionPatchEditor({
                     max={4}
                     step={0.01}
                     aria-label={t("scene.transitionScaleTo")}
-                    value={patch.scale_to ?? ""}
+                    value={patch?.scale_to ?? ""}
                     placeholder={String(inherited.scale_to)}
                     onChange={(event) =>
                       update({
@@ -407,7 +408,7 @@ export function TransitionPatchEditor({
                       })
                     }
                   />
-                  <button type="button" className="small" aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionScaleTo")})`} disabled={patch.scale_to == null} onClick={() => update({ scale_to: undefined })}>{t("common.reset")}</button>
+                  <button type="button" className="small" aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionScaleTo")})`} disabled={patch?.scale_to == null} onClick={() => update({ scale_to: undefined })}>{t("common.reset")}</button>
                 </div>
               </label>
             </div>
@@ -416,11 +417,11 @@ export function TransitionPatchEditor({
             <input
               type="checkbox"
               aria-label={t("scene.transitionSkippable")}
-              checked={patch.skippable ?? inherited.skippable}
+              checked={patch?.skippable ?? inherited.skippable}
               onChange={(event) => update({ skippable: event.target.checked })}
             />
             {t("scene.transitionSkippable")}
-            {patch.skippable != null && (
+            {patch?.skippable != null && (
               <button
                 type="button"
                 className="small"
@@ -436,14 +437,23 @@ export function TransitionPatchEditor({
               <input
                 type="checkbox"
                 aria-label={t("scene.transitionWait")}
-                checked={Boolean(patch.wait)}
+                checked={patch?.wait ?? inherited.wait}
                 onChange={(event) => update({ wait: event.target.checked })}
               />
               {t("scene.transitionWait")}
+              {patch?.wait != null && (
+                <button
+                  type="button"
+                  className="small"
+                  aria-label={`${t("scene.transitionResetField")} (${t("scene.transitionWait")})`}
+                  onClick={() => update({ wait: undefined })}
+                >
+                  {t("common.reset")}
+                </button>
+              )}
             </label>
           )}
         </>
-      )}
       {problems.length > 0 && (
         <ul className="rich-problems" data-testid="transition-problems" role="alert">
           {problems.map((problem, index) => (

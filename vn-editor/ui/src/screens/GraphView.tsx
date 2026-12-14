@@ -320,7 +320,10 @@ function GraphCanvas({
                 transitionTitle: (() => {
                   const resolved = edgeTransitions[edge.id];
                   const kindLabel = t((TRANSITION_KIND_LABEL_KEYS[resolved.kind] ?? "scene.transitionNone") as Parameters<typeof t>[0]);
-                  return `${kindLabel} · ${Math.round(resolved.duration_ms)} ms · ${t(`transition.direction.${resolved.direction ?? "left"}` as Parameters<typeof t>[0])} · ${t(resolved.skippable ? "scene.transitionSkippable" : "graph.transitionLocked")}${(edge.transition?.override ?? false) ? ` · ${t("graph.transitionOverride")}` : ""}`;
+                  const directionPart = resolved.direction && ["slide", "push", "wipe", "zoom"].includes(resolved.kind)
+                    ? ` · ${t(`transition.direction.${resolved.direction}` as Parameters<typeof t>[0])}`
+                    : "";
+                  return `${kindLabel} · ${Math.round(resolved.duration_ms)} ms${directionPart} · ${t(resolved.skippable ? "scene.transitionSkippable" : "graph.transitionLocked")}${(edge.transition?.override ?? false) ? ` · ${t("graph.transitionOverride")}` : ""}`;
                 })(),
                 transitionOverride: edge.transition?.override ?? false,
                 transitionSkippable: edgeTransitions[edge.id].skippable,
