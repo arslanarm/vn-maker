@@ -18,6 +18,9 @@ command -v wasm-bindgen >/dev/null 2>&1 || {
     exit 1
 }
 
+# Remove the checkout path from debug/custom sections so the artifact is
+# reproducible across machines (the CI freshness guard compares bytes).
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$(pwd)=/vn-maker"
 cargo build -p vn-core-wasm --release --target "$target"
 mkdir -p "$out"
 wasm-bindgen "target/$target/release/vn_core_wasm.wasm" \

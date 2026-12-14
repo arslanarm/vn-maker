@@ -42,7 +42,7 @@ if command -v wasm-bindgen >/dev/null 2>&1 && rustup target list --installed | g
     wasm_tmp="target/wasm-check"
     rm -rf "$wasm_tmp"
     scripts/build-wasm.sh "$wasm_tmp" >/dev/null
-    cmp vn-editor/ui/src/wasm/vn_core_wasm_bg.wasm "$wasm_tmp/vn_core_wasm_bg.wasm"
+    python3 scripts/compare-wasm.py vn-editor/ui/src/wasm/vn_core_wasm_bg.wasm "$wasm_tmp/vn_core_wasm_bg.wasm"
     cmp vn-editor/ui/src/wasm/vn_core_wasm.js "$wasm_tmp/vn_core_wasm.js"
     rm -rf "$wasm_tmp"
 else
