@@ -1358,4 +1358,60 @@ mod tests {
         );
         std::fs::remove_dir_all(root).ok();
     }
+    #[test]
+    fn delete_animation_keeps_source_used_by_scene_or_other_animation() {
+        let root = root();
+        std::fs::create_dir_all(root.join("assets/images")).unwrap();
+        std::fs::write(root.join("assets/images/shared.png"), b"shared").unwrap();
+        std::fs::write(
+            root.join("assets/images/shared.anim.json"),
+            r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/shared.png"}}"#,
+        )
+        .unwrap();
+        let mut project = empty_project();
+        project.scenes.insert(
+            "s".into(),
+            vn_core::Scene {
+                id: "s".into(),
+                title: "S".into(),
+                graph_pos: vn_core::GraphPos { x: 0.0, y: 0.0 },
+                steps: vec![vn_core::Step::Background {
+                    id: "b".into(),
+                    asset: "assets/images/shared.png".into(),
+                    transition: None,
+                }],
+                exit: vn_core::Exit::End,
+                enter_transition: None,
+                exit_transition: None,
+            },
+        );
+        let report = delete(&root, &project, "assets/images/shared.anim.json", true).unwrap();
+        assert!(report.removed);
+        assert!(root.join("assets/images/shared.png").exists());
+        assert!(report.references.iter().any(|r| r.contains("kept")));
+        // Owned by another animation sidecar: kept too.
+        std::fs::write(
+            root.join("assets/images/keeper.anim.json"),
+            r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/shared.png"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("assets/images/second.anim.json"),
+            r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/shared.png"}}"#,
+        )
+        .unwrap();
+        let report = delete(
+            &root,
+            &empty_project(),
+            "assets/images/second.anim.json",
+            true,
+        )
+        .unwrap();
+        assert!(root.join("assets/images/shared.png").exists());
+        assert!(report
+            .references
+            .iter()
+            .any(|r| r.contains("owned by another animation")));
+        std::fs::remove_dir_all(root).ok();
+    }
 }

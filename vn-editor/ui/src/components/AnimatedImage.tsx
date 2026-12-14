@@ -81,6 +81,54 @@ export function useAnimationPlayback(asset: string, active = true) {
   return { info, urls, index, reduced };
 }
 
+function FileReducedFrame({
+  src,
+  asset,
+  className,
+  alt,
+  width,
+  height,
+}: {
+  src: string;
+  asset: string;
+  className?: string;
+  alt: string;
+  width: number;
+  height: number;
+}) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const image = new Image();
+    image.onload = () => {
+      if (!alive) return;
+      canvas.width = image.naturalWidth || width;
+      canvas.height = image.naturalHeight || height;
+      ctx.drawImage(image, 0, 0);
+    };
+    image.src = src;
+    return () => {
+      alive = false;
+    };
+  }, [src, width, height]);
+  return (
+    <canvas
+      ref={ref}
+      className={className}
+      role="img"
+      aria-label={alt}
+      width={width}
+      height={height}
+      data-animation-thumb={asset}
+      data-reduced-static="true"
+    />
+  );
+}
+
 export function AnimatedImage({
   asset,
   className,
@@ -94,7 +142,7 @@ export function AnimatedImage({
   active?: boolean;
   onInfo?: (info: AnimationInfo | null) => void;
 }) {
-  const { info, urls, index } = useAnimationPlayback(asset, active);
+  const { info, urls, index, reduced } = useAnimationPlayback(asset, active);
   const reported = useRef<AnimationInfo | null>(null);
   useEffect(() => {
     if (reported.current !== info) {
@@ -103,6 +151,18 @@ export function AnimatedImage({
     }
   }, [info, onInfo]);
   const src = urls[index] ?? undefined;
+  if (reduced && info?.source.kind === "file" && src) {
+    return (
+      <FileReducedFrame
+        src={src}
+        asset={asset}
+        className={className}
+        alt={alt}
+        width={info.width}
+        height={info.height}
+      />
+    );
+  }
   return (
     <img
       className={className}
