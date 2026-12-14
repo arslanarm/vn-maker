@@ -142,9 +142,11 @@ mod tests {
         let tall = clamp_to_view(cam, 500.0, 1000.0, 1000.0, 500.0);
         assert!((tall.x - 0.25).abs() < 1e-9);
         assert!((tall.y - 0.0625).abs() < 1e-9);
-        // No background: world == frame.
-        let bare = clamp_to_view(cam, 1000.0, 500.0, 1000.0, 500.0);
+        // No background on a different window aspect: world == frame
+        // (1280x720, tex_w/h passed as the frame size).
+        let bare = clamp_to_view(cam, 1280.0, 720.0, 1280.0, 720.0);
         assert!((bare.x - 0.25).abs() < 1e-9);
+        assert!((bare.y - 0.25).abs() < 1e-9);
     }
 
     #[test]

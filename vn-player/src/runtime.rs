@@ -233,8 +233,21 @@ async fn run_loaded(
                 &layout,
             );
         }
-        if camera_waiting() && (ui.skip_mode || is_key_down(KeyCode::LeftControl)) {
-            camera_finish();
+        let mut consume_advance = false;
+        if camera_waiting() {
+            let skip = ui.skip_mode || is_key_down(KeyCode::LeftControl);
+            let advance = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            let pause =
+                is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
+            if skip || advance || pause {
+                camera_finish();
+                // A click/key during a blocking camera move only finishes the
+                // move; it must not also advance the story.
+                consume_advance = advance && !skip && !pause;
+            }
         }
         if pump_stalled() && !camera_waiting() {
             set_pump_stalled(false);
@@ -251,6 +264,8 @@ async fn run_loaded(
             );
         }
         let intent = if crate::preview::still() {
+            Intent::None
+        } else if consume_advance {
             Intent::None
         } else if camera_waiting() && !ui.skip_mode {
             Intent::None
