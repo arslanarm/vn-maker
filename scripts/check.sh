@@ -44,6 +44,9 @@ git diff --exit-code -- vn-editor/ui/src/gen
 echo "==> editor wasm validator is committed and current"
 scripts/check-wasm.sh
 
+echo "==> tracked e2e/scripts files have no absolute home paths"
+scripts/check-absolute-paths.sh
+
 # Editor UI joins in wave 5; run its checks only once it exists.
 if [ -f vn-editor/ui/package.json ]; then
     echo "==> editor package-lock keeps non-Linux optional binaries"
