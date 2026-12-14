@@ -44,6 +44,43 @@ pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {
     }
 }
 
+/// Visual state at a step for the editor's still preview (see `spec/editor`).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn visual_state_at(project_json: &str, scene: &str, step_index: u32) -> String {
+    let project: Project = match serde_json::from_str(project_json) {
+        Ok(project) => project,
+        Err(error) => return error_json(error),
+    };
+    let state = match vn_core::story::visual_state_at(&project, scene, step_index as usize) {
+        Ok(state) => state,
+        Err(error) => return error_json(error),
+    };
+    let visual = match serde_json::to_value(&state.visual) {
+        Ok(value) => value,
+        Err(error) => return error_json(error),
+    };
+    let line = match serde_json::to_value(&state.line) {
+        Ok(value) => value,
+        Err(error) => return error_json(error),
+    };
+    let choice: Vec<serde_json::Value> = state
+        .choice
+        .unwrap_or_default()
+        .into_iter()
+        .map(|option| json!({"text": option.text, "target": option.target}))
+        .collect();
+    json!({
+        "scene": state.scene,
+        "step": state.step,
+        "visual": visual,
+        "line": line,
+        "choice": choice,
+        "assumed": state.assumed,
+        "finished": state.finished,
+    })
+    .to_string()
+}
+
 fn error_json(message: impl std::fmt::Display) -> String {
     json!({ "error": message.to_string() }).to_string()
 }

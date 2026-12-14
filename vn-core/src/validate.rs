@@ -650,6 +650,102 @@ impl<'a> Validator<'a> {
                         Some(("value", value)),
                     );
                 }
+                Step::Camera { zoom, x, y, .. } => {
+                    if let Some(zoom) = zoom {
+                        if !(1.0..=8.0).contains(zoom) {
+                            self.push(
+                                Severity::Error,
+                                IssueKind::TypeMismatch,
+                                Some(scene_id),
+                                Some(index),
+                                "zoom",
+                                format!(
+                                    "Scene \"{}\" step {} has camera zoom {zoom}; use 1.0 (whole background) up to 8.0.",
+                                    self.label(scene_id),
+                                    index + 1
+                                ),
+                            );
+                        }
+                    }
+                    for (field, value) in [("x", x), ("y", y)] {
+                        if let Some(value) = value {
+                            if !(0.0..=1.0).contains(value) {
+                                self.push(
+                                    Severity::Error,
+                                    IssueKind::TypeMismatch,
+                                    Some(scene_id),
+                                    Some(index),
+                                    field,
+                                    format!(
+                                        "Scene \"{}\" step {} camera {field} must be between 0 and 1 (got {value}).",
+                                        self.label(scene_id),
+                                        index + 1
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                    let effective_zoom = zoom.unwrap_or(1.0);
+                    if (1.0..=8.0).contains(&effective_zoom) {
+                        let half = 0.5 / effective_zoom;
+                        for (field, value) in [("x", x), ("y", y)] {
+                            if let Some(value) = value {
+                                if *value >= 0.0
+                                    && *value <= 1.0
+                                    && (*value < half || *value > 1.0 - half)
+                                {
+                                    self.push(
+                                        Severity::Warning,
+                                        IssueKind::TypeMismatch,
+                                        Some(scene_id),
+                                        Some(index),
+                                        field,
+                                        format!(
+                                            "Scene \"{}\" step {} camera focus {field}={value} is outside what zoom {effective_zoom} can show; it will be clamped to {half:.2}..={:.2}.",
+                                            self.label(scene_id),
+                                            index + 1,
+                                            1.0 - half
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                Step::CameraShake {
+                    strength,
+                    duration_ms,
+                    ..
+                } => {
+                    if !(0.0..=1.0).contains(strength) {
+                        self.push(
+                            Severity::Error,
+                            IssueKind::TypeMismatch,
+                            Some(scene_id),
+                            Some(index),
+                            "strength",
+                            format!(
+                                "Scene \"{}\" step {} camera shake strength must be between 0 and 1 (got {strength}).",
+                                self.label(scene_id),
+                                index + 1
+                            ),
+                        );
+                    }
+                    if *duration_ms == 0 {
+                        self.push(
+                            Severity::Warning,
+                            IssueKind::TypeMismatch,
+                            Some(scene_id),
+                            Some(index),
+                            "duration_ms",
+                            format!(
+                                "Scene \"{}\" step {} camera shake duration is 0 ms; it will not be visible.",
+                                self.label(scene_id),
+                                index + 1
+                            ),
+                        );
+                    }
+                }
             }
         }
 

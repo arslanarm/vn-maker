@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -289,6 +289,43 @@ pub enum Step {
         #[cfg_attr(feature = "ts", ts(type = "boolean | number | string"))]
         value: Value,
     },
+    /// Move/zoom the scene camera (background and sprites together).
+    Camera {
+        #[serde(default)]
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        zoom: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        y: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        duration_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        easing: Option<Easing>,
+        #[serde(rename = "wait", default, skip_serializing_if = "is_false")]
+        wait: bool,
+    },
+    /// Short camera shake effect; does not change the persistent camera state.
+    CameraShake {
+        #[serde(default)]
+        id: String,
+        strength: f64,
+        duration_ms: u32,
+    },
+}
+
+/// Easing for a camera move.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub enum Easing {
+    #[default]
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
 }
 
 impl Step {
@@ -303,7 +340,9 @@ impl Step {
             | Step::Sound { id, .. }
             | Step::Choice { id, .. }
             | Step::Jump { id, .. }
-            | Step::Set { id, .. } => id,
+            | Step::Set { id, .. }
+            | Step::Camera { id, .. }
+            | Step::CameraShake { id, .. } => id,
         }
     }
 }

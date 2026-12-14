@@ -4,6 +4,7 @@
 //! project format. Storage (save slots, settings, seen lines) is in
 //! [`crate::storage`]. This module is behind the `runtime` cargo feature.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use macroquad::audio::{
@@ -20,10 +21,13 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
+use crate::camera::{ease, interpolate, shake_offset, world_to_screen};
 use crate::layout::{
     paginate_with, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
 };
 use crate::storage::{self, Store, SLOT_COUNT};
+use vn_core::model::Easing;
+use vn_core::story::CameraState;
 
 /// Bundled default font: Noto Sans CJK SC (SIL OFL 1.1) subset. Used when the
 /// bundle does not carry its own subset (`FONT_PATH`).
@@ -256,6 +260,10 @@ async fn run_loaded(
 
         let scene_now = story.current_scene().to_string();
         let bg_now = story.visual().background.clone();
+        if scene_now != last_scene {
+            let saved = story.visual().camera;
+            camera_animate(saved.zoom, saved.x, saved.y, 0, Easing::Linear);
+        }
         if scene_now != last_scene || bg_now != last_bg {
             if theme.transitions.scene_fade_ms > 0 {
                 ui.fade = Some(Fade {
@@ -1811,6 +1819,22 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
+            Event::Camera {
+                zoom,
+                x,
+                y,
+                duration_ms,
+                easing,
+                wait: _,
+            } => {
+                camera_animate(zoom, x, y, duration_ms, easing);
+            }
+            Event::CameraShake {
+                strength,
+                duration_ms,
+            } => {
+                camera_shake(strength, duration_ms);
+            }
             Event::Music { asset, looping } => {
                 audio.set_music(asset.as_deref(), looping, music_volume);
             }
@@ -1846,6 +1870,9 @@ fn pump(
                     layout.font_size(theme.dialogue.text.size),
                 );
                 dialogue.was_seen = was_seen;
+                if crate::preview::still() {
+                    dialogue.revealed = dialogue.page_len(0) as f32;
+                }
                 *screen = StoryScreen::Line(dialogue);
                 return;
             }
@@ -2205,6 +2232,83 @@ fn draw_all(
     }
 }
 
+struct CameraAnim {
+    current: CameraState,
+    from: CameraState,
+    to: CameraState,
+    start: f64,
+    duration: f64,
+    easing: Easing,
+    shake: Option<(f64, f64, f64)>,
+}
+
+impl Default for CameraAnim {
+    fn default() -> Self {
+        CameraAnim {
+            current: CameraState::default(),
+            from: CameraState::default(),
+            to: CameraState::default(),
+            start: 0.0,
+            duration: 0.0,
+            easing: Easing::Linear,
+            shake: None,
+        }
+    }
+}
+
+thread_local! {
+    static CAMERA: RefCell<CameraAnim> = RefCell::new(CameraAnim::default());
+}
+
+fn camera_animate(zoom: f64, x: f64, y: f64, duration_ms: u32, easing: Easing) {
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        let to = CameraState { zoom, x, y };
+        if duration_ms == 0 || crate::preview::still() {
+            cam.current = to;
+            cam.from = to;
+            cam.to = to;
+            cam.duration = 0.0;
+        } else {
+            cam.from = cam.current;
+            cam.to = to;
+            cam.start = get_time();
+            cam.duration = duration_ms as f64 / 1000.0;
+            cam.easing = easing;
+        }
+    });
+}
+
+fn camera_shake(strength: f64, duration_ms: u32) {
+    CAMERA.with(|cell| {
+        cell.borrow_mut().shake = Some((strength, duration_ms as f64 / 1000.0, get_time()));
+    });
+}
+
+fn camera_view() -> (CameraState, f64, f64) {
+    let now = get_time();
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        if cam.duration > 0.0 {
+            let t = ((now - cam.start) / cam.duration).clamp(0.0, 1.0);
+            cam.current = interpolate(cam.from, cam.to, ease(cam.easing, t));
+            if t >= 1.0 {
+                cam.duration = 0.0;
+            }
+        }
+        let mut offset = (0.0, 0.0);
+        if let Some((strength, duration, start)) = cam.shake {
+            let elapsed = now - start;
+            if elapsed < duration {
+                offset = shake_offset(strength, elapsed, duration);
+            } else {
+                cam.shake = None;
+            }
+        }
+        (cam.current, offset.0, offset.1)
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_world(
     story: &Story,
@@ -2219,12 +2323,13 @@ fn draw_world(
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
     let visual = story.visual();
+    let (camera, shake_x, shake_y) = camera_view();
     if let Some(asset) = &visual.background {
         if let Some(texture) = textures.get(bundle, asset) {
-            draw_cover(&texture, sw, sh);
+            draw_cover_camera(&texture, sw, sh, camera, shake_x, shake_y);
         }
     }
-    draw_sprites(visual, sw, sh, bundle, textures);
+    draw_sprites(visual, sw, sh, bundle, textures, camera, shake_x, shake_y);
 
     match screen {
         StoryScreen::Line(dialogue) => {
@@ -2252,26 +2357,62 @@ fn draw_cover(texture: &Texture2D, sw: f32, sh: f32) {
     );
 }
 
+fn draw_cover_camera(
+    texture: &Texture2D,
+    sw: f32,
+    sh: f32,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
+) {
+    let base_scale = (sw / texture.width()).max(sh / texture.height());
+    let world_w = texture.width() * base_scale;
+    let world_h = texture.height() * base_scale;
+    let zoom = camera.zoom as f32;
+    let focus_x = camera.x as f32 * sw;
+    let focus_y = camera.y as f32 * sh;
+    let x = sw * 0.5 + (0.0 - focus_x) * zoom + shake_x as f32 * sw;
+    let y = sh * 0.5 + (0.0 - focus_y) * zoom + shake_y as f32 * sh;
+    draw_texture_ex(
+        texture,
+        x,
+        y,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(world_w * zoom, world_h * zoom)),
+            ..Default::default()
+        },
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_sprites(
     visual: &vn_core::story::VisualState,
     sw: f32,
     sh: f32,
     bundle: &Bundle,
     textures: &mut Textures,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
     for (_, sprite) in visual.sprites_in_draw_order() {
-        draw_sprite(sprite, sw, sh, bundle, textures);
+        draw_sprite(sprite, sw, sh, bundle, textures, camera, shake_x, shake_y);
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_sprite(
     sprite: &vn_core::story::SpriteState,
     sw: f32,
     sh: f32,
     bundle: &Bundle,
     textures: &mut Textures,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
 ) {
     let Some(asset) = &sprite.asset else {
         return;
@@ -2288,13 +2429,15 @@ fn draw_sprite(
         Position::Free { x } => sw * x as f32 - width / 2.0,
     };
     let y = sh * 0.92 - height;
+    let (screen_x, screen_y) = world_to_screen(x as f64, y as f64, camera, sw as f64, sh as f64);
+    let zoom = camera.zoom as f32;
     draw_texture_ex(
         &texture,
-        x,
-        y,
+        screen_x as f32 + shake_x as f32 * sw,
+        screen_y as f32 + shake_y as f32 * sh,
         Color::new(1.0, 1.0, 1.0, 0.98),
         DrawTextureParams {
-            dest_size: Some(vec2(width, height)),
+            dest_size: Some(vec2(width * zoom, height * zoom)),
             ..Default::default()
         },
     );

@@ -12,6 +12,8 @@ pub struct PreviewStart {
     pub step: Option<String>,
     /// `?audio=0` mutes the preview: sounds are not loaded or played.
     pub audio: bool,
+    /// `?still=1` renders a still frame (no timers/typewriter/audio/animation).
+    pub still: bool,
 }
 
 /// Parse the URL query string (`?scene=s&step=opt`) into a start request.
@@ -21,6 +23,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let mut scene = None;
     let mut step = None;
     let mut audio = true;
+    let mut still = false;
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
             continue;
@@ -30,12 +33,18 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
             "scene" => scene = Some(value),
             "step" => step = Some(value),
             "audio" => audio = value != "0" && value != "false",
+            "still" => still = value == "1" || value == "true",
             _ => {}
         }
     }
     let scene = scene.filter(|scene| !scene.is_empty())?;
     let step = step.filter(|step| !step.is_empty());
-    Some(PreviewStart { scene, step, audio })
+    Some(PreviewStart {
+        scene,
+        step,
+        audio: audio && !still,
+        still,
+    })
 }
 
 /// Start request for the player: an explicit CLI `--start-scene` wins over the
@@ -105,6 +114,11 @@ pub fn requested() -> Option<PreviewStart> {
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
     requested().map(|start| start.audio).unwrap_or(true)
+}
+
+/// Whether the preview is a still frame (no timers, typewriter or animation).
+pub fn still() -> bool {
+    requested().map(|start| start.still).unwrap_or(false)
 }
 
 /// Tell the wrapper page that the player could not start or run the story.
@@ -194,7 +208,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "hallway".into(),
                 step: None,
-                audio: true
+                audio: true,
+                still: false
             })
         );
         assert_eq!(
@@ -202,7 +217,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "rooftop".into(),
                 step: Some("step_2".into()),
-                audio: true
+                audio: true,
+                still: false
             })
         );
         assert_eq!(
@@ -210,7 +226,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "rooftop".into(),
                 step: None,
-                audio: true
+                audio: true,
+                still: false
             })
         );
     }
@@ -229,7 +246,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "a b".into(),
                 step: Some("s-1".into()),
-                audio: true
+                audio: true,
+                still: false
             })
         );
         assert_eq!(parse_query("?scene=a+b").unwrap().scene, "a b");
@@ -242,6 +260,9 @@ mod tests {
         assert!(!parse_query("?scene=a&audio=false").unwrap().audio);
         assert!(parse_query("?scene=a&audio=1").unwrap().audio);
         assert!(parse_query("?scene=a").unwrap().audio);
+        let still = parse_query("?scene=a&step=s2&still=1").unwrap();
+        assert!(still.still);
+        assert!(!still.audio);
     }
 
     #[test]

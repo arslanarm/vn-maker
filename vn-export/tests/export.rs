@@ -47,7 +47,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":4,"theme_version":2,"player_version":"test"}"#,
+            br#"{"format_version":5,"theme_version":2,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -143,7 +143,7 @@ fn template_theme_version_is_checked() {
     // A player that only reads theme v1 is refused with the theme reason.
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":4,"theme_version":1,"player_version":"old"}"#,
+        br#"{"format_version":5,"theme_version":1,"player_version":"old"}"#,
     )
     .unwrap();
     let error = export(
@@ -165,7 +165,7 @@ fn template_theme_version_is_checked() {
     // Missing metadata field also refuses (old template.json without it).
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":4,"player_version":"old"}"#,
+        br#"{"format_version":5,"player_version":"old"}"#,
     )
     .unwrap();
     let error = export(

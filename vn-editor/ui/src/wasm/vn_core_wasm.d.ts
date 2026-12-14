@@ -11,12 +11,18 @@ export function validate_project(project_json: string, assets: string[]): string
  */
 export function validate_theme(theme_json: string, assets: string[]): string;
 
+/**
+ * Visual state at a step for the editor's still preview (see `spec/editor`).
+ */
+export function visual_state_at(project_json: string, scene: string, step_index: number): string;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly validate_project: (a: number, b: number, c: number, d: number) => [number, number];
     readonly validate_theme: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly visual_state_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

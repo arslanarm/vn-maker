@@ -15,6 +15,8 @@ pub mod storage;
 pub mod audio;
 #[cfg(not(target_arch = "wasm32"))]
 mod audio_probe;
+#[cfg(feature = "runtime")]
+mod camera;
 pub mod layout;
 #[cfg(feature = "runtime")]
 mod nineslice;

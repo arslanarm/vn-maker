@@ -67,6 +67,19 @@
     } catch (e) {}
   }
 
+  // Still-frame protocol: {type:"show_state", scene, step?, still:true} navigates
+  // the frame to the still renderer for that step (step is a stable step id).
+  window.addEventListener("message", function (event) {
+    var data = event.data || {};
+    if (data.type !== "show_state" || typeof data.scene !== "string") return;
+    var params = new URLSearchParams();
+    params.set("scene", data.scene);
+    if (typeof data.step === "string" && data.step) params.set("step", data.step);
+    params.set("still", "1");
+    params.set("audio", "0");
+    window.location.search = "?" + params.toString();
+  });
+
   window.vnPreviewNotifyStuck = notifyStuck;
   window.vnPreviewNotifyEnd = notifyEnd;
   window.vnPreviewNotifyError = notifyError;

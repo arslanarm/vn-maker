@@ -112,3 +112,15 @@ query string behave exactly as before. `window.vnPreviewNotifyStuck(scene)` /
 `window.vnPreviewNotifyEnd()` / `window.vnPreviewNotifyError(message)` /
 `window.vnPreviewNotifyAudioWarning(message)` are exposed so tests can drive the
 bridge directly.
+
+
+## Still-frame mode (`?scene=&step=&still=1`)
+
+The editor's step preview uses the same web player in still mode:
+`player.html?scene=<scene>&step=<step id>&still=1` (audio is implied disabled).
+The player starts at that step, draws text fully revealed, camera at its end
+values, no timers/typewriter and no audio. It also posts the above
+`vn-preview-error`/`vn-preview-ended` messages as usual. The parent can request
+another frame with `iframe.contentWindow.postMessage({type: "show_state", scene,
+step}, "*")`; `vn_preview.js` updates the query and `?still=1` re-renders the
+selected step.
