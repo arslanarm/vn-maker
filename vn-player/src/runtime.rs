@@ -193,6 +193,7 @@ async fn run_loaded(
         let sh = screen_height();
         effects_set_instant(
             crate::preview::still()
+                || persistent.settings.reduce_motion
                 || is_key_down(KeyCode::LeftControl)
                 || is_key_down(KeyCode::RightControl),
         );
@@ -1722,6 +1723,7 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);
+            effects_reset(&story.visual().effects);
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -2096,6 +2098,7 @@ fn apply_still_request<'a>(
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
+            effects_reset(&story.visual().effects);
             anim_reset(AnimPhase::Still);
             true
         }
