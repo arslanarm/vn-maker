@@ -408,6 +408,66 @@ pub enum Step {
     },
 }
 
+/// Location of a step id inside a scene (top-level or nested in an examine).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StepPath {
+    Top {
+        index: usize,
+    },
+    Examine {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view_id: Option<String>,
+        hotspot_step: usize,
+        hotspot_id: String,
+        substep: usize,
+    },
+}
+
+/// Locate a step id in a scene, including steps nested in hotspot examine.
+pub fn find_step(scene: &Scene, id: &str) -> Option<StepPath> {
+    if id.is_empty() {
+        return None;
+    }
+    for (index, step) in scene.steps.iter().enumerate() {
+        if step.id() == id {
+            return Some(StepPath::Top { index });
+        }
+        if let Step::Hotspots {
+            hotspots, views, ..
+        } = step
+        {
+            let search = |view_id: Option<&str>, list: &[Hotspot]| -> Option<StepPath> {
+                for hotspot in list {
+                    if let Some(HotspotThen::Examine { examine }) = &hotspot.then {
+                        for (substep, nested) in examine.steps.iter().enumerate() {
+                            if nested.id() == id {
+                                return Some(StepPath::Examine {
+                                    view_id: view_id.map(str::to_string),
+                                    hotspot_step: index,
+                                    hotspot_id: hotspot.id.clone(),
+                                    substep,
+                                });
+                            }
+                        }
+                    }
+                }
+                None
+            };
+            if let Some(found) = search(None, hotspots) {
+                return Some(found);
+            }
+            for view in views {
+                if let Some(found) = search(Some(&view.id), &view.hotspots) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+    None
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
