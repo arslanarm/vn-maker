@@ -1175,3 +1175,65 @@ fn value_kind_name(value: &Value) -> &'static str {
         Value::Text(_) => "text",
     }
 }
+
+#[cfg(test)]
+mod params_tests {
+    use super::*;
+    use crate::model::{ProjectMeta, FORMAT_VERSION};
+
+    #[test]
+    fn every_issue_kind_carries_params_for_its_message() {
+        let project = Project {
+            meta: ProjectMeta {
+                format_version: FORMAT_VERSION,
+                title: "T".into(),
+                game_id: None,
+                start_scene: "start".into(),
+                variables: vec![],
+                ui: None,
+            },
+            characters: Default::default(),
+            scenes: Default::default(),
+        };
+        let assets = AssetIndex::new();
+        let mut validator = Validator::new(&project, &assets, None);
+        let kinds = [
+            IssueKind::MissingStartScene,
+            IssueKind::InvalidId,
+            IssueKind::InvalidGameId,
+            IssueKind::DuplicateId,
+            IssueKind::UnreachableScene,
+            IssueKind::DeadEnd,
+            IssueKind::Cycle,
+            IssueKind::MissingAsset,
+            IssueKind::InvalidAssetPath,
+            IssueKind::UnknownCharacter,
+            IssueKind::UnknownExpression,
+            IssueKind::UnknownVariable,
+            IssueKind::TypeMismatch,
+            IssueKind::UnrenderableCharacters,
+            IssueKind::MissingCredits,
+            IssueKind::FontFallback,
+            IssueKind::ThemeValue,
+            IssueKind::ThemeMissingAsset,
+            IssueKind::ThemeInvalidAssetPath,
+            IssueKind::ThemeMissingFontLicense,
+        ];
+        for kind in kinds {
+            validator.push(
+                Severity::Warning,
+                kind,
+                Some("start"),
+                Some(0),
+                "field",
+                format!("Problem \"value\" for {}.", kind.as_str()),
+                &[("value", "value")],
+            );
+        }
+        assert!(validator.issues.iter().all(|issue| {
+            issue.params.get("value").map(String::as_str) == Some("value")
+                && issue.message.contains("value")
+                && issue.params.get("scene_title").map(String::as_str) == Some("start")
+        }));
+    }
+}
