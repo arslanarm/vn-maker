@@ -52,7 +52,7 @@ impl TemplateMeta {
             format_version: vn_core::FORMAT_VERSION,
             theme_version: vn_core::theme::THEME_VERSION,
             animations_version: SUPPORTED_ANIMATIONS_VERSION,
-            screens_version: vn_core::screens::SCREENS_VERSION,
+            screens_version: SUPPORTED_SCREENS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -995,8 +995,6 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Text that is actually rendered with each font role (dialogue/name/ui),
-/// derived from the theme's effective `TextStyle.font` per category.
 fn screens_role(
     font: &Option<vn_core::theme::FontRole>,
     default: vn_core::theme::FontRole,
@@ -1004,6 +1002,8 @@ fn screens_role(
     font.unwrap_or(default)
 }
 
+/// Text that is actually rendered with each font role (dialogue/name/ui),
+/// derived from the theme's effective `TextStyle.font` per category.
 fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme) -> [String; 3] {
     use vn_core::theme::FontRole;
     fn role_index(role: FontRole) -> usize {
@@ -1199,98 +1199,94 @@ fn subset_theme_fonts(
 
     // Subsetting still covers every rendered character: a TextStyle can switch
     // roles, and save slots/title draw text not tied to the font's own role.
+    let parsed_screens = files
+        .get(vn_core::screens::SCREENS_FILE)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(|text| vn_core::screens::Screens::from_json(text).ok());
     let mut full_text = crate::collect_font_text_with_theme(project, Some(theme));
-    if let Some(bytes) = files.get(vn_core::screens::SCREENS_FILE) {
-        if let Ok(text) = std::str::from_utf8(bytes) {
-            if let Ok(screens) = vn_core::screens::Screens::from_json(text) {
-                full_text.push_str(&screens.collect_text());
-            }
-        }
+    if let Some(screens) = &parsed_screens {
+        full_text.push_str(&screens.collect_text());
     }
     full_text.push_str(crate::UI_TEXT);
     let chars: BTreeSet<char> = full_text.chars().filter(|c| !c.is_control()).collect();
     let subset_text: String = chars.iter().collect();
     let mut rendered = rendered_role_text(project, theme);
-    if let Some(bytes) = files.get(vn_core::screens::SCREENS_FILE) {
-        if let Ok(text) = std::str::from_utf8(bytes) {
-            if let Ok(screens) = vn_core::screens::Screens::from_json(text) {
-                use vn_core::theme::FontRole;
-                let idx = |role: FontRole| match role {
-                    FontRole::Dialogue => 0,
-                    FontRole::Name => 1,
-                    FontRole::Ui => 2,
-                };
-                let mut add = |role: FontRole, text: &str| {
-                    rendered[idx(role)].push_str(text);
-                    rendered[idx(role)].push('\n');
-                };
-                let splash_role = screens_role(&theme.splash.text.font, FontRole::Ui);
-                for entry in &screens.splash {
-                    add(splash_role, &entry.text);
-                }
-                for section in &screens.help {
-                    add(
-                        screens_role(&theme.help.row.key_style.font, FontRole::Ui),
-                        &section.title,
-                    );
-                    for row in &section.rows {
-                        add(
-                            screens_role(&theme.help.row.key_style.font, FontRole::Ui),
-                            &row.keys,
-                        );
-                        add(
-                            screens_role(&theme.help.row.action_style.font, FontRole::Ui),
-                            &row.action,
-                        );
-                    }
-                }
-                for section in &screens.credits {
-                    add(
-                        screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
-                        &section.title,
-                    );
-                    for block in &section.sections {
-                        add(
-                            screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
-                            &block.heading,
-                        );
-                        add(
-                            screens_role(&theme.extras.credits.body_style.font, FontRole::Ui),
-                            &block.body,
-                        );
-                    }
-                }
-                for track in &screens.jukebox.tracks {
-                    add(
-                        screens_role(&theme.extras.jukebox.now_playing_style.font, FontRole::Ui),
-                        &track.title,
-                    );
-                }
-                for achievement in &screens.achievements {
-                    add(
-                        screens_role(
-                            &theme.extras.achievements.card.title_style.font,
-                            FontRole::Ui,
-                        ),
-                        &achievement.title,
-                    );
-                    add(
-                        screens_role(
-                            &theme.extras.achievements.card.preview_style.font,
-                            FontRole::Ui,
-                        ),
-                        &achievement.description,
-                    );
-                }
+    if let Some(screens) = &parsed_screens {
+        use vn_core::theme::FontRole;
+        let idx = |role: FontRole| match role {
+            FontRole::Dialogue => 0,
+            FontRole::Name => 1,
+            FontRole::Ui => 2,
+        };
+        let mut add = |role: FontRole, text: &str| {
+            rendered[idx(role)].push_str(text);
+            rendered[idx(role)].push('\n');
+        };
+        let splash_role = screens_role(&theme.splash.text.font, FontRole::Ui);
+        for entry in &screens.splash {
+            add(splash_role, &entry.text);
+        }
+        for section in &screens.help {
+            add(
+                screens_role(&theme.help.row.key_style.font, FontRole::Ui),
+                &section.title,
+            );
+            for row in &section.rows {
                 add(
-                    screens_role(
-                        &theme.extras.achievements.card.title_style.font,
-                        FontRole::Ui,
-                    ),
-                    &theme.extras.achievements.locked_text,
+                    screens_role(&theme.help.row.key_style.font, FontRole::Ui),
+                    &row.keys,
+                );
+                add(
+                    screens_role(&theme.help.row.action_style.font, FontRole::Ui),
+                    &row.action,
                 );
             }
         }
+        for section in &screens.credits {
+            add(
+                screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
+                &section.title,
+            );
+            for block in &section.sections {
+                add(
+                    screens_role(&theme.extras.credits.heading_style.font, FontRole::Ui),
+                    &block.heading,
+                );
+                add(
+                    screens_role(&theme.extras.credits.body_style.font, FontRole::Ui),
+                    &block.body,
+                );
+            }
+        }
+        for track in &screens.jukebox.tracks {
+            add(
+                screens_role(&theme.extras.jukebox.now_playing_style.font, FontRole::Ui),
+                &track.title,
+            );
+        }
+        for achievement in &screens.achievements {
+            add(
+                screens_role(
+                    &theme.extras.achievements.card.title_style.font,
+                    FontRole::Ui,
+                ),
+                &achievement.title,
+            );
+            add(
+                screens_role(
+                    &theme.extras.achievements.card.preview_style.font,
+                    FontRole::Ui,
+                ),
+                &achievement.description,
+            );
+        }
+        add(
+            screens_role(
+                &theme.extras.achievements.card.title_style.font,
+                FontRole::Ui,
+            ),
+            &theme.extras.achievements.locked_text,
+        );
     }
 
     let mut warnings = Vec::new();

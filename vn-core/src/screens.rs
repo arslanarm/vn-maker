@@ -227,7 +227,7 @@ fn text_limit(issues: &mut Vec<Issue>, field: &str, value: &str, max: usize) {
     if value.trim().is_empty() {
         issues.push(issue(
             Severity::Error,
-            IssueKind::InvalidId,
+            IssueKind::ScreensInvalid,
             field,
             "empty_text",
             format!("{field} must not be empty."),
@@ -236,7 +236,7 @@ fn text_limit(issues: &mut Vec<Issue>, field: &str, value: &str, max: usize) {
     } else if value.chars().count() > max {
         issues.push(issue(
             Severity::Error,
-            IssueKind::InvalidId,
+            IssueKind::ScreensInvalid,
             field,
             "text_too_long",
             format!("{field} must be at most {max} characters."),
@@ -249,20 +249,20 @@ fn slug(issues: &mut Vec<Issue>, field: &str, id: &str, seen: &mut BTreeSet<Stri
     if !is_valid_id(id) {
         issues.push(issue(
             Severity::Error,
-            IssueKind::InvalidId,
+            IssueKind::ScreensInvalid,
             field,
             "invalid_id",
             format!("{field} \"{id}\" is not a valid id (use lowercase letters, digits and underscores)."),
-            &[("value", id)],
+            &[("id", id), ("value", id)],
         ));
     } else if !seen.insert(id.to_string()) {
         issues.push(issue(
             Severity::Error,
-            IssueKind::DuplicateId,
+            IssueKind::ScreensInvalid,
             field,
             "duplicate_id",
             format!("{field} repeats id \"{id}\"."),
-            &[("value", id)],
+            &[("id", id), ("value", id)],
         ));
     }
 }
@@ -272,7 +272,7 @@ fn asset(issues: &mut Vec<Issue>, assets: &AssetIndex, field: &str, path: &str, 
     if !safe {
         issues.push(issue(
             Severity::Error,
-            IssueKind::InvalidAssetPath,
+            IssueKind::ScreensInvalid,
             field,
             "invalid_path",
             format!("{field} \"{path}\" must be a project-relative path under {prefix}."),
@@ -281,7 +281,7 @@ fn asset(issues: &mut Vec<Issue>, assets: &AssetIndex, field: &str, path: &str, 
     } else if !assets.contains(path) {
         issues.push(issue(
             Severity::Error,
-            IssueKind::MissingAsset,
+            IssueKind::ScreensInvalid,
             field,
             "missing_asset",
             format!("{field} points at missing asset \"{path}\"."),
@@ -290,13 +290,32 @@ fn asset(issues: &mut Vec<Issue>, assets: &AssetIndex, field: &str, path: &str, 
     }
 }
 
+/// Every reason `screens::validate` can emit (kept in sync with i18n tests).
+pub const SCREENS_REASONS: &[&str] = &[
+    "version",
+    "invalid_id",
+    "duplicate_id",
+    "empty_text",
+    "text_too_long",
+    "invalid_path",
+    "missing_asset",
+    "unknown_variable",
+    "bool_ordering",
+    "value_type",
+    "empty_section",
+    "unlocks_immediately",
+    "unknown_achievement",
+    "unknown_extra",
+    "range",
+];
+
 /// Validate `screens.json` against project variables and project assets.
 pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Vec<Issue> {
     let mut issues = Vec::new();
     if screens.screens_version != SCREENS_VERSION {
         issues.push(issue(
             Severity::Error,
-            IssueKind::InvalidId,
+            IssueKind::ScreensInvalid,
             "screens_version",
             "version",
             format!(
@@ -342,12 +361,25 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
                 "assets/images/",
             );
         }
+        if achievement.condition.all.is_empty() {
+            issues.push(issue(
+                Severity::Warning,
+                IssueKind::ScreensInvalid,
+                &format!("{base}.condition"),
+                "unlocks_immediately",
+                format!(
+                    "Achievement \"{}\" has no condition and unlocks immediately.",
+                    achievement.id
+                ),
+                &[("id", &achievement.id)],
+            ));
+        }
         for (ci, comparison) in achievement.condition.all.iter().enumerate() {
             let field = format!("{base}.condition.all[{ci}]");
             let Some(kind) = variables.get(comparison.variable.as_str()).copied() else {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::UnknownVariable,
+                    IssueKind::ScreensInvalid,
                     &format!("{field}.variable"),
                     "unknown_variable",
                     format!(
@@ -366,7 +398,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::TypeMismatch,
+                    IssueKind::ScreensInvalid,
                     &format!("{field}.op"),
                     "bool_ordering",
                     format!(
@@ -385,7 +417,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             if !matches {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::TypeMismatch,
+                    IssueKind::ScreensInvalid,
                     &format!("{field}.value"),
                     "value_type",
                     format!("Achievement \"{}\" compares variable \"{}\" with a value of the wrong type.", achievement.id, comparison.variable),
@@ -408,7 +440,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             if duration > 60_000 {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::InvalidId,
+                    IssueKind::ScreensInvalid,
                     &format!("{base}.duration_ms"),
                     "range",
                     format!("{base}.duration_ms must be 0..=60000."),
@@ -430,11 +462,11 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
         if section.rows.is_empty() {
             issues.push(issue(
                 Severity::Warning,
-                IssueKind::InvalidId,
+                IssueKind::ScreensInvalid,
                 &format!("{base}.rows"),
                 "empty_section",
                 format!("Help section \"{}\" has no rows.", section.id),
-                &[],
+                &[("id", &section.id)],
             ));
         }
         for (ri, row) in section.rows.iter().enumerate() {
@@ -465,11 +497,11 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
         if section.sections.is_empty() {
             issues.push(issue(
                 Severity::Warning,
-                IssueKind::InvalidId,
+                IssueKind::ScreensInvalid,
                 &format!("{base}.sections"),
                 "empty_section",
                 format!("Credits section \"{}\" has no blocks.", section.id),
-                &[],
+                &[("id", &section.id)],
             ));
         }
         for (bi, block) in section.sections.iter().enumerate() {
@@ -508,7 +540,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             if !achievement_ids.contains(achievement) {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::InvalidId,
+                    IssueKind::ScreensInvalid,
                     &format!("{base}.requires_achievement"),
                     "unknown_achievement",
                     format!(
@@ -526,7 +558,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             if !matches!(item.as_str(), "jukebox" | "achievements" | "credits") {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::InvalidId,
+                    IssueKind::ScreensInvalid,
                     &format!("extras_order[{i}]"),
                     "unknown_extra",
                     format!("extras_order contains unknown collection \"{item}\"."),
@@ -535,7 +567,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
             } else if !seen.insert(item.as_str()) {
                 issues.push(issue(
                     Severity::Error,
-                    IssueKind::DuplicateId,
+                    IssueKind::ScreensInvalid,
                     &format!("extras_order[{i}]"),
                     "duplicate_id",
                     format!("extras_order repeats \"{item}\"."),
@@ -722,15 +754,18 @@ mod tests {
                 "{reason}: {issues:?}"
             );
         }
-        let screens = Screens::from_json(r#"{"help":[{"id":"h","title":"H","rows":[]}],"credits":[{"id":"c","title":"C","sections":[]}]}"#).unwrap();
+        let screens = Screens::from_json(r#"{"help":[{"id":"h","title":"H","rows":[]}],"credits":[{"id":"c","title":"C","sections":[]}],"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}}]}"#).unwrap();
         let issues = validate(&screens, &proj, &assets);
         assert_eq!(
             issues
                 .iter()
                 .filter(|i| i.severity == Severity::Warning)
                 .count(),
-            2
+            3
         );
+        assert!(issues
+            .iter()
+            .any(|i| i.params.get("reason").map(String::as_str) == Some("unlocks_immediately")));
         let mut s = Screens::default();
         s.splash.push(SplashEntry {
             id: "s".into(),

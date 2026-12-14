@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":1,"player_version":"test"}"#,
+            br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -1504,7 +1504,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     assert!(err.to_string().contains("animations v1"), "{err}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":1,"player_version":"ok"}"#,
+        br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"ok"}"#,
     )
     .unwrap();
     export(
@@ -1605,6 +1605,11 @@ fn screens_json_is_packed_validated_coverage_and_version_gated() {
     write(&project.join("ASSETS.md"), b"credits");
     let templates = dir.join("templates");
     fake_templates(&templates);
+    std::fs::write(
+        templates.join("web/template.json"),
+        br#"{"format_version":5,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
+    )
+    .unwrap();
     let report = export(
         &project,
         ExportTarget::Web,
@@ -1693,6 +1698,11 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
     write(&project.join("ASSETS.md"), b"credits");
     let templates = dir.join("templates");
     fake_templates(&templates);
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":5,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
+    )
+    .unwrap();
     let report = export(
         &project,
         ExportTarget::Linux,
@@ -1713,8 +1723,8 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
 }
 
 #[test]
-fn template_current_declares_screens_v1_and_no_animations_yet() {
+fn template_current_declares_no_screens_or_animations_yet() {
     let meta = vn_export::TemplateMeta::current();
     assert_eq!(meta.animations_version, 0);
-    assert_eq!(meta.screens_version, 1);
+    assert_eq!(meta.screens_version, 0);
 }

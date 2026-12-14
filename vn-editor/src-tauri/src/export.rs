@@ -162,7 +162,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":1,"player_version":"test"}"#,
+                br#"{"format_version":5,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"test"}"#,
             )
             .unwrap();
         }
