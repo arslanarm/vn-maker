@@ -32,6 +32,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           rustflags: ""
+          build-warnings: ""
       - name: System dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       - name: Cache the full Noto CJK font
@@ -61,6 +62,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           rustflags: ""
+          build-warnings: ""
       - name: Install binaryen (wasm-opt) and audio deps
         run: sudo apt-get update && sudo apt-get install -y binaryen libasound2-dev pkg-config
       - name: Cache the full Noto CJK font
@@ -88,6 +90,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           rustflags: ""
+          build-warnings: ""
       - name: Build player template (MSVC)
         run: |
           cargo build -p vn-player --features runtime --release
@@ -121,6 +124,7 @@ jobs:
         with:
           target: aarch64-apple-darwin,x86_64-apple-darwin
           rustflags: ""
+          build-warnings: ""
       - name: Build universal player and .app template
         run: |
           cargo build -p vn-player --features runtime --release --target aarch64-apple-darwin

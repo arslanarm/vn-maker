@@ -35,6 +35,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           rustflags: ""
+          build-warnings: ""
       - name: Extra Rust targets (macOS)
         if: matrix.name == 'macos'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -118,6 +119,7 @@ jobs:
         with:
           target: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
           rustflags: ""
+          build-warnings: ""
       - uses: actions/setup-node@v4
         with:
           node-version: 22
