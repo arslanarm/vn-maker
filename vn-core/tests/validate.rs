@@ -878,7 +878,7 @@ fn issue_params_cover_reasons_theme_and_unrenderable_text() {
     assert!(theme_issues
         .iter()
         .any(|i| i.kind == IssueKind::ThemeMissingAsset
-            && i.params.get("value").map(String::as_str) == Some("assets/images/missing.png")));
+            && i.params.get("asset").map(String::as_str) == Some("assets/images/missing.png")));
     assert!(theme_issues
         .iter()
         .any(|i| i.kind == IssueKind::ThemeMissingFontLicense && i.params.contains_key("value")));
