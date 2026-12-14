@@ -34,9 +34,6 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
   await expect(
     page.locator(".inspector .condition-row select").first(),
   ).toHaveValue("courage");
-  await page.screenshot({
-    path: "/home/plony/.swarm/swarm-data/worktrees/urany9dj/dev-ui/screenshots/editor-project-variables.png",
-  });
 });
 
 test("project validates Save ID and keeps integer defaults integer", async ({ page }) => {
