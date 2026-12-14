@@ -70,10 +70,6 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
     Ok(Value::Object(map))
 }
 
-/// v1 → v2.
-///
-/// Adds a stable `id` to every scene step (not present in v1 files). The
-/// generation rule is deterministic: `s1`, `s2`, … in step order.
 /// v4 → v5 adds camera steps; existing files need no field changes.
 fn migrate_4_to_5(value: Value) -> Result<Value> {
     let Value::Object(mut map) = value else {
@@ -107,6 +103,8 @@ fn migrate_2_to_3(value: Value) -> Result<Value> {
     Ok(Value::Object(map))
 }
 
+/// v1 → v2 adds a stable `id` to every scene step (not present in v1 files);
+/// deterministic `s1`, `s2`, … in step order.
 fn migrate_1_to_2(value: Value) -> Result<Value> {
     let Value::Object(mut map) = value else {
         return Ok(value);

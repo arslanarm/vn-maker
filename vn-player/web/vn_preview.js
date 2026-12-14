@@ -67,8 +67,10 @@
     } catch (e) {}
   }
 
-  // Still-frame protocol: {type:"show_state", scene, step?, still:true} navigates
-  // the frame to the still renderer for that step (step is a stable step id).
+  // Still-frame protocol: {type:"show_state", scene, step?, still:true} queues a
+  // new frame for the running wasm player (no page reload; the Rust runtime
+  // polls the queue every frame). Messages are plain query strings.
+  var pendingStill = [];
   window.addEventListener("message", function (event) {
     var data = event.data || {};
     if (data.type !== "show_state" || typeof data.scene !== "string") return;
@@ -77,7 +79,8 @@
     if (typeof data.step === "string" && data.step) params.set("step", data.step);
     params.set("still", "1");
     params.set("audio", "0");
-    window.location.search = "?" + params.toString();
+    pendingStill.push("?" + params.toString());
+    if (pendingStill.length > 8) pendingStill.shift();
   });
 
   window.vnPreviewNotifyStuck = notifyStuck;
@@ -111,6 +114,18 @@
       };
       importObject.env.vn_preview_audio = function (messagePtr, messageLen) {
         notifyAudioWarning(UTF8ToString(messagePtr, messageLen));
+      };
+      importObject.env.vn_preview_request_len = function () {
+        if (!pendingStill.length) return 0;
+        return new TextEncoder().encode(pendingStill[0]).length;
+      };
+      importObject.env.vn_preview_request_read = function (outPtr, outCap) {
+        if (!pendingStill.length) return -1;
+        const bytes = new TextEncoder().encode(pendingStill[0]);
+        if (bytes.length > outCap) return -1;
+        new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
+        pendingStill.shift();
+        return bytes.length;
       };
     },
     name: "vn_preview",

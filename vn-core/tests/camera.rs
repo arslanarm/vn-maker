@@ -64,15 +64,56 @@ fn visual_state_at_replays_to_a_step() {
 }
 
 #[test]
-fn camera_survives_save_round_trip_and_resets_on_scene_jump() {
-    let p = project(
-        r#"{"type":"camera","id":"c","zoom":1.5,"x":0.3,"y":0.7},
-           {"type":"jump","id":"j","to":"s","when":{"all":[{"variable":"never","op":"eq","value":true}]}}"#,
+fn camera_survives_background_and_resets_on_scene_jump() {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":5,"title":"Cam","start_scene":"a","variables":[]}"#.into(),
     );
-    let mut story = vn_core::Story::start_at(&p, "s").unwrap();
-    let _ = story.advance();
+    files.insert(
+        "scenes/a.json".into(),
+        r#"{"id":"a","title":"A","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"camera","id":"c","zoom":1.5,"x":0.4,"y":0.7},
+            {"type":"background","id":"bg","asset":"assets/bg.png"},
+            {"type":"line","id":"l","text":"still zoomed"},
+            {"type":"jump","id":"j","to":"b"}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    files.insert(
+        "scenes/b.json".into(),
+        r#"{"id":"b","title":"B","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"line","id":"l2","text":"fresh scene"}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    let p = Project::from_files(files).unwrap();
+    let mut story = vn_core::Story::start_at(&p, "a").unwrap();
+    let _ = story.advance(); // camera
     assert_eq!(story.visual().camera.zoom, 1.5);
+    let _ = story.advance(); // background
+    let _ = story.advance(); // line
+    assert_eq!(
+        story.visual().camera.x,
+        0.4,
+        "camera persists across background"
+    );
     let state = story.state().clone();
     let restored = vn_core::Story::from_state(&p, state).unwrap();
     assert_eq!(restored.visual().camera.zoom, 1.5);
+    let mut story = vn_core::Story::start_at(&p, "a").unwrap();
+    for _ in 0..5 {
+        let _ = story.advance();
+        if story.current_scene() == "b" {
+            break;
+        }
+    }
+    assert_eq!(story.current_scene(), "b");
+    assert_eq!(
+        story.visual().camera.zoom,
+        1.0,
+        "camera resets at scene start"
+    );
+    assert_eq!(story.visual().camera.x, 0.5);
+    assert_eq!(story.visual().camera.y, 0.5);
 }

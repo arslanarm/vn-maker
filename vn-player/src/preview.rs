@@ -110,6 +110,28 @@ pub fn requested() -> Option<PreviewStart> {
     None
 }
 
+/// Pop one `show_state` request queued by `vn_preview.js` (web preview only).
+pub fn take_request() -> Option<PreviewStart> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_request_len() };
+        if len <= 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_request_read(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return None;
+        }
+        buf.truncate(written as usize);
+        parse_query(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
 /// Whether the preview may load and play sounds. Native builds and exported
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
@@ -194,6 +216,8 @@ mod ffi {
         pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
         pub fn vn_preview_audio_failed_count() -> u32;
         pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
+        pub fn vn_preview_request_len() -> i32;
+        pub fn vn_preview_request_read(out_ptr: *mut u8, out_cap: u32) -> i32;
     }
 }
 

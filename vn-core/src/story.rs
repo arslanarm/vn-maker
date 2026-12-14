@@ -194,8 +194,9 @@ pub struct SpriteState {
     pub asset: Option<String>,
 }
 
-/// Persistent camera state. `zoom` 1.0 shows the whole background; `x`/`y` are
-/// the focus point in background-normalised coordinates (0..1).
+/// Persistent camera state. `zoom` 1.0 shows the whole visible frame; `x`/`y`
+/// are the focus point in **visible-frame-normalised** coordinates (0..1,
+/// 0.5/0.5 = centre of the game frame).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CameraState {
     pub zoom: f64,
