@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use vn_core::animation::manifest::ANIMATIONS_VERSION;
+use crate::SUPPORTED_ANIMATIONS_VERSION;
 pub use vn_core::animation::manifest::{
     AnimationEntry as AnimationDef, AnimationFrame, AnimationsManifest,
 };
@@ -50,10 +50,10 @@ impl AnimationExt for AnimationDef {
 pub fn parse_manifest(bytes: &[u8]) -> Result<AnimationsManifest, String> {
     let manifest: AnimationsManifest = serde_json::from_slice(bytes)
         .map_err(|error| format!("invalid animations.json: {error}"))?;
-    if manifest.animations_version > ANIMATIONS_VERSION {
+    if manifest.animations_version > SUPPORTED_ANIMATIONS_VERSION {
         return Err(format!(
             "animations_version {} is newer than supported version {}",
-            manifest.animations_version, ANIMATIONS_VERSION
+            manifest.animations_version, SUPPORTED_ANIMATIONS_VERSION
         ));
     }
     for (path, def) in &manifest.animations {

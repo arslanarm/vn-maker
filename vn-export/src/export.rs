@@ -33,6 +33,9 @@ pub struct TemplateMeta {
     pub format_version: u32,
     /// Highest theme format version this player can read.
     pub theme_version: u32,
+    /// Highest `animations.json` version this player can read (0 = none).
+    #[serde(default)]
+    pub animations_version: u32,
     pub player_version: String,
 }
 
@@ -41,6 +44,7 @@ impl TemplateMeta {
         TemplateMeta {
             format_version: vn_core::FORMAT_VERSION,
             theme_version: vn_core::theme::THEME_VERSION,
+            animations_version: vn_player::SUPPORTED_ANIMATIONS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

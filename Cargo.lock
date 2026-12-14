@@ -3947,6 +3947,7 @@ dependencies = [
  "skera",
  "tar",
  "vn-core",
+ "vn-player",
  "zip",
 ]
 
