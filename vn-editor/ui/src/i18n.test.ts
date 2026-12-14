@@ -66,7 +66,8 @@ describe("i18n", () => {
       ["rich_text_syntax", "issue.rich_text_syntax"],
       ["rich_text_bad_value", "issue.rich_text_bad_value"],
     ] as const) {
-      const reasons = new Set(rows.filter((issue) => issue.kind === kind).map((issue) => issue.params?.reason ?? ""));
+      const reasons = new Set(rows.filter((issue) => issue.kind === kind).map((issue) => issue.params?.reason ?? "")
+        .filter((reason) => reason.length > 0));
       expect(reasons.size, kind).toBeGreaterThan(0);
       for (const reason of reasons) {
         expect(en, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
@@ -80,8 +81,10 @@ describe("i18n", () => {
     for (const [kind, prefix] of [
       ["transition_invalid", "issue.transition_invalid"],
       ["hotspot_invalid", "issue.hotspot_invalid"],
+      ["font_fallback", "issue.font_fallback"],
     ] as const) {
-      const reasons = new Set(rows.filter((issue) => issue.kind === kind).map((issue) => issue.params?.reason ?? ""));
+      const reasons = new Set(rows.filter((issue) => issue.kind === kind).map((issue) => issue.params?.reason ?? "")
+        .filter((reason) => reason.length > 0));
       expect(reasons.size, kind).toBeGreaterThan(0);
       for (const reason of reasons) {
         expect(en, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
