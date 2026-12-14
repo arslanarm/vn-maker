@@ -883,3 +883,49 @@ fn issue_params_cover_reasons_theme_and_unrenderable_text() {
         .iter()
         .any(|i| i.kind == IssueKind::ThemeMissingFontLicense && i.params.contains_key("value")));
 }
+
+#[test]
+fn animation_refs_validate_missing_broken_and_spec_layout() {
+    use vn_core::animation::AnimationSources;
+    let mut files = base_files();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":5,"title":"Test","start_scene":"start","variables":[]}"#.into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"background","id":"b","asset":"assets/images/hugo.anim.json"},
+            {"type":"background","id":"m","asset":"assets/images/gone.anim.json"}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let assets =
+        AssetIndex::from_paths(["assets/images/hugo.webp", "assets/images/hugo.anim.json"]);
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "assets/images/hugo.anim.json".into(),
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/hugo.webp"}}"#
+            .into(),
+    );
+    let sources = AnimationSources {
+        texts,
+        dims: Default::default(),
+    };
+    let issues = vn_core::validate_with_animations(&project, &assets, None, &sources);
+    assert!(!issues
+        .iter()
+        .any(|i| i.params.get("reason").map(String::as_str) == Some("collision")));
+    assert!(issues
+        .iter()
+        .any(|i| i.params.get("path").map(String::as_str) == Some("assets/images/gone.anim.json")));
+
+    let mut broken = sources.clone();
+    broken
+        .texts
+        .insert("assets/images/hugo.anim.json".into(), "{".into());
+    let issues = vn_core::validate_with_animations(&project, &assets, None, &broken);
+    assert!(issues.iter().any(|i| i.kind == IssueKind::AnimationInvalid
+        && i.params.get("reason").map(String::as_str) == Some("parse")));
+}

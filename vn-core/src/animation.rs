@@ -418,10 +418,13 @@ pub fn check_animation_ref(assets: &AssetIndex, path: &str) -> Option<Issue> {
 
 /// Collision check: the logical sidecar must not share a stem with a static
 /// image path in the same folder.
-pub fn animation_collision(path: &str, assets: &AssetIndex) -> Option<Issue> {
+pub fn animation_collision(path: &str, own_sources: &[&str], assets: &AssetIndex) -> Option<Issue> {
     let stem = path.strip_suffix(".anim.json")?;
     for ext in ["png", "jpg", "jpeg", "webp", "gif"] {
         let candidate = format!("{stem}.{ext}");
+        if own_sources.contains(&candidate.as_str()) {
+            continue;
+        }
         if assets.contains(&candidate) {
             return Some(issue(
                 IssueKind::AnimationInvalid,
@@ -431,6 +434,35 @@ pub fn animation_collision(path: &str, assets: &AssetIndex) -> Option<Issue> {
                 format!("Animation `{path}` collides with static image `{candidate}`."),
                 &[("value", &candidate)],
             ));
+        }
+    }
+    None
+}
+
+/// Read pixel dimensions from PNG/WebP bytes without decoding pixels.
+pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() >= 24 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let w = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+        let h = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+        return Some((w, h));
+    }
+    if bytes.len() >= 30 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        match &bytes[12..16] {
+            b"VP8X" => {
+                let w = 1 + u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]);
+                let h = 1 + u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]);
+                return Some((w, h));
+            }
+            b"VP8L" if bytes.len() >= 25 => {
+                let bits = u32::from_le_bytes([bytes[21], bytes[22], bytes[23], bytes[24]]);
+                return Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1));
+            }
+            b"VP8 " if bytes.len() >= 30 => {
+                let w = u16::from_le_bytes([bytes[26], bytes[27]]) as u32 & 0x3FFF;
+                let h = u16::from_le_bytes([bytes[28], bytes[29]]) as u32 & 0x3FFF;
+                return Some((w, h));
+            }
+            _ => {}
         }
     }
     None
@@ -539,7 +571,13 @@ mod tests {
     #[test]
     fn collision_and_talk_ref_helpers() {
         let assets = AssetIndex::from_paths(["assets/images/a.png", "assets/images/a.anim.json"]);
-        let collision = animation_collision("assets/images/a.anim.json", &assets).unwrap();
+        let collision = animation_collision("assets/images/a.anim.json", &[], &assets).unwrap();
+        assert!(animation_collision(
+            "assets/images/a.anim.json",
+            &["assets/images/a.png"],
+            &assets
+        )
+        .is_none());
         assert_eq!(
             collision.params.get("reason").map(String::as_str),
             Some("collision")
@@ -547,6 +585,18 @@ mod tests {
         assert!(check_animation_ref(&assets, "assets/images/missing.anim.json").is_some());
         assert!(check_animation_ref(&assets, "assets/images/a.anim.json").is_none());
         assert!(check_animation_ref(&assets, "assets/images/a.png").is_some());
+    }
+
+    #[test]
+    fn ping_pong_with_loop_start_outside_range_is_an_error() {
+        let json = r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/a.webp"},"mode":"ping_pong","loop_start":3}"#;
+        let found = issues(
+            "assets/images/a.anim.json",
+            json,
+            Some(&[(10, 10), (10, 10), (10, 10)]),
+        );
+        assert!(found.iter().any(|i| i.kind == IssueKind::AnimationFrames
+            && i.params.get("reason").map(String::as_str) == Some("loop_start")));
     }
 
     #[test]

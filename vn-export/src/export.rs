@@ -265,9 +265,27 @@ pub fn export(
             }
         }
     }
+    let mut anim_dims = std::collections::BTreeMap::new();
+    for (path, text) in &anim_texts {
+        if let Ok(sidecar) = vn_core::animation::parse_sidecar(path, text) {
+            if let vn_core::animation::AnimationSource::Sequence { frames, .. } = &sidecar.source {
+                let dims: Vec<(u32, u32)> = frames
+                    .iter()
+                    .filter_map(|frame| {
+                        files
+                            .get(frame)
+                            .and_then(|bytes| vn_core::animation::image_size(bytes))
+                    })
+                    .collect();
+                if dims.len() == frames.len() {
+                    anim_dims.insert(path.clone(), dims);
+                }
+            }
+        }
+    }
     let anim_sources = vn_core::animation::AnimationSources {
         texts: anim_texts,
-        dims: Default::default(),
+        dims: anim_dims,
     };
     let coverable = font.and_then(|bytes| crate::coverable_codepoints(bytes).ok());
     let mut issues = vn_core::validate::validate_with_animations(

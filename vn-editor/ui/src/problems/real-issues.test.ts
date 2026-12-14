@@ -20,7 +20,8 @@ describe("Russian rendering of real validator issues", () => {
       "missing_start_scene", "theme_missing_asset", "theme_missing_font_license",
       "theme_value", "theme_invalid_asset_path", "type_mismatch",
       "unknown_character", "unknown_expression", "unknown_variable",
-      "unrenderable_characters", "unreachable_scene",
+      "unrenderable_characters", "unreachable_scene", "animation_invalid",
+      "animation_frames", "animated_gif_raw",
     ]) {
       expect(kinds.has(kind as never), kind).toBe(true);
     }

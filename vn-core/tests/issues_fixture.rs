@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use vn_core::animation::{animated_gif_hint, validate_animation_with_dims};
 use vn_core::{validate_with_coverage, AssetIndex, Issue, IssueKind, Project, Severity};
 
 fn fixture_issues() -> Vec<Issue> {
@@ -98,6 +99,24 @@ fn fixture_issues() -> Vec<Issue> {
         message: "No font is available.".into(),
         params: [("field".to_string(), "font".to_string())].into(),
     });
+    issues.push(animated_gif_hint("assets/images/raw.gif", 12));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/anim.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/other/a.webp"},"scale":0.1,"fps":0}"#,
+        Some(&[(3000, 10), (3000, 10)]),
+    ));
+    let warn_frames = vec![(4, 4); 129];
+    issues.extend(validate_animation_with_dims(
+        "assets/images/anim2.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/anim2.webp"},"scale":0.25}"#,
+        Some(&warn_frames),
+    ));
+    let error_frames = vec![(4, 4); 513];
+    issues.extend(validate_animation_with_dims(
+        "assets/images/anim3.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/anim3.webp"},"scale":0.25}"#,
+        Some(&error_frames),
+    ));
     issues
 }
 

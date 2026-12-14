@@ -246,16 +246,14 @@ fn validate_with_animation_sources(
     issues
 }
 
-fn check_animation_references(
-    project: &Project,
-    assets: &AssetIndex,
-    sources: &crate::animation::AnimationSources,
-) -> Vec<Issue> {
-    let mut refs: Vec<&str> = Vec::new();
+/// Every animation asset referenced by the story frame (expressions + backgrounds;
+/// v6 insert/talk references plug in here).
+pub fn animation_references(project: &Project) -> Vec<String> {
+    let mut refs: Vec<String> = Vec::new();
     for character in project.characters.values() {
         for path in character.expressions.values() {
             if crate::animation::is_animation_path(path) {
-                refs.push(path.as_str());
+                refs.push(path.clone());
             }
         }
     }
@@ -263,22 +261,42 @@ fn check_animation_references(
         for step in &scene.steps {
             if let Step::Background { asset, .. } = step {
                 if crate::animation::is_animation_path(asset) {
-                    refs.push(asset.as_str());
+                    refs.push(asset.clone());
                 }
             }
         }
     }
     refs.sort();
     refs.dedup();
+    refs
+}
+
+fn check_animation_references(
+    project: &Project,
+    assets: &AssetIndex,
+    sources: &crate::animation::AnimationSources,
+) -> Vec<Issue> {
+    let refs = animation_references(project);
     let mut issues = Vec::new();
     let mut validated = BTreeSet::new();
-    for path in refs {
+    for path in refs.iter().map(String::as_str) {
         if let Some(issue) = crate::animation::check_animation_ref(assets, path) {
             issues.push(issue);
             continue;
         }
-        if let Some(issue) = crate::animation::animation_collision(path, assets) {
-            issues.push(issue);
+        if let Some(text) = sources.texts.get(path) {
+            if let Ok(sidecar) = crate::animation::parse_sidecar(path, text) {
+                let mut own: Vec<&str> = Vec::new();
+                match &sidecar.source {
+                    crate::animation::AnimationSource::File { path } => own.push(path),
+                    crate::animation::AnimationSource::Sequence { frames, .. } => {
+                        own.extend(frames.iter().map(String::as_str))
+                    }
+                }
+                if let Some(issue) = crate::animation::animation_collision(path, &own, assets) {
+                    issues.push(issue);
+                }
+            }
         }
         if validated.insert(path.to_string()) {
             if let Some(text) = sources.texts.get(path) {

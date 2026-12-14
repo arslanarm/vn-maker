@@ -182,17 +182,10 @@ pub fn validate_project(
 ) -> Result<ValidationReport, String> {
     let assets = asset_paths(root)?;
     let mut anim_texts = BTreeMap::new();
-    let images = root.join("assets/images");
-    if let Ok(entries) = std::fs::read_dir(&images) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.to_string_lossy().ends_with(".anim.json") {
-                if let (Some(name), Ok(text)) = (
-                    path.file_name().and_then(|n| n.to_str()),
-                    std::fs::read_to_string(&path),
-                ) {
-                    anim_texts.insert(format!("assets/images/{name}"), text);
-                }
+    for asset in list_assets(root)? {
+        if asset.path.ends_with(".anim.json") {
+            if let Ok(text) = std::fs::read_to_string(root.join(&asset.path)) {
+                anim_texts.insert(asset.path, text);
             }
         }
     }
