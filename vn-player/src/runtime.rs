@@ -339,6 +339,7 @@ async fn run_loaded(
         if scene_now != last_scene {
             let saved = story.visual().camera;
             camera_snap(saved);
+            effects_reset(&story.visual().effects);
             anim_reset(AnimPhase::Running);
             preload_scene_animations(&bundle, bundle.project(), &scene_now, &mut ui.textures);
         }
@@ -2038,7 +2039,14 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
-            Event::SceneEffect { .. } | Event::InsertShow { .. } | Event::InsertHide { .. } => {}
+            Event::SceneEffect {
+                effects,
+                duration_ms,
+                easing,
+            } => {
+                effects_start(effects, duration_ms, easing, crate::preview::still());
+            }
+            Event::InsertShow { .. } | Event::InsertHide { .. } => {}
             Event::Camera {
                 zoom,
                 x,
@@ -2458,6 +2466,35 @@ fn draw_all(
     }
 }
 
+thread_local! {
+    static EFFECTS: RefCell<crate::effects::EffectsAnim> =
+        RefCell::new(crate::effects::EffectsAnim::default());
+}
+
+fn effects_reset(settled: &vn_core::model::SceneEffects) {
+    EFFECTS.with(|cell| cell.borrow_mut().snap(settled));
+}
+
+fn effects_start(
+    target: vn_core::model::SceneEffects,
+    duration_ms: u32,
+    easing: vn_core::model::Easing,
+    instant: bool,
+) {
+    EFFECTS.with(|cell| {
+        cell.borrow_mut()
+            .start(target, duration_ms, easing, instant)
+    });
+}
+
+fn effects_tick(dt_ms: f64) {
+    EFFECTS.with(|cell| cell.borrow_mut().tick(dt_ms));
+}
+
+fn effects_current() -> vn_core::model::SceneEffects {
+    EFFECTS.with(|cell| cell.borrow().current().clone())
+}
+
 struct CameraAnim {
     current: CameraState,
     from: CameraState,
@@ -2725,6 +2762,7 @@ fn draw_world(
     sh: f32,
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
+    effects_tick(get_frame_time() as f64 * 1000.0);
     let visual = story.visual();
     let (requested, shake_x, shake_y) = camera_view();
     anim_begin_frame(get_frame_time() as f64 * 1000.0);
@@ -2780,6 +2818,23 @@ fn draw_world(
         draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
     } else if let Some(texture) = &background {
         draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+    }
+    let effects = effects_current();
+    if effects.dim > 0.0 {
+        draw_rectangle(
+            0.0,
+            0.0,
+            sw,
+            sh,
+            Color::from_rgba(0, 0, 0, (effects.dim * 255.0).round() as u8),
+        );
+    }
+    if effects.tint_strength > 0.0 {
+        if let Some(tint) = effects.tint.as_deref() {
+            let mut color = theme_color(tint);
+            color.a = effects.tint_strength as f32;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
+        }
     }
     draw_sprites(
         visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
