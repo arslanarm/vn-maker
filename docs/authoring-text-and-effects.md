@@ -43,8 +43,6 @@ The editor inserts tags around the selection:
 - Skip (Ctrl or the Skip toggle) also ignores pauses.
 - Saving during a pause stores the line text; loading shows the line fully
   revealed with pauses completed.
-- **Instant text speed** (when available) ignores pauses completely so the line
-  appears at once.
 
 ## Scene effects
 
@@ -66,14 +64,15 @@ only** — character sprites, inserts and menus stay sharp.
 - **Insert show** (`insert_show`): give the insert an id (for example `mug`),
   pick an image, position (X/Y as fractions of the frame, default centre),
   width fraction (for example `0.24`), optional height, theme style (see Theme →
-  inserts) and z-order. Showing the same id again replaces it. In v6 an insert
-  can instead be linked to a character expression.
+  inserts) and z-order. Showing the same id again replaces it. An insert can
+  instead be linked to a character and expression (no image asset).
 - **Insert hide** (`insert_hide`) removes it, optionally with a transition.
 - Inserts draw above sprites and below dialogue/choices/menus; they are saved,
   shown in thumbnails/previews, and reset at scene start. They never take clicks.
-- Transition kind (fade, scale, fade_zoom, none), duration, easing and
-  scale-from/to are edited in the step form; leave a field empty to inherit the
-  theme transition (default fade 200 ms).
+- Transition kind (`none`, `fade`, `dissolve`, `slide`, `zoom`, `fade_zoom`),
+  duration and easing are edited in the step form; leave a field empty to inherit
+  the theme transition (default fade 200 ms). Scale-from/to apply only to `zoom`
+  and `fade_zoom`.
 
 ## Caption lines
 
