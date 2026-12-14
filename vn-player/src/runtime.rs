@@ -1780,9 +1780,15 @@ fn load_slot<'a>(
     }
 }
 
+fn decode_thumbnail_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    // Decode by signature: new thumbnails are JPEG, legacy ones are PNG.
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    Some((image.width(), image.height(), image.into_raw()))
+}
+
 fn decode_thumbnail(bytes: &[u8]) -> Option<Texture2D> {
-    let image = Image::from_file_with_format(bytes, Some(ImageFormat::Png)).ok()?;
-    Some(Texture2D::from_image(&image))
+    let (width, height, rgba) = decode_thumbnail_rgba(bytes)?;
+    Some(Texture2D::from_rgba8(width as u16, height as u16, &rgba))
 }
 
 fn load_thumbs(store: &Store, theme: &Theme) -> Vec<Option<Texture2D>> {
@@ -1828,14 +1834,7 @@ fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let height = ((width as u64 * source_h as u64 / source_w as u64) as u32).max(1);
     let resized =
         image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Triangle);
-    let mut out = Vec::new();
-    image::DynamicImage::ImageRgba8(resized)
-        .write_to(
-            &mut std::io::Cursor::new(&mut out),
-            image::ImageOutputFormat::Png,
-        )
-        .ok()?;
-    Some(out)
+    crate::thumbnail::fit_for_size(&resized, matches!(size, Thumbnail::Large))
 }
 
 fn read_slots(store: &Store) -> Vec<Option<SaveSlot>> {
@@ -6605,5 +6604,26 @@ mod tests {
         let buttons = quick_buttons(&theme);
         assert_eq!(buttons.len(), 1);
         assert_eq!(buttons[0].action, QuickAction::Save);
+    }
+    #[test]
+    fn thumbnails_decode_new_jpeg_and_legacy_png() {
+        let src = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+        let jpeg = crate::thumbnail::fit_for_size(&src, false).expect("jpeg");
+        assert!(
+            decode_thumbnail_rgba(&jpeg).is_some(),
+            "new JPEG thumbnail decodes"
+        );
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(src)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                image::ImageOutputFormat::Png,
+            )
+            .unwrap();
+        assert!(
+            decode_thumbnail_rgba(&png).is_some(),
+            "legacy PNG thumbnail decodes"
+        );
+        assert!(decode_thumbnail_rgba(b"not an image").is_none());
     }
 }

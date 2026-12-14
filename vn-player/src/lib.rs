@@ -29,6 +29,8 @@ pub mod audio;
 pub mod blur;
 pub mod effects;
 pub mod rich_layout;
+#[cfg(feature = "runtime")]
+pub mod thumbnail;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod audio_probe;

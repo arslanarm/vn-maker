@@ -571,7 +571,7 @@ pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Ve
                     &format!("extras_order[{i}]"),
                     "duplicate_id",
                     format!("extras_order repeats \"{item}\"."),
-                    &[("value", item)],
+                    &[("id", item), ("value", item)],
                 ));
             }
         }
@@ -775,5 +775,51 @@ mod tests {
         assert!(!s.is_empty());
         s.splash.clear();
         assert!(s.is_empty());
+    }
+    #[test]
+    fn screens_reasons_constant_matches_every_reason_validate_emits() {
+        let proj = project();
+        let assets = assets();
+        let mut reasons = std::collections::BTreeSet::new();
+        let mut collect = |screens: &Screens| {
+            for issue in validate(screens, &proj, &assets) {
+                if let Some(reason) = issue.params.get("reason") {
+                    reasons.insert(reason.clone());
+                }
+            }
+        };
+        let bad_version = Screens {
+            screens_version: 0,
+            ..Screens::default()
+        };
+        collect(&bad_version);
+        let long = "x".repeat(2100);
+        let cases = [
+            r#"{"help":[{"id":"h","title":"H","rows":[]}],"credits":[{"id":"c","title":"C","sections":[]}],"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}}]}"#.to_string(),
+            r#"{"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}},{"id":"a","title":"B","description":"E","condition":{"all":[]}}]}"#.into(),
+            r#"{"achievements":[{"id":"Bad Id","title":"A","description":"D","condition":{"all":[]}}]}"#.into(),
+            r#"{"splash":[{"id":"s","text":" "}]}"#.into(),
+            r#"{"achievements":[{"id":"a","title":"A","description":"D","icon":"assets/images/nope.png","condition":{"all":[]}}]}"#.into(),
+            r#"{"achievements":[{"id":"a","title":"A","description":"D","icon":"images/x.png","condition":{"all":[]}}]}"#.into(),
+            r#"{"jukebox":{"tracks":[{"id":"t","title":"T","asset":"assets/audio/missing.ogg","requires_achievement":"nope"}]}}"#.into(),
+            r#"{"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[{"variable":"nope","op":"eq","value":true}]}}]}"#.into(),
+            r#"{"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[{"variable":"score","op":"eq","value":true}]}}]}"#.into(),
+            r#"{"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[{"variable":"met_anna","op":"gt","value":true}]}}]}"#.into(),
+            r#"{"extras_order":["bogus"]}"#.into(),
+            r#"{"extras_order":["jukebox","jukebox"]}"#.into(),
+            r#"{"splash":[{"id":"s","text":"x","duration_ms":70000}]}"#.into(),
+            format!(r#"{{"splash":[{{"id":"s","text":"{long}"}}]}}"#),
+        ];
+        for case in cases {
+            collect(&Screens::from_json(&case).unwrap());
+        }
+        let expected: std::collections::BTreeSet<String> = SCREENS_REASONS
+            .iter()
+            .map(|reason| (*reason).to_string())
+            .collect();
+        assert_eq!(
+            reasons, expected,
+            "SCREENS_REASONS must match emitted reasons"
+        );
     }
 }
