@@ -1514,7 +1514,7 @@ impl<'a> Validator<'a> {
                             TransitionContext::Scene,
                         );
                         if matches!(option.then, crate::model::StepThen::Continue(_))
-                            && t.kind != TransitionKind::None
+                            && t.kind.is_some_and(|kind| kind != TransitionKind::None)
                         {
                             self.push(
                                 Severity::Warning,
@@ -1832,7 +1832,19 @@ impl<'a> Validator<'a> {
                                 &[("id", h.id.as_str()), ("reason", "tiny_target")],
                             );
                         }
-                        let _ = (x, y);
+                        let in_4_3 = *x >= 0.125 && x + w <= 0.875 && *y >= 0.0 && y + hh <= 1.0;
+                        let in_21_9 = *x >= 0.0 && x + w <= 1.0 && *y >= 0.119 && y + hh <= 0.881;
+                        if !in_4_3 && !in_21_9 {
+                            self.push(
+                                Severity::Warning,
+                                IssueKind::HotspotInvalid,
+                                Some(scene),
+                                Some(step_index),
+                                &format!("{hf}.area"),
+                                "Hotspot may be outside the visible frame at 4:3 or 21:9.".into(),
+                                &[("id", h.id.as_str()), ("reason", "aspect_outside")],
+                            );
+                        }
                     }
                     Some(HotspotArea::Polygon { points }) if !points.is_empty() => {
                         let minx = points.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
@@ -2084,56 +2096,22 @@ impl<'a> Validator<'a> {
         field: &str,
         t: &crate::model::Transition,
     ) {
-        use crate::model::TransitionKind;
-        let allowed = matches!(
-            t.kind,
-            TransitionKind::None
-                | TransitionKind::Fade
-                | TransitionKind::Dissolve
-                | TransitionKind::Slide
-                | TransitionKind::Zoom
-                | TransitionKind::FadeZoom
-        );
-        if !allowed {
-            self.push(
-                Severity::Error,
-                IssueKind::InsertValue,
-                Some(scene),
-                step,
-                field,
-                format!("Transition kind {:?} is not allowed on inserts.", t.kind),
-                &[("reason", "transition_kind")],
-            );
-        }
-        if !(0.0..=5000.0).contains(&t.duration_ms) || !t.duration_ms.is_finite() {
-            self.push(
-                Severity::Error,
-                IssueKind::InsertValue,
-                Some(scene),
-                step,
-                field,
-                format!(
-                    "Transition duration_ms must be 0..=5000 (got {}).",
-                    t.duration_ms
-                ),
-                &[
-                    ("value", &t.duration_ms.to_string()),
-                    ("reason", "duration"),
-                ],
-            );
-        }
-        for scale in [t.scale_from, t.scale_to].into_iter().flatten() {
-            if !(0.1..=4.0).contains(&scale) || !scale.is_finite() {
-                self.push(
-                    Severity::Error,
-                    IssueKind::InsertValue,
-                    Some(scene),
-                    step,
-                    field,
-                    format!("Transition scale must be 0.1..=4 (got {scale})."),
-                    &[("value", &scale.to_string()), ("reason", "scale")],
-                );
+        for problem in
+            crate::transitions::validate(t, crate::transitions::TransitionContext::Insert)
+        {
+            let mut params = vec![("reason", problem.reason)];
+            if let Some(value) = problem.value.as_deref() {
+                params.push(("value", value));
             }
+            self.push(
+                Severity::Error,
+                IssueKind::InsertValue,
+                Some(scene),
+                step,
+                field,
+                problem.message,
+                &params,
+            );
         }
     }
 

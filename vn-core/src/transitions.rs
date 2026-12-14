@@ -1,6 +1,7 @@
-//! Shared transition validation rules and scene-change priority resolver.
+//! Shared transition patch validation, field-wise resolver and scene-change
+//! priority (explicit > source exit > target enter > theme).
 
-use crate::model::{Transition, TransitionDirection, TransitionKind};
+use crate::model::{Easing, Transition, TransitionDirection, TransitionKind, TransitionPhase};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransitionContext {
@@ -39,8 +40,18 @@ pub struct TransitionProblem {
     pub value: Option<String>,
 }
 
-/// Validate one transition value in its context. Unknown fields/kinds are
-/// already rejected by serde; this checks policy and value ranges.
+pub const TRANSITION_REASONS: &[&str] = &[
+    "kind",
+    "duration",
+    "wait",
+    "scale",
+    "phase",
+    "color",
+    "direction",
+    "continue_transition",
+];
+
+/// Validate present fields of a transition patch in its context.
 pub fn validate(t: &Transition, context: TransitionContext) -> Vec<TransitionProblem> {
     let mut out = Vec::new();
     let mut push = |reason: &'static str, message: String, value: Option<String>| {
@@ -50,27 +61,25 @@ pub fn validate(t: &Transition, context: TransitionContext) -> Vec<TransitionPro
             value,
         });
     };
-    if !context.allows(t.kind) {
-        push(
-            "kind",
-            format!(
-                "Transition kind {:?} is not allowed in this context.",
-                t.kind
-            ),
-            Some(format!("{:?}", t.kind)),
-        );
+    if let Some(kind) = t.kind {
+        if !context.allows(kind) {
+            push(
+                "kind",
+                format!("Transition kind {kind:?} is not allowed in this context."),
+                Some(format!("{kind:?}")),
+            );
+        }
     }
-    if !t.duration_ms.is_finite() || !(0.0..=5000.0).contains(&t.duration_ms) {
-        push(
-            "duration",
-            format!(
-                "Transition duration_ms must be 0..=5000 (got {}).",
-                t.duration_ms
-            ),
-            Some(t.duration_ms.to_string()),
-        );
+    if let Some(duration) = t.duration_ms {
+        if !duration.is_finite() || !(0.0..=5000.0).contains(&duration) {
+            push(
+                "duration",
+                format!("Transition duration_ms must be 0..=5000 (got {duration})."),
+                Some(duration.to_string()),
+            );
+        }
     }
-    if context.is_full_frame() && t.wait {
+    if t.wait == Some(true) && context.is_full_frame() {
         push(
             "wait",
             "Transition wait is only valid for element transitions.".into(),
@@ -79,13 +88,16 @@ pub fn validate(t: &Transition, context: TransitionContext) -> Vec<TransitionPro
     }
     for (name, scale) in [("scale_from", t.scale_from), ("scale_to", t.scale_to)] {
         if let Some(scale) = scale {
-            if !matches!(t.kind, TransitionKind::Zoom | TransitionKind::FadeZoom) {
-                push(
-                    "scale",
-                    format!("{name} is only valid on zoom/fade_zoom transitions."),
-                    Some(scale.to_string()),
-                );
-            } else if !scale.is_finite() || !(0.1..=4.0).contains(&scale) {
+            if let Some(kind) = t.kind {
+                if !matches!(kind, TransitionKind::Zoom | TransitionKind::FadeZoom) {
+                    push(
+                        "scale",
+                        format!("{name} is only valid on zoom/fade_zoom transitions."),
+                        Some(scale.to_string()),
+                    );
+                }
+            }
+            if !scale.is_finite() || !(0.1..=4.0).contains(&scale) {
                 push(
                     "scale",
                     format!("{name} must be 0.1..=4 (got {scale})."),
@@ -94,7 +106,7 @@ pub fn validate(t: &Transition, context: TransitionContext) -> Vec<TransitionPro
             }
         }
     }
-    if t.phase.is_some() && !(context.is_full_frame() && t.kind == TransitionKind::Fade) {
+    if t.phase.is_some() && !(context.is_full_frame() && t.kind == Some(TransitionKind::Fade)) {
         push(
             "phase",
             "phase is only valid on full-frame fade transitions.".into(),
@@ -126,16 +138,17 @@ pub fn validate(t: &Transition, context: TransitionContext) -> Vec<TransitionPro
             TransitionDirection::In | TransitionDirection::Out
         );
         let ok = match t.kind {
-            TransitionKind::Slide | TransitionKind::Push | TransitionKind::Wipe => horizontal,
-            TransitionKind::Zoom | TransitionKind::FadeZoom => scale_dir,
-            _ => false,
+            Some(TransitionKind::Slide | TransitionKind::Push | TransitionKind::Wipe) => horizontal,
+            Some(TransitionKind::Zoom | TransitionKind::FadeZoom) => scale_dir,
+            Some(_) => false,
+            None => true,
         };
         if !ok {
             push(
                 "direction",
                 format!(
-                    "Transition direction {:?} is not valid for kind {:?}.",
-                    direction, t.kind
+                    "Transition direction {direction:?} is not valid for kind {:?}.",
+                    t.kind
                 ),
                 Some(format!("{direction:?}")),
             );
@@ -144,29 +157,160 @@ pub fn validate(t: &Transition, context: TransitionContext) -> Vec<TransitionPro
     out
 }
 
+/// Concrete transition the runtime works with after merging patches/defaults.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedTransition {
+    pub kind: TransitionKind,
+    pub duration_ms: f64,
+    pub easing: Easing,
+    pub direction: Option<TransitionDirection>,
+    pub color: String,
+    pub phase: TransitionPhase,
+    pub scale_from: f64,
+    pub scale_to: f64,
+    pub skippable: bool,
+    pub wait: bool,
+}
+
+impl Default for ResolvedTransition {
+    fn default() -> Self {
+        ResolvedTransition {
+            kind: TransitionKind::None,
+            duration_ms: 0.0,
+            easing: Easing::EaseInOut,
+            direction: None,
+            color: "#000000".into(),
+            phase: TransitionPhase::OutIn,
+            scale_from: 0.92,
+            scale_to: 1.0,
+            skippable: true,
+            wait: false,
+        }
+    }
+}
+
+impl ResolvedTransition {
+    pub fn is_none(&self) -> bool {
+        self.kind == TransitionKind::None
+    }
+}
+
+/// Field-wise merge: patches are ordered highest priority first; each present
+/// field wins, absent fields fall through to the next patch/theme default.
+/// An explicit `kind: "none"` disables the transition.
+pub fn resolve(
+    patch_chain: &[Option<&Transition>],
+    theme_default: Option<&Transition>,
+) -> ResolvedTransition {
+    let mut out = ResolvedTransition::default();
+    let patches = patch_chain.iter().flatten().copied().chain(theme_default);
+    let mut kind: Option<TransitionKind> = None;
+    let mut duration = None;
+    let mut easing = None;
+    let mut direction = None;
+    let mut color = None;
+    let mut phase = None;
+    let mut scale_from = None;
+    let mut scale_to = None;
+    let mut skippable = None;
+    let mut wait = None;
+    for patch in patches {
+        if kind.is_none() {
+            kind = patch.kind;
+        }
+        if duration.is_none() {
+            duration = patch.duration_ms;
+        }
+        if easing.is_none() {
+            easing = patch.easing;
+        }
+        if direction.is_none() {
+            direction = patch.direction;
+        }
+        if color.is_none() {
+            color = patch.color.clone();
+        }
+        if phase.is_none() {
+            phase = patch.phase;
+        }
+        if scale_from.is_none() {
+            scale_from = patch.scale_from;
+        }
+        if scale_to.is_none() {
+            scale_to = patch.scale_to;
+        }
+        if skippable.is_none() {
+            skippable = patch.skippable;
+        }
+        if wait.is_none() {
+            wait = patch.wait;
+        }
+    }
+    if let Some(kind) = kind {
+        out.kind = kind;
+    }
+    if let Some(duration) = duration {
+        out.duration_ms = duration;
+    }
+    if let Some(easing) = easing {
+        out.easing = easing;
+    }
+    out.direction = direction;
+    if let Some(color) = color {
+        out.color = color;
+    }
+    if let Some(phase) = phase {
+        out.phase = phase;
+    }
+    if let Some(v) = scale_from {
+        out.scale_from = v;
+    }
+    if let Some(v) = scale_to {
+        out.scale_to = v;
+    }
+    if let Some(v) = skippable {
+        out.skippable = v;
+    }
+    if let Some(v) = wait {
+        out.wait = v;
+    }
+    if out.kind == TransitionKind::None {
+        out.duration_ms = 0.0;
+    }
+    out
+}
+
+/// Built-in insert fallback: theme `transitions.show`, otherwise fade 200 ms.
+pub fn insert_fallback(theme_show: Option<&Transition>) -> Transition {
+    let fallback = Transition {
+        kind: Some(TransitionKind::Fade),
+        duration_ms: Some(200.0),
+        easing: Some(Easing::EaseInOut),
+        skippable: Some(true),
+        ..Transition::default()
+    };
+    let base = theme_show.cloned().unwrap_or_default();
+    Transition {
+        kind: base.kind.or(fallback.kind),
+        duration_ms: base.duration_ms.or(fallback.duration_ms),
+        easing: base.easing.or(fallback.easing),
+        direction: base.direction,
+        color: base.color,
+        phase: base.phase,
+        scale_from: base.scale_from,
+        scale_to: base.scale_to,
+        skippable: base.skippable.or(fallback.skippable),
+        wait: base.wait,
+    }
+}
+
 /// Scene-change priority: explicit step/jump/option > source exit > target
-/// enter > theme default > built-in none. An explicit `kind:"none"` disables.
+/// enter > theme. Each level merges field-wise.
 pub fn resolve_scene_change(
     explicit: Option<&Transition>,
     source_exit: Option<&Transition>,
     target_enter: Option<&Transition>,
     theme: Option<&Transition>,
-) -> Transition {
-    explicit
-        .or(source_exit)
-        .or(target_enter)
-        .or(theme)
-        .cloned()
-        .unwrap_or_default()
+) -> ResolvedTransition {
+    resolve(&[explicit, source_exit, target_enter], theme)
 }
-
-pub const TRANSITION_REASONS: &[&str] = &[
-    "kind",
-    "duration",
-    "wait",
-    "scale",
-    "phase",
-    "color",
-    "direction",
-    "continue_transition",
-];

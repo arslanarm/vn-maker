@@ -61,26 +61,27 @@ fn v6_to_v7_keeps_data_and_validates_transition_policy() {
     assert!(!TransitionContext::Move.allows(TransitionKind::Fade));
 
     let explicit = Transition {
-        kind: TransitionKind::Slide,
-        duration_ms: 100.0,
+        kind: Some(TransitionKind::Slide),
         ..Transition::default()
     };
     let exit = Transition {
-        kind: TransitionKind::Fade,
+        kind: Some(TransitionKind::Fade),
         ..Transition::default()
     };
     let enter = Transition {
-        kind: TransitionKind::Dissolve,
+        kind: Some(TransitionKind::Dissolve),
         ..Transition::default()
     };
     let theme = Transition {
-        kind: TransitionKind::Zoom,
+        kind: Some(TransitionKind::Fade),
+        duration_ms: Some(400.0),
+        easing: Some(vn_core::model::Easing::Linear),
         ..Transition::default()
     };
-    assert_eq!(
-        resolve_scene_change(Some(&explicit), Some(&exit), Some(&enter), Some(&theme)).kind,
-        TransitionKind::Slide
-    );
+    let merged = resolve_scene_change(Some(&explicit), Some(&exit), Some(&enter), Some(&theme));
+    assert_eq!(merged.kind, TransitionKind::Slide);
+    assert_eq!(merged.duration_ms, 400.0, "absent fields inherit theme");
+    assert_eq!(merged.easing, vn_core::model::Easing::Linear);
     assert_eq!(
         resolve_scene_change(None, Some(&exit), Some(&enter), Some(&theme)).kind,
         TransitionKind::Fade
@@ -90,11 +91,49 @@ fn v6_to_v7_keeps_data_and_validates_transition_policy() {
         TransitionKind::Dissolve
     );
     assert_eq!(
-        resolve_scene_change(None, None, None, Some(&theme)).kind,
+        resolve_scene_change(
+            None,
+            None,
+            None,
+            Some(&Transition {
+                kind: Some(TransitionKind::Zoom),
+                ..Transition::default()
+            })
+        )
+        .kind,
         TransitionKind::Zoom
     );
+    let none = Transition {
+        kind: Some(TransitionKind::None),
+        ..Transition::default()
+    };
     assert_eq!(
-        resolve_scene_change(Some(&Transition::default()), Some(&exit), None, None).kind,
+        resolve_scene_change(Some(&none), Some(&exit), None, Some(&theme)).kind,
         TransitionKind::None
+    );
+
+    // v6 insert fallback: theme transitions.show, else fade 200.
+    let fallback = vn_core::transitions::insert_fallback(None);
+    assert_eq!(fallback.kind, Some(TransitionKind::Fade));
+    assert_eq!(fallback.duration_ms, Some(200.0));
+    let from_theme = vn_core::transitions::insert_fallback(Some(&Transition {
+        kind: Some(TransitionKind::Dissolve),
+        ..Transition::default()
+    }));
+    assert_eq!(from_theme.kind, Some(TransitionKind::Dissolve));
+    assert_eq!(from_theme.duration_ms, Some(200.0));
+
+    // Partial transition round-trips without adding absent fields.
+    let project_json = vn_core::Project::from_files({
+        let mut f: BTreeMap<String, String> = BTreeMap::new();
+        f.insert("project.json".into(), r#"{"format_version":6,"title":"T","start_scene":"s","variables":[]}"#.into());
+        f.insert("scenes/s.json".into(), r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"jump","id":"j","to":"s","transition":{"kind":"slide"}}],"exit":{"type":"end"}}"#.into());
+        f
+    }).unwrap().to_files().unwrap();
+    assert!(
+        project_json["scenes/s.json"]
+            .contains("\"transition\": {\n        \"kind\": \"slide\"\n      }"),
+        "{}",
+        project_json["scenes/s.json"]
     );
 }

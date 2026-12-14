@@ -1728,3 +1728,46 @@ fn template_current_declares_no_screens_or_animations_yet() {
     assert_eq!(meta.animations_version, 0);
     assert_eq!(meta.screens_version, 0);
 }
+
+#[test]
+fn template_gate_refuses_hotspots_until_player_supports_them() {
+    let dir = temp_dir("hotspots-gate");
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"hotspots","id":"h","hotspots":[{"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"goto":"s"}}]}"#,
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let text = err.to_string();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(text.contains("supports hotspots v0"), "{text}");
+    assert!(text.contains("project has hotspots v1"), "{text}");
+    std::fs::write(
+        templates.join("linux/template.json"),
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":0,"hotspots_version":1,"player_version":"new"}"#,
+    )
+    .unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(vn_export::TemplateMeta::current().hotspots_version, 0);
+    std::fs::remove_dir_all(dir).ok();
+}

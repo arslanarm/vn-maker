@@ -626,14 +626,18 @@ pub enum TransitionPhase {
     In,
 }
 
-/// Shared transition shape folded into project v6 (inserts and later v7 steps).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Shared transition patch folded into project v6/v7. Absent fields are
+/// `None` and inherit field-wise from lower-priority patches/theme defaults.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Transition {
-    pub kind: TransitionKind,
-    pub duration_ms: f64,
-    pub easing: Easing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TransitionKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub easing: Option<Easing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<TransitionDirection>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -644,25 +648,10 @@ pub struct Transition {
     pub scale_from: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale_to: Option<f64>,
-    pub skippable: bool,
-    pub wait: bool,
-}
-
-impl Default for Transition {
-    fn default() -> Self {
-        Transition {
-            kind: TransitionKind::None,
-            duration_ms: 0.0,
-            easing: Easing::EaseInOut,
-            direction: None,
-            color: None,
-            phase: None,
-            scale_from: None,
-            scale_to: None,
-            skippable: true,
-            wait: false,
-        }
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skippable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wait: Option<bool>,
 }
 
 /// Settled background filter state.
