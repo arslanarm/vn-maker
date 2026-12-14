@@ -20,7 +20,7 @@ fn candidates(
     resource_dir: Option<&Path>,
     env: Option<&OsStr>,
     cwd: &Path,
-    manifest_dir: &Path,
+    _manifest_dir: &Path,
 ) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(resources) = resource_dir {
@@ -39,7 +39,7 @@ fn candidates(
         here = dir.parent();
     }
     #[cfg(debug_assertions)]
-    out.push(manifest_dir.join("../../dist/templates"));
+    out.push(_manifest_dir.join("../../dist/templates"));
     out
 }
 
