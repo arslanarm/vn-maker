@@ -296,8 +296,6 @@ fn start_story<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn v6_rich_text_is_plain_for_display() {
         assert_eq!(crate::display_text("Hmm {{sigh}"), "Hmm {sigh}");
