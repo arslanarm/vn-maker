@@ -428,6 +428,7 @@ fn settings_are_sanitised() {
         skip_unread: true,
         music_volume: 5.0,
         sound_volume: f32::NAN,
+        reduce_motion: true,
     };
     let safe = bad.sanitized();
     assert_eq!(safe.text_speed, Settings::TEXT_SPEED_MIN);
@@ -435,6 +436,7 @@ fn settings_are_sanitised() {
     assert!(safe.auto_advance && safe.skip_unread);
     assert_eq!(safe.music_volume, 1.0);
     assert_eq!(safe.sound_volume, Settings::default().sound_volume);
+    assert!(safe.reduce_motion);
 
     // Parsing user-editable JSON applies the same clamping.
     let json = r#"{
