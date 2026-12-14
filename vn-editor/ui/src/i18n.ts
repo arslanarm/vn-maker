@@ -313,6 +313,10 @@ export const en = {
   "graph.and": "and",
   "graph.missing": "⚠ missing: {target}",
   "graph.openScene": "Open scene",
+  "graph.arrange": "Arrange",
+  "graph.hint": "Left to right: start on the left, endings on the right. Amber dashed arrows point back (loops).",
+  "problems.severity.error": "Error",
+  "problems.severity.warning": "Warning",
 
   "theme.title": "Theme",
   "theme.search": "Search theme settings",
@@ -737,6 +741,10 @@ const ru: Record<MessageKey, string> = {
   "graph.and": "и",
   "graph.missing": "⚠ нет: {target}",
   "graph.openScene": "Открыть сцену",
+  "graph.arrange": "Упорядочить",
+  "graph.hint": "Слева направо: старт слева, концовки справа. Янтарные пунктирные стрелки ведут назад (циклы).",
+  "problems.severity.error": "Ошибка",
+  "problems.severity.warning": "Предупреждение",
 
   "theme.title": "Тема",
   "theme.search": "Поиск настроек темы",

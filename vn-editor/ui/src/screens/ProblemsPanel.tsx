@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Issue } from "../gen/Issue";
 import { t } from "../i18n";
 import { filterIssues, problemCounts, type ProblemTab } from "../problems/filter";
-import { issueText } from "../problems/translate";
+import { issueDetail, issueText } from "../problems/translate";
 import { useEditor } from "../store";
 
 const TABS: { id: ProblemTab; labelKey: Parameters<typeof t>[0] }[] = [
@@ -92,8 +92,9 @@ function Group({
                 title={location}
                 onClick={() => onPick(issue)}
               >
-                <span className="badge">{issue.severity}</span>
+                <span className="badge">{issue.severity === "error" ? t("problems.severity.error") : t("problems.severity.warning")}</span>
                 <span className="issue-message">{issueText(issue)}</span>
+                {issueDetail(issue) && <span className="muted issue-detail">{issueDetail(issue)}</span>}
                 {location && <span className="muted issue-location">{location}</span>}
               </button>
             </li>

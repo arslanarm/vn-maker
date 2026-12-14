@@ -329,11 +329,10 @@ function GraphCanvas({
     <div className="graph-shell">
       <div className="graph-toolbar">
         <button className="small" onClick={arrange}>
-          Arrange
+          {t("graph.arrange")}
         </button>
         <span className="muted">
-          Left to right: start on the left, endings on the right. Amber dashed
-          arrows point back (loops).
+          {t("graph.hint")}
         </span>
       </div>
       <div className="graph-view">

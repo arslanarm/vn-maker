@@ -276,7 +276,7 @@ export function createBranchCase(project: Project, sceneId: string): BranchCase 
   return { condition: emptyCondition(), target };
 }
 
-export function stepSummary(step: Step): string {
+export function stepSummary(step: Step, variables: Variable[] = []): string {
   switch (step.type) {
     case "background":
       return step.asset || t("summary.noImage");
@@ -297,7 +297,16 @@ export function stepSummary(step: Step): string {
     case "sound":
       return step.asset || t("summary.noSound");
     case "set":
-      return `${step.variable || "?"} = ${String(step.value)}`;
+      {
+        const variable = variables.find((item) => item.id === step.variable);
+        const value =
+          variable?.kind === "bool"
+            ? step.value
+              ? t("project.yes")
+              : t("project.no")
+            : String(step.value);
+        return `${step.variable || "?"} = ${value}`;
+      }
   }
 }
 

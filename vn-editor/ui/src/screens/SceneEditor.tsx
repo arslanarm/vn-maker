@@ -264,6 +264,7 @@ export function SceneEditor() {
                         <SortableStep
                           key={item.id}
                           step={item}
+                          variables={snapshot.project.meta.variables}
                           index={index}
                           active={index === stepIndex}
                           onSelect={() => setStepIndex(index)}
@@ -315,8 +316,13 @@ export function SceneEditor() {
   );
 }
 
+function variableKindLabel(kind: VariableKind): string {
+  return t(kind === "bool" ? "project.kind.bool" : kind === "int" ? "project.kind.int" : "project.kind.text");
+}
+
 function SortableStep({
   step,
+  variables,
   index,
   active,
   onSelect,
@@ -325,6 +331,7 @@ function SortableStep({
   onRemove,
 }: {
   step: Step;
+  variables: Variable[];
   index: number;
   active: boolean;
   onSelect: () => void;
@@ -365,7 +372,7 @@ function SortableStep({
       </button>
       <button className={active ? "step active" : "step"} onClick={onSelect}>
         <span className="step-kind">{t(step.type === "background" ? "step.background" : step.type === "show" ? "step.show" : step.type === "hide" ? "step.hide" : step.type === "line" ? "step.line" : step.type === "music" ? "step.music" : step.type === "sound" ? "step.sound" : step.type === "choice" ? "step.choice" : step.type === "jump" ? "step.jump" : "step.set")}</span>
-        <span>{stepSummary(step)}</span>
+        <span>{stepSummary(step, variables)}</span>
       </button>
       <div className="step-buttons">
         <button className="icon" title={t("scene.duplicate")} onClick={onDuplicate}>
@@ -690,7 +697,7 @@ function VariableSelect({
         {variables.length === 0 && <option value="">{t("scene.noVariables")}</option>}
         {variables.map((variable) => (
           <option key={variable.id} value={variable.id}>
-            {variable.id} ({variable.kind})
+            {variable.id} ({variableKindLabel(variable.kind)})
           </option>
         ))}
       </select>
@@ -743,8 +750,8 @@ function ValueField({
           value={String(value)}
           onChange={(event) => onChange(event.target.value === "true")}
         >
-          <option value="true">true</option>
-          <option value="false">false</option>
+          <option value="true">{t("project.yes")}</option>
+          <option value="false">{t("project.no")}</option>
         </select>
       </label>
     );

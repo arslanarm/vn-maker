@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Condition } from "../gen/Condition";
+import { setCurrentLocale } from "../i18n";
 import {
   caseLabel,
   choiceLabel,
@@ -43,6 +44,19 @@ describe("condition formatting", () => {
     expect(formatValue(true)).toBe("true");
     expect(formatValue(0)).toBe("0");
     expect(formatValue("Привет")).toBe('"Привет"');
+  });
+
+  it("uses Russian yes/no for boolean values", () => {
+    setCurrentLocale("ru");
+    try {
+      expect(formatValue(true)).toBe("Да");
+      expect(formatValue(false)).toBe("Нет");
+      expect(formatComparison({ variable: "has_key", op: "eq", value: true })).toBe(
+        "has_key = Да",
+      );
+    } finally {
+      setCurrentLocale("en");
+    }
   });
 
   it("labels choice and branch-case edges", () => {

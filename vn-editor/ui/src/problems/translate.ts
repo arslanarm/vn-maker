@@ -30,3 +30,11 @@ export function issueText(issue: Issue): string {
   const key = ISSUE_KEYS[issue.kind as IssueKind];
   return key ? t(key) : issue.message;
 }
+
+/// The original English sentence carries the concrete file/path/id detail that
+/// Issue does not expose as structured params yet. In Russian it is shown
+/// under the translated summary; in English it is already the main line.
+export function issueDetail(issue: Issue): string | null {
+  if (getLocale() !== "ru") return null;
+  return ISSUE_KEYS[issue.kind as IssueKind] ? issue.message : null;
+}

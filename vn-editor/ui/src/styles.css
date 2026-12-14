@@ -247,6 +247,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 }
 .issue-row.error { border-left-color: #a5495b; }
 .issue-message { font-weight: 500; }
+.issue-detail { grid-column: 2; font-size: 0.88em; }
 .issue-location { grid-column: 2; }
 .graph-handle { width: 6px; height: 6px; background: #6f95dd; border: 0; }
 .react-flow__minimap { background: #0f1420; }
