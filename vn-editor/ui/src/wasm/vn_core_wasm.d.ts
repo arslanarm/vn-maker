@@ -2,6 +2,11 @@
 /* eslint-disable */
 
 /**
+ * Core info hint for a raw animated GIF (`animated_gif_hint`), as JSON Issue.
+ */
+export function animated_gif_hint(path: string, frames: number): string;
+
+/**
  * Parse rich text leniently into runs, controls, tags, plain text and
  * diagnostics with source spans. Always returns JSON for the editor.
  */
@@ -37,6 +42,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly animated_gif_hint: (a: number, b: number, c: number) => [number, number];
     readonly parse_rich_text: (a: number, b: number) => [number, number];
     readonly validate_animation_sidecar: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly validate_project: (a: number, b: number, c: number, d: number) => [number, number];

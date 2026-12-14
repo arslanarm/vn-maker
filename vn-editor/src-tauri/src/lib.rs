@@ -61,6 +61,8 @@ pub fn run() {
             commands::project_reveal,
             commands::assets_list,
             commands::assets_import,
+            commands::animation_import,
+            commands::animation_info,
             commands::assets_delete,
             commands::assets_rename,
             commands::asset_preview,

@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use vn_core::model::{Exit, Project, Step};
 
+pub use animations::animation_info;
 pub use export::{
     export, ExportError, ExportOptions, ExportReport, ExportTarget, TemplateMeta,
     TEMPLATE_META_FILE,

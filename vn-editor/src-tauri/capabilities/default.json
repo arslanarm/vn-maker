@@ -18,6 +18,8 @@
     "allow-project-reveal",
     "allow-assets-list",
     "allow-assets-import",
+    "allow-animation-import",
+    "allow-animation-info",
     "allow-assets-delete",
     "allow-assets-rename",
     "allow-asset-preview",

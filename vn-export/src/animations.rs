@@ -155,6 +155,13 @@ fn decode_animation(
     })
 }
 
+/// Decode an animated source enough for editor import: frame count + logical
+/// dimensions (and embedded delays length). Reuses the exporter decoders.
+pub fn animation_info(source: &str, bytes: &[u8]) -> Result<(u32, u32, u32), String> {
+    let (frames, _delays, size) = decode_file(source, bytes)?;
+    Ok((size[0], size[1], frames.len() as u32))
+}
+
 type DecodedFile = (Vec<RgbaImage>, Vec<u32>, [u32; 2]);
 
 fn decode_file(source: &str, bytes: &[u8]) -> Result<DecodedFile, String> {

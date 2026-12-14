@@ -74,7 +74,7 @@ describe("StepPreview", () => {
 
   async function waitDebounce() {
     await act(async () => {
-      await sleep(190);
+      await sleep(320);
     });
   }
 

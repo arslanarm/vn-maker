@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const animated_gif_hint: (a: number, b: number, c: number) => [number, number];
 export const parse_rich_text: (a: number, b: number) => [number, number];
 export const validate_animation_sidecar: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const validate_project: (a: number, b: number, c: number, d: number) => [number, number];

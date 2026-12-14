@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from "react";
+import type { AnimationInfo } from "../api/types";
+import { useEditor } from "../store";
+import { initialFrame, nextFrameIndex, restFrame } from "../assets/animation";
+import { previewFor } from "../assets/preview";
+
+export async function loadAnimationFrames(asset: string): Promise<{ info: AnimationInfo; urls: (string | null)[] }> {
+  const api = useEditor.getState().api;
+  const info = await api.animationInfo(asset);
+  const urls = await Promise.all(info.frames.map((frame) => previewFor(frame)));
+  return { info, urls };
+}
+
+export function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(media.matches);
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+  return reduced;
+}
+
+export function useAnimationPlayback(asset: string, active = true) {
+  const reduced = useReducedMotion();
+  const [info, setInfo] = useState<AnimationInfo | null>(null);
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setInfo(null);
+    setUrls([]);
+    setIndex(0);
+    if (!asset) return;
+    void loadAnimationFrames(asset)
+      .then(({ info: nextInfo, urls: nextUrls }) => {
+        if (!alive) return;
+        setInfo(nextInfo);
+        setUrls(nextUrls);
+        setIndex(initialFrame(nextInfo, reduced));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [asset, reduced]);
+  useEffect(() => {
+    if (!info || urls.length === 0 || !active || reduced) return;
+    if (info.mode === "once" && index >= restFrame(info)) return;
+    const delay = info.delays_ms?.[index] ?? Math.max(10, Math.round(1000 / Math.max(1, info.fps ?? 12)));
+    const timer = window.setTimeout(() => {
+      setIndex((current) => {
+        const next = nextFrameIndex(info, current, 1);
+        return next.index;
+      });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [info, urls, index, active, reduced]);
+  return { info, urls, index, reduced };
+}
+
+export function AnimatedImage({
+  asset,
+  className,
+  alt = "",
+  active = true,
+  onInfo,
+}: {
+  asset: string;
+  className?: string;
+  alt?: string;
+  active?: boolean;
+  onInfo?: (info: AnimationInfo | null) => void;
+}) {
+  const { info, urls, index } = useAnimationPlayback(asset, active);
+  const reported = useRef<AnimationInfo | null>(null);
+  useEffect(() => {
+    if (reported.current !== info) {
+      reported.current = info;
+      onInfo?.(info);
+    }
+  }, [info, onInfo]);
+  const src = urls[index] ?? undefined;
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={alt}
+      data-animation-thumb={asset}
+      data-frame-index={index}
+      data-animation-mode={info?.mode}
+    />
+  );
+}
