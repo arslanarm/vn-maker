@@ -60,6 +60,8 @@ pub enum IssueKind {
     UnknownVariable,
     TypeMismatch,
     UnrenderableCharacters,
+    /// Assets exist but the project has no CREDITS.md/ASSETS.md.
+    MissingCredits,
     /// Export-only: the exporter fell back to a font that cannot render all text.
     FontFallback,
     ThemeValue,
@@ -85,6 +87,7 @@ impl IssueKind {
             IssueKind::UnknownVariable => "unknown_variable",
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
+            IssueKind::MissingCredits => "missing_credits",
             IssueKind::FontFallback => "font_fallback",
             IssueKind::ThemeValue => "theme_value",
             IssueKind::ThemeMissingAsset => "theme_missing_asset",
@@ -131,6 +134,16 @@ pub struct AssetIndex {
 impl AssetIndex {
     pub fn new() -> Self {
         AssetIndex::default()
+    }
+
+    /// True when at least one file under `assets/` is present.
+    pub fn has_assets(&self) -> bool {
+        self.paths.iter().any(|path| path.starts_with("assets/"))
+    }
+
+    /// The project ships a credits file (`CREDITS.md`, else `ASSETS.md`).
+    pub fn has_credits(&self) -> bool {
+        self.paths.contains("CREDITS.md") || self.paths.contains("ASSETS.md")
     }
 
     pub fn from_paths<I, S>(paths: I) -> Self
@@ -230,6 +243,16 @@ impl<'a> Validator<'a> {
         }
         self.check_reachability();
         self.check_cycles();
+        if self.assets.has_assets() && !self.assets.has_credits() {
+            self.push(
+                Severity::Warning,
+                IssueKind::MissingCredits,
+                None,
+                None,
+                "credits",
+                "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.".into(),
+            );
+        }
     }
 
     fn push(

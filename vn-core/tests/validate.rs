@@ -65,6 +65,7 @@ fn base_assets() -> AssetIndex {
         "assets/images/bg.png",
         "assets/images/anna.png",
         "assets/audio/blip.wav",
+        "ASSETS.md",
     ])
 }
 
@@ -437,6 +438,7 @@ fn demo_assets() -> AssetIndex {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo/assets");
     let mut paths = Vec::new();
     collect_files(&assets, &assets, &mut paths);
+    paths.push("ASSETS.md".to_string());
     AssetIndex::from_paths(paths)
 }
 
@@ -690,4 +692,24 @@ fn mid_scene_choice_options_are_validated_and_reachable() {
     assert!(issues
         .iter()
         .any(|i| i.kind == IssueKind::DeadEnd && i.severity == Severity::Error));
+}
+
+#[test]
+fn missing_credits_warns_only_when_assets_exist() {
+    let project = base_project();
+    let no_credits = AssetIndex::from_paths(["assets/images/bg.png"]);
+    let issues = validate(&project, &no_credits);
+    assert!(issues.iter().any(|i| i.kind == IssueKind::MissingCredits
+        && i.severity == Severity::Warning
+        && i.field == "credits"));
+
+    let no_assets = validate(&project, &AssetIndex::new());
+    assert!(!no_assets
+        .iter()
+        .any(|i| i.kind == IssueKind::MissingCredits));
+
+    let with_credits = validate(&base_project(), &base_assets());
+    assert!(!with_credits
+        .iter()
+        .any(|i| i.kind == IssueKind::MissingCredits));
 }

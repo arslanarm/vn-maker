@@ -27,6 +27,8 @@ let wasmReady: Promise<unknown> | null = null;
 let snapshot: ProjectSnapshot | null = null;
 let recent: RecentProject[] = [];
 let lastPath: string | null = null;
+// Root credits files for validation only (never shown in the Assets grid).
+let creditsPaths: string[] = [];
 let savedProject: Project | null = null;
 const previews = new Map<string, string>();
 const contents = new Map<string, number[]>();
@@ -63,7 +65,7 @@ async function validate(
   assets: AssetEntry[],
 ): Promise<ValidationReport> {
   await ensureWasm();
-  const paths = assets.map((asset) => asset.path);
+  const paths = [...assets.map((asset) => asset.path), ...creditsPaths];
   const issues = parseIssues(wasmValidateProject(JSON.stringify(project), paths));
   const themeIssues = theme
     ? parseIssues(wasmValidateTheme(JSON.stringify(theme), paths))
@@ -97,6 +99,7 @@ async function loadDemo(): Promise<ProjectSnapshot> {
   const assets: AssetEntry[] = index.files
     .filter((path) => path.startsWith("assets/"))
     .map((path) => ({ path, kind: fileKind(path), bytes: 0 }));
+  creditsPaths = ["CREDITS.md", "ASSETS.md"].filter((path) => index.files.includes(path));
   const report = await validate(project, theme, assets);
   return {
     project,
@@ -387,6 +390,7 @@ export function resetMock() {
   snapshot = null;
   recent = [];
   lastPath = null;
+  creditsPaths = [];
   savedProject = null;
   previews.clear();
   contents.clear();

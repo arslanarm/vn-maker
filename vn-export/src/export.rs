@@ -97,6 +97,8 @@ pub struct ExportReport {
     pub bundle_size: usize,
     /// Non-blocking validation warnings the artist should know about.
     pub warnings: Vec<Issue>,
+    /// Project credits file copied into `licenses/CREDITS.md`, if any.
+    pub credits: Option<String>,
 }
 
 /// Inputs that come from outside the project folder.
@@ -250,7 +252,9 @@ pub fn export(
     let assets = AssetIndex::from_paths(
         files
             .keys()
-            .filter(|path| path.starts_with("assets/"))
+            .filter(|path| {
+                path.starts_with("assets/") || *path == "CREDITS.md" || *path == "ASSETS.md"
+            })
             .cloned(),
     );
     let mut issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
@@ -305,6 +309,10 @@ pub fn export(
     )?;
 
     say("Packing the game bundle");
+    let credits = ["CREDITS.md", "ASSETS.md"]
+        .into_iter()
+        .find(|path| files.contains_key(*path))
+        .map(str::to_string);
     let bundle = crate::pack_project_with(files, PackOptions { font, font_license })?;
 
     let packed = vn_core::bundle::Bundle::open(&bundle)?;
@@ -357,6 +365,7 @@ pub fn export(
         game_name,
         bundle_size: bundle.len(),
         warnings,
+        credits,
     })
 }
 
@@ -644,7 +653,15 @@ fn license_files(
 
     // One licence per distinct custom theme font, named from the font stem.
     let mut notices_extra: Vec<String> = Vec::new();
+    let mut has_credits = false;
     if let Ok(opened) = vn_core::bundle::Bundle::open(bundle) {
+        if let Some(bytes) = opened
+            .file("CREDITS.md")
+            .or_else(|| opened.file("ASSETS.md"))
+        {
+            files.push(("CREDITS.md".to_string(), bytes.to_vec()));
+            has_credits = true;
+        }
         if let Some(theme) = opened.theme() {
             let mut by_path: std::collections::BTreeMap<
                 String,
@@ -690,6 +707,11 @@ fn license_files(
                 bytes.extend_from_slice(line.as_bytes());
                 bytes.push(b'\n');
             }
+        }
+        if has_credits {
+            bytes.extend_from_slice(
+                b"\nAsset credits: see licenses/CREDITS.md (from the project's CREDITS.md or ASSETS.md).\n",
+            );
         }
         files.push(("THIRD_PARTY.txt".to_string(), bytes));
     }

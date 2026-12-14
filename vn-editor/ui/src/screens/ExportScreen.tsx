@@ -186,6 +186,7 @@ export function ExportScreen() {
             {LABELS[report.target]} · {formatSize(report.bundle_size)}
             {report.warnings.length > 0 &&
               ` · ${report.warnings.length} warning(s) added to Problems`}
+            {` · credits: ${report.credits ?? "none"}`}
           </p>
           <button type="button" onClick={() => void api.revealExport()}>
             Open folder

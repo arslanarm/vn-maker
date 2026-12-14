@@ -56,7 +56,9 @@ fn project_and_theme_validate_without_issues() {
     let assets = vn_core::AssetIndex::from_paths(
         files
             .keys()
-            .filter(|path| path.starts_with("assets/"))
+            .filter(|path| {
+                path.starts_with("assets/") || *path == "CREDITS.md" || *path == "ASSETS.md"
+            })
             .cloned(),
     );
     let issues = vn_core::validate::validate(&project, &assets);

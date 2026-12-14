@@ -95,6 +95,7 @@ export interface ExportReport {
   game_name: string;
   bundle_size: number;
   warnings: Issue[];
+  credits?: string;
 }
 
 export interface NewProjectRequest {

@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn valid_project_is_clean_and_missing_asset_is_an_issue() {
-        let assets = vec!["assets/images/bg.png".to_string()];
+        let assets = vec!["assets/images/bg.png".to_string(), "ASSETS.md".to_string()];
         assert_eq!(
             validate_project(&project_json("assets/images/bg.png"), assets.clone()),
             "[]"
