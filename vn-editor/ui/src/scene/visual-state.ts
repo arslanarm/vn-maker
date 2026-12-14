@@ -17,8 +17,10 @@ export interface VisualStateAt {
     text: string;
     presentation?: string | null;
     caption_style?: string | null;
+    runs?: import("../rich/rich-text").RichRun[];
   } | null;
-  choice: { text: string; target: string }[];
+  captionStyle?: Record<string, unknown> | null;
+  choice: { text: string; target: string; runs?: import("../rich/rich-text").RichRun[] }[];
   assumed: string[];
   finished: boolean;
 }

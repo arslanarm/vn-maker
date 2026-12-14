@@ -4,6 +4,7 @@ import type { Step } from "../gen/Step";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
+import { parseRichText, type RichRun } from "../rich/rich-text";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -133,6 +134,45 @@ export function StepPreview({
         try {
           const next = await visualStateAt(project, scene.id, stepIndex);
           const prev = stepIndex > 0 ? await visualStateAt(project, scene.id, stepIndex - 1) : null;
+          if (cancelled || generation.current !== seq) return;
+          // Enrich the mock/real player state with wasm-parsed rich runs and
+          // resolved caption metadata (the source of truth is the line step).
+          if (next.line) {
+            let runs: RichRun[] | undefined;
+            try {
+              runs = (await parseRichText(next.line.text)).runs;
+            } catch {
+              runs = undefined;
+            }
+            const lineStep = step?.type === "line" ? (step as unknown as { presentation?: string; caption_style?: string }) : null;
+            const caption = (lineStep?.presentation ?? next.line.presentation) === "caption";
+            next.line.presentation = caption ? "caption" : "box";
+            next.line.caption_style = caption ? (lineStep?.caption_style ?? next.line.caption_style ?? "default") : null;
+            if (caption) {
+              next.line.speaker = null;
+              next.line.speaker_name = null;
+              next.line.name_color = null;
+            }
+            next.line.runs = runs;
+          }
+          const enriched: VisualStateAt = next;
+          if (next.choice?.length) {
+            next.choice = await Promise.all(
+              next.choice.map(async (option) => {
+                try {
+                  const runs = (await parseRichText(option.text)).runs;
+                  return { ...option, runs } as typeof option & { runs?: RichRun[] };
+                } catch {
+                  return option;
+                }
+              }),
+            );
+          }
+          const styles = (snapshot?.theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles;
+          const captionStyle = next.line?.presentation === "caption"
+            ? ((styles?.[next.line.caption_style ?? "default"] ?? styles?.default ?? null) as Record<string, unknown> | null)
+            : null;
+          (enriched as VisualStateAt & { captionStyle?: unknown }).captionStyle = captionStyle;
           if (cancelled || generation.current !== seq) return;
           if (prev?.choice?.length) {
             next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];

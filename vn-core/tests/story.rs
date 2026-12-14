@@ -629,6 +629,8 @@ fn seen_line_survives_inserting_a_step_before_it() {
             id: "s0".into(),
             speaker: None,
             text: "A new line, inserted before the seen one.".into(),
+            presentation: Default::default(),
+            caption_style: None,
         },
     );
 

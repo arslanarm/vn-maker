@@ -211,6 +211,21 @@ pub struct GraphPos {
     pub y: f64,
 }
 
+/// How a line is presented: dialogue box (default) or centred caption.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub enum LinePresentation {
+    #[default]
+    Box,
+    Caption,
+}
+
+fn is_box_presentation(value: &LinePresentation) -> bool {
+    *value == LinePresentation::Box
+}
+
 /// One presentation step. Tagged by `"type"`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -249,6 +264,13 @@ pub enum Step {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speaker: Option<String>,
         text: String,
+        /// `box` (default) or `caption`; box is omitted canonically.
+        #[serde(default, skip_serializing_if = "is_box_presentation")]
+        #[cfg_attr(feature = "ts", ts(type = "\"box\" | \"caption\""))]
+        presentation: LinePresentation,
+        /// Theme caption style id (caption lines only; omitted for box).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caption_style: Option<String>,
     },
     /// Start looping background music, or stop it with `"asset": null`.
     Music {
@@ -627,6 +649,42 @@ mod tests {
         let cyrillic = generate_game_id("Крыша", b"seed");
         assert!(cyrillic.starts_with("game_"), "got {cyrillic}");
         assert!(is_valid_id(&cyrillic));
+    }
+
+    #[test]
+    fn line_presentation_round_trips_and_box_is_omitted() {
+        let box_line = Step::Line {
+            id: "l1".into(),
+            speaker: None,
+            text: "Plain".into(),
+            presentation: LinePresentation::Box,
+            caption_style: None,
+        };
+        let json = serde_json::to_string(&box_line).unwrap();
+        assert!(!json.contains("presentation"), "{json}");
+        assert!(!json.contains("caption_style"), "{json}");
+
+        let caption: Step = serde_json::from_str(
+            r#"{"type":"line","id":"l2","text":"Hi","presentation":"caption","caption_style":"promise"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            caption,
+            Step::Line {
+                presentation: LinePresentation::Caption,
+                caption_style: Some(ref style),
+                ..
+            } if style == "promise"
+        ));
+        let round_trip = serde_json::to_string(&caption).unwrap();
+        assert!(
+            round_trip.contains(r#""presentation":"caption""#),
+            "{round_trip}"
+        );
+        assert!(
+            round_trip.contains(r#""caption_style":"promise""#),
+            "{round_trip}"
+        );
     }
 
     #[test]

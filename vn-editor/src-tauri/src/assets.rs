@@ -553,6 +553,8 @@ mod tests {
                         id: "s1".into(),
                         speaker: None,
                         text: "Hi".into(),
+                        presentation: Default::default(),
+                        caption_style: None,
                     }],
                     exit: vn_core::Exit::End,
                 },

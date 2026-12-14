@@ -551,7 +551,9 @@ impl<'a> Story<'a> {
                             character: character.clone(),
                         };
                     }
-                    Step::Line { id, speaker, text } => {
+                    Step::Line {
+                        id, speaker, text, ..
+                    } => {
                         let key = LineKey::with_id(self.state.scene.clone(), id.clone(), index);
                         let (speaker_name, name_color) =
                             resolve_speaker(project, speaker.as_deref());

@@ -6,7 +6,15 @@ import type { StepChoiceOption } from "./StepChoiceOption";
 /**
  * One presentation step. Tagged by `"type"`.
  */
-export type Step = { "type": "background", id: string, asset: string, } | { "type": "show", id: string, character: string, expression: string, position: "left" | "center" | "right" | { x: number }, } | { "type": "hide", id: string, character: string, } | { "type": "line", id: string, speaker?: string | null, text: string, } | { "type": "music", id: string, 
+export type Step = { "type": "background", id: string, asset: string, } | { "type": "show", id: string, character: string, expression: string, position: "left" | "center" | "right" | { x: number }, } | { "type": "hide", id: string, character: string, } | { "type": "line", id: string, speaker?: string | null, text: string, 
+/**
+ * `box` (default) or `caption`; box is omitted canonically.
+ */
+presentation?: "box" | "caption", 
+/**
+ * Theme caption style id (caption lines only; omitted for box).
+ */
+caption_style?: string | null, } | { "type": "music", id: string, 
 /**
  * Canonical form always writes this key; `null` stops the music.
  */
