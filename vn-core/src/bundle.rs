@@ -303,7 +303,7 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, BundleError> {
                 message: error.to_string(),
             })?;
         if manifest.animations_version != crate::animation::manifest::ANIMATIONS_VERSION {
-            return Err(BundleError::UnsupportedBundleVersion {
+            return Err(BundleError::UnsupportedAnimationsVersion {
                 found: manifest.animations_version,
                 supported: crate::animation::manifest::ANIMATIONS_VERSION,
             });

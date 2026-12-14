@@ -24,6 +24,8 @@ use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 use crate::{collect_files, discover_font_paths, load_project, FontSource, PackOptions};
 
+include!("../../vn-player/src/supported_versions.rs");
+
 /// Metadata written next to each prebuilt player by `scripts/build-player.sh`.
 pub const TEMPLATE_META_FILE: &str = "template.json";
 
@@ -45,7 +47,7 @@ impl TemplateMeta {
         TemplateMeta {
             format_version: vn_core::FORMAT_VERSION,
             theme_version: vn_core::theme::THEME_VERSION,
-            animations_version: vn_core::animation::manifest::ANIMATIONS_VERSION,
+            animations_version: SUPPORTED_ANIMATIONS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

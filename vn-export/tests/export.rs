@@ -1577,3 +1577,9 @@ fn export_dedupes_identical_sequence_frames_and_warns_above_128() {
     );
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn template_current_declares_no_animation_support_until_player_loader_lands() {
+    let meta = vn_export::TemplateMeta::current();
+    assert_eq!(meta.animations_version, 0);
+}
