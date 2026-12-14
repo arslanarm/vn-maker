@@ -12,16 +12,26 @@ pub const SLOT_COUNT: usize = 9;
 /// Total manual slots cap (small/off thumbnails).
 pub const MAX_MANUAL_SLOTS: usize = 60;
 
-/// Storage key for a manual slot addressed as page × index (both 1-based,
-/// `per_page = columns × rows`). Keys 1..9 stay stable; new slots use 10..60.
-/// The mapping depends on `per_page`, so changing the theme grid may move a
-/// saved slot to another page/index (its storage key is preserved).
+/// Map a page × index view coordinate (both 1-based,
+/// `per_page = columns × rows`) to the fixed manual slot number 1..=60.
+/// The slot number is the storage identity; page/index are presentation only,
+/// so changing the theme grid never moves a save (slot 8 is just page 2,
+/// index 2 at 6 per page). Keys 1..9 remain compatible.
 pub fn manual_slot_index(page: usize, index: usize, per_page: usize) -> Option<usize> {
     if page == 0 || index == 0 || index > per_page || per_page == 0 {
         return None;
     }
     let key = (page - 1) * per_page + index;
     (key <= MAX_MANUAL_SLOTS).then_some(key)
+}
+
+/// Present a fixed manual slot number as `(page, index)` (both 1-based) for a
+/// grid with `per_page` slots per page.
+pub fn slot_page_index(slot: usize, per_page: usize) -> Option<(usize, usize)> {
+    if slot == 0 || slot > MAX_MANUAL_SLOTS || per_page == 0 {
+        return None;
+    }
+    Some(((slot - 1) / per_page + 1, (slot - 1) % per_page + 1))
 }
 
 /// A storage failure the UI should show to the player.
@@ -230,28 +240,24 @@ impl Store {
         self.save_slot(key, slot)
     }
 
-    /// The most recently written manual or auto slot (for "Continue").
-    /// Quick saves are separate (Quick Load); use [`Store::latest_any`] to
-    /// include them too.
+    /// The most recently written save for "Continue": manual (1..=60), quick
+    /// or auto, whichever has the newest timestamp.
     pub fn latest_slot(&self) -> Option<(usize, SaveSlot)> {
         let manual = self
             .list_slots()
             .into_iter()
             .max_by_key(|(_, slot)| slot.timestamp);
         let auto = self.load_auto().map(|slot| (0usize, slot));
-        match (manual, auto) {
-            (Some(m), Some(a)) => Some(if a.1.timestamp > m.1.timestamp { a } else { m }),
-            (m, a) => m.or(a),
-        }
+        let quick = self.load_quick().map(|slot| (usize::MAX, slot));
+        [manual, auto, quick]
+            .into_iter()
+            .flatten()
+            .max_by_key(|(_, slot)| slot.timestamp)
     }
 
-    /// Most recent among manual, auto and quick saves.
+    /// Alias of [`Store::latest_slot`] (manual, auto and quick included).
     pub fn latest_any(&self) -> Option<(usize, SaveSlot)> {
-        let quick = self.load_quick().map(|slot| (usize::MAX, slot));
-        match (self.latest_slot(), quick) {
-            (Some(m), Some(q)) => Some(if q.1.timestamp > m.1.timestamp { q } else { m }),
-            (m, q) => m.or(q),
-        }
+        self.latest_slot()
     }
 
     /// Store a slot thumbnail (JPEG; legacy PNG bytes are still decodable).
@@ -688,9 +694,14 @@ mod tests {
             store.load_quick().unwrap().line_preview.as_deref(),
             Some("quick")
         );
-        // The quick save is not listed or chosen by "Continue".
+        // The quick save stays out of the manual list, but is the newest save
+        // for "Continue".
         assert_eq!(store.list_slots().len(), 1);
-        assert_eq!(store.latest_slot().unwrap().0, 1);
+        assert_eq!(store.latest_slot().unwrap().0, usize::MAX);
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("quick")
+        );
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -729,6 +740,16 @@ mod tests {
         assert_eq!(
             store.load_slot_at(2, 1, 9).unwrap().line_preview.as_deref(),
             Some("page2")
+        );
+        // Slot 8 stays slot 8 when the theme grid changes 9 -> 6 per page:
+        // page 1/index 8 becomes page 2/index 2, same file.
+        store.save_slot_at(1, 8, 9, &slot(80, "slot8")).unwrap();
+        assert!(dir.join(slot_file_name(8)).is_file());
+        assert_eq!(slot_page_index(8, 6), Some((2, 2)));
+        assert_eq!(manual_slot_index(2, 2, 6), Some(8));
+        assert_eq!(
+            store.load_slot_at(2, 2, 6).unwrap().line_preview.as_deref(),
+            Some("slot8")
         );
         std::fs::remove_dir_all(&dir).ok();
     }
