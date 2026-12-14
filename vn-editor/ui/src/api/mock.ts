@@ -44,6 +44,7 @@ async function ensureWasm() {
 }
 
 function fileKind(path: string): AssetEntry["kind"] {
+  if (path.endsWith(".anim.json")) return "animation";
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   if (["png", "jpg", "jpeg", "webp", "gif"].includes(ext)) return "image";
   if (["ogg", "mp3", "wav"].includes(ext)) return "audio";

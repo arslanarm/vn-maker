@@ -49,6 +49,19 @@ const themeText = fs.existsSync(path.join(demoRoot, "theme.json")) ? read("theme
 const themeIssues = JSON.parse(wasm.validate_theme(themeText, assets));
 assert.deepStrictEqual(themeIssues, baseline[1], "theme validation matches native");
 
+const animBad = JSON.parse(
+  wasm.validate_animation_sidecar(
+    "assets/images/a.anim.json",
+    JSON.stringify({
+      animation_version: 1,
+      source: { kind: "file", path: "assets/images/a.webp" },
+      scale: 0.1,
+    }),
+    "",
+  ),
+);
+assert.ok(animBad.some((issue) => issue.kind === "animation_invalid"), "wasm validates animation sidecars");
+
 const bad = JSON.parse(wasm.validate_project("not json", []));
 assert.ok(typeof bad.error === "string", "bad input returns {error}");
 

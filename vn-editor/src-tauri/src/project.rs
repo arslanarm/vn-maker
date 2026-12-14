@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use vn_core::theme::Theme;
-use vn_core::validate::{validate, AssetIndex, Issue};
+use vn_core::validate::{AssetIndex, Issue};
 use vn_core::{Character, Exit, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
 
 /// A file under `assets/`, as exposed to the UI.
@@ -98,6 +98,9 @@ pub fn read_project_dir(root: &Path) -> Result<(Project, Option<Theme>, Vec<Asse
 }
 
 fn asset_kind(path: &str) -> &'static str {
+    if path.ends_with(".anim.json") {
+        return "animation";
+    }
     let extension = path
         .rsplit('.')
         .next()
@@ -178,7 +181,19 @@ pub fn validate_project(
     theme: &Option<Theme>,
 ) -> Result<ValidationReport, String> {
     let assets = asset_paths(root)?;
-    let issues = validate(project, &assets);
+    let mut anim_texts = BTreeMap::new();
+    for asset in list_assets(root)? {
+        if asset.path.ends_with(".anim.json") {
+            if let Ok(text) = std::fs::read_to_string(root.join(&asset.path)) {
+                anim_texts.insert(asset.path, text);
+            }
+        }
+    }
+    let anim_sources = vn_core::animation::AnimationSources {
+        texts: anim_texts,
+        dims: Default::default(),
+    };
+    let issues = vn_core::validate::validate_with_animations(project, &assets, None, &anim_sources);
     let theme_issues = theme
         .as_ref()
         .map(|theme| vn_core::theme::validate(theme, &assets))
@@ -465,6 +480,41 @@ mod tests {
         std::fs::create_dir_all(parent.join("taken")).unwrap();
         let error = create_project(&parent, "Taken", 1280, 720).unwrap_err();
         assert!(error.contains("already exists"), "{error}");
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn nested_animation_sidecar_is_read_recursively() {
+        let parent = temp_dir("nested-anim");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, snapshot) = create_project(&parent, "Nested Anim", 1280, 720).unwrap();
+        let sidecar = root.join("assets/images/sub/x.anim.json");
+        std::fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
+        std::fs::write(
+            &sidecar,
+            r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/sub/x.webp"}}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("assets/images/sub/x.webp"), b"stub").unwrap();
+        let mut project = snapshot.project.clone();
+        project
+            .scenes
+            .get_mut("start")
+            .unwrap()
+            .steps
+            .push(vn_core::Step::Background {
+                id: "bg".into(),
+                asset: "assets/images/sub/x.anim.json".into(),
+            });
+        let report = validate_project(&root, &project, &None).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|i| i.kind == vn_core::IssueKind::AnimationInvalid),
+            "{:?}",
+            report.issues
+        );
         std::fs::remove_dir_all(&parent).ok();
     }
 }

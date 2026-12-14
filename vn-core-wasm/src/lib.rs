@@ -81,6 +81,27 @@ pub fn visual_state_at(project_json: &str, scene: &str, step_index: u32) -> Stri
     .to_string()
 }
 
+/// Validate an animation sidecar; `dims_json` is `[[w,h], ...]` or empty.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> String {
+    let dims: Option<Vec<(u32, u32)>> = if dims_json.trim().is_empty() {
+        None
+    } else {
+        match serde_json::from_str(dims_json) {
+            Ok(dims) => Some(dims),
+            Err(error) => return error_json(error),
+        }
+    };
+    match serde_json::to_string(&vn_core::animation::validate_animation_with_dims(
+        path,
+        json,
+        dims.as_deref(),
+    )) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
 fn error_json(message: impl std::fmt::Display) -> String {
     json!({ "error": message.to_string() }).to_string()
 }

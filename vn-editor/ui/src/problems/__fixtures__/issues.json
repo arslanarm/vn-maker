@@ -608,5 +608,89 @@
     "params": {
       "field": "font"
     }
+  },
+  {
+    "severity": "warning",
+    "kind": "animated_gif_raw",
+    "field": "assets/images/raw.gif",
+    "message": "`assets/images/raw.gif` is an animated GIF (12 frames) — import it as an animation asset.",
+    "params": {
+      "field": "assets/images/raw.gif",
+      "frames": "12",
+      "path": "assets/images/raw.gif",
+      "reason": "raw_gif"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "field": "assets/images/broken.anim.json",
+    "message": "Animation sidecar `assets/images/broken.anim.json` is invalid: EOF while parsing an object at line 1 column 1",
+    "params": {
+      "detail": "EOF while parsing an object at line 1 column 1",
+      "field": "assets/images/broken.anim.json",
+      "path": "assets/images/broken.anim.json",
+      "reason": "parse"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "field": "assets/images/anim.anim.json",
+    "message": "Animation `assets/images/anim.anim.json` scale 0.1 must be between 0.25 and 1.",
+    "params": {
+      "actual": "0.1",
+      "field": "assets/images/anim.anim.json",
+      "path": "assets/images/anim.anim.json",
+      "reason": "scale"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "field": "assets/images/anim.anim.json",
+    "message": "Animation `assets/images/anim.anim.json` source `assets/images/other/a.webp` must be an asset next to the sidecar under assets/images/.",
+    "params": {
+      "field": "assets/images/anim.anim.json",
+      "path": "assets/images/anim.anim.json",
+      "reason": "source_path",
+      "value": "assets/images/other/a.webp"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "field": "assets/images/anim.anim.json",
+    "message": "Animation `assets/images/anim.anim.json` fps 0 must be between 1 and 60.",
+    "params": {
+      "actual": "0",
+      "field": "assets/images/anim.anim.json",
+      "path": "assets/images/anim.anim.json",
+      "reason": "fps"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "animation_frames",
+    "field": "assets/images/anim2.anim.json",
+    "message": "Animation `assets/images/anim2.anim.json` has 129 frames (more than 128); export may be slow and large.",
+    "params": {
+      "actual": "129",
+      "field": "assets/images/anim2.anim.json",
+      "path": "assets/images/anim2.anim.json",
+      "reason": "frame_count_warning"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "field": "assets/images/anim3.anim.json",
+    "message": "Animation `assets/images/anim3.anim.json` has 513 frames; it must be between 1 and 512.",
+    "params": {
+      "actual": "513",
+      "field": "assets/images/anim3.anim.json",
+      "path": "assets/images/anim3.anim.json",
+      "reason": "frame_count"
+    }
   }
 ]

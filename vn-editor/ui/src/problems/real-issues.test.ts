@@ -20,7 +20,8 @@ describe("Russian rendering of real validator issues", () => {
       "missing_start_scene", "theme_missing_asset", "theme_missing_font_license",
       "theme_value", "theme_invalid_asset_path", "type_mismatch",
       "unknown_character", "unknown_expression", "unknown_variable",
-      "unrenderable_characters", "unreachable_scene",
+      "unrenderable_characters", "unreachable_scene", "animation_invalid",
+      "animation_frames", "animated_gif_raw",
     ]) {
       expect(kinds.has(kind as never), kind).toBe(true);
     }
@@ -28,6 +29,11 @@ describe("Russian rendering of real validator issues", () => {
       const text = issueText(issue);
       expect(text, issue.kind).not.toBe(issue.message);
       expect(text, issue.kind).not.toMatch(/«»|``|\{[a-z_]+\}/);
+      expect(text, issue.kind).not.toMatch(/:\s*\.(?:\s|$)/);
+      if (issue.kind.startsWith("animation_") || issue.kind === "animated_gif_raw") {
+        const outsidePaths = text.replace(/`[^`]*`/g, "");
+        expect(outsidePaths, `${issue.kind}: ${text}`).not.toMatch(/[a-z]+_[a-z]+/);
+      }
       const values = Object.entries(issue.params ?? {})
         .filter(([key, value]) => value && !["field", "reason", "scene", "step"].includes(key))
         .map(([, value]) => value);

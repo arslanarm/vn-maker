@@ -257,15 +257,50 @@ pub fn export(
             })
             .cloned(),
     );
-    let mut issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
-        Some(coverable) => {
-            vn_core::validate::validate_with_coverage(&project, &assets, Some(&coverable))
+    let mut anim_texts = std::collections::BTreeMap::new();
+    for (path, bytes) in &files {
+        if path.ends_with(".anim.json") {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                anim_texts.insert(path.clone(), text.to_string());
+            }
         }
-        None => vn_core::validate::validate(&project, &assets),
+    }
+    let mut anim_dims = std::collections::BTreeMap::new();
+    let mut anim_extra_issues = Vec::new();
+    for (path, text) in &anim_texts {
+        if let Ok(sidecar) = vn_core::animation::parse_sidecar(path, text) {
+            if let vn_core::animation::AnimationSource::Sequence { frames, .. } = &sidecar.source {
+                let mut dims = Vec::new();
+                for frame in frames {
+                    let size = image::io::Reader::open(project_dir.join(frame))
+                        .and_then(|reader| reader.with_guessed_format())
+                        .ok()
+                        .and_then(|reader| reader.into_dimensions().ok());
+                    match size {
+                        Some(size) => dims.push(size),
+                        None => anim_extra_issues
+                            .push(vn_core::animation::unreadable_frame_issue(path, frame)),
+                    }
+                }
+                anim_dims.insert(path.clone(), dims);
+            }
+        }
+    }
+    let anim_sources = vn_core::animation::AnimationSources {
+        texts: anim_texts,
+        dims: anim_dims,
     };
+    let coverable = font.and_then(|bytes| crate::coverable_codepoints(bytes).ok());
+    let mut issues = vn_core::validate::validate_with_animations(
+        &project,
+        &assets,
+        coverable.as_ref(),
+        &anim_sources,
+    );
     if let Some(theme) = &theme {
         issues.extend(vn_core::theme::validate(theme, &assets));
     }
+    issues.extend(anim_extra_issues);
     let errors: Vec<Issue> = issues
         .iter()
         .filter(|issue| issue.severity == Severity::Error)

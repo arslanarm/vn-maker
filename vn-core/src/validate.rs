@@ -62,6 +62,12 @@ pub enum IssueKind {
     UnrenderableCharacters,
     /// Assets exist but the project has no CREDITS.md/ASSETS.md.
     MissingCredits,
+    /// Animation sidecar metadata is invalid.
+    AnimationInvalid,
+    /// Animation frames violate size/count/timing rules.
+    AnimationFrames,
+    /// A raw animated GIF should be imported as an animation asset.
+    AnimatedGifRaw,
     /// Export-only: the exporter fell back to a font that cannot render all text.
     FontFallback,
     ThemeValue,
@@ -88,6 +94,9 @@ impl IssueKind {
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
             IssueKind::MissingCredits => "missing_credits",
+            IssueKind::AnimationInvalid => "animation_invalid",
+            IssueKind::AnimationFrames => "animation_frames",
+            IssueKind::AnimatedGifRaw => "animated_gif_raw",
             IssueKind::FontFallback => "font_fallback",
             IssueKind::ThemeValue => "theme_value",
             IssueKind::ThemeMissingAsset => "theme_missing_asset",
@@ -192,9 +201,32 @@ pub fn validate_with_coverage(
     assets: &AssetIndex,
     coverable: Option<&BTreeSet<u32>>,
 ) -> Vec<Issue> {
+    validate_with_animation_sources(project, assets, coverable, None)
+}
+
+/// Like [`validate_with_coverage`], and also validates `.anim.json` references
+/// and sidecars using caller-supplied texts/dimensions.
+pub fn validate_with_animations(
+    project: &Project,
+    assets: &AssetIndex,
+    coverable: Option<&BTreeSet<u32>>,
+    sources: &crate::animation::AnimationSources,
+) -> Vec<Issue> {
+    validate_with_animation_sources(project, assets, coverable, Some(sources))
+}
+
+fn validate_with_animation_sources(
+    project: &Project,
+    assets: &AssetIndex,
+    coverable: Option<&BTreeSet<u32>>,
+    sources: Option<&crate::animation::AnimationSources>,
+) -> Vec<Issue> {
     let mut validator = Validator::new(project, assets, coverable);
     validator.run();
     let mut issues = validator.issues;
+    if let Some(sources) = sources {
+        issues.extend(check_animation_references(project, assets, sources));
+    }
     issues.sort_by(|a, b| {
         (
             a.scene.as_deref().unwrap_or(""),
@@ -211,6 +243,86 @@ pub fn validate_with_coverage(
                 b.message.as_str(),
             ))
     });
+    issues
+}
+
+/// Every animation asset referenced by the story frame (expressions + backgrounds;
+/// v6 insert/talk references plug in here).
+pub fn animation_references(project: &Project) -> Vec<String> {
+    let mut refs: Vec<String> = Vec::new();
+    for character in project.characters.values() {
+        for path in character.expressions.values() {
+            if crate::animation::is_animation_path(path) {
+                refs.push(path.clone());
+            }
+        }
+    }
+    for scene in project.scenes.values() {
+        for step in &scene.steps {
+            if let Step::Background { asset, .. } = step {
+                if crate::animation::is_animation_path(asset) {
+                    refs.push(asset.clone());
+                }
+            }
+        }
+    }
+    refs.sort();
+    refs.dedup();
+    refs
+}
+
+fn check_animation_references(
+    project: &Project,
+    assets: &AssetIndex,
+    sources: &crate::animation::AnimationSources,
+) -> Vec<Issue> {
+    let refs = animation_references(project);
+    let mut issues = Vec::new();
+    let mut validated = BTreeSet::new();
+    for path in refs.iter().map(String::as_str) {
+        if let Some(issue) = crate::animation::check_animation_ref(assets, path) {
+            issues.push(issue);
+            continue;
+        }
+        if let Some(text) = sources.texts.get(path) {
+            if let Ok(sidecar) = crate::animation::parse_sidecar(path, text) {
+                let mut own: Vec<&str> = Vec::new();
+                match &sidecar.source {
+                    crate::animation::AnimationSource::File { path } => own.push(path),
+                    crate::animation::AnimationSource::Sequence { frames, .. } => {
+                        own.extend(frames.iter().map(String::as_str))
+                    }
+                }
+                if let Some(issue) = crate::animation::animation_collision(path, &own, assets) {
+                    issues.push(issue);
+                }
+            }
+        }
+        if validated.insert(path.to_string()) {
+            if let Some(text) = sources.texts.get(path) {
+                issues.extend(crate::animation::validate_animation_with_dims(
+                    path,
+                    text,
+                    sources.dims.get(path).map(Vec::as_slice),
+                ));
+            } else {
+                issues.push(Issue {
+                    severity: Severity::Error,
+                    kind: IssueKind::AnimationInvalid,
+                    scene: None,
+                    step: None,
+                    field: path.to_string(),
+                    message: format!("Animation sidecar `{path}` could not be read."),
+                    params: [
+                        ("field".to_string(), path.to_string()),
+                        ("path".to_string(), path.to_string()),
+                        ("reason".to_string(), "missing_sidecar".to_string()),
+                    ]
+                    .into(),
+                });
+            }
+        }
+    }
     issues
 }
 
