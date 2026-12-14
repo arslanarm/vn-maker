@@ -1980,3 +1980,72 @@ fn caption_and_player_choice_fonts_are_collected_and_licensed() {
     assert!(names.iter().any(|n| n.contains("font-Ui.txt")), "{names:?}");
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn player_choice_roles_add_coverage_and_route_bold_to_faces() {
+    let latin = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .unwrap();
+    let latin_license = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-LICENSE.txt",
+    ))
+    .unwrap();
+    let dir = temp_dir("choice-roles");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    rich_font_project(
+        &project,
+        r#"{"type":"line","id":"l","text":"{b}龍{/b}"}"#,
+        r##"{"fonts":{"dialogue":{"path":"assets/fonts/MyFont.ttf","license":"assets/fonts/MyFont-LICENSE.txt"},"player_choices":[{"id":"reader","label":"Reader","path":"assets/fonts/Reader.ttf","license":"assets/fonts/Reader-LICENSE.txt","roles":["dialogue"]}]}}"##,
+        &[
+            ("assets/fonts/MyFont.ttf", &latin),
+            ("assets/fonts/MyFont-LICENSE.txt", &latin_license),
+            ("assets/fonts/Reader.ttf", &latin),
+            ("assets/fonts/Reader-LICENSE.txt", &latin_license),
+        ],
+    );
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    // Reader replaces dialogue role even without {font=reader}: coverage sees 龍.
+    assert!(
+        report.warnings.iter().any(|w| {
+            w.kind == IssueKind::UnrenderableCharacters
+                && w.params.get("value").map(String::as_str) == Some("assets/fonts/Reader.ttf")
+                && w.message.contains("龍")
+        }),
+        "{:?}",
+        report.warnings
+    );
+    // No bold face on the choice -> faux warning names the choice font.
+    assert!(
+        report.warnings.iter().any(|w| {
+            w.kind == IssueKind::FontFallback
+                && w.params.get("value").map(String::as_str) == Some("assets/fonts/Reader.ttf")
+                && w.params.get("reason").map(String::as_str) == Some("faux")
+                && w.params.get("style").map(String::as_str) == Some("bold")
+        }),
+        "{:?}",
+        report.warnings
+    );
+    let entries = tar_entries(&report.output);
+    let notices = String::from_utf8(
+        find_entry(&entries, "Test_Game-linux/licenses/THIRD_PARTY.txt")
+            .2
+            .clone(),
+    )
+    .unwrap();
+    assert!(
+        notices.contains("font assets/fonts/Reader.ttf"),
+        "{notices}"
+    );
+    assert!(notices.contains("font choice reader"), "{notices}");
+    std::fs::remove_dir_all(dir).ok();
+}

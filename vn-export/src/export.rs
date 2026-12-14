@@ -1489,36 +1489,49 @@ fn subset_theme_fonts(
         if chunk.text.is_empty() {
             continue;
         }
-        let base = role_spec(&chunk.role);
-        let spec = match &chunk.font_override {
-            Some(id) => role_spec(id).or(base),
-            None => base,
-        };
-        let Some(spec) = spec else { continue };
-        let style = match (chunk.bold, chunk.italic) {
-            (true, true) => Some(("bold italic", spec.bold_italic.as_ref())),
-            (true, false) => Some(("bold", spec.bold.as_ref())),
-            (false, true) => Some(("italic", spec.italic.as_ref())),
-            (false, false) => None,
-        };
-        let label = match &chunk.font_override {
-            Some(id) => id.clone(),
-            None => chunk.role.clone(),
-        };
-        let (path, label) = if let Some((style, face)) = style {
-            if let Some(face) = face {
-                (face.path.clone(), format!("{label} {style}"))
-            } else {
-                faux.insert((spec.path.clone(), style.to_string()));
-                (spec.path.clone(), format!("{label} (faux {style})"))
+        let requested = chunk
+            .font_override
+            .as_deref()
+            .unwrap_or(chunk.role.as_str());
+        let mut targets: Vec<(vn_core::theme::FontSpec, String)> = Vec::new();
+        if let Some(spec) = role_spec(requested) {
+            targets.push((spec, requested.to_string()));
+        }
+        if matches!(requested, "dialogue" | "name" | "ui") {
+            for choice in &theme.fonts.player_choices {
+                if choice
+                    .roles
+                    .iter()
+                    .any(|role| role_name(*role) == requested)
+                {
+                    if let Some(spec) = font_spec_from_choice(choice) {
+                        targets.push((spec, format!("font choice {}", choice.id)));
+                    }
+                }
             }
-        } else {
-            (spec.path.clone(), label)
-        };
-        let entry = coverage.entry(path).or_default();
-        entry.0.insert(label);
-        entry.1.push_str(&chunk.text);
-        entry.1.push('\n');
+        }
+        for (spec, label) in targets {
+            let style = match (chunk.bold, chunk.italic) {
+                (true, true) => Some(("bold italic", spec.bold_italic.as_ref())),
+                (true, false) => Some(("bold", spec.bold.as_ref())),
+                (false, true) => Some(("italic", spec.italic.as_ref())),
+                (false, false) => None,
+            };
+            let (path, label) = if let Some((style, face)) = style {
+                if let Some(face) = face {
+                    (face.path.clone(), format!("{label} {style}"))
+                } else {
+                    faux.insert((spec.path.clone(), style.to_string()));
+                    (spec.path.clone(), format!("{label} (faux {style})"))
+                }
+            } else {
+                (spec.path.clone(), label)
+            };
+            let entry = coverage.entry(path).or_default();
+            entry.0.insert(label);
+            entry.1.push_str(&chunk.text);
+            entry.1.push('\n');
+        }
     }
 
     let mut warnings = Vec::new();
@@ -1533,6 +1546,7 @@ fn subset_theme_fonts(
                 ("field".to_string(), "fonts".to_string()),
                 ("value".to_string(), path.clone()),
                 ("reason".to_string(), "faux".to_string()),
+                ("style".to_string(), style.clone()),
             ]
             .into(),
             message: format!(
