@@ -526,6 +526,7 @@ pub fn import_animation(
         decoded_sources.push(source_bytes(source)?);
     }
     let mut written_files: Vec<std::path::PathBuf> = Vec::new();
+    let mut written_dirs: Vec<std::path::PathBuf> = Vec::new();
     let result = (|| -> Result<AnimationImportResult, String> {
         let (
             source_json,
@@ -566,6 +567,7 @@ pub fn import_animation(
         } else {
             let folder = format!("assets/images/{name}");
             let dir = safe_dir(root, &folder)?;
+            written_dirs.push(dir.clone());
             let mut frames = Vec::new();
             let mut bytes_by_path = Vec::new();
             let mut dims = Vec::new();
@@ -667,16 +669,82 @@ pub fn import_animation(
     })();
     if result.is_err() {
         for path in written_files.iter().rev() {
-            if path.is_dir() {
-                let _ = std::fs::remove_dir_all(path);
-            } else {
-                let _ = std::fs::remove_file(path);
-            }
+            let _ = std::fs::remove_file(path);
+        }
+        for dir in written_dirs.iter().rev() {
+            let _ = std::fs::remove_dir(dir);
         }
     }
     result
 }
 
+fn animation_sources_from_text(text: &str) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let Some(source) = value.get("source") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if let Some(path) = source.get("path").and_then(|v| v.as_str()) {
+        out.push(path.to_string());
+    }
+    if let Some(frames) = source.get("frames").and_then(|v| v.as_array()) {
+        for frame in frames {
+            if let Some(path) = frame.as_str() {
+                out.push(path.to_string());
+            }
+        }
+    }
+    out
+}
+fn other_animation_sources(root: &Path, except_asset: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.join("assets/images")];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(root)
+                .ok()
+                .and_then(|p| p.to_str())
+                .map(|p| p.replace('\\', "/"));
+            let Some(relative) = relative else {
+                continue;
+            };
+            if relative.ends_with(".anim.json") && relative != except_asset {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    out.extend(animation_sources_from_text(&text));
+                }
+            }
+        }
+    }
+    out
+}
+fn source_kept_reason(
+    root: &Path,
+    project: &Project,
+    path: &str,
+    except_asset: &str,
+) -> Option<String> {
+    if !references(project, path).is_empty() {
+        return Some(format!("kept `{path}` (referenced by project)"));
+    }
+    if other_animation_sources(root, except_asset)
+        .iter()
+        .any(|owned| owned == path)
+    {
+        return Some(format!("kept `{path}` (owned by another animation)"));
+    }
+    None
+}
 pub fn delete(
     root: &Path,
     project: &Project,
@@ -692,27 +760,33 @@ pub fn delete(
             references,
         });
     }
+    let mut references = references;
     if asset.ends_with(".anim.json") {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
-                if let Some(source) = value.get("source") {
-                    if let Some(source_path) = source.get("path").and_then(|v| v.as_str()) {
-                        if let Ok(path) = safe_existing_file(&root, source_path) {
-                            let _ = std::fs::remove_file(path);
-                        }
-                    }
-                    if let Some(frames) = source.get("frames").and_then(|v| v.as_array()) {
-                        if let Some(first) = frames.first().and_then(|v| v.as_str()) {
-                            if let Some(folder) = Path::new(first).parent().and_then(|p| p.to_str())
-                            {
-                                let dir = root.join(folder);
-                                if dir.is_dir() {
-                                    let _ = std::fs::remove_dir_all(dir);
-                                }
-                            }
-                        }
-                    }
-                }
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("cannot read `{asset}`: {e}"))?;
+        let value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("cannot parse `{asset}`: {e}"))?;
+        let stem = asset.strip_suffix(".anim.json").unwrap_or(asset);
+        let sources = animation_sources_from_text(&text);
+        let _ = value;
+        for source_path in &sources {
+            if !asset_path_ok(source_path) || !source_path.starts_with("assets/images/") {
+                return Err(format!("Animation `{asset}` references an unsafe source path `{source_path}`; refusing to delete."));
+            }
+        }
+        for source_path in &sources {
+            if let Some(note) = source_kept_reason(&root, project, source_path, asset) {
+                references.push(note);
+                continue;
+            }
+            if let Ok(source_file) = safe_existing_file(&root, source_path) {
+                let _ = std::fs::remove_file(source_file);
+            }
+        }
+        let folder = format!("{stem}/");
+        if !sources.is_empty() && sources.iter().all(|source| source.starts_with(&folder)) {
+            if let Ok(dir) = safe_dir(&root, stem) {
+                let _ = std::fs::remove_dir(dir);
             }
         }
     }
@@ -755,40 +829,64 @@ pub fn rename(
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("");
-        let new_name_stem = Path::new(new_stem)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
-        if let Some(source) = value.get_mut("source") {
-            if let Some(path) = source
-                .get("path")
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-            {
-                if path == format!("{old_stem}.{}", extension(&path))
-                    || Path::new(&path).file_stem().and_then(|s| s.to_str()) == Some(old_name)
-                {
-                    let ext = extension(&path);
-                    let new_source = format!("{new_stem}.{ext}");
-                    let old_source = root.join(&path);
-                    if old_source.exists() && !root.join(&new_source).exists() {
-                        std::fs::rename(&old_source, root.join(&new_source))
-                            .map_err(|e| e.to_string())?;
+        let mut source_plan: Option<(String, String)> = None;
+        let mut folder_plan: Option<(String, String)> = None;
+        if let Some(source) = value.get("source") {
+            if let Some(path) = source.get("path").and_then(|v| v.as_str()) {
+                if !asset_path_ok(path) {
+                    return Err(format!(
+                        "Animation source `{path}` is unsafe; refusing to rename."
+                    ));
+                }
+                if Path::new(path).file_stem().and_then(|s| s.to_str()) == Some(old_name) {
+                    let new_source = format!("{new_stem}.{}", extension(path));
+                    if root.join(&new_source).exists() && new_source != path {
+                        return Err(format!(
+                            "`{new_source}` already exists; refusing to rename animation."
+                        ));
                     }
-                    source["path"] = serde_json::json!(new_source);
+                    source_plan = Some((path.to_string(), new_source));
                 }
             }
-            if let Some(frames) = source.get_mut("frames").and_then(|v| v.as_array_mut()) {
+            if let Some(frames) = source.get("frames").and_then(|v| v.as_array()) {
                 let old_dir = format!("{old_stem}/");
-                let new_dir = format!("{new_stem}/");
-                let old_folder = root.join(old_stem);
-                let new_folder = root.join(new_stem);
-                if old_folder.is_dir() && !new_folder.exists() {
-                    std::fs::rename(&old_folder, &new_folder).map_err(|e| e.to_string())?;
+                let all_owned = !frames.is_empty()
+                    && frames.iter().all(|f| {
+                        f.as_str()
+                            .is_some_and(|p| asset_path_ok(p) && p.starts_with(&old_dir))
+                    });
+                if all_owned {
+                    let new_dir = format!("{new_stem}/");
+                    if root.join(&new_dir).exists() {
+                        return Err(format!(
+                            "`{new_dir}` already exists; refusing to rename animation."
+                        ));
+                    }
+                    folder_plan = Some((old_dir, new_dir));
                 }
+            }
+        }
+        if let Some((old_source, new_source)) = &source_plan {
+            std::fs::rename(root.join(old_source), root.join(new_source))
+                .map_err(|e| e.to_string())?;
+            if let Some(source) = value.get_mut("source") {
+                source["path"] = serde_json::json!(new_source);
+            }
+        }
+        if let Some((old_dir, new_dir)) = &folder_plan {
+            std::fs::rename(
+                root.join(old_dir.trim_end_matches('/')),
+                root.join(new_dir.trim_end_matches('/')),
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(frames) = value
+                .get_mut("source")
+                .and_then(|s| s.get_mut("frames"))
+                .and_then(|v| v.as_array_mut())
+            {
                 for frame in frames.iter_mut() {
                     if let Some(path) = frame.as_str() {
-                        if let Some(rest) = path.strip_prefix(&old_dir) {
+                        if let Some(rest) = path.strip_prefix(old_dir.as_str()) {
                             *frame = serde_json::json!(format!("{new_dir}{rest}"));
                         }
                     }
@@ -801,7 +899,6 @@ pub fn rename(
         );
         std::fs::write(root.join(&new_asset), new_text).map_err(|e| e.to_string())?;
         std::fs::remove_file(&old).map_err(|e| e.to_string())?;
-        let _ = new_name_stem;
         return Ok(RenameReport {
             asset: new_asset,
             references: references(project, asset),
@@ -1209,6 +1306,56 @@ mod tests {
         assert!(delete_report.removed);
         assert!(!root.join("assets/images/talk_seq.anim.json").exists());
         assert!(!root.join("assets/images/talk_seq/0001.png").exists());
+        std::fs::remove_dir_all(root).ok();
+    }
+    #[test]
+    fn delete_animation_keeps_common_folder_and_refuses_dotdot() {
+        let root = root();
+        std::fs::create_dir_all(root.join("assets/images")).unwrap();
+        std::fs::write(root.join("assets/images/a.png"), b"a").unwrap();
+        std::fs::write(root.join("assets/images/b.png"), b"b").unwrap();
+        std::fs::write(root.join("assets/images/shared.anim.json"), r#"{"animation_version":1,"source":{"kind":"sequence","frames":["assets/images/a.png","assets/images/b.png"]}}"#).unwrap();
+        let report = delete(
+            &root,
+            &empty_project(),
+            "assets/images/shared.anim.json",
+            true,
+        )
+        .unwrap();
+        assert!(report.removed);
+        assert!(!root.join("assets/images/shared.anim.json").exists());
+        assert!(root.join("assets/images").is_dir());
+        std::fs::write(root.join("assets/images/bad.anim.json"), r#"{"animation_version":1,"source":{"kind":"sequence","frames":["assets/images/../../outside.png"]}}"#).unwrap();
+        std::fs::write(root.join("outside.png"), b"keep").unwrap();
+        assert!(delete(&root, &empty_project(), "assets/images/bad.anim.json", true).is_err());
+        assert!(root.join("outside.png").exists());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn rename_animation_refuses_existing_target_before_changes() {
+        let root = root();
+        std::fs::create_dir_all(root.join("assets/images")).unwrap();
+        std::fs::write(root.join("assets/images/old.png"), b"old").unwrap();
+        std::fs::write(root.join("assets/images/new.png"), b"other").unwrap();
+        std::fs::write(
+            root.join("assets/images/old.anim.json"),
+            r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/old.png"}}"#,
+        )
+        .unwrap();
+        assert!(rename(
+            &root,
+            &empty_project(),
+            "assets/images/old.anim.json",
+            "new.anim.json"
+        )
+        .is_err());
+        assert!(root.join("assets/images/old.anim.json").exists());
+        assert!(root.join("assets/images/old.png").exists());
+        assert_eq!(
+            std::fs::read(root.join("assets/images/new.png")).unwrap(),
+            b"other"
+        );
         std::fs::remove_dir_all(root).ok();
     }
 }

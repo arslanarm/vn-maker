@@ -4,11 +4,27 @@ import { useEditor } from "../store";
 import { initialFrame, nextFrameIndex, restFrame } from "../assets/animation";
 import { previewFor } from "../assets/preview";
 
+const animationFrameCache = new Map<string, Promise<{ info: AnimationInfo; urls: (string | null)[] }>>();
+
+export function invalidateAnimationCache() {
+  animationFrameCache.clear();
+}
+
 export async function loadAnimationFrames(asset: string): Promise<{ info: AnimationInfo; urls: (string | null)[] }> {
-  const api = useEditor.getState().api;
-  const info = await api.animationInfo(asset);
-  const urls = await Promise.all(info.frames.map((frame) => previewFor(frame)));
-  return { info, urls };
+  const state = useEditor.getState();
+  const modified = state.snapshot?.assets.find((item) => item.path === asset)?.modified_ms ?? "";
+  const key = `${asset}:${modified}`;
+  const cached = animationFrameCache.get(key);
+  if (cached) return cached;
+  const promise = (async () => {
+    const api = state.api;
+    const info = await api.animationInfo(asset);
+    const urls = await Promise.all(info.frames.map((frame) => previewFor(frame)));
+    return { info, urls };
+  })();
+  animationFrameCache.set(key, promise);
+  promise.catch(() => animationFrameCache.delete(key));
+  return promise;
 }
 
 export function useReducedMotion(): boolean {
