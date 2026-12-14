@@ -378,6 +378,7 @@ export function TransitionPatchEditor({
                     min={0.1}
                     max={4}
                     step={0.01}
+                    aria-label={t("scene.transitionScaleFrom")}
                     value={patch.scale_from ?? ""}
                     placeholder={String(inherited.scale_from)}
                     onChange={(event) =>
@@ -397,6 +398,7 @@ export function TransitionPatchEditor({
                     min={0.1}
                     max={4}
                     step={0.01}
+                    aria-label={t("scene.transitionScaleTo")}
                     value={patch.scale_to ?? ""}
                     placeholder={String(inherited.scale_to)}
                     onChange={(event) =>

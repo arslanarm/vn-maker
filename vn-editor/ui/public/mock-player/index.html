@@ -347,6 +347,9 @@
           if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         } else if (data.type === "play_state") {
           playMotion(data);
+        } else if (data.type === "play_transition") {
+          if (data.from && data.state) renderState(data.from);
+          setTimeout(() => renderState(data.state), 120);
         }
       });
     </script>

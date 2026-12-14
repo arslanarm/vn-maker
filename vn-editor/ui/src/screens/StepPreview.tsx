@@ -281,6 +281,7 @@ export function StepPreview({
   }
 
   const canAnimate = step?.type === "camera" || step?.type === "camera_shake";
+  const canPlayTransition = stepIndex > 0;
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
 
   return (
@@ -288,6 +289,26 @@ export function StepPreview({
       <div className="row spread step-preview-head">
         <strong>{t("preview.title")}</strong>
         <div className="row">
+          {visible && canPlayTransition && (
+            <button
+              className="small"
+              onClick={() => {
+                if (infoMock && stateAt) {
+                  const displayed = visibleSlotRef.current;
+                  frameFor(displayed)?.contentWindow?.postMessage(
+                    { type: "play_transition", state: stateAt, from: fromState },
+                    "*",
+                  );
+                } else {
+                  void playMotion();
+                }
+              }}
+              disabled={playing || !stateAt}
+              data-testid="preview-play-transition"
+            >
+              {t("preview.playTransition")}
+            </button>
+          )}
           {visible && canAnimate && (
             <button className="small" onClick={() => void playMotion()} disabled={playing || !stateAt} data-testid="preview-play">
               {t("preview.playAnimation")}
