@@ -1,6 +1,6 @@
 import type { Issue } from "../gen/Issue";
 import type { IssueKind } from "../gen/IssueKind";
-import { getLocale, t, type MessageKey } from "../i18n";
+import { getLocale, hasMessageKey, t, type MessageKey } from "../i18n";
 
 const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   missing_start_scene: "issue.missing_start_scene",
@@ -25,16 +25,56 @@ const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   theme_missing_font_license: "issue.theme_missing_font_license",
 };
 
-export function issueText(issue: Issue): string {
-  if (getLocale() === "en") return issue.message;
+function phrase(issue: Issue): { key: MessageKey; params: Record<string, string> } | null {
   const key = ISSUE_KEYS[issue.kind as IssueKind];
-  return key ? t(key) : issue.message;
+  if (!key) return null;
+  const raw = issue.params ?? {};
+  const scene = raw.scene_title ?? raw.scene ?? "";
+  const step = raw.step ?? "";
+  const whereMap = { scene, step };
+  const where =
+    scene && step
+      ? t("issue.where.scene_step", whereMap)
+      : scene
+        ? t("issue.where.scene", whereMap)
+        : step
+          ? t("issue.where.step", whereMap)
+          : "";
+  const asset = raw.asset ?? raw.value ?? "";
+  const reason = raw.reason;
+  const specific = reason ? `${key}.${reason}` : null;
+  const chosen = specific && hasMessageKey(specific) ? specific : `${key}.detail`;
+  return {
+    key: chosen as MessageKey,
+    params: {
+      ...raw,
+      asset,
+      value: asset,
+      scene,
+      step,
+      field: raw.field ?? issue.field,
+      where,
+      chars: raw.chars ?? "",
+      character_name: raw.character_name ?? raw.character ?? "",
+      expression: raw.expression ?? "",
+      variable: raw.variable ?? "",
+      id: raw.id ?? "",
+      target: raw.target ?? "",
+      expected: raw.expected ?? "",
+      actual: raw.actual ?? "",
+      zoom: raw.zoom ?? "",
+    },
+  };
 }
 
-/// The original English sentence carries the concrete file/path/id detail that
-/// Issue does not expose as structured params yet. In Russian it is shown
-/// under the translated summary; in English it is already the main line.
-export function issueDetail(issue: Issue): string | null {
-  if (getLocale() !== "ru") return null;
-  return ISSUE_KEYS[issue.kind as IssueKind] ? issue.message : null;
+export function issueText(issue: Issue): string {
+  if (getLocale() === "en") return issue.message;
+  const phraseData = phrase(issue);
+  return phraseData ? t(phraseData.key, phraseData.params) : issue.message;
+}
+
+export function issueDetail(_issue: Issue): string | null {
+  // Every known kind is translated from structured params; the English message
+  // is only a fallback in issueText for unknown kinds.
+  return null;
 }

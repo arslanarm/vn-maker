@@ -117,6 +117,7 @@ fn issue_wire_shape_is_snake_case_and_omits_absent_location() {
         step: None,
         field: "steps[1].id".into(),
         message: "duplicate step id `s1`".into(),
+        params: Default::default(),
     };
     assert_eq!(
         serde_json::to_value(&issue).unwrap(),

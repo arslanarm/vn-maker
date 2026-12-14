@@ -713,3 +713,173 @@ fn missing_credits_warns_only_when_assets_exist() {
         .iter()
         .any(|i| i.kind == IssueKind::MissingCredits));
 }
+
+#[test]
+fn issue_params_name_the_actual_object_not_the_scene() {
+    let mut files = base_files();
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"smile":"assets/images/missing.png"}}"#.into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Утро","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"background","id":"s1","asset":"assets/images/bg.png"},
+            {"type":"show","id":"s1","character":"bob","expression":"smile","position":"center"},
+            {"type":"show","id":"s2","character":"anna","expression":"sad","position":"center"},
+            {"type":"jump","id":"s3","to":"missing"},
+            {"type":"line","id":"s4","text":"hi"}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    let issues = validate(&Project::from_files(files).unwrap(), &base_assets());
+    let missing = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::MissingAsset)
+        .unwrap();
+    assert_eq!(
+        missing.params.get("asset").map(String::as_str),
+        Some("assets/images/missing.png")
+    );
+    let unknown = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::UnknownCharacter)
+        .unwrap();
+    assert_eq!(
+        unknown.params.get("character").map(String::as_str),
+        Some("bob")
+    );
+    let expr = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::UnknownExpression)
+        .unwrap();
+    assert_eq!(
+        expr.params.get("expression").map(String::as_str),
+        Some("sad")
+    );
+    let dup = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::DuplicateId)
+        .unwrap();
+    assert_eq!(dup.params.get("id").map(String::as_str), Some("s1"));
+    let dead = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::DeadEnd && i.field == "to")
+        .unwrap();
+    assert_eq!(
+        dead.params.get("target").map(String::as_str),
+        Some("missing")
+    );
+    assert_eq!(
+        dead.params.get("scene_title").map(String::as_str),
+        Some("Утро")
+    );
+}
+
+#[test]
+fn issue_params_cover_reasons_theme_and_unrenderable_text() {
+    let mut files = base_files();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":4,"title":"Test","game_id":"CON","start_scene":"missing","variables":[
+            {"id":"Bad","kind":"bool","default":false},
+            {"id":"flag","kind":"bool","default":"oops"},
+            {"id":"flag","kind":"int","default":1}
+        ]}"#
+        .into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Утро","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"jump","id":"j","to":"nowhere"},
+            {"type":"set","id":"set","variable":"ghost","value":true},
+            {"type":"line","id":"line","speaker":"anna","text":"Привет"}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let no_cover = BTreeSet::new();
+    let issues = validate_with_coverage(&project, &base_assets(), Some(&no_cover));
+
+    let dead = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::DeadEnd && i.field == "to")
+        .unwrap();
+    assert_eq!(
+        dead.params.get("reason").map(String::as_str),
+        Some("missing_target")
+    );
+    assert_eq!(
+        dead.params.get("target").map(String::as_str),
+        Some("nowhere")
+    );
+
+    let invalid = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::InvalidId && i.field == "variables[0].id")
+        .unwrap();
+    assert_eq!(invalid.params.get("id").map(String::as_str), Some("Bad"));
+    assert_eq!(
+        invalid.params.get("reason").map(String::as_str),
+        Some("variable_id")
+    );
+
+    let mismatch = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::TypeMismatch && i.field == "variables[1].default")
+        .unwrap();
+    assert_eq!(
+        mismatch.params.get("reason").map(String::as_str),
+        Some("default")
+    );
+    assert_eq!(
+        mismatch.params.get("variable").map(String::as_str),
+        Some("flag")
+    );
+
+    let unknown_var = issues
+        .iter()
+        .find(|i| i.kind == IssueKind::UnknownVariable)
+        .unwrap();
+    assert_eq!(
+        unknown_var.params.get("variable").map(String::as_str),
+        Some("ghost")
+    );
+
+    let unrenderable = issues
+        .iter()
+        .find(|i| {
+            i.kind == IssueKind::UnrenderableCharacters
+                && i.field == "text"
+                && i.scene.as_deref() == Some("start")
+        })
+        .unwrap();
+    assert!(
+        unrenderable
+            .params
+            .get("chars")
+            .is_some_and(|c| c.contains("П")),
+        "{:?}",
+        unrenderable.params
+    );
+    assert_eq!(
+        unrenderable.params.get("field").map(String::as_str),
+        Some("text")
+    );
+
+    let theme = vn_core::theme::Theme::from_json(
+        r##"{"dialogue":{"box":{"color":"red","image":"assets/images/missing.png"}},
+             "fonts":{"ui":{"path":"assets/fonts/missing.otf","license":"assets/fonts/nope.txt"}}}"##,
+    )
+    .unwrap();
+    let theme_issues = vn_core::theme::validate(&theme, &base_assets());
+    assert!(theme_issues.iter().any(|i| i.kind == IssueKind::ThemeValue
+        && i.params.get("value").map(String::as_str) == Some("red")));
+    assert!(theme_issues
+        .iter()
+        .any(|i| i.kind == IssueKind::ThemeMissingAsset
+            && i.params.get("asset").map(String::as_str) == Some("assets/images/missing.png")));
+    assert!(theme_issues
+        .iter()
+        .any(|i| i.kind == IssueKind::ThemeMissingFontLicense && i.params.contains_key("value")));
+}
