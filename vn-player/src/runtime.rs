@@ -1738,6 +1738,7 @@ fn load_slot<'a>(
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
             effects_reset(&story.visual().effects);
+            bg_transition_reset();
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -2116,6 +2117,7 @@ fn apply_still_request<'a>(
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
             effects_reset(&story.visual().effects);
+            bg_transition_reset();
             anim_reset(AnimPhase::Still);
             true
         }
@@ -2146,7 +2148,11 @@ fn pump(
 
     loop {
         match story.advance() {
-            Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
+            Event::Background { transition, .. } => {
+                let from = CURRENT_BG.with(|cell| cell.borrow().clone());
+                bg_transition_start(from, &transition, effects_instant_flag());
+            }
+            Event::Show { .. } | Event::Hide { .. } => {}
             Event::SceneEffect {
                 effects,
                 duration_ms,
@@ -2157,6 +2163,7 @@ fn pump(
             Event::SceneChange { .. } => {
                 effects_reset(&vn_core::model::SceneEffects::default());
                 inserts_reset(story.visual());
+                bg_transition_reset();
             }
             Event::InsertShow {
                 insert,
@@ -2952,6 +2959,115 @@ fn effects_current() -> vn_core::model::SceneEffects {
     EFFECTS.with(|cell| cell.borrow().current().clone())
 }
 
+struct BgTransition {
+    from: String,
+    elapsed_ms: f64,
+    duration_ms: f64,
+    kind: vn_core::model::TransitionKind,
+    easing: vn_core::model::Easing,
+    phase: vn_core::model::TransitionPhase,
+    direction: Option<vn_core::model::TransitionDirection>,
+    scale_from: f64,
+}
+
+thread_local! {
+    static BG_TRANSITION: RefCell<Option<BgTransition>> = const { RefCell::new(None) };
+    static CURRENT_BG: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+fn bg_transition_start(
+    from: Option<String>,
+    transition: &vn_core::transitions::ResolvedTransition,
+    instant: bool,
+) {
+    let active = !instant
+        && transition.kind != vn_core::model::TransitionKind::None
+        && transition.duration_ms > 0.0;
+    BG_TRANSITION.with(|cell| {
+        *cell.borrow_mut() = if active {
+            from.map(|from| BgTransition {
+                from,
+                elapsed_ms: 0.0,
+                duration_ms: transition.duration_ms,
+                kind: transition.kind,
+                easing: transition.easing,
+                phase: transition.phase,
+                direction: transition.direction,
+                scale_from: transition.scale_from,
+            })
+        } else {
+            None
+        };
+    });
+}
+
+fn bg_transition_reset() {
+    BG_TRANSITION.with(|cell| *cell.borrow_mut() = None);
+    CURRENT_BG.with(|cell| *cell.borrow_mut() = None);
+}
+
+fn bg_transition_tick(dt_ms: f64, instant: bool) -> Option<crate::player_transitions::Composite> {
+    BG_TRANSITION.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let tr = borrow.as_mut()?;
+        if instant {
+            *borrow = None;
+            return None;
+        }
+        tr.elapsed_ms = (tr.elapsed_ms + dt_ms.max(0.0)).min(tr.duration_ms);
+        let t = crate::player_transitions::ease(
+            tr.easing,
+            crate::player_transitions::progress(tr.elapsed_ms, tr.duration_ms),
+        );
+        let c =
+            crate::player_transitions::composite(tr.kind, tr.phase, t, tr.direction, tr.scale_from);
+        if tr.elapsed_ms >= tr.duration_ms {
+            *borrow = None;
+        }
+        Some(c)
+    })
+}
+
+fn bg_transition_from() -> Option<String> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.from.clone()))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_cover_composited(
+    texture: &Texture2D,
+    sw: f32,
+    sh: f32,
+    world_w: f32,
+    world_h: f32,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
+    alpha: f32,
+    offset: (f32, f32),
+    scale: f32,
+) {
+    if alpha <= 0.001 {
+        return;
+    }
+    let zoom = camera.zoom as f32 * scale;
+    let focus_x = camera.x as f32 * world_w;
+    let focus_y = camera.y as f32 * world_h;
+    let x = sw * 0.5 - focus_x * zoom + shake_x as f32 * sw + offset.0 * sw;
+    let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh + offset.1 * sh;
+    let mut tint = WHITE;
+    tint.a = alpha;
+    draw_texture_ex(
+        texture,
+        x,
+        y,
+        tint,
+        DrawTextureParams {
+            dest_size: Some(vec2(world_w * zoom, world_h * zoom)),
+            ..Default::default()
+        },
+    );
+}
+
 struct CameraAnim {
     current: CameraState,
     from: CameraState,
@@ -3219,6 +3335,10 @@ fn draw_world(
     sh: f32,
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
+    let bg_key = story.visual().background.clone();
+    CURRENT_BG.with(|cell| *cell.borrow_mut() = bg_key);
+    let bg_comp = bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+    let bg_from = bg_transition_from();
     if crate::preview::still() {
         effects_reset(&story.visual().effects);
     }
@@ -3283,18 +3403,63 @@ fn draw_world(
     let use_gpu =
         (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
-    if let Some((texture, def, frame)) = &bg_anim {
-        let (lw, lh) = def.logical_dimensions();
-        let scale = (sw / lw as f32).max(sh / lh as f32);
-        let aw = lw as f32 * scale;
-        let ah = lh as f32 * scale;
-        let zoom = camera.zoom as f32;
-        let x = sw * 0.5 - camera.x as f32 * aw * zoom + shake_x as f32 * sw;
-        let y = sh * 0.5 - camera.y as f32 * ah * zoom + shake_y as f32 * sh;
-        let f = &def.frames[*frame];
-        draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
-    } else if let Some(texture) = &background {
-        draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+    let mut bg_composited = false;
+    if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
+        if bg_anim.is_none() {
+            if let (Some(old_tex), Some(new_tex)) =
+                (textures.get(bundle, from), background.as_ref())
+            {
+                let old_world = match textures.get(bundle, from) {
+                    Some(t) => {
+                        let scale = (sw / t.width()).max(sh / t.height());
+                        (t.width() * scale, t.height() * scale)
+                    }
+                    None => (sw, sh),
+                };
+                draw_cover_composited(
+                    &old_tex,
+                    sw,
+                    sh,
+                    old_world.0,
+                    old_world.1,
+                    camera,
+                    shake_x,
+                    shake_y,
+                    c.old_alpha,
+                    c.old_offset,
+                    c.old_scale,
+                );
+                draw_cover_composited(
+                    new_tex,
+                    sw,
+                    sh,
+                    world_w,
+                    world_h,
+                    camera,
+                    shake_x,
+                    shake_y,
+                    c.new_alpha,
+                    c.new_offset,
+                    c.new_scale,
+                );
+                bg_composited = true;
+            }
+        }
+    }
+    if !bg_composited {
+        if let Some((texture, def, frame)) = &bg_anim {
+            let (lw, lh) = def.logical_dimensions();
+            let scale = (sw / lw as f32).max(sh / lh as f32);
+            let aw = lw as f32 * scale;
+            let ah = lh as f32 * scale;
+            let zoom = camera.zoom as f32;
+            let x = sw * 0.5 - camera.x as f32 * aw * zoom + shake_x as f32 * sw;
+            let y = sh * 0.5 - camera.y as f32 * ah * zoom + shake_y as f32 * sh;
+            let f = &def.frames[*frame];
+            draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
+        } else if let Some(texture) = &background {
+            draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+        }
     }
     if use_gpu {
         crate::blur::gpu_finish(
