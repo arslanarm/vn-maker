@@ -10,7 +10,7 @@
 pub struct PreviewStart {
     pub scene: String,
     pub step: Option<String>,
-    /// `?audio=0` mutes the preview: no AudioContext/media elements are created.
+    /// `?audio=0` mutes the preview: sounds are not loaded or played.
     pub audio: bool,
 }
 
@@ -101,7 +101,7 @@ pub fn requested() -> Option<PreviewStart> {
     None
 }
 
-/// Whether the preview may build an audio context. Native builds and exported
+/// Whether the preview may load and play sounds. Native builds and exported
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
     requested().map(|start| start.audio).unwrap_or(true)

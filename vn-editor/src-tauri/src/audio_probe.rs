@@ -151,6 +151,45 @@ pub fn audio_support() -> AudioSupport {
     }
 }
 
+/// GStreamer registry path for AppImages. Writing the registry into the
+/// mounted AppImage is impossible, and the default XDG cache can be read-only;
+/// keep it in the user's cache unless the caller already set GST_REGISTRY_1_0.
+pub fn appimage_registry_path(
+    appimage: bool,
+    existing: Option<&OsStr>,
+    xdg_cache: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> Option<PathBuf> {
+    if !appimage || existing.is_some() {
+        return None;
+    }
+    let cache = xdg_cache
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".cache")))?;
+    Some(cache.join("vn-maker").join("gst-registry.bin"))
+}
+
+/// Apply the registry override before WebKit/GStreamer starts (Linux only).
+pub fn apply_appimage_registry() {
+    #[cfg(target_os = "linux")]
+    {
+        let path = appimage_registry_path(
+            std::env::var_os("APPIMAGE").is_some(),
+            std::env::var_os("GST_REGISTRY_1_0").as_deref(),
+            std::env::var_os("XDG_CACHE_HOME").as_deref(),
+            std::env::var_os("HOME").as_deref(),
+        );
+        if let Some(path) = path {
+            if let Some(parent) = path.parent() {
+                if std::fs::create_dir_all(parent).is_ok() {
+                    std::env::set_var("GST_REGISTRY_1_0", path);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,19 +242,40 @@ mod tests {
         let bundled = app.join("usr/lib/x86_64-linux-gnu/gstreamer-1.0");
         fs::create_dir_all(&bundled).unwrap();
         fs::write(bundled.join(AUTODETECT_PLUGIN), b"plugin").unwrap();
-        fs::write(bundled.join("libgstalsa.so"), b"plugin").unwrap();
+        fs::write(bundled.join("libgstpulseaudio.so"), b"plugin").unwrap();
         let dirs = plugin_dirs(None, None, Some(&app));
         assert!(dirs.iter().any(|dir| dir.ends_with("gstreamer-1.0")));
         assert!(support_from_dirs(&dirs).available);
 
         // A partial AppImage fails closed and does not fall back to host dirs.
-        fs::remove_file(bundled.join("libgstalsa.so")).unwrap();
+        fs::remove_file(bundled.join("libgstpulseaudio.so")).unwrap();
         let dirs = plugin_dirs(None, None, Some(&app));
         assert!(!dirs
             .iter()
             .any(|dir| dir == std::path::Path::new("/usr/lib/gstreamer-1.0")));
         assert!(!support_from_dirs(&dirs).available);
         fs::remove_dir_all(app).ok();
+    }
+
+    #[test]
+    fn appimage_registry_goes_to_user_cache_unless_set() {
+        let path = appimage_registry_path(
+            true,
+            None,
+            Some(OsStr::new("/tmp/xdg")),
+            Some(OsStr::new("/home/artist")),
+        )
+        .unwrap();
+        assert_eq!(path, PathBuf::from("/tmp/xdg/vn-maker/gst-registry.bin"));
+
+        let fallback =
+            appimage_registry_path(true, None, None, Some(OsStr::new("/home/artist"))).unwrap();
+        assert_eq!(
+            fallback,
+            PathBuf::from("/home/artist/.cache/vn-maker/gst-registry.bin")
+        );
+        assert!(appimage_registry_path(true, Some(OsStr::new("/custom")), None, None).is_none());
+        assert!(appimage_registry_path(false, None, None, Some(OsStr::new("/home/x"))).is_none());
     }
 
     #[test]
