@@ -1817,14 +1817,7 @@ fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let height = ((width as u64 * source_h as u64 / source_w as u64) as u32).max(1);
     let resized =
         image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Triangle);
-    let mut out = Vec::new();
-    image::DynamicImage::ImageRgba8(resized)
-        .write_to(
-            &mut std::io::Cursor::new(&mut out),
-            image::ImageOutputFormat::Png,
-        )
-        .ok()?;
-    Some(out)
+    crate::thumbnail::fit_for_size(&resized, matches!(size, Thumbnail::Large))
 }
 
 fn read_slots(store: &Store) -> Vec<Option<SaveSlot>> {
