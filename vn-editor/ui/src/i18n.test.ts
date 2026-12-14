@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { detectLocale, en, getLocale, ru, setCurrentLocale, t, tp } from "./i18n";
+import { issueText } from "./problems/translate";
 import issues from "./problems/__fixtures__/issues.json";
 
 afterEach(() => {
@@ -91,5 +92,21 @@ describe("i18n", () => {
         expect(ru, `${prefix}.${reason}`).toHaveProperty(`${prefix}.${reason}`);
       }
     }
+  });
+
+  it("localizes faux font styles in issue messages and has en/ru style keys", () => {
+    for (const style of ["bold", "italic", "bold_italic"]) {
+      expect(en, style).toHaveProperty(`issue.font_style.${style}`);
+      expect(ru, style).toHaveProperty(`issue.font_style.${style}`);
+    }
+    setCurrentLocale("ru");
+    const faux = (issues as unknown as { kind: string; params?: Record<string, string> }[]).find(
+      (issue) => issue.kind === "font_fallback" && issue.params?.reason === "faux",
+    );
+    expect(faux).toBeTruthy();
+    const text = issueText(faux as never);
+    expect(text).toContain("полужирный");
+    expect(text).toContain("будет сымитировано");
+    expect(text).not.toContain("bold");
   });
 });
