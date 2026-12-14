@@ -1,0 +1,19 @@
+{
+  "id": "morning",
+  "title": "Утро",
+  "graph_pos": { "x": 0.0, "y": 0.0 },
+  "steps": [
+    { "type": "background", "id": "bg", "asset": "assets/images/bg_morning.jpg" },
+    { "type": "show", "id": "show", "character": "mars", "expression": "morning", "position": "center" },
+    { "type": "line", "id": "l1", "speaker": "mars", "text": "(думает) Пятно сместилось на три сантиметра влево. День начался с предательства." },
+    {
+      "type": "choice",
+      "id": "choice",
+      "options": [
+        { "label": "Лечь обратно в центр пятна.", "then": { "goto": "sunbeam" } },
+        { "label": "Пойти проверить, не открылась ли дверь.", "then": { "goto": "hallway_2b" } }
+      ]
+    }
+  ],
+  "exit": { "type": "end" }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hallway_2b",
+  "title": "Тайна за дверью",
+  "graph_pos": { "x": 320.0, "y": 320.0 },
+  "steps": [
+    { "type": "background", "id": "bg", "asset": "assets/images/bg_hall.jpg" },
+    { "type": "show", "id": "show", "character": "mars", "expression": "sniff", "position": "center" },
+    { "type": "line", "id": "l1", "speaker": "mars", "text": "(шёпотом) Там целый мир. И пахнет чем-то подозрительно вкусным… или очень громким." },
+    {
+      "type": "choice",
+      "id": "choice",
+      "options": [
+        { "label": "Поскрести дверь лапой.", "then": { "goto": "final" } },
+        { "label": "Вернуться к тёплому пятну.", "then": { "goto": "sunbeam" } }
+      ]
+    }
+  ],
+  "exit": { "type": "end" }
+}

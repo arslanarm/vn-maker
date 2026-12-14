@@ -1,0 +1,11 @@
+{
+  "id": "mars",
+  "display_name": "Марс",
+  "name_color": "#ffcf8a",
+  "expressions": {
+    "morning": "assets/images/mars_morning.png",
+    "soft": "assets/images/mars_soft.png",
+    "sniff": "assets/images/mars_sniff.png",
+    "proud": "assets/images/mars_proud.png"
+  }
+}
