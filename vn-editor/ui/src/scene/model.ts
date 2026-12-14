@@ -8,6 +8,7 @@ import type { Exit } from "../gen/Exit";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
+import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
@@ -36,6 +37,7 @@ export const STEP_TYPES: { type: StepType; label: string }[] = [
   { type: "line", label: "Dialogue line" },
   { type: "music", label: "Music" },
   { type: "sound", label: "Sound effect" },
+  { type: "choice", label: "Choice (mid-scene)" },
   { type: "jump", label: "Jump to scene" },
   { type: "set", label: "Set variable" },
 ];
@@ -255,6 +257,14 @@ export function createExit(
   }
 }
 
+export function createStepChoiceOption(
+  project: Project,
+  sceneId: string,
+): StepChoiceOption {
+  const target = Object.keys(project.scenes).find((id) => id !== sceneId) ?? sceneId;
+  return { label: "", then: { goto: target } };
+}
+
 export function createChoiceOption(project: Project, sceneId: string): ChoiceOption {
   const target = Object.keys(project.scenes).find((id) => id !== sceneId) ?? sceneId;
   return { text: "", target };
@@ -272,7 +282,7 @@ export function stepSummary(step: Step): string {
     case "show":
       return `${step.character || "?"} · ${step.expression || "?"}`;
     case "choice":
-      return `${step.options.length} option(s)`;
+      return `? ${step.options.length} option${step.options.length === 1 ? "" : "s"}`;
     case "jump": {
       const condition = formatCondition(step.when);
       return `→ ${step.to}${condition ? ` [if ${condition}]` : ""}`;
@@ -327,6 +337,15 @@ export function sceneReferences(project: Project, sceneId: string): string[] {
     scene.steps.forEach((step, index) => {
       if (step.type === "jump" && step.to === sceneId) {
         references.push(`${scene.title} → step ${index + 1} jump`);
+      }
+      if (step.type === "choice") {
+        step.options.forEach((option, optionIndex) => {
+          if (typeof option.then === "object" && option.then.goto === sceneId) {
+            references.push(
+              `${scene.title} → step ${index + 1}, option ${optionIndex + 1}`,
+            );
+          }
+        });
       }
     });
     const exit = scene.exit;

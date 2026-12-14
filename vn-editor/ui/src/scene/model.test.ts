@@ -214,4 +214,23 @@ describe("scene model", () => {
     };
     expect(sceneReferences(projectWithJump, "next")).toContain("Start → step 1 jump");
   });
+
+  it("summarises choice steps and counts goto references", () => {
+    const step: Scene = {
+      ...project.scenes.start,
+      steps: [
+        {
+          type: "choice",
+          id: "c1",
+          options: [
+            { label: "Stay", then: "continue" },
+            { label: "Leave", then: { goto: "next" } },
+          ],
+        },
+      ],
+    };
+    expect(stepSummary(step.steps[0])).toBe("? 2 options");
+    const withChoice: Project = { ...project, scenes: { ...project.scenes, start: step } };
+    expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, option 2");
+  });
 });

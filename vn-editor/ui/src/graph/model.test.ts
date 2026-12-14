@@ -123,4 +123,43 @@ describe("buildGraph", () => {
       },
     ]);
   });
+
+  it("draws edges only for choice-step options that goto a scene", () => {
+    const choiceProject = {
+      meta: { ...project.meta, start_scene: "a" },
+      characters: {},
+      scenes: {
+        a: {
+          ...project.scenes.a,
+          steps: [
+            {
+              type: "choice",
+              id: "c1",
+              options: [
+                { label: "Stay", then: "continue" },
+                {
+                  label: "Leave",
+                  then: { goto: "b" },
+                  condition: { all: [{ variable: "trust", op: "ge", value: 2 }] },
+                },
+              ],
+            },
+          ],
+          exit: { type: "end" },
+        },
+        b: { ...project.scenes.b, exit: { type: "end" } },
+      },
+    } as unknown as Project;
+    const { edges } = buildGraph(choiceProject, []);
+    expect(edges).toEqual([
+      {
+        id: "a:stepchoice:c1:1",
+        source: "a",
+        target: "b",
+        label: "Leave · trust ≥ 2",
+        kind: "choice",
+        conditional: true,
+      },
+    ]);
+  });
 });
