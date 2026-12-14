@@ -1100,7 +1100,10 @@ fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(Str
                     "{}. {} — {} ({})",
                     i + 1,
                     clip(&slot.scene_title, 28),
-                    clip(slot.line_preview.as_deref().unwrap_or(""), 36),
+                    clip(
+                        &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
+                        36
+                    ),
                     storage::format_timestamp(slot.timestamp),
                 ),
                 true,
@@ -1910,10 +1913,11 @@ fn make_still_screen(
             theme.dialogue.text.font,
             vn_core::theme::FontRole::Dialogue,
         );
+        let line_text = crate::display_text(&line.text);
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             line.name_color.as_deref().and_then(parse_hex_color),
-            line.text,
+            line_text,
             text_font,
             geometry.inner_w,
             geometry.max_lines,
@@ -2066,6 +2070,7 @@ fn pump(
                     theme.dialogue.text.font,
                     vn_core::theme::FontRole::Dialogue,
                 );
+                let text = crate::display_text(&text);
                 let mut dialogue = Dialogue::new(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
@@ -2160,7 +2165,7 @@ impl Dialogue {
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             name_color,
-            line.text,
+            crate::display_text(&line.text),
             font,
             max_width,
             max_lines,
@@ -2999,9 +3004,10 @@ fn draw_choice(
     let rects = choice_rects(theme, layout, options.len());
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
+        let option_text = crate::display_text(&option.text);
         draw_button(
             rect,
-            &option.text,
+            &option_text,
             &theme.choices.button,
             if index == selected {
                 ButtonState::Hover
@@ -3603,8 +3609,9 @@ fn draw_slot_grid_cards(
                     },
                 );
                 if let Some(preview) = slot.line_preview.as_deref() {
+                    let preview = crate::display_text(preview);
                     draw_text_ex(
-                        &clip(preview, 44),
+                        &clip(&preview, 44),
                         rect.x + pad,
                         text_y + layout.h(22.0),
                         TextParams {
@@ -3785,7 +3792,10 @@ fn draw_slots_overlay(
         let tail = format!(" ({})", storage::format_timestamp(slot.timestamp));
         let tail_w = measure_text(&tail, Some(ui_font), ui_size, 1.0).width;
         let available = (rect.w - pad * 2.0 - prefix_w - tail_w).max(1.0);
-        let preview_source = clip(slot.line_preview.as_deref().unwrap_or(""), 80);
+        let preview_source = clip(
+            &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
+            80,
+        );
         let preview = clip_to_width(&preview_source, line_font, ui_size, available);
         let preview_w = if preview.is_empty() {
             0.0
@@ -4496,7 +4506,7 @@ fn draw_backlog(
                 },
             );
         }
-        let text = clip(&line.text, 90);
+        let text = clip(&crate::display_text(&line.text), 90);
         draw_text_ex(
             &text,
             text_x,

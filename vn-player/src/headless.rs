@@ -88,7 +88,10 @@ pub fn run(
         }
         match event {
             Event::Choice { options } => {
-                let labels: Vec<&str> = options.iter().map(|option| option.text.as_str()).collect();
+                let labels: Vec<String> = options
+                    .iter()
+                    .map(|option| crate::display_text(&option.text))
+                    .collect();
                 trace.push(format!("choice: {}", labels.join(" | ")));
                 let index = choices.get(next_choice).copied().unwrap_or(0);
                 next_choice += 1;
@@ -215,6 +218,7 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
             ..
         } => {
             let name = speaker_name.as_deref().unwrap_or("narration");
+            let text = crate::display_text(text);
             Ok(Some(format!("line {name}: {text}  [{key}]")))
         }
         Event::Music { asset, looping } => {
@@ -287,5 +291,16 @@ fn start_story<'a>(
         Some(scene) => Story::start_at(project, scene)
             .map_err(|error| format!("cannot start at scene `{scene}`: {error}")),
         None => Story::new(project).map_err(|error| error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v6_rich_text_is_plain_for_display() {
+        assert_eq!(crate::display_text("Hmm {{sigh}"), "Hmm {sigh}");
+        assert_eq!(crate::display_text("{b}x{/b}"), "x");
     }
 }

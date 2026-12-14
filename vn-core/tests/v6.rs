@@ -27,7 +27,7 @@ fn v5_to_v6_escapes_texts_and_v1_save_round_trips_without_double_escape() {
             {"label":"B","then":{"goto":"start"}}
         ]}
     ],"exit":{"type":"choice","options":[{"text":"Exit {y}","target":"start"}]}}"#;
-    let project = Project::from_files(project_files(5, scene)).unwrap();
+    let project = Project::from_files(project_files(4, scene)).unwrap();
     assert_eq!(project.meta.format_version, 6);
     let Step::Line { text, .. } = &project.scenes["start"].steps[0] else {
         panic!()
