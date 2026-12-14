@@ -958,6 +958,9 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
             vn_core::theme::TitleAction::Continue => theme.strings.menu.r#continue.clone(),
             vn_core::theme::TitleAction::Load => theme.strings.menu.load.clone(),
             vn_core::theme::TitleAction::Settings => theme.strings.menu.settings.clone(),
+            vn_core::theme::TitleAction::Extras => theme.strings.menu.extras.clone(),
+            vn_core::theme::TitleAction::Help => theme.strings.menu.help.clone(),
+            vn_core::theme::TitleAction::Credits => theme.strings.menu.credits.clone(),
             vn_core::theme::TitleAction::Quit => theme.strings.menu.quit.clone(),
         });
         add(

@@ -3,7 +3,7 @@
 //! See `spec/theme` for the contract. The theme never changes story behaviour:
 //! saves and the story state machine are untouched. Every field is optional and
 //! layered over built-in defaults; canonical output omits fields equal to their
-//! default, so an all-default theme is exactly `{"theme_version":2}\n`.
+//! default, so an all-default theme is exactly `{"theme_version":3}\n`.
 
 use std::collections::BTreeSet;
 
@@ -13,8 +13,8 @@ use serde_json::{Map, Value};
 use crate::error::{FormatError, Result};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
-/// Current theme format version. v1 themes are read and saved as v2.
-pub const THEME_VERSION: u32 = 2;
+/// Current theme format version. v1/v2 themes are read and saved as v3.
+pub const THEME_VERSION: u32 = 3;
 /// File name inside the project folder and bundle.
 pub const THEME_FILE: &str = "theme.json";
 
@@ -32,6 +32,13 @@ pub struct Theme {
     pub save_slots: SaveSlots,
     pub transitions: Transitions,
     pub strings: Strings,
+    pub options: Option<OptionsLayout>,
+    pub extras: ExtrasStyle,
+    pub help: HelpStyle,
+    pub splash: SplashStyle,
+    pub hotspots: HotspotsStyle,
+    pub captions: CaptionsStyle,
+    pub inserts: InsertsStyle,
 }
 
 impl Default for Theme {
@@ -48,6 +55,13 @@ impl Default for Theme {
             save_slots: SaveSlots::default(),
             transitions: Transitions::default(),
             strings: Strings::default(),
+            options: None,
+            extras: ExtrasStyle::default(),
+            help: HelpStyle::default(),
+            splash: SplashStyle::default(),
+            hotspots: HotspotsStyle::default(),
+            captions: CaptionsStyle::default(),
+            inserts: InsertsStyle::default(),
         }
     }
 }
@@ -129,6 +143,8 @@ struct CanonicalTheme {
 }
 
 /// Migration hook: older themes gain `theme_version` and default new fields.
+/// v2 → v3: legacy `transitions.scene_fade_ms > 0` becomes the `scene` and
+/// `background` fade transitions (phase `in`, linear, legacy colour).
 pub fn migrate(mut value: Value, from: u32) -> Result<Value> {
     if from > THEME_VERSION {
         return Err(FormatError::UnsupportedVersion {
@@ -138,6 +154,30 @@ pub fn migrate(mut value: Value, from: u32) -> Result<Value> {
     }
     if let Value::Object(map) = &mut value {
         map.insert("theme_version".into(), Value::from(THEME_VERSION));
+        if from < 3 {
+            if let Some(transitions) = map.get_mut("transitions").and_then(Value::as_object_mut) {
+                let legacy_ms = transitions
+                    .remove("scene_fade_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                if legacy_ms > 0 {
+                    let color = transitions
+                        .get("color")
+                        .cloned()
+                        .unwrap_or_else(|| Value::from("#000000"));
+                    let fade = serde_json::json!({
+                        "kind": "fade",
+                        "duration_ms": legacy_ms.min(5000),
+                        "easing": "linear",
+                        "color": color,
+                        "phase": "in",
+                        "skippable": true
+                    });
+                    transitions.insert("scene".into(), fade.clone());
+                    transitions.insert("background".into(), fade);
+                }
+            }
+        }
     }
     Ok(value)
 }
@@ -271,11 +311,49 @@ impl Default for Screen {
 // Fonts
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FontFace {
+    pub path: String,
+    pub license: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
 pub struct FontSpec {
     pub path: String,
     pub license: String,
+    pub bold: Option<FontFace>,
+    pub italic: Option<FontFace>,
+    pub bold_italic: Option<FontFace>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlayerFontChoice {
+    pub id: String,
+    pub label: String,
+    pub path: Option<String>,
+    pub license: Option<String>,
+    pub roles: Vec<FontRole>,
+    pub bold: Option<FontFace>,
+    pub italic: Option<FontFace>,
+    pub bold_italic: Option<FontFace>,
+}
+
+impl Default for PlayerFontChoice {
+    fn default() -> Self {
+        PlayerFontChoice {
+            id: String::new(),
+            label: String::new(),
+            path: None,
+            license: None,
+            roles: vec![FontRole::Dialogue, FontRole::Name],
+            bold: None,
+            italic: None,
+            bold_italic: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -284,6 +362,7 @@ pub struct Fonts {
     pub dialogue: Option<FontSpec>,
     pub name: Option<FontSpec>,
     pub ui: Option<FontSpec>,
+    pub player_choices: Vec<PlayerFontChoice>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -304,6 +383,67 @@ pub enum Anchor {
     #[default]
     Bottom,
     Center,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecorationAnchor {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    CenterLeft,
+    #[default]
+    Center,
+    CenterRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecorationLayer {
+    #[default]
+    Back,
+    Front,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Decoration {
+    pub image: Option<String>,
+    pub color: Option<String>,
+    pub anchor: DecorationAnchor,
+    pub position: Point,
+    pub width: f64,
+    pub height: f64,
+    pub opacity: f64,
+    pub layer: DecorationLayer,
+    pub slice: Option<Slice>,
+}
+
+impl Default for Decoration {
+    fn default() -> Self {
+        Decoration {
+            image: None,
+            color: None,
+            anchor: DecorationAnchor::Center,
+            position: Point { x: 0.0, y: 0.0 },
+            width: 0.0,
+            height: 0.0,
+            opacity: 1.0,
+            layer: DecorationLayer::Back,
+            slice: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabOrientation {
+    #[default]
+    Horizontal,
+    Vertical,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -568,7 +708,93 @@ impl Default for TypewriterSound {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DialogueMode {
+    #[default]
+    Box,
+    Adv,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AdvGradient {
+    pub height: f64,
+    pub top_opacity: f64,
+    pub bottom_opacity: f64,
+    pub color: String,
+}
+
+impl Default for AdvGradient {
+    fn default() -> Self {
+        AdvGradient {
+            height: 260.0,
+            top_opacity: 0.0,
+            bottom_opacity: 0.82,
+            color: "#000000".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AdvContinueIndicator {
+    pub glyph: String,
+    pub font: Option<FontRole>,
+    pub color: String,
+    pub size: f64,
+    pub anchor: DecorationAnchor,
+    pub position: Point,
+    pub image: Option<String>,
+    pub pulse: bool,
+}
+
+impl Default for AdvContinueIndicator {
+    fn default() -> Self {
+        AdvContinueIndicator {
+            glyph: "…".into(),
+            font: Some(FontRole::Dialogue),
+            color: "#b4c8f0".into(),
+            size: 16.0,
+            anchor: DecorationAnchor::BottomRight,
+            position: Point { x: 0.96, y: 0.9 },
+            image: None,
+            pulse: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AdvStyle {
+    pub name_style: TextStyle,
+    pub text_style: TextStyle,
+    pub gradient: AdvGradient,
+    pub quote_open: String,
+    pub quote_close: String,
+    pub text_width: f64,
+    pub position: Point,
+    pub show_name: bool,
+    pub continue_indicator: AdvContinueIndicator,
+}
+
+impl Default for AdvStyle {
+    fn default() -> Self {
+        AdvStyle {
+            name_style: text_style(FontRole::Name, "#ffcf8a", 34.0),
+            text_style: text_style(FontRole::Dialogue, "#ffffff", 30.0),
+            gradient: AdvGradient::default(),
+            quote_open: "«".into(),
+            quote_close: "»".into(),
+            text_width: 0.72,
+            position: Point { x: 0.5, y: 0.86 },
+            show_name: true,
+            continue_indicator: AdvContinueIndicator::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Dialogue {
     pub r#box: BoxStyle,
@@ -576,6 +802,22 @@ pub struct Dialogue {
     pub name: NameStyle,
     pub continue_indicator: ContinueIndicator,
     pub typewriter_sound: Option<TypewriterSound>,
+    pub mode: DialogueMode,
+    pub adv: AdvStyle,
+}
+
+impl Default for Dialogue {
+    fn default() -> Self {
+        Dialogue {
+            r#box: BoxStyle::default(),
+            text: TextStyle::default(),
+            name: NameStyle::default(),
+            continue_indicator: ContinueIndicator::default(),
+            typewriter_sound: None,
+            mode: DialogueMode::Box,
+            adv: AdvStyle::default(),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -624,14 +866,42 @@ pub struct ButtonSounds {
     pub click: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonVariant {
+    #[default]
+    Box,
+    Text,
+    Image,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Underline {
+    pub color: String,
+    pub width: f64,
+}
+
+impl Default for Underline {
+    fn default() -> Self {
+        Underline {
+            color: "#ffffff".into(),
+            width: 2.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ButtonStyle {
     pub normal: StateStyle,
     pub hover: StateStyle,
     pub pressed: StateStyle,
+    pub disabled: StateStyle,
     pub text: TextStyle,
     pub sounds: ButtonSounds,
+    pub variant: ButtonVariant,
+    pub underline: Underline,
 }
 
 impl Default for ButtonStyle {
@@ -640,23 +910,37 @@ impl Default for ButtonStyle {
     }
 }
 
+fn disabled_state(normal: &StateStyle) -> StateStyle {
+    let mut disabled = normal.clone();
+    disabled.opacity = 0.4;
+    disabled
+}
+
 fn standard_button(normal_border: &str, font: FontRole, size: f64) -> ButtonStyle {
+    let normal = state("#141a28", normal_border, 2.0);
     ButtonStyle {
-        normal: state("#141a28", normal_border, 2.0),
+        disabled: disabled_state(&normal),
+        normal,
         hover: state("#3c5a96", "#aac8ff", 2.0),
         pressed: state("#2d4678", "#aac8ff", 2.0),
         text: text_style(font, "#ffffff", size),
         sounds: ButtonSounds::default(),
+        variant: ButtonVariant::Box,
+        underline: Underline::default(),
     }
 }
 
 fn quick_button() -> ButtonStyle {
+    let normal = state("#182032", "#50648c", 1.0);
     ButtonStyle {
-        normal: state("#182032", "#50648c", 1.0),
+        disabled: disabled_state(&normal),
+        normal,
         hover: state("#32466e", "#50648c", 1.0),
         pressed: state("#4682c8", "#bedcff", 1.0),
         text: text_style(FontRole::Ui, "#cddcf5", 16.0),
         sounds: ButtonSounds::default(),
+        variant: ButtonVariant::Box,
+        underline: Underline::default(),
     }
 }
 
@@ -667,6 +951,9 @@ pub enum TitleAction {
     Continue,
     Load,
     Settings,
+    Extras,
+    Help,
+    Credits,
     Quit,
 }
 
@@ -703,6 +990,49 @@ pub struct Title {
     pub button_gap: f64,
     pub button: ButtonStyle,
     pub buttons: Vec<TitleButton>,
+    pub logo_reflection: LogoReflection,
+    pub version_label: VersionLabel,
+    pub decorations: Vec<Decoration>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LogoReflection {
+    pub enabled: bool,
+    pub gap: f64,
+    pub height: f64,
+    pub opacity: f64,
+}
+
+impl Default for LogoReflection {
+    fn default() -> Self {
+        LogoReflection {
+            enabled: false,
+            gap: 6.0,
+            height: 120.0,
+            opacity: 0.28,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct VersionLabel {
+    pub show: bool,
+    pub position: Point,
+    pub align: Align,
+    pub style: TextStyle,
+}
+
+impl Default for VersionLabel {
+    fn default() -> Self {
+        VersionLabel {
+            show: false,
+            position: Point { x: 0.97, y: 0.97 },
+            align: Align::Right,
+            style: text_style(FontRole::Ui, "#8a94aa", 14.0),
+        }
+    }
 }
 
 impl Default for Title {
@@ -746,6 +1076,9 @@ impl Default for Title {
                     show: true,
                 },
             ],
+            logo_reflection: LogoReflection::default(),
+            version_label: VersionLabel::default(),
+            decorations: Vec::new(),
         }
     }
 }
@@ -773,6 +1106,12 @@ pub struct SliderStyle {
     pub knob_color: String,
     pub knob_size: f64,
     pub knob_image: Option<String>,
+    pub track_image: Option<String>,
+    pub track_slice: Slice,
+    pub fill_image: Option<String>,
+    pub knob_hover_image: Option<String>,
+    pub knob_active_image: Option<String>,
+    pub padding: f64,
 }
 
 impl Default for SliderStyle {
@@ -784,6 +1123,12 @@ impl Default for SliderStyle {
             knob_color: "#d2e6ff".into(),
             knob_size: 18.0,
             knob_image: None,
+            track_image: None,
+            track_slice: Slice::default(),
+            fill_image: None,
+            knob_hover_image: None,
+            knob_active_image: None,
+            padding: 0.0,
         }
     }
 }
@@ -798,6 +1143,9 @@ pub struct CheckboxStyle {
     pub height: f64,
     pub off_image: Option<String>,
     pub on_image: Option<String>,
+    pub knob_off_image: Option<String>,
+    pub knob_on_image: Option<String>,
+    pub knob_hover_image: Option<String>,
 }
 
 impl Default for CheckboxStyle {
@@ -810,6 +1158,9 @@ impl Default for CheckboxStyle {
             height: 28.0,
             off_image: None,
             on_image: None,
+            knob_off_image: None,
+            knob_on_image: None,
+            knob_hover_image: None,
         }
     }
 }
@@ -825,6 +1176,7 @@ pub struct Menus {
     pub button: ButtonStyle,
     pub slider: SliderStyle,
     pub checkbox: CheckboxStyle,
+    pub chrome: Chrome,
 }
 
 impl Default for Menus {
@@ -838,8 +1190,109 @@ impl Default for Menus {
             button: standard_button("#465a82", FontRole::Ui, 24.0),
             slider: SliderStyle::default(),
             checkbox: CheckboxStyle::default(),
+            chrome: Chrome::default(),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    #[default]
+    Right,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Watermark {
+    pub image: Option<String>,
+    pub position: Point,
+    pub width: f64,
+    pub opacity: f64,
+}
+
+impl Default for Watermark {
+    fn default() -> Self {
+        Watermark {
+            image: None,
+            position: Point { x: 0.5, y: 0.5 },
+            width: 420.0,
+            opacity: 0.07,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SideTab {
+    pub label_key: String,
+    pub side: Side,
+    pub width: f64,
+    pub style: ButtonStyle,
+}
+
+impl Default for SideTab {
+    fn default() -> Self {
+        SideTab {
+            label_key: "menu.tab".into(),
+            side: Side::Right,
+            width: 34.0,
+            style: ButtonStyle {
+                variant: ButtonVariant::Text,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CloseButton {
+    pub style: ButtonStyle,
+    pub icon: Option<String>,
+    pub position: Point,
+    pub label_key: String,
+}
+
+impl Default for CloseButton {
+    fn default() -> Self {
+        CloseButton {
+            style: ButtonStyle {
+                variant: ButtonVariant::Text,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+            icon: None,
+            position: Point { x: 0.96, y: 0.06 },
+            label_key: "menu.close".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Backdrop {
+    pub game_frame_blur: f64,
+    pub game_frame_dim: f64,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Backdrop {
+            game_frame_blur: 0.0,
+            game_frame_dim: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Chrome {
+    pub decorations: Vec<Decoration>,
+    pub watermark: Option<Watermark>,
+    pub side_tab: Option<SideTab>,
+    pub close_button: Option<CloseButton>,
+    pub backdrop: Backdrop,
 }
 
 // ---------------------------------------------------------------------------
@@ -865,6 +1318,8 @@ pub enum QuickAction {
     Quicksave,
     Quickload,
     Settings,
+    ShowHotspots,
+    Hint,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -885,6 +1340,110 @@ impl Default for QuickButton {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuickMode {
+    #[default]
+    Inline,
+    Drawer,
+    Hidden,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DrawerFrame {
+    pub image: Option<String>,
+    pub slice: Slice,
+    pub background: String,
+    pub opacity: f64,
+    pub border: BorderStyle,
+    pub padding: f64,
+}
+
+impl Default for DrawerFrame {
+    fn default() -> Self {
+        DrawerFrame {
+            image: None,
+            slice: Slice::default(),
+            background: "#141a28".into(),
+            opacity: 0.94,
+            border: BorderStyle::solid("#465a82", 2.0),
+            padding: 16.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DrawerHandle {
+    pub label_key: String,
+    pub width: f64,
+    pub height: f64,
+    pub offset_y: f64,
+    pub style: ButtonStyle,
+}
+
+impl Default for DrawerHandle {
+    fn default() -> Self {
+        DrawerHandle {
+            label_key: "quick.menu".into(),
+            width: 34.0,
+            height: 132.0,
+            offset_y: 0.42,
+            style: ButtonStyle {
+                variant: ButtonVariant::Text,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct QuickItemStyle {
+    pub variant: ButtonVariant,
+    pub gap: f64,
+    pub align: Align,
+}
+
+impl Default for QuickItemStyle {
+    fn default() -> Self {
+        QuickItemStyle {
+            variant: ButtonVariant::Text,
+            gap: 8.0,
+            align: Align::Left,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct QuickDrawer {
+    pub side: Side,
+    pub width: f64,
+    pub max_height: f64,
+    pub margin: f64,
+    pub frame: DrawerFrame,
+    pub handle: DrawerHandle,
+    pub item: QuickItemStyle,
+    pub open_ms: u32,
+}
+
+impl Default for QuickDrawer {
+    fn default() -> Self {
+        QuickDrawer {
+            side: Side::Right,
+            width: 240.0,
+            max_height: 0.86,
+            margin: 0.0,
+            frame: DrawerFrame::default(),
+            handle: DrawerHandle::default(),
+            item: QuickItemStyle::default(),
+            open_ms: 140,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct QuickBar {
@@ -895,6 +1454,8 @@ pub struct QuickBar {
     pub gap: f64,
     pub button: ButtonStyle,
     pub buttons: Vec<QuickButton>,
+    pub mode: QuickMode,
+    pub drawer: QuickDrawer,
 }
 
 impl Default for QuickBar {
@@ -924,6 +1485,8 @@ impl Default for QuickBar {
                     show: true,
                 })
                 .collect(),
+            mode: QuickMode::Inline,
+            drawer: QuickDrawer::default(),
         }
     }
 }
@@ -971,12 +1534,102 @@ pub enum SaveLayout {
     Grid,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThumbFit {
+    #[default]
+    Cover,
+    Contain,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThumbStyle {
+    pub width: f64,
+    pub height: f64,
+    pub frame_image: Option<String>,
+    pub frame_slice: Option<Slice>,
+    pub fit: ThumbFit,
+}
+
+impl Default for ThumbStyle {
+    fn default() -> Self {
+        ThumbStyle {
+            width: 160.0,
+            height: 90.0,
+            frame_image: None,
+            frame_slice: None,
+            fit: ThumbFit::Cover,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CardStyle {
+    pub background: String,
+    pub opacity: f64,
+    pub image: Option<String>,
+    pub slice: Slice,
+    pub border: BorderStyle,
+    pub padding: f64,
+    pub thumb: ThumbStyle,
+    pub title_style: TextStyle,
+    pub preview_style: TextStyle,
+    pub time_style: TextStyle,
+}
+
+impl Default for CardStyle {
+    fn default() -> Self {
+        CardStyle {
+            background: "#141a28".into(),
+            opacity: 0.9,
+            image: None,
+            slice: Slice::default(),
+            border: BorderStyle::solid("#465a82", 2.0),
+            padding: 10.0,
+            thumb: ThumbStyle::default(),
+            title_style: text_style(FontRole::Ui, "#ffffff", 18.0),
+            preview_style: text_style(FontRole::Ui, "#cddcf5", 14.0),
+            time_style: text_style(FontRole::Ui, "#8a94aa", 12.0),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SavePages {
+    pub enabled: bool,
+    pub manual_pages: u32,
+    pub include: Vec<String>,
+    pub page_arrows: ButtonStyle,
+    pub show_page_labels: bool,
+}
+
+impl Default for SavePages {
+    fn default() -> Self {
+        SavePages {
+            enabled: false,
+            manual_pages: 10,
+            include: vec!["auto".into(), "quick".into(), "manual".into()],
+            page_arrows: ButtonStyle {
+                variant: ButtonVariant::Text,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+            show_page_labels: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SaveSlots {
     pub thumbnail: Thumbnail,
     pub layout: SaveLayout,
     pub columns: u32,
+    pub rows: u32,
+    pub pages: SavePages,
+    pub card: CardStyle,
 }
 
 impl Default for SaveSlots {
@@ -985,6 +1638,83 @@ impl Default for SaveSlots {
             thumbnail: Thumbnail::Off,
             layout: SaveLayout::List,
             columns: 1,
+            rows: 3,
+            pages: SavePages::default(),
+            card: CardStyle::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    #[default]
+    None,
+    Fade,
+    Dissolve,
+    Slide,
+    Push,
+    Wipe,
+    Zoom,
+    FadeZoom,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Easing {
+    Linear,
+    EaseIn,
+    EaseOut,
+    #[default]
+    EaseInOut,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+    In,
+    Out,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionPhase {
+    OutIn,
+    In,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Transition {
+    pub kind: TransitionKind,
+    pub duration_ms: f64,
+    pub easing: Easing,
+    pub direction: Option<TransitionDirection>,
+    pub color: Option<String>,
+    pub phase: Option<TransitionPhase>,
+    pub scale_from: Option<f64>,
+    pub scale_to: Option<f64>,
+    pub skippable: bool,
+    pub wait: bool,
+}
+
+impl Default for Transition {
+    fn default() -> Self {
+        Transition {
+            kind: TransitionKind::None,
+            duration_ms: 0.0,
+            easing: Easing::EaseInOut,
+            direction: None,
+            color: None,
+            phase: None,
+            scale_from: None,
+            scale_to: None,
+            skippable: true,
+            wait: false,
         }
     }
 }
@@ -992,16 +1722,727 @@ impl Default for SaveSlots {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Transitions {
-    pub scene_fade_ms: u32,
     pub color: String,
+    pub scene: Transition,
+    pub background: Transition,
+    pub show: Transition,
+    pub hide: Transition,
+    #[serde(rename = "move")]
+    pub r#move: Transition,
+    pub expression: Transition,
 }
 
 impl Default for Transitions {
     fn default() -> Self {
         Transitions {
-            scene_fade_ms: 0,
+            color: "#000000".into(),
+            scene: Transition::default(),
+            background: Transition::default(),
+            show: Transition::default(),
+            hide: Transition::default(),
+            r#move: Transition::default(),
+            expression: Transition::default(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tabs, options, extras, help, splash, hotspots, captions, inserts
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct TabItem {
+    pub id: String,
+    pub label_key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TabBarSpec {
+    pub orientation: TabOrientation,
+    pub style: ButtonStyle,
+    pub gap: f64,
+    pub position: Option<Point>,
+    pub items: Vec<TabItem>,
+}
+
+impl Default for TabBarSpec {
+    fn default() -> Self {
+        TabBarSpec {
+            orientation: TabOrientation::Horizontal,
+            style: ButtonStyle {
+                variant: ButtonVariant::Text,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+            gap: 12.0,
+            position: None,
+            items: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct OptionGroup {
+    pub id: String,
+    pub tab: String,
+    pub title_key: String,
+    pub column: u32,
+    pub items: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OptionsLayout {
+    pub tabs: TabBarSpec,
+    pub groups: Vec<OptionGroup>,
+}
+
+impl Default for OptionsLayout {
+    fn default() -> Self {
+        OptionsLayout {
+            tabs: TabBarSpec {
+                items: vec![
+                    TabItem {
+                        id: "toggle".into(),
+                        label_key: "options.tab.toggle".into(),
+                    },
+                    TabItem {
+                        id: "text".into(),
+                        label_key: "options.tab.text".into(),
+                    },
+                    TabItem {
+                        id: "volume".into(),
+                        label_key: "options.tab.volume".into(),
+                    },
+                ],
+                ..TabBarSpec::default()
+            },
+            groups: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DividerStyle {
+    pub image: Option<String>,
+    pub width: f64,
+    pub opacity: f64,
+}
+
+impl Default for DividerStyle {
+    fn default() -> Self {
+        DividerStyle {
+            image: None,
+            width: 180.0,
+            opacity: 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct JukeboxStyle {
+    pub transport_style: ButtonStyle,
+    pub progress: SliderStyle,
+    pub now_playing_style: TextStyle,
+}
+
+impl Default for JukeboxStyle {
+    fn default() -> Self {
+        JukeboxStyle {
+            transport_style: ButtonStyle {
+                variant: ButtonVariant::Image,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+            progress: SliderStyle::default(),
+            now_playing_style: text_style(FontRole::Ui, "#ffffff", 22.0),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GridSpec {
+    pub columns: u32,
+    pub rows: u32,
+    pub gap_x: f64,
+    pub gap_y: f64,
+    pub align: Align,
+}
+
+impl Default for GridSpec {
+    fn default() -> Self {
+        GridSpec {
+            columns: 2,
+            rows: 3,
+            gap_x: 12.0,
+            gap_y: 12.0,
+            align: Align::Center,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AchievementsStyle {
+    pub grid: GridSpec,
+    pub locked_text: String,
+    pub card: CardStyle,
+}
+
+impl Default for AchievementsStyle {
+    fn default() -> Self {
+        AchievementsStyle {
+            grid: GridSpec::default(),
+            locked_text: "???".into(),
+            card: CardStyle::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CreditsStyle {
+    pub heading_style: TextStyle,
+    pub body_style: TextStyle,
+    pub scroll_speed: f64,
+}
+
+impl Default for CreditsStyle {
+    fn default() -> Self {
+        CreditsStyle {
+            heading_style: text_style(FontRole::Ui, "#ffffff", 34.0),
+            body_style: text_style(FontRole::Ui, "#cddcf5", 22.0),
+            scroll_speed: 40.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ExtrasStyle {
+    pub tabs: TabBarSpec,
+    pub divider: DividerStyle,
+    pub jukebox: JukeboxStyle,
+    pub achievements: AchievementsStyle,
+    pub credits: CreditsStyle,
+}
+
+impl Default for ExtrasStyle {
+    fn default() -> Self {
+        ExtrasStyle {
+            tabs: TabBarSpec {
+                orientation: TabOrientation::Vertical,
+                gap: 8.0,
+                ..TabBarSpec::default()
+            },
+            divider: DividerStyle::default(),
+            jukebox: JukeboxStyle::default(),
+            achievements: AchievementsStyle::default(),
+            credits: CreditsStyle::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RuleStyle {
+    pub color: String,
+    pub width: f64,
+}
+
+impl Default for RuleStyle {
+    fn default() -> Self {
+        RuleStyle {
+            color: "#2a354b".into(),
+            width: 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HelpRowStyle {
+    pub key_style: TextStyle,
+    pub action_style: TextStyle,
+    pub gap: f64,
+    pub rule: RuleStyle,
+}
+
+impl Default for HelpRowStyle {
+    fn default() -> Self {
+        HelpRowStyle {
+            key_style: text_style(FontRole::Ui, "#cddcf5", 20.0),
+            action_style: text_style(FontRole::Ui, "#ffffff", 20.0),
+            gap: 12.0,
+            rule: RuleStyle::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct HelpStyle {
+    pub tabs: TabBarSpec,
+    pub row: HelpRowStyle,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SplashBackground {
+    pub color: String,
+}
+
+impl Default for SplashBackground {
+    fn default() -> Self {
+        SplashBackground {
             color: "#000000".into(),
         }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SplashText {
+    pub font: Option<FontRole>,
+    pub size: f64,
+    pub color: String,
+    pub align: Align,
+    pub line_spacing: f64,
+}
+
+impl Default for SplashText {
+    fn default() -> Self {
+        SplashText {
+            font: Some(FontRole::Ui),
+            size: 22.0,
+            color: "#dce7fb".into(),
+            align: Align::Center,
+            line_spacing: 8.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SplashStyle {
+    pub background: SplashBackground,
+    pub text: SplashText,
+    pub position: Point,
+}
+
+impl Default for SplashStyle {
+    fn default() -> Self {
+        SplashStyle {
+            background: SplashBackground::default(),
+            text: SplashText::default(),
+            position: Point { x: 0.5, y: 0.5 },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotHighlight {
+    pub fill: Option<String>,
+    pub outline: Option<String>,
+    pub glow: Option<String>,
+    pub image: Option<String>,
+    pub opacity: f64,
+}
+
+impl Default for HotspotHighlight {
+    fn default() -> Self {
+        HotspotHighlight {
+            fill: None,
+            outline: None,
+            glow: None,
+            image: None,
+            opacity: 0.4,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotVisited {
+    pub dim: f64,
+    pub tint: Option<String>,
+    pub mark: Option<String>,
+}
+
+impl Default for HotspotVisited {
+    fn default() -> Self {
+        HotspotVisited {
+            dim: 0.0,
+            tint: None,
+            mark: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotTooltip {
+    pub style: TextStyle,
+    pub max_width: f64,
+    pub background: Option<String>,
+    pub opacity: f64,
+}
+
+impl Default for HotspotTooltip {
+    fn default() -> Self {
+        HotspotTooltip {
+            style: text_style(FontRole::Ui, "#ffffff", 16.0),
+            max_width: 320.0,
+            background: Some("#141a28".into()),
+            opacity: 0.9,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HotspotDialogue {
+    #[default]
+    Hidden,
+    Keep,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExamineCameraReturn {
+    #[default]
+    None,
+    Slide,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotOutline {
+    pub color: String,
+    pub width: f64,
+    pub opacity: f64,
+    pub fill: Option<String>,
+}
+
+impl Default for HotspotOutline {
+    fn default() -> Self {
+        HotspotOutline {
+            color: "#ffffff".into(),
+            width: 2.0,
+            opacity: 1.0,
+            fill: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotNavArrow {
+    pub image: Option<String>,
+    pub position: Point,
+    pub size: f64,
+    pub hover_image: Option<String>,
+    pub hover_style: Option<HotspotHighlight>,
+    pub opacity: f64,
+    pub visible: String,
+}
+
+impl Default for HotspotNavArrow {
+    fn default() -> Self {
+        HotspotNavArrow {
+            image: None,
+            position: Point { x: 0.04, y: 0.5 },
+            size: 56.0,
+            hover_image: None,
+            hover_style: None,
+            opacity: 1.0,
+            visible: "auto".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct NavArrows {
+    pub left: Option<HotspotNavArrow>,
+    pub right: Option<HotspotNavArrow>,
+    pub up: Option<HotspotNavArrow>,
+    pub down: Option<HotspotNavArrow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HintButton {
+    pub image: Option<String>,
+    pub hover_image: Option<String>,
+    pub position: Point,
+    pub size: f64,
+    pub opacity: f64,
+    pub style: ButtonStyle,
+    pub hover: Option<ButtonStyle>,
+    pub disabled: Option<ButtonStyle>,
+    pub fallback: String,
+}
+
+impl Default for HintButton {
+    fn default() -> Self {
+        HintButton {
+            image: None,
+            hover_image: None,
+            position: Point { x: 0.94, y: 0.1 },
+            size: 48.0,
+            opacity: 1.0,
+            style: ButtonStyle {
+                variant: ButtonVariant::Text,
+                ..standard_button("#465a82", FontRole::Ui, 24.0)
+            },
+            hover: None,
+            disabled: None,
+            fallback: "?".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotProgress {
+    pub show: bool,
+    pub format: String,
+    pub style: TextStyle,
+    pub position: Point,
+    pub background: Option<String>,
+    pub opacity: f64,
+}
+
+impl Default for HotspotProgress {
+    fn default() -> Self {
+        HotspotProgress {
+            show: false,
+            format: "{done}/{total}".into(),
+            style: text_style(FontRole::Ui, "#ffffff", 18.0),
+            position: Point { x: 0.5, y: 0.06 },
+            background: None,
+            opacity: 0.85,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotspotsStyle {
+    pub highlight: HotspotHighlight,
+    pub focus: HotspotHighlight,
+    pub hover_image: Option<String>,
+    pub visited: HotspotVisited,
+    pub tooltip: HotspotTooltip,
+    pub dialogue: HotspotDialogue,
+    pub appear_transition: Transition,
+    pub hover_transition: Transition,
+    pub view_transition: Transition,
+    pub examine_camera_return_transition: ExamineCameraReturn,
+    pub nav_arrows: NavArrows,
+    pub hint_button: HintButton,
+    pub hint_seconds: f64,
+    pub hint_cooldown_seconds: f64,
+    pub progress: HotspotProgress,
+    pub outline: HotspotOutline,
+}
+
+impl Default for HotspotsStyle {
+    fn default() -> Self {
+        HotspotsStyle {
+            highlight: HotspotHighlight::default(),
+            focus: HotspotHighlight::default(),
+            hover_image: None,
+            visited: HotspotVisited::default(),
+            tooltip: HotspotTooltip::default(),
+            dialogue: HotspotDialogue::Hidden,
+            appear_transition: Transition::default(),
+            hover_transition: Transition::default(),
+            view_transition: Transition {
+                kind: TransitionKind::Slide,
+                duration_ms: 300.0,
+                easing: Easing::EaseInOut,
+                skippable: true,
+                ..Transition::default()
+            },
+            examine_camera_return_transition: ExamineCameraReturn::None,
+            nav_arrows: NavArrows::default(),
+            hint_button: HintButton::default(),
+            hint_seconds: 3.0,
+            hint_cooldown_seconds: 0.0,
+            progress: HotspotProgress::default(),
+            outline: HotspotOutline::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextOutline {
+    pub color: String,
+    pub width: f64,
+}
+
+impl Default for TextOutline {
+    fn default() -> Self {
+        TextOutline {
+            color: "#000000".into(),
+            width: 2.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextShadow {
+    pub color: String,
+    pub offset_x: f64,
+    pub offset_y: f64,
+    pub blur: f64,
+}
+
+impl Default for TextShadow {
+    fn default() -> Self {
+        TextShadow {
+            color: "#000000".into(),
+            offset_x: 0.0,
+            offset_y: 2.0,
+            blur: 2.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionFrameMode {
+    #[default]
+    NineSlice,
+    Fit,
+    Stretch,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CaptionFrame {
+    pub image: Option<String>,
+    pub mode: CaptionFrameMode,
+    pub slice: Slice,
+    pub padding: Padding,
+    pub opacity: f64,
+    pub color: Option<String>,
+}
+
+impl Default for CaptionFrame {
+    fn default() -> Self {
+        CaptionFrame {
+            image: None,
+            mode: CaptionFrameMode::NineSlice,
+            slice: Slice::default(),
+            padding: Padding {
+                left: 48.0,
+                top: 28.0,
+                right: 48.0,
+                bottom: 28.0,
+            },
+            opacity: 1.0,
+            color: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CaptionStyle {
+    pub font: Option<FontRole>,
+    pub size: f64,
+    pub color: String,
+    pub letter_spacing: f64,
+    pub line_spacing: f64,
+    pub outline: Option<TextOutline>,
+    pub shadow: Option<TextShadow>,
+    pub position: Point,
+    pub max_width: f64,
+    pub max_height: f64,
+    pub align: Align,
+    pub frame: Option<CaptionFrame>,
+}
+
+impl Default for CaptionStyle {
+    fn default() -> Self {
+        CaptionStyle {
+            font: Some(FontRole::Dialogue),
+            size: 32.0,
+            color: "#ffffff".into(),
+            letter_spacing: 0.0,
+            line_spacing: 0.0,
+            outline: None,
+            shadow: None,
+            position: Point { x: 0.5, y: 0.5 },
+            max_width: 0.8,
+            max_height: 0.4,
+            align: Align::Center,
+            frame: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CaptionsStyle {
+    pub styles: std::collections::BTreeMap<String, CaptionStyle>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InsertStyle {
+    pub frame: Option<String>,
+    pub slice: Slice,
+    pub border: BorderStyle,
+    pub background: Option<String>,
+    pub padding: Padding,
+    pub opacity: f64,
+    pub shadow: Option<TextShadow>,
+}
+
+impl Default for InsertStyle {
+    fn default() -> Self {
+        InsertStyle {
+            frame: None,
+            slice: Slice::default(),
+            border: BorderStyle::default(),
+            background: None,
+            padding: Padding::default(),
+            opacity: 1.0,
+            shadow: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InsertsStyle {
+    pub styles: std::collections::BTreeMap<String, InsertStyle>,
+}
+
+impl Default for InsertsStyle {
+    fn default() -> Self {
+        let mut styles = std::collections::BTreeMap::new();
+        styles.insert("default".into(), InsertStyle::default());
+        let plain = InsertStyle {
+            border: BorderStyle {
+                color: None,
+                width: 0.0,
+            },
+            ..InsertStyle::default()
+        };
+        styles.insert("plain".into(), plain);
+        InsertsStyle { styles }
     }
 }
 
@@ -1024,6 +2465,9 @@ pub struct MenuStrings {
     pub back: String,
     /// Label for an empty save slot in the save/load list (not the toast).
     pub empty_slot: String,
+    pub extras: String,
+    pub help: String,
+    pub credits: String,
 }
 
 impl Default for MenuStrings {
@@ -1040,6 +2484,9 @@ impl Default for MenuStrings {
             title: "Title".into(),
             back: "Back".into(),
             empty_slot: "— empty —".into(),
+            extras: "Extras".into(),
+            help: "Help".into(),
+            credits: "Credits".into(),
         }
     }
 }
@@ -1055,6 +2502,9 @@ pub struct QuickStrings {
     pub quicksave: String,
     pub quickload: String,
     pub settings: String,
+    pub show_hotspots: String,
+    pub hint: String,
+    pub menu: String,
 }
 
 impl Default for QuickStrings {
@@ -1068,6 +2518,9 @@ impl Default for QuickStrings {
             quicksave: "Q.Save".into(),
             quickload: "Q.Load".into(),
             settings: "Settings".into(),
+            show_hotspots: "Show hotspots".into(),
+            hint: "Hint".into(),
+            menu: "MENU".into(),
         }
     }
 }
@@ -1111,6 +2564,21 @@ pub struct SettingsStrings {
     pub auto_delay_unit: String,
     /// Decimal separator for setting values, e.g. "." / ",".
     pub decimal_separator: String,
+    pub fullscreen: String,
+    pub skip_after_choices: String,
+    pub reduce_motion: String,
+    pub text_scale: String,
+    pub typeface: String,
+    pub master_volume: String,
+    pub voice_volume: String,
+    pub mute_all: String,
+    pub options_toggle: String,
+    pub options_text: String,
+    pub options_volume: String,
+    pub group_display: String,
+    pub group_text: String,
+    pub group_accessibility: String,
+    pub group_volume: String,
 }
 
 impl Default for SettingsStrings {
@@ -1125,6 +2593,21 @@ impl Default for SettingsStrings {
             text_speed_unit: "chars/s".into(),
             auto_delay_unit: "s".into(),
             decimal_separator: ".".into(),
+            fullscreen: "Fullscreen".into(),
+            skip_after_choices: "Skip after choices".into(),
+            reduce_motion: "Reduce motion".into(),
+            text_scale: "Text scale".into(),
+            typeface: "Typeface".into(),
+            master_volume: "Master volume".into(),
+            voice_volume: "Voice volume".into(),
+            mute_all: "Mute all".into(),
+            options_toggle: "Toggle".into(),
+            options_text: "Text".into(),
+            options_volume: "Volume".into(),
+            group_display: "Display".into(),
+            group_text: "Text".into(),
+            group_accessibility: "Accessibility".into(),
+            group_volume: "Volume".into(),
         }
     }
 }
@@ -1223,6 +2706,13 @@ pub fn validate(theme: &Theme, assets: &AssetIndex) -> Vec<Issue> {
     validator.save_slots(&theme.save_slots);
     validator.transitions(&theme.transitions);
     validator.strings(&theme.strings);
+    validator.options(theme.options.as_ref());
+    validator.extras(&theme.extras);
+    validator.help(&theme.help);
+    validator.splash(&theme.splash);
+    validator.hotspots(&theme.hotspots);
+    validator.captions(&theme.captions);
+    validator.inserts(&theme.inserts);
     validator.issues
 }
 
@@ -1352,7 +2842,18 @@ impl<'a> Validator<'a> {
         self.state_style(&format!("{field}.normal"), &button.normal);
         self.state_style(&format!("{field}.hover"), &button.hover);
         self.state_style(&format!("{field}.pressed"), &button.pressed);
+        self.state_style(&format!("{field}.disabled"), &button.disabled);
         self.text_style(&format!("{field}.text"), &button.text);
+        self.number(
+            &format!("{field}.underline.width"),
+            button.underline.width,
+            0.0,
+            12.0,
+        );
+        self.color(
+            &format!("{field}.underline.color"),
+            Some(&button.underline.color),
+        );
         self.asset(
             &format!("{field}.sounds.hover"),
             button.sounds.hover.as_deref(),
@@ -1396,6 +2897,35 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn font_face(&mut self, field: &str, face: &FontFace) {
+        let path_field = format!("{field}.path");
+        if !face.path.ends_with(".ttf") && !face.path.ends_with(".otf") {
+            self.error_value(
+                IssueKind::ThemeValue,
+                &path_field,
+                &face.path,
+                format!("{path_field} must be a .ttf or .otf file."),
+            );
+        }
+        self.asset_in(&path_field, &face.path, true);
+        let license_field = format!("{field}.license");
+        if face.license.trim().is_empty() {
+            self.error_value(
+                IssueKind::ThemeMissingFontLicense,
+                &license_field,
+                field,
+                format!("{license_field} is required for a custom font."),
+            );
+        } else if !self.assets.contains(&face.license) {
+            self.error_value(
+                IssueKind::ThemeMissingFontLicense,
+                &license_field,
+                &face.license,
+                format!("{license_field} points at missing licence \"{}\" (the font must ship with its licence).", face.license),
+            );
+        }
+    }
+
     fn fonts(&mut self, fonts: &Fonts) {
         for (role, spec) in [
             ("dialogue", &fonts.dialogue),
@@ -1403,22 +2933,23 @@ impl<'a> Validator<'a> {
             ("ui", &fonts.ui),
         ] {
             let Some(spec) = spec else { continue };
-            let field = format!("fonts.{role}.path");
+            let field = format!("fonts.{role}");
+            let path_field = format!("{field}.path");
             if !spec.path.ends_with(".ttf") && !spec.path.ends_with(".otf") {
                 self.error_value(
                     IssueKind::ThemeValue,
-                    &field,
+                    &path_field,
                     &spec.path,
-                    format!("{field} must be a .ttf or .otf file."),
+                    format!("{path_field} must be a .ttf or .otf file."),
                 );
             }
-            self.asset_in(&field, &spec.path, true);
-            let license_field = format!("fonts.{role}.license");
+            self.asset_in(&path_field, &spec.path, true);
+            let license_field = format!("{field}.license");
             if spec.license.trim().is_empty() {
                 self.error_value(
                     IssueKind::ThemeMissingFontLicense,
                     &license_field,
-                    &format!("fonts.{role}"),
+                    &field,
                     format!("{license_field} is required for a custom font."),
                 );
             } else if !self.assets.contains(&spec.license) {
@@ -1428,6 +2959,82 @@ impl<'a> Validator<'a> {
                     &spec.license,
                     format!("{license_field} points at missing licence \"{}\" (the font must ship with its licence).", spec.license),
                 );
+            }
+            for (face_name, face) in [
+                ("bold", &spec.bold),
+                ("italic", &spec.italic),
+                ("bold_italic", &spec.bold_italic),
+            ] {
+                if let Some(face) = face {
+                    self.font_face(&format!("{field}.{face_name}"), face);
+                }
+            }
+        }
+        if fonts.player_choices.len() > 3 {
+            self.error_value(
+                IssueKind::ThemeValue,
+                "fonts.player_choices",
+                &fonts.player_choices.len().to_string(),
+                "fonts.player_choices must contain at most 3 entries.".into(),
+            );
+        }
+        let mut seen = BTreeSet::new();
+        for (index, choice) in fonts.player_choices.iter().enumerate() {
+            let field = format!("fonts.player_choices[{index}]");
+            if choice.id.trim().is_empty() {
+                self.error(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.id"),
+                    "player font choice id must not be empty.".into(),
+                );
+            } else if !seen.insert(choice.id.clone()) {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.id"),
+                    &choice.id,
+                    format!("duplicate player font choice id \"{}\".", choice.id),
+                );
+            }
+            self.string_limit(&format!("{field}.label"), &choice.label, 80);
+            if let Some(path) = &choice.path {
+                let path_field = format!("{field}.path");
+                if !path.ends_with(".ttf") && !path.ends_with(".otf") {
+                    self.error_value(
+                        IssueKind::ThemeValue,
+                        &path_field,
+                        path,
+                        format!("{path_field} must be a .ttf or .otf file."),
+                    );
+                }
+                self.asset_in(&path_field, path, true);
+                let license_field = format!("{field}.license");
+                match &choice.license {
+                    Some(license) if !license.trim().is_empty() => {
+                        if !self.assets.contains(license) {
+                            self.error_value(
+                                IssueKind::ThemeMissingFontLicense,
+                                &license_field,
+                                license,
+                                format!("{license_field} points at missing licence \"{license}\"."),
+                            );
+                        }
+                    }
+                    _ => self.error_value(
+                        IssueKind::ThemeMissingFontLicense,
+                        &license_field,
+                        &choice.id,
+                        format!("{license_field} is required for a custom font choice."),
+                    ),
+                }
+            }
+            for (face_name, face) in [
+                ("bold", &choice.bold),
+                ("italic", &choice.italic),
+                ("bold_italic", &choice.bold_italic),
+            ] {
+                if let Some(face) = face {
+                    self.font_face(&format!("{field}.{face_name}"), face);
+                }
             }
         }
     }
@@ -1516,6 +3123,41 @@ impl<'a> Validator<'a> {
                 );
             }
         }
+        self.text_style("dialogue.adv.name_style", &dialogue.adv.name_style);
+        self.text_style("dialogue.adv.text_style", &dialogue.adv.text_style);
+        self.number(
+            "dialogue.adv.gradient.height",
+            dialogue.adv.gradient.height,
+            0.0,
+            2160.0,
+        );
+        self.unit(
+            "dialogue.adv.gradient.top_opacity",
+            dialogue.adv.gradient.top_opacity,
+        );
+        self.unit(
+            "dialogue.adv.gradient.bottom_opacity",
+            dialogue.adv.gradient.bottom_opacity,
+        );
+        self.color(
+            "dialogue.adv.gradient.color",
+            Some(&dialogue.adv.gradient.color),
+        );
+        self.string_limit("dialogue.adv.quote_open", &dialogue.adv.quote_open, 8);
+        self.string_limit("dialogue.adv.quote_close", &dialogue.adv.quote_close, 8);
+        self.number("dialogue.adv.text_width", dialogue.adv.text_width, 0.1, 1.0);
+        self.unit("dialogue.adv.position.x", dialogue.adv.position.x);
+        self.unit("dialogue.adv.position.y", dialogue.adv.position.y);
+        let ind = &dialogue.adv.continue_indicator;
+        self.string_limit("dialogue.adv.continue_indicator.glyph", &ind.glyph, 8);
+        self.color("dialogue.adv.continue_indicator.color", Some(&ind.color));
+        self.number("dialogue.adv.continue_indicator.size", ind.size, 6.0, 96.0);
+        self.unit("dialogue.adv.continue_indicator.position.x", ind.position.x);
+        self.unit("dialogue.adv.continue_indicator.position.y", ind.position.y);
+        self.asset(
+            "dialogue.adv.continue_indicator.image",
+            ind.image.as_deref(),
+        );
     }
 
     fn title(&mut self, title: &Title) {
@@ -1538,6 +3180,28 @@ impl<'a> Validator<'a> {
                 .map(|b| (b.action as u32, b.show, b.label.as_deref())),
             200,
         );
+        let r = &title.logo_reflection;
+        self.number("title.logo_reflection.gap", r.gap, 0.0, 100.0);
+        self.number("title.logo_reflection.height", r.height, 0.0, 1000.0);
+        self.unit("title.logo_reflection.opacity", r.opacity);
+        let v = &title.version_label;
+        self.unit("title.version_label.position.x", v.position.x);
+        self.unit("title.version_label.position.y", v.position.y);
+        self.text_style("title.version_label.style", &v.style);
+        self.decorations("title.decorations", &title.decorations);
+    }
+
+    fn decorations(&mut self, field: &str, decorations: &[Decoration]) {
+        for (i, d) in decorations.iter().enumerate() {
+            let f = format!("{field}[{i}]");
+            self.asset(&format!("{f}.image"), d.image.as_deref());
+            self.color(&format!("{f}.color"), d.color.as_deref());
+            self.unit(&format!("{f}.position.x"), d.position.x);
+            self.unit(&format!("{f}.position.y"), d.position.y);
+            self.number(&format!("{f}.width"), d.width, 0.0, 4000.0);
+            self.number(&format!("{f}.height"), d.height, 0.0, 4000.0);
+            self.unit(&format!("{f}.opacity"), d.opacity);
+        }
     }
 
     fn actions<'b>(
@@ -1618,6 +3282,66 @@ impl<'a> Validator<'a> {
             "menus.checkbox.on_image",
             menus.checkbox.on_image.as_deref(),
         );
+        self.asset(
+            "menus.slider.track_image",
+            menus.slider.track_image.as_deref(),
+        );
+        self.asset(
+            "menus.slider.fill_image",
+            menus.slider.fill_image.as_deref(),
+        );
+        self.asset(
+            "menus.slider.knob_hover_image",
+            menus.slider.knob_hover_image.as_deref(),
+        );
+        self.asset(
+            "menus.slider.knob_active_image",
+            menus.slider.knob_active_image.as_deref(),
+        );
+        self.number("menus.slider.padding", menus.slider.padding, 0.0, 200.0);
+        self.asset(
+            "menus.checkbox.knob_off_image",
+            menus.checkbox.knob_off_image.as_deref(),
+        );
+        self.asset(
+            "menus.checkbox.knob_on_image",
+            menus.checkbox.knob_on_image.as_deref(),
+        );
+        self.asset(
+            "menus.checkbox.knob_hover_image",
+            menus.checkbox.knob_hover_image.as_deref(),
+        );
+        let chrome = &menus.chrome;
+        self.decorations("menus.chrome.decorations", &chrome.decorations);
+        if let Some(w) = &chrome.watermark {
+            self.asset("menus.chrome.watermark.image", w.image.as_deref());
+            self.unit("menus.chrome.watermark.position.x", w.position.x);
+            self.unit("menus.chrome.watermark.position.y", w.position.y);
+            self.number("menus.chrome.watermark.width", w.width, 0.0, 4000.0);
+            self.unit("menus.chrome.watermark.opacity", w.opacity);
+        }
+        if let Some(tab) = &chrome.side_tab {
+            self.string_limit("menus.chrome.side_tab.label_key", &tab.label_key, 80);
+            self.number("menus.chrome.side_tab.width", tab.width, 8.0, 200.0);
+            self.button("menus.chrome.side_tab.style", &tab.style);
+        }
+        if let Some(close) = &chrome.close_button {
+            self.button("menus.chrome.close_button.style", &close.style);
+            self.asset("menus.chrome.close_button.icon", close.icon.as_deref());
+            self.unit("menus.chrome.close_button.position.x", close.position.x);
+            self.unit("menus.chrome.close_button.position.y", close.position.y);
+            self.string_limit("menus.chrome.close_button.label_key", &close.label_key, 80);
+        }
+        self.number(
+            "menus.chrome.backdrop.game_frame_blur",
+            chrome.backdrop.game_frame_blur,
+            0.0,
+            32.0,
+        );
+        self.unit(
+            "menus.chrome.backdrop.game_frame_dim",
+            chrome.backdrop.game_frame_dim,
+        );
     }
 
     fn quick_bar(&mut self, quick: &QuickBar) {
@@ -1632,6 +3356,35 @@ impl<'a> Validator<'a> {
                 .map(|b| (b.action as u32, b.show, b.label.as_deref())),
             24,
         );
+        let d = &quick.drawer;
+        self.number("quick_bar.drawer.width", d.width, 80.0, 1200.0);
+        self.number("quick_bar.drawer.max_height", d.max_height, 0.1, 1.0);
+        self.number("quick_bar.drawer.margin", d.margin, 0.0, 200.0);
+        self.asset("quick_bar.drawer.frame.image", d.frame.image.as_deref());
+        self.unit("quick_bar.drawer.frame.opacity", d.frame.opacity);
+        self.color(
+            "quick_bar.drawer.frame.background",
+            Some(&d.frame.background),
+        );
+        self.border("quick_bar.drawer.frame.border", &d.frame.border);
+        self.number(
+            "quick_bar.drawer.frame.padding",
+            d.frame.padding,
+            0.0,
+            200.0,
+        );
+        self.string_limit("quick_bar.drawer.handle.label_key", &d.handle.label_key, 80);
+        self.number("quick_bar.drawer.handle.width", d.handle.width, 8.0, 200.0);
+        self.number(
+            "quick_bar.drawer.handle.height",
+            d.handle.height,
+            8.0,
+            600.0,
+        );
+        self.unit("quick_bar.drawer.handle.offset_y", d.handle.offset_y);
+        self.button("quick_bar.drawer.handle.style", &d.handle.style);
+        self.number("quick_bar.drawer.item.gap", d.item.gap, 0.0, 80.0);
+        self.number("quick_bar.drawer.open_ms", d.open_ms as f64, 0.0, 2000.0);
     }
 
     fn choices(&mut self, choices: &Choices) {
@@ -1652,21 +3405,659 @@ impl<'a> Validator<'a> {
                 "save_slots.columns must be 1..=3.".into(),
             );
         }
+        if !(1..=6).contains(&save_slots.rows) {
+            self.error(
+                IssueKind::ThemeValue,
+                "save_slots.rows",
+                "save_slots.rows must be 1..=6.".into(),
+            );
+        }
+        let pages = &save_slots.pages;
+        if !(1..=10).contains(&pages.manual_pages) {
+            self.error(
+                IssueKind::ThemeValue,
+                "save_slots.pages.manual_pages",
+                "save_slots.pages.manual_pages must be 1..=10.".into(),
+            );
+        }
+        let mut seen = BTreeSet::new();
+        for item in &pages.include {
+            if !matches!(item.as_str(), "auto" | "quick" | "manual") {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    "save_slots.pages.include",
+                    item,
+                    format!("unknown save page kind \"{item}\"."),
+                );
+            } else if !seen.insert(item.as_str()) {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    "save_slots.pages.include",
+                    item,
+                    format!("duplicate save page kind \"{item}\"."),
+                );
+            }
+        }
+        self.button("save_slots.pages.page_arrows", &pages.page_arrows);
+        let card = &save_slots.card;
+        self.color("save_slots.card.background", Some(&card.background));
+        self.unit("save_slots.card.opacity", card.opacity);
+        self.asset("save_slots.card.image", card.image.as_deref());
+        self.border("save_slots.card.border", &card.border);
+        self.number("save_slots.card.padding", card.padding, 0.0, 200.0);
+        self.number(
+            "save_slots.card.thumb.width",
+            card.thumb.width,
+            40.0,
+            1000.0,
+        );
+        self.number(
+            "save_slots.card.thumb.height",
+            card.thumb.height,
+            20.0,
+            1000.0,
+        );
+        self.asset(
+            "save_slots.card.thumb.frame_image",
+            card.thumb.frame_image.as_deref(),
+        );
+        self.text_style("save_slots.card.title_style", &card.title_style);
+        self.text_style("save_slots.card.preview_style", &card.preview_style);
+        self.text_style("save_slots.card.time_style", &card.time_style);
+        let manual = if pages.enabled {
+            pages.manual_pages * save_slots.columns.max(1) * save_slots.rows.max(1)
+        } else {
+            9
+        };
+        match save_slots.thumbnail {
+            Thumbnail::Large if manual > 16 => {
+                self.error(
+                    IssueKind::ThemeValue,
+                    "save_slots.pages.manual_pages",
+                    "save_slots: large thumbnails allow at most 16 manual slots; use small thumbnails or fewer pages.".into(),
+                );
+            }
+            Thumbnail::Small | Thumbnail::Off if manual > 60 => {
+                self.error(
+                    IssueKind::ThemeValue,
+                    "save_slots.pages.manual_pages",
+                    "save_slots allows at most 60 manual slots.".into(),
+                );
+            }
+            _ => {}
+        }
+        let per_thumb = match save_slots.thumbnail {
+            Thumbnail::Off => 0.0,
+            Thumbnail::Small => 32.0 * 1024.0,
+            Thumbnail::Large => 120.0 * 1024.0,
+        };
+        let estimate = 200_000.0 + (manual as f64 + 2.0) * per_thumb * 4.0 / 3.0;
+        if estimate > 4_000_000.0 {
+            self.issue(
+                Severity::Warning,
+                IssueKind::ThemeValue,
+                "save_slots.thumbnail",
+                format!("Estimated save storage is {:.1} MB, above the 4 MB web budget; use fewer slots or smaller thumbnails.", estimate / 1_000_000.0),
+            );
+        }
     }
 
     fn transitions(&mut self, transitions: &Transitions) {
-        if transitions.scene_fade_ms > 2000 {
-            self.error(
+        self.color("transitions.color", Some(&transitions.color));
+        let full = [
+            TransitionKind::None,
+            TransitionKind::Fade,
+            TransitionKind::Dissolve,
+            TransitionKind::Slide,
+            TransitionKind::Push,
+            TransitionKind::Wipe,
+            TransitionKind::Zoom,
+        ];
+        let elements = [
+            TransitionKind::None,
+            TransitionKind::Fade,
+            TransitionKind::Dissolve,
+            TransitionKind::Slide,
+            TransitionKind::Zoom,
+            TransitionKind::FadeZoom,
+        ];
+        self.transition("transitions.scene", &transitions.scene, &full, true);
+        self.transition(
+            "transitions.background",
+            &transitions.background,
+            &full,
+            true,
+        );
+        self.transition("transitions.show", &transitions.show, &elements, false);
+        self.transition("transitions.hide", &transitions.hide, &elements, false);
+        self.transition(
+            "transitions.move",
+            &transitions.r#move,
+            &[TransitionKind::None, TransitionKind::Slide],
+            false,
+        );
+        self.transition(
+            "transitions.expression",
+            &transitions.expression,
+            &[TransitionKind::None, TransitionKind::Dissolve],
+            false,
+        );
+    }
+
+    fn transition(&mut self, field: &str, t: &Transition, allowed: &[TransitionKind], full: bool) {
+        if !allowed.contains(&t.kind) {
+            self.error_value(
                 IssueKind::ThemeValue,
-                "transitions.scene_fade_ms",
-                "transitions.scene_fade_ms must be 0..=2000.".into(),
+                field,
+                &format!("{:?}", t.kind),
+                format!("{field}.kind is not allowed in this context."),
             );
         }
-        self.color("transitions.color", Some(&transitions.color));
+        self.number(&format!("{field}.duration_ms"), t.duration_ms, 0.0, 5000.0);
+        if let Some(color) = &t.color {
+            self.color(&format!("{field}.color"), Some(color));
+        }
+        if let Some(from) = t.scale_from {
+            self.number(&format!("{field}.scale_from"), from, 0.1, 4.0);
+        }
+        if let Some(to) = t.scale_to {
+            self.number(&format!("{field}.scale_to"), to, 0.1, 4.0);
+        }
+        if full && t.wait {
+            self.error(
+                IssueKind::ThemeValue,
+                &format!("{field}.wait"),
+                format!("{field}.wait is only valid for element transitions."),
+            );
+        }
+        if !matches!(
+            t.kind,
+            TransitionKind::Slide
+                | TransitionKind::Push
+                | TransitionKind::Wipe
+                | TransitionKind::Zoom
+                | TransitionKind::FadeZoom
+        ) && t.direction.is_some()
+        {
+            self.error(
+                IssueKind::ThemeValue,
+                &format!("{field}.direction"),
+                format!("{field}.direction is not used by this transition kind."),
+            );
+        }
+        let dir_ok = match t.kind {
+            TransitionKind::Slide | TransitionKind::Push | TransitionKind::Wipe => matches!(
+                t.direction,
+                None | Some(
+                    TransitionDirection::Left
+                        | TransitionDirection::Right
+                        | TransitionDirection::Up
+                        | TransitionDirection::Down
+                )
+            ),
+            TransitionKind::Zoom | TransitionKind::FadeZoom => matches!(
+                t.direction,
+                None | Some(TransitionDirection::In | TransitionDirection::Out)
+            ),
+            _ => true,
+        };
+        if !dir_ok {
+            self.error(
+                IssueKind::ThemeValue,
+                &format!("{field}.direction"),
+                format!("{field}.direction is not valid for this transition kind."),
+            );
+        }
+        if full && t.kind == TransitionKind::Fade && t.phase.is_some() && t.color.is_none() {
+            // colour inherits transitions.color; phase is valid only on fade
+        } else if !full && t.phase.is_some() {
+            self.error(
+                IssueKind::ThemeValue,
+                &format!("{field}.phase"),
+                format!("{field}.phase is only valid on full-frame fade transitions."),
+            );
+        }
+    }
+
+    fn options(&mut self, options: Option<&OptionsLayout>) {
+        let Some(options) = options else { return };
+        let mut tab_ids = BTreeSet::new();
+        for (i, tab) in options.tabs.items.iter().enumerate() {
+            let field = format!("options.tabs.items[{i}]");
+            if tab.id.trim().is_empty() {
+                self.error(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.id"),
+                    "options tab id must not be empty.".into(),
+                );
+            } else if !tab_ids.insert(tab.id.as_str()) {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.id"),
+                    &tab.id,
+                    format!("duplicate options tab id \"{}\".", tab.id),
+                );
+            }
+            self.string_limit(&format!("{field}.label_key"), &tab.label_key, 80);
+        }
+        self.button("options.tabs.style", &options.tabs.style);
+        self.number("options.tabs.gap", options.tabs.gap, 0.0, 80.0);
+        let known = [
+            "display.fullscreen",
+            "skip.unread",
+            "skip.after_choices",
+            "accessibility.reduce_motion",
+            "accessibility.text_scale",
+            "text.typeface",
+            "text.speed",
+            "text.auto_advance",
+            "text.auto_delay",
+            "volume.master",
+            "volume.music",
+            "volume.sound",
+            "volume.voice",
+            "volume.mute_all",
+        ];
+        let mut seen_settings = BTreeSet::new();
+        let mut group_ids = BTreeSet::new();
+        let mut used_tabs = BTreeSet::new();
+        for (i, group) in options.groups.iter().enumerate() {
+            let field = format!("options.groups[{i}]");
+            if group.id.trim().is_empty() {
+                self.error(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.id"),
+                    "options group id must not be empty.".into(),
+                );
+            } else if !group_ids.insert(group.id.as_str()) {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.id"),
+                    &group.id,
+                    format!("duplicate options group id \"{}\".", group.id),
+                );
+            }
+            if !tab_ids.contains(group.tab.as_str()) {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.tab"),
+                    &group.tab,
+                    format!("options group references unknown tab \"{}\".", group.tab),
+                );
+            } else {
+                used_tabs.insert(group.tab.as_str());
+            }
+            self.string_limit(&format!("{field}.title_key"), &group.title_key, 80);
+            if group.items.is_empty() {
+                self.error(
+                    IssueKind::ThemeValue,
+                    &format!("{field}.items"),
+                    "options group must contain at least one setting.".into(),
+                );
+            }
+            for id in &group.items {
+                if !known.contains(&id.as_str()) {
+                    self.error_value(
+                        IssueKind::ThemeValue,
+                        &format!("{field}.items"),
+                        id,
+                        format!("unknown setting id \"{id}\"."),
+                    );
+                } else if !seen_settings.insert(id.as_str()) {
+                    self.error_value(
+                        IssueKind::ThemeValue,
+                        &format!("{field}.items"),
+                        id,
+                        format!("setting id \"{id}\" appears more than once."),
+                    );
+                }
+            }
+        }
+        for tab in &tab_ids {
+            if !used_tabs.contains(tab) {
+                self.error_value(
+                    IssueKind::ThemeValue,
+                    "options.tabs.items",
+                    tab,
+                    format!("options tab \"{tab}\" has no settings."),
+                );
+            }
+        }
+        for id in known {
+            if !seen_settings.contains(id) {
+                self.issue(
+                    Severity::Warning,
+                    IssueKind::ThemeValue,
+                    "options.groups",
+                    format!("options layout omits built-in setting \"{id}\"."),
+                );
+            }
+        }
+    }
+
+    fn extras(&mut self, extras: &ExtrasStyle) {
+        self.tab_bar("extras.tabs", &extras.tabs);
+        self.asset("extras.divider.image", extras.divider.image.as_deref());
+        self.number("extras.divider.width", extras.divider.width, 0.0, 2000.0);
+        self.unit("extras.divider.opacity", extras.divider.opacity);
+        self.button(
+            "extras.jukebox.transport_style",
+            &extras.jukebox.transport_style,
+        );
+        self.slider("extras.jukebox.progress", &extras.jukebox.progress);
+        self.text_style(
+            "extras.jukebox.now_playing_style",
+            &extras.jukebox.now_playing_style,
+        );
+        let grid = &extras.achievements.grid;
+        if !(1..=8).contains(&grid.columns) {
+            self.error(
+                IssueKind::ThemeValue,
+                "extras.achievements.grid.columns",
+                "grid columns must be 1..=8.".into(),
+            );
+        }
+        if !(1..=8).contains(&grid.rows) {
+            self.error(
+                IssueKind::ThemeValue,
+                "extras.achievements.grid.rows",
+                "grid rows must be 1..=8.".into(),
+            );
+        }
+        self.number("extras.achievements.grid.gap_x", grid.gap_x, 0.0, 200.0);
+        self.number("extras.achievements.grid.gap_y", grid.gap_y, 0.0, 200.0);
+        self.string_limit(
+            "extras.achievements.locked_text",
+            &extras.achievements.locked_text,
+            40,
+        );
+        self.card("extras.achievements.card", &extras.achievements.card);
+        self.text_style(
+            "extras.credits.heading_style",
+            &extras.credits.heading_style,
+        );
+        self.text_style("extras.credits.body_style", &extras.credits.body_style);
+        self.number(
+            "extras.credits.scroll_speed",
+            extras.credits.scroll_speed,
+            1.0,
+            500.0,
+        );
+    }
+
+    fn tab_bar(&mut self, field: &str, tabs: &TabBarSpec) {
+        self.button(&format!("{field}.style"), &tabs.style);
+        self.number(&format!("{field}.gap"), tabs.gap, 0.0, 80.0);
+        if let Some(p) = tabs.position {
+            self.unit(&format!("{field}.position.x"), p.x);
+            self.unit(&format!("{field}.position.y"), p.y);
+        }
+    }
+
+    fn slider(&mut self, field: &str, slider: &SliderStyle) {
+        self.color(&format!("{field}.track_color"), Some(&slider.track_color));
+        self.color(&format!("{field}.fill_color"), Some(&slider.fill_color));
+        self.color(&format!("{field}.knob_color"), Some(&slider.knob_color));
+        self.number(
+            &format!("{field}.track_height"),
+            slider.track_height,
+            2.0,
+            60.0,
+        );
+        self.number(&format!("{field}.knob_size"), slider.knob_size, 6.0, 60.0);
+        self.asset(
+            &format!("{field}.track_image"),
+            slider.track_image.as_deref(),
+        );
+        self.asset(&format!("{field}.fill_image"), slider.fill_image.as_deref());
+        self.asset(&format!("{field}.knob_image"), slider.knob_image.as_deref());
+        self.asset(
+            &format!("{field}.knob_hover_image"),
+            slider.knob_hover_image.as_deref(),
+        );
+        self.asset(
+            &format!("{field}.knob_active_image"),
+            slider.knob_active_image.as_deref(),
+        );
+        self.number(&format!("{field}.padding"), slider.padding, 0.0, 200.0);
+    }
+
+    fn card(&mut self, field: &str, card: &CardStyle) {
+        self.color(&format!("{field}.background"), Some(&card.background));
+        self.unit(&format!("{field}.opacity"), card.opacity);
+        self.asset(&format!("{field}.image"), card.image.as_deref());
+        self.border(&format!("{field}.border"), &card.border);
+        self.number(&format!("{field}.padding"), card.padding, 0.0, 200.0);
+        self.number(
+            &format!("{field}.thumb.width"),
+            card.thumb.width,
+            20.0,
+            1000.0,
+        );
+        self.number(
+            &format!("{field}.thumb.height"),
+            card.thumb.height,
+            20.0,
+            1000.0,
+        );
+        self.asset(
+            &format!("{field}.thumb.frame_image"),
+            card.thumb.frame_image.as_deref(),
+        );
+        self.text_style(&format!("{field}.title_style"), &card.title_style);
+        self.text_style(&format!("{field}.preview_style"), &card.preview_style);
+        self.text_style(&format!("{field}.time_style"), &card.time_style);
+    }
+
+    fn help(&mut self, help: &HelpStyle) {
+        self.tab_bar("help.tabs", &help.tabs);
+        self.text_style("help.row.key_style", &help.row.key_style);
+        self.text_style("help.row.action_style", &help.row.action_style);
+        self.number("help.row.gap", help.row.gap, 0.0, 120.0);
+        self.color("help.row.rule.color", Some(&help.row.rule.color));
+        self.number("help.row.rule.width", help.row.rule.width, 0.0, 20.0);
+    }
+
+    fn splash(&mut self, splash: &SplashStyle) {
+        self.color("splash.background.color", Some(&splash.background.color));
+        self.number("splash.text.size", splash.text.size, 12.0, 240.0);
+        self.color("splash.text.color", Some(&splash.text.color));
+        self.number(
+            "splash.text.line_spacing",
+            splash.text.line_spacing,
+            0.0,
+            100.0,
+        );
+        self.unit("splash.position.x", splash.position.x);
+        self.unit("splash.position.y", splash.position.y);
+    }
+
+    fn hotspots(&mut self, h: &HotspotsStyle) {
+        self.highlight("hotspots.highlight", &h.highlight);
+        self.highlight("hotspots.focus", &h.focus);
+        self.asset("hotspots.hover_image", h.hover_image.as_deref());
+        self.unit("hotspots.visited.dim", h.visited.dim);
+        self.color("hotspots.visited.tint", h.visited.tint.as_deref());
+        self.asset("hotspots.visited.mark", h.visited.mark.as_deref());
+        self.text_style("hotspots.tooltip.style", &h.tooltip.style);
+        self.number(
+            "hotspots.tooltip.max_width",
+            h.tooltip.max_width,
+            40.0,
+            2000.0,
+        );
+        self.color(
+            "hotspots.tooltip.background",
+            h.tooltip.background.as_deref(),
+        );
+        self.unit("hotspots.tooltip.opacity", h.tooltip.opacity);
+        let elements = [
+            TransitionKind::None,
+            TransitionKind::Fade,
+            TransitionKind::Dissolve,
+            TransitionKind::Slide,
+            TransitionKind::Zoom,
+            TransitionKind::FadeZoom,
+        ];
+        self.transition(
+            "hotspots.appear_transition",
+            &h.appear_transition,
+            &elements,
+            false,
+        );
+        self.transition(
+            "hotspots.hover_transition",
+            &h.hover_transition,
+            &elements,
+            false,
+        );
+        let full = [
+            TransitionKind::None,
+            TransitionKind::Fade,
+            TransitionKind::Dissolve,
+            TransitionKind::Slide,
+            TransitionKind::Push,
+            TransitionKind::Wipe,
+            TransitionKind::Zoom,
+        ];
+        self.transition("hotspots.view_transition", &h.view_transition, &full, true);
+        for (side, arrow) in [
+            ("left", &h.nav_arrows.left),
+            ("right", &h.nav_arrows.right),
+            ("up", &h.nav_arrows.up),
+            ("down", &h.nav_arrows.down),
+        ] {
+            if let Some(a) = arrow {
+                let f = format!("hotspots.nav_arrows.{side}");
+                self.asset(&format!("{f}.image"), a.image.as_deref());
+                self.unit(&format!("{f}.position.x"), a.position.x);
+                self.unit(&format!("{f}.position.y"), a.position.y);
+                self.number(&format!("{f}.size"), a.size, 16.0, 400.0);
+                self.asset(&format!("{f}.hover_image"), a.hover_image.as_deref());
+                self.unit(&format!("{f}.opacity"), a.opacity);
+                if a.visible != "auto" {
+                    self.error_value(
+                        IssueKind::ThemeValue,
+                        &format!("{f}.visible"),
+                        &a.visible,
+                        format!("{f}.visible must be \"auto\"."),
+                    );
+                }
+            }
+        }
+        let hb = &h.hint_button;
+        self.asset("hotspots.hint_button.image", hb.image.as_deref());
+        self.asset(
+            "hotspots.hint_button.hover_image",
+            hb.hover_image.as_deref(),
+        );
+        self.unit("hotspots.hint_button.position.x", hb.position.x);
+        self.unit("hotspots.hint_button.position.y", hb.position.y);
+        self.number("hotspots.hint_button.size", hb.size, 16.0, 400.0);
+        self.unit("hotspots.hint_button.opacity", hb.opacity);
+        self.button("hotspots.hint_button.style", &hb.style);
+        if let Some(s) = &hb.hover {
+            self.button("hotspots.hint_button.hover", s);
+        }
+        if let Some(s) = &hb.disabled {
+            self.button("hotspots.hint_button.disabled", s);
+        }
+        self.string_limit("hotspots.hint_button.fallback", &hb.fallback, 8);
+        self.number("hotspots.hint_seconds", h.hint_seconds, 1.0, 10.0);
+        self.number(
+            "hotspots.hint_cooldown_seconds",
+            h.hint_cooldown_seconds,
+            0.0,
+            30.0,
+        );
+        self.text_style("hotspots.progress.style", &h.progress.style);
+        self.string_limit("hotspots.progress.format", &h.progress.format, 80);
+        self.unit("hotspots.progress.position.x", h.progress.position.x);
+        self.unit("hotspots.progress.position.y", h.progress.position.y);
+        self.color(
+            "hotspots.progress.background",
+            h.progress.background.as_deref(),
+        );
+        self.unit("hotspots.progress.opacity", h.progress.opacity);
+        self.color("hotspots.outline.color", Some(&h.outline.color));
+        self.number("hotspots.outline.width", h.outline.width, 0.0, 8.0);
+        self.unit("hotspots.outline.opacity", h.outline.opacity);
+        self.color("hotspots.outline.fill", h.outline.fill.as_deref());
+    }
+
+    fn highlight(&mut self, field: &str, h: &HotspotHighlight) {
+        self.color(&format!("{field}.fill"), h.fill.as_deref());
+        self.color(&format!("{field}.outline"), h.outline.as_deref());
+        self.color(&format!("{field}.glow"), h.glow.as_deref());
+        self.asset(&format!("{field}.image"), h.image.as_deref());
+        self.unit(&format!("{field}.opacity"), h.opacity);
+    }
+
+    fn captions(&mut self, captions: &CaptionsStyle) {
+        for (id, c) in &captions.styles {
+            let f = format!("captions.styles.{id}");
+            self.number(&format!("{f}.size"), c.size, 12.0, 240.0);
+            self.color(&format!("{f}.color"), Some(&c.color));
+            self.number(
+                &format!("{f}.letter_spacing"),
+                c.letter_spacing,
+                -20.0,
+                80.0,
+            );
+            self.number(&format!("{f}.line_spacing"), c.line_spacing, 0.0, 200.0);
+            self.unit(&format!("{f}.position.x"), c.position.x);
+            self.unit(&format!("{f}.position.y"), c.position.y);
+            self.number(&format!("{f}.max_width"), c.max_width, 0.05, 1.0);
+            self.number(&format!("{f}.max_height"), c.max_height, 0.05, 1.0);
+            if let Some(o) = &c.outline {
+                self.color(&format!("{f}.outline.color"), Some(&o.color));
+                self.number(&format!("{f}.outline.width"), o.width, 0.0, 20.0);
+            }
+            if let Some(s) = &c.shadow {
+                self.color(&format!("{f}.shadow.color"), Some(&s.color));
+                self.number(&format!("{f}.shadow.blur"), s.blur, 0.0, 40.0);
+            }
+            if let Some(frame) = &c.frame {
+                let ff = format!("{f}.frame");
+                self.asset(&format!("{ff}.image"), frame.image.as_deref());
+                self.unit(&format!("{ff}.opacity"), frame.opacity);
+                self.color(&format!("{ff}.color"), frame.color.as_deref());
+                for (n, v) in [
+                    ("left", frame.padding.left),
+                    ("top", frame.padding.top),
+                    ("right", frame.padding.right),
+                    ("bottom", frame.padding.bottom),
+                ] {
+                    self.number(&format!("{ff}.padding.{n}"), v, 0.0, 500.0);
+                }
+            }
+        }
+    }
+
+    fn inserts(&mut self, inserts: &InsertsStyle) {
+        for (id, style) in &inserts.styles {
+            let f = format!("inserts.styles.{id}");
+            self.asset(&format!("{f}.frame"), style.frame.as_deref());
+            self.border(&format!("{f}.border"), &style.border);
+            self.color(&format!("{f}.background"), style.background.as_deref());
+            for (n, v) in [
+                ("left", style.padding.left),
+                ("top", style.padding.top),
+                ("right", style.padding.right),
+                ("bottom", style.padding.bottom),
+            ] {
+                self.number(&format!("{f}.padding.{n}"), v, 0.0, 500.0);
+            }
+            self.unit(&format!("{f}.opacity"), style.opacity);
+            if let Some(s) = &style.shadow {
+                self.color(&format!("{f}.shadow.color"), Some(&s.color));
+                self.number(&format!("{f}.shadow.blur"), s.blur, 0.0, 40.0);
+            }
+        }
     }
 
     fn strings(&mut self, strings: &Strings) {
-        let fields: [(&str, &String); 46] = [
+        let fields: Vec<(&str, &String)> = vec![
             ("menu.new_game", &strings.menu.new_game),
             ("menu.continue", &strings.menu.r#continue),
             ("menu.load", &strings.menu.load),
@@ -1725,6 +4116,33 @@ impl<'a> Validator<'a> {
             ("hints.load", &strings.hints.load),
             ("hints.settings", &strings.hints.settings),
             ("hints.end", &strings.hints.end),
+            ("menu.extras", &strings.menu.extras),
+            ("menu.help", &strings.menu.help),
+            ("menu.credits", &strings.menu.credits),
+            ("quick.show_hotspots", &strings.quick.show_hotspots),
+            ("quick.hint", &strings.quick.hint),
+            ("quick.menu", &strings.quick.menu),
+            ("settings.fullscreen", &strings.settings.fullscreen),
+            (
+                "settings.skip_after_choices",
+                &strings.settings.skip_after_choices,
+            ),
+            ("settings.reduce_motion", &strings.settings.reduce_motion),
+            ("settings.text_scale", &strings.settings.text_scale),
+            ("settings.typeface", &strings.settings.typeface),
+            ("settings.master_volume", &strings.settings.master_volume),
+            ("settings.voice_volume", &strings.settings.voice_volume),
+            ("settings.mute_all", &strings.settings.mute_all),
+            ("settings.options_toggle", &strings.settings.options_toggle),
+            ("settings.options_text", &strings.settings.options_text),
+            ("settings.options_volume", &strings.settings.options_volume),
+            ("settings.group_display", &strings.settings.group_display),
+            ("settings.group_text", &strings.settings.group_text),
+            (
+                "settings.group_accessibility",
+                &strings.settings.group_accessibility,
+            ),
+            ("settings.group_volume", &strings.settings.group_volume),
         ];
         for (field, value) in fields {
             self.string_limit(&format!("strings.{field}"), value, 200);
@@ -1766,7 +4184,7 @@ mod tests {
     fn default_theme_is_just_the_version() {
         assert_eq!(
             Theme::default().to_json().unwrap(),
-            "{\"theme_version\": 2}\n"
+            "{\"theme_version\": 3}\n"
         );
     }
 
@@ -1833,6 +4251,7 @@ mod tests {
         theme.fonts.dialogue = Some(FontSpec {
             path: "assets/images/box.png".into(),
             license: String::new(),
+            ..FontSpec::default()
         });
         theme.menus.slider.knob_size = 4.0;
         theme.strings.menu.load = "x".repeat(201);
@@ -1854,7 +4273,7 @@ mod tests {
         }"##;
         let theme = Theme::from_json(input).unwrap();
         let json = theme.to_json().unwrap();
-        assert!(json.starts_with("{\n  \"theme_version\": 2,"), "{json}");
+        assert!(json.starts_with("{\n  \"theme_version\": 3,"), "{json}");
         assert!(json.contains("\"opacity\": 0.9"), "{json}");
         assert!(json.contains("\"x\": 0.3"), "{json}");
         assert!(json.contains("\"width\": 0.7"), "{json}");
@@ -1872,13 +4291,208 @@ mod tests {
     fn v0_theme_is_migrated() {
         let theme =
             Theme::from_json(r#"{"theme_version":0,"screen":{"base_width":1920}}"#).unwrap();
-        assert_eq!(theme.theme_version, 2);
+        assert_eq!(theme.theme_version, 3);
         // v1 themes still load and are saved as v2.
         let old = Theme::from_json(r#"{"theme_version":1,"screen":{"base_width":1600}}"#).unwrap();
         assert_eq!(old.screen.base_width, 1600);
-        assert_eq!(old.theme_version, 2);
+        assert_eq!(old.theme_version, 3);
         let text = old.to_json().unwrap();
-        assert!(text.starts_with("{\n  \"theme_version\": 2,"), "{text}");
+        assert!(text.starts_with("{\n  \"theme_version\": 3,"), "{text}");
         assert_eq!(theme.screen.base_width, 1920);
+    }
+    #[test]
+    fn v2_scene_fade_migrates_scene_and_background_phase_in() {
+        let theme = Theme::from_json(
+            r##"{"theme_version":2,"transitions":{"scene_fade_ms":500,"color":"#112233"}}"##,
+        )
+        .unwrap();
+        assert_eq!(theme.theme_version, 3);
+        for t in [&theme.transitions.scene, &theme.transitions.background] {
+            assert_eq!(t.kind, TransitionKind::Fade);
+            assert_eq!(t.duration_ms, 500.0);
+            assert_eq!(t.easing, Easing::Linear);
+            assert_eq!(t.color.as_deref(), Some("#112233"));
+            assert_eq!(t.phase, Some(TransitionPhase::In));
+            assert!(t.skippable);
+        }
+        let json = theme.to_json().unwrap();
+        assert!(!json.contains("scene_fade_ms"), "{json}");
+        let again = Theme::from_json(&json).unwrap();
+        assert_eq!(theme, again);
+        assert_eq!(json, again.to_json().unwrap());
+        // All other categories stay at default kind none.
+        assert_eq!(theme.transitions.show.kind, TransitionKind::None);
+    }
+
+    #[test]
+    fn v3_full_round_trip_and_unknown_keys_rejected() {
+        let input = r##"{
+          "theme_version": 3,
+          "fonts": {"dialogue": {"path":"assets/fonts/a.ttf","license":"assets/fonts/OFL.txt",
+            "bold":{"path":"assets/fonts/b.ttf","license":"assets/fonts/OFL.txt"}},
+            "player_choices":[{"id":"default","label":"Default","path":null,"license":null,"roles":["dialogue","name"]}]},
+          "dialogue": {"mode":"adv","adv":{"quote_open":"\"","continue_indicator":{"pulse":true}}},
+          "title": {"logo_reflection":{"enabled":true,"opacity":0.3},
+            "version_label":{"show":true},"decorations":[{"image":"assets/images/orn.png","width":100}]},
+          "menus": {"chrome":{"backdrop":{"game_frame_blur":2,"game_frame_dim":0.4}}},
+          "choices": {"button":{"variant":"text","underline":{"width":3}}},
+          "quick_bar": {"mode":"drawer","drawer":{"width":260,"open_ms":200}},
+          "save_slots": {"thumbnail":"small","layout":"grid","columns":2,"rows":3,
+            "pages":{"enabled":true,"manual_pages":5}},
+          "transitions": {"scene":{"kind":"fade","duration_ms":300,"easing":"linear","phase":"in"},
+            "show":{"kind":"slide","direction":"down","duration_ms":200}},
+          "hotspots": {"dialogue":"keep","hint_seconds":4,"examine_camera_return_transition":"slide",
+            "nav_arrows":{"right":{"position":{"x":0.9,"y":0.5}}}},
+          "captions": {"styles":{"default":{"size":40,"frame":{"image":"assets/images/cf.png","mode":"fit","color":"#000000"}}}},
+          "inserts": {"styles":{"plain":{"background":null,"border":{"width":0},"shadow":null}}},
+          "options": {"tabs":{"items":[{"id":"g","label_key":"options.tab.toggle"}]},
+            "groups":[{"id":"g","tab":"g","title_key":"options.group.display","column":0,
+              "items":["display.fullscreen","skip.unread","skip.after_choices","accessibility.reduce_motion","accessibility.text_scale","text.typeface","text.speed","text.auto_advance","text.auto_delay","volume.master","volume.music","volume.sound","volume.voice","volume.mute_all"]}]},
+          "extras": {"tabs":{"orientation":"vertical"},"achievements":{"grid":{"columns":3,"rows":2}}},
+          "help": {"row":{"gap":16}},
+          "splash": {"text":{"size":24},"position":{"x":0.4,"y":0.6}}
+        }"##;
+        let theme = Theme::from_json(input).unwrap();
+        let json = theme.to_json().unwrap();
+        assert_eq!(json, Theme::from_json(&json).unwrap().to_json().unwrap());
+        assert_eq!(theme.dialogue.mode, DialogueMode::Adv);
+        assert_eq!(theme.quick_bar.mode, QuickMode::Drawer);
+        assert_eq!(theme.save_slots.pages.manual_pages, 5);
+        assert_eq!(theme.transitions.show.kind, TransitionKind::Slide);
+        assert_eq!(theme.options.unwrap().groups.len(), 1);
+        assert!(Theme::from_json(r#"{"theme_version":3,"options":{"bogus":1}}"#).is_err());
+    }
+
+    #[test]
+    fn v2_without_fade_migrates_to_none_and_options_absent_is_allowed() {
+        let theme = Theme::from_json(r##"{"theme_version":2,"save_slots":{"thumbnail":"large"}}"##)
+            .unwrap();
+        assert_eq!(theme.transitions.scene.kind, TransitionKind::None);
+        assert_eq!(theme.transitions.background.kind, TransitionKind::None);
+        assert!(theme.options.is_none());
+        let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+        assert!(!validate(&theme, &assets)
+            .iter()
+            .any(|i| i.field.starts_with("options")));
+    }
+
+    #[test]
+    fn options_and_save_slot_rules_are_validated() {
+        let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+        let mut theme = Theme {
+            options: Some(OptionsLayout {
+                tabs: TabBarSpec {
+                    items: vec![
+                        TabItem {
+                            id: "one".into(),
+                            label_key: "x".into(),
+                        },
+                        TabItem {
+                            id: "one".into(),
+                            label_key: "x".into(),
+                        },
+                        TabItem {
+                            id: "empty".into(),
+                            label_key: "x".into(),
+                        },
+                    ],
+                    ..TabBarSpec::default()
+                },
+                groups: vec![OptionGroup {
+                    id: "g".into(),
+                    tab: "one".into(),
+                    title_key: "x".into(),
+                    column: 0,
+                    items: vec![
+                        "display.fullscreen".into(),
+                        "display.fullscreen".into(),
+                        "bogus.id".into(),
+                    ],
+                }],
+            }),
+            ..Theme::default()
+        };
+        theme.save_slots.thumbnail = Thumbnail::Large;
+        theme.save_slots.pages.enabled = true;
+        theme.save_slots.pages.manual_pages = 10;
+        theme.save_slots.columns = 2;
+        theme.save_slots.rows = 3;
+        let issues = validate(&theme, &assets);
+        let has = |needle: &str| {
+            issues
+                .iter()
+                .any(|i| i.field.contains(needle) || i.message.contains(needle))
+        };
+        assert!(has("duplicate options tab id"));
+        assert!(has("has no settings"));
+        assert!(!has("duplicate options group id"), "only one group");
+        assert!(has("appears more than once"));
+        assert!(has("unknown setting id"));
+        assert!(has("omits built-in setting"));
+        assert!(issues
+            .iter()
+            .any(|i| i.field == "save_slots.pages.manual_pages" && i.severity == Severity::Error));
+    }
+
+    #[test]
+    fn valid_options_and_models_pass_and_hotspot_actions_unique() {
+        let assets = AssetIndex::from_paths([
+            "assets/images/orn.png",
+            "assets/fonts/a.ttf",
+            "assets/fonts/OFL.txt",
+        ]);
+        let mut theme = Theme {
+            options: Some(OptionsLayout {
+                tabs: TabBarSpec {
+                    items: vec![TabItem {
+                        id: "toggle".into(),
+                        label_key: "x".into(),
+                    }],
+                    ..TabBarSpec::default()
+                },
+                groups: vec![OptionGroup {
+                    id: "all".into(),
+                    tab: "toggle".into(),
+                    title_key: "x".into(),
+                    column: 0,
+                    items: [
+                        "display.fullscreen",
+                        "skip.unread",
+                        "skip.after_choices",
+                        "accessibility.reduce_motion",
+                        "accessibility.text_scale",
+                        "text.typeface",
+                        "text.speed",
+                        "text.auto_advance",
+                        "text.auto_delay",
+                        "volume.master",
+                        "volume.music",
+                        "volume.sound",
+                        "volume.voice",
+                        "volume.mute_all",
+                    ]
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
+                }],
+            }),
+            ..Theme::default()
+        };
+        theme.title.decorations.push(Decoration {
+            image: Some("assets/images/orn.png".into()),
+            width: 100.0,
+            ..Decoration::default()
+        });
+        theme.quick_bar.buttons.push(QuickButton {
+            action: QuickAction::Hint,
+            label: None,
+            show: true,
+        });
+        theme.quick_bar.mode = QuickMode::Drawer;
+        let issues = validate(&theme, &assets);
+        assert!(
+            !issues.iter().any(|i| i.severity == Severity::Error),
+            "{issues:?}"
+        );
     }
 }

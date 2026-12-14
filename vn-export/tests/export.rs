@@ -47,7 +47,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":5,"theme_version":2,"player_version":"test"}"#,
+            br#"{"format_version":5,"theme_version":3,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -130,7 +130,7 @@ fn template_theme_version_is_checked() {
     fake_templates(&templates);
     let out = dir.join("out");
 
-    // Current template (theme v2) accepts the theme.
+    // Current template (theme v3) accepts the migrated v2 theme.
     export(
         &project,
         ExportTarget::Linux,
@@ -160,7 +160,7 @@ fn template_theme_version_is_checked() {
     );
     let text = error.to_string();
     assert!(text.contains("theme v1"), "{text}");
-    assert!(text.contains("project theme is v2"), "{text}");
+    assert!(text.contains("project theme is v3"), "{text}");
 
     // Missing metadata field also refuses (old template.json without it).
     std::fs::write(
