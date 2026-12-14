@@ -2,6 +2,11 @@
 /* eslint-disable */
 
 /**
+ * Validate an animation sidecar; `dims_json` is `[[w,h], ...]` or empty.
+ */
+export function validate_animation_sidecar(path: string, json: string, dims_json: string): string;
+
+/**
  * Validate a wire `Project` (`{meta, characters, scenes}`) against asset paths.
  */
 export function validate_project(project_json: string, assets: string[]): string;
@@ -20,6 +25,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly validate_animation_sidecar: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly validate_project: (a: number, b: number, c: number, d: number) => [number, number];
     readonly validate_theme: (a: number, b: number, c: number, d: number) => [number, number];
     readonly visual_state_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];

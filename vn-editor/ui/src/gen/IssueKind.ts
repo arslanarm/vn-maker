@@ -3,4 +3,4 @@
 /**
  * The kind of problem, for grouping/filtering in the editor.
  */
-export type IssueKind = "missing_start_scene" | "invalid_id" | "invalid_game_id" | "duplicate_id" | "unreachable_scene" | "dead_end" | "cycle" | "missing_asset" | "invalid_asset_path" | "unknown_character" | "unknown_expression" | "unknown_variable" | "type_mismatch" | "unrenderable_characters" | "missing_credits" | "font_fallback" | "theme_value" | "theme_missing_asset" | "theme_invalid_asset_path" | "theme_missing_font_license";
+export type IssueKind = "missing_start_scene" | "invalid_id" | "invalid_game_id" | "duplicate_id" | "unreachable_scene" | "dead_end" | "cycle" | "missing_asset" | "invalid_asset_path" | "unknown_character" | "unknown_expression" | "unknown_variable" | "type_mismatch" | "unrenderable_characters" | "missing_credits" | "animation_invalid" | "animation_frames" | "animated_gif_raw" | "font_fallback" | "theme_value" | "theme_missing_asset" | "theme_invalid_asset_path" | "theme_missing_font_license";

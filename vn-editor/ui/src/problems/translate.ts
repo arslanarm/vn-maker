@@ -18,6 +18,9 @@ const ISSUE_KEYS: Record<IssueKind, MessageKey> = {
   type_mismatch: "issue.type_mismatch",
   unrenderable_characters: "issue.unrenderable_characters",
   missing_credits: "issue.missing_credits",
+  animation_invalid: "issue.animation_invalid",
+  animation_frames: "issue.animation_frames",
+  animated_gif_raw: "issue.animated_gif_raw",
   font_fallback: "issue.font_fallback",
   theme_value: "issue.theme_value",
   theme_missing_asset: "issue.theme_missing_asset",
@@ -63,6 +66,8 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
       expected: raw.expected ?? "",
       actual: raw.actual ?? "",
       zoom: raw.zoom ?? "",
+      path: raw.path ?? "",
+      reason: raw.reason ?? "",
     },
   };
 }

@@ -62,6 +62,12 @@ pub enum IssueKind {
     UnrenderableCharacters,
     /// Assets exist but the project has no CREDITS.md/ASSETS.md.
     MissingCredits,
+    /// Animation sidecar metadata is invalid.
+    AnimationInvalid,
+    /// Animation frames violate size/count/timing rules.
+    AnimationFrames,
+    /// A raw animated GIF should be imported as an animation asset.
+    AnimatedGifRaw,
     /// Export-only: the exporter fell back to a font that cannot render all text.
     FontFallback,
     ThemeValue,
@@ -88,6 +94,9 @@ impl IssueKind {
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
             IssueKind::MissingCredits => "missing_credits",
+            IssueKind::AnimationInvalid => "animation_invalid",
+            IssueKind::AnimationFrames => "animation_frames",
+            IssueKind::AnimatedGifRaw => "animated_gif_raw",
             IssueKind::FontFallback => "font_fallback",
             IssueKind::ThemeValue => "theme_value",
             IssueKind::ThemeMissingAsset => "theme_missing_asset",
