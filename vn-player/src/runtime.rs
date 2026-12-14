@@ -2038,7 +2038,10 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
-            Event::SceneEffect { .. } | Event::InsertShow { .. } | Event::InsertHide { .. } => {}
+            Event::SceneEffect { .. }
+            | Event::InsertShow { .. }
+            | Event::InsertHide { .. }
+            | Event::Hotspots { .. } => {}
             Event::Camera {
                 zoom,
                 x,
