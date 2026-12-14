@@ -453,6 +453,49 @@ struct FontRoles {
     dialogue: Font,
     name: Font,
     ui: Font,
+    /// Optional theme v3 faces: [role: dialogue/name/ui][style: bold/italic/bold_italic].
+    faces: [[Option<Font>; 3]; 3],
+}
+
+impl FontRoles {
+    fn resolve_rich(
+        &self,
+        role: vn_core::theme::FontRole,
+        bold: bool,
+        italic: bool,
+    ) -> (&Font, bool, bool) {
+        let r = match role {
+            vn_core::theme::FontRole::Dialogue => 0,
+            vn_core::theme::FontRole::Name => 1,
+            vn_core::theme::FontRole::Ui => 2,
+        };
+        let base = self.for_role(role);
+        if bold && italic {
+            if let Some(f) = &self.faces[r][2] {
+                return (f, false, false);
+            }
+            if let Some(f) = &self.faces[r][0] {
+                return (f, false, true);
+            }
+            if let Some(f) = &self.faces[r][1] {
+                return (f, true, false);
+            }
+            return (base, true, true);
+        }
+        if bold {
+            return match &self.faces[r][0] {
+                Some(f) => (f, false, italic),
+                None => (base, true, italic),
+            };
+        }
+        if italic {
+            return match &self.faces[r][1] {
+                Some(f) => (f, false, false),
+                None => (base, false, true),
+            };
+        }
+        (base, false, false)
+    }
 }
 
 /// Load the role fonts from the theme, each with whole-font fallback to the
@@ -502,6 +545,30 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
     let dialogue_spec = theme.and_then(|t| t.fonts.dialogue.as_ref());
     let name_spec = theme.and_then(|t| t.fonts.name.as_ref());
     let ui_spec = theme.and_then(|t| t.fonts.ui.as_ref());
+    let load_face = |face: Option<&vn_core::theme::FontFace>| -> Option<Font> {
+        let face = face?;
+        let bytes = bundle.asset(&face.path)?;
+        match load_ttf_font_from_bytes(bytes) {
+            Ok(font) => Some(font),
+            Err(error) => {
+                eprintln!(
+                    "theme font face `{}` failed to load ({error}); using faux style",
+                    face.path
+                );
+                None
+            }
+        }
+    };
+    let faces_for = |spec: Option<&vn_core::theme::FontSpec>| -> [Option<Font>; 3] {
+        match spec {
+            Some(spec) => [
+                load_face(spec.bold.as_ref()),
+                load_face(spec.italic.as_ref()),
+                load_face(spec.bold_italic.as_ref()),
+            ],
+            None => [None, None, None],
+        }
+    };
     let dialogue = load_role(dialogue_spec)?;
     // name/ui inherit dialogue when null.
     let name = match name_spec {
@@ -512,7 +579,26 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
         Some(_) => load_role(ui_spec)?,
         None => dialogue.clone(),
     };
-    Ok(FontRoles { dialogue, name, ui })
+    let faces = [
+        match dialogue_spec {
+            Some(_) => faces_for(dialogue_spec),
+            None => [None, None, None],
+        },
+        match name_spec {
+            Some(_) => faces_for(name_spec),
+            None => faces_for(dialogue_spec),
+        },
+        match ui_spec {
+            Some(_) => faces_for(ui_spec),
+            None => faces_for(dialogue_spec),
+        },
+    ];
+    Ok(FontRoles {
+        dialogue,
+        name,
+        ui,
+        faces,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -3248,6 +3334,13 @@ fn draw_letterbox(theme: &Theme, layout: &UiLayout, sw: f32, sh: f32) {
     }
 }
 
+fn warn_faux_italic() {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("rich text italic: render target unavailable, drawing upright text");
+    }
+}
+
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -3341,7 +3434,11 @@ fn draw_dialogue(
                     Some("ui") => vn_core::theme::FontRole::Ui,
                     _ => vn_core::theme::FontRole::Dialogue,
                 };
-                let font = fonts.for_role(role);
+                let (font, faux_bold, faux_italic) =
+                    fonts.resolve_rich(role, glyph.bold, glyph.italic);
+                if faux_italic {
+                    warn_faux_italic();
+                }
                 let color = glyph
                     .color
                     .as_deref()
@@ -3371,7 +3468,7 @@ fn draw_dialogue(
                         ..Default::default()
                     },
                 );
-                if glyph.bold {
+                if faux_bold {
                     draw_text_ex(
                         text,
                         x + dx + (size * 0.04).max(0.5),
@@ -3496,6 +3593,14 @@ fn draw_choice(
             for glyph in &line.glyphs {
                 let gsize = size * glyph.size_percent as f32 / 100.0;
                 let gcolor = glyph.color.as_deref().map(theme_color).unwrap_or(color);
+                let (gfont, faux_bold, faux_italic) = fonts.resolve_rich(
+                    vn_core::theme::FontRole::Dialogue,
+                    glyph.bold,
+                    glyph.italic,
+                );
+                if faux_italic {
+                    warn_faux_italic();
+                }
                 let mut buf = [0u8; 4];
                 let text = glyph.ch.encode_utf8(&mut buf);
                 draw_text_ex(
@@ -3503,19 +3608,19 @@ fn draw_choice(
                     x,
                     y,
                     TextParams {
-                        font: Some(font),
+                        font: Some(gfont),
                         font_size: gsize,
                         color: gcolor,
                         ..Default::default()
                     },
                 );
-                if glyph.bold {
+                if faux_bold {
                     draw_text_ex(
                         text,
                         x + (gsize * 0.04).max(0.5),
                         y,
                         TextParams {
-                            font: Some(font),
+                            font: Some(gfont),
                             font_size: gsize,
                             color: gcolor,
                             ..Default::default()
@@ -3595,6 +3700,10 @@ fn draw_caption(
                 .as_deref()
                 .map(theme_color)
                 .unwrap_or(base_color);
+            let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
+            if faux_italic {
+                warn_faux_italic();
+            }
             let mut buf = [0u8; 4];
             let text = glyph.ch.encode_utf8(&mut buf);
             draw_text_ex(
@@ -3608,7 +3717,7 @@ fn draw_caption(
                     ..Default::default()
                 },
             );
-            if glyph.bold {
+            if faux_bold {
                 draw_text_ex(
                     text,
                     x + (size * 0.04).max(0.5),
@@ -5136,6 +5245,14 @@ fn draw_backlog(
                 seen += 1;
                 let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
                 let color = glyph.color.as_deref().map(theme_color).unwrap_or(WHITE);
+                let (gfont, faux_bold, faux_italic) = fonts.resolve_rich(
+                    vn_core::theme::FontRole::Dialogue,
+                    glyph.bold,
+                    glyph.italic,
+                );
+                if faux_italic {
+                    warn_faux_italic();
+                }
                 let mut buf = [0u8; 4];
                 let text = glyph.ch.encode_utf8(&mut buf);
                 draw_text_ex(
@@ -5143,26 +5260,26 @@ fn draw_backlog(
                     x,
                     y + name_gap,
                     TextParams {
-                        font: Some(line_font),
+                        font: Some(gfont),
                         font_size: size,
                         color,
                         ..Default::default()
                     },
                 );
-                if glyph.bold {
+                if faux_bold {
                     draw_text_ex(
                         text,
                         x + (size * 0.04).max(0.5),
                         y + name_gap,
                         TextParams {
-                            font: Some(line_font),
+                            font: Some(gfont),
                             font_size: size,
                             color,
                             ..Default::default()
                         },
                     );
                 }
-                let advance = measure_text(text, Some(line_font), size, 1.0).width;
+                let advance = measure_text(text, Some(gfont), size, 1.0).width;
                 if glyph.underline {
                     draw_rectangle(
                         x,
