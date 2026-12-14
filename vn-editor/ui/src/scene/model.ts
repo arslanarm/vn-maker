@@ -143,6 +143,20 @@ export function createStep(
         variable: firstVariable?.id ?? "",
         value: defaultFor(firstVariable),
       };
+    case "scene_effect":
+      return { type, id };
+    case "insert_show":
+      return {
+        type,
+        id,
+        insert: "",
+        position: { x: 0.5, y: 0.43 },
+        width: 0.24,
+        style: "default",
+        z: 0,
+      };
+    case "insert_hide":
+      return { type, id, insert: "" };
   }
 }
 
@@ -261,6 +275,8 @@ export function createExit(
       return { type, cases: [], default: target };
     case "end":
       return { type };
+    default:
+      return { type: "end" };
   }
 }
 
@@ -327,6 +343,8 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
             : String(step.value);
         return `${step.variable || "?"} = ${value}`;
       }
+    default:
+      return step.type;
   }
 }
 

@@ -88,7 +88,10 @@ pub fn run(
         }
         match event {
             Event::Choice { options } => {
-                let labels: Vec<&str> = options.iter().map(|option| option.text.as_str()).collect();
+                let labels: Vec<String> = options
+                    .iter()
+                    .map(|option| crate::display_text(&option.text))
+                    .collect();
                 trace.push(format!("choice: {}", labels.join(" | ")));
                 let index = choices.get(next_choice).copied().unwrap_or(0);
                 next_choice += 1;
@@ -215,6 +218,7 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
             ..
         } => {
             let name = speaker_name.as_deref().unwrap_or("narration");
+            let text = crate::display_text(text);
             Ok(Some(format!("line {name}: {text}  [{key}]")))
         }
         Event::Music { asset, looping } => {
@@ -247,6 +251,21 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
         } => Ok(Some(format!(
             "camera_shake strength {strength:.2} {duration_ms}ms"
         ))),
+        Event::SceneEffect {
+            effects,
+            duration_ms,
+            ..
+        } => Ok(Some(format!(
+            "scene_effect blur {:.2} dim {:.2} desat {:.2} {duration_ms}ms",
+            effects.blur, effects.dim, effects.desaturate
+        ))),
+        Event::InsertShow { insert, asset, .. } => {
+            if let Some(asset) = asset {
+                require_asset(bundle, asset)?;
+            }
+            Ok(Some(format!("insert_show {insert}")))
+        }
+        Event::InsertHide { insert, .. } => Ok(Some(format!("insert_hide {insert}"))),
         Event::Choice { .. } | Event::End => Ok(None),
     }
 }
@@ -272,5 +291,14 @@ fn start_story<'a>(
         Some(scene) => Story::start_at(project, scene)
             .map_err(|error| format!("cannot start at scene `{scene}`: {error}")),
         None => Story::new(project).map_err(|error| error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn v6_rich_text_is_plain_for_display() {
+        assert_eq!(crate::display_text("Hmm {{sigh}"), "Hmm {sigh}");
+        assert_eq!(crate::display_text("{b}x{/b}"), "x");
     }
 }
