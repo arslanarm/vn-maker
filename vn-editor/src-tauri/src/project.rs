@@ -98,9 +98,6 @@ pub fn read_project_dir(root: &Path) -> Result<(Project, Option<Theme>, Vec<Asse
 }
 
 fn asset_kind(path: &str) -> &'static str {
-    if path.ends_with(".anim.json") {
-        return "animation";
-    }
     let extension = path
         .rsplit('.')
         .next()
