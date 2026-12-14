@@ -1,20 +1,22 @@
 import { useState } from "react";
 import type { Issue } from "../gen/Issue";
+import { t } from "../i18n";
 import { filterIssues, problemCounts, type ProblemTab } from "../problems/filter";
+import { issueText } from "../problems/translate";
 import { useEditor } from "../store";
 
-const TABS: { id: ProblemTab; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "story", label: "Story" },
-  { id: "theme", label: "Theme" },
-  { id: "runtime", label: "Runtime" },
+const TABS: { id: ProblemTab; labelKey: Parameters<typeof t>[0] }[] = [
+  { id: "all", labelKey: "problems.tab.all" },
+  { id: "story", labelKey: "problems.tab.story" },
+  { id: "theme", labelKey: "problems.tab.theme" },
+  { id: "runtime", labelKey: "problems.tab.runtime" },
 ];
 
-const EMPTY: Record<ProblemTab, string> = {
-  all: "No problems — your story is ready.",
-  story: "No story problems.",
-  theme: "No theme problems.",
-  runtime: "No runtime problems. Play from here reports stuck scenes and endings.",
+const EMPTY: Record<ProblemTab, Parameters<typeof t>[0]> = {
+  all: "problems.empty.all",
+  story: "problems.empty.story",
+  theme: "problems.empty.theme",
+  runtime: "problems.empty.runtime",
 };
 
 export function ProblemsPanel() {
@@ -31,7 +33,7 @@ export function ProblemsPanel() {
 
   return (
     <section className="panel grow problems">
-      <h2>Problems</h2>
+      <h2>{t("problems.title")}</h2>
       <div className="problems-tabs">
         {TABS.map((item) => (
           <button
@@ -39,19 +41,19 @@ export function ProblemsPanel() {
             className={tab === item.id ? "active" : ""}
             onClick={() => setTab(item.id)}
           >
-            {item.label}
+            {t(item.labelKey)}
             <span className="count">{counts[item.id]}</span>
           </button>
         ))}
       </div>
 
       {issues.length === 0 ? (
-        <p className="muted">{EMPTY[tab]}</p>
+        <p className="muted">{t(EMPTY[tab])}</p>
       ) : (
         <div className="problems-groups">
-          {errors.length > 0 && <Group title="Errors" issues={errors} onPick={focusIssue} snapshot={snapshot} />}
+          {errors.length > 0 && <Group title={t("problems.errors")} issues={errors} onPick={focusIssue} snapshot={snapshot} />}
           {warnings.length > 0 && (
-            <Group title="Warnings" issues={warnings} onPick={focusIssue} snapshot={snapshot} />
+            <Group title={t("problems.warnings")} issues={warnings} onPick={focusIssue} snapshot={snapshot} />
           )}
         </div>
       )}
@@ -78,7 +80,7 @@ function Group({
           const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
           const location = [
             scene ? `${scene.title} (${scene.id})` : issue.scene,
-            issue.step == null ? null : `step ${issue.step + 1}`,
+            issue.step == null ? null : t("problems.step", { number: issue.step + 1 }),
             issue.field || null,
           ]
             .filter(Boolean)
@@ -91,7 +93,7 @@ function Group({
                 onClick={() => onPick(issue)}
               >
                 <span className="badge">{issue.severity}</span>
-                <span className="issue-message">{issue.message}</span>
+                <span className="issue-message">{issueText(issue)}</span>
                 {location && <span className="muted issue-location">{location}</span>}
               </button>
             </li>

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
+import { t } from "../i18n";
+import { themePathLabel, themeWord } from "../theme/labels";
 import { useEditor } from "../store";
 import { AssetPicker } from "../components/AssetPicker";
 import type { PickerKind } from "../assets/filter";
@@ -8,13 +10,6 @@ import { compositeFor, paddingLocked, sliderRange, type Composite } from "../the
 import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
 
 const IMAGE_KEYS = new Set(["image", "logo", "background", "icon", "knob_image", "off_image", "on_image"]);
-
-function labelFor(key: string): string {
-  return key
-    .replace(/_/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/^./, (character) => character.toUpperCase());
-}
 
 function isImagePath(path: string): boolean {
   return path.startsWith("menus.background_images.") || IMAGE_KEYS.has(path.split(".").pop() ?? "");
@@ -87,7 +82,7 @@ export function ThemeScreen() {
     <div className="theme-layout">
       <section className="panel theme-forms">
         <div className="row spread">
-          <h2>Theme</h2>
+          <h2>{t("theme.title")}</h2>
           <button
             className="small"
             onClick={() => {
@@ -96,7 +91,7 @@ export function ThemeScreen() {
               updateTheme(defaults);
             }}
           >
-            Reset all
+            {t("common.resetAll")}
           </button>
         </div>
         <input
@@ -104,15 +99,14 @@ export function ThemeScreen() {
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search theme settings"
-          aria-label="Search theme settings"
+          placeholder={t("theme.search")}
+          aria-label={t("theme.search")}
         />
         <p className="muted">
-          Every field falls back to the built-in default. Leave a field alone to keep the current
-          look. Font coverage warnings are reported at export time.
+          {t("theme.hint")}
         </p>
         {issues.length > 0 && (
-          <p className="muted">{issues.length} validation problem(s) — see Problems.</p>
+          <p className="muted">{t("theme.problems", { count: issues.length })}</p>
         )}
         {THEME_GROUPS.map((group) => {
           const all = grouped.get(group.id) ?? [];
@@ -123,8 +117,8 @@ export function ThemeScreen() {
                     .filter(
                       (field) =>
                         field.toLowerCase().includes(query) ||
-                        labelFor(field).toLowerCase().includes(query) ||
-                        group.title.toLowerCase().includes(query),
+                        themePathLabel(field).toLowerCase().includes(query) ||
+                        t(group.titleKey as Parameters<typeof t>[0]).toLowerCase().includes(query),
                     )
                     .flatMap((field) => compositeFor(field, theme)?.paths ?? [field]),
                 ),
@@ -145,7 +139,7 @@ export function ThemeScreen() {
                 if (isOpen) setPreviewMode(group.id);
               }}
             >
-              <summary onClick={() => setPreviewMode(group.id)}>{group.title}</summary>
+              <summary onClick={() => setPreviewMode(group.id)}>{t(group.titleKey as Parameters<typeof t>[0])}</summary>
               <div className="theme-section-body">
                 {group.id === "fonts" ? (
                   <FontsEditor
@@ -161,7 +155,7 @@ export function ThemeScreen() {
                   className="small theme-reset-section"
                   onClick={() => resetGroup(all)}
                 >
-                  Reset section
+                  {t("common.resetSection")}
                 </button>
               </div>
             </details>
@@ -170,7 +164,7 @@ export function ThemeScreen() {
       </section>
       <ThemePreview
         theme={previewTheme}
-        title={snapshot?.project.meta.title ?? "Your novel"}
+        title={snapshot?.project.meta.title ?? t("theme.yourNovel")}
         mode={previewMode}
       />
     </div>
@@ -220,7 +214,7 @@ function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
           <Field
             key={path}
             path={path}
-            label={labelFor(path.split(".").pop() ?? path)}
+            label={themePathLabel(path)}
             value={value}
             ctx={ctx}
           />
@@ -232,7 +226,7 @@ function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
 
 function CompositeControl({ composite, ctx }: { composite: Composite; ctx: RenderContext }) {
   const values = composite.paths.map((path) => getPath(ctx.theme, path));
-  const rootLabel = labelFor(composite.root.split(".").pop() ?? composite.root);
+  const rootLabel = themePathLabel(composite.root);
   const set = (index: number, value: unknown) => {
     ctx.change(composite.paths[index], value);
   };
@@ -269,7 +263,7 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
         <div className="theme-composite-row">
           <ColorControl value={values[0] as string | null} onChange={(next) => set(0, next)} />
           <label className="theme-axis">
-            <span>Opacity</span>
+            <span>{t("theme.opacity")}</span>
             <input
               type="range"
               min={0}
@@ -305,7 +299,7 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
       <div className="theme-slice">
         {["left", "right", "top", "bottom"].map((side, index) => (
           <label key={side} className="theme-axis">
-            <span>{side}</span>
+            <span>{themeWord(side)}</span>
             <input
               type="number"
               min={0}
@@ -329,20 +323,20 @@ function PaddingControl({
   onChange: (index: number, value: unknown) => void;
 }) {
   const [locked, setLocked] = useState(() => paddingLocked(values));
-  const sides = ["Left", "Top", "Right", "Bottom"];
+  const sides = ["left", "top", "right", "bottom"];
   return (
     <div className="theme-field theme-composite" data-theme-path={composite.root}>
       <span className="theme-composite-title">
-        {labelFor(composite.root.split(".").pop() ?? "padding")}
+        {themePathLabel(composite.root)}
         <label className="checkbox">
           <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
-          link
+          {t("theme.link")}
         </label>
       </span>
       <div className="theme-composite-row">
         {sides.map((side, index) => (
           <label key={side} className="theme-axis">
-            <span>{side}</span>
+            <span>{themeWord(side)}</span>
             <input
               type="number"
               value={Number(values[index] ?? 0)}
@@ -440,7 +434,7 @@ function Field({
     control = (
       <input
         value={(value as string | null) ?? ""}
-        placeholder="Project title"
+        placeholder={t("theme.placeholderTitle")}
         onChange={(event) => set(event.target.value || null)}
       />
     );
@@ -449,7 +443,7 @@ function Field({
       <select value={String(value)} onChange={(event) => set(event.target.value)}>
         {enumOptions(path)!.map((option) => (
           <option key={option} value={option}>
-            {labelFor(option)}
+            {themeWord(option)}
           </option>
         ))}
       </select>
@@ -463,7 +457,7 @@ function Field({
       <span>{label}</span>
       <div className="theme-control">
         {control}
-        <button type="button" className="icon" title={`Reset ${label}`} onClick={() => ctx.reset(path)}>
+        <button type="button" className="icon" title={t("theme.resetField", { label })} onClick={() => ctx.reset(path)}>
           ↺
         </button>
       </div>
@@ -504,7 +498,7 @@ function ColorControl({
         onChange={(event) => onChange(event.target.value || null)}
       />
       <button type="button" className="small" onClick={() => onChange(null)}>
-        none
+        {t("common.none")}
       </button>
     </div>
   );
@@ -562,9 +556,9 @@ function FontsEditor({
         const spec = fonts[role];
         return (
           <div className="theme-subgroup" key={role}>
-            <span className="theme-subtitle">{labelFor(role)}</span>
+            <span className="theme-subtitle">{themeWord(role)}</span>
             <label className="theme-field">
-              <span>Font file</span>
+              <span>{t("theme.fontFile")}</span>
               <div className="theme-control">
                 <select
                   value={spec?.path ?? ""}
@@ -576,7 +570,7 @@ function FontsEditor({
                     });
                   }}
                 >
-                  <option value="">Default / inherit</option>
+                  <option value="">{t("theme.defaultInherit")}</option>
                   {fontAssets.map((asset) => (
                     <option key={asset.path} value={asset.path}>
                       {asset.path.split("/").pop()}
@@ -587,7 +581,7 @@ function FontsEditor({
             </label>
             {spec && (
               <label className="theme-field">
-                <span>Licence file</span>
+                <span>{t("theme.licenceFile")}</span>
                 <div className="theme-control">
                   <select
                     value={spec.license ?? ""}
@@ -595,7 +589,7 @@ function FontsEditor({
                       onChange({ ...fonts, [role]: { ...spec, license: event.target.value } })
                     }
                   >
-                    <option value="">Choose a licence…</option>
+                    <option value="">{t("theme.chooseLicence")}</option>
                     {licenceAssets.map((asset) => (
                       <option key={asset.path} value={asset.path}>
                         {asset.path.split("/").pop()}
@@ -626,7 +620,7 @@ function TypewriterEditor({
   return (
     <div className="theme-subgroup">
       <label className="theme-field">
-        <span>Typewriter sound</span>
+        <span>{t("theme.typewriterSound")}</span>
         <div className="theme-control">
           <input
             type="checkbox"
@@ -640,14 +634,14 @@ function TypewriterEditor({
             }
           />
           <button type="button" className="small" onClick={onReset}>
-            Reset
+            {t("common.reset")}
           </button>
         </div>
       </label>
       {value && (
         <>
           <AssetControl
-            label="Sound file"
+            label={t("theme.soundFile")}
             kind="audio"
             value={value.path || null}
             assets={assets}
@@ -655,7 +649,7 @@ function TypewriterEditor({
             onReset={() => onChange({ ...value, path: "" })}
           />
           <label className="theme-field">
-            <span>Volume</span>
+            <span>{t("theme.volume")}</span>
             <div className="theme-slider">
               <input
                 type="range"
@@ -676,7 +670,7 @@ function TypewriterEditor({
             </div>
           </label>
           <label className="theme-field">
-            <span>Every N characters</span>
+            <span>{t("theme.everyChars")}</span>
             <input
               type="number"
               min={1}
@@ -686,7 +680,7 @@ function TypewriterEditor({
             />
           </label>
           <label className="theme-field">
-            <span>Minimum interval (ms)</span>
+            <span>{t("theme.minInterval")}</span>
             <div className="theme-slider">
               <input
                 type="range"
@@ -733,12 +727,12 @@ function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: 
           >
             {actions.map((action) => (
               <option key={action} value={action}>
-                {labelFor(action)}
+                {themeWord(action)}
               </option>
             ))}
           </select>
           <input
-            placeholder="default label"
+            placeholder={t("theme.defaultLabel")}
             value={item.label ?? ""}
             onChange={(event) => update(index, { ...item, label: event.target.value || null })}
           />
@@ -748,11 +742,11 @@ function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: 
               checked={item.show}
               onChange={(event) => update(index, { ...item, show: event.target.checked })}
             />
-            show
+            {t("theme.show")}
           </label>
           <button
             className="icon"
-            title="Move up"
+            title={t("theme.moveUp")}
             disabled={index === 0}
             onClick={() => {
               const next = [...items];
@@ -765,7 +759,7 @@ function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: 
           <button
             type="button"
             className="icon danger"
-            title="Remove"
+            title={t("common.remove")}
             onClick={() => ctx.change(path, items.filter((_, i) => i !== index))}
           >
             ×
@@ -777,10 +771,10 @@ function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: 
           className="small"
           onClick={() => ctx.change(path, [...items, { action: actions[0], label: null, show: true }])}
         >
-          + Button
+          {t("theme.addButton")}
         </button>
         <button className="small" onClick={() => ctx.reset(path)}>
-          Reset list
+          {t("theme.resetList")}
         </button>
       </div>
     </div>
@@ -797,7 +791,7 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
   const subtitleStyle = theme.title?.subtitle_text ?? {};
   const subtitle = theme.strings?.title?.subtitle ?? "VN-Maker";
   const opacity = Math.round((box.opacity ?? 0.88) * 255).toString(16).padStart(2, "0");
-  const quickLabels = ["Backlog", "Skip", "Auto", "Save", "Load", "Q.Save", "Q.Load", "Settings"];
+  const quickLabels = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map(themeWord);
   const showTitle = mode === "title";
   const showChoices = mode === "choices";
   const showMenu = mode === "menus" || mode === "controls" || mode === "saves";
@@ -805,8 +799,8 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
   return (
     <section className="panel theme-preview">
       <div className="row spread">
-        <h3>Live preview</h3>
-        <span className="muted">~300 ms after the last edit</span>
+        <h3>{t("theme.livePreview")}</h3>
+        <span className="muted">{t("theme.previewDelay")}</span>
       </div>
       {showTitle && (
         <div className="preview-title" style={{ backgroundColor: theme.title?.background_color ?? "#0a0e1a" }}>
@@ -816,7 +810,7 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
       )}
       {showChoices && (
         <div className="preview-choices">
-          {["Say hello", "Walk away"].map((choice) => (
+          {[t("theme.previewChoice1"), t("theme.previewChoice2")].map((choice) => (
             <div key={choice} style={{ borderColor: theme.choices?.button?.normal?.border?.color }}>
               {choice}
             </div>
@@ -825,9 +819,9 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
       )}
       {showMenu && (
         <div className="preview-menu">
-          <h4 style={{ color: theme.menus?.heading?.color }}>{theme.strings?.headings?.pause ?? "Paused"}</h4>
+          <h4 style={{ color: theme.menus?.heading?.color }}>{theme.strings?.headings?.pause ?? t("theme.previewPaused")}</h4>
           <label className="checkbox">
-            <input type="checkbox" checked={false} readOnly /> {theme.strings?.settings?.skip_unread ?? "Skip unread"}
+            <input type="checkbox" checked={false} readOnly /> {theme.strings?.settings?.skip_unread ?? t("theme.previewSkipUnread")}
           </label>
           <div className="preview-slider" style={{ background: theme.menus?.slider?.track_color }} />
         </div>
@@ -847,9 +841,9 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
               padding: `${Math.max(4, (box.padding?.top ?? 20) / 4)}px`,
             }}
           >
-            <div style={{ color: name.color ?? "#96beff", fontSize: `${(name.size ?? 28) / 2}px` }}>Анна</div>
+            <div style={{ color: name.color ?? "#96beff", fontSize: `${(name.size ?? 28) / 2}px` }}>{t("theme.previewSampleName")}</div>
             <div style={{ color: text.color ?? "#ffffff", fontSize: `${(text.size ?? 30) / 2}px` }}>
-              Nice view, isn&apos;t it?
+              {t("theme.previewSampleLine")}
             </div>
             <div className="preview-quick">
               {quickLabels.map((label) => (
@@ -858,8 +852,7 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
             </div>
           </div>
           <p className="muted">
-            Box {Math.round((layout.width ?? 0) ? Number(layout.width) : Number(theme.screen?.base_width ?? 1280))}
-            {" "}× {layout.height ?? 250}; this is a CSS approximation, export preview uses the player.
+            {t("theme.previewBox", { width: Math.round((layout.width ?? 0) ? Number(layout.width) : Number(theme.screen?.base_width ?? 1280)), height: layout.height ?? 250 })}
           </p>
         </>
       )}

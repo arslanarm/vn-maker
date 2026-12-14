@@ -15,20 +15,20 @@ export type ThemeGroupId =
   | "sounds"
   | "texts";
 
-export const THEME_GROUPS: { id: ThemeGroupId; title: string }[] = [
-  { id: "screen", title: "Screen" },
-  { id: "dialogue", title: "Dialogue window" },
-  { id: "name", title: "Speaker name" },
-  { id: "quick_bar", title: "Quick bar" },
-  { id: "title", title: "Title screen" },
-  { id: "menus", title: "Menus and buttons" },
-  { id: "choices", title: "Choices" },
-  { id: "controls", title: "Sliders and switches" },
-  { id: "saves", title: "Save slots" },
-  { id: "transitions", title: "Transitions" },
-  { id: "fonts", title: "Fonts" },
-  { id: "sounds", title: "Sounds" },
-  { id: "texts", title: "Texts" },
+export const THEME_GROUPS: { id: ThemeGroupId; titleKey: string }[] = [
+  { id: "screen", titleKey: "theme.group.screen" },
+  { id: "dialogue", titleKey: "theme.group.dialogue" },
+  { id: "name", titleKey: "theme.group.name" },
+  { id: "quick_bar", titleKey: "theme.group.quick_bar" },
+  { id: "title", titleKey: "theme.group.title" },
+  { id: "menus", titleKey: "theme.group.menus" },
+  { id: "choices", titleKey: "theme.group.choices" },
+  { id: "controls", titleKey: "theme.group.controls" },
+  { id: "saves", titleKey: "theme.group.saves" },
+  { id: "transitions", titleKey: "theme.group.transitions" },
+  { id: "fonts", titleKey: "theme.group.fonts" },
+  { id: "sounds", titleKey: "theme.group.sounds" },
+  { id: "texts", titleKey: "theme.group.texts" },
 ];
 
 const ATOMIC_PATHS = new Set([

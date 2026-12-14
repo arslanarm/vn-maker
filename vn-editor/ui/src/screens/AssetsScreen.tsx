@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
+import { t } from "../i18n";
 import { invalidateAllPreviews } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
 const KINDS = [
-  { id: "image", label: "Image" },
-  { id: "audio", label: "Audio" },
-  { id: "font", label: "Font" },
+  { id: "image", labelKey: "assets.kind.image" },
+  { id: "audio", labelKey: "assets.kind.audio" },
+  { id: "font", labelKey: "assets.kind.font" },
 ] as const;
 
 type Kind = (typeof KINDS)[number]["id"];
+
+function assetKindLabel(kind: AssetEntry["kind"]): string {
+  switch (kind) {
+    case "image": return t("assets.kind.image");
+    case "audio": return t("assets.kind.audio");
+    case "font": return t("assets.kind.font");
+    case "licence": return t("assets.kind.licence");
+    default: return t("assets.kind.other");
+  }
+}
 
 function Thumb({ path }: { path: string }) {
   const api = useEditor((state) => state.api);
@@ -99,7 +110,7 @@ export function AssetsScreen() {
         }
       }
       if (sources.length === 0) {
-        setError("Choose at least one file.");
+        setError(t("assets.chooseFile"));
         return;
       }
       if (kind === "font") {
@@ -110,7 +121,7 @@ export function AssetsScreen() {
                 source.kind === "path" && /\.(txt|md)$/i.test(source.path ?? ""),
             );
         if (!hasLicence) {
-          setError("A font import needs its licence file.");
+          setError(t("assets.fontLicence"));
           return;
         }
       }
@@ -150,7 +161,7 @@ export function AssetsScreen() {
         setReport({
           imported: [],
           skipped: [],
-          errors: [`Renamed; ${result.references.length} reference(s) now point to the old path.`],
+          errors: [t("assets.renameWarning", { count: result.references.length })],
         });
       }
     } catch (cause) {
@@ -161,43 +172,43 @@ export function AssetsScreen() {
   return (
     <section className="panel grow assets-panel">
       <div className="row spread">
-        <h2>Assets</h2>
+        <h2>{t("assets.title")}</h2>
         <button className="primary" onClick={() => setOpen(true)}>
-          Import…
+          {t("assets.import")}
         </button>
       </div>
-      <p className="muted">Drop PNG/JPEG/WebP, OGG/MP3/WAV, TTF/OTF anywhere in the window.</p>
+      <p className="muted">{t("assets.dropHint")}</p>
       {snapshot.assets.length === 0 ? (
-        <p className="placeholder">No assets yet. Import files or drop them here.</p>
+        <p className="placeholder">{t("assets.empty")}</p>
       ) : (
         <ul className="asset-grid">
           {snapshot.assets.map((asset) => (
             <li key={asset.path} className="asset-card">
-              {asset.kind === "image" ? <Thumb path={asset.path} /> : <div className="thumb kind">{asset.kind}</div>}
+              {asset.kind === "image" ? <Thumb path={asset.path} /> : <div className="thumb kind">{assetKindLabel(asset.kind)}</div>}
               <strong>{asset.path.split("/").pop()}</strong>
               <span className="muted">{asset.path}</span>
               <span className="muted">{asset.bytes} B</span>
               <div className="row">
                 <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); }}>
-                  Rename
+                  {t("common.rename")}
                 </button>
                 <button className="small danger" onClick={() => void remove(asset, false)}>
-                  Delete
+                  {t("common.delete")}
                 </button>
               </div>
               {renaming === asset.path && (
                 <div className="row">
-                  <input value={newName} onChange={(event) => setNewName(event.target.value)} aria-label={`New name for ${asset.path}`} />
-                  <button className="small" onClick={() => void rename(asset)}>OK</button>
-                  <button className="small" onClick={() => setRenaming(null)}>Cancel</button>
+                  <input value={newName} onChange={(event) => setNewName(event.target.value)} aria-label={t("assets.newName", { path: asset.path })} />
+                  <button className="small" onClick={() => void rename(asset)}>{t("common.ok")}</button>
+                  <button className="small" onClick={() => setRenaming(null)}>{t("common.cancel")}</button>
                 </div>
               )}
               {pendingDelete?.asset.path === asset.path && (
                 <div className="reference-warning">
-                  <p>Used by:</p>
+                  <p>{t("assets.usedBy")}</p>
                   <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
-                  <button className="danger" onClick={() => void remove(asset, true)}>Delete anyway</button>
-                  <button onClick={() => setPendingDelete(null)}>Keep</button>
+                  <button className="danger" onClick={() => void remove(asset, true)}>{t("assets.deleteAnyway")}</button>
+                  <button onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
                 </div>
               )}
             </li>
@@ -206,22 +217,22 @@ export function AssetsScreen() {
       )}
 
       {open && (
-        <div className="modal" role="dialog" aria-label="Import assets">
+        <div className="modal" role="dialog" aria-label={t("assets.importTitle")}>
           <div className="panel form">
-            <h2>Import assets</h2>
+            <h2>{t("assets.importTitle")}</h2>
             <label>
-              Kind
+              {t("assets.kind")}
               <select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
-                {KINDS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                {KINDS.map((item) => <option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
               </select>
             </label>
             <label>
-              Files
+              {t("assets.files")}
               <input type="file" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
             </label>
             {kind === "font" && (
               <label>
-                Licence files
+                {t("assets.licenceFiles")}
                 <input
                   type="file"
                   multiple
@@ -235,15 +246,15 @@ export function AssetsScreen() {
             {error && <div className="error" role="alert">{error}</div>}
             {report && (
               <div className="notice" role="status">
-                Imported {report.imported.length}; errors {report.errors.length}; skipped {report.skipped.length}
-                {report.licences ? `; licences ${report.licences}` : ""}
+                {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
+                {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
                 {report.errors.length > 0 && <ul>{report.errors.map((item) => <li key={item}>{item}</li>)}</ul>}
                 {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
               </div>
             )}
             <div className="row">
-              <button className="primary" onClick={() => void runImport()}>Import</button>
-              <button onClick={() => { setOpen(false); setError(null); setReport(null); }}>Close</button>
+              <button className="primary" onClick={() => void runImport()}>{t("assets.importButton")}</button>
+              <button onClick={() => { setOpen(false); setError(null); setReport(null); }}>{t("common.close")}</button>
             </div>
           </div>
         </div>

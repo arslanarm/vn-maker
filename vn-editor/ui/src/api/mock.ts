@@ -2,6 +2,7 @@ import init, {
   validate_project as wasmValidateProject,
   validate_theme as wasmValidateTheme,
 } from "../wasm/vn_core_wasm.js";
+import { t } from "../i18n";
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
 import type {
@@ -54,7 +55,7 @@ function fileKind(path: string): AssetEntry["kind"] {
 function parseIssues(json: string): Issue[] {
   const value = JSON.parse(json) as Issue[] | { error?: string };
   if (!Array.isArray(value)) {
-    throw new Error(value.error ?? "The validator returned an error.");
+    throw new Error(value.error ?? t("error.validator"));
   }
   return value;
 }
@@ -217,7 +218,7 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async projectSave(req) {
-    if (!snapshot) fail("not_found", "Open a project first.");
+    if (!snapshot) fail("not_found", t("error.openFirst"));
     savedProject = req.project;
     snapshot = {
       ...snapshot,
@@ -234,7 +235,7 @@ export const mockApi: EditorApi = {
     return snapshot?.assets ?? [];
   },
   async assetsImport(req) {
-    if (!snapshot) fail("not_found", "Open a project first.");
+    if (!snapshot) fail("not_found", t("error.openFirst"));
     const report: ImportReport = { imported: [], skipped: [], errors: [], licences: 0 };
     const folder =
       req.kind === "image"
@@ -252,25 +253,25 @@ export const mockApi: EditorApi = {
     const licences: AssetSource[] = [];
     for (const source of req.sources) {
       if (source.kind !== "bytes" || !source.name || !source.bytes) {
-        report.errors.push("The mock imports browser files only.");
+        report.errors.push(t("error.mockBrowserFiles"));
         continue;
       }
       const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
       if (req.kind === "font") {
         if (["ttf", "otf"].includes(ext)) fonts.push(source);
         else if (["txt", "md"].includes(ext)) licences.push(source);
-        else report.errors.push(`${source.name} is not a font or licence file.`);
+        else report.errors.push(t("error.notFontOrLicence", { name: source.name }));
         continue;
       }
       if (!accepted.includes(ext)) {
-        report.errors.push(`${source.name} is not a ${req.kind} file.`);
+        report.errors.push(t("error.notFileKind", { name: source.name, kind: req.kind }));
         continue;
       }
       addMockAsset(folder, source.name, source.bytes, report);
     }
     if (req.kind === "font") {
-      if (fonts.length === 0) return { ...report, errors: [...report.errors, "A font import needs a .ttf/.otf file."] };
-      if (licences.length === 0) return { ...report, errors: [...report.errors, "A font import needs its licence file (.txt/.md)."] };
+      if (fonts.length === 0) return { ...report, errors: [...report.errors, t("error.fontFileNeeded")] };
+      if (licences.length === 0) return { ...report, errors: [...report.errors, t("error.fontLicenceNeeded")] };
       report.licences = licences.length;
       const merged = mergeLicences(licences);
       for (const font of fonts) {
@@ -284,7 +285,7 @@ export const mockApi: EditorApi = {
     return report;
   },
   async assetsDelete(req) {
-    if (!snapshot) fail("not_found", "Open a project first.");
+    if (!snapshot) fail("not_found", t("error.openFirst"));
     const references = mockReferences(snapshot.project, req.asset);
     if (references.length > 0 && !req.force) return { removed: false, references };
     const url = previews.get(req.asset);
@@ -295,15 +296,15 @@ export const mockApi: EditorApi = {
     return { removed: true, references };
   },
   async assetsRename(req) {
-    if (!snapshot) fail("not_found", "Open a project first.");
+    if (!snapshot) fail("not_found", t("error.openFirst"));
     const references = mockReferences(snapshot.project, req.asset);
     const folder = req.asset.split("/").slice(0, -1).join("/");
     const newPath = `${folder}/${req.new_name}`;
     if (snapshot.assets.some((asset) => asset.path === newPath)) {
-      fail("conflict", `${newPath} already exists.`);
+      fail("conflict", t("error.alreadyExists", { path: newPath }));
     }
     const asset = snapshot.assets.find((item) => item.path === req.asset);
-    if (!asset) fail("not_found", `${req.asset} was not found.`);
+    if (!asset) fail("not_found", t("error.notFound", { path: req.asset }));
     asset.path = newPath;
     const url = previews.get(req.asset);
     if (url) {
@@ -339,23 +340,23 @@ export const mockApi: EditorApi = {
     return null;
   },
   async buildTemplates() {
-    throw new Error("Building templates is only available when running the real editor from source.");
+    throw new Error(t("error.buildOnlySource"));
   },
   async exportTargets() {
     return [
-      { target: "linux", available: false, reason: "Export template for Linux is missing (mock)." },
-      { target: "windows", available: false, reason: "Export template for Windows is missing (mock)." },
+      { target: "linux", available: false, reason: t("error.templateMissing", { target: "Linux" }) },
+      { target: "windows", available: false, reason: t("error.templateMissing", { target: "Windows" }) },
       { target: "web", available: true },
-      { target: "macos", available: false, reason: "Export template for macOS is missing (mock)." },
+      { target: "macos", available: false, reason: t("error.templateMissing", { target: "macOS" }) },
     ] satisfies TargetInfo[];
   },
   async fontStatus() {
     return { source: "placeholder", path: "/mock/assets-cache/fonts/NotoSansCJKsc-subset.otf" } satisfies FontStatus;
   },
   async exportProject(req, onProgress) {
-    if (!snapshot) fail("not_found", "Open a project first.");
-    onProgress?.("Validating the story");
-    onProgress?.("Writing the web build");
+    if (!snapshot) fail("not_found", t("error.openFirst"));
+    onProgress?.(t("progress.validating"));
+    onProgress?.(t("progress.writingWeb"));
     return {
       target: req.target,
       output: `/mock/exports/${slug(snapshot.project.meta.title)}-${req.target}`,

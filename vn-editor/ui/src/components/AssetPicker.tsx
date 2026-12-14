@@ -8,6 +8,7 @@ import {
   type AudioPreviewStatus,
 } from "../assets/audio";
 import { invalidateAllPreviews, invalidatePreview, previewFor } from "../assets/preview";
+import { t } from "../i18n";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
 
@@ -108,7 +109,7 @@ export function AssetPreview({ path }: { path: string | null }) {
 
   useEffect(() => () => stopAudio.current?.(), []);
 
-  if (!path) return <span className="muted">None</span>;
+  if (!path) return <span className="muted">{t("common.none")}</span>;
   if (audio) {
     return (
       <>
@@ -125,7 +126,7 @@ export function AssetPreview({ path }: { path: string | null }) {
               stopAudio.current?.();
               stopAudio.current = startAudioPreview(url, {
                 available: support.available,
-                unavailableMessage: support.reason ?? AUDIO_UNAVAILABLE,
+                unavailableMessage: !support.reason || support.reason === AUDIO_UNAVAILABLE ? t("audio.unavailable") : support.reason,
                 onStatus: setAudioStatus,
               });
             });
@@ -141,13 +142,17 @@ export function AssetPreview({ path }: { path: string | null }) {
       </>
     );
   }
-  if (!url) return <span className="muted">Loading preview…</span>;
+  if (!url) return <span className="muted">{t("common.loadingPreview")}</span>;
   return <img className="asset-preview-image" src={url} alt="" />;
 }
 
 export function assetFileName(path: string | null): string {
-  if (!path) return "None";
+  if (!path) return t("common.none");
   return path.split("/").pop() ?? path;
+}
+
+function pickerKindLabel(kind: PickerKind): string {
+  return t(kind === "image" ? "assets.kind.image" : kind === "audio" ? "assets.kind.audio" : "assets.kind.font");
 }
 
 export function AssetPicker({
@@ -323,17 +328,17 @@ export function AssetPicker({
           <button
             type="button"
             className="small"
-            aria-label={`Choose ${label}`}
+            aria-label={t("assetPicker.chooseLabel", { label })}
             onClick={() => setOpen(true)}
           >
-            Choose…
+            {t("assetPicker.choose")}
           </button>
           {allowEmpty && value && (
             <button
               type="button"
               className="icon"
-              title="Clear"
-              aria-label={`Clear ${label}`}
+              title={t("common.clear")}
+              aria-label={t("assetPicker.clear", { label })}
               onClick={() => choose(null)}
             >
               ×
@@ -347,12 +352,12 @@ export function AssetPicker({
           className="asset-modal"
           role="dialog"
           aria-modal="true"
-          aria-label={`Choose ${kind}`}
+          aria-label={t("assetPicker.chooseKind", { kind: pickerKindLabel(kind) })}
         >
           <div className="panel asset-modal-panel" ref={dialog}>
             <div className="row spread">
-              <h2>Choose {kind}</h2>
-              <button className="icon" aria-label="Close" onClick={() => setOpen(false)}>
+              <h2>{t("assetPicker.chooseKind", { kind: pickerKindLabel(kind) })}</h2>
+              <button className="icon" aria-label={t("assetPicker.close")} onClick={() => setOpen(false)}>
                 ×
               </button>
             </div>
@@ -362,11 +367,11 @@ export function AssetPicker({
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search assets"
-                aria-label="Search assets"
+                placeholder={t("assetPicker.search")}
+                aria-label={t("assetPicker.search")}
               />
-              <select value={folder} onChange={(event) => setFolder(event.target.value)} aria-label="Filter by folder">
-                <option value="">All folders</option>
+              <select value={folder} onChange={(event) => setFolder(event.target.value)} aria-label={t("assetPicker.filterFolder")}>
+                <option value="">{t("assetPicker.allFolders")}</option>
                 {folders.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -374,7 +379,7 @@ export function AssetPicker({
                 ))}
               </select>
               <button type="button" className="small" disabled={importing} onClick={() => void startImport()}>
-                {importing ? "Importing…" : "Import…"}
+                {importing ? t("assetPicker.importing") : t("assetPicker.import")}
               </button>
               <input ref={fileInput} type="file" accept={kind === "image" ? "image/*" : "audio/*"} multiple hidden />
             </div>
@@ -382,12 +387,12 @@ export function AssetPicker({
             <div className="asset-modal-body">
               <div className="asset-modal-list">
                 {visible.length === 0 ? (
-                  <p className="muted">No {kind} assets match.</p>
+                  <p className="muted">{t("assetPicker.noMatch", { kind: pickerKindLabel(kind) })}</p>
                 ) : kind === "image" ? (
                   <div
                     className="asset-picker-grid"
                     role="listbox"
-                    aria-label={`${kind} assets`}
+                    aria-label={t("assetPicker.chooseKind", { kind: pickerKindLabel(kind) })}
                     onKeyDown={(event) => {
                       if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"].includes(event.key)) return;
                       const buttons = Array.from(
@@ -438,7 +443,7 @@ export function AssetPicker({
                         <button
                           type="button"
                           className="icon"
-                          title="Play"
+                          title={t("assetPicker.play")}
                           onClick={(event) => {
                             event.stopPropagation();
                             setSelected(asset.path);
@@ -453,7 +458,7 @@ export function AssetPicker({
                               if (!url || token !== audioToken.current) return;
                               stopAudio.current = startAudioPreview(url, {
                                 available: support.available,
-                                unavailableMessage: support.reason ?? AUDIO_UNAVAILABLE,
+                                unavailableMessage: !support.reason || support.reason === AUDIO_UNAVAILABLE ? t("audio.unavailable") : support.reason,
                                 onStatus: setAudioStatus,
                               });
                             });
@@ -467,7 +472,7 @@ export function AssetPicker({
                 )}
               </div>
               <aside className="asset-modal-preview">
-                <h3>Preview</h3>
+                <h3>{t("assetPicker.preview")}</h3>
                 <AssetPreview path={selected} />
                 {audioStatus?.state === "unavailable" && (
                   <p className="error" role="alert">
@@ -475,7 +480,7 @@ export function AssetPicker({
                   </p>
                 )}
                 <p className="muted">
-                  {selected ? selected : "Select an asset"}
+                  {selected ? selected : t("assetPicker.selectAsset")}
                   {previewInfo.width ? ` · ${previewInfo.width}×${previewInfo.height}` : ""}
                 </p>
                 <div className="row">
@@ -485,10 +490,10 @@ export function AssetPicker({
                     disabled={!selected}
                     onClick={() => choose(selected)}
                   >
-                    Use selected
+                    {t("assetPicker.useSelected")}
                   </button>
                   <button type="button" onClick={() => setOpen(false)}>
-                    Close
+                    {t("common.close")}
                   </button>
                 </div>
               </aside>

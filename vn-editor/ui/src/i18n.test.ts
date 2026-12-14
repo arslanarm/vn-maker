@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { detectLocale, getLocale, setCurrentLocale, t, tp } from "./i18n";
+
+afterEach(() => {
+  setCurrentLocale("en");
+  localStorage.clear();
+});
+
+describe("i18n", () => {
+  it("detects Russian from the system locale", () => {
+    expect(detectLocale("ru-RU")).toBe("ru");
+    expect(detectLocale("ru")).toBe("ru");
+    expect(detectLocale("en-US")).toBe("en");
+    expect(detectLocale("de-DE")).toBe("en");
+  });
+
+  it("uses Russian plural forms", () => {
+    setCurrentLocale("ru");
+    expect(tp("problems.count", 1)).toBe("1 проблема");
+    expect(tp("problems.count", 2)).toBe("2 проблемы");
+    expect(tp("problems.count", 5)).toBe("5 проблем");
+    expect(tp("scene.optionCount", 21)).toBe("21 вариант");
+  });
+
+  it("keeps English plurals in English", () => {
+    expect(tp("problems.count", 1)).toBe("1 problem");
+    expect(tp("problems.count", 3)).toBe("3 problems");
+  });
+
+  it("persists the selected locale and sets the document language", () => {
+    setCurrentLocale("ru");
+    expect(localStorage.getItem("vn-editor-locale")).toBe("ru");
+    expect(document.documentElement.lang).toBe("ru");
+    expect(getLocale()).toBe("ru");
+    setCurrentLocale("en");
+    expect(localStorage.getItem("vn-editor-locale")).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("interpolates parameters", () => {
+    setCurrentLocale("ru");
+    expect(t("project.addedVariable", { id: "score" })).toBe(
+      "Добавлена переменная score.",
+    );
+  });
+});

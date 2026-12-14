@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 import type { Character } from "../gen/Character";
 import type { AssetEntry } from "../api/types";
 import { AssetPicker } from "../components/AssetPicker";
@@ -13,7 +14,7 @@ function characterReferences(project: import("../gen/Project").Project, id: stri
   for (const [sceneId, scene] of Object.entries(project.scenes)) {
     scene.steps.forEach((step, index) => {
       if (("character" in step && step.character === id) || ("speaker" in step && step.speaker === id)) {
-        refs.push(`scene \`${sceneId}\`, step ${index + 1} (${step.type})`);
+        refs.push(t("characters.reference", { scene: sceneId, step: index + 1, type: step.type }));
       }
     });
   }
@@ -65,7 +66,7 @@ export function CharactersScreen() {
     while (project.characters[id]) id = `${base}_${index++}`;
     const character: Character = {
       id,
-      display_name: "New character",
+      display_name: t("characters.newCharacter"),
       name_color: undefined,
       expressions: {},
     };
@@ -120,11 +121,11 @@ export function CharactersScreen() {
     <section className="characters">
       <aside className="panel list character-list">
         <div className="row spread">
-          <h2>Characters</h2>
-          <button className="small" onClick={addCharacter}>Add</button>
+          <h2>{t("characters.title")}</h2>
+          <button className="small" onClick={addCharacter}>{t("characters.add")}</button>
         </div>
         {characters.length === 0 ? (
-          <p className="muted">Add a character.</p>
+          <p className="muted">{t("characters.addFirst")}</p>
         ) : (
           <ul>
             {characters.map((character) => (
@@ -141,39 +142,39 @@ export function CharactersScreen() {
 
       <section className="panel grow character-detail">
         {!current ? (
-          <p className="muted">Select or add a character.</p>
+          <p className="muted">{t("characters.select")}</p>
         ) : (
           <>
             <div className="row spread">
               <h2>{current.display_name}</h2>
-              <button className="danger small" onClick={() => removeCharacter(current.id, false)}>Delete</button>
+              <button className="danger small" onClick={() => removeCharacter(current.id, false)}>{t("characters.delete")}</button>
             </div>
             <div className="form">
               <label>
-                Id (immutable)
+                {t("characters.id")}
                 <input value={current.id} readOnly />
               </label>
               <label>
-                Display name
+                {t("characters.displayName")}
                 <input value={current.display_name} onChange={(event) => update(current.id, (character) => ({ ...character, display_name: event.target.value }))} />
               </label>
               <label>
-                Name colour
+                {t("characters.nameColour")}
                 <input type="color" value={current.name_color ?? "#e8eefc"} onChange={(event) => update(current.id, (character) => ({ ...character, name_color: event.target.value }))} />
               </label>
             </div>
 
             <div className="character-body">
               <div>
-                <h3>Expressions</h3>
+                <h3>{t("characters.expressions")}</h3>
                 <table className="expressions">
                   <tbody>
                     {Object.entries(current.expressions).map(([name, path]) => (
                       <tr key={name}>
-                        <td><input defaultValue={name} onBlur={(event) => renameExpression(current.id, name, event.target.value)} aria-label={`Expression name ${name}`} /></td>
+                        <td><input defaultValue={name} onBlur={(event) => renameExpression(current.id, name, event.target.value)} aria-label={t("characters.expressionName", { name })} /></td>
                         <td>
                           <AssetPicker
-                            label={`Image for ${name}`}
+                            label={t("characters.imageFor", { name })}
                             kind="image"
                             assets={snapshot.assets}
                             value={path}
@@ -182,7 +183,7 @@ export function CharactersScreen() {
                             hideLabel
                           />
                         </td>
-                        <td><button className="small danger" onClick={() => removeExpression(current.id, name)}>Remove</button></td>
+                        <td><button className="small danger" onClick={() => removeExpression(current.id, name)}>{t("characters.removeExpression")}</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -193,15 +194,15 @@ export function CharactersScreen() {
                 />
                 {pendingDelete?.id === current.id && (
                   <div className="reference-warning">
-                    <p>Used by:</p>
+                    <p>{t("characters.usedBy")}</p>
                     <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
-                    <button className="danger" onClick={() => removeCharacter(current.id, true)}>Delete character anyway</button>
-                    <button onClick={() => setPendingDelete(null)}>Keep</button>
+                    <button className="danger" onClick={() => removeCharacter(current.id, true)}>{t("characters.deleteAnyway")}</button>
+                    <button onClick={() => setPendingDelete(null)}>{t("characters.keep")}</button>
                   </div>
                 )}
               </div>
               <div>
-                <h3>Preview</h3>
+                <h3>{t("characters.preview")}</h3>
                 <Sprite path={Object.values(current.expressions)[0]} />
               </div>
             </div>
@@ -224,13 +225,13 @@ function ExpressionAdder({
   return (
     <div className="row add-expression">
       <input
-        placeholder="expression name"
+        placeholder={t("characters.expressionPlaceholder")}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        aria-label="New expression name"
+        aria-label={t("characters.newExpressionName")}
       />
       <AssetPicker
-        label="New expression image"
+        label={t("characters.newExpressionImage")}
         kind="image"
         assets={assets}
         value={path || null}
@@ -245,7 +246,7 @@ function ExpressionAdder({
           setPath("");
         }}
       >
-        Add expression
+        {t("characters.addExpression")}
       </button>
     </div>
   );

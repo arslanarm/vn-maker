@@ -23,6 +23,7 @@ import { buildGraph } from "../graph/model";
 import { truncateLabel } from "../graph/condition";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
 import { updateScene } from "../scene/model";
+import { t } from "../i18n";
 import { useEditor } from "../store";
 
 interface SceneNodeData extends Record<string, unknown> {
@@ -57,7 +58,7 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
       <div className="graph-node-title">{data.title}</div>
       <div className="graph-node-id">{data.sceneId}</div>
       <div className="graph-node-badges">
-        {data.start && <span className="badge">start</span>}
+        {data.start && <span className="badge">{t("shell.start")}</span>}
         {data.errors > 0 && <span className="badge error">{data.errors}</span>}
         {data.warnings > 0 && <span className="badge warn">{data.warnings}</span>}
       </div>
@@ -69,7 +70,7 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
             useEditor.getState().openSceneInEditor(data.sceneId);
           }}
         >
-          Open scene
+          {t("graph.openScene")}
         </button>
       )}
       <Handle
@@ -233,7 +234,7 @@ function GraphCanvas({
         position: layout.positions[id] ?? { x: 720, y: 0 },
         selected: false,
         data: {
-          title: `⚠ missing: ${target}`,
+          title: t("graph.missing", { target }),
           sceneId: target,
           start: false,
           errors: 1,
@@ -248,7 +249,7 @@ function GraphCanvas({
   const initialEdges: Edge[] = useMemo(() => {
     return model.edges.map((edge) => {
       const missing = model.missingTargets.includes(edge.target);
-      const full = missing ? `missing: ${edge.target}` : (edge.label ?? "");
+      const full = missing ? t("graph.missing", { target: edge.target }) : (edge.label ?? "");
       const className = `graph-edge ${edge.kind}${edge.conditional ? " conditional" : ""}${
         missing ? " missing" : ""
       }${layout.back.has(edge.id) ? " back" : ""}`;

@@ -6,6 +6,7 @@
 // explicit Play click does, and failures/timeouts become a plain warning.
 
 import type { AudioSupport } from "../api/types";
+import { t } from "../i18n";
 
 export type AudioPreviewState = "playing" | "unavailable";
 
@@ -69,22 +70,19 @@ export function startAudioPreview(
     const detail = audio.error?.message?.trim();
     const reason =
       code === 1
-        ? "playback was aborted"
+        ? t("audio.reason.aborted")
         : code === 2
-          ? "the asset could not be read from disk"
+          ? t("audio.reason.read")
           : code === 3
-            ? "the audio decoder failed (GStreamer decoder missing or file corrupt)"
+            ? t("audio.reason.decoder")
             : code === 4
-              ? "this audio format is not supported (GStreamer decoder missing)"
+              ? t("audio.reason.format")
               : detail
                 ? detail
-                : "the system audio output or decoder is unavailable";
-    return `Audio preview failed: ${reason}.`;
+                : t("audio.reason.output");
+    return t("audio.failed", { reason });
   };
-  const timeoutFailure = () =>
-    "Audio preview timed out waiting for the system audio output (GStreamer). " +
-    "Check that PipeWire/PulseAudio is running and that the AppImage/system " +
-    "GStreamer audio plugins are installed.";
+  const timeoutFailure = () => t("audio.timeout");
 
   const finish = (state: AudioPreviewState, message?: string) => {
     if (finished) return;
