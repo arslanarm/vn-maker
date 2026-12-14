@@ -16,15 +16,16 @@ export function App() {
   }, [loadRecent]);
 
   useEffect(() => {
+    const inTauri = "__TAURI_INTERNALS__" in window;
     const onFocus = () => {
       void useEditor.getState().refreshAssets();
     };
     const onAssetsChanged = () => invalidateAllPreviews();
-    window.addEventListener("focus", onFocus);
     window.addEventListener("vn-assets-changed", onAssetsChanged);
+    if (!inTauri) window.addEventListener("focus", onFocus);
     let unlistenFocus: (() => void) | undefined;
     let disposed = false;
-    if ("__TAURI_INTERNALS__" in window) {
+    if (inTauri) {
       void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
         const unlisten = await getCurrentWindow().onFocusChanged(({ payload }) => {
           if (payload) void useEditor.getState().refreshAssets();
@@ -35,7 +36,7 @@ export function App() {
     }
     return () => {
       disposed = true;
-      window.removeEventListener("focus", onFocus);
+      if (!inTauri) window.removeEventListener("focus", onFocus);
       window.removeEventListener("vn-assets-changed", onAssetsChanged);
       unlistenFocus?.();
     };

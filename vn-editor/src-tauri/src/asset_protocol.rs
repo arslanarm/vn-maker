@@ -92,6 +92,9 @@ fn response(root: Option<PathBuf>, path: &str, query: Option<&str>) -> Response 
     };
     let mime = content_type(&path);
     if let Some(px) = thumb.filter(|_| mime.starts_with("image/")) {
+        if let Some(bytes) = cached_thumbnail(&file, px) {
+            return reply(200, bytes, "image/png");
+        }
         let _permit = decode_gate().acquire();
         match thumbnail(&file, px) {
             Ok(bytes) => reply(200, bytes, "image/png"),
@@ -105,14 +108,28 @@ fn response(root: Option<PathBuf>, path: &str, query: Option<&str>) -> Response 
     }
 }
 
-fn thumbnail(file: &Path, px: u32) -> Result<Vec<u8>, String> {
+fn thumbnail_key(file: &Path, px: u32) -> Result<ThumbKey, String> {
     let meta = std::fs::metadata(file).map_err(|error| error.to_string())?;
-    let key = ThumbKey {
+    Ok(ThumbKey {
         path: file.to_path_buf(),
         modified: meta.modified().ok(),
         len: meta.len(),
         px,
-    };
+    })
+}
+
+fn cached_thumbnail(file: &Path, px: u32) -> Option<Vec<u8>> {
+    let key = thumbnail_key(file, px).ok()?;
+    THUMBNAILS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap()
+        .get(&key)
+        .cloned()
+}
+
+fn thumbnail(file: &Path, px: u32) -> Result<Vec<u8>, String> {
+    let key = thumbnail_key(file, px)?;
     let cache = THUMBNAILS.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(bytes) = cache.lock().unwrap().get(&key) {
         return Ok(bytes.clone());

@@ -90,4 +90,37 @@ describe("buildGraph", () => {
     } as unknown as Project;
     expect(buildGraph(endProject, []).edges).toEqual([]);
   });
+
+  it("draws conditional jump-step edges with a condition label", () => {
+    const jumpProject = {
+      meta: { ...project.meta, start_scene: "a" },
+      characters: {},
+      scenes: {
+        a: {
+          ...project.scenes.a,
+          steps: [
+            {
+              type: "jump",
+              id: "s1",
+              to: "b",
+              when: { all: [{ variable: "trust", op: "ge", value: 2 }] },
+            },
+          ],
+          exit: { type: "end" },
+        },
+        b: { ...project.scenes.b, exit: { type: "end" } },
+      },
+    } as unknown as Project;
+    const { edges } = buildGraph(jumpProject, []);
+    expect(edges).toEqual([
+      {
+        id: "a:jump:s1",
+        source: "a",
+        target: "b",
+        label: "trust ≥ 2",
+        kind: "jump",
+        conditional: true,
+      },
+    ]);
+  });
 });

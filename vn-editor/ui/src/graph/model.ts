@@ -8,7 +8,7 @@ export interface GraphNode {
   data: { title: string; start: boolean; errors: number; warnings: number };
 }
 
-export type GraphEdgeKind = "goto" | "choice" | "case" | "default";
+export type GraphEdgeKind = "goto" | "choice" | "case" | "default" | "jump";
 
 export interface GraphEdge {
   id: string;
@@ -50,6 +50,18 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
 
   const edges: GraphEdge[] = [];
   for (const scene of scenes) {
+    scene.steps.forEach((step, index) => {
+      if (step.type !== "jump") return;
+      const condition = formatCondition(step.when);
+      edges.push({
+        id: `${scene.id}:jump:${step.id || index}`,
+        source: scene.id,
+        target: step.to,
+        label: condition || "jump",
+        kind: "jump",
+        conditional: condition !== "",
+      });
+    });
     const exit = scene.exit;
     if (exit.type === "goto") {
       edges.push({
