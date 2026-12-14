@@ -6,6 +6,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 
+# Keep the wasm byte-reproducible across machines: normalise the workspace,
+# cargo registry and rustup paths embedded in panic/format strings.
+root="$(pwd)"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$root=/vn-maker --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$rustup_home=/rustup"
+
 target="wasm32-unknown-unknown"
 out="${1:-vn-editor/ui/src/wasm}"
 
