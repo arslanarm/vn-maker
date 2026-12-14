@@ -257,12 +257,25 @@ pub fn export(
             })
             .cloned(),
     );
-    let mut issues = match font.and_then(|bytes| crate::coverable_codepoints(bytes).ok()) {
-        Some(coverable) => {
-            vn_core::validate::validate_with_coverage(&project, &assets, Some(&coverable))
+    let mut anim_texts = std::collections::BTreeMap::new();
+    for (path, bytes) in &files {
+        if path.ends_with(".anim.json") {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                anim_texts.insert(path.clone(), text.to_string());
+            }
         }
-        None => vn_core::validate::validate(&project, &assets),
+    }
+    let anim_sources = vn_core::animation::AnimationSources {
+        texts: anim_texts,
+        dims: Default::default(),
     };
+    let coverable = font.and_then(|bytes| crate::coverable_codepoints(bytes).ok());
+    let mut issues = vn_core::validate::validate_with_animations(
+        &project,
+        &assets,
+        coverable.as_ref(),
+        &anim_sources,
+    );
     if let Some(theme) = &theme {
         issues.extend(vn_core::theme::validate(theme, &assets));
     }

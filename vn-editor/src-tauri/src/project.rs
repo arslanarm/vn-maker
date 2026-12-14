@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use vn_core::theme::Theme;
-use vn_core::validate::{validate, AssetIndex, Issue};
+use vn_core::validate::{AssetIndex, Issue};
 use vn_core::{Character, Exit, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
 
 /// A file under `assets/`, as exposed to the UI.
@@ -181,7 +181,26 @@ pub fn validate_project(
     theme: &Option<Theme>,
 ) -> Result<ValidationReport, String> {
     let assets = asset_paths(root)?;
-    let issues = validate(project, &assets);
+    let mut anim_texts = BTreeMap::new();
+    let images = root.join("assets/images");
+    if let Ok(entries) = std::fs::read_dir(&images) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.to_string_lossy().ends_with(".anim.json") {
+                if let (Some(name), Ok(text)) = (
+                    path.file_name().and_then(|n| n.to_str()),
+                    std::fs::read_to_string(&path),
+                ) {
+                    anim_texts.insert(format!("assets/images/{name}"), text);
+                }
+            }
+        }
+    }
+    let anim_sources = vn_core::animation::AnimationSources {
+        texts: anim_texts,
+        dims: Default::default(),
+    };
+    let issues = vn_core::validate::validate_with_animations(project, &assets, None, &anim_sources);
     let theme_issues = theme
         .as_ref()
         .map(|theme| vn_core::theme::validate(theme, &assets))

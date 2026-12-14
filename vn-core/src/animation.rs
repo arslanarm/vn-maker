@@ -23,6 +23,13 @@ pub const DEFAULT_FPS: u32 = 12;
 pub const MIN_SCALE: f64 = 0.25;
 pub const MAX_SCALE: f64 = 1.0;
 
+/// Sidecar texts and optional decoded frame dimensions supplied by the caller.
+#[derive(Clone, Debug, Default)]
+pub struct AnimationSources {
+    pub texts: BTreeMap<String, String>,
+    pub dims: BTreeMap<String, Vec<(u32, u32)>>,
+}
+
 pub fn is_animation_path(path: &str) -> bool {
     path.starts_with("assets/images/") && path.ends_with(".anim.json")
 }
