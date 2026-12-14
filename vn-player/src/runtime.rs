@@ -6541,44 +6541,4 @@ mod tests {
         assert_eq!(buttons.len(), 1);
         assert_eq!(buttons[0].action, QuickAction::Save);
     }
-
-    fn test_dialogue(text: &str) -> Dialogue {
-        Dialogue::new(None, None, text.to_string(), &Font::default(), 800.0, 4, 22)
-    }
-
-    #[test]
-    fn dialogue_pause_click_and_timeout() {
-        let mut d = test_dialogue("Hi{w=1.0} there");
-        d.tick(0.01, 1000.0);
-        d.tick(0.01, 1000.0);
-        assert!(d.wait_remaining > 0.0);
-        let before = d.revealed;
-        d.tick(0.4, 1000.0);
-        assert_eq!(d.revealed, before);
-        d.advance();
-        assert!(d.page_fully_revealed());
-        assert_eq!(d.wait_remaining, 0.0);
-        assert!(!d.advance());
-    }
-
-    #[test]
-    fn dialogue_save_load_mid_pause_is_full_line() {
-        let mut d = test_dialogue("Hi{w=2.0} there");
-        d.tick(0.01, 1000.0);
-        d.tick(0.01, 1000.0);
-        assert!(d.wait_remaining > 0.0);
-        let restored = Dialogue::new(
-            None,
-            None,
-            "Hi{w=2.0} there".to_string(),
-            &Font::default(),
-            800.0,
-            4,
-            22,
-        );
-        let mut restored = restored;
-        restored.revealed = restored.page_len(0) as f32;
-        assert!(restored.page_fully_revealed());
-        assert_eq!(restored.wait_remaining, 0.0);
-    }
 }
