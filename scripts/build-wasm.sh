@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 
 target="wasm32-unknown-unknown"
-out="vn-editor/ui/src/wasm"
+out="${1:-vn-editor/ui/src/wasm}"
 
 rustup target list --installed | grep -qx "$target" || {
     echo "missing $target; run: rustup target add $target" >&2
