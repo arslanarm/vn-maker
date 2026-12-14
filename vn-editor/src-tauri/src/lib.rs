@@ -36,6 +36,7 @@ fn apply_linux_env_defaults() {
 
 pub fn run() {
     apply_linux_env_defaults();
+    audio_probe::apply_appimage_registry();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("vnprev", |_app, request| {

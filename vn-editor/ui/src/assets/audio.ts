@@ -21,6 +21,7 @@ export interface AudioLike {
   onerror: (() => void) | null;
   onplaying: (() => void) | null;
   onloadedmetadata: (() => void) | null;
+  error?: { code?: number; message?: string } | null;
   play(): Promise<void>;
   pause(): void;
   removeAttribute?(name: string): void;
@@ -63,6 +64,28 @@ export function startAudioPreview(
 
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const mediaFailure = () => {
+    const code = audio.error?.code;
+    const detail = audio.error?.message?.trim();
+    const reason =
+      code === 1
+        ? "playback was aborted"
+        : code === 2
+          ? "the asset could not be read from disk"
+          : code === 3
+            ? "the audio decoder failed (GStreamer decoder missing or file corrupt)"
+            : code === 4
+              ? "this audio format is not supported (GStreamer decoder missing)"
+              : detail
+                ? detail
+                : "the system audio output or decoder is unavailable";
+    return `Audio preview failed: ${reason}.`;
+  };
+  const timeoutFailure = () =>
+    "Audio preview timed out waiting for the system audio output (GStreamer). " +
+    "Check that PipeWire/PulseAudio is running and that the AppImage/system " +
+    "GStreamer audio plugins are installed.";
+
   const finish = (state: AudioPreviewState, message?: string) => {
     if (finished) return;
     finished = true;
@@ -71,7 +94,7 @@ export function startAudioPreview(
   };
 
   audio.onplaying = () => finish("playing");
-  audio.onerror = () => finish("unavailable", unavailable);
+  audio.onerror = () => finish("unavailable", mediaFailure());
   audio.onloadedmetadata = () => {
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
       options.onDuration?.(audio.duration);
@@ -86,10 +109,10 @@ export function startAudioPreview(
     } catch {
       // ignore
     }
-    finish("unavailable", unavailable);
+    finish("unavailable", timeoutFailure());
   }, Math.max(1, timeoutMs));
 
-  void audio.play().catch(() => finish("unavailable", unavailable));
+  void audio.play().catch(() => finish("unavailable", mediaFailure()));
 
   return () => {
     finished = true;

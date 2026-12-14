@@ -84,9 +84,11 @@ export function AssetPreview({ path }: { path: string | null }) {
     window.addEventListener("vn-assets-changed", refresh);
     return () => window.removeEventListener("vn-assets-changed", refresh);
   }, [path]);
+  const audio = path ? /\.(ogg|mp3|wav)$/i.test(path) : false;
   useEffect(() => {
     let alive = true;
-    if (!path) {
+    if (!path || audio) {
+      // Audio preview URLs are fetched only after an explicit Play.
       setUrl(null);
       return;
     }
@@ -96,7 +98,7 @@ export function AssetPreview({ path }: { path: string | null }) {
     return () => {
       alive = false;
     };
-  }, [path, version]);
+  }, [path, version, audio]);
   useEffect(() => {
     audioToken.current += 1;
     stopAudio.current?.();
@@ -107,35 +109,40 @@ export function AssetPreview({ path }: { path: string | null }) {
   useEffect(() => () => stopAudio.current?.(), []);
 
   if (!path) return <span className="muted">None</span>;
-  if (!url) return <span className="muted">Loading preview…</span>;
-  if (/\.(png|jpe?g|webp|gif)$/i.test(path)) return <img className="asset-preview-image" src={url} alt="" />;
-  return (
-    <>
-      <button
-        type="button"
-        className="small"
-        onClick={() => {
-          const token = (audioToken.current += 1);
-          void loadAudioSupport(useEditor.getState().api).then((support) => {
-            if (token !== audioToken.current) return;
-            stopAudio.current?.();
-            stopAudio.current = startAudioPreview(url, {
-              available: support.available,
-              unavailableMessage: support.reason ?? AUDIO_UNAVAILABLE,
-              onStatus: setAudioStatus,
+  if (audio) {
+    return (
+      <>
+        <button
+          type="button"
+          className="small"
+          onClick={() => {
+            const token = (audioToken.current += 1);
+            void Promise.all([
+              previewFor(path),
+              loadAudioSupport(useEditor.getState().api),
+            ]).then(([url, support]) => {
+              if (!url || token !== audioToken.current) return;
+              stopAudio.current?.();
+              stopAudio.current = startAudioPreview(url, {
+                available: support.available,
+                unavailableMessage: support.reason ?? AUDIO_UNAVAILABLE,
+                onStatus: setAudioStatus,
+              });
             });
-          });
-        }}
-      >
-        ▶ Play
-      </button>
-      {audioStatus?.state === "unavailable" && (
-        <p className="error" role="alert">
-          {audioStatus.message}
-        </p>
-      )}
-    </>
-  );
+          }}
+        >
+          ▶ Play
+        </button>
+        {audioStatus?.state === "unavailable" && (
+          <p className="error" role="alert">
+            {audioStatus.message}
+          </p>
+        )}
+      </>
+    );
+  }
+  if (!url) return <span className="muted">Loading preview…</span>;
+  return <img className="asset-preview-image" src={url} alt="" />;
 }
 
 export function assetFileName(path: string | null): string {

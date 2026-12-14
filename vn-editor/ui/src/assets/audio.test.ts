@@ -16,6 +16,7 @@ class FakeAudio implements AudioLike {
   onerror: (() => void) | null = null;
   onplaying: (() => void) | null = null;
   onloadedmetadata: (() => void) | null = null;
+  error: { code?: number; message?: string } | null = null;
   played = 0;
   paused = 0;
   removed = 0;
@@ -91,10 +92,12 @@ describe("audio preview", () => {
     expect(audio.src).toBe("blob:audio");
     expect(audio.played).toBe(1);
 
+    audio.error = { code: 3, message: "gst decode failed" };
     audio.onerror?.();
-    expect(statuses).toEqual([
-      { state: "unavailable", message: AUDIO_UNAVAILABLE },
-    ]);
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0].state).toBe("unavailable");
+    expect(statuses[0].message).toContain("decoder failed");
+    expect(statuses[0].message).not.toBe(AUDIO_UNAVAILABLE);
     stop();
   });
 
@@ -111,9 +114,10 @@ describe("audio preview", () => {
       expect(statuses).toEqual([]);
       vi.advanceTimersByTime(60);
       expect(audio.paused).toBeGreaterThan(0);
-      expect(statuses).toEqual([
-        { state: "unavailable", message: AUDIO_UNAVAILABLE },
-      ]);
+      expect(statuses).toHaveLength(1);
+      expect(statuses[0].state).toBe("unavailable");
+      expect(statuses[0].message).toContain("timed out");
+      expect(statuses[0].message).toContain("PipeWire/PulseAudio");
       stop();
     } finally {
       vi.useRealTimers();
