@@ -445,10 +445,10 @@
     "scene": "start",
     "step": 2,
     "field": "id",
-    "message": "Scene \"Утро\" step 3 has an empty or invalid id \"\". Use lowercase letters, digits and underscores.",
+    "message": "Scene \"Утро\" step 3 has an empty or invalid id \"Bad Id\". Use lowercase letters, digits and underscores.",
     "params": {
       "field": "id",
-      "id": "",
+      "id": "Bad Id",
       "reason": "step_id",
       "scene": "start",
       "scene_title": "Утро",

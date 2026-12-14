@@ -62,7 +62,7 @@ fn fixture_issues() -> Vec<Issue> {
     );
     for step in &mut bad.scenes.get_mut("start").unwrap().steps {
         if let vn_core::Step::Show { id, .. } = step {
-            id.clear();
+            *id = "Bad Id".into();
             break;
         }
     }
