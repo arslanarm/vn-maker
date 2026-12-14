@@ -62,6 +62,12 @@ const animBad = JSON.parse(
 );
 assert.ok(animBad.some((issue) => issue.kind === "animation_invalid"), "wasm validates animation sidecars");
 
+const rich = JSON.parse(wasm.parse_rich_text("Hi {b}B{/b} {w=0.5}{{x}"));
+assert.equal(rich.plain_text, "Hi B {x}", "wasm parses rich text runs/escapes/controls");
+assert.ok(rich.runs.some((run) => run.text === "B" && run.bold), "wasm returns styled runs");
+const richBad = JSON.parse(wasm.validate_rich_text("{foo} {color=red}", false, []));
+assert.ok(richBad.some((issue) => issue.kind === "rich_text_unknown_tag"), "wasm validates rich text tags");
+
 const bad = JSON.parse(wasm.validate_project("not json", []));
 assert.ok(typeof bad.error === "string", "bad input returns {error}");
 

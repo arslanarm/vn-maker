@@ -1,6 +1,27 @@
 /* @ts-self-types="./vn_core_wasm.d.ts" */
 
 /**
+ * Parse rich text leniently into runs, controls, tags, plain text and
+ * diagnostics with source spans. Always returns JSON for the editor.
+ * @param {string} text
+ * @returns {string}
+ */
+export function parse_rich_text(text) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.parse_rich_text(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * Validate an animation sidecar; `dims_json` is `[[w,h], ...]` or empty.
  * @param {string} path
  * @param {string} json
@@ -61,6 +82,39 @@ export function validate_project(project_json, assets) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Validate rich text: `choice` rejects timing control tags; `font_choices`
+ * are extra player-choice ids allowed in `{font=...}`.
+ * @param {string} text
+ * @param {boolean} choice
+ * @param {string[]} font_choices
+ * @returns {string}
+ */
+export function validate_rich_text(text, choice, font_choices) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const val3 = +choice;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayJsValueToWasm0(font_choices, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__externref_drop_slice(ptr1, len1); wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.validate_rich_text(ptr0, len0, val3, ptr1, len1);
+        deferred4_0 = ret[0];
+        deferred4_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
 

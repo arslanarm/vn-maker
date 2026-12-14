@@ -14,6 +14,7 @@ pub mod error;
 pub mod files;
 pub mod migrate;
 pub mod model;
+pub mod rich;
 pub mod save;
 pub mod screens;
 pub mod story;

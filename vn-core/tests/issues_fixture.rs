@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use vn_core::animation::{animated_gif_hint, validate_animation_with_dims};
-use vn_core::{validate_with_coverage, AssetIndex, Issue, IssueKind, Project, Severity};
+use vn_core::{validate, validate_with_coverage, AssetIndex, Issue, IssueKind, Project, Severity};
 
 fn fixture_issues() -> Vec<Issue> {
     let mut files: BTreeMap<String, String> = BTreeMap::new();
@@ -158,6 +158,61 @@ fn fixture_issues() -> Vec<Issue> {
             params,
         });
     }
+    let mut rich_files: BTreeMap<String, String> = BTreeMap::new();
+    rich_files.insert(
+        "project.json".into(),
+        r#"{"format_version":5,"title":"Rich","start_scene":"start","variables":[]}"#.into(),
+    );
+    let mut texts = vec![
+        "open {".to_string(),
+        "{b}{/b}".repeat(129),
+        "{}".into(),
+        "{b}x{/b=1}".into(),
+        "{/b}".into(),
+        "{b}{i}x{/b}".into(),
+        format!("{}x{}", "{b}".repeat(17), "{/b}".repeat(17)),
+        "{shake}{shake}x{/shake}{/shake}".into(),
+        "{b}x".into(),
+        "{b=1}x{/b}".into(),
+        "{color=red}x{/color}".into(),
+        "{size=201%}x{/size}".into(),
+        "{font=!}x{/font}".into(),
+        "{font=nope}x{/font}".into(),
+        "{w=11}".into(),
+        "{speed=5}x{/speed}".into(),
+        "{shake=0}x{/shake}".into(),
+        "{wave=51}x{/wave}".into(),
+    ];
+    let steps: Vec<serde_json::Value> = texts
+        .drain(..)
+        .enumerate()
+        .map(|(i, text)| serde_json::json!({"type":"line","id":format!("l{i}"),"text":text}))
+        .collect();
+    let scene = serde_json::json!({
+        "id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},
+        "steps":steps,
+        "exit":{"type":"choice","options":[
+            {"text":"Exit {w=1}x","target":"start"},
+            {"text":"Exit {speed=2}x{/speed}","target":"start"}
+        ]}
+    });
+    rich_files.insert("scenes/start.json".into(), scene.to_string());
+    let mut rich_project = Project::from_files(rich_files).unwrap();
+    rich_project.meta.format_version = 6;
+    let rich_assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+    issues.extend(
+        validate(&rich_project, &rich_assets)
+            .into_iter()
+            .filter(|i| {
+                matches!(
+                    i.kind,
+                    IssueKind::RichTextSyntax
+                        | IssueKind::RichTextUnknownTag
+                        | IssueKind::RichTextBadValue
+                        | IssueKind::TextControlInChoice
+                )
+            }),
+    );
     issues
 }
 
@@ -175,4 +230,26 @@ fn editor_issues_fixture_is_current() {
         committed, generated,
         "run UPDATE_FIXTURES=1 cargo test -p vn-core --test issues_fixture"
     );
+}
+
+#[test]
+fn rich_reasons_are_all_in_fixture() {
+    let issues = fixture_issues();
+    for reason in vn_core::rich::RICH_SYNTAX_REASONS {
+        assert!(
+            issues.iter().any(|i| i.kind == IssueKind::RichTextSyntax
+                && i.params.get("reason").map(String::as_str) == Some(*reason)),
+            "missing syntax reason {reason}"
+        );
+    }
+    for reason in vn_core::rich::RICH_BAD_VALUE_REASONS {
+        assert!(
+            issues.iter().any(|i| i.kind == IssueKind::RichTextBadValue
+                && i.params.get("reason").map(String::as_str) == Some(*reason)),
+            "missing bad value reason {reason}"
+        );
+    }
+    assert!(issues
+        .iter()
+        .any(|i| i.kind == IssueKind::TextControlInChoice));
 }
