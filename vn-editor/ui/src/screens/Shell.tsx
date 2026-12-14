@@ -7,11 +7,13 @@ import { CharactersScreen } from "./CharactersScreen";
 import { ExportScreen } from "./ExportScreen";
 import { GraphView } from "./GraphView";
 import { ProblemsPanel } from "./ProblemsPanel";
+import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "scenes", label: "Scenes" },
+  { id: "project", label: "Project" },
   { id: "characters", label: "Characters" },
   { id: "assets", label: "Assets" },
   { id: "theme", label: "Theme" },
@@ -143,6 +145,7 @@ export function Shell() {
             </div>
           )}
 
+          {tab === "project" && <ProjectScreen />}
           {tab === "characters" && <CharactersScreen />}
           {tab === "assets" && <AssetsScreen />}
           {tab === "theme" && <ThemeScreen />}

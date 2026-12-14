@@ -25,6 +25,7 @@ import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
 import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
+import type { VariableKind } from "../gen/VariableKind";
 import type { AssetEntry, Theme } from "../api/types";
 import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
@@ -661,19 +662,64 @@ function VariableSelect({
   field?: string;
   onChange: (value: string) => void;
 }) {
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<VariableKind>("bool");
+  const [error, setError] = useState<string | null>(null);
+
+  function create() {
+    setError(null);
+    const variable: Variable = {
+      id: name,
+      kind,
+      default: kind === "bool" ? false : kind === "int" ? 0 : "",
+    };
+    if (!useEditor.getState().addVariable(variable)) {
+      setError("Use a unique lowercase name (letters, digits, underscores).");
+      return;
+    }
+    onChange(variable.id);
+    setName("");
+    setCreating(false);
+  }
+
   return (
-    <select
-      data-issue-field={field}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      {variables.length === 0 && <option value="">No variables declared</option>}
-      {variables.map((variable) => (
-        <option key={variable.id} value={variable.id}>
-          {variable.id} ({variable.kind})
-        </option>
-      ))}
-    </select>
+    <div className="variable-select">
+      <select
+        data-issue-field={field}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {variables.length === 0 && <option value="">No variables declared</option>}
+        {variables.map((variable) => (
+          <option key={variable.id} value={variable.id}>
+            {variable.id} ({variable.kind})
+          </option>
+        ))}
+      </select>
+      <button type="button" className="small" onClick={() => setCreating((open) => !open)}>
+        + New
+      </button>
+      {creating && (
+        <div className="variable-create">
+          <input
+            placeholder="variable_name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            aria-label="New variable name"
+          />
+          <select value={kind} onChange={(event) => setKind(event.target.value as VariableKind)} aria-label="New variable type">
+            <option value="bool">Yes / No</option>
+            <option value="int">Number</option>
+            <option value="text">Text</option>
+          </select>
+          <button type="button" className="small" onClick={create}>
+            Add
+          </button>
+          {error && <span className="error-text">{error}</span>}
+        </div>
+      )}
+    </div>
   );
 }
 

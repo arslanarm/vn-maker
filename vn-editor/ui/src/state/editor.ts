@@ -1,5 +1,10 @@
 import { create } from "zustand";
 import { errorMessage } from "../errors";
+import {
+  isValidVariableId,
+  variableDefault,
+  withRenamedVariable,
+} from "../project/variables";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
 import type {
@@ -13,6 +18,8 @@ import type { Project } from "../gen/Project";
 import type { Exit } from "../gen/Exit";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
+import type { Variable } from "../gen/Variable";
+import type { VariableKind } from "../gen/VariableKind";
 import {
   createExit,
   createScene,
@@ -20,12 +27,13 @@ import {
   duplicateStep,
   moveStep,
   removeScene,
+  reorderItems,
   reorderStep,
   updateScene,
 } from "../scene/model";
 import type { StepType } from "../scene/model";
 
-export type Tab = "scenes" | "characters" | "assets" | "theme" | "problems" | "export";
+export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
 
 export interface EditorState {
@@ -86,6 +94,12 @@ export interface EditorState {
   moveStepAt(sceneId: string, index: number, delta: number): void;
   reorderStep(sceneId: string, from: number, to: number): void;
   setExit(sceneId: string, exit: Exit): void;
+  addVariable(variable: Variable): boolean;
+  renameVariable(from: string, to: string): boolean;
+  retypeVariable(id: string, kind: VariableKind): void;
+  deleteVariable(id: string): void;
+  reorderVariables(from: number, to: number): void;
+  setVariableDefault(id: string, value: boolean | number | string): void;
   updateTheme(theme: Theme): void;
   startPreview(): Promise<void>;
   closePreview(): void;
@@ -349,6 +363,76 @@ export function createEditorStore(api: EditorApi) {
       get().mutateProject((project) =>
         updateScene(project, sceneId, (scene) => ({ ...scene, exit })),
       );
+    },
+    addVariable(variable) {
+      const { snapshot } = get();
+      if (!snapshot || !isValidVariableId(variable.id)) return false;
+      if (snapshot.project.meta.variables.some((item) => item.id === variable.id)) {
+        return false;
+      }
+      get().mutateProject((project) => ({
+        ...project,
+        meta: {
+          ...project.meta,
+          variables: [...project.meta.variables, variable],
+        },
+      }));
+      return true;
+    },
+    renameVariable(from, to) {
+      const { snapshot } = get();
+      if (
+        !snapshot ||
+        !isValidVariableId(to) ||
+        from === to ||
+        snapshot.project.meta.variables.some((item) => item.id === to)
+      ) {
+        return false;
+      }
+      get().mutateProject((project) => withRenamedVariable(project, from, to));
+      return true;
+    },
+    retypeVariable(id, kind) {
+      get().mutateProject((project) => ({
+        ...project,
+        meta: {
+          ...project.meta,
+          variables: project.meta.variables.map((variable) =>
+            variable.id === id
+              ? { ...variable, kind, default: variableDefault(kind) }
+              : variable,
+          ),
+        },
+      }));
+    },
+    deleteVariable(id) {
+      get().mutateProject((project) => ({
+        ...project,
+        meta: {
+          ...project.meta,
+          variables: project.meta.variables.filter((variable) => variable.id !== id),
+        },
+      }));
+    },
+    reorderVariables(from, to) {
+      get().mutateProject((project) => ({
+        ...project,
+        meta: {
+          ...project.meta,
+          variables: reorderItems(project.meta.variables, from, to),
+        },
+      }));
+    },
+    setVariableDefault(id, value) {
+      get().mutateProject((project) => ({
+        ...project,
+        meta: {
+          ...project.meta,
+          variables: project.meta.variables.map((variable) =>
+            variable.id === id ? { ...variable, default: value } : variable,
+          ),
+        },
+      }));
     },
     updateTheme(theme) {
       const { snapshot } = get();
