@@ -369,3 +369,78 @@ mod tests {
         assert_eq!(motion_offset(0, 1, 1.0, None, None), (0.0, 0.0));
     }
 }
+
+/// LRU bookkeeping for faux-italic render-target runs. Entries are keyed by the
+/// run's source text, style and pixel size; the runtime owns the GPU resources.
+#[derive(Clone, Debug, Default)]
+pub struct ItalicCache<K: Eq + Clone> {
+    keys: Vec<K>,
+    capacity: usize,
+}
+
+impl<K: Eq + Clone> ItalicCache<K> {
+    pub fn new(capacity: usize) -> Self {
+        ItalicCache {
+            keys: Vec::new(),
+            capacity: capacity.max(1),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+
+    /// Record a hit; returns true when the key was present. Moves it to MRU.
+    pub fn touch(&mut self, key: &K) -> bool {
+        if let Some(pos) = self.keys.iter().position(|k| k == key) {
+            let found = self.keys.remove(pos);
+            self.keys.push(found);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Insert a key as MRU and return the evicted key when over capacity.
+    pub fn insert(&mut self, key: K) -> Option<K> {
+        if let Some(pos) = self.keys.iter().position(|k| k == &key) {
+            let found = self.keys.remove(pos);
+            self.keys.push(found);
+            return None;
+        }
+        self.keys.push(key);
+        if self.keys.len() > self.capacity {
+            Some(self.keys.remove(0))
+        } else {
+            None
+        }
+    }
+
+    /// Drop every entry (used when an animated run disables the cache).
+    pub fn clear(&mut self) {
+        self.keys.clear();
+    }
+}
+
+#[cfg(test)]
+mod italic_cache_tests {
+    use super::*;
+
+    #[test]
+    fn lru_touch_and_eviction() {
+        let mut cache: ItalicCache<String> = ItalicCache::new(2);
+        assert_eq!(cache.insert("a".into()), None);
+        assert_eq!(cache.insert("b".into()), None);
+        assert!(cache.touch(&"a".into()));
+        assert!(!cache.touch(&"z".into()));
+        // "b" is now least-recently used and must be evicted.
+        assert_eq!(cache.insert("c".into()), Some("b".into()));
+        assert_eq!(cache.len(), 2);
+        cache.clear();
+        assert!(cache.is_empty());
+    }
+}
