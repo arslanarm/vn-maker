@@ -26,6 +26,8 @@ pub mod storage;
 #[cfg(feature = "runtime")]
 mod animation;
 pub mod audio;
+pub mod blur;
+pub mod effects;
 pub mod rich_layout;
 
 #[cfg(not(target_arch = "wasm32"))]

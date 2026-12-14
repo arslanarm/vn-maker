@@ -171,6 +171,9 @@ pub struct Settings {
     pub music_volume: f32,
     /// 0.0..=1.0.
     pub sound_volume: f32,
+    /// Accessibility: skip scene-effect animations and show settled values.
+    #[serde(default)]
+    pub reduce_motion: bool,
 }
 
 impl Default for Settings {
@@ -182,6 +185,7 @@ impl Default for Settings {
             skip_unread: false,
             music_volume: 0.8,
             sound_volume: 0.8,
+            reduce_motion: false,
         }
     }
 }
@@ -206,6 +210,7 @@ impl Settings {
                 .clamp(0.0, 1.0),
             sound_volume: finite_or(self.sound_volume, Self::default().sound_volume)
                 .clamp(0.0, 1.0),
+            reduce_motion: self.reduce_motion,
         }
     }
 }

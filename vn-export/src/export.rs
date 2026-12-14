@@ -385,7 +385,7 @@ pub fn export(
     }
 
     say("Packing animations");
-    let packed_animations = crate::animations::pack(&mut files, &project, theme.as_ref())
+    let packed_animations = crate::animations::pack(&mut files, &project)
         .map_err(|message| ExportError::Animation { message })?;
     let animation_errors: Vec<Issue> = packed_animations
         .issues
@@ -1218,6 +1218,14 @@ struct FontChunk {
     text: String,
 }
 
+fn style_label(style: &str) -> &str {
+    if style == "bold_italic" {
+        "bold italic"
+    } else {
+        style
+    }
+}
+
 fn role_name(role: vn_core::theme::FontRole) -> String {
     match role {
         vn_core::theme::FontRole::Dialogue => "dialogue".into(),
@@ -1512,17 +1520,20 @@ fn subset_theme_fonts(
         }
         for (spec, label) in targets {
             let style = match (chunk.bold, chunk.italic) {
-                (true, true) => Some(("bold italic", spec.bold_italic.as_ref())),
+                (true, true) => Some(("bold_italic", spec.bold_italic.as_ref())),
                 (true, false) => Some(("bold", spec.bold.as_ref())),
                 (false, true) => Some(("italic", spec.italic.as_ref())),
                 (false, false) => None,
             };
             let (path, label) = if let Some((style, face)) = style {
                 if let Some(face) = face {
-                    (face.path.clone(), format!("{label} {style}"))
+                    (face.path.clone(), format!("{label} {}", style_label(style)))
                 } else {
                     faux.insert((spec.path.clone(), style.to_string()));
-                    (spec.path.clone(), format!("{label} (faux {style})"))
+                    (
+                        spec.path.clone(),
+                        format!("{label} (faux {})", style_label(style)),
+                    )
                 }
             } else {
                 (spec.path.clone(), label)
@@ -1550,7 +1561,9 @@ fn subset_theme_fonts(
             ]
             .into(),
             message: format!(
-                "Custom font \"{path}\" has no {style} face; faux {style} will be used."
+                "Custom font \"{path}\" has no {} face; faux {} will be used.",
+                style_label(&style),
+                style_label(&style)
             ),
         });
     }
