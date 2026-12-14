@@ -307,6 +307,7 @@ impl<'a> Validator<'a> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn push(
         &mut self,
         severity: Severity,
