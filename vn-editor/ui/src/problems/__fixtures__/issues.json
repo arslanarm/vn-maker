@@ -1,0 +1,612 @@
+[
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "field": "characters/anna.display_name",
+    "message": "The project uses characters the game font can't show: \"A\", \"n\", \"a\". Add a different font or change the text.",
+    "params": {
+      "chars": "\"A\", \"n\", \"a\"",
+      "field": "characters/anna.display_name"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_asset_path",
+    "field": "characters/anna.expressions.bad",
+    "message": "Character \"Anna\" expression \"bad\" uses the path \"../bad.png\", which is not a valid path inside assets/. Use a path like \"assets/images/anna.png\".",
+    "params": {
+      "asset": "../bad.png",
+      "character": "anna",
+      "character_name": "Anna",
+      "expression": "bad",
+      "field": "characters/anna.expressions.bad"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "missing_asset",
+    "field": "characters/anna.expressions.smile",
+    "message": "Character \"Anna\" expression \"smile\" points at missing asset \"assets/images/missing.png\". Import it or fix the path.",
+    "params": {
+      "asset": "assets/images/missing.png",
+      "character": "anna",
+      "character_name": "Anna",
+      "expression": "smile",
+      "field": "characters/anna.expressions.smile"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_credits",
+    "field": "credits",
+    "message": "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.",
+    "params": {
+      "field": "credits"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_game_id",
+    "field": "game_id",
+    "message": "The game id \"CON\" may only contain a-z, 0-9 and _ and must not be a Windows device name (con, prn, aux, nul, com1-9, lpt1-9). Fix it or leave it out so the editor generates one.",
+    "params": {
+      "field": "game_id",
+      "id": "CON"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "field": "title",
+    "message": "The project uses characters the game font can't show: \"T\", \"e\", \"s\", \"t\". Add a different font or change the text.",
+    "params": {
+      "chars": "\"T\", \"e\", \"s\", \"t\"",
+      "field": "title"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "variables[0].id",
+    "message": "Variable id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
+    "params": {
+      "field": "variables[0].id",
+      "id": "Bad",
+      "reason": "variable_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "field": "variables[1].default",
+    "message": "Variable \"flag\" is a yes/no variable, but its default is text. Use a matching default value.",
+    "params": {
+      "actual": "text",
+      "expected": "a yes/no variable",
+      "field": "variables[1].default",
+      "reason": "default",
+      "variable": "flag"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "duplicate_id",
+    "field": "variables[2].id",
+    "message": "Variable \"flag\" is declared more than once. Give each variable a unique id.",
+    "params": {
+      "field": "variables[2].id",
+      "id": "flag"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "dead_end",
+    "scene": "loop",
+    "step": 1,
+    "field": "steps",
+    "message": "Scene \"Петля\" has steps after an unconditional jump; they can never run. Remove them or add a condition to the jump.",
+    "params": {
+      "field": "steps",
+      "reason": "steps_after_jump",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "2"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "loop",
+    "step": 1,
+    "field": "text",
+    "message": "Scene \"Петля\" uses characters the game font can't show: \"n\", \"e\", \"v\", \"r\". Add a different font or change the text.",
+    "params": {
+      "chars": "\"n\", \"e\", \"v\", \"r\"",
+      "field": "text",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "2"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "loop",
+    "step": 2,
+    "field": "value",
+    "message": "Variable \"flag\" is a yes/no variable, but this value is an integer. Use a matching value.",
+    "params": {
+      "actual": "an integer",
+      "expected": "a yes/no variable",
+      "field": "value",
+      "reason": "value",
+      "scene": "loop",
+      "scene_title": "Петля",
+      "step": "3",
+      "variable": "flag"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "cycle",
+    "scene": "loop",
+    "field": "exit",
+    "message": "Scene \"Петля\" loops forever without any dialogue or choice. Add a line, a choice or an ending to break the loop.",
+    "params": {
+      "field": "exit",
+      "scene": "loop",
+      "scene_title": "Петля"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unreachable_scene",
+    "scene": "loop",
+    "field": "scene",
+    "message": "Scene \"Петля\" cannot be reached from the start scene. Link it from another scene or delete it.",
+    "params": {
+      "field": "scene",
+      "scene": "loop",
+      "scene_title": "Петля"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "loop",
+    "field": "title",
+    "message": "Scene \"Петля\" uses characters the game font can't show: \"П\", \"е\", \"т\", \"л\", \"я\". Add a different font or change the text.",
+    "params": {
+      "chars": "\"П\", \"е\", \"т\", \"л\", \"я\"",
+      "field": "title",
+      "scene": "loop",
+      "scene_title": "Петля"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "missing_asset",
+    "scene": "start",
+    "step": 1,
+    "field": "asset",
+    "message": "Scene \"Утро\" uses missing asset \"assets/images/gone.png\". Import it or choose another file.",
+    "params": {
+      "asset": "assets/images/gone.png",
+      "field": "asset",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "2"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "duplicate_id",
+    "scene": "start",
+    "step": 1,
+    "field": "id",
+    "message": "Scene \"Утро\" uses the step id \"s1\" more than once. Give each step a unique id.",
+    "params": {
+      "field": "id",
+      "id": "s1",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "2"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "unknown_character",
+    "scene": "start",
+    "step": 2,
+    "field": "character",
+    "message": "Scene \"Утро\" uses character \"bob\", which is not in the character library. Add the character or fix the id.",
+    "params": {
+      "character": "bob",
+      "character_name": "bob",
+      "field": "character",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "3"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "unknown_expression",
+    "scene": "start",
+    "step": 3,
+    "field": "expression",
+    "message": "Character \"Anna\" has no expression \"sad\" (used in scene \"Утро\"). Add the expression or choose another one.",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "expression": "sad",
+      "field": "expression",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "4"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "unknown_variable",
+    "scene": "start",
+    "step": 4,
+    "field": "variable",
+    "message": "Scene \"Утро\" uses variable \"ghost\", which is not declared. Declare the variable or fix the name.",
+    "params": {
+      "field": "variable",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "5",
+      "variable": "ghost"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "dead_end",
+    "scene": "start",
+    "step": 5,
+    "field": "to",
+    "message": "Scene \"Утро\" jumps to \"nowhere\", which does not exist. Fix the target or add that scene.",
+    "params": {
+      "field": "to",
+      "reason": "missing_target",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "6",
+      "target": "nowhere"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "dead_end",
+    "scene": "start",
+    "step": 6,
+    "field": "steps",
+    "message": "Scene \"Утро\" has steps after an unconditional jump; they can never run. Remove them or add a condition to the jump.",
+    "params": {
+      "field": "steps",
+      "reason": "steps_after_jump",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "7"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "start",
+    "step": 6,
+    "field": "text",
+    "message": "Scene \"Утро\" uses characters the game font can't show: \"П\", \"р\", \"и\", \"в\", \"е\", \"т\". Add a different font or change the text.",
+    "params": {
+      "chars": "\"П\", \"р\", \"и\", \"в\", \"е\", \"т\"",
+      "field": "text",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "7"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "dead_end",
+    "scene": "start",
+    "step": 7,
+    "field": "options",
+    "message": "Scene \"Утро\" has a mid-scene choice with no options, so the story stops there.",
+    "params": {
+      "field": "options",
+      "reason": "no_options",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "8"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "dead_end",
+    "scene": "start",
+    "step": 8,
+    "field": "options",
+    "message": "Scene \"Утро\" only offers conditional mid-scene choices; add an unconditional fallback.",
+    "params": {
+      "field": "options",
+      "reason": "only_conditional",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "9"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 9,
+    "field": "when.all[0].op",
+    "message": "Variable \"flag\" is a yes/no variable; it can only be compared with \"is\" or \"is not\".",
+    "params": {
+      "field": "when.all[0].op",
+      "reason": "bool_ordering",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "10",
+      "variable": "flag"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 9,
+    "field": "when.all[0].value",
+    "message": "Variable \"flag\" is a yes/no variable, but this value is an integer. Use a matching value.",
+    "params": {
+      "actual": "an integer",
+      "expected": "a yes/no variable",
+      "field": "when.all[0].value",
+      "reason": "value",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "10",
+      "variable": "flag"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 10,
+    "field": "x",
+    "message": "Scene \"Утро\" step 11 camera x must be between 0 and 1 (got 1.5).",
+    "params": {
+      "actual": "1.5",
+      "field": "x",
+      "reason": "camera_focus",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "11"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 10,
+    "field": "zoom",
+    "message": "Scene \"Утро\" step 11 has camera zoom 9; use 1.0 (whole background) up to 8.0.",
+    "params": {
+      "actual": "9",
+      "field": "zoom",
+      "reason": "camera_zoom",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "11"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 11,
+    "field": "x",
+    "message": "Scene \"Утро\" step 12 camera focus x=0.05 may be clamped at zoom 4; the exact range depends on the window/background aspect (approximately 0.12..=0.88).",
+    "params": {
+      "actual": "0.05",
+      "field": "x",
+      "reason": "camera_focus_clamped",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "12",
+      "zoom": "4"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 12,
+    "field": "duration_ms",
+    "message": "Scene \"Утро\" step 13 camera shake duration is 0 ms; it will not be visible.",
+    "params": {
+      "actual": "0 ms",
+      "field": "duration_ms",
+      "reason": "shake_duration",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "13"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "scene": "start",
+    "step": 12,
+    "field": "strength",
+    "message": "Scene \"Утро\" step 13 camera shake strength must be between 0 and 1 (got 2).",
+    "params": {
+      "actual": "2",
+      "field": "strength",
+      "reason": "shake_strength",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "13"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "cycle",
+    "scene": "start",
+    "field": "exit",
+    "message": "Scene \"Утро\" loops forever without any dialogue or choice. Add a line, a choice or an ending to break the loop.",
+    "params": {
+      "field": "exit",
+      "scene": "start",
+      "scene_title": "Утро"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "unrenderable_characters",
+    "scene": "start",
+    "field": "title",
+    "message": "Scene \"Утро\" uses characters the game font can't show: \"У\", \"т\", \"р\", \"о\". Add a different font or change the text.",
+    "params": {
+      "chars": "\"У\", \"т\", \"р\", \"о\"",
+      "field": "title",
+      "scene": "start",
+      "scene_title": "Утро"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "characters/Bad.id",
+    "message": "Character id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna\").",
+    "params": {
+      "field": "characters/Bad.id",
+      "id": "Bad",
+      "reason": "character_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "start_scene",
+    "message": "The start scene id \"Bad Start\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
+    "params": {
+      "field": "start_scene",
+      "id": "Bad Start",
+      "reason": "start_scene"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "missing_start_scene",
+    "field": "start_scene",
+    "message": "The start scene \"Bad Start\" does not exist. Choose an existing scene as the start scene.",
+    "params": {
+      "field": "start_scene",
+      "id": "Bad Start"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "field": "variables[0].id",
+    "message": "Variable id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
+    "params": {
+      "field": "variables[0].id",
+      "id": "Bad",
+      "reason": "variable_id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "scene": "Bad Scene",
+    "field": "id",
+    "message": "Scene id \"Bad Scene\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
+    "params": {
+      "field": "id",
+      "id": "Bad Scene",
+      "reason": "scene_id",
+      "scene": "Bad Scene",
+      "scene_title": "Петля"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "invalid_id",
+    "scene": "start",
+    "step": 2,
+    "field": "id",
+    "message": "Scene \"Утро\" step 3 has an empty or invalid id \"Bad Id\". Use lowercase letters, digits and underscores.",
+    "params": {
+      "field": "id",
+      "id": "Bad Id",
+      "reason": "step_id",
+      "scene": "start",
+      "scene_title": "Утро",
+      "step": "3"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_missing_asset",
+    "field": "fonts.ui.path",
+    "message": "fonts.ui.path points at missing asset \"assets/fonts/missing.otf\".",
+    "params": {
+      "asset": "assets/fonts/missing.otf",
+      "field": "fonts.ui.path"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_missing_font_license",
+    "field": "fonts.ui.license",
+    "message": "fonts.ui.license points at missing licence \"assets/fonts/nope.txt\" (the font must ship with its licence).",
+    "params": {
+      "field": "fonts.ui.license",
+      "value": "assets/fonts/nope.txt"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "field": "dialogue.box.color",
+    "message": "dialogue.box.color must be #rgb or #rrggbb (got \"red\").",
+    "params": {
+      "field": "dialogue.box.color",
+      "value": "red"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_missing_asset",
+    "field": "dialogue.box.image",
+    "message": "dialogue.box.image points at missing asset \"assets/images/missing.png\".",
+    "params": {
+      "asset": "assets/images/missing.png",
+      "field": "dialogue.box.image"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_invalid_asset_path",
+    "field": "title.background",
+    "message": "title.background \"../bad.png\" must be a project-relative path under assets/ (forward slashes, no `..`).",
+    "params": {
+      "asset": "../bad.png",
+      "field": "title.background"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "font_fallback",
+    "field": "font",
+    "message": "No font is available.",
+    "params": {
+      "field": "font"
+    }
+  }
+]

@@ -121,6 +121,10 @@ pub struct Issue {
     pub field: String,
     /// Stable, artist-facing sentence.
     pub message: String,
+    /// Structured values mentioned by the message, for translated UI text.
+    /// Keys currently include `field`, `scene`, `step` and `value`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 /// The set of asset files that exist in the project folder. The editor lists
@@ -251,10 +255,11 @@ impl<'a> Validator<'a> {
                 None,
                 "credits",
                 "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.".into(),
-            );
+            &[]);
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn push(
         &mut self,
         severity: Severity,
@@ -263,14 +268,37 @@ impl<'a> Validator<'a> {
         step: Option<usize>,
         field: impl Into<String>,
         message: String,
+        extra: &[(&str, &str)],
     ) {
+        let field = field.into();
+        let mut params = BTreeMap::new();
+        params.insert("field".to_string(), field.clone());
+        if let Some(scene_id) = scene {
+            params.insert("scene".to_string(), scene_id.to_string());
+            params.insert("scene_title".to_string(), self.label(scene_id));
+        }
+        if let Some(step) = step {
+            params.insert("step".to_string(), (step + 1).to_string());
+        }
+        for (key, value) in extra {
+            params.insert((*key).to_string(), (*value).to_string());
+            if *key == "character" {
+                let name = self
+                    .project
+                    .character(value)
+                    .map(|character| character.display_name.clone())
+                    .unwrap_or_else(|| (*value).to_string());
+                params.insert("character_name".to_string(), name);
+            }
+        }
         self.issues.push(Issue {
             severity,
             kind,
             scene: scene.map(str::to_string),
             step,
-            field: field.into(),
+            field,
             message,
+            params,
         });
     }
 
@@ -301,7 +329,7 @@ impl<'a> Validator<'a> {
                     format!(
                         "The game id \"{game_id}\" may only contain a-z, 0-9 and _ and must not be a Windows device name (con, prn, aux, nul, com1-9, lpt1-9). Fix it or leave it out so the editor generates one."
                     ),
-                );
+                &[("id", game_id)]);
             }
         }
 
@@ -316,7 +344,7 @@ impl<'a> Validator<'a> {
                     "The start scene id \"{}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
                     self.project.meta.start_scene
                 ),
-            );
+            &[("id", &self.project.meta.start_scene), ("reason", "start_scene")]);
         }
 
         for id in self.project.scenes.keys() {
@@ -330,7 +358,7 @@ impl<'a> Validator<'a> {
                     format!(
                         "Scene id \"{id}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\")."
                     ),
-                );
+                &[("id", id), ("reason", "scene_id")]);
             }
         }
         for id in self.project.characters.keys() {
@@ -344,7 +372,7 @@ impl<'a> Validator<'a> {
                     format!(
                         "Character id \"{id}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna\")."
                     ),
-                );
+                &[("id", id), ("reason", "character_id")]);
             }
         }
 
@@ -361,7 +389,7 @@ impl<'a> Validator<'a> {
                         "Variable id \"{}\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
                         variable.id
                     ),
-                );
+                &[("id", &variable.id), ("reason", "variable_id")]);
             }
             if !seen.insert(variable.id.as_str()) {
                 self.push(
@@ -374,7 +402,7 @@ impl<'a> Validator<'a> {
                         "Variable \"{}\" is declared more than once. Give each variable a unique id.",
                         variable.id
                     ),
-                );
+                &[("id", &variable.id)]);
             } else {
                 self.variables.insert(variable.id.as_str(), variable.kind);
             }
@@ -391,7 +419,7 @@ impl<'a> Validator<'a> {
                         kind_name(variable.kind),
                         value_kind_name(&variable.default)
                     ),
-                );
+                &[("variable", &variable.id), ("expected", kind_name(variable.kind)), ("actual", value_kind_name(&variable.default)), ("reason", "default")]);
             }
         }
     }
@@ -408,7 +436,7 @@ impl<'a> Validator<'a> {
                 format!(
                     "The start scene \"{start}\" does not exist. Choose an existing scene as the start scene."
                 ),
-            );
+            &[("id", start)]);
         }
     }
 
@@ -428,7 +456,7 @@ impl<'a> Validator<'a> {
                             "Character \"{}\" expression \"{expression}\" uses the path \"{path}\", which is not a valid path inside assets/. Use a path like \"assets/images/anna.png\".",
                             character.display_name
                         ),
-                    );
+                    &[("character", id), ("expression", expression), ("asset", path)]);
                 } else if !self.assets.contains(path) {
                     self.push(
                         Severity::Error,
@@ -440,7 +468,7 @@ impl<'a> Validator<'a> {
                             "Character \"{}\" expression \"{expression}\" points at missing asset \"{path}\". Import it or fix the path.",
                             character.display_name
                         ),
-                    );
+                    &[("character", id), ("expression", expression), ("asset", path)]);
                 }
             }
         }
@@ -465,7 +493,7 @@ impl<'a> Validator<'a> {
                         self.label(scene_id),
                         index + 1
                     ),
-                );
+                &[("id", id), ("reason", "step_id")]);
             } else if !step_ids.insert(id) {
                 self.push(
                     Severity::Error,
@@ -477,7 +505,7 @@ impl<'a> Validator<'a> {
                         "Scene \"{}\" uses the step id \"{id}\" more than once. Give each step a unique id.",
                         self.label(scene_id)
                     ),
-                );
+                &[("id", id)]);
             }
         }
         for (index, step) in scene.steps.iter().enumerate() {
@@ -502,7 +530,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" uses character \"{character}\", which is not in the character library. Add the character or fix the id.",
                                 self.label(scene_id)
                             ),
-                        );
+                        &[("character", character)]);
                     } else if let Some(known) = known {
                         if !known.expressions.contains_key(expression) {
                             self.push(
@@ -516,7 +544,7 @@ impl<'a> Validator<'a> {
                                     known.display_name,
                                     self.label(scene_id)
                                 ),
-                            );
+                            &[("character", &known.id), ("expression", expression)]);
                         }
                     }
                 }
@@ -532,7 +560,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" hides character \"{character}\", which is not in the character library. Add the character or fix the id.",
                                 self.label(scene_id)
                             ),
-                        );
+                        &[("character", character)]);
                     }
                 }
                 Step::Line { speaker, text, .. } => {
@@ -563,7 +591,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" has a mid-scene choice with no options, so the story stops there.",
                                 self.label(scene_id)
                             ),
-                        );
+                        &[("reason", "no_options")]);
                     } else if options.iter().all(|option| option.condition.is_some()) {
                         self.push(
                             Severity::Warning,
@@ -575,7 +603,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" only offers conditional mid-scene choices; add an unconditional fallback.",
                                 self.label(scene_id)
                             ),
-                        );
+                        &[("reason", "only_conditional")]);
                     }
                     for (option_index, option) in options.iter().enumerate() {
                         if let StepThen::Goto { goto } = &option.then {
@@ -590,7 +618,7 @@ impl<'a> Validator<'a> {
                                         "Scene \"{}\" choice jumps to \"{goto}\", which does not exist.",
                                         self.label(scene_id)
                                     ),
-                                );
+                                &[("target", goto), ("reason", "missing_target")]);
                             }
                         }
                         if let Some(condition) = &option.condition {
@@ -620,7 +648,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" has steps after an unconditional jump; they can never run. Remove them or add a condition to the jump.",
                                 self.label(scene_id)
                             ),
-                        );
+                        &[("reason", "steps_after_jump")]);
                     }
                     if self.project.scene(to).is_none() {
                         self.push(
@@ -633,7 +661,7 @@ impl<'a> Validator<'a> {
                                 "Scene \"{}\" jumps to \"{to}\", which does not exist. Fix the target or add that scene.",
                                 self.label(scene_id)
                             ),
-                        );
+                        &[("target", to), ("reason", "missing_target")]);
                     }
                     if let Some(condition) = when {
                         self.check_condition(scene_id, Some(index), "when", condition);
@@ -664,7 +692,7 @@ impl<'a> Validator<'a> {
                                     self.label(scene_id),
                                     index + 1
                                 ),
-                            );
+                            &[("field", "zoom"), ("actual", &zoom.to_string()), ("reason", "camera_zoom")]);
                         }
                     }
                     for (field, value) in [("x", x), ("y", y)] {
@@ -681,7 +709,7 @@ impl<'a> Validator<'a> {
                                         self.label(scene_id),
                                         index + 1
                                     ),
-                                );
+                                &[("field", field), ("actual", &value.to_string()), ("reason", "camera_focus")]);
                             }
                         }
                     }
@@ -706,7 +734,7 @@ impl<'a> Validator<'a> {
                                             index + 1,
                                             1.0 - half
                                         ),
-                                    );
+                                    &[("field", field), ("actual", &value.to_string()), ("zoom", &effective_zoom.to_string()), ("reason", "camera_focus_clamped")]);
                                 }
                             }
                         }
@@ -729,7 +757,7 @@ impl<'a> Validator<'a> {
                                 self.label(scene_id),
                                 index + 1
                             ),
-                        );
+                        &[("field", "strength"), ("actual", &strength.to_string()), ("reason", "shake_strength")]);
                     }
                     if *duration_ms == 0 {
                         self.push(
@@ -743,7 +771,7 @@ impl<'a> Validator<'a> {
                                 self.label(scene_id),
                                 index + 1
                             ),
-                        );
+                        &[("field", "duration_ms"), ("actual", "0 ms"), ("reason", "shake_duration")]);
                     }
                 }
             }
@@ -797,7 +825,7 @@ impl<'a> Validator<'a> {
                 "{where_} uses characters the game font can't show: {}. Add a different font or change the text.",
                 list.join(", ")
             ),
-        );
+        &[("chars", &list.join(", "))]);
     }
 
     fn check_asset(&mut self, scene: &str, step: Option<usize>, field: &str, asset: &str) {
@@ -812,7 +840,7 @@ impl<'a> Validator<'a> {
                     "Scene \"{}\" uses asset path \"{asset}\", which is not a valid path inside assets/. Use a path like \"assets/images/bg.png\".",
                     self.label(scene)
                 ),
-            );
+            &[("asset", asset)]);
         } else if !self.assets.contains(asset) {
             self.push(
                 Severity::Error,
@@ -824,7 +852,7 @@ impl<'a> Validator<'a> {
                     "Scene \"{}\" uses missing asset \"{asset}\". Import it or choose another file.",
                     self.label(scene)
                 ),
-            );
+            &[("asset", asset)]);
         }
     }
 
@@ -843,7 +871,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" jumps to \"{target}\", which does not exist. Fix the target or add that scene."
                         ),
-                    );
+                    &[("target", target), ("reason", "missing_target")]);
                 }
             }
             Exit::Choice { options } => {
@@ -857,7 +885,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" has a choice with no options, so the story stops there. Add at least one option."
                         ),
-                    );
+                    &[("reason", "no_options")]);
                 } else if options.iter().all(|option| option.condition.is_some()) {
                     self.push(
                         Severity::Warning,
@@ -868,7 +896,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" only offers conditional choices. If no condition is true the story stops. Add an option without a condition as a fallback."
                         ),
-                    );
+                    &[("reason", "only_conditional")]);
                 }
                 for (index, option) in options.iter().enumerate() {
                     if self.project.scene(&option.target).is_none() {
@@ -883,7 +911,7 @@ impl<'a> Validator<'a> {
                                 index + 1,
                                 option.target
                             ),
-                        );
+                        &[("target", &option.target), ("reason", "missing_target")]);
                     }
                     self.check_renderable(
                         Some(scene_id),
@@ -916,7 +944,7 @@ impl<'a> Validator<'a> {
                                 index + 1,
                                 case.target
                             ),
-                        );
+                        &[("target", &case.target), ("reason", "missing_target")]);
                     }
                     self.check_condition(
                         scene_id,
@@ -935,7 +963,7 @@ impl<'a> Validator<'a> {
                         format!(
                             "Scene \"{label}\" branch fallback goes to \"{default}\", which does not exist. Fix the target or add that scene."
                         ),
-                    );
+                    &[("target", default), ("reason", "missing_target")]);
                 }
             }
             Exit::End => {}
@@ -984,7 +1012,7 @@ impl<'a> Validator<'a> {
                         "Variable \"{}\" is a yes/no variable; it can only be compared with \"is\" or \"is not\".",
                         comparison.variable
                     ),
-                );
+                &[("variable", &comparison.variable), ("reason", "bool_ordering")]);
             }
         }
     }
@@ -1010,7 +1038,7 @@ impl<'a> Validator<'a> {
                     "Scene \"{}\" uses variable \"{variable}\", which is not declared. Declare the variable or fix the name.",
                     self.label(scene)
                 ),
-            );
+            &[("variable", variable)]);
             return None;
         };
         let Some((value_field, value)) = value else {
@@ -1028,7 +1056,7 @@ impl<'a> Validator<'a> {
                 format!(
                     "Variable \"{variable}\" is {expected}, but this value is {found}. Use a matching value."
                 ),
-            );
+            &[("variable", variable), ("expected", expected), ("actual", found), ("reason", "value")]);
         }
         Some(kind)
     }
@@ -1077,7 +1105,7 @@ impl<'a> Validator<'a> {
                         "Scene \"{}\" cannot be reached from the start scene. Link it from another scene or delete it.",
                         self.label(id)
                     ),
-                );
+                &[]);
             }
         }
     }
@@ -1110,7 +1138,7 @@ impl<'a> Validator<'a> {
                         "Scene \"{}\" loops forever without any dialogue or choice. Add a line, a choice or an ending to break the loop.",
                         self.label(id)
                     ),
-                );
+                &[]);
             }
         }
     }
@@ -1241,5 +1269,67 @@ fn value_kind_name(value: &Value) -> &'static str {
         Value::Bool(_) => "a bool",
         Value::Int(_) => "an integer",
         Value::Text(_) => "text",
+    }
+}
+
+#[cfg(test)]
+mod params_tests {
+    use super::*;
+    use crate::model::{ProjectMeta, FORMAT_VERSION};
+
+    #[test]
+    fn every_issue_kind_carries_params_for_its_message() {
+        let project = Project {
+            meta: ProjectMeta {
+                format_version: FORMAT_VERSION,
+                title: "T".into(),
+                game_id: None,
+                start_scene: "start".into(),
+                variables: vec![],
+                ui: None,
+            },
+            characters: Default::default(),
+            scenes: Default::default(),
+        };
+        let assets = AssetIndex::new();
+        let mut validator = Validator::new(&project, &assets, None);
+        let kinds = [
+            IssueKind::MissingStartScene,
+            IssueKind::InvalidId,
+            IssueKind::InvalidGameId,
+            IssueKind::DuplicateId,
+            IssueKind::UnreachableScene,
+            IssueKind::DeadEnd,
+            IssueKind::Cycle,
+            IssueKind::MissingAsset,
+            IssueKind::InvalidAssetPath,
+            IssueKind::UnknownCharacter,
+            IssueKind::UnknownExpression,
+            IssueKind::UnknownVariable,
+            IssueKind::TypeMismatch,
+            IssueKind::UnrenderableCharacters,
+            IssueKind::MissingCredits,
+            IssueKind::FontFallback,
+            IssueKind::ThemeValue,
+            IssueKind::ThemeMissingAsset,
+            IssueKind::ThemeInvalidAssetPath,
+            IssueKind::ThemeMissingFontLicense,
+        ];
+        for kind in kinds {
+            validator.push(
+                Severity::Warning,
+                kind,
+                Some("start"),
+                Some(0),
+                "field",
+                format!("Problem \"value\" for {}.", kind.as_str()),
+                &[("value", "value")],
+            );
+        }
+        assert!(validator.issues.iter().all(|issue| {
+            issue.params.get("value").map(String::as_str) == Some("value")
+                && issue.message.contains("value")
+                && issue.params.get("scene_title").map(String::as_str) == Some("start")
+        }));
     }
 }
