@@ -12,6 +12,8 @@ pub struct PreviewStart {
     pub step: Option<String>,
     /// `?audio=0` mutes the preview: sounds are not loaded or played.
     pub audio: bool,
+    /// `?still=1` renders a still frame (no timers/typewriter/audio/animation).
+    pub still: bool,
 }
 
 /// Parse the URL query string (`?scene=s&step=opt`) into a start request.
@@ -21,6 +23,7 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
     let mut scene = None;
     let mut step = None;
     let mut audio = true;
+    let mut still = false;
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
             continue;
@@ -30,12 +33,18 @@ pub fn parse_query(query: &str) -> Option<PreviewStart> {
             "scene" => scene = Some(value),
             "step" => step = Some(value),
             "audio" => audio = value != "0" && value != "false",
+            "still" => still = value == "1" || value == "true",
             _ => {}
         }
     }
     let scene = scene.filter(|scene| !scene.is_empty())?;
     let step = step.filter(|step| !step.is_empty());
-    Some(PreviewStart { scene, step, audio })
+    Some(PreviewStart {
+        scene,
+        step,
+        audio: audio && !still,
+        still,
+    })
 }
 
 /// Start request for the player: an explicit CLI `--start-scene` wins over the
@@ -101,10 +110,37 @@ pub fn requested() -> Option<PreviewStart> {
     None
 }
 
+/// Pop one `show_state` request queued by `vn_preview.js` (web preview only).
+pub fn take_request() -> Option<PreviewStart> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_request_len() };
+        if len <= 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_request_read(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return None;
+        }
+        buf.truncate(written as usize);
+        parse_query(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
 /// Whether the preview may load and play sounds. Native builds and exported
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
     requested().map(|start| start.audio).unwrap_or(true)
+}
+
+/// Whether the preview is a still frame (no timers, typewriter or animation).
+pub fn still() -> bool {
+    requested().map(|start| start.still).unwrap_or(false)
 }
 
 /// Tell the wrapper page that the player could not start or run the story.
@@ -180,6 +216,8 @@ mod ffi {
         pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
         pub fn vn_preview_audio_failed_count() -> u32;
         pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
+        pub fn vn_preview_request_len() -> i32;
+        pub fn vn_preview_request_read(out_ptr: *mut u8, out_cap: u32) -> i32;
     }
 }
 
@@ -194,7 +232,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "hallway".into(),
                 step: None,
-                audio: true
+                audio: true,
+                still: false
             })
         );
         assert_eq!(
@@ -202,7 +241,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "rooftop".into(),
                 step: Some("step_2".into()),
-                audio: true
+                audio: true,
+                still: false
             })
         );
         assert_eq!(
@@ -210,7 +250,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "rooftop".into(),
                 step: None,
-                audio: true
+                audio: true,
+                still: false
             })
         );
     }
@@ -229,7 +270,8 @@ mod tests {
             Some(PreviewStart {
                 scene: "a b".into(),
                 step: Some("s-1".into()),
-                audio: true
+                audio: true,
+                still: false
             })
         );
         assert_eq!(parse_query("?scene=a+b").unwrap().scene, "a b");
@@ -242,6 +284,9 @@ mod tests {
         assert!(!parse_query("?scene=a&audio=false").unwrap().audio);
         assert!(parse_query("?scene=a&audio=1").unwrap().audio);
         assert!(parse_query("?scene=a").unwrap().audio);
+        let still = parse_query("?scene=a&step=s2&still=1").unwrap();
+        assert!(still.still);
+        assert!(!still.audio);
     }
 
     #[test]

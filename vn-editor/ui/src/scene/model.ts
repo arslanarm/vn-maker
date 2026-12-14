@@ -41,6 +41,8 @@ export const STEP_TYPES: { type: StepType; label: string }[] = [
   { type: "choice", label: "Choice (mid-scene)" },
   { type: "jump", label: "Jump to scene" },
   { type: "set", label: "Set variable" },
+  { type: "camera", label: "Camera" },
+  { type: "camera_shake", label: "Camera shake" },
 ];
 
 export const EXIT_TYPES: { type: Exit["type"]; label: string }[] = [
@@ -110,6 +112,10 @@ export function createStep(
         id,
         to: Object.keys(project.scenes).find((sceneId) => sceneId !== scene.id) ?? scene.id,
       };
+    case "camera":
+      return { type, id, zoom: 1, x: 0.5, y: 0.5, duration_ms: 0, wait: false };
+    case "camera_shake":
+      return { type, id, strength: 0.5, duration_ms: 300 };
     case "background":
       return { type, id, asset: "" };
     case "show":
@@ -288,6 +294,10 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
       const condition = formatCondition(step.when);
       return `→ ${step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
     }
+    case "camera":
+      return `zoom ${step.zoom ?? 1} (${step.x ?? 0.5}, ${step.y ?? 0.5})`;
+    case "camera_shake":
+      return `shake ${step.strength} · ${step.duration_ms} ms`;
     case "hide":
       return step.character || "?";
     case "line":

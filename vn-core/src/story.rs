@@ -15,8 +15,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    BranchCase, CompareOp, Comparison, Condition, Effect, Exit, Position, Project, Step, StepThen,
-    Value,
+    BranchCase, CompareOp, Comparison, Condition, Easing, Effect, Exit, Position, Project, Step,
+    StepThen, Value,
 };
 
 /// Safety net for a transition cycle with no presentable steps in one
@@ -64,6 +64,21 @@ pub enum Event {
     /// The player must call [`Story::choose`] before advancing again.
     Choice {
         options: Vec<ChoiceView>,
+    },
+    /// Move the scene camera (final values; the runtime eases from its current
+    /// camera). `duration_ms == 0` is an immediate cut.
+    Camera {
+        zoom: f64,
+        x: f64,
+        y: f64,
+        duration_ms: u32,
+        easing: Easing,
+        wait: bool,
+    },
+    /// Transient camera shake; the persistent camera state is unchanged.
+    CameraShake {
+        strength: f64,
+        duration_ms: u32,
     },
     /// The story has ended (or has nowhere left to go).
     End,
@@ -179,6 +194,44 @@ pub struct SpriteState {
     pub asset: Option<String>,
 }
 
+/// Persistent camera state. `zoom` 1.0 shows the whole visible frame; `x`/`y`
+/// are the focus point in **background image** coordinates (0..1 of the whole
+/// cover-scaled image, 0.5/0.5 = image centre). Without a background the image
+/// is the visible frame. The stored value is the requested focus; the runtime
+/// clamps it to the aspect-dependent visible window when drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CameraState {
+    pub zoom: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Default for CameraState {
+    fn default() -> Self {
+        CameraState {
+            zoom: 1.0,
+            x: 0.5,
+            y: 0.5,
+        }
+    }
+}
+
+/// Clamp only the stored ranges (zoom 1..=8, focus 0..=1). Aspect-dependent
+/// clamping to the background happens at render time (`camera::clamp_to_view`)
+/// so saves and `visual_state_at` keep the requested focus independent of the
+/// window size.
+pub fn clamp_camera(zoom: f64, x: f64, y: f64) -> (f64, f64, f64) {
+    let zoom = if zoom.is_finite() { zoom } else { 1.0 }.clamp(1.0, 8.0);
+    let clamp_focus = |value: f64| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
+    };
+    (zoom, clamp_focus(x), clamp_focus(y))
+}
+
 /// Music currently playing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MusicState {
@@ -199,6 +252,9 @@ pub struct VisualState {
     #[serde(default)]
     pub sprite_order: Vec<String>,
     pub music: Option<MusicState>,
+    /// Persistent scene camera; old saves without it load at the default.
+    #[serde(default)]
+    pub camera: CameraState,
     /// The line whose text box is currently on screen. Set by a `Line` event and
     /// cleared by the next non-line event (any other event, a choice or the end),
     /// so a save restores the text box exactly.
@@ -592,6 +648,43 @@ impl<'a> Story<'a> {
                         self.state.variables.insert(variable.clone(), value.clone());
                         continue;
                     }
+                    Step::Camera {
+                        zoom,
+                        x,
+                        y,
+                        duration_ms,
+                        easing,
+                        wait,
+                        ..
+                    } => {
+                        let current = self.state.visual.camera;
+                        let (zoom, x, y) = clamp_camera(
+                            zoom.unwrap_or(current.zoom),
+                            x.unwrap_or(current.x),
+                            y.unwrap_or(current.y),
+                        );
+                        self.state.visual.camera = CameraState { zoom, x, y };
+                        self.state.visual.current_line = None;
+                        return Event::Camera {
+                            zoom,
+                            x,
+                            y,
+                            duration_ms: duration_ms.unwrap_or(0),
+                            easing: easing.unwrap_or_default(),
+                            wait: *wait,
+                        };
+                    }
+                    Step::CameraShake {
+                        strength,
+                        duration_ms,
+                        ..
+                    } => {
+                        self.state.visual.current_line = None;
+                        return Event::CameraShake {
+                            strength: strength.clamp(0.0, 1.0),
+                            duration_ms: *duration_ms,
+                        };
+                    }
                 }
             }
 
@@ -774,6 +867,9 @@ impl<'a> Story<'a> {
         }
         self.state.scene = target;
         self.state.step = 0;
+        // Camera resets at scene start; it persists across backgrounds within
+        // a scene.
+        self.state.visual.camera = CameraState::default();
         self.state.step_id = self
             .project
             .scene(&self.state.scene)
@@ -1112,4 +1208,107 @@ mod tests {
         seen.insert(a.clone());
         assert!(seen.contains(&a));
     }
+}
+
+/// State of the stage at a given step (for the editor's still preview).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StateAt {
+    pub scene: String,
+    pub step: usize,
+    pub visual: VisualState,
+    pub line: Option<BacklogLine>,
+    pub choice: Option<Vec<ChoiceView>>,
+    /// Assumptions made while replaying conditional steps (first visible path).
+    pub assumed: Vec<String>,
+    pub finished: bool,
+}
+
+/// Replay a scene from its start to `step_index` with default variables and
+/// return what the player sees there. Pure: no I/O, no timers, no audio.
+pub fn visual_state_at(
+    project: &Project,
+    scene_id: &str,
+    step_index: usize,
+) -> Result<StateAt, StoryError> {
+    let mut story = Story::start_at(project, scene_id)?;
+    let mut assumed = Vec::new();
+    let mut guard = 0usize;
+    while !story.state.finished && story.state.scene == scene_id && story.state.step <= step_index {
+        guard += 1;
+        if guard > MAX_TRANSITIONS_PER_ADVANCE {
+            assumed.push("stopped after too many transitions".into());
+            break;
+        }
+        let before = story.state.step;
+        let event = story.advance();
+        match event {
+            Event::Choice { options } if before == step_index => {
+                return Ok(StateAt {
+                    scene: story.state.scene.clone(),
+                    step: step_index,
+                    visual: story.state.visual.clone(),
+                    line: story.state.visual.current_line.clone(),
+                    choice: Some(options),
+                    assumed,
+                    finished: false,
+                });
+            }
+            Event::Choice { .. } => {
+                assumed.push(format!(
+                    "step {before}: took the first visible choice option"
+                ));
+                let _ = story.choose(0);
+            }
+            Event::Line { .. } if before == step_index => {
+                return Ok(StateAt {
+                    scene: story.state.scene.clone(),
+                    step: step_index,
+                    visual: story.state.visual.clone(),
+                    line: story.state.visual.current_line.clone(),
+                    choice: None,
+                    assumed,
+                    finished: false,
+                });
+            }
+            Event::End => break,
+            _ => {}
+        }
+        if story.state.scene != scene_id {
+            assumed.push(format!(
+                "step {before} jumped to scene \"{}\"",
+                story.state.scene
+            ));
+            break;
+        }
+    }
+    let choice = story.state.pending.as_ref().map(|pending| {
+        let scene = story.project.scene(&story.state.scene);
+        pending
+            .options
+            .iter()
+            .filter_map(|&index| {
+                let step = scene?.steps.get(pending.step?)?;
+                let Step::Choice { options, .. } = step else {
+                    return None;
+                };
+                let option = options.get(index)?;
+                Some(ChoiceView {
+                    text: option.label.clone(),
+                    target: match &option.then {
+                        StepThen::Goto { goto } => goto.clone(),
+                        StepThen::Continue(_) => story.state.scene.clone(),
+                    },
+                })
+            })
+            .collect::<Vec<_>>()
+    });
+    Ok(StateAt {
+        scene: story.state.scene.clone(),
+        step: step_index,
+        visual: story.state.visual.clone(),
+        line: story.state.visual.current_line.clone(),
+        choice,
+        assumed,
+        finished: story.state.finished,
+    })
 }

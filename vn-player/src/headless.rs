@@ -223,6 +223,22 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
             require_asset(bundle, asset)?;
             Ok(Some(format!("sound {asset}")))
         }
+        Event::Camera {
+            zoom,
+            x,
+            y,
+            duration_ms,
+            easing,
+            wait,
+        } => Ok(Some(format!(
+            "camera zoom {zoom:.3} focus ({x:.3}, {y:.3}) {duration_ms}ms {easing:?} wait={wait}"
+        ))),
+        Event::CameraShake {
+            strength,
+            duration_ms,
+        } => Ok(Some(format!(
+            "camera_shake strength {strength:.2} {duration_ms}ms"
+        ))),
         Event::Choice { .. } | Event::End => Ok(None),
     }
 }
