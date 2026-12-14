@@ -43,7 +43,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 7;
+const SETTINGS_COUNT: usize = 8;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -197,12 +197,16 @@ async fn run_loaded(
         let dt = get_frame_time();
         let sw = screen_width();
         let sh = screen_height();
-        insert_set_instant(crate::inserts::instant_for(
+        let fx_instant = crate::effects::instant_for(
             crate::preview::still(),
-            false,
+            persistent.settings.reduce_motion,
             is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl),
             ui.skip_mode,
-        ));
+        );
+        effects_set_instant(fx_instant);
+        if fx_instant {
+            effects_finish_if_active();
+        }
 
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
@@ -1086,7 +1090,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 if setting_spec(*selected).is_some() {
                     return Intent::AdjustSetting(*selected, direction);
                 }
-                if matches!(*selected, 1 | 3) {
+                if matches!(*selected, 1 | 3 | 6) {
                     return Intent::ToggleSetting(*selected);
                 }
             }
@@ -1094,7 +1098,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                 match *selected {
                     i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
-                    1 | 3 => return Intent::ToggleSetting(*selected),
+                    1 | 3 | 6 => return Intent::ToggleSetting(*selected),
                     _ => {}
                 }
             }
@@ -1734,6 +1738,7 @@ fn load_slot<'a>(
             *story = restored;
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
+            effects_reset(&story.visual().effects);
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -2003,6 +2008,7 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
     match index {
         1 => settings.auto_advance = !settings.auto_advance,
         3 => settings.skip_unread = !settings.skip_unread,
+        6 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
     }
 }
@@ -2111,6 +2117,7 @@ fn apply_still_request<'a>(
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
+            effects_reset(&story.visual().effects);
             anim_reset(AnimPhase::Still);
             true
         }
@@ -2139,7 +2146,17 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
-            Event::SceneEffect { .. } | Event::Hotspots { .. } | Event::SceneChange { .. } => {}
+            Event::SceneEffect {
+                effects,
+                duration_ms,
+                easing,
+            } => {
+                effects_start(effects, duration_ms, easing, effects_instant_flag());
+            }
+            Event::SceneChange { .. } => {
+                effects_reset(&vn_core::model::SceneEffects::default());
+                inserts_reset(story.visual());
+            }
             Event::InsertShow {
                 insert,
                 asset,
@@ -2169,6 +2186,7 @@ fn pump(
             Event::InsertHide { insert, transition } => {
                 insert_hide(&insert, transition, effects_instant_flag());
             }
+            Event::Hotspots { .. } => {}
             Event::Camera {
                 zoom,
                 x,
@@ -2644,14 +2662,10 @@ fn draw_all(
     }
 }
 
-static INSERT_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn insert_set_instant(instant: bool) {
-    INSERT_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
-}
+static EFFECTS_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn effects_instant_flag() -> bool {
-    INSERT_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
+    EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 struct InsertAnim {
@@ -2877,6 +2891,43 @@ fn draw_inserts(
             }
         }
     });
+}
+
+fn effects_finish_if_active() {
+    EFFECTS.with(|cell| cell.borrow_mut().finish());
+}
+
+fn effects_set_instant(instant: bool) {
+    EFFECTS_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
+}
+
+thread_local! {
+    static EFFECTS: RefCell<crate::effects::EffectsAnim> =
+        RefCell::new(crate::effects::EffectsAnim::default());
+}
+
+fn effects_reset(settled: &vn_core::model::SceneEffects) {
+    EFFECTS.with(|cell| cell.borrow_mut().snap(settled));
+}
+
+fn effects_start(
+    target: vn_core::model::SceneEffects,
+    duration_ms: u32,
+    easing: vn_core::model::Easing,
+    instant: bool,
+) {
+    EFFECTS.with(|cell| {
+        cell.borrow_mut()
+            .start(target, duration_ms, easing, instant)
+    });
+}
+
+fn effects_tick(dt_ms: f64) {
+    EFFECTS.with(|cell| cell.borrow_mut().tick(dt_ms));
+}
+
+fn effects_current() -> vn_core::model::SceneEffects {
+    EFFECTS.with(|cell| cell.borrow().current().clone())
 }
 
 struct CameraAnim {
@@ -3146,6 +3197,10 @@ fn draw_world(
     sh: f32,
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
+    if crate::preview::still() {
+        effects_reset(&story.visual().effects);
+    }
+    effects_tick(get_frame_time() as f64 * 1000.0);
     let visual = story.visual();
     let (requested, shake_x, shake_y) = camera_view();
     anim_begin_frame(get_frame_time() as f64 * 1000.0);
@@ -3189,6 +3244,23 @@ fn draw_world(
         ),
         _ => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
     };
+    let effects = effects_current();
+    let tint_rgb = effects
+        .tint
+        .as_deref()
+        .and_then(parse_hex_color)
+        .map(|c| [c.r, c.g, c.b])
+        .unwrap_or([0.0, 0.0, 0.0]);
+    let blur_settings = crate::blur::BlurSettings {
+        blur: effects.blur,
+        dim: effects.dim,
+        tint: effects.tint.clone(),
+        tint_strength: effects.tint_strength,
+        desaturate: effects.desaturate,
+    };
+    let use_gpu =
+        (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
+            && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     if let Some((texture, def, frame)) = &bg_anim {
         let (lw, lh) = def.logical_dimensions();
         let scale = (sw / lw as f32).max(sh / lh as f32);
@@ -3201,6 +3273,29 @@ fn draw_world(
         draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
     } else if let Some(texture) = &background {
         draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+    }
+    if use_gpu {
+        crate::blur::gpu_finish(
+            sw.round().max(1.0) as u32,
+            sh.round().max(1.0) as u32,
+            &blur_settings,
+            tint_rgb,
+        );
+    } else if effects.dim > 0.0 {
+        draw_rectangle(
+            0.0,
+            0.0,
+            sw,
+            sh,
+            Color::from_rgba(0, 0, 0, (effects.dim * 255.0).round() as u8),
+        );
+    }
+    if !use_gpu && effects.tint_strength > 0.0 {
+        if let Some(tint) = effects.tint.as_deref() {
+            let mut color = theme_color(tint);
+            color.a = effects.tint_strength as f32;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
+        }
     }
     draw_sprites(
         visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
@@ -4800,6 +4895,7 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
         strings.settings.skip_unread.clone(),
         strings.settings.music_volume.clone(),
         strings.settings.sound_volume.clone(),
+        strings.settings.reduce_motion.clone(),
         strings.menu.back.clone(),
     ]
 }
@@ -4987,10 +5083,11 @@ fn draw_settings(
                 }
             }
             None => {
-                let on = if index == 1 {
-                    settings.auto_advance
-                } else {
-                    settings.skip_unread
+                let on = match index {
+                    1 => settings.auto_advance,
+                    3 => settings.skip_unread,
+                    6 => settings.reduce_motion,
+                    _ => false,
                 };
                 let switch = Rect {
                     x: row.x + row.w - layout.w(18.0) - layout.w(checkbox.width),
@@ -6167,6 +6264,8 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
+        toggle_setting(&mut settings, 6);
+        assert!(settings.reduce_motion);
     }
 
     #[test]

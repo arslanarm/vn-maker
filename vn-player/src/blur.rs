@@ -1,0 +1,305 @@
+//! Shared background blur configuration + separable Gaussian weights.
+//! Rendering uses an off-screen framebuffer when available; callers fall back
+//! to dim/tint when render targets or shaders are unavailable.
+
+/// Maximum blur radius in logical pixels.
+pub const MAX_RADIUS: f64 = 24.0;
+/// Downscale factor for the reduced-resolution blur target.
+pub const DOWNSAMPLE: u32 = 2;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlurSettings {
+    pub blur: f64,
+    pub dim: f64,
+    pub tint: Option<String>,
+    pub tint_strength: f64,
+    pub desaturate: f64,
+}
+
+impl Default for BlurSettings {
+    fn default() -> Self {
+        BlurSettings {
+            blur: 0.0,
+            dim: 0.0,
+            tint: None,
+            tint_strength: 0.0,
+            desaturate: 0.0,
+        }
+    }
+}
+
+impl BlurSettings {
+    pub fn sanitized(&self) -> BlurSettings {
+        BlurSettings {
+            blur: self.blur.clamp(0.0, MAX_RADIUS),
+            dim: self.dim.clamp(0.0, 1.0),
+            tint: self.tint.clone(),
+            tint_strength: self.tint_strength.clamp(0.0, 1.0),
+            desaturate: self.desaturate.clamp(0.0, 1.0),
+        }
+    }
+    pub fn needs_blur(&self) -> bool {
+        self.blur > 0.01
+    }
+}
+
+/// Target dimensions (at least 1x1) for the reduced-resolution blur pass.
+pub fn reduced_size(width: u32, height: u32) -> (u32, u32) {
+    ((width / DOWNSAMPLE).max(1), (height / DOWNSAMPLE).max(1))
+}
+
+/// Separable 1D Gaussian kernel for a logical radius; weights sum to 1.
+pub fn gaussian_kernel(radius: f64) -> Vec<f32> {
+    let radius = radius.clamp(0.0, MAX_RADIUS);
+    let sigma = (radius * 0.5).max(0.5);
+    let half = radius.ceil() as i32;
+    let mut weights = Vec::with_capacity((half * 2 + 1) as usize);
+    let mut sum = 0.0_f64;
+    for i in -half..=half {
+        let x = i as f64;
+        let w = (-(x * x) / (2.0 * sigma * sigma)).exp();
+        weights.push(w as f32);
+        sum += w;
+    }
+    for w in &mut weights {
+        *w = (*w as f64 / sum) as f32;
+    }
+    weights
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamps_radius_and_reduces_resolution() {
+        let s = BlurSettings {
+            blur: 99.0,
+            dim: 2.0,
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!(s.blur, MAX_RADIUS);
+        assert_eq!(s.dim, 1.0);
+        assert!(s.needs_blur());
+        assert_eq!(reduced_size(1280, 720), (640, 360));
+        assert_eq!(reduced_size(1, 1), (1, 1));
+    }
+
+    #[test]
+    fn gaussian_weights_normalize_and_symmetric() {
+        let k = gaussian_kernel(8.0);
+        assert_eq!(k.len(), 17);
+        let sum: f32 = k.iter().sum();
+        assert!((sum - 1.0).abs() < 1e-4);
+        for i in 0..k.len() {
+            assert!((k[i] - k[k.len() - 1 - i]).abs() < 1e-6);
+        }
+    }
+}
+
+#[cfg(feature = "runtime")]
+mod gpu {
+    use super::{reduced_size, BlurSettings, MAX_RADIUS};
+    use macroquad::material::{
+        gl_use_default_material, gl_use_material, load_material, Material, MaterialParams,
+    };
+    use macroquad::miniquad::ShaderSource;
+    use macroquad::miniquad::UniformType;
+    use macroquad::prelude::*;
+    use std::cell::RefCell;
+
+    const VERTEX: &str = "#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+uniform mat4 Model;
+uniform mat4 Projection;
+varying lowp vec4 v_color;
+varying highp vec2 v_texcoord;
+void main() {
+    gl_Position = Projection * Model * vec4(position, 1.0);
+    v_color = color0 / 255.0;
+    v_texcoord = texcoord;
+}";
+
+    const FRAGMENT: &str = "#version 100
+precision highp float;
+varying lowp vec4 v_color;
+varying highp vec2 v_texcoord;
+uniform sampler2D Texture;
+uniform vec2 texel_size;
+uniform vec2 direction;
+uniform float radius;
+uniform float desaturate;
+uniform vec3 tint;
+uniform float tint_strength;
+uniform float dim;
+void main() {
+    vec3 acc = vec3(0.0);
+    float total = 0.0;
+    float sigma = max(radius * 0.5, 0.5);
+    for (int i = -24; i <= 24; i++) {
+        float fi = float(i);
+        if (abs(fi) > radius + 0.5) { continue; }
+        float w = exp(-(fi * fi) / (2.0 * sigma * sigma));
+        vec2 uv = clamp(v_texcoord + direction * texel_size * fi, vec2(0.0), vec2(1.0));
+        acc += texture2D(Texture, uv).rgb * w;
+        total += w;
+    }
+    vec3 c = acc / max(total, 0.0001);
+    float g = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(c, vec3(g), desaturate);
+    c = mix(c, tint, tint_strength);
+    c *= (1.0 - dim);
+    gl_FragColor = vec4(c, v_color.a);
+}";
+
+    struct Gpu {
+        material: Material,
+        width: u32,
+        height: u32,
+        rt_a: RenderTarget,
+        rt_b: RenderTarget,
+    }
+
+    thread_local! {
+        static GPU: RefCell<Option<Gpu>> = const { RefCell::new(None) };
+    }
+
+    fn new_gpu(width: u32, height: u32) -> Option<Gpu> {
+        let (w, h) = reduced_size(width, height);
+        let material = load_material(
+            ShaderSource::Glsl {
+                vertex: VERTEX,
+                fragment: FRAGMENT,
+            },
+            MaterialParams {
+                uniforms: vec![
+                    UniformDesc::new("texel_size", UniformType::Float2),
+                    UniformDesc::new("direction", UniformType::Float2),
+                    UniformDesc::new("radius", UniformType::Float1),
+                    UniformDesc::new("desaturate", UniformType::Float1),
+                    UniformDesc::new("tint", UniformType::Float3),
+                    UniformDesc::new("tint_strength", UniformType::Float1),
+                    UniformDesc::new("dim", UniformType::Float1),
+                ],
+                ..Default::default()
+            },
+        );
+        let material = match material {
+            Ok(m) => m,
+            Err(error) => {
+                eprintln!("blur shader unavailable ({error:?}); falling back to dim/tint");
+                return None;
+            }
+        };
+        let rt_a = render_target(w, h);
+        let rt_b = render_target(w, h);
+        rt_a.texture.set_filter(FilterMode::Linear);
+        rt_b.texture.set_filter(FilterMode::Linear);
+        Some(Gpu {
+            material,
+            width,
+            height,
+            rt_a,
+            rt_b,
+        })
+    }
+
+    fn ensure(width: u32, height: u32) -> bool {
+        GPU.with(|cell| {
+            let mut borrow = cell.borrow_mut();
+            let stale = borrow
+                .as_ref()
+                .is_none_or(|g| g.width != width || g.height != height);
+            if stale {
+                *borrow = new_gpu(width, height);
+            }
+            borrow.is_some()
+        })
+    }
+
+    fn set_camera_for(target: RenderTarget, lw: f32, lh: f32) {
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, lw, lh));
+        cam.render_target = Some(target);
+        set_camera(&cam);
+    }
+
+    /// Start rendering the background layer into the reduced-resolution target.
+    pub fn begin(sw: u32, sh: u32) -> bool {
+        if !ensure(sw, sh) {
+            return false;
+        }
+        GPU.with(|cell| {
+            let borrow = cell.borrow();
+            let g = borrow.as_ref().unwrap();
+            set_camera_for(g.rt_a.clone(), sw as f32, sh as f32);
+            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+        });
+        true
+    }
+
+    /// Blur the rendered background (horizontal + vertical pass) and composite
+    /// it full-screen with desaturate/tint/dim applied.
+    pub fn finish(sw: u32, sh: u32, effects: &BlurSettings, tint: [f32; 3]) {
+        GPU.with(|cell| {
+            let borrow = cell.borrow();
+            let Some(g) = borrow.as_ref() else { return };
+            let (w, h) = reduced_size(sw, sh);
+            // Pass 1: horizontal blur rt_a -> rt_b.
+            set_camera_for(g.rt_b.clone(), w as f32, h as f32);
+            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+            gl_use_material(&g.material);
+            g.material
+                .set_uniform("texel_size", vec2(1.0 / w as f32, 1.0 / h as f32));
+            g.material.set_uniform("direction", vec2(1.0, 0.0));
+            g.material
+                .set_uniform("radius", (effects.blur * 0.5).clamp(0.0, MAX_RADIUS) as f32);
+            g.material.set_uniform("desaturate", 0.0_f32);
+            g.material
+                .set_uniform("tint", vec3(tint[0], tint[1], tint[2]));
+            g.material.set_uniform("tint_strength", 0.0_f32);
+            g.material.set_uniform("dim", 0.0_f32);
+            draw_texture_ex(
+                &g.rt_a.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w as f32, h as f32)),
+                    ..Default::default()
+                },
+            );
+            // Pass 2: vertical blur rt_b -> screen with colour effects.
+            set_default_camera();
+            clear_background(Color::from_rgba(8, 10, 16, 255));
+            g.material
+                .set_uniform("texel_size", vec2(1.0 / w as f32, 1.0 / h as f32));
+            g.material.set_uniform("direction", vec2(0.0, 1.0));
+            g.material
+                .set_uniform("radius", (effects.blur * 0.5).clamp(0.0, MAX_RADIUS) as f32);
+            g.material
+                .set_uniform("desaturate", effects.desaturate as f32);
+            g.material
+                .set_uniform("tint", vec3(tint[0], tint[1], tint[2]));
+            g.material
+                .set_uniform("tint_strength", effects.tint_strength as f32);
+            g.material.set_uniform("dim", effects.dim as f32);
+            draw_texture_ex(
+                &g.rt_b.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sw as f32, sh as f32)),
+                    ..Default::default()
+                },
+            );
+            gl_use_default_material();
+        });
+    }
+}
+
+#[cfg(feature = "runtime")]
+pub use gpu::{begin as gpu_begin, finish as gpu_finish};
