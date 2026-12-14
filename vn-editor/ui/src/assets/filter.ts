@@ -10,6 +10,7 @@ export function filterAssets(
 ): AssetEntry[] {
   const needle = query.trim().toLowerCase();
   return assets
+    .filter((asset) => !asset.animation_source)
     .filter(
       (asset) => asset.kind === kind || (kind === "image" && asset.kind === "animation"),
     )

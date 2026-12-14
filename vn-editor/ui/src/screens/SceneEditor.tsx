@@ -659,7 +659,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
     case "insert_show":
       return (
         <div className="form">
-          <InsertShowFields step={step} assets={assets} theme={theme} onChange={onChange} />
+          <InsertShowFields project={project} step={step} assets={assets} theme={theme} onChange={onChange} />
         </div>
       );
     case "insert_hide":
@@ -1148,11 +1148,13 @@ function SceneEffectFields({
 }
 
 function InsertShowFields({
+  project,
   step,
   assets,
   theme,
   onChange,
 }: {
+  project: Project;
   step: Extract<Step, { type: "insert_show" }>;
   assets: AssetEntry[];
   theme: Theme | null;
@@ -1160,6 +1162,8 @@ function InsertShowFields({
 }) {
   const update = (patch: Partial<Extract<Step, { type: "insert_show" }>>) => onChange({ ...step, ...patch });
   const inherited = useTransitionInherited(theme, "insert");
+  const characters = Object.values(project.characters);
+  const bound = step.character != null || step.expression != null;
   const styles = Object.keys({
     ...(((DEFAULT_THEME as { inserts?: { styles?: Record<string, unknown> } }).inserts?.styles) ?? {}),
     ...(((theme as { inserts?: { styles?: Record<string, unknown> } } | null)?.inserts?.styles ?? {}) as Record<string, unknown>),
@@ -1176,15 +1180,53 @@ function InsertShowFields({
         {t("scene.insertId")}
         <input data-issue-field="insert" value={step.insert} onChange={(event) => update({ insert: event.target.value })} />
       </label>
-      <AssetPicker
-        label={t("scene.insertImage")}
-        kind="image"
-        assets={assets}
-        value={step.asset ?? null}
-        field="asset"
-        allowEmpty
-        onChange={(asset) => update({ asset: asset ?? null })}
-      />
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          data-testid="insert-bind-character"
+          checked={bound}
+          onChange={(event) => {
+            if (event.target.checked) {
+              const first = characters[0];
+              const expression = first ? Object.keys(first.expressions)[0] ?? "" : "";
+              update({ character: first?.id ?? "", expression, asset: null });
+            } else {
+              update({ character: null, expression: null });
+            }
+          }}
+        />
+        {t("scene.bindToCharacter")}
+      </label>
+      {bound ? (
+        <>
+          <p className="muted">{t("scene.insertLinkedHint")}</p>
+          <CharacterField
+            field="character"
+            value={step.character ?? ""}
+            characters={characters}
+            onChange={(character) => {
+              const expression = Object.keys(project.characters[character]?.expressions ?? {})[0] ?? "";
+              update({ character, expression });
+            }}
+          />
+          <ExpressionField
+            field="expression"
+            character={project.characters[step.character ?? ""]}
+            value={step.expression ?? ""}
+            onChange={(expression) => update({ expression })}
+          />
+        </>
+      ) : (
+        <AssetPicker
+          label={t("scene.insertImage")}
+          kind="image"
+          assets={assets}
+          value={step.asset ?? null}
+          field="asset"
+          allowEmpty
+          onChange={(asset) => update({ asset: asset ?? null })}
+        />
+      )}
       <label>
         {t("scene.insertStyle")}
         <select data-issue-field="style" value={step.style || "default"} onChange={(event) => update({ style: event.target.value })}>

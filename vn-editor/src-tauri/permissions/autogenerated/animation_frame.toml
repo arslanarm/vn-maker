@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-animation-frame"
+description = "Enables the animation_frame command without any pre-configured scope."
+commands.allow = ["animation_frame"]
+
+[[permission]]
+identifier = "deny-animation-frame"
+description = "Denies the animation_frame command without any pre-configured scope."
+commands.deny = ["animation_frame"]

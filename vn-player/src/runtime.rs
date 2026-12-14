@@ -43,7 +43,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 7;
+const SETTINGS_COUNT: usize = 8;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -197,6 +197,16 @@ async fn run_loaded(
         let dt = get_frame_time();
         let sw = screen_width();
         let sh = screen_height();
+        let fx_instant = crate::effects::instant_for(
+            crate::preview::still(),
+            persistent.settings.reduce_motion,
+            is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl),
+            ui.skip_mode,
+        );
+        effects_set_instant(fx_instant);
+        if fx_instant {
+            effects_finish_if_active();
+        }
 
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
@@ -1079,7 +1089,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 if setting_spec(*selected).is_some() {
                     return Intent::AdjustSetting(*selected, direction);
                 }
-                if matches!(*selected, 1 | 3) {
+                if matches!(*selected, 1 | 3 | 6) {
                     return Intent::ToggleSetting(*selected);
                 }
             }
@@ -1087,7 +1097,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                 match *selected {
                     i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
-                    1 | 3 => return Intent::ToggleSetting(*selected),
+                    1 | 3 | 6 => return Intent::ToggleSetting(*selected),
                     _ => {}
                 }
             }
@@ -1726,6 +1736,8 @@ fn load_slot<'a>(
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);
+            inserts_reset(story.visual());
+            effects_reset(&story.visual().effects);
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -1769,9 +1781,15 @@ fn load_slot<'a>(
     }
 }
 
+fn decode_thumbnail_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    // Decode by signature: new thumbnails are JPEG, legacy ones are PNG.
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    Some((image.width(), image.height(), image.into_raw()))
+}
+
 fn decode_thumbnail(bytes: &[u8]) -> Option<Texture2D> {
-    let image = Image::from_file_with_format(bytes, Some(ImageFormat::Png)).ok()?;
-    Some(Texture2D::from_image(&image))
+    let (width, height, rgba) = decode_thumbnail_rgba(bytes)?;
+    Some(Texture2D::from_rgba8(width as u16, height as u16, &rgba))
 }
 
 fn load_thumbs(store: &Store, theme: &Theme) -> Vec<Option<Texture2D>> {
@@ -1817,14 +1835,7 @@ fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let height = ((width as u64 * source_h as u64 / source_w as u64) as u32).max(1);
     let resized =
         image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Triangle);
-    let mut out = Vec::new();
-    image::DynamicImage::ImageRgba8(resized)
-        .write_to(
-            &mut std::io::Cursor::new(&mut out),
-            image::ImageOutputFormat::Png,
-        )
-        .ok()?;
-    Some(out)
+    crate::thumbnail::fit_for_size(&resized, matches!(size, Thumbnail::Large))
 }
 
 fn read_slots(store: &Store) -> Vec<Option<SaveSlot>> {
@@ -1995,6 +2006,7 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
     match index {
         1 => settings.auto_advance = !settings.auto_advance,
         3 => settings.skip_unread = !settings.skip_unread,
+        6 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
     }
 }
@@ -2102,6 +2114,8 @@ fn apply_still_request<'a>(
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
+            inserts_reset(story.visual());
+            effects_reset(&story.visual().effects);
             anim_reset(AnimPhase::Still);
             true
         }
@@ -2126,15 +2140,64 @@ fn pump(
 ) {
     let music_volume = persistent.settings.music_volume;
     let sound_volume = persistent.settings.sound_volume;
+    let theme_defaults = vn_core::transitions::TransitionDefaults::from_theme(&theme.transitions);
+    let insert_show_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.show));
+    let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
 
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
-            Event::SceneEffect { .. }
-            | Event::InsertShow { .. }
-            | Event::InsertHide { .. }
-            | Event::Hotspots { .. }
-            | Event::SceneChange { .. } => {}
+            Event::SceneEffect {
+                effects,
+                duration_ms,
+                easing,
+            } => {
+                effects_start(effects, duration_ms, easing, effects_instant_flag());
+            }
+            Event::SceneChange { .. } => {
+                effects_reset(&vn_core::model::SceneEffects::default());
+                inserts_reset(story.visual());
+            }
+            Event::InsertShow {
+                insert,
+                asset,
+                character,
+                expression,
+                position,
+                width,
+                height,
+                style,
+                z,
+                transition,
+                ..
+            } => {
+                let state = vn_core::model::InsertState {
+                    insert,
+                    asset,
+                    character,
+                    expression,
+                    position,
+                    width,
+                    height,
+                    style,
+                    z,
+                };
+                insert_show(
+                    state,
+                    transition,
+                    &insert_show_fallback,
+                    effects_instant_flag(),
+                );
+            }
+            Event::InsertHide { insert, transition } => {
+                insert_hide(
+                    &insert,
+                    transition,
+                    &insert_hide_fallback,
+                    effects_instant_flag(),
+                );
+            }
+            Event::Hotspots { .. } => {}
             Event::Camera {
                 zoom,
                 x,
@@ -2610,6 +2673,285 @@ fn draw_all(
     }
 }
 
+static EFFECTS_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn effects_instant_flag() -> bool {
+    EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+struct InsertAnim {
+    state: vn_core::model::InsertState,
+    elapsed_ms: f64,
+    duration_ms: f64,
+    kind: vn_core::model::TransitionKind,
+    easing: vn_core::model::Easing,
+    scale_from: f64,
+    exiting: bool,
+}
+
+thread_local! {
+    static INSERTS: RefCell<Vec<InsertAnim>> = const { RefCell::new(Vec::new()) };
+}
+
+fn inserts_reset(visual: &vn_core::story::VisualState) {
+    let mut list = Vec::new();
+    for id in &visual.insert_order {
+        if let Some(state) = visual.inserts.get(id) {
+            list.push(InsertAnim {
+                state: state.clone(),
+                elapsed_ms: 0.0,
+                duration_ms: 0.0,
+                kind: vn_core::model::TransitionKind::None,
+                easing: vn_core::model::Easing::Linear,
+                scale_from: 0.85,
+                exiting: false,
+            });
+        }
+    }
+    INSERTS.with(|cell| *cell.borrow_mut() = list);
+}
+
+fn insert_show(
+    state: vn_core::model::InsertState,
+    transition: Option<vn_core::model::Transition>,
+    fallback: &vn_core::model::Transition,
+    instant: bool,
+) {
+    let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
+    let duration = if instant { 0.0 } else { tr.duration_ms };
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        list.retain(|a| a.state.insert != state.insert || a.exiting);
+        if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert) {
+            existing.state = state;
+            existing.elapsed_ms = 0.0;
+            existing.duration_ms = duration;
+            existing.kind = tr.kind;
+            existing.easing = tr.easing;
+            existing.scale_from = tr.scale_from;
+            existing.exiting = false;
+        } else {
+            list.push(InsertAnim {
+                state,
+                elapsed_ms: 0.0,
+                duration_ms: duration,
+                kind: tr.kind,
+                easing: tr.easing,
+                scale_from: tr.scale_from,
+                exiting: false,
+            });
+        }
+    });
+}
+
+fn insert_hide(
+    insert: &str,
+    transition: Option<vn_core::model::Transition>,
+    fallback: &vn_core::model::Transition,
+    instant: bool,
+) {
+    let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
+    let duration = if instant { 0.0 } else { tr.duration_ms };
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        if let Some(a) = list
+            .iter_mut()
+            .find(|a| a.state.insert == insert && !a.exiting)
+        {
+            if duration <= 0.0 {
+                list.retain(|a| a.state.insert != insert);
+            } else {
+                a.exiting = true;
+                a.elapsed_ms = 0.0;
+                a.duration_ms = duration;
+                a.kind = tr.kind;
+                a.easing = tr.easing;
+                a.scale_from = tr.scale_to;
+            }
+        }
+    });
+}
+
+fn draw_inserts(
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+    dt_ms: f64,
+    instant: bool,
+) {
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        for a in list.iter_mut() {
+            if instant && a.duration_ms > 0.0 {
+                a.elapsed_ms = a.duration_ms;
+            } else if a.duration_ms > 0.0 {
+                a.elapsed_ms = (a.elapsed_ms + dt_ms.max(0.0)).min(a.duration_ms);
+            }
+        }
+        list.retain(|a| !(a.exiting && a.elapsed_ms >= a.duration_ms));
+        let mut order: Vec<usize> = (0..list.len()).collect();
+        order.sort_by_key(|&i| (list[i].state.z, i));
+        for index in order {
+            let a = &list[index];
+            let state = &a.state;
+            let t = if a.duration_ms <= 0.0 {
+                1.0
+            } else {
+                a.elapsed_ms / a.duration_ms
+            };
+            let t = crate::inserts::ease(a.easing, t);
+            let (alpha, scale) =
+                crate::inserts::transition_factors(a.kind, t, a.exiting, a.scale_from);
+            let Some(asset) = state.asset.as_deref() else {
+                continue;
+            };
+            let texture = textures.get(bundle, asset);
+            let style = theme
+                .inserts
+                .styles
+                .get(&state.style)
+                .or_else(|| theme.inserts.styles.get("default"))
+                .cloned()
+                .unwrap_or_default();
+            let base_w = state.width as f32 * sw;
+            let (aspect, base_h) = match (&texture, state.height) {
+                (_, Some(h)) => (None, h as f32 * sh),
+                (Some(tex), None) if tex.width() > 0.0 => {
+                    (Some(tex.height() / tex.width()), base_w)
+                }
+                _ => (None, base_w),
+            };
+            let w = base_w;
+            let mut h = if aspect.is_some() && state.height.is_none() {
+                base_w
+            } else {
+                base_h
+            };
+            // Content keeps its aspect inside padding; the frame wraps it.
+            if let (Some(a), None) = (aspect, state.height) {
+                h = (base_w) * a;
+            }
+            let outer_w = w * scale as f32;
+            let outer_h = h * scale as f32;
+            let cx = state.position.x as f32 * sw;
+            let cy = state.position.y as f32 * sh;
+            let outer = Area {
+                x: cx - outer_w / 2.0,
+                y: cy - outer_h / 2.0,
+                w: outer_w,
+                h: outer_h,
+            };
+            if let Some(shadow) = &style.shadow {
+                // Cheap soft shadow without an extra RT: a few expanding
+                // translucent rectangles approximating the blur radius.
+                let layers = 4;
+                let blur = layout.w(shadow.blur).max(0.0);
+                for layer in (1..=layers).rev() {
+                    let spread = blur * layer as f32 / layers as f32;
+                    let mut color = theme_color(&shadow.color);
+                    color.a *= alpha as f32 * (1.0 / layers as f32);
+                    draw_rectangle(
+                        outer.x + layout.w(shadow.offset_x) - spread,
+                        outer.y + layout.h(shadow.offset_y) - spread,
+                        outer.w + spread * 2.0,
+                        outer.h + spread * 2.0,
+                        color,
+                    );
+                }
+            }
+            draw_panel(
+                outer,
+                style.background.as_deref().unwrap_or("#000000"),
+                style.opacity * alpha as f64,
+                style.frame.as_deref(),
+                &style.slice,
+                &style.border,
+                bundle,
+                textures,
+                layout,
+            );
+            if let Some(tex) = &texture {
+                let (cx, cy, cw, ch) = crate::inserts::padded_rect(
+                    outer.x,
+                    outer.y,
+                    outer.w,
+                    outer.h,
+                    layout.w(style.padding.left) * scale as f32,
+                    layout.w(style.padding.right) * scale as f32,
+                    layout.h(style.padding.top) * scale as f32,
+                    layout.h(style.padding.bottom) * scale as f32,
+                );
+                let content = Area {
+                    x: cx,
+                    y: cy,
+                    w: cw,
+                    h: ch,
+                };
+                let (dx, dy, dw, dh) =
+                    crate::inserts::contain_rect(content.w, content.h, tex.width(), tex.height());
+                let dst = Area {
+                    x: content.x + dx,
+                    y: content.y + dy,
+                    w: dw,
+                    h: dh,
+                };
+                let mut tint = WHITE;
+                tint.a = (style.opacity * alpha) as f32;
+                draw_texture_ex(
+                    tex,
+                    dst.x,
+                    dst.y,
+                    tint,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(dst.w, dst.h)),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    });
+}
+
+fn effects_finish_if_active() {
+    EFFECTS.with(|cell| cell.borrow_mut().finish());
+}
+
+fn effects_set_instant(instant: bool) {
+    EFFECTS_INSTANT.store(instant, std::sync::atomic::Ordering::Relaxed);
+}
+
+thread_local! {
+    static EFFECTS: RefCell<crate::effects::EffectsAnim> =
+        RefCell::new(crate::effects::EffectsAnim::default());
+}
+
+fn effects_reset(settled: &vn_core::model::SceneEffects) {
+    EFFECTS.with(|cell| cell.borrow_mut().snap(settled));
+}
+
+fn effects_start(
+    target: vn_core::model::SceneEffects,
+    duration_ms: u32,
+    easing: vn_core::model::Easing,
+    instant: bool,
+) {
+    EFFECTS.with(|cell| {
+        cell.borrow_mut()
+            .start(target, duration_ms, easing, instant)
+    });
+}
+
+fn effects_tick(dt_ms: f64) {
+    EFFECTS.with(|cell| cell.borrow_mut().tick(dt_ms));
+}
+
+fn effects_current() -> vn_core::model::SceneEffects {
+    EFFECTS.with(|cell| cell.borrow().current().clone())
+}
+
 struct CameraAnim {
     current: CameraState,
     from: CameraState,
@@ -2877,6 +3219,10 @@ fn draw_world(
     sh: f32,
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
+    if crate::preview::still() {
+        effects_reset(&story.visual().effects);
+    }
+    effects_tick(get_frame_time() as f64 * 1000.0);
     let visual = story.visual();
     let (requested, shake_x, shake_y) = camera_view();
     anim_begin_frame(get_frame_time() as f64 * 1000.0);
@@ -2920,6 +3266,23 @@ fn draw_world(
         ),
         _ => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
     };
+    let effects = effects_current();
+    let tint_rgb = effects
+        .tint
+        .as_deref()
+        .and_then(parse_hex_color)
+        .map(|c| [c.r, c.g, c.b])
+        .unwrap_or([0.0, 0.0, 0.0]);
+    let blur_settings = crate::blur::BlurSettings {
+        blur: effects.blur,
+        dim: effects.dim,
+        tint: effects.tint.clone(),
+        tint_strength: effects.tint_strength,
+        desaturate: effects.desaturate,
+    };
+    let use_gpu =
+        (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
+            && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     if let Some((texture, def, frame)) = &bg_anim {
         let (lw, lh) = def.logical_dimensions();
         let scale = (sw / lw as f32).max(sh / lh as f32);
@@ -2933,8 +3296,41 @@ fn draw_world(
     } else if let Some(texture) = &background {
         draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
     }
+    if use_gpu {
+        crate::blur::gpu_finish(
+            sw.round().max(1.0) as u32,
+            sh.round().max(1.0) as u32,
+            &blur_settings,
+            tint_rgb,
+        );
+    } else if effects.dim > 0.0 {
+        draw_rectangle(
+            0.0,
+            0.0,
+            sw,
+            sh,
+            Color::from_rgba(0, 0, 0, (effects.dim * 255.0).round() as u8),
+        );
+    }
+    if !use_gpu && effects.tint_strength > 0.0 {
+        if let Some(tint) = effects.tint.as_deref() {
+            let mut color = theme_color(tint);
+            color.a = effects.tint_strength as f32;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
+        }
+    }
     draw_sprites(
         visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+    );
+    draw_inserts(
+        bundle,
+        textures,
+        theme,
+        layout,
+        sw,
+        sh,
+        get_frame_time() as f64 * 1000.0,
+        effects_instant_flag(),
     );
 
     match screen {
@@ -4521,6 +4917,7 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
         strings.settings.skip_unread.clone(),
         strings.settings.music_volume.clone(),
         strings.settings.sound_volume.clone(),
+        strings.settings.reduce_motion.clone(),
         strings.menu.back.clone(),
     ]
 }
@@ -4708,10 +5105,11 @@ fn draw_settings(
                 }
             }
             None => {
-                let on = if index == 1 {
-                    settings.auto_advance
-                } else {
-                    settings.skip_unread
+                let on = match index {
+                    1 => settings.auto_advance,
+                    3 => settings.skip_unread,
+                    6 => settings.reduce_motion,
+                    _ => false,
                 };
                 let switch = Rect {
                     x: row.x + row.w - layout.w(18.0) - layout.w(checkbox.width),
@@ -5888,6 +6286,8 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
+        toggle_setting(&mut settings, 6);
+        assert!(settings.reduce_motion);
     }
 
     #[test]
@@ -6495,5 +6895,26 @@ mod tests {
         let buttons = quick_buttons(&theme);
         assert_eq!(buttons.len(), 1);
         assert_eq!(buttons[0].action, QuickAction::Save);
+    }
+    #[test]
+    fn thumbnails_decode_new_jpeg_and_legacy_png() {
+        let src = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+        let jpeg = crate::thumbnail::fit_for_size(&src, false).expect("jpeg");
+        assert!(
+            decode_thumbnail_rgba(&jpeg).is_some(),
+            "new JPEG thumbnail decodes"
+        );
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(src)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                image::ImageOutputFormat::Png,
+            )
+            .unwrap();
+        assert!(
+            decode_thumbnail_rgba(&png).is_some(),
+            "legacy PNG thumbnail decodes"
+        );
+        assert!(decode_thumbnail_rgba(b"not an image").is_none());
     }
 }

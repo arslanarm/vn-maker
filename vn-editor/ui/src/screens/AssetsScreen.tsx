@@ -4,6 +4,10 @@ import { t } from "../i18n";
 import { invalidateAllPreviews } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
+import { AnimatedImage } from "../components/AnimatedImage";
+import { AnimationImportDialog } from "../components/AnimationImportDialog";
+import type { AnimationInfo, AnimationImportResult } from "../api/types";
+import { estimateAnimationMemory } from "../assets/animation";
 
 const KINDS = [
   { id: "image", labelKey: "assets.kind.image" },
@@ -13,8 +17,10 @@ const KINDS = [
 
 type Kind = (typeof KINDS)[number]["id"];
 
-function assetKindLabel(kind: AssetEntry["kind"]): string {
+function assetKindLabel(kind: AssetEntry["kind"], source = false): string {
+  if (source) return t("assets.kind.source");
   switch (kind) {
+    case "animation": return t("assets.kind.animation");
     case "image": return t("assets.kind.image");
     case "audio": return t("assets.kind.audio");
     case "font": return t("assets.kind.font");
@@ -42,6 +48,28 @@ function Thumb({ path }: { path: string }) {
   return url ? <img className="thumb" src={url} alt="" /> : <div className="thumb" aria-hidden="true" />;
 }
 
+function AnimationSummary({ asset }: { asset: string }) {
+  const api = useEditor((state) => state.api);
+  const [info, setInfo] = useState<AnimationInfo | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void api.animationInfo(asset).then((value) => { if (alive) setInfo(value); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [api, asset]);
+  if (!info) return null;
+  const estimate = estimateAnimationMemory(info);
+  return (
+    <div className="animation-summary" data-testid="animation-summary">
+      <span className="muted">
+        {t("animation.frames")}: {info.frame_count} · {info.width}×{info.height} · {info.fps ?? 12} fps · {info.mode} · ×{info.scale}
+      </span>
+      <span className="muted">{info.delays_ms?.length ? t("animation.previewFrame", { index: 1, count: info.frame_count }) : ""}</span>
+      <span className="muted">{t("animation.estimate", { frames: info.frame_count, width: estimate.width, height: estimate.height, mb: estimate.mb.toFixed(1) })}</span>
+      <span className="warning-text">{t("animation.fullscreenWarning")}</span>
+    </div>
+  );
+}
+
 export function AssetsScreen() {
   const { snapshot, api, infoMock } = useEditor();
   const [open, setOpen] = useState(false);
@@ -53,6 +81,7 @@ export function AssetsScreen() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
+  const [animationOpen, setAnimationOpen] = useState(false);
 
   useEffect(() => {
     const receive = (event: Event) => {
@@ -173,9 +202,14 @@ export function AssetsScreen() {
     <section className="panel grow assets-panel">
       <div className="row spread">
         <h2>{t("assets.title")}</h2>
-        <button className="primary" onClick={() => setOpen(true)}>
-          {t("assets.import")}
-        </button>
+        <div className="row">
+          <button className="primary" onClick={() => setOpen(true)}>
+            {t("assets.import")}
+          </button>
+          <button className="primary" onClick={() => setAnimationOpen(true)} data-testid="import-animation">
+            {t("assets.importAnimation")}
+          </button>
+        </div>
       </div>
       <p className="muted">{t("assets.dropHint")}</p>
       {snapshot.assets.length === 0 ? (
@@ -184,18 +218,27 @@ export function AssetsScreen() {
         <ul className="asset-grid">
           {snapshot.assets.map((asset) => (
             <li key={asset.path} className="asset-card">
-              {asset.kind === "image" ? <Thumb path={asset.path} /> : <div className="thumb kind">{assetKindLabel(asset.kind)}</div>}
+              {asset.kind === "animation" ? (
+                <AnimatedImage asset={asset.path} className="thumb" />
+              ) : asset.kind === "image" ? (
+                <Thumb path={asset.path} />
+              ) : (
+                <div className="thumb kind">{assetKindLabel(asset.kind, asset.animation_source)}</div>
+              )}
               <strong>{asset.path.split("/").pop()}</strong>
               <span className="muted">{asset.path}</span>
               <span className="muted">{asset.bytes} B</span>
-              <div className="row">
-                <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); }}>
-                  {t("common.rename")}
-                </button>
-                <button className="small danger" onClick={() => void remove(asset, false)}>
-                  {t("common.delete")}
-                </button>
-              </div>
+              {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
+              {!asset.animation_source && (
+                <div className="row">
+                  <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); }}>
+                    {t("common.rename")}
+                  </button>
+                  <button className="small danger" onClick={() => void remove(asset, false)}>
+                    {t("common.delete")}
+                  </button>
+                </div>
+              )}
               {renaming === asset.path && (
                 <div className="row">
                   <input value={newName} onChange={(event) => setNewName(event.target.value)} aria-label={t("assets.newName", { path: asset.path })} />
@@ -214,6 +257,21 @@ export function AssetsScreen() {
             </li>
           ))}
         </ul>
+      )}
+
+      {animationOpen && (
+        <AnimationImportDialog
+          onClose={() => setAnimationOpen(false)}
+          onImported={(result: AnimationImportResult) => {
+            setAnimationOpen(false);
+            setReport({
+              imported: [result.asset],
+              skipped: [],
+              errors: result.issues.map((issue) => issue.message),
+            });
+            void refresh();
+          }}
+        />
       )}
 
       {open && (

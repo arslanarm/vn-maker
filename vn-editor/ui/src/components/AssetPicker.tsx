@@ -11,6 +11,7 @@ import { invalidateAllPreviews, invalidatePreview, previewFor } from "../assets/
 import { t } from "../i18n";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
+import { AnimatedImage } from "./AnimatedImage";
 
 export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -428,7 +429,7 @@ export function AssetPicker({
                           if (event.key === "Enter") choose(asset.path);
                         }}
                       >
-                        <AssetThumb asset={asset} lazy />
+                        {asset.kind === "animation" ? <AnimatedImage asset={asset.path} className="asset-thumb" /> : <AssetThumb asset={asset} lazy />}
                         <span>{assetFileName(asset.path)}</span>
                       </button>
                     ))}

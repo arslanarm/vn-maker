@@ -1,0 +1,95 @@
+# Author guide: styled text, scene effects, inserts and captions
+
+Everything here is edited with forms in the editor (Line step, choice labels,
+**Add step → Scene effect / Insert show / Insert hide**, Theme → insert and
+caption styles). You never have to write code; the examples below show what the
+forms put into the project files.
+
+## Styled text in lines, captions and choice labels
+
+In the line text box, select a word and use the toolbar (or Ctrl/Cmd+B, I, U).
+The editor inserts tags around the selection:
+
+| Tag | Effect |
+| --- | --- |
+| `{b}…{/b}` | bold |
+| `{i}…{/i}` | italic |
+| `{u}…{/u}` | underline |
+| `{s}…{/s}` | strikethrough |
+| `{color=#ff3333}…{/color}` | text colour (`#rgb` or `#rrggbb`) |
+| `{size=150%}…{/size}` | relative size, 50–200% |
+| `{font=ui}…{/font}` | use a theme font role (`dialogue`, `name`, `ui`) or a player font choice |
+| `{shake=8}…{/shake}` | per-letter jitter, 1–25 (default 8) |
+| `{wave=10}…{/wave}` | gentle vertical wave, 1–50 (default 10) |
+
+- Write `{{` for a literal `{` (for example `{{sigh}` shows `{sigh}`). When an
+  older project is upgraded, existing `{` characters are escaped automatically.
+- Tags may be nested. Bold and italic use a real font face when the theme
+  provides one, otherwise the player draws a faux style (the export report warns
+  when a custom font has no bold/italic face).
+- `{shake}` and `{wave}` animate during playback, stay still in the backlog,
+  still previews and screenshots, and are disabled by the **Reduce motion**
+  setting.
+- Choice labels accept the same style and motion tags. Timing tags are not
+  allowed in choices (validation reports them).
+
+### Pauses and text speed (line text only)
+
+- `{w=2.0}` pauses the typewriter (and auto-advance) for that many seconds;
+  range 0–10.
+- `{speed=2}` multiplies reveal speed inside `{speed}…{/speed}`; range 0.25–4.
+- Clicking or pressing Space/Enter while a line is revealing or paused shows the
+  whole page immediately and skips the remaining pauses; the next click moves on.
+- Skip (Ctrl or the Skip toggle) also ignores pauses.
+- Saving during a pause stores the line text; loading shows the line fully
+  revealed with pauses completed.
+
+## Scene effects
+
+Add **Scene effect** as a step (`scene_effect`). It filters the **background
+only** — character sprites, inserts and menus stay sharp.
+
+- Blur 0–24, Dim 0–1, Tint (`#rrggbb`) + Tint strength 0–1, Desaturate 0–1.
+- Duration 0–5000 ms and easing (`linear`, `ease_in`, `ease_out`, `ease_in_out`).
+  Omitted properties keep their current value; an effect animates from the
+  current values to the new ones.
+- Effects apply after the camera in screen space, and reset when a new scene
+  starts. They stay in effect while the scene continues (so a following line
+  shows the blurred/dimmed background).
+- With **Reduce motion**, Skip or a still preview, transitions snap to their end
+  state instead of animating; loading a save restores the settled effect.
+
+## Image inserts
+
+- **Insert show** (`insert_show`): give the insert an id (for example `mug`),
+  pick an image, position (X/Y as fractions of the frame, default centre),
+  width fraction (for example `0.24`), optional height, theme style (see Theme →
+  inserts) and z-order. Showing the same id again replaces it. An insert can
+  instead be linked to a character and expression (no image asset).
+- **Insert hide** (`insert_hide`) removes it, optionally with a transition.
+- Inserts draw above sprites and below dialogue/choices/menus; they are saved,
+  shown in thumbnails/previews, and reset at scene start. They never take clicks.
+- Transition kind (`none`, `fade`, `dissolve`, `slide`, `zoom`, `fade_zoom`),
+  duration and easing are edited in the step form; leave a field empty to inherit
+  the theme transition (default fade 200 ms). Scale-from/to apply only to `zoom`
+  and `fade_zoom`.
+
+## Caption lines
+
+Select a Line step and choose **Caption** instead of the dialogue box.
+
+- A caption is large text drawn directly over the scene (no dialogue box, name
+  plate or continue arrow). It is centred according to the theme caption style
+  (Theme → captions): font, size 12–240, colour, letter spacing, line spacing,
+  outline, shadow, position, max width/height and alignment.
+- A caption is narration: the speaker field is hidden and a speaker on a caption
+  is a validation error.
+- Long captions wrap and paginate; **H** hides the caption and the quick menu,
+  pressing **H** or clicking while hidden brings the caption back without
+  advancing. A caption hides automatically when a choice appears.
+- The backlog lists captions as narration and keeps their styles (motion tags
+  are shown still).
+- Saves do not store caption settings; on load the caption style is taken from
+  the project step, so changing a caption style updates existing saves.
+- Caption text is included in font subsetting for the caption style's font, so
+  captions are checked for missing glyphs at export just like dialogue.

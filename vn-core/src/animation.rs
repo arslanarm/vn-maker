@@ -384,13 +384,14 @@ fn validate_dims(
 
 /// Raw animated GIF info hint (emitted by import/export after decoding).
 pub fn animated_gif_hint(path: &str, frames: u32) -> Issue {
+    let suffix = if frames >= 513 { "+" } else { "" };
     issue(
         IssueKind::AnimatedGifRaw,
         Severity::Warning,
         path,
         "raw_gif",
-        format!("`{path}` is an animated GIF ({frames} frames) — import it as an animation asset."),
-        &[("frames", &frames.to_string())],
+        format!("`{path}` is an animated GIF ({frames}{suffix} frames) — import it as an animation asset."),
+        &[("frames", &format!("{frames}{suffix}"))],
     )
 }
 
@@ -596,5 +597,26 @@ mod tests {
             Some("assets/images/raw.gif")
         );
         assert_eq!(hint.params.get("frames").map(String::as_str), Some("12"));
+    }
+}
+
+#[cfg(test)]
+mod gif_hint_tests {
+    use super::*;
+
+    #[test]
+    fn gif_hint_marks_the_frame_limit() {
+        let at_limit = animated_gif_hint("assets/images/raw.gif", 513);
+        assert_eq!(
+            at_limit.params.get("frames").map(String::as_str),
+            Some("513+")
+        );
+        assert!(
+            at_limit.message.contains("513+ frames"),
+            "{}",
+            at_limit.message
+        );
+        let small = animated_gif_hint("assets/images/raw.gif", 12);
+        assert_eq!(small.params.get("frames").map(String::as_str), Some("12"));
     }
 }

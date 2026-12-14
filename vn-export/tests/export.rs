@@ -2049,3 +2049,43 @@ fn player_choice_roles_add_coverage_and_route_bold_to_faces() {
     assert!(notices.contains("font choice reader"), "{notices}");
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn raw_gif_hint_reports_real_frame_count() {
+    let dir = temp_dir("raw-gif-count");
+    let project = dir.join("project");
+    minimal_project(&project, "");
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut encoder = image::codecs::gif::GifEncoder::new(&mut out);
+        for color in [[255u8, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]] {
+            let frame = image::Frame::from_parts(
+                image::RgbaImage::from_pixel(4, 4, image::Rgba(color)),
+                0,
+                0,
+                image::Delay::from_numer_denom_ms(80, 1),
+            );
+            encoder.encode_frame(frame).unwrap();
+        }
+    }
+    let gif = out.into_inner();
+    write(&project.join("assets/images/raw.gif"), &gif);
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    let hint = report
+        .warnings
+        .iter()
+        .find(|w| w.kind == IssueKind::AnimatedGifRaw)
+        .expect("gif hint");
+    assert_eq!(hint.params.get("frames").map(String::as_str), Some("3"));
+    std::fs::remove_dir_all(dir).ok();
+}

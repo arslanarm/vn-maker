@@ -233,6 +233,15 @@ pub fn transition_theme_patch(theme_json: &str, category: &str) -> String {
     serde_json::to_string(&patch).unwrap_or_else(error_json)
 }
 
+/// Core info hint for a raw animated GIF (`animated_gif_hint`), as JSON Issue.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn animated_gif_hint(path: &str, frames: u32) -> String {
+    match serde_json::to_string(&vn_core::animation::animated_gif_hint(path, frames)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
 /// Parse rich text leniently into runs, controls, tags, plain text and
 /// diagnostics with source spans. Always returns JSON for the editor.
 #[wasm_bindgen::prelude::wasm_bindgen]

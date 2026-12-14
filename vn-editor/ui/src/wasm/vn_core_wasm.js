@@ -1,6 +1,28 @@
 /* @ts-self-types="./vn_core_wasm.d.ts" */
 
 /**
+ * Core info hint for a raw animated GIF (`animated_gif_hint`), as JSON Issue.
+ * @param {string} path
+ * @param {number} frames
+ * @returns {string}
+ */
+export function animated_gif_hint(path, frames) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const val2 = +frames;
+        const ptr0 = passStringToWasm0(path, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.animated_gif_hint(ptr0, len0, val2);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * Parse rich text leniently into runs, controls, tags, plain text and
  * diagnostics with source spans. Always returns JSON for the editor.
  * @param {string} text

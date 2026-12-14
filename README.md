@@ -17,6 +17,10 @@ scripts/     check.sh — the full CI-shaped check
 
 See the project wiki for the architecture, plan and decisions.
 
+## Author guide
+
+- [Styled text, scene effects, inserts and captions](docs/authoring-text-and-effects.md)
+
 ## Check (must pass before review)
 
 ```

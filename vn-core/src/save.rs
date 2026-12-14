@@ -21,7 +21,7 @@ use crate::story::{
 /// Version of the [`SaveSlot`] JSON.
 pub const SAVE_FORMAT_VERSION: u32 = 3;
 /// Version of the [`Persistent`] JSON.
-pub const PERSISTENT_FORMAT_VERSION: u32 = 1;
+pub const PERSISTENT_FORMAT_VERSION: u32 = 2;
 
 /// A problem loading or saving player data.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,7 +171,26 @@ pub struct Settings {
     pub music_volume: f32,
     /// 0.0..=1.0.
     pub sound_volume: f32,
+    /// Persistent v2 settings (defaults keep v1 behaviour).
+    pub master_volume: f32,
+    pub voice_volume: f32,
+    pub mute_all: bool,
+    pub fullscreen: bool,
+    pub skip_after_choices: bool,
+    /// Accessibility: skip scene-effect animations and show settled values.
+    #[serde(default)]
+    pub reduce_motion: bool,
+    #[serde(default = "default_text_scale")]
+    pub text_scale: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_font: Option<String>,
 }
+
+fn default_text_scale() -> f32 {
+    1.0
+}
+
+pub const TEXT_SCALES: [f32; 3] = [1.0, 1.25, 1.5];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -182,6 +201,14 @@ impl Default for Settings {
             skip_unread: false,
             music_volume: 0.8,
             sound_volume: 0.8,
+            master_volume: 1.0,
+            voice_volume: 1.0,
+            mute_all: false,
+            fullscreen: false,
+            skip_after_choices: false,
+            reduce_motion: false,
+            text_scale: 1.0,
+            player_font: None,
         }
     }
 }
@@ -206,8 +233,32 @@ impl Settings {
                 .clamp(0.0, 1.0),
             sound_volume: finite_or(self.sound_volume, Self::default().sound_volume)
                 .clamp(0.0, 1.0),
+            master_volume: finite_or(self.master_volume, Self::default().master_volume)
+                .clamp(0.0, 1.0),
+            voice_volume: finite_or(self.voice_volume, Self::default().voice_volume)
+                .clamp(0.0, 1.0),
+            mute_all: self.mute_all,
+            fullscreen: self.fullscreen,
+            skip_after_choices: self.skip_after_choices,
+            reduce_motion: self.reduce_motion,
+            text_scale: nearest_text_scale(self.text_scale),
+            player_font: self
+                .player_font
+                .as_ref()
+                .map(|id| id.trim().to_string())
+                .filter(|id| !id.is_empty()),
         }
     }
+}
+
+fn nearest_text_scale(value: f32) -> f32 {
+    if !value.is_finite() {
+        return 1.0;
+    }
+    TEXT_SCALES
+        .into_iter()
+        .min_by(|a, b| (a - value).abs().partial_cmp(&(b - value).abs()).unwrap())
+        .unwrap_or(1.0)
 }
 
 fn finite_or(value: f32, fallback: f32) -> f32 {
@@ -226,6 +277,8 @@ pub struct Persistent {
     pub seen_lines: BTreeSet<LineKey>,
     #[serde(default)]
     pub settings: Settings,
+    #[serde(default)]
+    pub achievements: BTreeSet<String>,
 }
 
 impl Default for Persistent {
@@ -234,6 +287,7 @@ impl Default for Persistent {
             format_version: PERSISTENT_FORMAT_VERSION,
             seen_lines: BTreeSet::new(),
             settings: Settings::default(),
+            achievements: BTreeSet::new(),
         }
     }
 }
@@ -283,6 +337,14 @@ impl Persistent {
 
     pub fn is_seen(&self, key: &LineKey) -> bool {
         self.seen_lines.contains(key)
+    }
+
+    pub fn unlock_achievement(&mut self, id: impl Into<String>) -> bool {
+        self.achievements.insert(id.into())
+    }
+
+    pub fn is_achievement_unlocked(&self, id: &str) -> bool {
+        self.achievements.contains(id)
     }
 }
 
@@ -709,6 +771,7 @@ fn migrate_persistent(value: Value, from: u32) -> Result<Value, SaveError> {
     while version < PERSISTENT_FORMAT_VERSION {
         value = match version {
             0 => migrate_persistent_0_to_1(value)?,
+            1 => migrate_persistent_1_to_2(value)?,
             other => {
                 return Err(SaveError::Parse {
                     message: format!("no persistent-data migration from version {other}"),
@@ -730,9 +793,17 @@ fn migrate_persistent_0_to_1(value: Value) -> Result<Value, SaveError> {
     if let Some(seen) = map.remove("seen") {
         map.insert("seen_lines".into(), seen);
     }
-    map.insert(
-        "format_version".into(),
-        Value::from(PERSISTENT_FORMAT_VERSION),
-    );
+    map.insert("format_version".into(), Value::from(1));
+    Ok(Value::Object(map))
+}
+
+/// v1 → v2 adds the new settings and achievements; serde defaults fill them.
+fn migrate_persistent_1_to_2(value: Value) -> Result<Value, SaveError> {
+    let Value::Object(mut map) = value else {
+        return Err(SaveError::Parse {
+            message: "persistent data must be a JSON object".into(),
+        });
+    };
+    map.insert("format_version".into(), Value::from(2));
     Ok(Value::Object(map))
 }
