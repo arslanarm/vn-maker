@@ -262,54 +262,62 @@ fn static_strings(files: &BTreeMap<String, Vec<u8>>, project: &Project) -> BTree
     out
 }
 
-fn scene_exit_targets(scene: &vn_core::Scene) -> Vec<String> {
-    let mut targets = Vec::new();
-    for step in &scene.steps {
-        match step {
-            vn_core::Step::Jump { to, .. } => targets.push(to.clone()),
-            vn_core::Step::Hotspots {
-                hotspots, views, ..
-            } => {
-                let mut add = |list: &[vn_core::Hotspot]| {
-                    for h in list {
-                        if let Some(vn_core::HotspotThen::Goto { goto }) = &h.then {
-                            targets.push(goto.clone());
-                        }
+type SpriteSet = BTreeSet<(String, String)>;
+
+fn propagate_sprites(
+    entries: &mut BTreeMap<String, SpriteSet>,
+    target: &str,
+    sprites: &SpriteSet,
+    changed: &mut bool,
+) {
+    if let Some(entry) = entries.get_mut(target) {
+        for sprite in sprites {
+            if entry.insert(sprite.clone()) {
+                *changed = true;
+            }
+        }
+    }
+}
+
+fn apply_examine_sprites(sprites: &mut SpriteSet, list: &[vn_core::Hotspot]) {
+    // Examine substeps normally cannot show/hide, but if they do, union both
+    // outcomes conservatively so the budget never undercounts.
+    for hotspot in list {
+        if let Some(vn_core::HotspotThen::Examine { examine }) = &hotspot.then {
+            let mut after = sprites.clone();
+            for step in &examine.steps {
+                match step {
+                    vn_core::Step::Show {
+                        character,
+                        expression,
+                        ..
+                    } => {
+                        after.insert((character.clone(), expression.clone()));
                     }
-                };
-                add(hotspots);
-                for view in views {
-                    add(&view.hotspots);
+                    vn_core::Step::Hide { character, .. } => {
+                        after.retain(|(c, _)| c != character);
+                    }
+                    _ => {}
                 }
             }
-            _ => {}
+            sprites.extend(after);
         }
     }
-    match &scene.exit {
-        vn_core::Exit::Goto { scene } => targets.push(scene.clone()),
-        vn_core::Exit::Branch { cases, default } => {
-            targets.push(default.clone());
-            targets.extend(cases.iter().map(|c| c.target.clone()));
-        }
-        vn_core::Exit::Choice { options } => {
-            targets.extend(options.iter().map(|o| o.target.clone()))
-        }
-        vn_core::Exit::End => {}
-    }
-    targets
 }
 
 fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>> {
     // Sprites persist across scenes (unlike camera/effects/inserts), so a
     // scene's resident set includes animated expressions of carried sprites.
-    // Dataflow over scene entries; the start scene always enters blank.
-    let mut entries: BTreeMap<String, BTreeMap<String, String>> = project
+    // Conservative monotone dataflow over (character, expression) pairs:
+    // entry sets are unions over all incoming transitions, including steps in
+    // the middle of a scene (Jump / choice goto / hotspot goto) and returns to
+    // the start scene.
+    let mut entries: BTreeMap<String, SpriteSet> = project
         .scenes
         .keys()
-        .map(|id| (id.clone(), BTreeMap::new()))
+        .map(|id| (id.clone(), SpriteSet::new()))
         .collect();
-    let start_scene = project.meta.start_scene.clone();
-    let rounds = project.scenes.len().max(1) + 2;
+    let rounds = project.scenes.len().max(1) * 2 + 2;
     for _ in 0..rounds {
         let mut changed = false;
         for (scene_id, scene) in &project.scenes {
@@ -321,26 +329,61 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
                         expression,
                         ..
                     } => {
-                        sprites.insert(character.clone(), expression.clone());
+                        sprites.insert((character.clone(), expression.clone()));
                     }
                     vn_core::Step::Hide { character, .. } => {
-                        sprites.remove(character);
+                        sprites.retain(|(c, _)| c != character);
+                    }
+                    vn_core::Step::Jump { to, .. } => {
+                        propagate_sprites(&mut entries, to, &sprites, &mut changed);
+                    }
+                    vn_core::Step::Choice { options, .. } => {
+                        for option in options {
+                            if let vn_core::StepThen::Goto { goto } = &option.then {
+                                propagate_sprites(&mut entries, goto, &sprites, &mut changed);
+                            }
+                        }
+                    }
+                    vn_core::Step::Hotspots {
+                        hotspots, views, ..
+                    } => {
+                        apply_examine_sprites(&mut sprites, hotspots);
+                        for view in views {
+                            apply_examine_sprites(&mut sprites, &view.hotspots);
+                        }
+                        let mut gotos: Vec<String> = Vec::new();
+                        let mut collect = |list: &[vn_core::Hotspot]| {
+                            for h in list {
+                                if let Some(vn_core::HotspotThen::Goto { goto }) = &h.then {
+                                    gotos.push(goto.clone());
+                                }
+                            }
+                        };
+                        collect(hotspots);
+                        for view in views {
+                            collect(&view.hotspots);
+                        }
+                        for goto in gotos {
+                            propagate_sprites(&mut entries, &goto, &sprites, &mut changed);
+                        }
                     }
                     _ => {}
                 }
             }
-            for target in scene_exit_targets(scene) {
-                if target == start_scene {
-                    continue;
+            let mut targets = Vec::new();
+            match &scene.exit {
+                vn_core::Exit::Goto { scene } => targets.push(scene.clone()),
+                vn_core::Exit::Branch { cases, default } => {
+                    targets.push(default.clone());
+                    targets.extend(cases.iter().map(|c| c.target.clone()));
                 }
-                if let Some(entry) = entries.get_mut(&target) {
-                    for (character, expression) in &sprites {
-                        if entry.get(character) != Some(expression) {
-                            entry.insert(character.clone(), expression.clone());
-                            changed = true;
-                        }
-                    }
+                vn_core::Exit::Choice { options } => {
+                    targets.extend(options.iter().map(|o| o.target.clone()));
                 }
+                vn_core::Exit::End => {}
+            }
+            for target in targets {
+                propagate_sprites(&mut entries, &target, &sprites, &mut changed);
             }
         }
         if !changed {
@@ -350,8 +393,8 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
     let mut out = BTreeMap::new();
     for (scene_id, scene) in &project.scenes {
         let mut refs = BTreeSet::new();
-        if let Some(files) = entries.get(scene_id) {
-            for (character, expression) in files {
+        if let Some(sprites) = entries.get(scene_id) {
+            for (character, expression) in sprites {
                 if let Some(path) = project
                     .characters
                     .get(character)
@@ -384,7 +427,6 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
                     }
                 }
                 vn_core::Step::InsertShow {
-                    insert: _,
                     asset,
                     character,
                     expression,
@@ -728,6 +770,86 @@ mod carry_tests {
             paths
                 .get("c")
                 .is_some_and(|r| r.contains("assets/images/anna.anim.json")),
+            "{paths:?}"
+        );
+    }
+    fn project_with(char_exprs: &str, scenes: &[(&str, &str)]) -> Project {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            r#"{"format_version":7,"title":"T","start_scene":"start","variables":[]}"#.into(),
+        );
+        files.insert(
+            "characters/anna.json".into(),
+            format!(r#"{{"id":"anna","display_name":"Anna","expressions":{{{char_exprs}}}}}"#),
+        );
+        for (id, scene) in scenes {
+            files.insert(format!("scenes/{id}.json"), (*scene).to_string());
+        }
+        Project::from_files(files).unwrap()
+    }
+
+    #[test]
+    fn budget_carries_sprites_through_choice_jump_and_cycles() {
+        let exprs =
+            r#""idle":"assets/images/idle.anim.json","talk":"assets/images/talk.anim.json""#;
+        // Step choice goto carries sprite to next scene.
+        let a = r#"{"id":"start","title":"A","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"show","id":"s","character":"anna","expression":"idle","position":"center"},
+            {"type":"choice","id":"c","options":[{"label":"go","then":{"goto":"choice_next"}}]}
+        ],"exit":{"type":"end"}}"#;
+        let next = r#"{"id":"choice_next","title":"N","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"background","id":"bg","asset":"assets/images/bg.png"}],"exit":{"type":"end"}}"#;
+        let p = project_with(exprs, &[("start", a), ("choice_next", next)]);
+        let paths = scene_animation_paths(&p);
+        assert!(
+            paths["choice_next"].contains("assets/images/idle.anim.json"),
+            "{paths:?}"
+        );
+
+        // Jump in the middle of a scene carries sprites BEFORE a later Hide.
+        let jump_scene = r#"{"id":"start","title":"A","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"show","id":"s","character":"anna","expression":"idle","position":"center"},
+            {"type":"jump","id":"j","to":"jumped"},
+            {"type":"hide","id":"h","character":"anna"}
+        ],"exit":{"type":"end"}}"#;
+        let jumped = r#"{"id":"jumped","title":"J","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"background","id":"bg","asset":"assets/images/bg.png"}],"exit":{"type":"end"}}"#;
+        let p = project_with(exprs, &[("start", jump_scene), ("jumped", jumped)]);
+        let paths = scene_animation_paths(&p);
+        assert!(
+            paths["jumped"].contains("assets/images/idle.anim.json"),
+            "{paths:?}"
+        );
+
+        // Two predecessors with different expressions of the same character: both count.
+        let p1 = r#"{"id":"p1","title":"P1","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"show","id":"s","character":"anna","expression":"idle","position":"center"}],"exit":{"type":"goto","scene":"merge"}}"#;
+        let p2 = r#"{"id":"p2","title":"P2","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"show","id":"s","character":"anna","expression":"talk","position":"center"}],"exit":{"type":"goto","scene":"merge"}}"#;
+        let merge = r#"{"id":"merge","title":"M","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"background","id":"bg","asset":"assets/images/bg.png"}],"exit":{"type":"end"}}"#;
+        let start = r#"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"choice","id":"c","options":[{"label":"1","then":{"goto":"p1"}},{"label":"2","then":{"goto":"p2"}}]}],"exit":{"type":"end"}}"#;
+        let p = project_with(
+            exprs,
+            &[("start", start), ("p1", p1), ("p2", p2), ("merge", merge)],
+        );
+        let paths = scene_animation_paths(&p);
+        assert!(
+            paths["merge"].contains("assets/images/idle.anim.json"),
+            "{paths:?}"
+        );
+        assert!(
+            paths["merge"].contains("assets/images/talk.anim.json"),
+            "{paths:?}"
+        );
+
+        // A cycle back into start_scene also adds carried sprites to start.
+        let start_cycle = r#"{"id":"start","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"show","id":"s","character":"anna","expression":"idle","position":"center"}],"exit":{"type":"goto","scene":"loop"}}"#;
+        let loop_scene = r#"{"id":"loop","title":"L","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"goto","scene":"start"}}"#;
+        let p = project_with(exprs, &[("start", start_cycle), ("loop", loop_scene)]);
+        let paths = scene_animation_paths(&p);
+        assert!(
+            paths["start"].contains("assets/images/idle.anim.json"),
+            "{paths:?}"
+        );
+        assert!(
+            paths["loop"].contains("assets/images/idle.anim.json"),
             "{paths:?}"
         );
     }

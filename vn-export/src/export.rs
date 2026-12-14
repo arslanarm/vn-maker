@@ -1218,6 +1218,14 @@ struct FontChunk {
     text: String,
 }
 
+fn style_label(style: &str) -> &str {
+    if style == "bold_italic" {
+        "bold italic"
+    } else {
+        style
+    }
+}
+
 fn role_name(role: vn_core::theme::FontRole) -> String {
     match role {
         vn_core::theme::FontRole::Dialogue => "dialogue".into(),
@@ -1519,10 +1527,13 @@ fn subset_theme_fonts(
             };
             let (path, label) = if let Some((style, face)) = style {
                 if let Some(face) = face {
-                    (face.path.clone(), format!("{label} {style}"))
+                    (face.path.clone(), format!("{label} {}", style_label(style)))
                 } else {
                     faux.insert((spec.path.clone(), style.to_string()));
-                    (spec.path.clone(), format!("{label} (faux {style})"))
+                    (
+                        spec.path.clone(),
+                        format!("{label} (faux {})", style_label(style)),
+                    )
                 }
             } else {
                 (spec.path.clone(), label)
@@ -1550,7 +1561,9 @@ fn subset_theme_fonts(
             ]
             .into(),
             message: format!(
-                "Custom font \"{path}\" has no {style} face; faux {style} will be used."
+                "Custom font \"{path}\" has no {} face; faux {} will be used.",
+                style_label(&style),
+                style_label(&style)
             ),
         });
     }

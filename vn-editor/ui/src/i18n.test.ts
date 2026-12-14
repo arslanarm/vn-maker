@@ -105,7 +105,8 @@ describe("i18n", () => {
     );
     expect(faux).toBeTruthy();
     const text = issueText(faux as never);
-    expect(text).toContain("полужирное");
+    expect(text).toContain("полужирный");
+    expect(text).toContain("будет сымитировано");
     expect(text).not.toContain("bold");
   });
 });
