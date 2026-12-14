@@ -102,6 +102,36 @@ pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> St
     }
 }
 
+/// Parse rich text leniently into runs, controls, tags, plain text and
+/// diagnostics with source spans. Always returns JSON for the editor.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn parse_rich_text(text: &str) -> String {
+    match serde_json::to_string(&vn_core::rich::parse(text)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+/// Validate rich text: `choice` rejects timing control tags; `font_choices`
+/// are extra player-choice ids allowed in `{font=...}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_rich_text(text: &str, choice: bool, font_choices: Vec<String>) -> String {
+    let mut fonts = vn_core::rich::default_fonts();
+    fonts.extend(font_choices);
+    let issues: Vec<serde_json::Value> = vn_core::rich::validate_text(text, choice, Some(&fonts))
+        .into_iter()
+        .map(|issue| {
+            json!({
+                "kind": issue.kind.as_str(),
+                "severity": "error",
+                "message": issue.message,
+                "params": issue.params,
+            })
+        })
+        .collect();
+    serde_json::to_string(&issues).unwrap_or_else(error_json)
+}
+
 fn error_json(message: impl std::fmt::Display) -> String {
     json!({ "error": message.to_string() }).to_string()
 }
@@ -163,5 +193,36 @@ mod tests {
         assert_eq!(validate_theme("null", vec![]), "[]");
         let error: serde_json::Value = serde_json::from_str(&validate_theme("{", vec![])).unwrap();
         assert!(error["error"].as_str().is_some());
+    }
+    #[test]
+    fn rich_text_wasm_parses_and_validates() {
+        let parsed: serde_json::Value =
+            serde_json::from_str(&parse_rich_text("Hi {b}B{/b} {w=0.5}{{x}")).unwrap();
+        assert_eq!(parsed["plain_text"], "Hi B {x}");
+        assert!(parsed["runs"][1]["bold"].as_bool().unwrap());
+        assert_eq!(parsed["controls"][0]["kind"], "wait");
+        let bad: serde_json::Value =
+            serde_json::from_str(&validate_rich_text("{foo} {color=red}", false, vec![])).unwrap();
+        assert!(bad
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "rich_text_unknown_tag"));
+        assert!(bad
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "rich_text_bad_value"));
+        let choice: serde_json::Value =
+            serde_json::from_str(&validate_rich_text("{w=1}x", true, vec![])).unwrap();
+        assert!(choice
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "text_control_in_choice"));
+        assert_eq!(
+            validate_rich_text("{font=reader}x{/font}", false, vec!["reader".into()]),
+            "[]"
+        );
     }
 }

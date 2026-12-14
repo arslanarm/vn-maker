@@ -929,3 +929,81 @@ fn animation_refs_validate_missing_broken_and_spec_layout() {
     assert!(issues.iter().any(|i| i.kind == IssueKind::AnimationInvalid
         && i.params.get("reason").map(String::as_str) == Some("parse")));
 }
+
+#[test]
+fn rich_text_diagnostics_are_structured_project_issues() {
+    let mut files = base_files();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":5,"title":"Test","start_scene":"start","variables":[]}"#.into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r##"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"line","id":"l1","text":"Hi {b}bold{/b} {foo} {color=red}x"},
+            {"type":"choice","id":"c1","options":[
+                {"label":"Go {w=1}now","then":"continue"},
+                {"label":"Fine {font=nope}x{/font}","then":"continue"}
+            ]}
+        ],"exit":{"type":"choice","options":[{"text":"Exit {speed=2}x{/speed}","target":"start"}]}}"##.into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+    let issues = validate(&project, &assets);
+    let rich: Vec<_> = issues
+        .iter()
+        .filter(|i| {
+            matches!(
+                i.kind,
+                IssueKind::RichTextSyntax
+                    | IssueKind::RichTextUnknownTag
+                    | IssueKind::RichTextBadValue
+                    | IssueKind::TextControlInChoice
+            )
+        })
+        .collect();
+    assert!(
+        rich.iter().any(|i| i.kind == IssueKind::RichTextUnknownTag
+            && i.params.get("tag").map(String::as_str) == Some("foo")),
+        "{rich:?}"
+    );
+    assert!(
+        rich.iter().any(|i| i.kind == IssueKind::RichTextBadValue
+            && i.params.get("value").map(String::as_str) == Some("red")),
+        "{rich:?}"
+    );
+    assert!(
+        rich.iter()
+            .any(|i| i.kind == IssueKind::TextControlInChoice && i.field == "options[0].label"),
+        "{rich:?}"
+    );
+    assert!(
+        rich.iter().any(|i| i.kind == IssueKind::RichTextBadValue
+            && i.field == "options[1].label"
+            && i.params.get("reason").map(String::as_str) == Some("unknown_font")),
+        "{rich:?}"
+    );
+    assert!(
+        rich.iter()
+            .any(|i| i.kind == IssueKind::TextControlInChoice && i.field == "options[0].text"),
+        "{rich:?}"
+    );
+    // Theme player choice ids make `{font=reader}` valid.
+    let extra: std::collections::BTreeSet<String> = ["reader".to_string()].into_iter().collect();
+    let clean = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"line","id":"l1","text":"Hi {font=reader}x{/font} {{braces}"}
+    ],"exit":{"type":"end"}}"#;
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":5,"title":"Test","start_scene":"start","variables":[]}"#.into(),
+    );
+    files.insert("scenes/start.json".into(), clean.into());
+    let project = Project::from_files(files).unwrap();
+    let issues =
+        vn_core::validate::validate_with_fonts(&project, &assets, None, None, Some(&extra));
+    assert!(
+        !issues.iter().any(|i| i.kind == IssueKind::RichTextBadValue),
+        "{issues:?}"
+    );
+}

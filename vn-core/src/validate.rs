@@ -70,6 +70,14 @@ pub enum IssueKind {
     AnimatedGifRaw,
     /// `screens.json` content has an invalid id, asset, reference or value.
     ScreensInvalid,
+    /// Rich text has malformed braces/nesting.
+    RichTextSyntax,
+    /// Rich text uses an unknown tag name.
+    RichTextUnknownTag,
+    /// Rich text tag has an invalid value.
+    RichTextBadValue,
+    /// A choice label contains a timing control tag.
+    TextControlInChoice,
     /// Export-only: the exporter fell back to a font that cannot render all text.
     FontFallback,
     ThemeValue,
@@ -100,6 +108,10 @@ impl IssueKind {
             IssueKind::AnimationFrames => "animation_frames",
             IssueKind::AnimatedGifRaw => "animated_gif_raw",
             IssueKind::ScreensInvalid => "screens_invalid",
+            IssueKind::RichTextSyntax => "rich_text_syntax",
+            IssueKind::RichTextUnknownTag => "rich_text_unknown_tag",
+            IssueKind::RichTextBadValue => "rich_text_bad_value",
+            IssueKind::TextControlInChoice => "text_control_in_choice",
             IssueKind::FontFallback => "font_fallback",
             IssueKind::ThemeValue => "theme_value",
             IssueKind::ThemeMissingAsset => "theme_missing_asset",
@@ -224,7 +236,19 @@ fn validate_with_animation_sources(
     coverable: Option<&BTreeSet<u32>>,
     sources: Option<&crate::animation::AnimationSources>,
 ) -> Vec<Issue> {
-    let mut validator = Validator::new(project, assets, coverable);
+    validate_with_fonts(project, assets, coverable, sources, None)
+}
+
+/// Like [`validate_with_animations`], with extra `{font=<id>}` choices from the
+/// theme's `fonts.player_choices`.
+pub fn validate_with_fonts(
+    project: &Project,
+    assets: &AssetIndex,
+    coverable: Option<&BTreeSet<u32>>,
+    sources: Option<&crate::animation::AnimationSources>,
+    extra_fonts: Option<&BTreeSet<String>>,
+) -> Vec<Issue> {
+    let mut validator = Validator::new(project, assets, coverable, extra_fonts);
     validator.run();
     let mut issues = validator.issues;
     if let Some(sources) = sources {
@@ -334,6 +358,7 @@ struct Validator<'a> {
     assets: &'a AssetIndex,
     coverable: Option<&'a BTreeSet<u32>>,
     variables: BTreeMap<&'a str, VariableKind>,
+    rich_fonts: BTreeSet<String>,
     issues: Vec<Issue>,
 }
 
@@ -342,13 +367,47 @@ impl<'a> Validator<'a> {
         project: &'a Project,
         assets: &'a AssetIndex,
         coverable: Option<&'a BTreeSet<u32>>,
+        extra_fonts: Option<&BTreeSet<String>>,
     ) -> Self {
+        let mut rich_fonts = crate::rich::default_fonts();
+        if let Some(extra) = extra_fonts {
+            rich_fonts.extend(extra.iter().cloned());
+        }
         Validator {
             project,
             assets,
             coverable,
             variables: BTreeMap::new(),
+            rich_fonts,
             issues: Vec::new(),
+        }
+    }
+
+    fn check_rich_text(
+        &mut self,
+        scene: Option<&str>,
+        step: Option<usize>,
+        field: &str,
+        text: &str,
+        choice: bool,
+    ) {
+        let issues = crate::rich::validate_text(text, choice, Some(&self.rich_fonts));
+        for issue in issues {
+            let params: Vec<(&str, &str)> = issue
+                .params
+                .iter()
+                .filter(|(key, _)| key.as_str() != "field")
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect();
+            self.push(
+                Severity::Error,
+                issue.kind,
+                scene,
+                step,
+                field,
+                issue.message,
+                &params,
+            );
         }
     }
 
@@ -680,6 +739,7 @@ impl<'a> Validator<'a> {
                 }
                 Step::Line { speaker, text, .. } => {
                     self.check_renderable(Some(scene_id), Some(index), "text", text);
+                    self.check_rich_text(Some(scene_id), Some(index), "text", text, false);
                     if let Some(speaker) = speaker {
                         if self.project.character(speaker).is_none() {
                             self.check_renderable(Some(scene_id), Some(index), "speaker", speaker);
@@ -736,6 +796,13 @@ impl<'a> Validator<'a> {
                                 &[("target", goto), ("reason", "missing_target")]);
                             }
                         }
+                        self.check_rich_text(
+                            Some(scene_id),
+                            Some(index),
+                            &format!("options[{option_index}].label"),
+                            &option.label,
+                            true,
+                        );
                         if let Some(condition) = &option.condition {
                             self.check_condition(
                                 scene_id,
@@ -1033,6 +1100,13 @@ impl<'a> Validator<'a> {
                         None,
                         &format!("options[{index}].text"),
                         &option.text,
+                    );
+                    self.check_rich_text(
+                        Some(scene_id),
+                        None,
+                        &format!("options[{index}].text"),
+                        &option.text,
+                        true,
                     );
                     if let Some(condition) = &option.condition {
                         self.check_condition(
@@ -1407,7 +1481,7 @@ mod params_tests {
             scenes: Default::default(),
         };
         let assets = AssetIndex::new();
-        let mut validator = Validator::new(&project, &assets, None);
+        let mut validator = Validator::new(&project, &assets, None, None);
         let kinds = [
             IssueKind::MissingStartScene,
             IssueKind::InvalidId,
