@@ -83,10 +83,11 @@ pub fn plugin_dirs(system_path: Option<&OsStr>, extra_path: Option<&OsStr>) -> V
 pub fn audio_support() -> AudioSupport {
     #[cfg(target_os = "linux")]
     {
-        let dirs = plugin_dirs(
-            std::env::var_os("GST_PLUGIN_SYSTEM_PATH_1_0").as_deref(),
-            std::env::var_os("GST_PLUGIN_PATH_1_0").as_deref(),
-        );
+        let system = std::env::var_os("GST_PLUGIN_SYSTEM_PATH_1_0")
+            .or_else(|| std::env::var_os("GST_PLUGIN_SYSTEM_PATH"));
+        let extra =
+            std::env::var_os("GST_PLUGIN_PATH_1_0").or_else(|| std::env::var_os("GST_PLUGIN_PATH"));
+        let dirs = plugin_dirs(system.as_deref(), extra.as_deref());
         support_from_dirs(&dirs)
     }
     #[cfg(not(target_os = "linux"))]

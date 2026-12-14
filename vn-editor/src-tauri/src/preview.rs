@@ -89,8 +89,9 @@ pub fn url() -> &'static str {
 }
 
 /// Write the wrapper page with the preview iframe and bridge forwarding.
-pub fn write_wrapper(cache_dir: &Path, scene: &str) -> Result<(), String> {
+pub fn write_wrapper(cache_dir: &Path, scene: &str, audio: bool) -> Result<(), String> {
     let scene_json = serde_json::to_string(scene).map_err(|error| error.to_string())?;
+    let audio_query = if audio { "" } else { " + \"&audio=0\"" };
     let html = format!(
         r#"<!doctype html><html><head><meta charset="utf-8"><title>Preview</title>
 <style>html,body,iframe{{margin:0;padding:0;width:100%;height:100%;border:0;background:#000;overflow:hidden}}#status{{position:fixed;left:8px;bottom:8px;color:#ddd;background:rgba(0,0,0,.6);font:14px sans-serif;padding:4px 8px;border-radius:6px;display:none}}</style>
@@ -100,7 +101,7 @@ pub fn write_wrapper(cache_dir: &Path, scene: &str) -> Result<(), String> {
 const scene = {scene_json};
 const frame = document.getElementById("player");
 const status = document.getElementById("status");
-frame.src = "player.html?scene=" + encodeURIComponent(scene);
+frame.src = "player.html?scene=" + encodeURIComponent(scene){audio_query};
 function show(text) {{ status.textContent = text; status.style.display = "block"; }}
 window.addEventListener("message", (event) => {{
   const data = event.data || {{}};
@@ -194,7 +195,7 @@ mod tests {
         std::fs::write(web.join("index.html"), "<title>x</title>").unwrap();
 
         prepare(&project, &templates, &cache).unwrap();
-        write_wrapper(&cache, "s").unwrap();
+        write_wrapper(&cache, "s", true).unwrap();
         assert!(cache.join("game.vnb").is_file());
         let index_html = std::fs::read_to_string(cache.join("index.html")).unwrap();
         assert!(index_html.contains("vn-preview-stuck"));
@@ -203,6 +204,9 @@ mod tests {
         assert!(index_html.contains("preview_warning"));
         assert!(index_html.contains("vn-preview-audio-warning"));
         assert!(cache.join("player.html").is_file());
+        write_wrapper(&cache, "s", false).unwrap();
+        let muted = std::fs::read_to_string(cache.join("index.html")).unwrap();
+        assert!(muted.contains("&audio=0"));
         let index = response(&cache, "/index.html");
         assert_eq!(index.status(), 200);
         let traversal = response(&cache, "/../secret");

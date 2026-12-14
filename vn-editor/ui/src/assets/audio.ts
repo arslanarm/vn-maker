@@ -107,15 +107,45 @@ export function startAudioPreview(
 
 let supportPromise: Promise<AudioSupport> | null = null;
 
-/// Probe once per editor session. Fall back to available when an older host does
-/// not expose the command, so a missing probe never disables audio forever.
-export function loadAudioSupport(api: {
-  audioPreviewSupport(): Promise<AudioSupport>;
-}): Promise<AudioSupport> {
+export interface AudioSupportEnvironment {
+  isTauri: boolean;
+  isLinux: boolean;
+}
+
+/// Probe errors fail closed on Linux Tauri: creating a media element there can
+/// kill the web process, so it is safer to tell the artist to install plugins.
+/// Browsers and other OSes keep audio available.
+export function fallbackAudioSupport(
+  environment: AudioSupportEnvironment,
+): AudioSupport {
+  if (environment.isTauri && environment.isLinux) {
+    return { available: false, reason: AUDIO_UNAVAILABLE };
+  }
+  return { available: true, reason: null };
+}
+
+function detectedEnvironment(): AudioSupportEnvironment {
+  return {
+    isTauri:
+      typeof window !== "undefined" && "__TAURI_INTERNALS__" in window,
+    isLinux:
+      typeof navigator !== "undefined" && /Linux/i.test(navigator.userAgent),
+  };
+}
+
+/// Probe once per editor session.
+export function loadAudioSupport(
+  api: { audioPreviewSupport(): Promise<AudioSupport> },
+  environment: AudioSupportEnvironment = detectedEnvironment(),
+): Promise<AudioSupport> {
   if (!supportPromise) {
     supportPromise = api
       .audioPreviewSupport()
-      .catch(() => ({ available: true, reason: null }));
+      .catch(() => fallbackAudioSupport(environment));
   }
   return supportPromise;
+}
+
+export function resetAudioSupportCache(): void {
+  supportPromise = null;
 }

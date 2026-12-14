@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AUDIO_UNAVAILABLE,
+  fallbackAudioSupport,
+  loadAudioSupport,
+  resetAudioSupportCache,
   startAudioPreview,
   type AudioLike,
   type AudioPreviewStatus,
@@ -131,5 +134,39 @@ describe("audio preview", () => {
     expect(audio.paused).toBe(1);
     expect(audio.removed).toBe(1);
     expect(audio.loads).toBe(1);
+  });
+});
+
+
+describe("audio support probe", () => {
+  it("fails closed on Linux Tauri when the command fails", async () => {
+    resetAudioSupportCache();
+    const support = await loadAudioSupport(
+      {
+        audioPreviewSupport: () => Promise.reject(new Error("missing command")),
+      },
+      { isTauri: true, isLinux: true },
+    );
+    expect(support.available).toBe(false);
+    expect(support.reason).toBe(AUDIO_UNAVAILABLE);
+  });
+
+  it("keeps audio available in the browser mock and on other OSes", () => {
+    expect(fallbackAudioSupport({ isTauri: true, isLinux: false }).available).toBe(true);
+    expect(fallbackAudioSupport({ isTauri: false, isLinux: true }).available).toBe(true);
+  });
+
+  it("caches the probe for the session", async () => {
+    resetAudioSupportCache();
+    let calls = 0;
+    const api = {
+      audioPreviewSupport: async () => {
+        calls += 1;
+        return { available: false, reason: "no sink" };
+      },
+    };
+    await loadAudioSupport(api, { isTauri: true, isLinux: true });
+    await loadAudioSupport(api, { isTauri: true, isLinux: true });
+    expect(calls).toBe(1);
   });
 });

@@ -649,8 +649,15 @@ pub fn preview_start(
     if let Some(window) = &existing {
         let _ = window.hide();
     }
+    let audio = crate::audio_probe::audio_support();
+    if !audio.available {
+        let message = audio.reason.clone().unwrap_or_else(|| {
+            "Preview audio is unavailable: install the GStreamer base and good plugins.".to_string()
+        });
+        let _ = app.emit("preview://warning", PreviewWarningPayload { message });
+    }
     let prepared = crate::preview::prepare(&root, &templates, &cache)
-        .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene));
+        .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene, audio.available));
     if let Err(error) = prepared {
         if let Some(window) = &existing {
             let _ = window.show();
