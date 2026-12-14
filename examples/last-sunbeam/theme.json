@@ -1,0 +1,37 @@
+{
+  "theme_version": 2,
+  "screen": {
+    "base_width": 1280,
+    "base_height": 720,
+    "scaling": "fit",
+    "letterbox_color": "#120c0a"
+  },
+  "fonts": {
+    "dialogue": { "path": "assets/fonts/LiberationSerif-Regular.ttf", "license": "assets/fonts/LiberationSerif-LICENSE.txt" },
+    "name": { "path": "assets/fonts/LiberationSerif-Regular.ttf", "license": "assets/fonts/LiberationSerif-LICENSE.txt" },
+    "ui": { "path": "assets/fonts/LiberationSerif-Regular.ttf", "license": "assets/fonts/LiberationSerif-LICENSE.txt" }
+  },
+  "dialogue": {
+    "box": { "color": "#3a2618", "opacity": 0.9, "padding": { "left": 30, "top": 22, "right": 30, "bottom": 60 } },
+    "text": { "color": "#f6e7cf", "size": 30, "line_spacing": 10 },
+    "name": { "text": { "color": "#ffcf8a", "size": 28 } }
+  },
+  "title": {
+    "background_color": "#1a100a",
+    "title_text": { "color": "#ffe0a3", "size": 64 },
+    "subtitle_text": { "color": "#d8b98a", "size": 24 },
+    "button": {
+      "normal": { "color": "#3a2618", "border": { "color": "#8a6238", "width": 2 } },
+      "hover": { "color": "#5a3a20", "border": { "color": "#ffcf8a", "width": 2 } },
+      "pressed": { "color": "#2a1a10", "border": { "color": "#ffcf8a", "width": 2 } }
+    }
+  },
+  "choices": {
+    "button": {
+      "normal": { "color": "#3a2618", "border": { "color": "#8a6238", "width": 2 } },
+      "hover": { "color": "#5a3a20", "border": { "color": "#ffcf8a", "width": 2 } },
+      "pressed": { "color": "#2a1a10", "border": { "color": "#ffcf8a", "width": 2 } },
+      "text": { "color": "#ffe5b8", "size": 26 }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "end_1",
+  "title": "Вечный полдень",
+  "graph_pos": { "x": 640.0, "y": 0.0 },
+  "steps": [
+    { "type": "background", "id": "bg", "asset": "assets/images/bg_golden.jpg" },
+    { "type": "line", "id": "l1", "text": "Концовка 1: Вечный полдень" },
+    { "type": "line", "id": "l2", "text": "Луч медленно угас, но тепло осталось. Иногда лучший подвиг — просто никуда не спешить." }
+  ],
+  "exit": { "type": "end" }
+}
