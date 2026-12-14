@@ -5,6 +5,7 @@
 //! the filesystem helper and the media pipeline: MP3 → OGG Vorbis and font
 //! subsetting (see `spec/bundle-format`).
 
+mod animations;
 pub mod export;
 mod font;
 mod media;

@@ -64,6 +64,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 *target,
                 vn_core::FORMAT_VERSION,
                 vn_core::theme::THEME_VERSION,
+                0,
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();
@@ -160,7 +161,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":5,"theme_version":3,"player_version":"test"}"#,
+                br#"{"format_version":5,"theme_version":3,"animations_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }

@@ -67,6 +67,9 @@ format_version = int(template.get("format_version", 0))
 if "theme_version" not in template:
     print("template.json has no theme_version")
     sys.exit(1)
+if "animations_version" not in template:
+    print("template.json has no animations_version")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")
