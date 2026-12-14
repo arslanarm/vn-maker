@@ -100,6 +100,7 @@ pub fn run(
                     .choose(index)
                     .map_err(|error| format!("cannot choose option {index}: {error}"))?;
             }
+            Event::SceneChange { .. } => {}
             Event::End => {
                 if let Some(scene) = story.stuck_at() {
                     trace.push(format!("stuck {scene}"));
@@ -267,7 +268,9 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
             Ok(Some(format!("insert_show {insert}")))
         }
         Event::InsertHide { insert, .. } => Ok(Some(format!("insert_hide {insert}"))),
-        Event::Hotspots { .. } | Event::Choice { .. } | Event::End => Ok(None),
+        Event::SceneChange { .. } | Event::Hotspots { .. } | Event::Choice { .. } | Event::End => {
+            Ok(None)
+        }
     }
 }
 

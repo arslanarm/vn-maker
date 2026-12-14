@@ -2041,7 +2041,8 @@ fn pump(
             Event::SceneEffect { .. }
             | Event::InsertShow { .. }
             | Event::InsertHide { .. }
-            | Event::Hotspots { .. } => {}
+            | Event::Hotspots { .. }
+            | Event::SceneChange { .. } => {}
             Event::Camera {
                 zoom,
                 x,

@@ -129,6 +129,7 @@ fn advance_to_choice(story: &mut Story<'_>) -> Vec<Event> {
                 return events;
             }
             Event::End => panic!("reached the end before a choice: {events:?}"),
+            Event::SceneChange { .. } => {}
             event => events.push(event),
         }
     }
@@ -205,6 +206,7 @@ fn choose_applies_effects_and_moves_to_target() {
     assert_eq!(story.current_scene(), "happy");
     assert_eq!(story.variable("score"), Some(&Value::Int(5)));
 
+    assert!(matches!(story.advance(), Event::SceneChange { .. }));
     assert!(matches!(story.advance(), Event::Line { ref text, .. } if text == "Happy"));
     assert!(matches!(story.advance(), Event::End));
     assert!(story.is_finished());
@@ -220,6 +222,7 @@ fn choose_second_option_takes_the_other_branch() {
     story.choose(1).unwrap();
     assert_eq!(story.current_scene(), "sad");
     assert_eq!(story.variable("score"), Some(&Value::Int(2)));
+    assert!(matches!(story.advance(), Event::SceneChange { .. }));
     assert!(matches!(story.advance(), Event::Line { ref text, .. } if text == "Sad"));
     assert!(matches!(story.advance(), Event::End));
 }
@@ -249,6 +252,7 @@ fn start_at_uses_defaults_and_reaches_branch_default() {
 
     // score is 0, so the `ge 2` case fails and `default` (sad) runs.
     assert_eq!(story.current_scene(), "branch");
+    assert!(matches!(story.advance(), Event::SceneChange { .. }));
     assert!(matches!(story.advance(), Event::Line { ref text, .. } if text == "Sad"));
     assert!(matches!(story.advance(), Event::End));
 }
@@ -523,7 +527,11 @@ fn cycle_without_presentable_steps_ends_instead_of_hanging() {
 
     let project = Project::from_files(files).unwrap();
     let mut story = Story::new(&project).unwrap();
-    assert!(matches!(story.advance(), Event::End));
+    let mut first = story.advance();
+    while matches!(first, Event::SceneChange { .. }) {
+        first = story.advance();
+    }
+    assert!(matches!(first, Event::End));
     assert!(story.is_finished());
     assert!(story.stuck_at().is_some(), "the stuck scene is reported");
 }

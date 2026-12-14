@@ -193,6 +193,11 @@ fn all_required_examine_completes_after_return_and_goto_wins() {
     assert!(matches!(story.advance(), Event::Hotspots { .. }));
     story.choose_hotspot(0).unwrap();
     assert_eq!(story.current_scene(), "next");
+    let event = story.advance();
+    assert!(
+        matches!(&event, Event::SceneChange { from, to, .. } if from == "start" && to == "next"),
+        "{event:?}"
+    );
     assert!(matches!(story.advance(), Event::Line { text, .. } if text == "Next line"));
 }
 
@@ -207,4 +212,87 @@ fn hotspots_are_skipped_when_all_hidden() {
     let project = make_project(&[("start", scene)]);
     let mut story = Story::new(&project).unwrap();
     assert!(matches!(story.advance(), Event::Line { text, .. } if text == "Skipped"));
+}
+
+#[test]
+fn scene_change_event_resolves_theme_and_explicit_transition() {
+    let start = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"jump","id":"j","to":"next","transition":{"kind":"slide","direction":"left"}}
+    ],"exit":{"type":"end"}}"#;
+    let next = r#"{"id":"next","title":"Next","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"l","text":"Hi"}],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", start), ("next", next)]);
+    let theme = vn_core::theme::Theme::from_json(
+        r##"{"theme_version":3,"transitions":{"color":"#112233","scene":{"kind":"fade","duration_ms":400,"easing":"linear","phase":"in","skippable":true}}}"##,
+    )
+    .unwrap();
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let event = story.advance();
+    let Event::SceneChange {
+        from,
+        to,
+        transition,
+    } = event
+    else {
+        panic!("{event:?}")
+    };
+    assert_eq!((from.as_str(), to.as_str()), ("start", "next"));
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::Slide);
+    assert_eq!(
+        transition.duration_ms, 400.0,
+        "absent duration inherits theme"
+    );
+    assert_eq!(transition.easing, vn_core::model::Easing::Linear);
+    assert_eq!(transition.color, "#112233");
+
+    // Without explicit transition, theme scene default applies.
+    let start2 = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"jump","id":"j","to":"next"}],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", start2), ("next", next)]);
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let Event::SceneChange { transition, .. } = story.advance() else {
+        panic!()
+    };
+    assert_eq!(transition.kind, vn_core::model::TransitionKind::Fade);
+    assert_eq!(transition.duration_ms, 400.0);
+}
+
+#[test]
+fn rollback_snapshot_restores_hotspots_state() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"hall","views":[
+            {"id":"front","nav":{"right":"side"},"hotspots":[{"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"required":true,"then":{"examine":{"steps":[{"type":"line","id":"ex","text":"Examine"}]}}}]},
+            {"id":"side","hotspots":[{"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"then":"continue"}]}
+        ]},
+        {"type":"line","id":"after","text":"After"}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Hotspots { .. }));
+    let snapshot = story.state().clone();
+    story.switch_view("side").unwrap();
+    story.choose_hotspot(0).unwrap();
+    // Roll back to the snapshot: pending hotspots front, no examine, no visited.
+    let restored = Story::from_state(&project, snapshot.clone()).unwrap();
+    let pending = restored.state().pending_hotspots.as_ref().unwrap();
+    assert_eq!(pending.current_view.as_deref(), Some("front"));
+    assert!(restored.state().examine.is_none());
+    assert!(restored.state().visited_hotspots.is_empty());
+    assert_eq!(restored.state(), &snapshot);
+
+    // Snapshot after starting examine + switching view; restore keeps examine state.
+    let mut story = Story::from_state(&project, snapshot).unwrap();
+    story.choose_hotspot(0).unwrap();
+    assert!(matches!(story.advance(), Event::Line { text, .. } if text == "Examine"));
+    let mid = story.state().clone();
+    story.switch_view("side").unwrap();
+    let restored = Story::from_state(&project, mid.clone()).unwrap();
+    assert_eq!(restored.state(), &mid);
+    assert_eq!(
+        restored.state().visual.current_line.as_ref().unwrap().text,
+        "Examine"
+    );
+    assert!(restored.state().examine.is_some());
 }

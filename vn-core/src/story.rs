@@ -113,6 +113,12 @@ pub enum Event {
         insert: String,
         transition: Option<Transition>,
     },
+    /// The story moved to another scene; `transition` is fully resolved.
+    SceneChange {
+        from: String,
+        to: String,
+        transition: crate::transitions::ResolvedTransition,
+    },
     /// Waiting for the player to choose a hotspot.
     Hotspots {
         hotspots: Vec<HotspotViewInfo>,
@@ -521,6 +527,9 @@ impl std::error::Error for StoryError {}
 pub struct Story<'a> {
     project: &'a Project,
     state: StoryState,
+    transition_defaults: Option<crate::transitions::TransitionDefaults>,
+    pending_scene_change: Option<(String, String, crate::transitions::ResolvedTransition)>,
+    scene_change_streak: usize,
 }
 
 impl<'a> Story<'a> {
@@ -547,6 +556,9 @@ impl<'a> Story<'a> {
             .filter(|id| !id.is_empty());
         Ok(Story {
             project,
+            transition_defaults: None,
+            pending_scene_change: None,
+            scene_change_streak: 0,
             state: StoryState {
                 scene: scene_id,
                 step: 0,
@@ -573,7 +585,49 @@ impl<'a> Story<'a> {
         }
         state.visual.normalize_sprite_order();
         state.visual.normalize_insert_order();
-        Ok(Story { project, state })
+        Ok(Story {
+            project,
+            state,
+            transition_defaults: None,
+            pending_scene_change: None,
+            scene_change_streak: 0,
+        })
+    }
+
+    /// Set theme transition defaults (scene/background/show/hide/expression).
+    pub fn with_transition_defaults(mut self, transitions: &crate::theme::Transitions) -> Self {
+        self.transition_defaults = Some(crate::transitions::TransitionDefaults::from_theme(
+            transitions,
+        ));
+        self
+    }
+
+    fn scene_change_transition(
+        &self,
+        explicit: Option<&Transition>,
+        from: &str,
+        to: &str,
+    ) -> crate::transitions::ResolvedTransition {
+        let source_exit = self
+            .project
+            .scene(from)
+            .and_then(|scene| scene.exit_transition.as_ref());
+        let target_enter = self
+            .project
+            .scene(to)
+            .and_then(|scene| scene.enter_transition.as_ref());
+        let theme = self
+            .transition_defaults
+            .as_ref()
+            .map(|defaults| &defaults.scene);
+        crate::transitions::resolve_scene_change(explicit, source_exit, target_enter, theme)
+    }
+
+    fn theme_patch(
+        &self,
+        pick: impl Fn(&crate::transitions::TransitionDefaults) -> &Transition,
+    ) -> Option<&Transition> {
+        self.transition_defaults.as_ref().map(pick)
     }
 
     /// Current resumable state.
@@ -631,6 +685,17 @@ impl<'a> Story<'a> {
     pub fn advance(&mut self) -> Event {
         let mut transitions = 0usize;
         loop {
+            if let Some((from, to, transition)) = self.pending_scene_change.take() {
+                self.scene_change_streak += 1;
+                if self.scene_change_streak > MAX_TRANSITIONS_PER_ADVANCE {
+                    return self.end_stuck();
+                }
+                return Event::SceneChange {
+                    from,
+                    to,
+                    transition,
+                };
+            }
             if self.state.examine.is_some() {
                 if let Some(event) = self.advance_examine() {
                     return event;
@@ -718,7 +783,7 @@ impl<'a> Story<'a> {
                             asset: asset.clone(),
                             transition: crate::transitions::resolve(
                                 &[bg_transition.as_ref()],
-                                None,
+                                self.theme_patch(|d| &d.background),
                             ),
                         };
                     }
@@ -750,15 +815,15 @@ impl<'a> Story<'a> {
                             asset,
                             transition: crate::transitions::resolve(
                                 &[show_transition.as_ref()],
-                                None,
+                                self.theme_patch(|d| &d.show),
                             ),
                             move_transition: crate::transitions::resolve(
                                 &[move_transition.as_ref().or(show_transition.as_ref())],
-                                None,
+                                self.theme_patch(|d| &d.show),
                             ),
                             expression_transition: crate::transitions::resolve(
                                 &[expression_transition.as_ref().or(show_transition.as_ref())],
-                                None,
+                                self.theme_patch(|d| &d.expression),
                             ),
                         };
                     }
@@ -773,7 +838,7 @@ impl<'a> Story<'a> {
                             character: character.clone(),
                             transition: crate::transitions::resolve(
                                 &[hide_transition.as_ref()],
-                                None,
+                                self.theme_patch(|d| &d.hide),
                             ),
                         };
                     }
@@ -863,7 +928,12 @@ impl<'a> Story<'a> {
                         });
                         return Event::Choice { options: views };
                     }
-                    Step::Jump { to, when, .. } => {
+                    Step::Jump {
+                        to,
+                        when,
+                        transition,
+                        ..
+                    } => {
                         if when.as_ref().is_none_or(|condition| {
                             evaluate_condition(&self.state.variables, condition)
                         }) {
@@ -872,9 +942,13 @@ impl<'a> Story<'a> {
                                 return self.end_stuck();
                             }
                             self.state.visual.current_line = None;
+                            let from = self.state.scene.clone();
+                            let resolved =
+                                self.scene_change_transition(transition.as_ref(), &from, to);
                             if !self.jump(to.clone()) {
                                 return Event::End;
                             }
+                            self.pending_scene_change = Some((from, to.clone(), resolved));
                         }
                         continue;
                     }
@@ -1029,9 +1103,12 @@ impl<'a> Story<'a> {
                     if transitions > MAX_TRANSITIONS_PER_ADVANCE {
                         return self.end_stuck();
                     }
-                    if !self.jump(target) {
+                    let from = self.state.scene.clone();
+                    let resolved = self.scene_change_transition(None, &from, &target);
+                    if !self.jump(target.clone()) {
                         return Event::End;
                     }
+                    self.pending_scene_change = Some((from, target, resolved));
                 }
                 Exit::Branch { cases, default } => {
                     let target = pick_branch(&self.state.variables, &cases).unwrap_or(default);
@@ -1039,9 +1116,12 @@ impl<'a> Story<'a> {
                     if transitions > MAX_TRANSITIONS_PER_ADVANCE {
                         return self.end_stuck();
                     }
-                    if !self.jump(target) {
+                    let from = self.state.scene.clone();
+                    let resolved = self.scene_change_transition(None, &from, &target);
+                    if !self.jump(target.clone()) {
                         return Event::End;
                     }
+                    self.pending_scene_change = Some((from, target, resolved));
                 }
                 Exit::Choice { options } => {
                     let visible: Vec<usize> = options
@@ -1134,8 +1214,32 @@ impl<'a> Story<'a> {
         self.state.pending = None;
         match then {
             StepThen::Goto { goto } => {
+                let from = self.state.scene.clone();
+                let transition = self
+                    .project
+                    .scene(&pending.scene)
+                    .and_then(|scene| match &scene.exit {
+                        Exit::Choice { options } if step.is_none() => options.get(original),
+                        _ => None,
+                    })
+                    .and_then(|option| option.transition.as_ref())
+                    .or_else(|| {
+                        // step choice option transition
+                        step.and_then(|step_index| {
+                            self.project
+                                .scene(&pending.scene)
+                                .and_then(|scene| match scene.steps.get(step_index) {
+                                    Some(Step::Choice { options, .. }) => options.get(original),
+                                    _ => None,
+                                })
+                                .and_then(|option| option.transition.as_ref())
+                        })
+                    });
+                let resolved = self.scene_change_transition(transition, &from, &goto);
                 self.state.step = 0;
-                self.jump(goto);
+                if self.jump(goto.clone()) {
+                    self.pending_scene_change = Some((from, goto, resolved));
+                }
             }
             StepThen::Continue(_) => {
                 let next = step.unwrap_or(0) + 1;
@@ -1712,9 +1816,13 @@ impl<'a> Story<'a> {
             .unwrap_or(HotspotThen::Continue(crate::model::ContinueWord::Continue))
         {
             HotspotThen::Goto { goto } => {
+                let from = self.state.scene.clone();
+                let resolved = self.scene_change_transition(None, &from, &goto);
                 self.state.pending_hotspots = None;
                 self.state.step = 0;
-                self.jump(goto);
+                if self.jump(goto.clone()) {
+                    self.pending_scene_change = Some((from, goto, resolved));
+                }
             }
             HotspotThen::Continue(_) => {
                 if step_complete {
