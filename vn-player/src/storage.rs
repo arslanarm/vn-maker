@@ -7,8 +7,20 @@
 
 use vn_core::save::{Persistent, SaveSlot};
 
-/// Number of save slots (the UI shows 9).
+/// Number of legacy save slots (1..9 keep their storage keys).
 pub const SLOT_COUNT: usize = 9;
+/// Total manual slots cap (small/off thumbnails).
+pub const MAX_MANUAL_SLOTS: usize = 60;
+
+/// Storage key for a manual slot addressed as page × index (both 1-based,
+/// `per_page = columns × rows`). Keys 1..9 stay stable; new slots use 10..60.
+pub fn manual_slot_index(page: usize, index: usize, per_page: usize) -> Option<usize> {
+    if page == 0 || index == 0 || index > per_page || per_page == 0 {
+        return None;
+    }
+    let key = (page - 1) * per_page + index;
+    (key <= MAX_MANUAL_SLOTS).then_some(key)
+}
 
 /// A storage failure the UI should show to the player.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,6 +105,16 @@ pub fn quick_storage_key(game_id: &str) -> String {
     format!("vn:{game_id}:quick")
 }
 
+/// File name of the auto-save slot (native). Separate from manual/quick keys.
+pub fn auto_file_name() -> &'static str {
+    "auto.json"
+}
+
+/// localStorage key of the auto-save slot (web).
+pub fn auto_storage_key(game_id: &str) -> String {
+    format!("vn:{game_id}:auto")
+}
+
 /// Save slots and persistent data for one game.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -165,6 +187,39 @@ impl Store {
             message: format!("cannot quick-save: {error}"),
         })?;
         self.write(&self.quick_location(), &json)
+    }
+
+    /// Load the auto-save slot (separate key from manual and quick slots).
+    pub fn load_auto(&self) -> Option<SaveSlot> {
+        let text = self.read(&self.auto_location())?;
+        SaveSlot::from_json(&text).ok()
+    }
+
+    /// Write the auto-save slot (never touches manual or quick slots).
+    pub fn save_auto(&self, slot: &SaveSlot) -> Result<(), StoreError> {
+        let json = slot.to_json().map_err(|error| StoreError::Write {
+            message: format!("cannot auto-save: {error}"),
+        })?;
+        self.write(&self.auto_location(), &json)
+    }
+
+    /// Load a manual slot by page × index (1-based).
+    pub fn load_slot_at(&self, page: usize, index: usize, per_page: usize) -> Option<SaveSlot> {
+        manual_slot_index(page, index, per_page).and_then(|key| self.load_slot(key))
+    }
+
+    /// Save a manual slot by page × index (1-based).
+    pub fn save_slot_at(
+        &self,
+        page: usize,
+        index: usize,
+        per_page: usize,
+        slot: &SaveSlot,
+    ) -> Result<(), StoreError> {
+        let key = manual_slot_index(page, index, per_page).ok_or_else(|| StoreError::Write {
+            message: "slot page/index is outside 1..=60".into(),
+        })?;
+        self.save_slot(key, slot)
     }
 
     /// The most recently written slot (for "Continue").
@@ -248,6 +303,16 @@ impl Store {
     #[cfg(target_arch = "wasm32")]
     fn quick_location(&self) -> String {
         quick_storage_key(&self.game_id)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn auto_location(&self) -> String {
+        auto_file_name().to_string()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn auto_location(&self) -> String {
+        auto_storage_key(&self.game_id)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -598,6 +663,44 @@ mod tests {
         assert_eq!(store.list_slots().len(), 1);
         assert_eq!(store.latest_slot().unwrap().0, 1);
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn auto_and_page_slots_use_separate_keys_and_old_keys_stay_readable() {
+        let dir = temp_dir("auto-pages");
+        let store = Store::at(&dir, "g");
+        store.save_slot(1, &slot(10, "legacy1")).unwrap();
+        store.save_slot(9, &slot(90, "legacy9")).unwrap();
+        store.save_quick(&slot(20, "quick")).unwrap();
+        store.save_auto(&slot(30, "auto")).unwrap();
+        assert_eq!(
+            store.load_slot(1).unwrap().line_preview.as_deref(),
+            Some("legacy1")
+        );
+        assert_eq!(
+            store.load_slot(9).unwrap().line_preview.as_deref(),
+            Some("legacy9")
+        );
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick")
+        );
+        assert_eq!(
+            store.load_auto().unwrap().line_preview.as_deref(),
+            Some("auto")
+        );
+        assert_ne!(quick_file_name(), auto_file_name());
+        assert_ne!(quick_storage_key("g"), auto_storage_key("g"));
+        assert_eq!(manual_slot_index(1, 1, 9), Some(1));
+        assert_eq!(manual_slot_index(1, 9, 9), Some(9));
+        assert_eq!(manual_slot_index(2, 1, 9), Some(10));
+        assert_eq!(manual_slot_index(7, 9, 9), None);
+        store.save_slot_at(2, 1, 9, &slot(100, "page2")).unwrap();
+        assert_eq!(
+            store.load_slot_at(2, 1, 9).unwrap().line_preview.as_deref(),
+            Some("page2")
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
