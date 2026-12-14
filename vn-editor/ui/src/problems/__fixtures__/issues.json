@@ -856,5 +856,448 @@
       "field": "screens",
       "reason": "range"
     }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 0,
+    "field": "text",
+    "message": "rich text syntax: unmatched_brace at line 1, column 6 (tag ``).",
+    "params": {
+      "column": "6",
+      "field": "text",
+      "line": "1",
+      "reason": "unmatched_brace",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "5..6",
+      "step": "1"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 1,
+    "field": "text",
+    "message": "rich text syntax: tag_count at line 1, column 897 (tag ``).",
+    "params": {
+      "column": "897",
+      "field": "text",
+      "line": "1",
+      "reason": "tag_count",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "896..899",
+      "step": "2"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 2,
+    "field": "text",
+    "message": "rich text syntax: invalid_tag at line 1, column 1 (tag ``).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_tag",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..2",
+      "step": "3"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 3,
+    "field": "text",
+    "message": "rich text syntax: closing_value at line 1, column 5 (tag `b`).",
+    "params": {
+      "column": "5",
+      "field": "text",
+      "line": "1",
+      "reason": "closing_value",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "4..10",
+      "step": "4",
+      "tag": "b",
+      "value": "1"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 3,
+    "field": "text",
+    "message": "rich text syntax: unclosed at line 1, column 11 (tag `b`).",
+    "params": {
+      "column": "11",
+      "field": "text",
+      "line": "1",
+      "reason": "unclosed",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "10..10",
+      "step": "4",
+      "tag": "b"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 4,
+    "field": "text",
+    "message": "rich text syntax: unexpected_close at line 1, column 1 (tag `b`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "unexpected_close",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..4",
+      "step": "5",
+      "tag": "b"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 5,
+    "field": "text",
+    "message": "rich text syntax: mismatched_close at line 1, column 8 (tag `b`).",
+    "params": {
+      "column": "8",
+      "field": "text",
+      "line": "1",
+      "reason": "mismatched_close",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "7..11",
+      "step": "6",
+      "tag": "b"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 5,
+    "field": "text",
+    "message": "rich text syntax: unclosed at line 1, column 12 (tag `i`).",
+    "params": {
+      "column": "12",
+      "field": "text",
+      "line": "1",
+      "reason": "unclosed",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "11..11",
+      "step": "6",
+      "tag": "i"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 6,
+    "field": "text",
+    "message": "rich text syntax: depth at line 1, column 49 (tag `b`).",
+    "params": {
+      "column": "49",
+      "field": "text",
+      "line": "1",
+      "reason": "depth",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "48..51",
+      "step": "7",
+      "tag": "b"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 7,
+    "field": "text",
+    "message": "rich text syntax: nested_motion at line 1, column 8 (tag `shake`).",
+    "params": {
+      "column": "8",
+      "field": "text",
+      "line": "1",
+      "reason": "nested_motion",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "7..14",
+      "step": "8",
+      "tag": "shake"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "scene": "start",
+    "step": 8,
+    "field": "text",
+    "message": "rich text syntax: unclosed at line 1, column 5 (tag `b`).",
+    "params": {
+      "column": "5",
+      "field": "text",
+      "line": "1",
+      "reason": "unclosed",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "4..4",
+      "step": "9",
+      "tag": "b"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 9,
+    "field": "text",
+    "message": "bad rich text value: unexpected_value at line 1, column 1 (tag `b`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "unexpected_value",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..5",
+      "step": "10",
+      "tag": "b",
+      "value": "1"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 10,
+    "field": "text",
+    "message": "bad rich text value: invalid_color at line 1, column 1 (tag `color`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_color",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..11",
+      "step": "11",
+      "tag": "color",
+      "value": "red"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 11,
+    "field": "text",
+    "message": "bad rich text value: invalid_size at line 1, column 1 (tag `size`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_size",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..11",
+      "step": "12",
+      "tag": "size",
+      "value": "201%"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 12,
+    "field": "text",
+    "message": "bad rich text value: invalid_font at line 1, column 1 (tag `font`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_font",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..8",
+      "step": "13",
+      "tag": "font",
+      "value": "!"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 13,
+    "field": "text",
+    "message": "Rich text uses unknown font `nope`; use a theme role or player font choice id.",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "unknown_font",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..11",
+      "step": "14",
+      "tag": "font",
+      "value": "nope"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 14,
+    "field": "text",
+    "message": "bad rich text value: invalid_wait at line 1, column 1 (tag `w`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_wait",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..6",
+      "step": "15",
+      "tag": "w",
+      "value": "11"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 15,
+    "field": "text",
+    "message": "bad rich text value: invalid_speed at line 1, column 1 (tag `speed`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_speed",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..9",
+      "step": "16",
+      "tag": "speed",
+      "value": "5"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 16,
+    "field": "text",
+    "message": "bad rich text value: invalid_shake at line 1, column 1 (tag `shake`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_shake",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..9",
+      "step": "17",
+      "tag": "shake",
+      "value": "0"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "scene": "start",
+    "step": 17,
+    "field": "text",
+    "message": "bad rich text value: invalid_wave at line 1, column 1 (tag `wave`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_wave",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..9",
+      "step": "18",
+      "tag": "wave",
+      "value": "51"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "text_control_in_choice",
+    "scene": "start",
+    "field": "options[0].text",
+    "message": "Choice labels cannot use timing control tag {w}.",
+    "params": {
+      "column": "6",
+      "field": "options[0].text",
+      "line": "1",
+      "reason": "control_in_choice",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "5..10",
+      "tag": "w",
+      "tag_source": "{w}",
+      "value": "1"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "text_control_in_choice",
+    "scene": "start",
+    "field": "options[1].text",
+    "message": "Choice labels cannot use timing control tag {speed}.",
+    "params": {
+      "column": "6",
+      "field": "options[1].text",
+      "line": "1",
+      "reason": "control_in_choice",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "5..14",
+      "tag": "speed",
+      "tag_source": "{speed}",
+      "value": "2"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "text_control_in_choice",
+    "scene": "start",
+    "field": "options[1].text",
+    "message": "Choice labels cannot use timing control tag {speed}.",
+    "params": {
+      "column": "16",
+      "field": "options[1].text",
+      "line": "1",
+      "reason": "control_in_choice",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "15..23",
+      "tag": "speed",
+      "tag_source": "{speed}"
+    }
   }
 ]

@@ -325,11 +325,23 @@ pub fn export(
         dims: anim_dims,
     };
     let coverable = font.and_then(|bytes| crate::coverable_codepoints(bytes).ok());
-    let mut issues = vn_core::validate::validate_with_animations(
+    let extra_fonts: std::collections::BTreeSet<String> = theme
+        .as_ref()
+        .map(|theme| {
+            theme
+                .fonts
+                .player_choices
+                .iter()
+                .map(|choice| choice.id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut issues = vn_core::validate::validate_with_fonts(
         &project,
         &assets,
         coverable.as_ref(),
-        &anim_sources,
+        Some(&anim_sources),
+        Some(&extra_fonts),
     );
     if let Some(theme) = &theme {
         issues.extend(vn_core::theme::validate(theme, &assets));

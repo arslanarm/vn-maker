@@ -1,0 +1,26 @@
+[
+  {
+    "name": "styles-and-controls",
+    "text": "Hi {{x} {b}B{/b} {color=#f00}R{/color} {size=150%}big{size=120%}!{/size}{/size} {font=name}N{/font} {shake}j{/shake}{wave=20}w{/wave}{w=0.5}{speed=2}x{/speed}",
+    "plain": "Hi {x} B R big! N jwx",
+    "runs": [
+      {"text": "B", "bold": true},
+      {"text": "R", "color": "#f00"},
+      {"text": "big", "size": 150.0},
+      {"text": "!", "size": 180.0},
+      {"text": "N", "font": "name"},
+      {"text": "j", "shake": 8.0},
+      {"text": "w", "wave": 20.0}
+    ],
+    "controls": [{"kind": "wait", "value": 0.5}, {"kind": "speed", "value": 2.0}, {"kind": "speed", "value": 1.0}],
+    "diagnostics": []
+  },
+  {
+    "name": "cjk-and-lenient",
+    "text": "你好{b}世界{/b} {foo} {b}unclosed",
+    "plain": "你好世界 {foo} unclosed",
+    "runs": [{"text": "世界", "bold": true}, {"text": "unclosed", "bold": true}],
+    "controls": [],
+    "diagnostics": ["unknown_tag", "unclosed"]
+  }
+]

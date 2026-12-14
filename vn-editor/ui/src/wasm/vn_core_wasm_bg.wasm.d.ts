@@ -1,8 +1,10 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const parse_rich_text: (a: number, b: number) => [number, number];
 export const validate_animation_sidecar: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const validate_project: (a: number, b: number, c: number, d: number) => [number, number];
+export const validate_rich_text: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const validate_theme: (a: number, b: number, c: number, d: number) => [number, number];
 export const visual_state_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const __wbindgen_malloc: (a: number, b: number) => number;

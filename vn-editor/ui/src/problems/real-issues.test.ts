@@ -28,7 +28,7 @@ describe("Russian rendering of real validator issues", () => {
     for (const issue of fixture) {
       const text = issueText(issue);
       expect(text, issue.kind).not.toBe(issue.message);
-      expect(text, issue.kind).not.toMatch(/«»|``|\{[a-z_]+\}/);
+      expect(text.replace(/\{(?:w|speed)\}/g, ""), issue.kind).not.toMatch(/«»|``|\{[a-z_]+\}/);
       expect(text, issue.kind).not.toMatch(/:\s*\.(?:\s|$)/);
       if (issue.kind.startsWith("animation_") || issue.kind === "animated_gif_raw") {
         const outsidePaths = text.replace(/`[^`]*`/g, "");
