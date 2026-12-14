@@ -136,7 +136,7 @@ fn output_is_stable_and_sorted() {
     );
 
     let project_json = &files["project.json"];
-    assert!(project_json.starts_with("{\n  \"format_version\": 4,\n  \"title\":"));
+    assert!(project_json.starts_with("{\n  \"format_version\": 5,\n  \"title\":"));
     let title = project_json.find("\"title\"").unwrap();
     let start = project_json.find("\"start_scene\"").unwrap();
     assert!(title < start, "declaration order is preserved");
@@ -191,7 +191,7 @@ fn v0_project_is_migrated() {
     );
 
     let project = Project::from_files(files).unwrap();
-    assert_eq!(project.meta.format_version, 4);
+    assert_eq!(project.meta.format_version, 5);
     let scene = project.scene("old").unwrap();
     assert_eq!(scene.graph_pos.x, 0.0);
     assert_eq!(scene.graph_pos.y, 0.0);
@@ -202,14 +202,14 @@ fn future_version_is_refused() {
     let mut files = base_files();
     files.insert(
         "project.json".into(),
-        r#"{"format_version":5,"title":"T","start_scene":"start"}"#.into(),
+        r#"{"format_version":6,"title":"T","start_scene":"start"}"#.into(),
     );
     let err = Project::from_files(files).unwrap_err();
     assert!(matches!(
         err,
         vn_core::FormatError::UnsupportedVersion {
-            found: 5,
-            supported: 4
+            found: 6,
+            supported: 5
         }
     ));
 }
@@ -422,7 +422,7 @@ fn v1_project_gains_deterministic_step_ids() {
     ]);
     let first = Project::from_files(files.clone()).unwrap();
     let second = Project::from_files(files).unwrap();
-    assert_eq!(first.meta.format_version, 4);
+    assert_eq!(first.meta.format_version, 5);
     let steps = &first.scene("s").unwrap().steps;
     assert_eq!(steps[0].id(), "s1");
     assert_eq!(steps[1].id(), "s2");

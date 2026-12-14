@@ -160,7 +160,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":4,"theme_version":2,"player_version":"test"}"#,
+                br#"{"format_version":5,"theme_version":2,"player_version":"test"}"#,
             )
             .unwrap();
         }
@@ -203,7 +203,7 @@ mod tests {
         // Format is fine but the player cannot read the current theme format.
         std::fs::write(
             templates.join("linux/template.json"),
-            br#"{"format_version":4,"theme_version":1,"player_version":"old"}"#,
+            br#"{"format_version":5,"theme_version":1,"player_version":"old"}"#,
         )
         .unwrap();
         let infos = target_infos(&templates);

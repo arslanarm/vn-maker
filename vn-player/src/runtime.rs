@@ -4,6 +4,7 @@
 //! project format. Storage (save slots, settings, seen lines) is in
 //! [`crate::storage`]. This module is behind the `runtime` cargo feature.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use macroquad::audio::{
@@ -20,10 +21,13 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::audio::is_supported;
+use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
 use crate::layout::{
     paginate_with, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
 };
 use crate::storage::{self, Store, SLOT_COUNT};
+use vn_core::model::Easing;
+use vn_core::story::CameraState;
 
 /// Bundled default font: Noto Sans CJK SC (SIL OFL 1.1) subset. Used when the
 /// bundle does not carry its own subset (`FONT_PATH`).
@@ -137,7 +141,26 @@ async fn run_loaded(
     let theme = bundle.theme().cloned().unwrap_or_default();
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
-    if start_scene.is_some() {
+    if start_scene.is_some() && crate::preview::still() {
+        match still_story_at(
+            project,
+            start_scene.as_deref().unwrap_or_default(),
+            start_step.as_deref(),
+            &fonts,
+            &theme,
+            &layout,
+        ) {
+            Ok((next, screen)) => {
+                story = next;
+                ui.story_screen = screen;
+            }
+            Err(error) => {
+                eprintln!("could not build still frame: {error}");
+                crate::preview::report_error(&error);
+            }
+        }
+        camera_snap(story.visual().camera);
+    } else if start_scene.is_some() {
         pump(
             &mut story,
             &bundle,
@@ -200,9 +223,56 @@ async fn run_loaded(
             }
         }
 
-        let intent = match &mut ui.menu {
-            Some(menu) => menu_input(menu, story.backlog().len(), &theme, &layout),
-            None => story_input(
+        if crate::preview::still() {
+            apply_still_request(
+                bundle.project(),
+                &mut story,
+                &mut ui,
+                &fonts,
+                &theme,
+                &layout,
+            );
+        }
+        let mut consume_advance = false;
+        if camera_waiting() {
+            let skip = ui.skip_mode || is_key_down(KeyCode::LeftControl);
+            let advance = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            let pause =
+                is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
+            if skip || advance || pause {
+                camera_finish();
+                // A click/key during a blocking camera move only finishes the
+                // move; it must not also advance the story.
+                consume_advance = advance && !skip && !pause;
+            }
+        }
+        if pump_stalled() && !camera_waiting() {
+            set_pump_stalled(false);
+            pump(
+                &mut story,
+                &bundle,
+                &mut ui.story_screen,
+                &mut audio,
+                &mut persistent,
+                &mut ui.dirty_persistent,
+                &fonts,
+                &theme,
+                &layout,
+            );
+        }
+        let intent = if crate::preview::still() {
+            Intent::None
+        } else if consume_advance {
+            Intent::None
+        } else if camera_waiting() && !ui.skip_mode {
+            Intent::None
+        } else if let Some(menu) = &mut ui.menu {
+            menu_input(menu, story.backlog().len(), &theme, &layout)
+        } else {
+            story_input(
                 &mut ui.story_screen,
                 &persistent.settings,
                 &theme,
@@ -210,7 +280,7 @@ async fn run_loaded(
                 dt,
                 &mut ui.auto_wait,
                 &mut ui.skip_mode,
-            ),
+            )
         };
 
         // Themed hover/click sounds for the current screen: at most one per
@@ -256,6 +326,10 @@ async fn run_loaded(
 
         let scene_now = story.current_scene().to_string();
         let bg_now = story.visual().background.clone();
+        if scene_now != last_scene {
+            let saved = story.visual().camera;
+            camera_snap(saved);
+        }
         if scene_now != last_scene || bg_now != last_bg {
             if theme.transitions.scene_fade_ms > 0 {
                 ui.fade = Some(Fade {
@@ -1291,11 +1365,13 @@ fn apply<'a>(
         Intent::NewGame => match Story::new(bundle.project()) {
             Ok(fresh) => {
                 *story = fresh;
+                camera_snap(story.visual().camera);
                 ui.game_thumbnail = None;
                 ui.capture_game_frame = false;
                 ui.story_screen = StoryScreen::Blank;
                 ui.menu = None;
                 ui.auto_wait = 0.0;
+                set_pump_stalled(false);
                 audio.stop_music();
                 pump(
                     story,
@@ -1516,6 +1592,8 @@ fn load_slot<'a>(
     match Story::from_save(bundle.project(), slot) {
         Ok(restored) => {
             *story = restored;
+            camera_snap(story.visual().camera);
+            set_pump_stalled(false);
             ui.menu = None;
             ui.game_thumbnail = None;
             ui.capture_game_frame = false;
@@ -1793,6 +1871,118 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
 }
 
 /// Consume events until a screen worth showing is reached.
+
+fn make_still_screen(
+    line: Option<vn_core::story::BacklogLine>,
+    choice: Option<Vec<vn_core::story::ChoiceView>>,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> StoryScreen {
+    if let Some(options) = choice {
+        return StoryScreen::Choice {
+            options,
+            selected: 0,
+        };
+    }
+    if let Some(line) = line {
+        let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+        let text_font = style_font(
+            fonts,
+            theme.dialogue.text.font,
+            vn_core::theme::FontRole::Dialogue,
+        );
+        let mut dialogue = Dialogue::new(
+            line.speaker_name,
+            line.name_color.as_deref().and_then(parse_hex_color),
+            line.text,
+            text_font,
+            geometry.inner_w,
+            geometry.max_lines,
+            layout.font_size(theme.dialogue.text.size),
+        );
+        dialogue.revealed = dialogue.page_len(0) as f32;
+        return StoryScreen::Line(dialogue);
+    }
+    StoryScreen::Blank
+}
+
+fn still_story_at<'a>(
+    project: &'a vn_core::Project,
+    scene: &str,
+    step_id: Option<&str>,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<(Story<'a>, StoryScreen), String> {
+    let scene_ref = project
+        .scene(scene)
+        .ok_or_else(|| format!("unknown scene `{scene}`"))?;
+    let index = match step_id {
+        Some(id) => scene_ref
+            .steps
+            .iter()
+            .position(|step| step.id() == id)
+            .ok_or_else(|| format!("unknown step `{id}` in scene `{scene}`"))?,
+        None => 0,
+    };
+    let at = vn_core::story::visual_state_at(project, scene, index)
+        .map_err(|error| error.to_string())?;
+    let base = Story::start_at(project, scene).map_err(|error| error.to_string())?;
+    let mut state = base.state().clone();
+    state.step = (index + 1).min(scene_ref.steps.len());
+    state.step_id = scene_ref
+        .steps
+        .get(state.step)
+        .map(|step| step.id().to_string())
+        .filter(|id| !id.is_empty());
+    state.visual = at.visual.clone();
+    state.backlog = at.line.clone().into_iter().collect();
+    state.pending = None;
+    state.finished = at.finished;
+    let story = Story::from_state(project, state).map_err(|error| error.to_string())?;
+    let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
+    Ok((story, screen))
+}
+
+/// Consume a queued still-frame request in preview (no page reload).
+fn apply_still_request<'a>(
+    project: &'a vn_core::Project,
+    story: &mut Story<'a>,
+    ui: &mut Ui,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> bool {
+    let Some(request) = crate::preview::take_request() else {
+        return false;
+    };
+    if !request.still {
+        return false;
+    }
+    match still_story_at(
+        project,
+        &request.scene,
+        request.step.as_deref(),
+        fonts,
+        theme,
+        layout,
+    ) {
+        Ok((next, screen)) => {
+            *story = next;
+            ui.story_screen = screen;
+            ui.menu = None;
+            ui.auto_wait = 0.0;
+            camera_snap(story.visual().camera);
+            true
+        }
+        Err(error) => {
+            crate::preview::report_error(&error);
+            false
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn pump(
     story: &mut Story,
@@ -1811,6 +2001,27 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
+            Event::Camera {
+                zoom,
+                x,
+                y,
+                duration_ms,
+                easing,
+                wait,
+            } => {
+                if wait && duration_ms > 0 && !crate::preview::still() {
+                    camera_animate(zoom, x, y, duration_ms, easing, true);
+                    set_pump_stalled(true);
+                    return;
+                }
+                camera_animate(zoom, x, y, duration_ms, easing, false);
+            }
+            Event::CameraShake {
+                strength,
+                duration_ms,
+            } => {
+                camera_shake(strength, duration_ms);
+            }
             Event::Music { asset, looping } => {
                 audio.set_music(asset.as_deref(), looping, music_volume);
             }
@@ -1846,6 +2057,9 @@ fn pump(
                     layout.font_size(theme.dialogue.text.size),
                 );
                 dialogue.was_seen = was_seen;
+                if crate::preview::still() {
+                    dialogue.revealed = dialogue.page_len(0) as f32;
+                }
                 *screen = StoryScreen::Line(dialogue);
                 return;
             }
@@ -2205,6 +2419,126 @@ fn draw_all(
     }
 }
 
+struct CameraAnim {
+    current: CameraState,
+    from: CameraState,
+    to: CameraState,
+    start: f64,
+    duration: f64,
+    easing: Easing,
+    shake: Option<(f64, f64, f64)>,
+    wait_until: f64,
+}
+
+impl Default for CameraAnim {
+    fn default() -> Self {
+        CameraAnim {
+            current: CameraState::default(),
+            from: CameraState::default(),
+            to: CameraState::default(),
+            start: 0.0,
+            duration: 0.0,
+            easing: Easing::Linear,
+            shake: None,
+            wait_until: 0.0,
+        }
+    }
+}
+
+thread_local! {
+    static CAMERA: RefCell<CameraAnim> = RefCell::new(CameraAnim::default());
+    static PUMP_STALLED: RefCell<bool> = const { RefCell::new(false) };
+}
+
+fn pump_stalled() -> bool {
+    PUMP_STALLED.with(|cell| *cell.borrow())
+}
+fn set_pump_stalled(value: bool) {
+    PUMP_STALLED.with(|cell| *cell.borrow_mut() = value);
+}
+
+fn camera_animate(zoom: f64, x: f64, y: f64, duration_ms: u32, easing: Easing, wait: bool) {
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        let to = CameraState { zoom, x, y };
+        cam.wait_until = if wait && !crate::preview::still() && duration_ms > 0 {
+            get_time() + duration_ms as f64 / 1000.0
+        } else {
+            0.0
+        };
+        if duration_ms == 0 || crate::preview::still() {
+            cam.current = to;
+            cam.from = to;
+            cam.to = to;
+            cam.duration = 0.0;
+        } else {
+            cam.from = cam.current;
+            cam.to = to;
+            cam.start = get_time();
+            cam.duration = duration_ms as f64 / 1000.0;
+            cam.easing = easing;
+        }
+    });
+}
+
+fn camera_shake(strength: f64, duration_ms: u32) {
+    CAMERA.with(|cell| {
+        cell.borrow_mut().shake = Some((strength, duration_ms as f64 / 1000.0, get_time()));
+    });
+}
+
+fn camera_snap(state: CameraState) {
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        cam.current = state;
+        cam.from = state;
+        cam.to = state;
+        cam.duration = 0.0;
+        cam.shake = None;
+        cam.wait_until = 0.0;
+    });
+}
+
+fn camera_waiting() -> bool {
+    CAMERA.with(|cell| cell.borrow().wait_until > get_time())
+}
+
+/// Finish a `wait` camera move immediately (skip, Ctrl, still).
+fn camera_finish() {
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        cam.current = cam.to;
+        cam.from = cam.to;
+        cam.duration = 0.0;
+        cam.wait_until = 0.0;
+        cam.shake = None;
+    });
+}
+
+fn camera_view() -> (CameraState, f64, f64) {
+    let now = get_time();
+    CAMERA.with(|cell| {
+        let mut cam = cell.borrow_mut();
+        if cam.duration > 0.0 {
+            let t = ((now - cam.start) / cam.duration).clamp(0.0, 1.0);
+            cam.current = interpolate(cam.from, cam.to, ease(cam.easing, t));
+            if t >= 1.0 {
+                cam.duration = 0.0;
+            }
+        }
+        let mut offset = (0.0, 0.0);
+        if let Some((strength, duration, start)) = cam.shake {
+            let elapsed = now - start;
+            if elapsed < duration {
+                offset = shake_offset(strength, elapsed, duration);
+            } else {
+                cam.shake = None;
+            }
+        }
+        (cam.current, offset.0, offset.1)
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_world(
     story: &Story,
@@ -2219,12 +2553,34 @@ fn draw_world(
 ) {
     clear_background(Color::from_rgba(8, 10, 16, 255));
     let visual = story.visual();
-    if let Some(asset) = &visual.background {
-        if let Some(texture) = textures.get(bundle, asset) {
-            draw_cover(&texture, sw, sh);
+    let (requested, shake_x, shake_y) = camera_view();
+    let background = visual
+        .background
+        .as_deref()
+        .and_then(|asset| textures.get(bundle, asset));
+    let (world_w, world_h) = match &background {
+        Some(texture) => {
+            let scale = (sw / texture.width()).max(sh / texture.height());
+            (texture.width() * scale, texture.height() * scale)
         }
+        None => (sw, sh),
+    };
+    let camera = match &background {
+        Some(texture) => clamp_to_view(
+            requested,
+            texture.width() as f64,
+            texture.height() as f64,
+            sw as f64,
+            sh as f64,
+        ),
+        None => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
+    };
+    if let Some(texture) = &background {
+        draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
     }
-    draw_sprites(visual, sw, sh, bundle, textures);
+    draw_sprites(
+        visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+    );
 
     match screen {
         StoryScreen::Line(dialogue) => {
@@ -2252,26 +2608,68 @@ fn draw_cover(texture: &Texture2D, sw: f32, sh: f32) {
     );
 }
 
+#[allow(clippy::too_many_arguments)]
+fn draw_cover_camera(
+    texture: &Texture2D,
+    sw: f32,
+    sh: f32,
+    world_w: f32,
+    world_h: f32,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
+) {
+    let zoom = camera.zoom as f32;
+    let focus_x = camera.x as f32 * world_w;
+    let focus_y = camera.y as f32 * world_h;
+    let x = sw * 0.5 - focus_x * zoom + shake_x as f32 * sw;
+    let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh;
+    draw_texture_ex(
+        texture,
+        x,
+        y,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(world_w * zoom, world_h * zoom)),
+            ..Default::default()
+        },
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_sprites(
     visual: &vn_core::story::VisualState,
     sw: f32,
     sh: f32,
+    world_w: f32,
+    world_h: f32,
     bundle: &Bundle,
     textures: &mut Textures,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
     for (_, sprite) in visual.sprites_in_draw_order() {
-        draw_sprite(sprite, sw, sh, bundle, textures);
+        draw_sprite(
+            sprite, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+        );
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_sprite(
     sprite: &vn_core::story::SpriteState,
     sw: f32,
     sh: f32,
+    world_w: f32,
+    world_h: f32,
     bundle: &Bundle,
     textures: &mut Textures,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
 ) {
     let Some(asset) = &sprite.asset else {
         return;
@@ -2288,13 +2686,18 @@ fn draw_sprite(
         Position::Free { x } => sw * x as f32 - width / 2.0,
     };
     let y = sh * 0.92 - height;
+    let world_x = x as f64 + (world_w - sw) as f64 * 0.5;
+    let world_y = y as f64 + (world_h - sh) as f64 * 0.5;
+    let zoom = camera.zoom;
+    let screen_x = sw as f64 * 0.5 + (world_x - camera.x * world_w as f64) * zoom;
+    let screen_y = sh as f64 * 0.5 + (world_y - camera.y * world_h as f64) * zoom;
     draw_texture_ex(
         &texture,
-        x,
-        y,
+        screen_x as f32 + shake_x as f32 * sw,
+        screen_y as f32 + shake_y as f32 * sh,
         Color::new(1.0, 1.0, 1.0, 0.98),
         DrawTextureParams {
-            dest_size: Some(vec2(width, height)),
+            dest_size: Some(vec2(width * zoom as f32, height * zoom as f32)),
             ..Default::default()
         },
     );
