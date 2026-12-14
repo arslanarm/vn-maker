@@ -763,3 +763,60 @@ fn save_and_load_inside_a_mid_scene_choice_keeps_it() {
     let _ = resumed.advance();
     assert_eq!(resumed.current_scene(), "hallway");
 }
+
+#[test]
+fn choice_with_all_options_hidden_is_skipped() {
+    use vn_core::{StepChoiceOption, StepThen};
+    let mut project = Project::from_files(fixture_files()).unwrap();
+    let start = project.scenes.get_mut("start").unwrap();
+    start.steps.insert(
+        0,
+        Step::Choice {
+            id: "hidden".into(),
+            options: vec![StepChoiceOption {
+                label: "never".into(),
+                condition: Some(vn_core::Condition {
+                    all: vec![vn_core::Comparison {
+                        variable: "flag".into(),
+                        op: vn_core::CompareOp::Eq,
+                        value: Value::Bool(true),
+                    }],
+                }),
+                effects: vec![],
+                then: StepThen::Continue(vn_core::ContinueWord::Continue),
+            }],
+        },
+    );
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Background { .. }));
+    assert!(story.state().pending.is_none());
+}
+
+#[test]
+fn mid_choice_goto_applies_effects_and_moves_scene() {
+    use vn_core::{StepChoiceOption, StepThen};
+    let mut project = Project::from_files(fixture_files()).unwrap();
+    let start = project.scenes.get_mut("start").unwrap();
+    start.steps.insert(
+        0,
+        Step::Choice {
+            id: "go".into(),
+            options: vec![StepChoiceOption {
+                label: "go".into(),
+                condition: None,
+                effects: vec![vn_core::Effect::Set {
+                    variable: "flag".into(),
+                    value: Value::Bool(true),
+                }],
+                then: StepThen::Goto {
+                    goto: "middle".into(),
+                },
+            }],
+        },
+    );
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Choice { .. }));
+    story.choose(0).unwrap();
+    assert_eq!(story.variable("flag"), Some(&Value::Bool(true)));
+    assert_eq!(story.current_scene(), "middle");
+}

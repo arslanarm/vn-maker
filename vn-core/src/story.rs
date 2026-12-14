@@ -546,8 +546,9 @@ impl<'a> Story<'a> {
                             .collect();
                         self.state.visual.current_line = None;
                         if visible.is_empty() {
-                            self.state.finished = true;
-                            return Event::End;
+                            // All options are hidden: behave like an implicit
+                            // `continue` without effects.
+                            continue;
                         }
                         let views = visible
                             .iter()
