@@ -15,6 +15,37 @@ use crate::model::{
     VariableKind,
 };
 
+/// Extract the values a translated sentence needs from an issue message.
+/// The message remains the English fallback; params carry the first quoted or
+/// backticked value plus the structured location.
+pub(crate) fn message_params(
+    field: &str,
+    scene: Option<&str>,
+    step: Option<usize>,
+    message: &str,
+) -> BTreeMap<String, String> {
+    let mut params = BTreeMap::new();
+    params.insert("field".to_string(), field.to_string());
+    if let Some(scene) = scene {
+        params.insert("scene".to_string(), scene.to_string());
+    }
+    if let Some(step) = step {
+        params.insert("step".to_string(), (step + 1).to_string());
+    }
+    for quote in ['"', '`'] {
+        if let Some(start) = message.find(quote) {
+            if let Some(end) = message[start + 1..].find(quote) {
+                let value = &message[start + 1..start + 1 + end];
+                if !value.is_empty() {
+                    params.insert("value".to_string(), value.to_string());
+                    break;
+                }
+            }
+        }
+    }
+    params
+}
+
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -121,6 +152,10 @@ pub struct Issue {
     pub field: String,
     /// Stable, artist-facing sentence.
     pub message: String,
+    /// Structured values mentioned by the message, for translated UI text.
+    /// Keys currently include `field`, `scene`, `step` and `value`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 /// The set of asset files that exist in the project folder. The editor lists
@@ -264,13 +299,16 @@ impl<'a> Validator<'a> {
         field: impl Into<String>,
         message: String,
     ) {
+        let field = field.into();
+        let params = message_params(&field, scene, step, &message);
         self.issues.push(Issue {
             severity,
             kind,
             scene: scene.map(str::to_string),
             step,
-            field: field.into(),
+            field,
             message,
+            params,
         });
     }
 

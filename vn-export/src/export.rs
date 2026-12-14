@@ -384,6 +384,7 @@ fn font_fallback(message: &str) -> Issue {
         step: None,
         field: "font".into(),
         message: message.into(),
+        params: [("field".to_string(), "font".to_string())].into(),
     }
 }
 
@@ -1102,6 +1103,11 @@ fn subset_theme_fonts(
                 scene: None,
                 step: None,
                 field: "fonts".into(),
+                params: [
+                    ("field".to_string(), "fonts".to_string()),
+                    ("value".to_string(), path.clone()),
+                ]
+                .into(),
                 message: format!(
                     "Custom font \"{path}\" (roles: {roles}) cannot render: {}{}",
                     list.join(", "),

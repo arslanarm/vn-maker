@@ -22,4 +22,9 @@ field: string,
 /**
  * Stable, artist-facing sentence.
  */
-message: string, };
+message: string, 
+/**
+ * Structured values mentioned by the message, for translated UI text.
+ * Keys currently include `field`, `scene`, `step` and `value`.
+ */
+params?: { [key in string]: string }, };

@@ -4,18 +4,28 @@ import type { IssueKind } from "../gen/IssueKind";
 import { setCurrentLocale } from "../i18n";
 import { issueDetail, issueText } from "./translate";
 
-function issue(kind: IssueKind, message: string): Issue {
-  return { severity: "warning", kind, field: "asset", message };
+function issue(
+  kind: IssueKind,
+  message: string,
+  params?: Record<string, string>,
+): Issue {
+  return { severity: "warning", kind, field: "asset", message, params };
 }
 
 afterEach(() => setCurrentLocale("en"));
 
 describe("issueText", () => {
   it("shows a Russian summary plus the original detail in Russian mode", () => {
-    const value = issue("missing_asset", 'Missing asset "assets/images/foo.png".');
+    const value = issue("missing_asset", 'Missing asset "assets/images/foo.png".', {
+      value: "assets/images/foo.png",
+      scene: "Утро",
+      step: "3",
+    });
     setCurrentLocale("ru");
-    expect(issueText(value)).toBe("Не найден ресурс, на который есть ссылка.");
-    expect(issueDetail(value)).toBe('Missing asset "assets/images/foo.png".');
+    expect(issueText(value)).toBe(
+      "Не найден файл `assets/images/foo.png` в сцене «Утро», шаг 3.",
+    );
+    expect(issueDetail(value)).toBeNull();
   });
 
   it("falls back to the original English message for an unknown kind", () => {
