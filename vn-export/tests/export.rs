@@ -1082,3 +1082,39 @@ fn credits_file_is_shipped_for_every_target_when_present() {
     }
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn nested_animation_sidecar_validates_in_export() {
+    let dir = temp_dir("nested-anim");
+    let project = dir.join("project");
+    minimal_project(
+        &project,
+        r#"{"type":"background","id":"bg","asset":"assets/images/sub/x.anim.json"}"#,
+    );
+    write(
+        &project.join("assets/images/sub/x.anim.json"),
+        br#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/sub/x.webp"}}"#,
+    );
+    write(&project.join("assets/images/sub/x.webp"), b"stub");
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let report = export(
+        &project,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|i| i.kind == vn_core::IssueKind::AnimationInvalid),
+        "{:?}",
+        report.warnings
+    );
+    std::fs::remove_dir_all(dir).ok();
+}

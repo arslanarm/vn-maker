@@ -482,4 +482,39 @@ mod tests {
         assert!(error.contains("already exists"), "{error}");
         std::fs::remove_dir_all(&parent).ok();
     }
+
+    #[test]
+    fn nested_animation_sidecar_is_read_recursively() {
+        let parent = temp_dir("nested-anim");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, snapshot) = create_project(&parent, "Nested Anim", 1280, 720).unwrap();
+        let sidecar = root.join("assets/images/sub/x.anim.json");
+        std::fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
+        std::fs::write(
+            &sidecar,
+            r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/sub/x.webp"}}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("assets/images/sub/x.webp"), b"stub").unwrap();
+        let mut project = snapshot.project.clone();
+        project
+            .scenes
+            .get_mut("start")
+            .unwrap()
+            .steps
+            .push(vn_core::Step::Background {
+                id: "bg".into(),
+                asset: "assets/images/sub/x.anim.json".into(),
+            });
+        let report = validate_project(&root, &project, &None).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|i| i.kind == vn_core::IssueKind::AnimationInvalid),
+            "{:?}",
+            report.issues
+        );
+        std::fs::remove_dir_all(&parent).ok();
+    }
 }
