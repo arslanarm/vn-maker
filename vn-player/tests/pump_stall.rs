@@ -161,7 +161,7 @@ fn instant_playback_does_not_stall_the_pump() {
 }
 
 #[test]
-fn pending_hotspots_stop_the_pump_without_hiding_the_hotspots_ui() {
+fn pending_hotspots_are_an_interactive_stop_not_a_transition_stall() {
     let scene = r##"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
         {"type":"background","id":"b1","asset":"assets/images/a.png"},
         {"type":"hotspots","id":"h","hotspots":[
@@ -179,8 +179,10 @@ fn pending_hotspots_stop_the_pump_without_hiding_the_hotspots_ui() {
         panic!("expected pending hotspots");
     };
     assert_eq!(hotspots.len(), 1);
-    // Hotspots are an interactive stop, not a transition stall: overlays are
-    // shown and the pump resumes after choose_hotspot.
+    // Hotspots are an interactive stop, not a transition stall: no scene or
+    // background transition is active, so the story UI is not hidden by a
+    // transition and the pump resumes after choose_hotspot.
+    assert!(story.current_hotspots().is_some());
     assert!(!transition_hides_story_ui(false, false));
     story.choose_hotspot(0).expect("hotspot activates");
     expect_line(&mut story, "After hotspots");

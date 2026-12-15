@@ -120,8 +120,6 @@ A step with `views` is a multi-view investigation screen:
   end state and is clamped like a camera step. `nav` links to existing view ids
   for the four directions; cycles are allowed. `views`/`view_transition` are
   errors on a flat hotspots step.
-- *v7 QA note: the step override of `view_transition` is currently ignored and the
-theme transition is used; target behaviour below, tracked in **#gbuwduum**.*
 - `view_transition` on the step overrides the theme's `hotspots.view_transition`
   (built-in default: slide 300 ms ease_in_out, skippable). It uses any
   full-frame transition kind. Only the old and new view background+camera are
@@ -185,9 +183,6 @@ how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, defau
 - Eligible targets are unvisited `required: true` hotspots across all views
   that are currently visible/activatable (hidden targets are skipped). When
   none are left the hint button and the Hint quick-bar action are hidden.
-  *(v7 QA note: the `?` hint button is currently still shown when no targets are
-  eligible, e.g. a manual step with no required hotspots; tracked in
-  **#gbuwduum**.)*
 - Selection is deterministic: the current view first (declaration order), then
   the step's view order and declaration order. If the target is in another
   view, the player switches to that view (same view transition rules) and
@@ -242,9 +237,6 @@ page** when a long caption paginates. A choice appearing over a caption hides
 the caption and its frame as usual. Captions with a frame also show in still
 previews and the editor preview. H hides captions and the quick bar; pressing H
 again or clicking while hidden brings the caption back without advancing.
-*(v7 QA note: currently only click/Space/Enter brings a hidden caption back; H
-while hidden does not restore it — target behaviour above, tracked in
-**#jj6tyina**.)*
 
 ### Tutorial recipe (no extra features)
 
@@ -270,11 +262,9 @@ A tutorial screen is just ordinary steps with the right theme styles:
 - **Touch:** tap activates the topmost hotspot directly; use the quick bar's
   **Show hotspots** toggle to reveal all areas and **Hint** to get a hint.
 - **Keyboard:** Tab/Shift+Tab and arrows move focus in a single view (focus ring
-  + tooltip — *v7 QA note: the tooltip currently appears only on mouse hover, not
-  on keyboard focus; tracked in **#gbuwduum***); Enter activates the focused hotspot; Space does **not** activate —
+  + tooltip); Enter activates the focused hotspot; Space does **not** activate —
   hold it to show all hotspots; H hides/shows markers, tooltips, focus ring and
-  the quick bar (hotspots remain clickable — *v7 QA note: the quick bar is
-  currently still drawn while H is active; tracked in **#gbuwduum***); Esc pauses; F5/F9 quick save/load;
+  the quick bar (hotspots remain clickable); Esc pauses; F5/F9 quick save/load;
   PageUp/PageDown rollback/redo. While a blocking element/camera transition is
   active the same skippable-click rules as dialogue apply. On the web build the
   browser's Tab default is prevented so focus stays in the game canvas.
@@ -310,3 +300,13 @@ A tutorial screen is just ordinary steps with the right theme styles:
   transition field errors, tiny/overlap/aspect warnings and the
   required/`all_required` errors and warnings listed above. Export blocks
   errors.
+
+## Known issues (being fixed)
+
+- A step-level view transition override is ignored; the theme's view transition is used instead.
+- A non-skippable view transition can be cut short by a click/Enter/Space instead of waiting for it to finish.
+- Esc/right-click and F5/F9 (and rollback) do not work while a view transition is running.
+- H hides markers and tooltips in hotspots but leaves the quick bar visible.
+- Keyboard focus shows the focus ring without a tooltip, and a hotspot's hover image appears only on mouse hover.
+- H does not bring a hidden caption back; clicking/Space/Enter does.
+- The hint "?" button is shown even when there are no required targets left to hint at.

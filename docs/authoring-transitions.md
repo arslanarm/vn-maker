@@ -87,11 +87,7 @@ transition settles.
 ## Background changes inside a scene
 
 A background step has its own `transition` (inherits the theme `background`
-default, which is instant unless the theme was migrated from v2).
-
-> **v7 QA note (target behaviour):** background `fade` currently ignores its
-> `color`/the theme fade colour and renders black; scene-change `fade` colour
-> works. Tracked in **#jj6tyina**. The old
+default, which is instant unless the theme was migrated from v2). The old
 background stays **live** alongside the new one until the transition ends: both
 are drawn through the current camera and scene effects, animated old
 backgrounds keep playing, then the combined background gets the scene effects
@@ -133,9 +129,6 @@ current visual state and replaces the old target.
 - **Camera `wait`** is always skippable; skip and Reduce motion make it instant.
 - **Reduce motion** and **Skip** make all transitions and camera waits instant,
   even non-skippable ones.
-  *(v7 QA note: pressing PageUp/rolling back during a skippable scene/background
-  transition is currently ignored instead of settling then rolling back — target
-  behaviour, tracked in **#jj6tyina**.)*
 - Esc/right-click pause, F5/F9 quick save/load, opening a menu, saving or
   loading all settle active transitions first. Save/load/rollback never resume
   a transition mid-way: saves store the settled target state and loading or
@@ -186,3 +179,27 @@ dominated by 1080p software rasterisation). **Authors are advised to use blur
 and to keep `reduce_motion`-friendly transitions short. Re-run `scripts/perf/` on a machine
 with a GPU for hardware figures; software numbers should never be used to size
 GPU budgets.
+
+A follow-up optimisation renders the world directly outside transitions and
+takes scene-transition render targets from the shared render-target pool
+(no full-frame targets are kept after a transition settles). On the same
+software-GL setup (native 1080p Xvfb + Mesa software, so still **not** GPU
+numbers) it measured:
+
+- native 1080p, `effectdemo` (no transition): frame 13.8–14.3 ms / VmRSS
+  179 064 kB before → 13.5 ms / 172 468 kB after; during/after a static scene
+  172 636 / 172 640 kB;
+- native 1080p, `trans_a` (a scene transition, then 4 s static): VmRSS
+  170 324 kB during → 173 688 kB after, i.e. the two 1080p transition targets
+  (≈16.6 MB) are no longer retained after the transition;
+- web/Chromium SwiftShader at 1280×720: `effectdemo` 6.5 fps and
+  `trans_dissolve_a` 30.5 fps, JS heap ≈10 MB (WebGL software; WASM linear
+  memory is not visible from JS, and a GPU measurement is still a follow-up).
+
+These numbers are a qualitative software-renderer reference only; re-measure
+on a real GPU before drawing hardware conclusions.
+
+## Known issues (being fixed)
+
+- Background fade ignores its custom colour (and the theme fade colour) and renders black; scene fade colour works.
+- Pressing PageUp or scrolling back during a skippable scene/background transition is ignored instead of settling the transition and rolling back.
