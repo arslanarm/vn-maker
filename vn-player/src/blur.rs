@@ -725,6 +725,9 @@ void main() {
             release_rt(w, h, source);
             return false;
         };
+        source.texture.set_filter(FilterMode::Linear);
+        temp.texture.set_filter(FilterMode::Linear);
+        dest.texture.set_filter(FilterMode::Linear);
         let ok = GPU.with(|cell| {
             let borrow = cell.borrow();
             let Some(g) = borrow.as_ref() else {
@@ -794,7 +797,18 @@ void main() {
             let Some((_w, _h, rt)) = borrow.as_ref() else {
                 return false;
             };
-            copy_opaque(&rt.texture, sw.max(2), sh.max(2), true);
+            set_default_camera();
+            draw_texture_ex(
+                &rt.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sw.max(2) as f32, sh.max(2) as f32)),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
             true
         })
     }
