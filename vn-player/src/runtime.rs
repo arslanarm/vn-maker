@@ -6696,9 +6696,9 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
 fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
     let area = layout.area;
     let w = (area.w * 0.72).min(layout.w(820.0));
-    let h = layout.h(SETTINGS_ROW_H as f64);
-    let gap = layout.h(SETTINGS_GAP as f64);
-    let total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
+    let mut h = layout.h(SETTINGS_ROW_H as f64);
+    let mut gap = layout.h(SETTINGS_GAP as f64);
+    let mut total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
     let x = area.x + (area.w - w) * 0.5;
     let custom = chrome_is_custom(theme)
         || theme
@@ -6707,7 +6707,13 @@ fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
             .is_some_and(|o| !o.tabs.items.is_empty());
     let mut y = if custom {
         let top = area.y + area.h * 0.20;
-        let available = area.h * 0.80 - layout.h(44.0);
+        let available = area.h * 0.80 - layout.h(48.0);
+        if total > available {
+            let k = (available / total).max(0.5);
+            h *= k;
+            gap *= k;
+            total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
+        }
         top + ((available - total) * 0.5).max(0.0)
     } else {
         area.y + (area.h - total) * 0.5
