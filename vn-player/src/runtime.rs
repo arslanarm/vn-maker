@@ -374,6 +374,9 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if let Some(error) = take_auto_save_error() {
+            ui.say(error);
+        }
         if player_font_changed(&mut last_player_font, &persistent.settings) {
             fonts.apply_choice(last_player_font.as_deref());
             crate::italic::clear_italic_cache();
@@ -1531,14 +1534,54 @@ fn pause_items(theme: &Theme) -> Vec<(String, bool)> {
     .collect()
 }
 
-/// Auto-save the current story state into the separate auto key (never touches
-/// manual or quick slots). Preview still frames never auto-save.
-fn auto_save_now(story: &Story, store: &Store) -> Result<(), storage::StoreError> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AutoSaveTrigger {
+    SceneChange,
+    Choice,
+}
+
+thread_local! {
+    static AUTO_SAVE_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Whether an auto-save is due at this point: on a scene-change event and
+/// after a choice (never in preview still frames).
+fn auto_save_due(trigger: AutoSaveTrigger, event: Option<&Event>) -> bool {
     if crate::preview::still() {
-        return Ok(());
+        return false;
+    }
+    match trigger {
+        AutoSaveTrigger::SceneChange => {
+            event.is_some_and(|event| matches!(event, Event::SceneChange { .. }))
+        }
+        AutoSaveTrigger::Choice => true,
+    }
+}
+
+/// Auto-save the current story state into the separate auto key (never touches
+/// manual or quick slots). Failures (e.g. web quota) are remembered so the
+/// main loop can show the existing error toast; returns whether a save ran.
+fn run_auto_save(
+    trigger: AutoSaveTrigger,
+    event: Option<&Event>,
+    story: &Story,
+    store: &Store,
+) -> bool {
+    if !auto_save_due(trigger, event) {
+        return false;
     }
     let slot = story.to_save(storage::now_seconds());
-    store.save_auto(&slot)
+    match store.save_auto(&slot) {
+        Ok(()) => true,
+        Err(error) => {
+            AUTO_SAVE_ERROR.with(|cell| *cell.borrow_mut() = Some(error.to_string()));
+            false
+        }
+    }
+}
+
+fn take_auto_save_error() -> Option<String> {
+    AUTO_SAVE_ERROR.with(|cell| cell.borrow_mut().take())
 }
 
 /// Pages in the save/load screen: A (auto), Q (quick) and 1..manual_pages,
@@ -2264,7 +2307,7 @@ fn apply<'a>(
                         theme,
                         layout,
                     );
-                    let _ = auto_save_now(story, store);
+                    let _ = run_auto_save(AutoSaveTrigger::Choice, None, story, store);
                 }
             }
         }
@@ -3205,6 +3248,7 @@ fn pump(
     loop {
         let was_examining = story.state().examine.is_some();
         let event = story.advance();
+        let _ = run_auto_save(AutoSaveTrigger::SceneChange, Some(&event), story, store);
         if was_examining && story.state().examine.is_none() {
             let cam = story.visual().camera;
             match crate::hotspots::examine_camera_action(
@@ -3297,7 +3341,6 @@ fn pump(
                 sprites_sync(story.visual());
                 bg_transition_reset();
                 scene_transition_start(transition, effects_instant_flag());
-                let _ = auto_save_now(story, store);
             }
             Event::InsertShow {
                 insert,
@@ -11639,7 +11682,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let dir = std::env::temp_dir().join(format!("vn-auto-save-{}-{nanos}", std::process::id()));
-        let store = Store::at(&dir, "auto-test");
+        let mut store = Store::at(&dir, "auto-test");
         let mk = |preview: &str, timestamp: i64| SaveSlot {
             format_version: SAVE_FORMAT_VERSION,
             story_state: StoryState {
@@ -11664,18 +11707,48 @@ mod tests {
         store.save_slot(1, &mk("manual", 10)).unwrap();
         store.save_quick(&mk("quick", 20)).unwrap();
 
-        // Choice: apply the choice, then the runtime auto-save hook runs.
-        assert!(matches!(story.advance(), Event::Line { .. }));
-        assert!(matches!(story.advance(), Event::Choice { .. }));
+        // Line events never trigger the scene-change hook.
+        let line_event = story.advance();
+        assert!(matches!(line_event, Event::Line { .. }));
+        assert!(!auto_save_due(
+            AutoSaveTrigger::SceneChange,
+            Some(&line_event)
+        ));
+        assert!(!run_auto_save(
+            AutoSaveTrigger::SceneChange,
+            Some(&line_event),
+            &story,
+            &store
+        ));
+        assert!(store.load_auto().is_none());
+
+        // Choice: the choice branch of apply runs the Choice trigger.
+        let choice_event = story.advance();
+        assert!(matches!(choice_event, Event::Choice { .. }));
+        assert!(!auto_save_due(
+            AutoSaveTrigger::SceneChange,
+            Some(&choice_event)
+        ));
         story.choose(0).unwrap();
-        auto_save_now(&story, &store).unwrap();
+        assert!(auto_save_due(AutoSaveTrigger::Choice, None));
+        assert!(run_auto_save(AutoSaveTrigger::Choice, None, &story, &store));
         let after_choice = store.load_auto().expect("auto-save after choice");
         assert_eq!(after_choice.scene_title, "Scene One");
 
-        // Scene change: the jump event triggers the runtime auto-save hook.
+        // Scene change: the pump event loop runs the SceneChange trigger.
         assert!(matches!(story.advance(), Event::Line { .. }));
-        assert!(matches!(story.advance(), Event::SceneChange { .. }));
-        auto_save_now(&story, &store).unwrap();
+        let scene_event = story.advance();
+        assert!(matches!(scene_event, Event::SceneChange { .. }));
+        assert!(auto_save_due(
+            AutoSaveTrigger::SceneChange,
+            Some(&scene_event)
+        ));
+        assert!(run_auto_save(
+            AutoSaveTrigger::SceneChange,
+            Some(&scene_event),
+            &story,
+            &store
+        ));
         let after_scene = store.load_auto().expect("auto-save after scene change");
         assert_eq!(after_scene.scene_title, "Scene Two");
         assert_eq!(after_scene.story_state.scene, "s2");
@@ -11692,6 +11765,23 @@ mod tests {
         assert_eq!(store.list_slots().len(), 1);
         // Auto is the latest save for Continue.
         assert_eq!(store.latest_slot().unwrap().1.story_state.scene, "s2");
+
+        // Auto-save failure (web quota) is kept for the main-loop error toast.
+        store.set_fail_auto_writes(true);
+        assert!(!run_auto_save(
+            AutoSaveTrigger::Choice,
+            None,
+            &story,
+            &store
+        ));
+        let error = take_auto_save_error().expect("auto-save error reported");
+        assert!(error.contains("storage is full"), "{error}");
+        assert!(take_auto_save_error().is_none(), "error reported once");
+        assert_eq!(
+            store.load_auto().unwrap().story_state.scene,
+            "s2",
+            "failed auto-save leaves the previous auto slot"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

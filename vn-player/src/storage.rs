@@ -150,6 +150,8 @@ pub struct Store {
     dir: std::path::PathBuf,
     #[cfg(test)]
     fail_thumbnail_writes: bool,
+    #[cfg(test)]
+    fail_auto_writes: bool,
 }
 
 impl Store {
@@ -169,6 +171,8 @@ impl Store {
             game_id,
             #[cfg(test)]
             fail_thumbnail_writes: false,
+            #[cfg(test)]
+            fail_auto_writes: false,
         }
     }
 
@@ -180,11 +184,18 @@ impl Store {
             dir: dir.into(),
             #[cfg(test)]
             fail_thumbnail_writes: false,
+            #[cfg(test)]
+            fail_auto_writes: false,
         }
     }
 
     pub fn game_id(&self) -> &str {
         &self.game_id
+    }
+
+    #[cfg(test)]
+    pub fn set_fail_auto_writes(&mut self, fail: bool) {
+        self.fail_auto_writes = fail;
     }
 
     /// Load one slot, or `None` if it is empty or unreadable.
@@ -256,6 +267,12 @@ impl Store {
 
     /// Write the auto-save slot (never touches manual or quick slots).
     pub fn save_auto(&self, slot: &SaveSlot) -> Result<(), StoreError> {
+        #[cfg(test)]
+        if self.fail_auto_writes {
+            return Err(StoreError::Write {
+                message: "browser storage is full; delete an old save to continue".into(),
+            });
+        }
         let json = slot.to_json().map_err(|error| StoreError::Write {
             message: format!("cannot auto-save: {error}"),
         })?;
