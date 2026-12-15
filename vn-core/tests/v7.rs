@@ -249,3 +249,24 @@ fn aspect_outside_accounts_for_step_and_view_camera() {
         reasons("viewcam")
     );
 }
+
+#[test]
+fn zoom_out_default_scale_from_only_when_unset() {
+    use vn_core::model::{Easing, Transition, TransitionDirection, TransitionKind};
+    let resolve = |scale_from: Option<f64>, direction: TransitionDirection| {
+        vn_core::transitions::resolve(
+            &[Some(&Transition {
+                kind: Some(TransitionKind::Zoom),
+                direction: Some(direction),
+                scale_from,
+                ..Default::default()
+            })],
+            None,
+        )
+        .scale_from
+    };
+    assert!((resolve(None, TransitionDirection::Out) - 1.08).abs() < 1e-9);
+    assert!((resolve(Some(1.0), TransitionDirection::Out) - 1.0).abs() < 1e-9);
+    assert!((resolve(None, TransitionDirection::In) - 0.92).abs() < 1e-9);
+    let _ = Easing::Linear;
+}
