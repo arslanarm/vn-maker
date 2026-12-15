@@ -34,6 +34,15 @@ pub fn slot_page_index(slot: usize, per_page: usize) -> Option<(usize, usize)> {
     Some(((slot - 1) / per_page + 1, (slot - 1) % per_page + 1))
 }
 
+/// Result of writing a slot together with its optional thumbnail.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SlotSaveOutcome {
+    Saved,
+    /// The slot JSON was written, but the thumbnail write failed (e.g. web
+    /// quota); the stale thumbnail was cleared and the save is kept.
+    SavedWithoutThumbnail(StoreError),
+}
+
 /// A storage failure the UI should show to the player.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -139,6 +148,8 @@ pub struct Store {
     game_id: String,
     #[cfg(not(target_arch = "wasm32"))]
     dir: std::path::PathBuf,
+    #[cfg(test)]
+    fail_thumbnail_writes: bool,
 }
 
 impl Store {
@@ -156,6 +167,8 @@ impl Store {
             #[cfg(not(target_arch = "wasm32"))]
             dir: native_base_dir().join(&game_id),
             game_id,
+            #[cfg(test)]
+            fail_thumbnail_writes: false,
         }
     }
 
@@ -165,6 +178,8 @@ impl Store {
         Store {
             game_id: game_id.into(),
             dir: dir.into(),
+            #[cfg(test)]
+            fail_thumbnail_writes: false,
         }
     }
 
@@ -184,6 +199,32 @@ impl Store {
             message: format!("cannot save: {error}"),
         })?;
         self.write(&self.slot_location(index), &json)
+    }
+
+    /// Write a manual slot together with its optional thumbnail. The slot JSON
+    /// is written first; if the thumbnail write fails (web quota), the stale
+    /// thumbnail is cleared and the slot is kept with `SavedWithoutThumbnail`.
+    /// `thumbnail: None` clears any stale thumbnail (e.g. thumbnails off).
+    pub fn save_slot_with_thumbnail(
+        &self,
+        index: usize,
+        slot: &SaveSlot,
+        thumbnail: Option<&[u8]>,
+    ) -> Result<SlotSaveOutcome, StoreError> {
+        self.save_slot(index, slot)?;
+        match thumbnail {
+            Some(bytes) => match self.save_thumbnail(index, bytes) {
+                Ok(()) => Ok(SlotSaveOutcome::Saved),
+                Err(error) => {
+                    self.clear_thumbnail(index);
+                    Ok(SlotSaveOutcome::SavedWithoutThumbnail(error))
+                }
+            },
+            None => {
+                self.clear_thumbnail(index);
+                Ok(SlotSaveOutcome::Saved)
+            }
+        }
     }
 
     /// All non-empty manual slots (keys 1..=60), sorted by key.
@@ -263,6 +304,12 @@ impl Store {
     /// Store a slot thumbnail (JPEG; legacy PNG bytes are still decodable).
     /// `index` is 1-based.
     pub fn save_thumbnail(&self, index: usize, bytes: &[u8]) -> Result<(), StoreError> {
+        #[cfg(test)]
+        if self.fail_thumbnail_writes {
+            return Err(StoreError::Write {
+                message: "browser storage is full; delete an old save to continue".into(),
+            });
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.write_bytes(&thumbnail_file_name(index), bytes)
@@ -750,6 +797,55 @@ mod tests {
         assert_eq!(
             store.load_slot_at(2, 2, 6).unwrap().line_preview.as_deref(),
             Some("slot8")
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn quota_failure_keeps_the_slot_json_and_drops_the_thumbnail() {
+        let dir = temp_dir("quota");
+        let mut store = Store::at(&dir, "g");
+        // An older thumbnail exists before the quota fills up.
+        store.save_slot(1, &slot(10, "old")).unwrap();
+        store.save_thumbnail(1, b"old-thumb").unwrap();
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"old-thumb"[..]));
+
+        store.fail_thumbnail_writes = true;
+        let outcome = store
+            .save_slot_with_thumbnail(1, &slot(20, "new"), Some(b"new-thumb"))
+            .unwrap();
+        match outcome {
+            SlotSaveOutcome::SavedWithoutThumbnail(error) => {
+                assert!(error.to_string().contains("storage is full"));
+            }
+            SlotSaveOutcome::Saved => panic!("expected thumbnail write failure"),
+        }
+        // The slot JSON is kept, with the new content, and the thumbnail is gone.
+        assert_eq!(
+            store.load_slot(1).unwrap().line_preview.as_deref(),
+            Some("new")
+        );
+        assert!(store.load_thumbnail(1).is_none());
+
+        // Normal path stores both; None clears a stale thumbnail.
+        store.fail_thumbnail_writes = false;
+        assert_eq!(
+            store
+                .save_slot_with_thumbnail(1, &slot(30, "good"), Some(b"thumb"))
+                .unwrap(),
+            SlotSaveOutcome::Saved
+        );
+        assert_eq!(store.load_thumbnail(1).as_deref(), Some(&b"thumb"[..]));
+        assert_eq!(
+            store
+                .save_slot_with_thumbnail(1, &slot(40, "plain"), None)
+                .unwrap(),
+            SlotSaveOutcome::Saved
+        );
+        assert!(store.load_thumbnail(1).is_none());
+        assert_eq!(
+            store.load_slot(1).unwrap().line_preview.as_deref(),
+            Some("plain")
         );
         std::fs::remove_dir_all(&dir).ok();
     }
