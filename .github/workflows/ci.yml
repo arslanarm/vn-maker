@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-core-wasm
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -22,7 +25,7 @@ jobs:
       - name: Cache wasm-bindgen-cli
         uses: actions/cache@v4
         with:
-          path: ~/.cargo/bin/wasm-bindgen
+          path: ~/.cargo/bin/wasm-bindgen*
           key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
       - name: Install wasm-bindgen-cli
         run: |
@@ -36,7 +39,7 @@ jobs:
             build-essential curl wget file libssl-dev \
             libgtk-3-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-      - name: Full check (cargo + editor UI + wasm freshness)
+      - name: Full check (cargo + editor UI + generated wasm build)
         run: scripts/check.sh
       - name: Wasm validator smoke test
         run: scripts/smoke-wasm.sh
@@ -50,11 +53,27 @@ jobs:
       SWARM_PORT_BASE: "4173"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: e2e-core-wasm
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: vn-editor/ui/package-lock.json
+      - name: Cache wasm-bindgen-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/wasm-bindgen*
+          key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
+        run: |
+          if ! command -v wasm-bindgen >/dev/null 2>&1; then
+            cargo install wasm-bindgen-cli --version 0.2.130
+          fi
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:

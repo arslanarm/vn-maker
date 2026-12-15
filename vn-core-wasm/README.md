@@ -24,7 +24,7 @@ Success is a JSON array of `Issue` (`[]` = clean). Invalid input returns
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130
-scripts/build-wasm.sh          # writes vn-editor/ui/src/wasm/
+scripts/build-core-wasm.sh     # writes gitignored vn-editor/ui/src/wasm/
 scripts/smoke-wasm.sh          # compares wasm vs native on examples/demo
 ```
 

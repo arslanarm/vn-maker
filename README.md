@@ -12,10 +12,21 @@ vn-player/   macroquad game runtime (native + wasm32); loads a bundle and plays 
 vn-export/   packs a project + assets into a bundle with a prebuilt player per target
 vn-editor/   Tauri 2 editor app (wave 5; placeholder for now)
 examples/    sample novels and asset licences
-scripts/     check.sh — the full CI-shaped check
+scripts/     check.sh — the full CI-shaped check; build-core-wasm.sh — generates editor wasm
 ```
 
 See the project wiki for the architecture, plan and decisions.
+
+## Prerequisites
+
+- Rust stable with `rustup target add wasm32-unknown-unknown`
+- `cargo install wasm-bindgen-cli --version 0.2.130` (pinned to the version used by CI)
+- Node.js 22
+
+The editor's `vn_core` wasm and JS/d.ts glue are **generated at build time** into
+`vn-editor/ui/src/wasm/` (gitignored), never committed. `scripts/build-core-wasm.sh`
+is the single builder; `npm run dev`/`npm run build`/`npm test`/Playwright,
+`scripts/check.sh`, CI and Tauri (through npm `prebuild`) call it automatically.
 
 ## Author guide
 
@@ -27,8 +38,16 @@ See the project wiki for the architecture, plan and decisions.
 scripts/check.sh
 ```
 
-This runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`
-and `cargo test --workspace`, plus the editor UI checks once `vn-editor/ui` exists.
+This runs formatting, clippy, workspace tests, builds the editor wasm, checks
+licences/fixtures, and runs the editor UI TypeScript/Vitest checks.
+
+## Editor
+
+```
+cd vn-editor/ui
+npm ci
+npm run dev      # predev seeds the mock demo and builds the wasm validator
+```
 
 ## Licence
 
