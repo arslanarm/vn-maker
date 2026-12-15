@@ -3198,6 +3198,15 @@ fn bg_transition_from() -> Option<String> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.from.clone()))
 }
 
+fn bg_transition_wipe() -> Option<(f32, Option<vn_core::model::TransitionDirection>)> {
+    BG_TRANSITION.with(|cell| {
+        cell.borrow().as_ref().map(|t| {
+            let frac = crate::player_transitions::progress(t.elapsed_ms, t.duration_ms) as f32;
+            (frac, t.direction)
+        })
+    })
+}
+
 fn bg_transition_active() -> bool {
     BG_TRANSITION.with(|cell| cell.borrow().is_some())
 }
@@ -3219,6 +3228,7 @@ fn draw_cover_composited(
     alpha: f32,
     offset: (f32, f32),
     scale: f32,
+    wipe: Option<(f32, Option<vn_core::model::TransitionDirection>)>,
 ) {
     if alpha <= 0.001 {
         return;
@@ -3230,13 +3240,43 @@ fn draw_cover_composited(
     let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh + offset.1 * sh;
     let mut tint = WHITE;
     tint.a = alpha;
+    let mut dest_size = vec2(world_w * zoom, world_h * zoom);
+    let mut source = None;
+    let mut dx = x;
+    let mut dy = y;
+    if let Some((f, dir)) = wipe {
+        use vn_core::model::TransitionDirection as D;
+        let w = texture.width();
+        let h = texture.height();
+        match dir.unwrap_or(D::Left) {
+            D::Right => {
+                source = Some(Rect::new(w * (1.0 - f), 0.0, w * f, h));
+                dx = x + dest_size.x * (1.0 - f);
+                dest_size.x *= f;
+            }
+            D::Down => {
+                source = Some(Rect::new(0.0, 0.0, w, h * f));
+                dest_size.y *= f;
+            }
+            D::Up => {
+                source = Some(Rect::new(0.0, h * (1.0 - f), w, h * f));
+                dy = y + dest_size.y * (1.0 - f);
+                dest_size.y *= f;
+            }
+            _ => {
+                source = Some(Rect::new(0.0, 0.0, w * f, h));
+                dest_size.x *= f;
+            }
+        }
+    }
     draw_texture_ex(
         texture,
-        x,
-        y,
+        dx,
+        dy,
         tint,
         DrawTextureParams {
-            dest_size: Some(vec2(world_w * zoom, world_h * zoom)),
+            dest_size: Some(dest_size),
+            source,
             ..Default::default()
         },
     );
@@ -3802,7 +3842,9 @@ fn draw_world(
                     c.old_alpha,
                     c.old_offset,
                     c.old_scale,
+                    None,
                 );
+                let bg_wipe = bg_transition_wipe();
                 draw_cover_composited(
                     new_tex,
                     sw,
@@ -3815,6 +3857,7 @@ fn draw_world(
                     c.new_alpha,
                     c.new_offset,
                     c.new_scale,
+                    bg_wipe,
                 );
                 bg_composited = true;
             }

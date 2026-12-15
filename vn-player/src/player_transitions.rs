@@ -375,6 +375,21 @@ mod tests {
         assert!(transition_hides_story_ui(true, false));
         assert!(transition_hides_story_ui(false, true));
         assert!(transition_hides_story_ui(true, true));
+        // Flow: a skippable scene transition hides UI until click finishes it.
+        let mut p = Playback::start(
+            ResolvedTransition {
+                kind: TransitionKind::Slide,
+                duration_ms: 500.0,
+                skippable: true,
+                wait: true,
+                ..Default::default()
+            },
+            false,
+        );
+        let active = !p.finished;
+        assert!(transition_hides_story_ui(active, false));
+        assert!(p.click());
+        assert!(!transition_hides_story_ui(!p.finished, false));
     }
 
     #[test]
