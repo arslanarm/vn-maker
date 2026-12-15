@@ -575,6 +575,36 @@ impl Default for TextStyle {
     }
 }
 
+/// Standalone text label: TextStyle plus alignment, box width, position
+/// (fractions of the content area) and opacity.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextSpec {
+    pub font: Option<FontRole>,
+    pub color: String,
+    pub size: f64,
+    pub line_spacing: f64,
+    pub align: Align,
+    pub width: f64,
+    pub position: Point,
+    pub opacity: f64,
+}
+
+impl Default for TextSpec {
+    fn default() -> Self {
+        TextSpec {
+            font: None,
+            color: "#ffffff".into(),
+            size: 24.0,
+            line_spacing: 0.0,
+            align: Align::Left,
+            width: 0.0,
+            position: Point { x: 0.0, y: 0.0 },
+            opacity: 1.0,
+        }
+    }
+}
+
 fn text_style(font: FontRole, color: &str, size: f64) -> TextStyle {
     TextStyle {
         font: Some(font),

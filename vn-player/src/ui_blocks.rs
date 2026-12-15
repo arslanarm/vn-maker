@@ -1,0 +1,448 @@
+//! Pure geometry and state helpers for the shared player UI blocks (theme v3).
+//! Drawing and input both call these functions so hit/focus rects never drift
+//! from what is painted.
+
+use crate::layout::{Area, UiLayout};
+use vn_core::theme::{
+    Align, ButtonStyle, CardStyle, CheckboxStyle, CloseButton, Decoration, DecorationAnchor,
+    GridSpec, LogoReflection, Side, SideTab, SliderStyle, TextSpec, Watermark,
+};
+
+pub fn to_rect(area: Area) -> macroquad::prelude::Rect {
+    macroquad::prelude::Rect::new(area.x, area.y, area.w, area.h)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonVisualState {
+    Normal,
+    Hover,
+    Pressed,
+    Disabled,
+}
+
+/// Disabled wins over hover/press; disabled buttons ignore focus/input.
+pub fn button_visual_state(enabled: bool, focused: bool, pressed: bool) -> ButtonVisualState {
+    if !enabled {
+        ButtonVisualState::Disabled
+    } else if pressed {
+        ButtonVisualState::Pressed
+    } else if focused {
+        ButtonVisualState::Hover
+    } else {
+        ButtonVisualState::Normal
+    }
+}
+
+pub fn button_state_style(
+    style: &ButtonStyle,
+    state: ButtonVisualState,
+) -> &vn_core::theme::StateStyle {
+    match state {
+        ButtonVisualState::Normal => &style.normal,
+        ButtonVisualState::Hover => &style.hover,
+        ButtonVisualState::Pressed => &style.pressed,
+        ButtonVisualState::Disabled => &style.disabled,
+    }
+}
+
+/// Next enabled index in a focus ring. Disabled entries are skipped; `None`
+/// means no entry is focusable.
+pub fn focus_next(enabled: &[bool], current: usize, forward: bool) -> Option<usize> {
+    let count = enabled.len();
+    if count == 0 || !enabled.iter().any(|v| *v) {
+        return None;
+    }
+    let step = if forward { 1isize } else { -1 };
+    let mut index = current as isize;
+    for _ in 0..count {
+        index = (index + step).rem_euclid(count as isize);
+        if enabled[index as usize] {
+            return Some(index as usize);
+        }
+    }
+    None
+}
+
+/// Tab focus follows the same ring, in tab order (left→right or top→bottom).
+pub fn tab_focus_next(enabled: &[bool], current: usize, forward: bool) -> Option<usize> {
+    focus_next(enabled, current, forward)
+}
+
+/// Geometry for a standalone label: `position` is a fraction of the content
+/// area, `width` is theme units (0 = single-line intrinsic width handled by
+/// the caller), align picks which side of the anchor the width extends to.
+pub fn text_spec_rect(layout: &UiLayout, spec: &TextSpec) -> Area {
+    let area = layout.area;
+    let w = if spec.width > 0.0 {
+        layout.w(spec.width)
+    } else {
+        layout.font_size(spec.size) as f32 * 4.0
+    };
+    let h = layout.font_size(spec.size) as f32 * 1.35;
+    let anchor_x = area.x + area.w * spec.position.x as f32;
+    let x = match spec.align {
+        Align::Left => anchor_x,
+        Align::Center => anchor_x - w * 0.5,
+        Align::Right => anchor_x - w,
+    };
+    let y = area.y + area.h * spec.position.y as f32;
+    Area { x, y, w, h }
+}
+
+/// Anchored decoration rectangle. Position is a theme-unit offset from the
+/// chosen anchor inside the content area.
+pub fn decoration_rect(layout: &UiLayout, decoration: &Decoration) -> Area {
+    let area = layout.area;
+    let w = layout.w(decoration.width);
+    let h = layout.h(decoration.height);
+    let (ax, ay) = match decoration.anchor {
+        DecorationAnchor::TopLeft => (area.x, area.y),
+        DecorationAnchor::TopCenter => (area.x + area.w * 0.5, area.y),
+        DecorationAnchor::TopRight => (area.x + area.w, area.y),
+        DecorationAnchor::CenterLeft => (area.x, area.y + area.h * 0.5),
+        DecorationAnchor::Center => (area.x + area.w * 0.5, area.y + area.h * 0.5),
+        DecorationAnchor::CenterRight => (area.x + area.w, area.y + area.h * 0.5),
+        DecorationAnchor::BottomLeft => (area.x, area.y + area.h),
+        DecorationAnchor::BottomCenter => (area.x + area.w * 0.5, area.y + area.h),
+        DecorationAnchor::BottomRight => (area.x + area.w, area.y + area.h),
+    };
+    let (ox, oy) = match decoration.anchor {
+        DecorationAnchor::TopLeft | DecorationAnchor::TopCenter | DecorationAnchor::TopRight => {
+            (0.0, 0.0)
+        }
+        DecorationAnchor::CenterLeft | DecorationAnchor::Center | DecorationAnchor::CenterRight => {
+            (-w * 0.5, -h * 0.5)
+        }
+        _ => (-w, -h),
+    };
+    Area {
+        x: ax + ox + layout.w(decoration.position.x),
+        y: ay + oy + layout.h(decoration.position.y),
+        w,
+        h,
+    }
+}
+
+pub fn watermark_rect(layout: &UiLayout, watermark: &Watermark, aspect: f32) -> Area {
+    let area = layout.area;
+    let w = layout.w(watermark.width);
+    let h = if aspect > 0.0 { w / aspect } else { w };
+    Area {
+        x: area.x + area.w * watermark.position.x as f32 - w * 0.5,
+        y: area.y + area.h * watermark.position.y as f32 - h * 0.5,
+        w,
+        h,
+    }
+}
+
+/// Vertical side tab centered on the left or right content edge.
+pub fn side_tab_rect(layout: &UiLayout, tab: &SideTab, height: f32) -> Area {
+    let area = layout.area;
+    let w = layout.w(tab.width).max(1.0);
+    let h = height.max(1.0);
+    let x = match tab.side {
+        Side::Left => area.x,
+        Side::Right => area.x + area.w - w,
+    };
+    Area {
+        x,
+        y: area.y + (area.h - h) * 0.5,
+        w,
+        h,
+    }
+}
+
+/// Close control around its anchor point; size comes from label/icon metrics.
+pub fn close_button_rect(layout: &UiLayout, close: &CloseButton, width: f32) -> Area {
+    let area = layout.area;
+    let w = width.max(1.0);
+    let h = layout.h(close.style.text.size).max(layout.h(28.0)) + layout.h(12.0);
+    let cx = area.x + area.w * close.position.x as f32;
+    let cy = area.y + area.h * close.position.y as f32;
+    Area {
+        x: cx - w * 0.5,
+        y: cy - h * 0.5,
+        w,
+        h,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderGeometry {
+    pub track: Area,
+    pub fill: Area,
+    pub knob: Area,
+    pub knob_center: (f32, f32),
+}
+
+pub fn slider_geometry(
+    row: Area,
+    style: &SliderStyle,
+    fraction: f64,
+    layout: &UiLayout,
+) -> SliderGeometry {
+    let f = fraction.clamp(0.0, 1.0) as f32;
+    let pad = layout.w(18.0 + style.padding);
+    let track = Area {
+        x: row.x + pad,
+        y: row.y + row.h - layout.h(20.0 + style.padding),
+        w: (row.w - pad * 2.0).max(1.0),
+        h: layout.h(style.track_height).max(1.0),
+    };
+    let fill = Area {
+        x: track.x,
+        y: track.y,
+        w: track.w * f,
+        h: track.h,
+    };
+    let knob_size = layout.w((style.knob_size + style.padding * 2.0).max(1.0));
+    let knob_center = (track.x + track.w * f, track.y + track.h * 0.5);
+    let knob = Area {
+        x: knob_center.0 - knob_size * 0.5,
+        y: knob_center.1 - knob_size * 0.5,
+        w: knob_size,
+        h: knob_size,
+    };
+    SliderGeometry {
+        track,
+        fill,
+        knob,
+        knob_center,
+    }
+}
+
+pub fn checkbox_switch_rect(row: Area, style: &CheckboxStyle, layout: &UiLayout) -> Area {
+    Area {
+        x: row.x + row.w - layout.w(18.0) - layout.w(style.width),
+        y: row.y + (row.h - layout.h(style.height)) * 0.5,
+        w: layout.w(style.width),
+        h: layout.h(style.height),
+    }
+}
+
+/// Layout of a card's inner blocks: thumbnail, title, preview, time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardLayout {
+    pub content: Area,
+    pub thumb: Area,
+    pub title: Area,
+    pub preview: Area,
+    pub time: Area,
+}
+
+pub fn card_layout(rect: Area, style: &CardStyle, layout: &UiLayout) -> CardLayout {
+    let pad = layout.w(style.padding);
+    let content = Area {
+        x: rect.x + pad,
+        y: rect.y + pad,
+        w: (rect.w - pad * 2.0).max(1.0),
+        h: (rect.h - pad * 2.0).max(1.0),
+    };
+    let thumb_w = layout.w(style.thumb.width).min(content.w);
+    let thumb_h = layout.h(style.thumb.height).min(content.h);
+    let title_h = layout.font_size(style.title_style.size) as f32 * 1.35;
+    let preview_h = layout.font_size(style.preview_style.size) as f32 * 1.35;
+    let time_h = layout.font_size(style.time_style.size) as f32 * 1.35;
+    let thumb = Area {
+        x: content.x,
+        y: content.y,
+        w: thumb_w,
+        h: thumb_h,
+    };
+    let text_x = content.x
+        + (if thumb_w + layout.w(8.0) < content.w {
+            thumb_w + layout.w(8.0)
+        } else {
+            0.0
+        });
+    let text_w = (content.x + content.w - text_x).max(1.0);
+    let title = Area {
+        x: text_x,
+        y: content.y,
+        w: text_w,
+        h: title_h.min(content.h),
+    };
+    let preview = Area {
+        x: text_x,
+        y: (title.y + title.h).min(content.y + content.h),
+        w: text_w,
+        h: preview_h.min(content.h),
+    };
+    let time = Area {
+        x: text_x,
+        y: (content.y + content.h - time_h).max(content.y),
+        w: text_w,
+        h: time_h.min(content.h),
+    };
+    CardLayout {
+        content,
+        thumb,
+        title,
+        preview,
+        time,
+    }
+}
+
+/// Grid cell rects in row-major order inside `area`; gaps are theme units and
+/// the whole grid is aligned inside the area according to `grid.align`.
+pub fn grid_rects(area: Area, grid: &GridSpec, count: usize, layout: &UiLayout) -> Vec<Area> {
+    let cols = grid.columns.max(1) as usize;
+    let rows = grid.rows.max(1) as usize;
+    let gx = layout.w(grid.gap_x);
+    let gy = layout.h(grid.gap_y);
+    let cell_w = ((area.w - gx * (cols.saturating_sub(1) as f32)) / cols as f32).max(1.0);
+    let cell_h = ((area.h - gy * (rows.saturating_sub(1) as f32)) / rows as f32).max(1.0);
+    let grid_w = cols as f32 * cell_w + gx * (cols.saturating_sub(1) as f32);
+    let grid_h = rows as f32 * cell_h + gy * (rows.saturating_sub(1) as f32);
+    let start_x = match grid.align {
+        Align::Left => area.x,
+        Align::Center => area.x + (area.w - grid_w) * 0.5,
+        Align::Right => area.x + area.w - grid_w,
+    };
+    let start_y = area.y + (area.h - grid_h) * 0.5;
+    let mut out = Vec::with_capacity(count.min(cols * rows));
+    for i in 0..count.min(cols * rows) {
+        let col = i % cols;
+        let row = i / cols;
+        out.push(Area {
+            x: start_x + col as f32 * (cell_w + gx),
+            y: start_y + row as f32 * (cell_h + gy),
+            w: cell_w,
+            h: cell_h,
+        });
+    }
+    out
+}
+
+/// Reflection band under a logo rect: capped height inside the band, full
+/// logo width scaled proportionally when the requested height is smaller.
+pub fn reflection_rect(logo: Area, reflection: &LogoReflection, layout: &UiLayout) -> Area {
+    let wanted_h = layout.h(reflection.height).min(logo.h * 0.8);
+    let gap = layout.h(reflection.gap);
+    let aspect = if logo.h > 0.0 { logo.w / logo.h } else { 1.0 };
+    let h = wanted_h.max(1.0);
+    let w = (h * aspect).min(logo.w);
+    Area {
+        x: logo.x + (logo.w - w) * 0.5,
+        y: logo.y + logo.h + gap,
+        w,
+        h,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vn_core::theme::{Point, Scaling, Theme};
+
+    fn layout(w: f32, h: f32, scaling: Scaling) -> UiLayout {
+        let mut theme = Theme::default();
+        theme.screen.scaling = scaling;
+        UiLayout::new(&theme, w, h)
+    }
+
+    #[test]
+    fn label_decoration_and_chrome_rects_at_16_9_and_4_3() {
+        for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+            let lay = layout(w, h, Scaling::Stretch);
+            let spec = TextSpec {
+                align: Align::Right,
+                width: 200.0,
+                position: Point { x: 0.97, y: 0.97 },
+                ..Default::default()
+            };
+            let text = text_spec_rect(&lay, &spec);
+            assert!((text.x + text.w - w * 0.97).abs() < 1e-3);
+            assert!((text.y - h * 0.97).abs() < 1e-3);
+            assert!((text.w - 200.0 * (w / 1280.0)).abs() < 1e-3);
+
+            let dec = Decoration {
+                anchor: DecorationAnchor::BottomRight,
+                width: 120.0,
+                height: 80.0,
+                ..Default::default()
+            };
+            let r = decoration_rect(&lay, &dec);
+            assert!((r.x + r.w - w).abs() < 1e-3);
+            assert!((r.y + r.h - h).abs() < 1e-3);
+
+            let wm = Watermark {
+                width: 320.0,
+                position: Point { x: 0.5, y: 0.5 },
+                ..Default::default()
+            };
+            let wr = watermark_rect(&lay, &wm, 2.0);
+            assert!((wr.x + wr.w * 0.5 - w * 0.5).abs() < 1e-3);
+            assert!((wr.y + wr.h * 0.5 - h * 0.5).abs() < 1e-3);
+            assert!((wr.h - wr.w * 0.5).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn disabled_buttons_are_never_focused_and_tab_order_skips_them() {
+        let enabled = [true, false, true, false, true];
+        assert_eq!(focus_next(&enabled, 0, true), Some(2));
+        assert_eq!(focus_next(&enabled, 2, true), Some(4));
+        assert_eq!(focus_next(&enabled, 4, true), Some(0));
+        assert_eq!(focus_next(&enabled, 0, false), Some(4));
+        assert_eq!(focus_next(&enabled, 2, false), Some(0));
+        assert_eq!(focus_next(&[false, false], 0, true), None);
+        // Tabs follow the same forward/backward order, horizontal or vertical.
+        assert_eq!(tab_focus_next(&enabled, 0, true), Some(2));
+        assert_eq!(tab_focus_next(&enabled, 4, false), Some(2));
+        assert_eq!(
+            button_visual_state(false, true, true),
+            ButtonVisualState::Disabled
+        );
+        assert_eq!(
+            button_visual_state(true, true, false),
+            ButtonVisualState::Hover
+        );
+    }
+
+    #[test]
+    fn slider_checkbox_grid_and_card_geometry_is_shared_and_scales() {
+        for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+            let lay = layout(w, h, Scaling::Stretch);
+            let row = Area {
+                x: 0.0,
+                y: 0.0,
+                w,
+                h: 52.0,
+            };
+            let slider = SliderStyle::default();
+            let g = slider_geometry(row, &slider, 0.25, &lay);
+            assert!((g.knob_center.0 - (g.track.x + g.track.w * 0.25)).abs() < 1e-3);
+            assert!((g.fill.w - g.track.w * 0.25).abs() < 1e-3);
+            let cb = CheckboxStyle::default();
+            let sw = checkbox_switch_rect(row, &cb, &lay);
+            assert!((sw.x + sw.w - (w - 18.0 * (w / 1280.0))).abs() < 1e-3);
+
+            let grid = GridSpec {
+                columns: 2,
+                rows: 3,
+                gap_x: 12.0,
+                gap_y: 12.0,
+                align: Align::Center,
+            };
+            let cells = grid_rects(
+                Area {
+                    x: 0.0,
+                    y: 0.0,
+                    w,
+                    h,
+                },
+                &grid,
+                6,
+                &lay,
+            );
+            assert_eq!(cells.len(), 6);
+            assert!((cells[1].x - (cells[0].x + cells[0].w + 12.0 * (w / 1280.0))).abs() < 1e-3);
+            assert!((cells[2].y - (cells[0].y + cells[0].h + 12.0 * (h / 720.0))).abs() < 1e-3);
+            let card = CardStyle::default();
+            let c = card_layout(cells[0], &card, &lay);
+            assert!(c.thumb.x >= c.content.x && c.thumb.y >= c.content.y);
+            assert!(c.title.x >= c.content.x);
+        }
+    }
+}

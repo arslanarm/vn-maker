@@ -37,6 +37,8 @@ pub mod rich_layout;
 pub mod talk;
 #[cfg(feature = "runtime")]
 pub mod thumbnail;
+#[cfg(feature = "runtime")]
+pub mod ui_blocks;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod audio_probe;
