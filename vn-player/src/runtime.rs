@@ -3405,6 +3405,8 @@ thread_local! {
     /// web "glBindTexture called with an already deleted texture ID" warning
     /// after a choice/auto-save.
     static CAPTURE_RT: RefCell<Option<(u32, u32, RenderTarget)>> = const { RefCell::new(None) };
+    static CAPTURE_RETIRED: RefCell<crate::ui_blocks::DeferredDrop<RenderTarget>> =
+        RefCell::new(crate::ui_blocks::DeferredDrop::new());
 }
 
 /// Grab the current framebuffer and encode a small/large capped JPEG thumbnail.
@@ -3415,6 +3417,9 @@ fn capture_screen_image() -> Image {
         let mut slot = cell.borrow_mut();
         let needs_new = slot.as_ref().is_none_or(|(sw, sh, _)| *sw != w || *sh != h);
         if needs_new {
+            if let Some((_, _, old)) = slot.take() {
+                CAPTURE_RETIRED.with(|retired| retired.borrow_mut().retire(old));
+            }
             *slot = Some((w, h, render_target(w, h)));
         }
         let rt = &slot.as_ref().unwrap().2;
@@ -6812,6 +6817,7 @@ fn draw_world(
     sh: f32,
 ) {
     crate::blur::trim_rt_pool();
+    CAPTURE_RETIRED.with(|retired| drop(retired.borrow_mut().flush_next_frame()));
     let sw_u = sw.round().max(1.0) as u32;
     let sh_u = sh.round().max(1.0) as u32;
     let hotspot_keep = crate::hotspots::hotspots_active(story)
