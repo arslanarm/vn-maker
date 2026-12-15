@@ -1395,6 +1395,12 @@ impl<'a> Validator<'a> {
                             "transition",
                             transition,
                         );
+                        self.check_show_scale_to_warning(
+                            scene_id,
+                            Some(index),
+                            "transition",
+                            transition,
+                        );
                     }
                 }
                 Step::InsertHide {
@@ -1440,6 +1446,41 @@ impl<'a> Validator<'a> {
                 problem.message,
                 &params,
             );
+        }
+        if context == crate::transitions::TransitionContext::Show {
+            self.check_show_scale_to_warning(scene, step, field, transition);
+        }
+    }
+
+    /// Show transitions always settle at scale 1.0; an explicit `scale_to`
+    /// != 1 is ignored (hide still uses `scale_to` exactly).
+    fn check_show_scale_to_warning(
+        &mut self,
+        scene: &str,
+        step: Option<usize>,
+        field: &str,
+        transition: &crate::model::Transition,
+    ) {
+        use crate::model::TransitionKind;
+        if !matches!(
+            transition.kind,
+            Some(TransitionKind::Zoom | TransitionKind::FadeZoom)
+        ) {
+            return;
+        }
+        if let Some(to) = transition.scale_to {
+            if (to - 1.0).abs() > 1e-9 {
+                self.push(
+                    Severity::Warning,
+                    IssueKind::TransitionInvalid,
+                    Some(scene),
+                    step,
+                    field,
+                    "scale_to is ignored for show transitions; shown elements settle at scale 1.0."
+                        .into(),
+                    &[("reason", "show_scale_to"), ("value", &to.to_string())],
+                );
+            }
         }
     }
 

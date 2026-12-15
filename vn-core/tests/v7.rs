@@ -395,3 +395,59 @@ fn show_step_move_and_expression_inherit_theme_categories_not_show_transition() 
     assert_eq!(expression_transition.kind, TransitionKind::Dissolve);
     assert_eq!(expression_transition.duration_ms, 180.0);
 }
+
+#[test]
+fn show_scale_to_warns_while_hide_scale_to_stays_exact() {
+    use vn_core::validate::Severity;
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        format!(
+            r#"{{"format_version":{},"title":"T","start_scene":"start"}}"#,
+            vn_core::FORMAT_VERSION
+        ),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"show","id":"s","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.2}},
+            {"type":"hide","id":"h","character":"anna",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":0.5}},
+            {"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.0}}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    files.insert("assets/images/bg.png".into(), String::new());
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/bg.png"}}"#
+            .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let assets = AssetIndex::from_paths(["assets/images/bg.png"]);
+    let issues = validate(&project, &assets);
+    let warning = issues
+        .iter()
+        .find(|i| i.field == "steps[0].transition" && i.kind == IssueKind::TransitionInvalid)
+        .expect("show scale_to warning");
+    assert_eq!(warning.severity, Severity::Warning);
+    assert!(warning.message.contains("scale_to is ignored for show"));
+    assert_eq!(
+        warning.params.get("reason").map(String::as_str),
+        Some("show_scale_to")
+    );
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.field == "steps[1].transition" && i.kind == IssueKind::TransitionInvalid),
+        "hide scale_to is exact and must not warn: {issues:?}"
+    );
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.field == "steps[2].transition" && i.kind == IssueKind::TransitionInvalid),
+        "show scale_to 1.0 is the default and must not warn"
+    );
+}

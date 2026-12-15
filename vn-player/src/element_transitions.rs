@@ -107,14 +107,11 @@ pub fn show_from(tr: &ResolvedTransition) -> ElementState {
     state
 }
 
-/// Target state for a show / appear / hover-in transition: the element's
-/// settled state, with an explicit zoom/fade_zoom `scale_to` applied exactly.
-pub fn show_target(tr: &ResolvedTransition) -> ElementState {
-    let mut state = ElementState::default();
-    if matches!(tr.kind, TransitionKind::Zoom | TransitionKind::FadeZoom) {
-        state.scale = show_scales(tr).1;
-    }
-    state
+/// Target state for a show / appear / hover-in transition. Shown elements
+/// always settle at scale 1.0 (`scale_to` is ignored on show; hide uses
+/// `hide_scales` for its explicit exit scale).
+pub fn show_target(_tr: &ResolvedTransition) -> ElementState {
+    ElementState::default()
 }
 
 /// Target state for a fresh hide / hover-out transition, starting at
@@ -520,7 +517,8 @@ mod tests {
         explicit.scale_to_explicit = true;
         assert_eq!(show_scales(&explicit), (0.4, 0.8));
         assert_eq!(hide_scales(&explicit), (0.4, 0.8));
-        assert_eq!(show_target(&explicit).scale, 0.8);
+        // Show ignores scale_to: scale_from -> 1.0, no end snap.
+        assert_eq!(show_target(&explicit).scale, 1.0);
         assert_eq!(show_from(&explicit).scale, 0.4);
         let mut t = ElementTransition::start(
             explicit.clone(),
@@ -530,8 +528,12 @@ mod tests {
             false,
         );
         t.tick(50.0, false);
-        assert!((t.frame().scale - 0.6).abs() < 1e-4);
+        assert!((t.frame().scale - 0.7).abs() < 1e-4);
         t.tick(50.0, false);
-        assert!((t.frame().scale - 0.8).abs() < 1e-4);
+        assert!((t.frame().scale - 1.0).abs() < 1e-4);
+        // Hide still uses explicit scale_to exactly.
+        let from = hide_from(&explicit, ElementState::default());
+        let to = hide_target(&explicit, from);
+        assert_eq!((from.scale, to.scale), (0.4, 0.8));
     }
 }

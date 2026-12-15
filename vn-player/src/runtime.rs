@@ -3176,7 +3176,6 @@ struct SpriteAnim {
     expr: Option<crate::element_transitions::ElementTransition>,
     old_asset: Option<String>,
     exiting_sprite: Option<vn_core::story::SpriteState>,
-    base_scale: f32,
 }
 
 impl SpriteAnim {
@@ -3189,10 +3188,6 @@ impl SpriteAnim {
 
     fn finished(&self) -> bool {
         self.trans.finished && self.expr.as_ref().is_none_or(|e| e.finished)
-    }
-
-    fn keep_when_finished(&self) -> bool {
-        self.exiting_sprite.is_none() && (self.base_scale - 1.0).abs() > 1e-4
     }
 
     fn is_blocking(&self) -> bool {
@@ -3322,7 +3317,7 @@ fn sprite_anims_tick(dt_ms: f64, instant: bool) {
         for a in map.values_mut() {
             a.tick(dt_ms, instant);
         }
-        map.retain(|_, a| !a.finished() || a.keep_when_finished());
+        map.retain(|_, a| !a.finished());
     });
 }
 
@@ -3363,7 +3358,6 @@ fn sprite_show(
         last_order_set_top(&character);
         let from = show_from(transition);
         let target = show_target(transition);
-        let base_scale = target.scale;
         let anim = ElementTransition::start(
             transition.clone(),
             ElementContext::Show,
@@ -3371,10 +3365,9 @@ fn sprite_show(
             target,
             instant,
         );
-        let keep_finished = (base_scale - 1.0).abs() > 1e-4;
         SPRITE_ANIMS.with(|c| {
             let mut map = c.borrow_mut();
-            if anim.finished && !keep_finished {
+            if anim.finished {
                 map.remove(&character);
             } else {
                 map.insert(
@@ -3384,7 +3377,6 @@ fn sprite_show(
                         expr: None,
                         old_asset: None,
                         exiting_sprite: None,
-                        base_scale,
                     },
                 );
             }
@@ -3405,14 +3397,8 @@ fn sprite_show(
     } else {
         active.as_ref().and_then(|a| a.old_asset.clone())
     };
-    let base_scale = active.as_ref().map(|a| a.base_scale).unwrap_or(1.0);
-    let base = ElementState {
-        x: 0.0,
-        y: 0.0,
-        scale: base_scale,
-        alpha: 1.0,
-    };
-    let current = active.as_ref().map(|a| a.current()).unwrap_or(base);
+    let base = ElementState::default();
+    let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
 
     let primary = if pos_changed {
         let old_x = position_x(prev.position);
@@ -3479,12 +3465,10 @@ fn sprite_show(
         expr,
         old_asset,
         exiting_sprite: None,
-        base_scale,
     };
-    let keep_finished = anim.keep_when_finished();
     SPRITE_ANIMS.with(|c| {
         let mut map = c.borrow_mut();
-        if anim.finished() && !keep_finished {
+        if anim.finished() {
             map.remove(&character);
         } else {
             map.insert(character, anim);
@@ -3516,7 +3500,6 @@ fn sprite_hide(
         });
         last_order_remove(&character);
     } else {
-        let base_scale = active.as_ref().map(|a| a.base_scale).unwrap_or(1.0);
         SPRITE_ANIMS.with(|c| {
             c.borrow_mut().insert(
                 character,
@@ -3525,7 +3508,6 @@ fn sprite_hide(
                     expr: None,
                     old_asset: None,
                     exiting_sprite: sprite,
-                    base_scale,
                 },
             );
         });
@@ -5042,6 +5024,50 @@ fn draw_cover_camera(
     );
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct SpriteAnimLayer {
+    asset: String,
+    rep: String,
+    alpha: f32,
+    old: bool,
+}
+
+/// Draw layers for an animated sprite during a transition: the old texture
+/// frame underneath (expression crossfade) and the new frame on top. Each
+/// layer gets its own animation clock rep so both keep playing.
+fn sprite_anim_layers(
+    id: &str,
+    new_asset: &str,
+    old_asset: Option<&str>,
+    frame: &crate::element_transitions::ElementFrame,
+) -> Vec<SpriteAnimLayer> {
+    let alpha = frame.alpha.clamp(0.0, 1.0);
+    let mut layers = Vec::new();
+    if let Some(old) = old_asset {
+        if frame.old_alpha > 0.001 {
+            let a = (alpha * frame.old_alpha).clamp(0.0, 1.0);
+            if a > 0.0 {
+                layers.push(SpriteAnimLayer {
+                    asset: old.to_string(),
+                    rep: format!("sprite:{id}:old"),
+                    alpha: a,
+                    old: true,
+                });
+            }
+        }
+    }
+    let a = (alpha * frame.new_alpha).clamp(0.0, 1.0);
+    if a > 0.0 {
+        layers.push(SpriteAnimLayer {
+            asset: new_asset.to_string(),
+            rep: format!("sprite:{id}"),
+            alpha: a,
+            old: false,
+        });
+    }
+    layers
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_sprites(
     visual: &vn_core::story::VisualState,
@@ -5116,7 +5142,6 @@ fn draw_sprites(
                 .map(|a| (a.frame(), a.old_asset.clone()))
                 .unwrap_or((crate::element_transitions::ElementFrame::default(), None))
         });
-        let alpha = frame.alpha.clamp(0.0, 1.0);
         if let Some((texture, def, frame_index)) = anim {
             let (lw, lh) = def.logical_dimensions();
             let height = sh * 0.8;
@@ -5128,9 +5153,9 @@ fn draw_sprites(
                 Position::Free { x } => sw * x as f32 - draw_w / 2.0,
             };
             let zoom = camera.zoom;
-            let screen_pos = |width: f32, aspect: f32| {
-                let draw_w = width * scale;
-                let draw_h = height * scale * aspect;
+            let screen_pos = |aspect: f32| {
+                let draw_w = height * aspect * scale;
+                let draw_h = height * scale;
                 let bx = base_x_for(draw_w) + frame.x * sw;
                 let by = sh * 0.92 - height / 2.0 - draw_h / 2.0 + frame.y * sh;
                 let wx = bx as f64 + (world_w - sw) as f64 * 0.5;
@@ -5144,26 +5169,35 @@ fn draw_sprites(
                     draw_h * zoom as f32,
                 )
             };
-            // Expression cross-fade: draw the old texture/frame underneath.
-            if let Some(old) = old_asset.as_deref() {
-                if frame.old_alpha > 0.001 {
-                    let old_alpha = (alpha * frame.old_alpha).clamp(0.0, 1.0);
-                    let old_anim = if textures.animation(bundle, old).is_some() {
-                        animation_frame(
-                            bundle,
-                            textures,
-                            &format!("sprite:{id}:old"),
-                            old,
-                            still,
-                            reduce_motion,
-                        )
-                    } else {
-                        None
-                    };
-                    if let Some((otex, odef, oframe)) = old_anim {
+            let new_asset = sprite.asset.as_deref().unwrap_or_default();
+            for layer in sprite_anim_layers(&id, new_asset, old_asset.as_deref(), &frame) {
+                if layer.alpha <= 0.001 {
+                    continue;
+                }
+                if !layer.old {
+                    let aspect = lw as f32 / lh.max(1) as f32;
+                    let (sx, sy, dw, dh) = screen_pos(aspect);
+                    draw_animation_frame(
+                        &texture,
+                        &def.frames[frame_index],
+                        sx + shake_x as f32 * sw,
+                        sy + shake_y as f32 * sh,
+                        dw,
+                        dh,
+                        Color::new(1.0, 1.0, 1.0, 0.98 * layer.alpha),
+                    );
+                } else if textures.animation(bundle, &layer.asset).is_some() {
+                    if let Some((otex, odef, oframe)) = animation_frame(
+                        bundle,
+                        textures,
+                        &layer.rep,
+                        &layer.asset,
+                        still,
+                        reduce_motion,
+                    ) {
                         let (olw, olh) = odef.logical_dimensions();
                         let oaspect = olw as f32 / olh.max(1) as f32;
-                        let (sx, sy, dw, dh) = screen_pos(height * oaspect, 1.0);
+                        let (sx, sy, dw, dh) = screen_pos(oaspect);
                         draw_animation_frame(
                             &otex,
                             &odef.frames[oframe],
@@ -5171,41 +5205,28 @@ fn draw_sprites(
                             sy + shake_y as f32 * sh,
                             dw,
                             dh,
-                            Color::new(1.0, 1.0, 1.0, 0.98 * old_alpha),
-                        );
-                    } else if let Some(otex) = textures.get(bundle, old) {
-                        let oaspect = if otex.height() > 0.0 {
-                            otex.width() / otex.height()
-                        } else {
-                            lw as f32 / lh.max(1) as f32
-                        };
-                        let (sx, sy, dw, dh) = screen_pos(height * oaspect, 1.0);
-                        draw_texture_ex(
-                            &otex,
-                            sx + shake_x as f32 * sw,
-                            sy + shake_y as f32 * sh,
-                            Color::new(1.0, 1.0, 1.0, 0.98 * old_alpha),
-                            DrawTextureParams {
-                                dest_size: Some(vec2(dw, dh)),
-                                ..Default::default()
-                            },
+                            Color::new(1.0, 1.0, 1.0, 0.98 * layer.alpha),
                         );
                     }
+                } else if let Some(otex) = textures.get(bundle, &layer.asset) {
+                    let oaspect = if otex.height() > 0.0 {
+                        otex.width() / otex.height()
+                    } else {
+                        lw as f32 / lh.max(1) as f32
+                    };
+                    let (sx, sy, dw, dh) = screen_pos(oaspect);
+                    draw_texture_ex(
+                        &otex,
+                        sx + shake_x as f32 * sw,
+                        sy + shake_y as f32 * sh,
+                        Color::new(1.0, 1.0, 1.0, 0.98 * layer.alpha),
+                        DrawTextureParams {
+                            dest_size: Some(vec2(dw, dh)),
+                            ..Default::default()
+                        },
+                    );
                 }
             }
-            let aspect = lw as f32 / lh.max(1) as f32;
-            let new_alpha = (alpha * frame.new_alpha).clamp(0.0, 1.0);
-            let (sx, sy, dw, dh) = screen_pos(height * aspect, 1.0);
-            let f = &def.frames[frame_index];
-            draw_animation_frame(
-                &texture,
-                f,
-                sx + shake_x as f32 * sw,
-                sy + shake_y as f32 * sh,
-                dw,
-                dh,
-                Color::new(1.0, 1.0, 1.0, 0.98 * new_alpha),
-            );
         } else {
             draw_sprite_frame(
                 sprite,
@@ -10317,7 +10338,7 @@ mod tests {
     }
 
     #[test]
-    fn show_zoom_explicit_scale_to_is_applied_and_kept_settled() {
+    fn show_zoom_ignores_scale_to_and_settles_at_scale_one() {
         use vn_core::model::TransitionKind;
         sprite_anims_reset();
         let mut zoom = eres(TransitionKind::Zoom, 1000.0);
@@ -10337,26 +10358,123 @@ mod tests {
         );
         sprite_anims_tick(500.0, false);
         let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
-        assert!((mid.scale - 0.8).abs() < 1e-4);
-        sprite_anims_tick(500.0, false);
-        sprite_anims_tick(100.0, false);
-        let settled = SPRITE_ANIMS.with(|c| {
-            let map = c.borrow();
-            let a = map.get("anna").expect("scaled sprite stays settled");
-            a.frame()
+        assert!(
+            (mid.scale - 0.7).abs() < 1e-4,
+            "scale_from->1.0 mid: {}",
+            mid.scale
+        );
+        SPRITE_ANIMS.with(|c| {
+            let mut map = c.borrow_mut();
+            map.get_mut("anna").unwrap().trans.tick(500.0, false);
         });
-        assert!((settled.scale - 1.2).abs() < 1e-4);
-        // Inserts also keep an explicit show scale_to after settling.
+        let last = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
+        assert!(
+            (last.scale - 1.0).abs() < 1e-4,
+            "last frame scale: {}",
+            last.scale
+        );
+        sprite_anims_tick(0.0, false);
+        assert!(!SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")));
+        let settled = crate::element_transitions::ElementFrame::default();
+        assert!(
+            (settled.scale - last.scale).abs() < 1e-4,
+            "no snap after finish: settled {} last {}",
+            settled.scale,
+            last.scale
+        );
+
+        // Insert show ignores scale_to too and settles at scale 1.0.
         INSERTS.with(|c| c.borrow_mut().clear());
         let mut patch = tpatch(TransitionKind::Zoom, 1000.0, false, true);
         patch.scale_from = Some(0.4);
         patch.scale_to = Some(1.3);
         let fallback = vn_core::model::Transition::default();
         insert_show(test_insert("mug", 0.5), Some(patch), &fallback, false);
-        inserts_tick(1000.0, false);
+        inserts_tick(500.0, false);
+        let imid = INSERTS.with(|c| c.borrow()[0].trans.frame());
+        assert!((imid.scale - 0.7).abs() < 1e-4);
+        inserts_tick(500.0, false);
         inserts_tick(1.0, false);
-        let frame = INSERTS.with(|c| c.borrow()[0].trans.frame());
-        assert!((frame.scale - 1.3).abs() < 1e-4);
+        let isettled = INSERTS.with(|c| c.borrow()[0].trans.frame());
+        assert!((isettled.scale - 1.0).abs() < 1e-4);
+
+        // Hide still uses explicit scale_to exactly.
+        sprite_anims_reset();
+        let plain = eres(TransitionKind::None, 0.0);
+        sprite_show(
+            "mira".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Center),
+            None,
+            &plain,
+            &plain,
+            &plain,
+            true,
+        );
+        let mut hide = eres(TransitionKind::Zoom, 1000.0);
+        hide.scale_from = 0.8;
+        hide.scale_to = 0.5;
+        hide.scale_from_explicit = true;
+        hide.scale_to_explicit = true;
+        sprite_hide("mira".into(), &hide, false);
+        sprite_anims_tick(500.0, false);
+        let hmid = SPRITE_ANIMS.with(|c| c.borrow().get("mira").unwrap().frame());
+        assert!((hmid.scale - 0.65).abs() < 1e-4, "hide mid: {}", hmid.scale);
+        SPRITE_ANIMS.with(|c| {
+            let mut map = c.borrow_mut();
+            map.get_mut("mira").unwrap().trans.tick(500.0, false);
+        });
+        let hlast = SPRITE_ANIMS.with(|c| c.borrow().get("mira").unwrap().frame());
+        assert!(
+            (hlast.scale - 0.5).abs() < 1e-4,
+            "hide exact scale_to: {}",
+            hlast.scale
+        );
+    }
+
+    #[test]
+    fn animated_sprite_expression_mid_transition_draws_old_and_new_animation() {
+        use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+        use vn_core::model::TransitionKind;
+        let manifest = parse_manifest(include_bytes!(
+            "../tests/fixtures/animations/animations.json"
+        ))
+        .expect("fixture manifest");
+        let old_asset = "assets/images/old.anim.json";
+        let new_asset = "assets/images/new.anim.json";
+        assert!(manifest.animations.contains_key(old_asset));
+        assert!(manifest.animations.contains_key(new_asset));
+        let expr = eres(TransitionKind::Dissolve, 400.0);
+        let mut t = ElementTransition::start(
+            expr,
+            ElementContext::Expression,
+            ElementState::default(),
+            ElementState::default(),
+            false,
+        );
+        t.tick(200.0, false);
+        let frame = t.frame();
+        let layers = sprite_anim_layers("anna", new_asset, Some(old_asset), &frame);
+        assert_eq!(
+            layers.len(),
+            2,
+            "mid crossfade draws old and new: {layers:?}"
+        );
+        assert!(layers[0].old);
+        assert_eq!(layers[0].asset, old_asset);
+        assert!(
+            (layers[0].alpha - 1.0).abs() < 1e-4,
+            "old opaque underneath"
+        );
+        let new_layer = layers.iter().find(|l| !l.old).expect("new layer");
+        assert_eq!(new_layer.asset, new_asset);
+        assert!((new_layer.alpha - 0.5).abs() < 1e-4);
+        assert_ne!(
+            layers[0].rep, new_layer.rep,
+            "old and new animations use separate clocks"
+        );
+        assert_eq!(layers[0].rep, "sprite:anna:old");
+        assert_eq!(new_layer.rep, "sprite:anna");
     }
 
     #[test]
