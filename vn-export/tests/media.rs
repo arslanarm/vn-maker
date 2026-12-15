@@ -53,6 +53,17 @@ fn ogg_stats(ogg: &[u8]) -> (u8, u32, f64) {
     (channels, rate, frames as f64 / rate as f64)
 }
 
+fn ogg_left_samples(ogg: &[u8]) -> Vec<f32> {
+    let mut reader = lewton::inside_ogg::OggStreamReader::new(Cursor::new(ogg.to_vec())).unwrap();
+    let mut out = Vec::new();
+    while let Some(packet) = reader.read_dec_packet().unwrap() {
+        if let Some(left) = packet.first() {
+            out.extend(left.iter().map(|&sample| sample as f32 / 32_768.0));
+        }
+    }
+    out
+}
+
 fn id3v1_tag() -> Vec<u8> {
     let mut tag = b"TAG".to_vec();
     tag.resize(128, 0);
@@ -146,6 +157,56 @@ fn real_cc0_stereo_and_mpeg2_mp3_fixtures_transcode_with_channel_rate_and_durati
             "{fixture_name}: decoded {seconds:.3}s, expected {expected_seconds:.3}s ±0.02s"
         );
     }
+}
+
+#[test]
+fn gapless_trim_starts_at_the_real_signal_not_decoder_silence() {
+    // Use the fixture with a real original LAME Info tag.
+    let mp3 = std::fs::read(fixture("stereo_mpeg1_44100.mp3")).unwrap();
+    let mut files = tiny_project(Some("assets/audio/stereo_mpeg1_44100.mp3"), "Hello");
+    files.insert("assets/audio/stereo_mpeg1_44100.mp3".into(), mp3.clone());
+    let bundle = Bundle::open(&pack_project(files).unwrap()).unwrap();
+    let ogg = bundle
+        .asset("assets/audio/stereo_mpeg1_44100.ogg")
+        .unwrap()
+        .unwrap();
+    let ogg_samples = ogg_left_samples(&ogg);
+
+    // Raw puremp3 decode includes the metadata frame, LAME encoder delay and
+    // the 529-sample Layer III decoder delay.
+    let mut decoder = puremp3::Mp3Decoder::new(&mp3[..]);
+    let mut raw_left = Vec::new();
+    while let Ok(frame) = decoder.next_frame() {
+        raw_left.extend_from_slice(&frame.samples[0][..frame.num_samples]);
+    }
+    assert_eq!(raw_left.len(), 29 * 1152);
+    let tag_frame = 1152;
+    let encoder_delay = 576;
+    let start = tag_frame + encoder_delay + 529;
+    let rms = |samples: &[f32]| {
+        (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let silence = rms(&raw_left[tag_frame + encoder_delay..start]);
+    assert!(
+        silence < 1e-3,
+        "expected decoder-delay silence, got {silence}"
+    );
+    // The chime's attack starts a few hundred samples into the clip; over the
+    // first 1024 samples the correctly trimmed clip has clear signal, while
+    // the old start (529 samples early) would still be silent there.
+    let window = 1024;
+    let expected = rms(&raw_left[start..start + window]);
+    let shifted_early =
+        rms(&raw_left[tag_frame + encoder_delay..tag_frame + encoder_delay + window]);
+    assert!(
+        expected > 0.01 && shifted_early < expected * 0.5,
+        "expected attack inside first {window} samples (expected={expected}, early={shifted_early})"
+    );
+    let got = rms(&ogg_samples[..window]);
+    assert!(
+        got > expected * 0.25,
+        "OGG starts with decoder silence: first {window} samples rms={got}, expected ~{expected} (529-sample shift?)"
+    );
 }
 
 #[test]

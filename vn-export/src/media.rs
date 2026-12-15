@@ -12,8 +12,10 @@ use puremp3::{Channels, Error as Mp3DecodeError, Mp3Decoder};
 /// Bitrate preset for exported music/sound (Vorbis quality 0–100).
 const VORBIS_QUALITY: u8 = 60;
 
-/// Standard decoder delay trimmed from the start when an MP3 has no
-/// LAME/Xing (Info) gapless tag.
+/// Standard MPEG Layer III decoder delay (MDCT + polyphase) in samples. The
+/// LAME tag's encoder delay does not include it; every decoded stream needs
+/// this delay trimmed from the start (and effectively restored at the end,
+/// because the encoder padding includes it).
 const DEFAULT_DECODER_DELAY: u32 = 529;
 
 /// Gapless metadata parsed from the first MP3 frame (Xing/Info + LAME tag).
@@ -31,7 +33,7 @@ impl Default for GaplessInfo {
     fn default() -> Self {
         GaplessInfo {
             tag_frame: false,
-            encoder_delay: DEFAULT_DECODER_DELAY,
+            encoder_delay: 0,
             encoder_padding: 0,
         }
     }
@@ -197,12 +199,17 @@ fn trim_range(
     info: &GaplessInfo,
 ) -> (usize, usize) {
     let skipped_frame = if info.tag_frame { samples_per_frame } else { 0 };
+    let decoder_delay = DEFAULT_DECODER_DELAY as usize;
+    // Raw Layer III output still contains the decoder delay after the encoder
+    // delay: LAME/mpg123/ffmpeg start at tag_frame + encoder_delay + 529.
     let start = skipped_frame
         .saturating_add(info.encoder_delay as usize)
+        .saturating_add(decoder_delay)
         .min(total_samples);
-    let end = total_samples
-        .saturating_sub(info.encoder_padding as usize)
-        .max(start);
+    // The tail keeps the 529 decoder-delay samples that belong to the audio,
+    // so only `padding - 529` is trimmed (clamped to zero when padding < 529).
+    let tail_trim = (info.encoder_padding as usize).saturating_sub(decoder_delay);
+    let end = total_samples.saturating_sub(tail_trim).max(start);
     (start, end)
 }
 
@@ -356,7 +363,7 @@ mod tests {
             fallback,
             GaplessInfo {
                 tag_frame: false,
-                encoder_delay: DEFAULT_DECODER_DELAY,
+                encoder_delay: 0,
                 encoder_padding: 0,
             }
         );
@@ -367,7 +374,7 @@ mod tests {
             parse_gapless_info(&untagged),
             GaplessInfo {
                 tag_frame: false,
-                encoder_delay: DEFAULT_DECODER_DELAY,
+                encoder_delay: 0,
                 encoder_padding: 0,
             }
         );
@@ -386,10 +393,7 @@ mod tests {
         overlong[40..44].copy_from_slice(&0xffff_ffffu32.to_be_bytes());
         let info = parse_gapless_info(&overlong);
         assert!(info.tag_frame);
-        assert_eq!(
-            (info.encoder_delay, info.encoder_padding),
-            (DEFAULT_DECODER_DELAY, 0)
-        );
+        assert_eq!((info.encoder_delay, info.encoder_padding), (0, 0));
     }
 
     #[test]
@@ -399,10 +403,20 @@ mod tests {
             encoder_delay: 576,
             encoder_padding: 1361,
         };
-        // 29 decoded frames * 1152 samples - tag frame 1152 - delay 576 - padding 1361.
+        // 29 decoded frames * 1152 samples - tag frame 1152 - encoder delay
+        // 576 - decoder delay 529; tail trims padding 1361 - 529.
         let (start, end) = trim_range(29 * 1152, 1152, &info);
-        assert_eq!((start, end), (1728, 29 * 1152 - 1361));
+        assert_eq!((start, end), (1152 + 576 + 529, 29 * 1152 - (1361 - 529)));
         assert_eq!(end - start, 30_319);
+
+        // Padding smaller than the decoder delay clamps the tail to total.
+        let small_padding = GaplessInfo {
+            tag_frame: true,
+            encoder_delay: 576,
+            encoder_padding: 200,
+        };
+        let (start, end) = trim_range(29 * 1152, 1152, &small_padding);
+        assert_eq!((start, end), (1152 + 576 + 529, 29 * 1152));
 
         let untagged = GaplessInfo::default();
         let (start, end) = trim_range(1000, 1152, &untagged);
