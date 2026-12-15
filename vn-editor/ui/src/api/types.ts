@@ -1,5 +1,6 @@
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
+import type { Screens } from "../gen/Screens";
 
 import type { Theme } from "../theme/defaults";
 export type { Theme };
@@ -59,6 +60,7 @@ export interface AnimationInfo {
 export interface ProjectSnapshot {
   project: Project;
   theme: Theme | null;
+  screens: Screens | null;
   assets: AssetEntry[];
   issues: Issue[];
 }
@@ -95,6 +97,7 @@ export interface SaveResult {
 export interface ValidationReport {
   issues: Issue[];
   theme_issues: Issue[];
+  screens_issues: Issue[];
   runtime_stuck: { scene: string; at: number } | null;
 }
 
@@ -157,7 +160,7 @@ export interface EditorApi {
   recentRemove(path: string): Promise<void>;
   projectCreate(req: NewProjectRequest): Promise<ProjectSnapshot>;
   projectOpen(path: string): Promise<ProjectSnapshot>;
-  projectSave(req: { project: Project; theme: Theme | null }): Promise<SaveResult>;
+  projectSave(req: { project: Project; theme: Theme | null; screens: Screens | null }): Promise<SaveResult>;
   projectReveal(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
@@ -167,7 +170,7 @@ export interface EditorApi {
   assetsDelete(req: { asset: string; force: boolean }): Promise<DeleteReport>;
   assetsRename(req: { asset: string; new_name: string }): Promise<RenameReport>;
   assetPreview(path: string): Promise<string | null>;
-  validateProject(req: { project: Project; theme: Theme | null }): Promise<ValidationReport>;
+  validateProject(req: { project: Project; theme: Theme | null; screens: Screens | null }): Promise<ValidationReport>;
   pickFolder(title: string): Promise<string | null>;
   pickImportFiles(kind: string): Promise<string[]>;
   pickSaveFolder(title: string): Promise<string | null>;

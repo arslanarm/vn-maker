@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EditorApi, ProjectSnapshot } from "../api/types";
+import type { EditorApi, ProjectSnapshot, ValidationReport } from "../api/types";
 import { createEditorStore } from "./editor";
 
 const snapshot: ProjectSnapshot = {
@@ -22,6 +22,7 @@ const snapshot: ProjectSnapshot = {
     },
   },
   theme: null,
+  screens: null,
   assets: [],
   issues: [],
 };
@@ -60,6 +61,7 @@ function api(): EditorApi {
     validateProject: vi.fn(async () => ({
       issues: [],
       theme_issues: [],
+      screens_issues: [],
       runtime_stuck: null,
     })),
     pickFolder: vi.fn(async () => null),
@@ -235,4 +237,125 @@ describe("save before export", () => {
       "has_key",
     ]);
   });
+
+  it("keeps a plain-data screens slice with get/set/patch and dirty validation", async () => {
+    const client = api();
+    const screens = {
+      screens_version: 1,
+      splash: [{ id: "s", text: "Hello" }],
+      jukebox: { tracks: [{ id: "t", title: "T", asset: "assets/audio/theme.ogg" }] },
+    };
+    const withScreens: ProjectSnapshot = { ...snapshot, screens };
+    client.projectOpen = vi.fn(async () => withScreens);
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    expect(store.getState().getScreens()?.splash?.[0].text).toBe("Hello");
+    expect(store.getState().screens).toEqual(screens);
+
+    store.getState().patchScreens((current) => ({
+      ...current,
+      jukebox: {
+        tracks: current.jukebox?.tracks?.map((track) => ({ ...track, id: "renamed" })),
+      },
+    }));
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().getScreens()?.jukebox?.tracks?.[0].id).toBe("renamed");
+    // Original plain data is untouched (undo-friendly immutable patch).
+    expect(screens.jukebox.tracks[0].id).toBe("t");
+
+    client.projectSave = vi.fn(async () => ({ written: ["screens.json"], removed: [] }));
+    await store.getState().save();
+    expect(client.projectSave).toHaveBeenCalledWith(
+      expect.objectContaining({ screens: store.getState().getScreens() }),
+    );
+
+    store.getState().setScreens(null);
+    expect(store.getState().getScreens()).toBeNull();
+    expect(store.getState().snapshot?.screens).toBeNull();
+  });
+
+  it("drops a stale screens validation result after newer screens validation", async () => {
+    const client = api();
+    const staleIssue = {
+      severity: "error" as const,
+      kind: "screens_invalid" as const,
+      field: "jukebox.tracks[0].asset",
+      message: "stale missing jukebox asset",
+      params: { reason: "missing_asset", asset: "assets/audio/old.ogg" },
+    };
+    const freshIssue = {
+      severity: "error" as const,
+      kind: "screens_invalid" as const,
+      field: "help.sections[0].title",
+      message: "fresh screens issue",
+      params: {},
+    };
+    let resolveStale!: (report: ValidationReport) => void;
+    let calls = 0;
+    client.validateProject = vi.fn((): Promise<ValidationReport> => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<ValidationReport>((resolve) => {
+          resolveStale = resolve;
+        });
+      }
+      return Promise.resolve({
+        issues: [],
+        theme_issues: [],
+        screens_issues: [freshIssue],
+        runtime_stuck: null,
+      });
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    const stale = store.getState().validateNow();
+    store.getState().setScreens({
+      screens_version: 1,
+      help: [{ id: "h", title: "Help", rows: [] }],
+    });
+    await store.getState().validateNow();
+    expect(
+      store.getState().snapshot!.issues.some((item) => item.message === "fresh screens issue"),
+    ).toBe(true);
+    resolveStale({
+      issues: [],
+      theme_issues: [],
+      screens_issues: [staleIssue],
+      runtime_stuck: null,
+    });
+    await stale;
+    const messages = store.getState().snapshot!.issues.map((item) => item.message);
+    expect(messages).toContain("fresh screens issue");
+    expect(messages).not.toContain("stale missing jukebox asset");
+  });
+
+  it("keeps validation screens issues and makes clicking them a no-op", async () => {
+    const client = api();
+    client.validateProject = vi.fn(async () => ({
+      issues: [],
+      theme_issues: [],
+      screens_issues: [
+        {
+          severity: "error" as const,
+          kind: "screens_invalid" as const,
+          field: "jukebox.tracks[0].asset",
+          message: "missing jukebox asset",
+          params: { reason: "missing_asset", asset: "assets/audio/missing.ogg" },
+        },
+      ],
+      runtime_stuck: null,
+    }));
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().setTab("problems");
+    await store.getState().validateNow();
+    const issue = store
+      .getState()
+      .snapshot!.issues.find((item) => item.kind === "screens_invalid")!;
+    expect(issue.field).toBe("jukebox.tracks[0].asset");
+    store.getState().focusIssue(issue);
+    expect(store.getState().tab).toBe("problems");
+    expect(store.getState().requestedField).toBeNull();
+  });
+
 });

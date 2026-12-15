@@ -2,11 +2,14 @@ import init, {
   animated_gif_hint as wasmAnimatedGifHint,
   validate_animation_sidecar as wasmValidateAnimationSidecar,
   validate_project as wasmValidateProject,
+  validate_screens as wasmValidateScreens,
   validate_theme as wasmValidateTheme,
+  canonical_screens as wasmCanonicalScreens,
 } from "../wasm/vn_core_wasm.js";
 import { t } from "../i18n";
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
+import type { Screens } from "../gen/Screens";
 import type {
   AnimationImportRequest,
   AnimationImportResult,
@@ -39,6 +42,7 @@ let savedProject: Project | null = null;
 const previews = new Map<string, string>();
 const contents = new Map<string, number[]>();
 const animationMeta = new Map<string, AnimationInfo>();
+let savedScreens: string | null = null;
 
 function fail(code: string, message: string): never {
   throw { code, message };
@@ -70,6 +74,7 @@ function parseIssues(json: string): Issue[] {
 async function validate(
   project: Project,
   theme: Theme | null,
+  screens: Screens | null,
   assets: AssetEntry[],
 ): Promise<ValidationReport> {
   await ensureWasm();
@@ -93,7 +98,15 @@ async function validate(
   const themeIssues = theme
     ? parseIssues(wasmValidateTheme(JSON.stringify(theme), paths))
     : [];
-  return { issues, theme_issues: themeIssues, runtime_stuck: null };
+  const screensIssues = screens
+    ? parseIssues(wasmValidateScreens(JSON.stringify(screens), JSON.stringify(project), paths))
+    : [];
+  return {
+    issues,
+    theme_issues: themeIssues,
+    screens_issues: screensIssues,
+    runtime_stuck: null,
+  };
 }
 
 async function loadDemo(): Promise<ProjectSnapshot> {
@@ -119,16 +132,20 @@ async function loadDemo(): Promise<ProjectSnapshot> {
   const theme = index.files.includes("theme.json")
     ? JSON.parse(await read("theme.json"))
     : null;
+  const screens: Screens | null = index.files.includes("screens.json")
+    ? JSON.parse(await read("screens.json"))
+    : null;
   const assets: AssetEntry[] = index.files
     .filter((path) => path.startsWith("assets/"))
     .map((path) => ({ path, kind: fileKind(path), bytes: 0 }));
   creditsPaths = ["CREDITS.md", "ASSETS.md"].filter((path) => index.files.includes(path));
-  const report = await validate(project, theme, assets);
+  const report = await validate(project, theme, screens, assets);
   return {
     project,
     theme,
+    screens,
     assets,
-    issues: [...report.issues, ...report.theme_issues],
+    issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
   };
 }
 
@@ -169,12 +186,13 @@ async function emptySnapshot(
     baseWidth !== 1280 || baseHeight !== 720
       ? ({ theme_version: 2, screen: { base_width: baseWidth, base_height: baseHeight } } as Theme)
       : null;
-  const report = await validate(project, theme, []);
+  const report = await validate(project, theme, null, []);
   return {
     project,
     theme,
+    screens: null,
     assets: [],
-    issues: [...report.issues, ...report.theme_issues],
+    issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
   };
 }
 
@@ -189,12 +207,23 @@ const info: EditorInfo = {
 export function projectFileList(
   project: Project,
   theme: Theme | null,
+  screens: Screens | null = null,
 ): string[] {
+  const hasScreens = Boolean(
+    screens &&
+      (screens.splash?.length ||
+        screens.help?.length ||
+        screens.credits?.length ||
+        screens.jukebox?.tracks?.length ||
+        screens.achievements?.length ||
+        screens.extras_order?.length),
+  );
   return [
     "project.json",
     ...Object.keys(project.characters).map((id) => `characters/${id}.json`),
     ...Object.keys(project.scenes).map((id) => `scenes/${id}.json`),
     ...(theme ? ["theme.json"] : []),
+    ...(hasScreens ? ["screens.json"] : []),
   ];
 }
 
@@ -242,13 +271,39 @@ export const mockApi: EditorApi = {
   async projectSave(req) {
     if (!snapshot) fail("not_found", t("error.openFirst"));
     savedProject = req.project;
+    const hasScreens = Boolean(
+      req.screens &&
+        (req.screens.splash?.length ||
+          req.screens.help?.length ||
+          req.screens.credits?.length ||
+          req.screens.jukebox?.tracks?.length ||
+          req.screens.achievements?.length ||
+          req.screens.extras_order?.length),
+    );
+    if (hasScreens && req.screens) {
+      await ensureWasm();
+      const canonical = wasmCanonicalScreens(JSON.stringify(req.screens));
+      const parsed = JSON.parse(canonical) as Screens | { error?: string };
+      if (!Array.isArray(parsed) && typeof parsed === "object" && "error" in parsed) {
+        throw new Error(parsed.error ?? t("error.validator"));
+      }
+      savedScreens = canonical;
+    } else {
+      savedScreens = null;
+    }
+    const removed: string[] = [];
+    if (!hasScreens && snapshot.screens !== null) removed.push("screens.json");
     snapshot = {
       ...snapshot,
       project: req.project,
       theme: req.theme,
+      screens: req.screens,
       issues: snapshot.issues,
     };
-    return { written: projectFileList(req.project, req.theme), removed: [] } satisfies SaveResult;
+    return {
+      written: projectFileList(req.project, req.theme, req.screens),
+      removed,
+    } satisfies SaveResult;
   },
   async projectReveal() {
     /* no filesystem in the browser mock */
@@ -590,7 +645,7 @@ export const mockApi: EditorApi = {
     return previews.get(path) ?? `/mock-demo/${path}`;
   },
   async validateProject(req) {
-    return validate(req.project, req.theme, snapshot?.assets ?? []);
+    return validate(req.project, req.theme, req.screens ?? null, snapshot?.assets ?? []);
   },
   async pickFolder() {
     return null;
@@ -662,6 +717,7 @@ export function resetMock() {
   lastPath = null;
   creditsPaths = [];
   savedProject = null;
+  savedScreens = null;
   previews.clear();
   contents.clear();
   animationMeta.clear();
@@ -669,6 +725,10 @@ export function resetMock() {
 
 export function mockSavedProject(): Project | null {
   return savedProject;
+}
+
+export function mockSavedScreens(): string | null {
+  return savedScreens;
 }
 
 export function mockAssetText(path: string): string | null {

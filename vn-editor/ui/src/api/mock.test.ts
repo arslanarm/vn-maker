@@ -1,6 +1,19 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import { initSync } from "../wasm/vn_core_wasm.js";
 import type { Project } from "../gen/Project";
-import { mockApi, mockAssetText, projectFileList, resetMock, seedMock } from "./mock";
+
+initSync({
+  module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)),
+});
+import {
+  mockApi,
+  mockAssetText,
+  mockSavedScreens,
+  projectFileList,
+  resetMock,
+  seedMock,
+} from "./mock";
 
 const project: Project = {
   meta: {
@@ -41,6 +54,7 @@ describe("mock export", () => {
         meta: { ...project.meta, title: "Demo" },
       },
       theme: null,
+      screens: null,
       assets: [],
       issues: [],
     });
@@ -65,6 +79,7 @@ describe("mock assets", () => {
     seedMock({
       project: { ...project, characters: {}, scenes: { ...project.scenes } },
       theme: null,
+      screens: null,
       assets: [],
       issues: [],
     });
@@ -81,7 +96,7 @@ describe("mock assets", () => {
 
   it("requires a licence for font imports", async () => {
     resetMock();
-    seedMock({ project, theme: null, assets: [], issues: [] });
+    seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
     const report = await mockApi.assetsImport({
       kind: "font",
       sources: [{ kind: "bytes", name: "game.otf", bytes: [1] }],
@@ -92,7 +107,7 @@ describe("mock assets", () => {
 
   it("merges multiple font licences like the host", async () => {
     resetMock();
-    seedMock({ project, theme: null, assets: [], issues: [] });
+    seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
     const report = await mockApi.assetsImport({
       kind: "font",
       sources: [
@@ -111,12 +126,69 @@ describe("mock assets", () => {
 
   it("throws command errors with the Tauri wire shape", async () => {
     resetMock();
-    seedMock({ project, theme: null, assets: [], issues: [] });
+    seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
     await expect(
       mockApi.previewStart({ start_scene: "missing" }),
     ).rejects.toMatchObject({
       code: "validation",
       message: expect.stringContaining('scene "missing"'),
     });
+  });
+});
+
+
+describe("mock screens.json", () => {
+  const screens = {
+    screens_version: 1,
+    splash: [{ id: "intro", text: "Hello", click_to_continue: true }],
+    jukebox: {
+      tracks: [{ id: "theme", title: "Theme", asset: "assets/audio/theme.ogg", loop: true }],
+    },
+  };
+
+  it("lists screens.json and saves it through the canonical wasm writer", async () => {
+    resetMock();
+    seedMock({ project, theme: null, screens: null, assets: [], issues: [] });
+    expect(projectFileList(project, null, screens)).toContain("screens.json");
+    expect(projectFileList(project, null, null)).not.toContain("screens.json");
+    const result = await mockApi.projectSave({ project, theme: null, screens });
+    expect(result.written).toContain("screens.json");
+    expect(result.removed).not.toContain("screens.json");
+    const saved = mockSavedScreens();
+    expect(saved).toBeTruthy();
+    expect(saved).not.toContain("click_to_continue");
+    expect(saved).not.toContain("\"loop\"");
+    expect(JSON.parse(saved!).jukebox.tracks[0].asset).toBe("assets/audio/theme.ogg");
+    expect(saved!.endsWith("\n")).toBe(true);
+  });
+
+  it("removes screens.json when the saved screens have no content", async () => {
+    resetMock();
+    seedMock({ project, theme: null, screens, assets: [], issues: [] });
+    const result = await mockApi.projectSave({ project, theme: null, screens: null });
+    expect(result.written).not.toContain("screens.json");
+    expect(result.removed).toContain("screens.json");
+    expect(mockSavedScreens()).toBeNull();
+  });
+
+  it("validates screens content against project assets and variables", async () => {
+    resetMock();
+    seedMock({
+      project,
+      theme: null,
+      screens: null,
+      assets: [{ path: "assets/audio/theme.ogg", kind: "audio", bytes: 1 }],
+      issues: [],
+    });
+    const report = await mockApi.validateProject({
+      project,
+      theme: null,
+      screens: {
+        screens_version: 1,
+        jukebox: { tracks: [{ id: "t", title: "T", asset: "assets/audio/missing.ogg" }] },
+      },
+    });
+    expect(report.screens_issues.some((issue) => issue.kind === "screens_invalid")).toBe(true);
+    expect(report.screens_issues[0].params?.reason).toBe("missing_asset");
   });
 });
