@@ -5024,7 +5024,6 @@ fn draw_choice(
             ButtonState::Normal => &theme.choices.button.normal,
             ButtonState::Hover => &theme.choices.button.hover,
             ButtonState::Pressed => &theme.choices.button.pressed,
-            ButtonState::Disabled => &theme.choices.button.disabled,
         };
         draw_state_style(rect, style, 1.0, layout, bundle, textures);
         let default_role = theme
@@ -5548,7 +5547,6 @@ enum ButtonState {
     Normal,
     Hover,
     Pressed,
-    Disabled,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6620,7 +6618,6 @@ fn draw_settings(
             ButtonState::Normal => &theme.menus.button.normal,
             ButtonState::Hover => &theme.menus.button.hover,
             ButtonState::Pressed => &theme.menus.button.pressed,
-            ButtonState::Disabled => &theme.menus.button.disabled,
         };
         draw_state_style(row, style, 1.0, layout, bundle, textures);
         if index == SETTINGS_COUNT - 1 {
