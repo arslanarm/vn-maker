@@ -8839,7 +8839,7 @@ mod tests {
     fn settings_geometry_stays_inside_the_fit_canvas() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1024.0, 768.0);
-        let rects = settings_rects(theme, &layout);
+        let rects = settings_rects(&theme, &layout);
         for rect in &rects {
             assert!(rect.x >= layout.area.x);
             assert!(rect.y >= layout.area.y);
