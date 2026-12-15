@@ -268,5 +268,23 @@ fn zoom_out_default_scale_from_only_when_unset() {
     assert!((resolve(None, TransitionDirection::Out) - 1.08).abs() < 1e-9);
     assert!((resolve(Some(1.0), TransitionDirection::Out) - 1.0).abs() < 1e-9);
     assert!((resolve(None, TransitionDirection::In) - 0.92).abs() < 1e-9);
+    let resolve_kind =
+        |kind: TransitionKind, scale_from: Option<f64>, direction: TransitionDirection| {
+            vn_core::transitions::resolve(
+                &[Some(&Transition {
+                    kind: Some(kind),
+                    direction: Some(direction),
+                    scale_from,
+                    ..Default::default()
+                })],
+                None,
+            )
+            .scale_from
+        };
+    for kind in [TransitionKind::Zoom, TransitionKind::FadeZoom] {
+        assert!((resolve_kind(kind, None, TransitionDirection::Out) - 1.08).abs() < 1e-9);
+        assert!((resolve_kind(kind, Some(1.0), TransitionDirection::Out) - 1.0).abs() < 1e-9);
+        assert!((resolve_kind(kind, None, TransitionDirection::In) - 0.92).abs() < 1e-9);
+    }
     let _ = Easing::Linear;
 }
