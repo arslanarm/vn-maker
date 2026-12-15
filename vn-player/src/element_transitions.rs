@@ -1,7 +1,7 @@
 //! Per-element transition interpolation (sprites, inserts, hotspot highlights).
 //! Pure state: runtime draws using the evaluated `ElementFrame`.
 
-use crate::player_transitions::{ease, progress};
+use crate::player_transitions::{direction_vec, ease, progress};
 use vn_core::model::TransitionKind;
 use vn_core::transitions::ResolvedTransition;
 
@@ -35,6 +35,19 @@ pub struct ElementFrame {
     pub new_alpha: f32,
 }
 
+impl Default for ElementFrame {
+    fn default() -> Self {
+        ElementFrame {
+            x: 0.0,
+            y: 0.0,
+            scale: 1.0,
+            alpha: 1.0,
+            old_alpha: 0.0,
+            new_alpha: 1.0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ElementContext {
     Show,
@@ -46,6 +59,96 @@ pub enum ElementContext {
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
+}
+
+/// Effective `(scale_from, scale_to)` for a show/hover-in zoom transition.
+/// The resolver defaults match the show defaults (0.92 -> 1.0); explicit
+/// values are used exactly.
+pub fn show_scales(tr: &ResolvedTransition) -> (f32, f32) {
+    (tr.scale_from as f32, tr.scale_to as f32)
+}
+
+/// Effective `(scale_from, scale_to)` for a hide/hover-out zoom transition.
+/// Hide defaults are 1.0 -> 0.92 unless `scale_from`/`scale_to` were explicit.
+pub fn hide_scales(tr: &ResolvedTransition) -> (f32, f32) {
+    let from = if tr.scale_from_explicit {
+        tr.scale_from as f32
+    } else {
+        1.0
+    };
+    let to = if tr.scale_to_explicit {
+        tr.scale_to as f32
+    } else {
+        0.92
+    };
+    (from, to)
+}
+
+/// Start state for a fresh show / appear / hover-in transition.
+pub fn show_from(tr: &ResolvedTransition) -> ElementState {
+    let mut state = ElementState::default();
+    match tr.kind {
+        TransitionKind::Fade | TransitionKind::Dissolve | TransitionKind::FadeZoom => {
+            state.alpha = 0.0;
+        }
+        TransitionKind::Slide => {
+            let (dx, dy) = direction_vec(tr.direction);
+            state.x = dx;
+            state.y = dy;
+        }
+        TransitionKind::Zoom => {
+            state.scale = show_scales(tr).0;
+        }
+        _ => {}
+    }
+    if tr.kind == TransitionKind::FadeZoom {
+        state.scale = show_scales(tr).0;
+    }
+    state
+}
+
+/// Target state for a fresh hide / hover-out transition, starting at
+/// `current`. Direction is the side the element exits toward.
+pub fn hide_target(tr: &ResolvedTransition, current: ElementState) -> ElementState {
+    let mut state = current;
+    match tr.kind {
+        TransitionKind::None
+        | TransitionKind::Fade
+        | TransitionKind::Dissolve
+        | TransitionKind::Push
+        | TransitionKind::Wipe => {
+            state.alpha = 0.0;
+        }
+        TransitionKind::FadeZoom => {
+            state.alpha = 0.0;
+            state.scale = hide_scales(tr).1;
+        }
+        TransitionKind::Zoom => {
+            state.scale = hide_scales(tr).1;
+        }
+        TransitionKind::Slide => {
+            let (dx, dy) = direction_vec(tr.direction);
+            state.x = current.x + dx;
+            state.y = current.y + dy;
+        }
+    }
+    state
+}
+
+/// Start state for a fresh hide. Explicit zoom `scale_from` is used exactly;
+/// otherwise the element's current scale is the start.
+pub fn hide_from(tr: &ResolvedTransition, current: ElementState) -> ElementState {
+    let mut state = current;
+    if matches!(tr.kind, TransitionKind::Zoom | TransitionKind::FadeZoom) && tr.scale_from_explicit
+    {
+        state.scale = hide_scales(tr).0;
+    }
+    state
+}
+
+/// Start state for a fresh expression cross-fade (geometry stays settled).
+pub fn expression_from() -> ElementState {
+    ElementState::default()
 }
 
 #[derive(Clone, Debug)]
@@ -67,17 +170,11 @@ impl ElementTransition {
         target: ElementState,
         instant: bool,
     ) -> Self {
-        let mut tr = transition;
-        if context == ElementContext::Hide {
-            // Hide zoom defaults 1.0 -> 0.92; explicit scale_to is used exactly.
-            if tr.kind == TransitionKind::Zoom && (tr.scale_to - 1.0).abs() < 1e-9 {
-                tr.scale_to = 0.92;
-            }
-        }
-        let finished = instant || tr.kind == TransitionKind::None || tr.duration_ms <= 0.0;
+        let finished =
+            instant || transition.kind == TransitionKind::None || transition.duration_ms <= 0.0;
         let from = current;
         let mut out = ElementTransition {
-            transition: tr,
+            transition,
             context,
             from,
             to: target,
@@ -103,6 +200,14 @@ impl ElementTransition {
         if self.elapsed_ms >= self.transition.duration_ms {
             self.current = self.to;
             self.finished = true;
+        } else {
+            let f = self.frame();
+            self.current = ElementState {
+                x: f.x,
+                y: f.y,
+                scale: f.scale,
+                alpha: f.alpha,
+            };
         }
     }
 
@@ -129,12 +234,10 @@ impl ElementTransition {
     }
 
     pub fn frame(&self) -> ElementFrame {
-        let t = ease(
-            self.transition.easing,
-            progress(self.elapsed_ms, self.transition.duration_ms),
-        ) as f32;
+        let progress = progress(self.elapsed_ms, self.transition.duration_ms);
+        let t = ease(self.transition.easing, progress) as f32;
         let kind = self.transition.kind;
-        let mut out = ElementFrame {
+        let geometry = ElementFrame {
             x: lerp(self.from.x, self.to.x, t),
             y: lerp(self.from.y, self.to.y, t),
             scale: lerp(self.from.scale, self.to.scale, t),
@@ -143,77 +246,84 @@ impl ElementTransition {
             new_alpha: t,
         };
         match kind {
-            TransitionKind::None => {
-                out.x = self.to.x;
-                out.y = self.to.y;
-                out.scale = self.to.scale;
-                out.alpha = self.to.alpha;
-                out.old_alpha = 0.0;
-                out.new_alpha = 1.0;
-            }
-            TransitionKind::Fade => {
-                out.x = lerp(self.from.x, self.to.x, 1.0);
-                out.y = lerp(self.from.y, self.to.y, 1.0);
-                out.scale = lerp(self.from.scale, self.to.scale, 1.0);
-                out.alpha = lerp(self.from.alpha, self.to.alpha, t);
-                out.old_alpha = 0.0;
-                out.new_alpha = 1.0;
-            }
+            TransitionKind::None => ElementFrame {
+                x: self.to.x,
+                y: self.to.y,
+                scale: self.to.scale,
+                alpha: self.to.alpha,
+                old_alpha: 0.0,
+                new_alpha: 1.0,
+            },
+            TransitionKind::Fade => ElementFrame {
+                x: self.to.x,
+                y: self.to.y,
+                scale: self.to.scale,
+                alpha: geometry.alpha,
+                old_alpha: 0.0,
+                new_alpha: 1.0,
+            },
             TransitionKind::Dissolve => {
-                out.old_alpha = 1.0;
-                out.new_alpha = t;
-            }
-            TransitionKind::Slide | TransitionKind::Push => {
-                out.x = lerp(self.from.x, self.to.x, t);
-                out.y = lerp(self.from.y, self.to.y, t);
-                out.scale = self.to.scale;
-                out.alpha = self.to.alpha;
-                out.old_alpha = 0.0;
-                out.new_alpha = 1.0;
-            }
-            TransitionKind::Zoom | TransitionKind::FadeZoom => {
-                let sf = self.transition.scale_from as f32;
-                let target_scale = if self.context == ElementContext::Hide {
-                    self.transition.scale_to as f32
+                if self.context == ElementContext::Expression {
+                    ElementFrame {
+                        x: self.to.x,
+                        y: self.to.y,
+                        scale: self.to.scale,
+                        alpha: self.to.alpha,
+                        old_alpha: 1.0,
+                        new_alpha: t,
+                    }
                 } else {
-                    self.to.scale
-                };
-                let start_scale = if self.context == ElementContext::Hide {
-                    self.from.scale
-                } else {
-                    target_scale * sf
-                };
-                out.scale = lerp(start_scale, target_scale, t);
-                if kind == TransitionKind::FadeZoom {
-                    out.alpha = lerp(self.from.alpha, self.to.alpha, t);
-                } else {
-                    out.alpha = self.to.alpha;
+                    // Element show/hide/insert dissolve is an alpha fade.
+                    ElementFrame {
+                        x: self.to.x,
+                        y: self.to.y,
+                        scale: self.to.scale,
+                        alpha: geometry.alpha,
+                        old_alpha: 0.0,
+                        new_alpha: 1.0,
+                    }
                 }
-                out.old_alpha = 0.0;
-                out.new_alpha = 1.0;
             }
-            TransitionKind::Wipe => {
-                out.old_alpha = 1.0;
-                out.new_alpha = t;
-            }
+            TransitionKind::Slide | TransitionKind::Push => ElementFrame {
+                x: geometry.x,
+                y: geometry.y,
+                scale: self.to.scale,
+                alpha: self.to.alpha,
+                old_alpha: 0.0,
+                new_alpha: 1.0,
+            },
+            TransitionKind::Zoom => ElementFrame {
+                x: self.to.x,
+                y: self.to.y,
+                scale: geometry.scale,
+                alpha: self.to.alpha,
+                old_alpha: 0.0,
+                new_alpha: 1.0,
+            },
+            TransitionKind::FadeZoom => ElementFrame {
+                x: self.to.x,
+                y: self.to.y,
+                scale: geometry.scale,
+                alpha: geometry.alpha,
+                old_alpha: 0.0,
+                new_alpha: 1.0,
+            },
+            TransitionKind::Wipe => ElementFrame {
+                x: self.to.x,
+                y: self.to.y,
+                scale: self.to.scale,
+                alpha: geometry.alpha,
+                old_alpha: 0.0,
+                new_alpha: 1.0,
+            },
         }
-        if self.context == ElementContext::Expression {
-            // Cross-fade keeping the old texture underneath; geometry static.
-            out.x = self.to.x;
-            out.y = self.to.y;
-            out.scale = self.to.scale;
-            out.alpha = self.to.alpha;
-            out.old_alpha = 1.0;
-            out.new_alpha = t;
-        }
-        out
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vn_core::model::Easing;
+    use vn_core::model::{Easing, TransitionDirection};
 
     fn tr(kind: TransitionKind, duration: f64) -> ResolvedTransition {
         ResolvedTransition {
@@ -240,49 +350,96 @@ mod tests {
             scale: 0.8,
             alpha: 0.0,
         };
+        let fade = tr(TransitionKind::Fade, 100.0);
         let mut t = ElementTransition::start(
-            tr(TransitionKind::Fade, 100.0),
+            fade.clone(),
             ElementContext::Show,
-            start,
+            show_from(&fade),
             target(),
             false,
         );
         t.tick(50.0, false);
         let f = t.frame();
         assert!((f.alpha - 0.5).abs() < 1e-4);
-        let mut t = ElementTransition::start(
-            tr(TransitionKind::Slide, 100.0),
-            ElementContext::Move,
-            start,
-            target(),
-            false,
-        );
+        assert_eq!((f.old_alpha, f.new_alpha), (0.0, 1.0));
+
+        let slide = tr(TransitionKind::Slide, 100.0);
+        let mut t =
+            ElementTransition::start(slide.clone(), ElementContext::Move, start, target(), false);
         t.tick(50.0, false);
         assert!(t.frame().x < target().x);
+
+        // Slide show enters from the start side; hide exits toward it.
+        let mut slide_right = slide.clone();
+        slide_right.direction = Some(TransitionDirection::Right);
+        let from = show_from(&slide_right);
+        assert_eq!((from.x, from.y), (1.0, 0.0));
         let mut t = ElementTransition::start(
-            tr(TransitionKind::Zoom, 100.0),
-            ElementContext::Hide,
+            slide_right.clone(),
+            ElementContext::Show,
+            from,
             target(),
-            ElementState {
-                alpha: 0.0,
-                ..Default::default()
-            },
             false,
         );
         t.tick(50.0, false);
+        assert!((t.frame().x - 0.75).abs() < 1e-4);
+        let mut hide_tr = slide_right.clone();
+        hide_tr.kind = TransitionKind::Slide;
+        let current = ElementState::default();
+        let target_out = hide_target(&hide_tr, current);
+        assert_eq!((target_out.x, target_out.y), (1.0, 0.0));
+        assert_eq!(target_out.alpha, 1.0);
+        let mut t =
+            ElementTransition::start(hide_tr, ElementContext::Hide, current, target_out, false);
+        t.tick(50.0, false);
+        assert!(t.frame().x > 0.0 && t.frame().x < 1.0);
+
+        // Hide zoom defaults 1.0 -> 0.92; explicit values are used exactly.
+        let zoom = tr(TransitionKind::Zoom, 100.0);
+        let current = ElementState::default();
+        let ht = hide_target(&zoom, current);
+        assert!((ht.scale - 0.92).abs() < 1e-4);
+        let mut t =
+            ElementTransition::start(zoom.clone(), ElementContext::Hide, current, ht, false);
+        t.tick(50.0, false);
         assert!(t.frame().scale < 1.0 && t.frame().scale >= 0.92);
+        let mut explicit = zoom.clone();
+        explicit.scale_from = 0.5;
+        explicit.scale_to = 0.6;
+        explicit.scale_from_explicit = true;
+        explicit.scale_to_explicit = true;
+        let from = hide_from(&explicit, current);
+        let to = hide_target(&explicit, from);
+        assert_eq!((from.scale, to.scale), (0.5, 0.6));
+
+        let dissolve = tr(TransitionKind::Dissolve, 100.0);
         let mut t = ElementTransition::start(
-            tr(TransitionKind::Dissolve, 100.0),
+            dissolve,
             ElementContext::Expression,
-            target(),
-            target(),
+            expression_from(),
+            ElementState::default(),
             false,
         );
         t.tick(50.0, false);
         let f = t.frame();
         assert_eq!(f.old_alpha, 1.0);
         assert!((f.new_alpha - 0.5).abs() < 1e-4);
+
+        // Dissolve on show is the same alpha fade as fade.
+        let dissolve = tr(TransitionKind::Dissolve, 100.0);
         let mut t = ElementTransition::start(
+            dissolve.clone(),
+            ElementContext::Insert,
+            show_from(&dissolve),
+            ElementState::default(),
+            false,
+        );
+        t.tick(50.0, false);
+        let f = t.frame();
+        assert!((f.alpha - 0.5).abs() < 1e-4);
+        assert_eq!((f.old_alpha, f.new_alpha), (0.0, 1.0));
+
+        let t = ElementTransition::start(
             tr(TransitionKind::None, 100.0),
             ElementContext::Insert,
             start,
@@ -299,7 +456,7 @@ mod tests {
         let mut t = ElementTransition::start(
             tr(TransitionKind::Fade, 100.0),
             ElementContext::Show,
-            start,
+            show_from(&tr(TransitionKind::Fade, 100.0)),
             target(),
             false,
         );
@@ -317,6 +474,7 @@ mod tests {
             scale: mid.scale,
             alpha: mid.alpha,
         };
+        assert_ne!(mid_state.alpha, start.alpha);
         let mut t2 = ElementTransition::start(
             tr(TransitionKind::Slide, 100.0),
             ElementContext::Move,
@@ -331,13 +489,13 @@ mod tests {
     }
 
     #[test]
-    fn wait_skippable_and_reduce_motion() {
+    fn wait_skippable_click_and_reduce_motion() {
         let mut tr0 = tr(TransitionKind::Fade, 100.0);
         tr0.wait = true;
         let mut t = ElementTransition::start(
             tr0.clone(),
             ElementContext::Show,
-            ElementState::default(),
+            show_from(&tr0),
             target(),
             false,
         );
@@ -348,19 +506,33 @@ mod tests {
         let mut t = ElementTransition::start(
             tr0,
             ElementContext::Show,
-            ElementState::default(),
+            show_from(&tr(TransitionKind::Fade, 100.0)),
             target(),
             false,
         );
         assert!(!t.click_consumes());
         assert!(!t.finished);
-        let mut t = ElementTransition::start(
+        let t = ElementTransition::start(
             tr(TransitionKind::Fade, 100.0),
             ElementContext::Show,
-            ElementState::default(),
+            show_from(&tr(TransitionKind::Fade, 100.0)),
             target(),
             true,
         );
         assert!(t.finished);
+    }
+
+    #[test]
+    fn zoom_show_and_hide_scales_use_defaults_or_explicit_values() {
+        let zoom = tr(TransitionKind::Zoom, 100.0);
+        assert_eq!(show_scales(&zoom), (0.92, 1.0));
+        assert_eq!(hide_scales(&zoom), (1.0, 0.92));
+        let mut explicit = zoom;
+        explicit.scale_from = 0.4;
+        explicit.scale_to = 0.8;
+        explicit.scale_from_explicit = true;
+        explicit.scale_to_explicit = true;
+        assert_eq!(show_scales(&explicit), (0.4, 0.8));
+        assert_eq!(hide_scales(&explicit), (0.4, 0.8));
     }
 }

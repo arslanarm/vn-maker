@@ -925,11 +925,11 @@ impl<'a> Story<'a> {
                                 self.theme_patch(|d| &d.show),
                             ),
                             move_transition: crate::transitions::resolve(
-                                &[move_transition.as_ref().or(show_transition.as_ref())],
-                                self.theme_patch(|d| &d.show),
+                                &[move_transition.as_ref()],
+                                self.theme_patch(|d| &d.r#move),
                             ),
                             expression_transition: crate::transitions::resolve(
-                                &[expression_transition.as_ref().or(show_transition.as_ref())],
+                                &[expression_transition.as_ref()],
                                 self.theme_patch(|d| &d.expression),
                             ),
                         };

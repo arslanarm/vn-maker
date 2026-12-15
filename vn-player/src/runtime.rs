@@ -305,7 +305,7 @@ async fn run_loaded(
             && !camera_waiting()
             && !scene_transition_active()
             && !bg_transition_active()
-            && sprite_blocking_skippable().is_none()
+            && !element_blocking()
         {
             set_pump_stalled(false);
             pump(
@@ -935,30 +935,31 @@ fn story_input(
             return Intent::None;
         }
     }
-    if let Some(skippable) = sprite_blocking_skippable() {
+    if element_blocking() {
         if effects_instant_flag() {
-            sprite_transitions_finish();
+            element_transitions_finish();
         } else {
             if is_key_pressed(KeyCode::F5) {
-                sprite_transitions_finish();
+                element_transitions_finish();
                 return Intent::QuickSave;
             }
             if is_key_pressed(KeyCode::F9) {
-                sprite_transitions_finish();
+                element_transitions_finish();
                 return Intent::QuickLoad;
             }
             if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
-                sprite_transitions_finish();
+                element_transitions_finish();
                 return Intent::OpenPause;
             }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::KpEnter);
-            if confirm && crate::player_transitions::click_finishes(skippable) {
-                sprite_transitions_finish();
-                camera_finish();
-                effects_finish_if_active();
+            if confirm {
+                if element_finish_skippable_blocking() {
+                    camera_finish();
+                    effects_finish_if_active();
+                }
             }
             return Intent::None;
         }
@@ -2005,6 +2006,7 @@ fn load_slot<'a>(
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
             sprite_anims_reset();
+            sprites_sync(story.visual());
             effects_reset(&story.visual().effects);
             bg_transition_reset();
             scene_transition_finish();
@@ -2477,6 +2479,8 @@ fn apply_still_request<'a>(
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
+            sprite_anims_reset();
+            sprites_sync(story.visual());
             effects_reset(&story.visual().effects);
             bg_transition_reset();
             scene_transition_finish();
@@ -2555,6 +2559,7 @@ fn pump(
                 character,
                 expression,
                 position,
+                asset,
                 transition,
                 move_transition,
                 expression_transition,
@@ -2564,12 +2569,13 @@ fn pump(
                     character,
                     expression,
                     position,
+                    asset,
                     &transition,
                     &move_transition,
                     &expression_transition,
                     effects_instant_flag(),
                 );
-                if sprite_blocking_skippable().is_some() {
+                if element_blocking() {
                     *screen = StoryScreen::Blank;
                     set_pump_stalled(true);
                     return;
@@ -2581,6 +2587,11 @@ fn pump(
             } => {
                 sprite_hide(character.clone(), &transition, effects_instant_flag());
                 TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("sprite:{character}")));
+                if sprites_blocking() {
+                    *screen = StoryScreen::Blank;
+                    set_pump_stalled(true);
+                    return;
+                }
             }
             Event::SceneEffect {
                 effects,
@@ -2593,6 +2604,7 @@ fn pump(
                 effects_reset(&vn_core::model::SceneEffects::default());
                 inserts_reset(story.visual());
                 sprite_anims_reset();
+                sprites_sync(story.visual());
                 bg_transition_reset();
                 scene_transition_start(transition, effects_instant_flag());
             }
@@ -2639,6 +2651,11 @@ fn pump(
                             .note_insert_cut(character.as_deref(), &format!("insert:{insert_id}"))
                     });
                 }
+                if inserts_blocking() {
+                    *screen = StoryScreen::Blank;
+                    set_pump_stalled(true);
+                    return;
+                }
             }
             Event::InsertHide { insert, transition } => {
                 insert_hide(
@@ -2647,6 +2664,11 @@ fn pump(
                     &insert_hide_fallback,
                     effects_instant_flag(),
                 );
+                if inserts_blocking() {
+                    *screen = StoryScreen::Blank;
+                    set_pump_stalled(true);
+                    return;
+                }
             }
             Event::Hotspots { .. } => {
                 // The hotspots step is pending: stop pumping and let the
@@ -3148,10 +3170,65 @@ fn effects_instant_flag() -> bool {
     EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+#[derive(Clone)]
 struct SpriteAnim {
     trans: crate::element_transitions::ElementTransition,
+    expr: Option<crate::element_transitions::ElementTransition>,
     old_asset: Option<String>,
     exiting_sprite: Option<vn_core::story::SpriteState>,
+}
+
+impl SpriteAnim {
+    fn tick(&mut self, dt_ms: f64, instant: bool) {
+        self.trans.tick(dt_ms, instant);
+        if let Some(expr) = &mut self.expr {
+            expr.tick(dt_ms, instant);
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.trans.finished && self.expr.as_ref().is_none_or(|e| e.finished)
+    }
+
+    fn is_blocking(&self) -> bool {
+        self.trans.is_blocking() || self.expr.as_ref().is_some_and(|e| e.is_blocking())
+    }
+
+    fn finish(&mut self) {
+        self.trans.finish();
+        if let Some(expr) = &mut self.expr {
+            expr.finish();
+        }
+    }
+
+    fn finish_skippable_blocking(&mut self) -> bool {
+        let mut consumed = false;
+        if self.trans.is_blocking() && self.trans.transition.skippable {
+            self.trans.finish();
+            consumed = true;
+        }
+        if let Some(expr) = &mut self.expr {
+            if expr.is_blocking() && expr.transition.skippable {
+                expr.finish();
+                consumed = true;
+            }
+        }
+        consumed
+    }
+
+    fn current(&self) -> crate::element_transitions::ElementState {
+        self.trans.current
+    }
+
+    fn frame(&self) -> crate::element_transitions::ElementFrame {
+        let mut frame = self.trans.frame();
+        if let Some(expr) = &self.expr {
+            let ef = expr.frame();
+            frame.old_alpha = ef.old_alpha;
+            frame.new_alpha = ef.new_alpha;
+        }
+        frame
+    }
 }
 
 thread_local! {
@@ -3166,29 +3243,22 @@ fn sprite_anims_reset() {
     LAST_SPRITES.with(|c| c.borrow_mut().clear());
 }
 
-fn sprite_blocking_skippable() -> Option<bool> {
-    SPRITE_ANIMS.with(|cell| {
-        let map = cell.borrow();
-        let mut any = false;
-        let mut all_skippable = true;
-        for a in map.values() {
-            if a.trans.is_blocking() {
-                any = true;
-                all_skippable &= a.trans.transition.skippable;
-            }
+/// Seed the last-drawn sprite map from a restored visual state (save load,
+/// rollback, still preview) so the next `show` sees expression/move changes.
+fn sprites_sync(visual: &vn_core::story::VisualState) {
+    LAST_SPRITES.with(|c| {
+        let mut map = c.borrow_mut();
+        map.clear();
+        for (id, sprite) in &visual.sprites {
+            map.insert(id.clone(), sprite.clone());
         }
-        if any {
-            Some(all_skippable)
-        } else {
-            None
-        }
-    })
+    });
 }
 
 fn sprite_transitions_finish() {
     SPRITE_ANIMS.with(|cell| {
         for a in cell.borrow_mut().values_mut() {
-            a.trans.finish();
+            a.finish();
         }
     });
 }
@@ -3197,9 +3267,9 @@ fn sprite_anims_tick(dt_ms: f64, instant: bool) {
     SPRITE_ANIMS.with(|cell| {
         let mut map = cell.borrow_mut();
         for a in map.values_mut() {
-            a.trans.tick(dt_ms, instant);
+            a.tick(dt_ms, instant);
         }
-        map.retain(|_, a| !a.trans.finished);
+        map.retain(|_, a| !a.finished());
     });
 }
 
@@ -3217,86 +3287,141 @@ fn sprite_show(
     character: String,
     expression: String,
     position: vn_core::model::Position,
+    asset: Option<String>,
     transition: &vn_core::transitions::ResolvedTransition,
     move_transition: &vn_core::transitions::ResolvedTransition,
     expression_transition: &vn_core::transitions::ResolvedTransition,
     instant: bool,
 ) {
-    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
-    use vn_core::model::TransitionKind;
-    let prev = LAST_SPRITES.with(|c| c.borrow().get(&character).cloned());
-    let (context, tr, old_asset, from, target) = match prev {
-        Some(p) if p.expression != expression => {
-            let from = if let Some(a) =
-                SPRITE_ANIMS.with(|c| c.borrow().get(&character).map(|a| a.trans.current))
-            {
-                a
-            } else {
-                ElementState::default()
-            };
-            (
-                ElementContext::Expression,
-                expression_transition.clone(),
-                p.asset.clone(),
-                from,
-                from,
-            )
-        }
-        Some(p) if p.position != position => {
-            let old_x = position_x(p.position);
-            let new_x = position_x(position);
-            let mut from = SPRITE_ANIMS
-                .with(|c| c.borrow().get(&character).map(|a| a.trans.current))
-                .unwrap_or_default();
-            from.x = old_x - new_x;
-            (
-                ElementContext::Move,
-                move_transition.clone(),
-                None,
-                from,
-                ElementState::default(),
-            )
-        }
-        _ => {
-            let mut from = ElementState::default();
-            if matches!(
-                tr_kind(transition.kind),
-                TransitionKind::Slide | TransitionKind::Push
-            ) {
-                from.x = 1.0;
-            }
-            if matches!(
-                tr_kind(transition.kind),
-                TransitionKind::Fade | TransitionKind::FadeZoom
-            ) {
-                from.alpha = 0.0;
-            }
-            (
-                ElementContext::Show,
-                transition.clone(),
-                None,
-                from,
-                ElementState::default(),
-            )
-        }
+    use crate::element_transitions::{
+        expression_from, show_from, ElementContext, ElementState, ElementTransition,
     };
-    let anim = ElementTransition::start(tr, context, from, target, instant);
-    if !anim.finished {
-        SPRITE_ANIMS.with(|c| {
-            c.borrow_mut().insert(
-                character,
-                SpriteAnim {
-                    trans: anim,
-                    old_asset,
-                    exiting_sprite: None,
-                },
-            );
-        });
+    let prev = LAST_SPRITES.with(|c| c.borrow().get(&character).cloned());
+    let active = SPRITE_ANIMS.with(|c| c.borrow().get(&character).cloned());
+    let new_sprite = vn_core::story::SpriteState {
+        expression: expression.clone(),
+        position: position.clone(),
+        asset,
+    };
+    if prev.is_none() {
+        LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
     }
-}
+    let Some(prev) = prev else {
+        let from = show_from(transition);
+        let anim = ElementTransition::start(
+            transition.clone(),
+            ElementContext::Show,
+            from,
+            ElementState::default(),
+            instant,
+        );
+        SPRITE_ANIMS.with(|c| {
+            let mut map = c.borrow_mut();
+            if anim.finished {
+                map.remove(&character);
+            } else {
+                map.insert(
+                    character,
+                    SpriteAnim {
+                        trans: anim,
+                        expr: None,
+                        old_asset: None,
+                        exiting_sprite: None,
+                    },
+                );
+            }
+        });
+        return;
+    };
+    let expr_changed = prev.expression != expression;
+    let pos_changed = prev.position != position;
+    LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
+    if !expr_changed && !pos_changed {
+        // Show of an already visible character with the same look is a no-op.
+        return;
+    }
 
-fn tr_kind(kind: vn_core::model::TransitionKind) -> vn_core::model::TransitionKind {
-    kind
+    let old_asset = if expr_changed {
+        prev.asset.clone()
+    } else {
+        active.as_ref().and_then(|a| a.old_asset.clone())
+    };
+
+    let primary = if pos_changed {
+        let old_x = position_x(prev.position);
+        let new_x = position_x(position);
+        let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
+        let from = ElementState {
+            x: current.x + (old_x - new_x),
+            y: current.y,
+            scale: current.scale,
+            alpha: current.alpha,
+        };
+        ElementTransition::start(
+            move_transition.clone(),
+            ElementContext::Move,
+            from,
+            ElementState::default(),
+            instant,
+        )
+    } else if let Some(a) = &active {
+        if !a.trans.finished && a.trans.context != ElementContext::Expression {
+            // Keep the running show/move geometry, cross-fade the texture on top.
+            a.trans.clone()
+        } else {
+            ElementTransition::start(
+                expression_transition.clone(),
+                ElementContext::Expression,
+                expression_from(),
+                expression_from(),
+                instant,
+            )
+        }
+    } else {
+        ElementTransition::start(
+            expression_transition.clone(),
+            ElementContext::Expression,
+            expression_from(),
+            expression_from(),
+            instant,
+        )
+    };
+
+    let expr = if expr_changed {
+        if primary.context == ElementContext::Expression {
+            None
+        } else {
+            let e = ElementTransition::start(
+                expression_transition.clone(),
+                ElementContext::Expression,
+                expression_from(),
+                expression_from(),
+                instant,
+            );
+            if e.finished {
+                None
+            } else {
+                Some(e)
+            }
+        }
+    } else {
+        active.as_ref().and_then(|a| a.expr.clone())
+    };
+
+    let anim = SpriteAnim {
+        trans: primary,
+        expr,
+        old_asset,
+        exiting_sprite: None,
+    };
+    SPRITE_ANIMS.with(|c| {
+        let mut map = c.borrow_mut();
+        if anim.finished() {
+            map.remove(&character);
+        } else {
+            map.insert(character, anim);
+        }
+    });
 }
 
 fn sprite_hide(
@@ -3304,36 +3429,35 @@ fn sprite_hide(
     transition: &vn_core::transitions::ResolvedTransition,
     instant: bool,
 ) {
-    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
-    let sprite = LAST_SPRITES.with(|c| c.borrow().get(&character).cloned());
-    let current = SPRITE_ANIMS
-        .with(|c| c.borrow().get(&character).map(|a| a.trans.current))
-        .unwrap_or_default();
-    let target = ElementState {
-        alpha: 0.0,
-        ..current
-    };
+    use crate::element_transitions::{hide_from, hide_target, ElementContext, ElementTransition};
+    let sprite = LAST_SPRITES.with(|c| c.borrow_mut().remove(&character));
+    let active = SPRITE_ANIMS.with(|c| c.borrow().get(&character).cloned());
+    let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
+    let from = hide_from(transition, current);
+    let target = hide_target(transition, from);
     let anim = ElementTransition::start(
         transition.clone(),
         ElementContext::Hide,
-        current,
+        from,
         target,
         instant,
     );
-    if !anim.finished {
-        if let Some(sprite) = sprite {
-            SPRITE_ANIMS.with(|c| {
-                c.borrow_mut().insert(
-                    character,
-                    SpriteAnim {
-                        trans: anim,
-                        old_asset: None,
-                        exiting_sprite: Some(sprite),
-                    },
-                );
-            });
+    SPRITE_ANIMS.with(|c| {
+        let mut map = c.borrow_mut();
+        if anim.finished || sprite.is_none() {
+            map.remove(&character);
+        } else {
+            map.insert(
+                character,
+                SpriteAnim {
+                    trans: anim,
+                    expr: None,
+                    old_asset: None,
+                    exiting_sprite: sprite,
+                },
+            );
         }
-    }
+    });
 }
 
 struct InsertAnim {
@@ -3346,19 +3470,68 @@ thread_local! {
     static INSERTS: RefCell<Vec<InsertAnim>> = const { RefCell::new(Vec::new()) };
 }
 
-fn insert_from_state(
-    tr: vn_core::model::TransitionKind,
-) -> crate::element_transitions::ElementState {
-    use crate::element_transitions::ElementState;
-    use vn_core::model::TransitionKind;
-    let mut from = ElementState::default();
-    if matches!(tr, TransitionKind::Fade | TransitionKind::FadeZoom) {
-        from.alpha = 0.0;
-    }
-    if matches!(tr, TransitionKind::Slide | TransitionKind::Push) {
-        from.x = 1.0;
-    }
-    from
+fn inserts_tick(dt_ms: f64, instant: bool) {
+    INSERTS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        for a in list.iter_mut() {
+            a.trans.tick(dt_ms, instant);
+        }
+        list.retain(|a| !(a.exiting && a.trans.finished));
+    });
+}
+
+fn inserts_finish() {
+    INSERTS.with(|cell| {
+        for a in cell.borrow_mut().iter_mut() {
+            a.trans.finish();
+        }
+    });
+}
+
+fn inserts_blocking() -> bool {
+    INSERTS.with(|cell| cell.borrow().iter().any(|a| a.trans.is_blocking()))
+}
+
+fn inserts_finish_skippable_blocking() -> bool {
+    INSERTS.with(|cell| {
+        let mut consumed = false;
+        for a in cell.borrow_mut().iter_mut() {
+            if a.trans.is_blocking() && a.trans.transition.skippable {
+                a.trans.finish();
+                consumed = true;
+            }
+        }
+        consumed
+    })
+}
+
+fn sprites_blocking() -> bool {
+    SPRITE_ANIMS.with(|cell| cell.borrow().values().any(|a| a.is_blocking()))
+}
+
+fn sprites_finish_skippable_blocking() -> bool {
+    SPRITE_ANIMS.with(|cell| {
+        let mut consumed = false;
+        for a in cell.borrow_mut().values_mut() {
+            consumed |= a.finish_skippable_blocking();
+        }
+        consumed
+    })
+}
+
+fn element_blocking() -> bool {
+    sprites_blocking() || inserts_blocking()
+}
+
+fn element_finish_skippable_blocking() -> bool {
+    let sprites = sprites_finish_skippable_blocking();
+    let inserts = inserts_finish_skippable_blocking();
+    sprites || inserts
+}
+
+fn element_transitions_finish() {
+    sprite_transitions_finish();
+    inserts_finish();
 }
 
 fn inserts_reset(visual: &vn_core::story::VisualState) {
@@ -3389,49 +3562,44 @@ fn insert_show(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
-    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+    use crate::element_transitions::{show_from, ElementContext, ElementState, ElementTransition};
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
-    let from = insert_from_state(tr.kind);
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
-        list.retain(|a| a.state.insert != state.insert || a.exiting);
-        let start = if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert)
-        {
-            let current = existing.trans.current;
-            existing.state = state.clone();
-            existing.exiting = false;
-            let mut next_from = from;
-            next_from.x += current.x;
-            next_from.y += current.y;
-            next_from.scale = current.scale;
-            next_from.alpha = if matches!(
-                tr.kind,
-                vn_core::model::TransitionKind::Fade | vn_core::model::TransitionKind::FadeZoom
-            ) {
-                0.0
-            } else {
-                current.alpha
-            };
-            next_from
-        } else {
-            from
+        let prev = list
+            .iter()
+            .position(|a| a.state.insert == state.insert)
+            .map(|i| {
+                let a = &list[i];
+                (a.state.clone(), a.trans.current, a.trans.finished)
+            });
+        list.retain(|a| a.state.insert != state.insert);
+        let from = match prev {
+            Some((prev_state, current, false)) => {
+                // Mid-transition replace: continue from the current visual state.
+                let dx = (prev_state.position.x - state.position.x) as f32;
+                let dy = (prev_state.position.y - state.position.y) as f32;
+                ElementState {
+                    x: current.x + dx,
+                    y: current.y + dy,
+                    scale: current.scale,
+                    alpha: current.alpha,
+                }
+            }
+            _ => show_from(&tr),
         };
         let anim = ElementTransition::start(
             tr,
             ElementContext::Insert,
-            start,
+            from,
             ElementState::default(),
             instant,
         );
-        if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert) {
-            existing.trans = anim;
-        } else {
-            list.push(InsertAnim {
-                state,
-                trans: anim,
-                exiting: false,
-            });
-        }
+        list.push(InsertAnim {
+            state,
+            trans: anim,
+            exiting: false,
+        });
     });
 }
 
@@ -3441,34 +3609,26 @@ fn insert_hide(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
-    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+    use crate::element_transitions::{hide_from, hide_target, ElementContext, ElementTransition};
     TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("insert:{insert}")));
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
-        if let Some(a) = list
-            .iter_mut()
-            .find(|a| a.state.insert == insert && !a.exiting)
-        {
-            let current = a.trans.current;
-            let target = ElementState {
-                alpha: 0.0,
-                scale: tr.scale_to as f32,
-                ..current
-            };
-            let anim = ElementTransition::start(
-                tr.clone(),
-                ElementContext::Hide,
-                current,
-                target,
-                instant,
-            );
-            if anim.finished {
-                list.retain(|a| a.state.insert != insert);
-            } else {
-                a.exiting = true;
-                a.trans = anim;
-            }
+        let Some(index) = list
+            .iter()
+            .position(|a| a.state.insert == insert && !a.exiting)
+        else {
+            return;
+        };
+        let current = list[index].trans.current;
+        let from = hide_from(&tr, current);
+        let target = hide_target(&tr, from);
+        let anim = ElementTransition::start(tr, ElementContext::Hide, from, target, instant);
+        if anim.finished {
+            list.retain(|a| a.state.insert != insert);
+        } else {
+            list[index].exiting = true;
+            list[index].trans = anim;
         }
     });
 }
@@ -3480,16 +3640,10 @@ fn draw_inserts(
     layout: &UiLayout,
     sw: f32,
     sh: f32,
-    dt_ms: f64,
-    instant: bool,
     reduce_motion: bool,
 ) {
     INSERTS.with(|cell| {
-        let mut list = cell.borrow_mut();
-        for a in list.iter_mut() {
-            a.trans.tick(dt_ms, instant || reduce_motion);
-        }
-        list.retain(|a| !(a.exiting && a.trans.finished));
+        let list = cell.borrow();
         let mut order: Vec<usize> = (0..list.len()).collect();
         order.sort_by_key(|&i| (list[i].state.z, i));
         for index in order {
@@ -4387,6 +4541,10 @@ fn draw_world(
     CURRENT_BG.with(|cell| *cell.borrow_mut() = bg_key);
     let bg_comp = bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
     sprite_anims_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+    inserts_tick(
+        get_frame_time() as f64 * 1000.0,
+        effects_instant_flag() || persistent.settings.reduce_motion,
+    );
     let bg_from = bg_transition_from();
     if crate::preview::still() {
         effects_reset(&story.visual().effects);
@@ -4652,8 +4810,6 @@ fn draw_world(
         layout,
         sw,
         sh,
-        get_frame_time() as f64 * 1000.0,
-        effects_instant_flag(),
         persistent.settings.reduce_motion,
     );
     hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
@@ -4858,49 +5014,43 @@ fn draw_sprites(
                     }
                 })
             });
-        if let Some((texture, def, frame)) = anim {
+        let (frame, old_asset) = SPRITE_ANIMS.with(|c| {
+            c.borrow()
+                .get(id)
+                .map(|a| (a.frame(), a.old_asset.clone()))
+                .unwrap_or((crate::element_transitions::ElementFrame::default(), None))
+        });
+        if let Some((texture, def, frame_index)) = anim {
             let (lw, lh) = def.logical_dimensions();
             let height = sh * 0.8;
             let width = height * (lw as f32 / lh as f32);
-            let bx = match sprite.position {
-                Position::Preset(PositionPreset::Left) => sw * 0.18 - width / 2.0,
-                Position::Preset(PositionPreset::Center) => sw * 0.5 - width / 2.0,
-                Position::Preset(PositionPreset::Right) => sw * 0.82 - width / 2.0,
-                Position::Free { x } => sw * x as f32 - width / 2.0,
+            let scale = frame.scale.max(0.01);
+            let draw_w = width * scale;
+            let draw_h = height * scale;
+            let base_x = match sprite.position {
+                Position::Preset(PositionPreset::Left) => sw * 0.18 - draw_w / 2.0,
+                Position::Preset(PositionPreset::Center) => sw * 0.5 - draw_w / 2.0,
+                Position::Preset(PositionPreset::Right) => sw * 0.82 - draw_w / 2.0,
+                Position::Free { x } => sw * x as f32 - draw_w / 2.0,
             };
-            let by = sh * 0.92 - height;
+            let bx = base_x + frame.x * sw;
+            let by = sh * 0.92 - height / 2.0 - draw_h / 2.0 + frame.y * sh;
             let wx = bx as f64 + (world_w - sw) as f64 * 0.5;
             let wy = by as f64 + (world_h - sh) as f64 * 0.5;
             let zoom = camera.zoom;
             let sx = sw as f64 * 0.5 + (wx - camera.x * world_w as f64) * zoom;
             let sy = sh as f64 * 0.5 + (wy - camera.y * world_h as f64) * zoom;
-            let f = &def.frames[frame];
+            let f = &def.frames[frame_index];
             draw_animation_frame(
                 &texture,
                 f,
                 sx as f32 + shake_x as f32 * sw,
                 sy as f32 + shake_y as f32 * sh,
-                width * zoom as f32,
-                height * zoom as f32,
-                Color::new(1.0, 1.0, 1.0, 0.98),
+                draw_w * zoom as f32,
+                draw_h * zoom as f32,
+                Color::new(1.0, 1.0, 1.0, 0.98 * frame.alpha.clamp(0.0, 1.0)),
             );
         } else {
-            let (frame, old_asset) = SPRITE_ANIMS.with(|c| {
-                c.borrow()
-                    .get(id)
-                    .map(|a| (a.trans.frame(), a.old_asset.clone()))
-                    .unwrap_or((
-                        crate::element_transitions::ElementFrame {
-                            x: 0.0,
-                            y: 0.0,
-                            scale: 1.0,
-                            alpha: 1.0,
-                            old_alpha: 0.0,
-                            new_alpha: 1.0,
-                        },
-                        None,
-                    ))
-            });
             draw_sprite_frame(
                 sprite,
                 frame,
@@ -4925,7 +5075,7 @@ fn draw_sprites(
         c.borrow()
             .iter()
             .filter(|(id, _)| !seen_ids.contains(*id))
-            .filter_map(|(_, a)| a.exiting_sprite.clone().map(|s| (s, a.trans.frame())))
+            .filter_map(|(_, a)| a.exiting_sprite.clone().map(|s| (s, a.frame())))
             .collect()
     });
     for (sprite, frame) in exits {
@@ -9635,5 +9785,364 @@ mod tests {
             saw_advance,
             "incoming sprite animation advances during scene transition"
         );
+    }
+
+    fn eres(
+        kind: vn_core::model::TransitionKind,
+        duration: f64,
+    ) -> vn_core::transitions::ResolvedTransition {
+        vn_core::transitions::ResolvedTransition {
+            kind,
+            duration_ms: duration,
+            easing: vn_core::model::Easing::Linear,
+            ..Default::default()
+        }
+    }
+
+    fn tpatch(
+        kind: vn_core::model::TransitionKind,
+        duration: f64,
+        wait: bool,
+        skippable: bool,
+    ) -> vn_core::model::Transition {
+        vn_core::model::Transition {
+            kind: Some(kind),
+            duration_ms: Some(duration),
+            easing: Some(vn_core::model::Easing::Linear),
+            wait: Some(wait),
+            skippable: Some(skippable),
+            ..Default::default()
+        }
+    }
+
+    fn test_insert(id: &str, x: f64) -> vn_core::model::InsertState {
+        vn_core::model::InsertState {
+            insert: id.to_string(),
+            asset: Some("assets/images/mug.png".into()),
+            character: None,
+            expression: None,
+            position: vn_core::model::InsertPosition { x, y: 0.5 },
+            width: 0.2,
+            height: None,
+            style: "default".into(),
+            z: 0,
+        }
+    }
+
+    fn visible_sprite(expression: &str, position: Position) -> vn_core::story::SpriteState {
+        vn_core::story::SpriteState {
+            expression: expression.to_string(),
+            position,
+            asset: Some(format!("assets/images/{expression}.png")),
+        }
+    }
+
+    #[test]
+    fn sprite_replace_mid_transition_starts_from_current_state() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(
+                "anna".into(),
+                visible_sprite("neutral", Position::Preset(PositionPreset::Center)),
+            )
+        });
+        let move_tr = eres(TransitionKind::Slide, 1000.0);
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Right),
+            None,
+            &eres(TransitionKind::Fade, 100.0),
+            &move_tr,
+            &eres(TransitionKind::Dissolve, 200.0),
+            false,
+        );
+        sprite_anims_tick(500.0, false);
+        let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().current());
+        assert!((mid.x - (-0.16)).abs() < 1e-4, "mid move x={}", mid.x);
+        // No draw between consecutive show steps: state is tracked eagerly.
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Left),
+            None,
+            &eres(TransitionKind::Fade, 100.0),
+            &move_tr,
+            &eres(TransitionKind::Dissolve, 200.0),
+            false,
+        );
+        let anims = SPRITE_ANIMS.with(|c| c.borrow().len());
+        assert_eq!(anims, 1, "old transition is replaced");
+        let current = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().current());
+        // old x offset relative to Right plus (right_x - left_x) = -0.16 + 0.64
+        assert!((current.x - 0.48).abs() < 1e-4, "new start x={}", current.x);
+    }
+
+    #[test]
+    fn sprite_expression_crossfade_keeps_old_texture_and_noop_show_is_stable() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(
+                "anna".into(),
+                visible_sprite("neutral", Position::Preset(PositionPreset::Center)),
+            )
+        });
+        sprite_show(
+            "anna".into(),
+            "smile".into(),
+            Position::Preset(PositionPreset::Center),
+            Some("assets/images/smile.png".into()),
+            &eres(TransitionKind::Fade, 100.0),
+            &eres(TransitionKind::Slide, 200.0),
+            &eres(TransitionKind::Dissolve, 400.0),
+            false,
+        );
+        sprite_anims_tick(200.0, false);
+        let (frame, old_asset) = SPRITE_ANIMS.with(|c| {
+            let m = c.borrow();
+            let a = m.get("anna").unwrap();
+            (a.frame(), a.old_asset.clone())
+        });
+        assert_eq!(old_asset.as_deref(), Some("assets/images/neutral.png"));
+        assert_eq!(frame.old_alpha, 1.0);
+        assert!((frame.new_alpha - 0.5).abs() < 1e-4);
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(
+                "anna".into(),
+                visible_sprite("smile", Position::Preset(PositionPreset::Center)),
+            )
+        });
+        // A show with the same expression and position is a no-op.
+        sprite_show(
+            "anna".into(),
+            "smile".into(),
+            Position::Preset(PositionPreset::Center),
+            Some("assets/images/smile.png".into()),
+            &eres(TransitionKind::Fade, 900.0),
+            &eres(TransitionKind::Slide, 900.0),
+            &eres(TransitionKind::Dissolve, 900.0),
+            false,
+        );
+        let still = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
+        assert!((still.new_alpha - frame.new_alpha).abs() < 1e-4);
+    }
+
+    #[test]
+    fn sprite_blocking_wait_click_skippable_and_reduce_motion() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        let mut tr = eres(TransitionKind::Fade, 1000.0);
+        tr.wait = true;
+        tr.skippable = true;
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Center),
+            None,
+            &tr,
+            &tr,
+            &tr,
+            false,
+        );
+        assert!(element_blocking());
+        assert!(element_finish_skippable_blocking());
+        assert!(!element_blocking(), "skippable click finishes the wait");
+        sprite_anims_tick(1.0, false);
+        assert!(!SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")));
+
+        // Non-skippable ignores clicks until natural completion.
+        tr.skippable = false;
+        sprite_show(
+            "mira".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Right),
+            None,
+            &tr,
+            &tr,
+            &tr,
+            false,
+        );
+        assert!(element_blocking());
+        assert!(!element_finish_skippable_blocking());
+        assert!(element_blocking());
+        sprite_anims_tick(999.0, false);
+        assert!(element_blocking());
+        sprite_anims_tick(1.0, false);
+        assert!(!element_blocking());
+
+        // wait:false is non-blocking.
+        let mut nonblocking = tr.clone();
+        nonblocking.wait = false;
+        sprite_show(
+            "anna".into(),
+            "smile".into(),
+            Position::Preset(PositionPreset::Left),
+            None,
+            &nonblocking,
+            &nonblocking,
+            &nonblocking,
+            false,
+        );
+        assert!(!element_blocking());
+
+        // reduce_motion / skip instant: finishes immediately.
+        sprite_anims_tick(1.0, true);
+        assert!(!SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")));
+        sprite_anims_reset();
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Center),
+            None,
+            &tr,
+            &tr,
+            &tr,
+            true,
+        );
+        assert!(!SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")));
+        assert!(!element_blocking());
+    }
+
+    #[test]
+    fn insert_replace_mid_transition_starts_from_current_state() {
+        use vn_core::model::TransitionKind;
+        INSERTS.with(|c| c.borrow_mut().clear());
+        let fade = tpatch(TransitionKind::Fade, 1000.0, false, true);
+        let fallback = vn_core::model::Transition::default();
+        insert_show(
+            test_insert("mug", 0.5),
+            Some(fade.clone()),
+            &fallback,
+            false,
+        );
+        inserts_tick(500.0, false);
+        let (alpha, x) = INSERTS.with(|c| {
+            let l = c.borrow();
+            assert_eq!(l.len(), 1);
+            let cur = l[0].trans.current;
+            (cur.alpha, cur.x)
+        });
+        assert!((alpha - 0.5).abs() < 1e-4);
+        assert_eq!(x, 0.0);
+        let slide = tpatch(TransitionKind::Slide, 1000.0, false, true);
+        insert_show(
+            test_insert("mug", 0.7),
+            Some(slide.clone()),
+            &fallback,
+            false,
+        );
+        INSERTS.with(|c| {
+            let l = c.borrow();
+            assert_eq!(l.len(), 1, "old transition is replaced");
+            let cur = l[0].trans.current;
+            assert!(
+                (cur.alpha - 0.5).abs() < 1e-4,
+                "alpha continues: {}",
+                cur.alpha
+            );
+            // position delta 0.5 - 0.7 = -0.2 carried into the new offset
+            assert!((cur.x - (-0.2)).abs() < 1e-4, "x continues: {}", cur.x);
+            assert_eq!(l[0].state.position.x, 0.7);
+        });
+    }
+
+    #[test]
+    fn insert_blocking_wait_click_skippable_and_reduce_motion() {
+        use vn_core::model::TransitionKind;
+        INSERTS.with(|c| c.borrow_mut().clear());
+        let fallback = vn_core::model::Transition::default();
+        let mut patch = tpatch(TransitionKind::FadeZoom, 1000.0, true, true);
+        insert_show(
+            test_insert("mug", 0.5),
+            Some(patch.clone()),
+            &fallback,
+            false,
+        );
+        assert!(inserts_blocking());
+        assert!(element_blocking());
+        assert!(element_finish_skippable_blocking());
+        assert!(!element_blocking());
+        inserts_tick(1.0, false);
+        // The settled insert stays in the list but is not blocking.
+        assert_eq!(INSERTS.with(|c| c.borrow().len()), 1);
+
+        // Hide wait:true skippable:false is waited out; reduce_motion finishes.
+        patch.duration_ms = Some(1000.0);
+        let mut non_skip = patch.clone();
+        non_skip.skippable = Some(false);
+        insert_hide("mug", Some(non_skip.clone()), &fallback, false);
+        assert!(inserts_blocking());
+        assert!(!element_finish_skippable_blocking());
+        assert!(inserts_blocking());
+        inserts_tick(1000.0, false);
+        assert!(!inserts_blocking());
+        assert_eq!(INSERTS.with(|c| c.borrow().len()), 0);
+
+        // wait:false does not block.
+        let mut nonblocking = patch.clone();
+        nonblocking.wait = Some(false);
+        insert_show(
+            test_insert("mug", 0.5),
+            Some(nonblocking.clone()),
+            &fallback,
+            false,
+        );
+        assert!(!inserts_blocking());
+
+        // reduce_motion / skip instant.
+        inserts_tick(1.0, true);
+        assert_eq!(INSERTS.with(|c| c.borrow().len()), 1);
+        INSERTS.with(|c| c.borrow_mut().clear());
+        insert_show(
+            test_insert("mug", 0.5),
+            Some(patch.clone()),
+            &fallback,
+            true,
+        );
+        INSERTS.with(|c| c.borrow().iter().for_each(|a| assert!(a.trans.finished)));
+        assert!(!inserts_blocking());
+        // Hide instant removes immediately.
+        insert_hide("mug", Some(patch.clone()), &fallback, true);
+        assert_eq!(INSERTS.with(|c| c.borrow().len()), 0);
+    }
+
+    #[test]
+    fn hotspot_appear_and_hover_resolution_uses_step_override_theme_deep_and_ignores_wait() {
+        use std::collections::BTreeMap;
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(
+                r#"{{"format_version":{},"title":"T","start_scene":"s"}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"id":"scan","type":"hotspots",
+                 "appear_transition":{"kind":"zoom","duration_ms":300,"wait":true},
+                 "hotspots":[{"id":"door","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":"continue"}]}
+            ],"exit":{"type":"end"}}"#
+                .to_string(),
+        );
+        let project = vn_core::Project::from_files(files).unwrap();
+        let mut story = Story::new(&project).unwrap();
+        let event = story.advance();
+        assert!(matches!(event, Event::Hotspots { .. }));
+        let mut theme = Theme::default();
+        theme.hotspots.appear_transition.kind = vn_core::theme::TransitionKind::Fade;
+        theme.hotspots.appear_transition.duration_ms = 50.0;
+        theme.hotspots.hover_transition.kind = vn_core::theme::TransitionKind::Dissolve;
+        theme.hotspots.hover_transition.duration_ms = 150.0;
+        let (appear, hover) = hotspots_ui::resolved_hotspot_transitions(&story, &theme);
+        assert_eq!(appear.kind, vn_core::model::TransitionKind::Zoom);
+        assert_eq!(appear.duration_ms, 300.0);
+        assert!(!appear.wait, "wait is ignored on hotspots");
+        assert_eq!(hover.kind, vn_core::model::TransitionKind::Dissolve);
+        assert_eq!(hover.duration_ms, 150.0);
+        assert!(!hover.wait);
     }
 }

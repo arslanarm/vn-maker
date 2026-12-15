@@ -11,6 +11,12 @@ thread_local! {
         const { RefCell::new(None) };
 }
 
+#[derive(Clone)]
+struct HoverAnim {
+    trans: crate::element_transitions::ElementTransition,
+    on: bool,
+}
+
 #[derive(Default)]
 struct HotspotUi {
     fingerprint: String,
@@ -21,6 +27,73 @@ struct HotspotUi {
     show_all: bool,
     tap: TapMachine,
     fresh: bool,
+    appear: Option<crate::element_transitions::ElementTransition>,
+    hover: std::collections::BTreeMap<String, HoverAnim>,
+}
+
+fn theme_transition_patch(t: &vn_core::theme::Transition) -> vn_core::model::Transition {
+    serde_json::from_value(serde_json::to_value(t).unwrap_or_default()).unwrap_or_default()
+}
+
+/// Appear/hover transitions for the pending step: step override > theme
+/// defaults. `wait` is ignored (hotspot transitions are non-blocking).
+pub(super) fn resolved_hotspot_transitions(
+    story: &Story,
+    theme: &Theme,
+) -> (
+    vn_core::transitions::ResolvedTransition,
+    vn_core::transitions::ResolvedTransition,
+) {
+    let theme_appear = theme_transition_patch(&theme.hotspots.appear_transition);
+    let theme_hover = theme_transition_patch(&theme.hotspots.hover_transition);
+    let mut step_appear = None;
+    let mut step_hover = None;
+    if let Some(pending) = story.state().pending_hotspots.as_ref() {
+        if let Some(vn_core::Step::Hotspots {
+            appear_transition,
+            hover_transition,
+            ..
+        }) = story
+            .project()
+            .scene(&pending.scene)
+            .and_then(|scene| scene.steps.get(pending.step))
+        {
+            step_appear = appear_transition.clone();
+            step_hover = hover_transition.clone();
+        }
+    }
+    let mut appear =
+        crate::player_transitions::resolve_transition(step_appear.as_ref(), &theme_appear);
+    let mut hover =
+        crate::player_transitions::resolve_transition(step_hover.as_ref(), &theme_hover);
+    appear.wait = false;
+    hover.wait = false;
+    (appear, hover)
+}
+
+fn ensure_step_anims(
+    st: &mut HotspotUi,
+    fp: &str,
+    appear_tr: &vn_core::transitions::ResolvedTransition,
+    instant: bool,
+) {
+    if st.fingerprint == fp {
+        return;
+    }
+    use crate::element_transitions::{show_from, ElementContext, ElementState, ElementTransition};
+    st.fingerprint = fp.to_string();
+    st.focus = None;
+    st.hovered = None;
+    st.tap.reset();
+    st.fresh = true;
+    st.hover.clear();
+    st.appear = Some(ElementTransition::start(
+        appear_tr.clone(),
+        ElementContext::Insert,
+        show_from(appear_tr),
+        ElementState::default(),
+        instant,
+    ));
 }
 
 fn fingerprint(story: &Story) -> String {
@@ -109,6 +182,32 @@ pub(super) fn input(
         }
         return Intent::None;
     }
+    if element_blocking() {
+        if effects_instant_flag() {
+            element_transitions_finish();
+        } else {
+            if is_key_pressed(KeyCode::F5) {
+                element_transitions_finish();
+                return Intent::QuickSave;
+            }
+            if is_key_pressed(KeyCode::F9) {
+                element_transitions_finish();
+                return Intent::QuickLoad;
+            }
+            if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+                element_transitions_finish();
+                return Intent::OpenPause;
+            }
+            let confirm = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if confirm {
+                element_finish_skippable_blocking();
+            }
+            return Intent::None;
+        }
+    }
     // Common game intents stay available during an investigation.
     if is_key_pressed(KeyCode::F5) {
         return Intent::QuickSave;
@@ -174,15 +273,11 @@ pub(super) fn input(
         }
     }
     let fp = fingerprint(story);
+    let (appear_tr, _) = resolved_hotspot_transitions(story, theme);
+    let instant = effects_instant_flag();
     STATE.with(|cell| {
         let mut st = cell.borrow_mut();
-        if st.fingerprint != fp {
-            st.fingerprint = fp;
-            st.focus = None;
-            st.hovered = None;
-            st.tap.reset();
-            st.fresh = true;
-        }
+        ensure_step_anims(&mut st, &fp, &appear_tr, instant);
         st.hint.tick(get_frame_time() as f64);
         if is_key_pressed(KeyCode::H) {
             st.hide_markers = !st.hide_markers;
@@ -719,15 +814,12 @@ pub(super) fn draw(
     if list.is_empty() || scene_transition_active() || bg_transition_active() {
         return;
     }
+    let (appear_tr, hover_tr) = resolved_hotspot_transitions(story, theme);
+    let instant = effects_instant_flag();
     let (show_all, hide, hovered, focus, hint_target) = STATE.with(|cell| {
         let mut st = cell.borrow_mut();
         let fp = fingerprint(story);
-        if st.fingerprint != fp {
-            st.fingerprint = fp;
-            st.focus = None;
-            st.hovered = None;
-            st.fresh = true;
-        }
+        ensure_step_anims(&mut st, &fp, &appear_tr, instant);
         (
             is_key_down(KeyCode::Space) || st.show_all,
             st.hide_markers && !st.fresh,
@@ -740,6 +832,87 @@ pub(super) fn draw(
     if hide {
         return;
     }
+    let dt_ms = get_frame_time() as f64 * 1000.0;
+    let on_flags: Vec<(String, bool)> = list
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let is_hover = hovered == Some(i);
+            let is_focus = focus == Some(i);
+            let is_hint = hint_target.as_ref().is_some_and(|k| {
+                k.hotspot_id == h.id && (k.view_id == h.view_id || k.view_id.is_none())
+            });
+            (h.id.clone(), is_hover || is_focus || is_hint)
+        })
+        .collect();
+    let (appear_frame, hover_frames) = STATE.with(|cell| {
+        use crate::element_transitions::{
+            hide_target, show_from, ElementContext, ElementFrame, ElementState, ElementTransition,
+        };
+        let mut st = cell.borrow_mut();
+        if let Some(a) = &mut st.appear {
+            a.tick(dt_ms, instant);
+        }
+        for (id, on) in &on_flags {
+            match st.hover.get(id).cloned() {
+                Some(anim) if anim.on == *on => {}
+                Some(anim) => {
+                    let current = anim.trans.current;
+                    let (from, to) = if *on {
+                        (current, ElementState::default())
+                    } else {
+                        (current, hide_target(&hover_tr, current))
+                    };
+                    let tr = ElementTransition::start(
+                        hover_tr.clone(),
+                        ElementContext::Insert,
+                        from,
+                        to,
+                        instant,
+                    );
+                    if tr.finished && !*on {
+                        st.hover.remove(id);
+                    } else {
+                        st.hover
+                            .insert(id.clone(), HoverAnim { trans: tr, on: *on });
+                    }
+                }
+                None => {
+                    if *on {
+                        let tr = ElementTransition::start(
+                            hover_tr.clone(),
+                            ElementContext::Insert,
+                            show_from(&hover_tr),
+                            ElementState::default(),
+                            instant,
+                        );
+                        st.hover.insert(
+                            id.clone(),
+                            HoverAnim {
+                                trans: tr,
+                                on: true,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        for anim in st.hover.values_mut() {
+            anim.trans.tick(dt_ms, instant);
+        }
+        st.hover.retain(|_, a| !(a.trans.finished && !a.on));
+        let appear_frame = st
+            .appear
+            .as_ref()
+            .map(|a| a.frame())
+            .unwrap_or_else(ElementFrame::default);
+        let hover_frames: std::collections::BTreeMap<String, (ElementFrame, bool)> = st
+            .hover
+            .iter()
+            .map(|(id, a)| (id.clone(), (a.trans.frame(), a.on)))
+            .collect();
+        (appear_frame, hover_frames)
+    });
     let shapes = shapes(story, theme, layout, bundle, textures, &list);
     let targets = target_shapes(story, theme, layout, bundle, textures, &list);
     let styles = &theme.hotspots;
@@ -749,7 +922,12 @@ pub(super) fn draw(
         let is_hint = hint_target.as_ref().is_some_and(|k| {
             k.hotspot_id == h.id && (k.view_id == h.view_id || k.view_id.is_none())
         });
-        let visible_marker = show_all || is_hover || is_focus || is_hint;
+        let hover_entry = hover_frames.get(&h.id);
+        let hover_frame = hover_entry
+            .map(|(f, _)| *f)
+            .unwrap_or_else(crate::element_transitions::ElementFrame::default);
+        let fading_out = hover_entry.is_some_and(|(f, on)| !*on && f.alpha > 0.001);
+        let visible_marker = show_all || is_hover || is_focus || is_hint || fading_out;
         if !visible_marker {
             continue;
         }
@@ -764,32 +942,46 @@ pub(super) fn draw(
                     .map(|(_, s)| s.clone())
             });
         let Some(shape) = shape else { continue };
-        let style = if is_hint {
-            &styles.focus
-        } else if is_hover || is_focus {
+        let highlighted = is_hint || is_hover || is_focus || fading_out;
+        let style = if highlighted {
             &styles.focus
         } else {
             &styles.highlight
         };
+        let alpha = (appear_frame.alpha * hover_frame.alpha).clamp(0.0, 1.0);
+        if alpha <= 0.001 {
+            continue;
+        }
+        let scale = appear_frame.scale * hover_frame.scale;
+        let ox = (appear_frame.x + hover_frame.x) * sw;
+        let oy = (appear_frame.y + hover_frame.y) * sh;
+        let tshape = transformed_shape(&shape, scale, ox, oy);
         let fill = style
             .fill
             .as_deref()
             .or(styles.outline.fill.as_deref())
             .map(theme_color);
-        let outline = style
+        let mut outline = style
             .outline
             .as_deref()
             .map(theme_color)
             .unwrap_or_else(|| theme_color(&styles.outline.color));
-        draw_shape(&shape, fill, style.opacity, outline, styles.outline.width);
+        outline.a *= alpha;
+        draw_shape(
+            &tshape,
+            fill,
+            style.opacity * alpha as f64,
+            outline,
+            styles.outline.width,
+        );
         if is_hover {
             if let Some(img) = h.hover_image.as_deref().or(styles.hover_image.as_deref()) {
-                if let (Some(tex), ScreenShape::Rect(r)) = (textures.get(bundle, img), &shape) {
+                if let (Some(tex), ScreenShape::Rect(r)) = (textures.get(bundle, img), &tshape) {
                     draw_texture_ex(
                         &tex,
                         r.x as f32,
                         r.y as f32,
-                        Color::new(1.0, 1.0, 1.0, style.opacity as f32),
+                        Color::new(1.0, 1.0, 1.0, style.opacity as f32 * alpha),
                         DrawTextureParams {
                             dest_size: Some(vec2(r.w as f32, r.h as f32)),
                             ..Default::default()
@@ -991,6 +1183,42 @@ fn draw_shape(shape: &ScreenShape, fill: Option<Color>, opacity: f64, outline: C
                     outline,
                 );
             }
+        }
+    }
+}
+
+fn transformed_shape(shape: &ScreenShape, scale: f32, ox: f32, oy: f32) -> ScreenShape {
+    if (scale - 1.0).abs() < 1e-4 && ox.abs() < 1e-3 && oy.abs() < 1e-3 {
+        return shape.clone();
+    }
+    match shape {
+        ScreenShape::Rect(r) => {
+            let cx = r.x + r.w * 0.5 + ox as f64;
+            let cy = r.y + r.h * 0.5 + oy as f64;
+            let w = r.w * scale as f64;
+            let h = r.h * scale as f64;
+            ScreenShape::Rect(Rect {
+                x: cx - w * 0.5,
+                y: cy - h * 0.5,
+                w,
+                h,
+            })
+        }
+        ScreenShape::Polygon(points) => {
+            let n = points.len().max(1) as f64;
+            let cx = points.iter().map(|p| p.0).sum::<f64>() / n;
+            let cy = points.iter().map(|p| p.1).sum::<f64>() / n;
+            ScreenShape::Polygon(
+                points
+                    .iter()
+                    .map(|(x, y)| {
+                        (
+                            cx + (x - cx) * scale as f64 + ox as f64,
+                            cy + (y - cy) * scale as f64 + oy as f64,
+                        )
+                    })
+                    .collect(),
+            )
         }
     }
 }
