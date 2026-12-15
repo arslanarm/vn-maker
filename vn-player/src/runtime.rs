@@ -2359,10 +2359,12 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { transition, .. } => {
+                let has_bg_transition = transition.kind != vn_core::model::TransitionKind::None
+                    && transition.duration_ms > 0.0;
                 match crate::player_transitions::pump_action(
                     crate::player_transitions::PumpEvent::Background,
                     scene_transition_active(),
-                    true,
+                    has_bg_transition,
                 ) {
                     crate::player_transitions::PumpAction::BackgroundInstant => {}
                     crate::player_transitions::PumpAction::BackgroundStartStall => {

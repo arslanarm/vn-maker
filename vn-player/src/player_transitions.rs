@@ -99,7 +99,9 @@ pub fn composite(
             }
         },
         TransitionKind::Dissolve | TransitionKind::FadeZoom => {
-            out.old_alpha = (1.0 - t) as f32;
+            // Old stays opaque underneath; the incoming frame blends over it,
+            // so a 50/50 dissolve is a true cross-fade without darkening.
+            out.old_alpha = 1.0;
             out.new_alpha = t as f32;
             if kind == TransitionKind::FadeZoom {
                 let sf = scale_from.clamp(0.1, 4.0);
@@ -389,7 +391,7 @@ mod tests {
             None,
             1.0,
         );
-        assert!((d.old_alpha - 0.75).abs() < 1e-5);
+        assert_eq!(d.old_alpha, 1.0);
         assert!((d.new_alpha - 0.25).abs() < 1e-5);
         let s = composite(
             TransitionKind::Slide,
@@ -460,6 +462,37 @@ mod tests {
         assert!(transition_hides_story_ui(active, false));
         assert!(p.click());
         assert!(!transition_hides_story_ui(!p.finished, false));
+    }
+
+    #[test]
+    fn test_tables() {
+        assert_eq!(background_wipe(TransitionKind::Wipe, 0.4), Some(0.4));
+        for k in [
+            TransitionKind::Dissolve,
+            TransitionKind::Slide,
+            TransitionKind::Fade,
+        ] {
+            assert_eq!(background_wipe(k, 0.4), None);
+        }
+        assert_eq!(
+            pump_action(PumpEvent::Background, true, true),
+            PumpAction::BackgroundInstant
+        );
+        assert_eq!(
+            pump_action(PumpEvent::Background, false, true),
+            PumpAction::BackgroundStartStall
+        );
+        assert_eq!(
+            pump_action(PumpEvent::Background, false, false),
+            PumpAction::Continue
+        );
+        for e in [PumpEvent::Line, PumpEvent::Choice, PumpEvent::End] {
+            assert_eq!(pump_action(e, false, false), PumpAction::Stop);
+        }
+        assert_eq!(
+            pump_action(PumpEvent::Other, false, false),
+            PumpAction::Continue
+        );
     }
 
     #[test]
