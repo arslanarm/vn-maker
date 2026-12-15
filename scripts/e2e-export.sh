@@ -76,8 +76,8 @@ if int(template["animations_version"]) < 1:
 if "screens_version" not in template:
     print("template.json has no screens_version")
     sys.exit(1)
-if int(template["screens_version"]) != 0:
-    print(f"template.json declares screens v{template['screens_version']}, expected 0 until the player shows screens")
+if int(template["screens_version"]) != 1:
+    print(f"template.json declares screens v{template['screens_version']}, expected 1 (full screens + jukebox)")
     sys.exit(1)
 if "hotspots_version" not in template:
     print("template.json has no hotspots_version")

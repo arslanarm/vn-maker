@@ -165,7 +165,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
+                br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }
@@ -231,8 +231,7 @@ mod tests {
     fn demo_exports_for_linux_and_web_through_the_runner() {
         let templates = fake_templates();
         let out = temp_dir("out");
-        // examples/demo as-is stays exportable: its screens.json only contains
-        // achievements (gated by achievements_version, not screens_version).
+        // examples/demo as-is carries the full screens content (screens_version 1).
         for target in [ExportTarget::Linux, ExportTarget::Web] {
             let messages = std::cell::RefCell::new(Vec::new());
             let report = run_export(
