@@ -1094,6 +1094,14 @@ fn story_input(
                 return quick_action_intent(button.action);
             }
         }
+        // A press that armed a quick button is consumed even before release,
+        // otherwise the story would advance underneath the held button.
+        if quick_press_absorbed(
+            is_mouse_button_pressed(MouseButton::Left),
+            hovered(&rects).is_some(),
+        ) {
+            return Intent::None;
+        }
     }
 
     let confirm = is_mouse_button_pressed(MouseButton::Left)
@@ -1347,12 +1355,10 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                         tab = next;
                     }
                 }
-                if let Some(index) = hovered(&tab_rects) {
-                    if is_mouse_button_pressed(MouseButton::Left) {
-                        tab = index;
-                        SETTINGS_TAB.with(|c| c.set(tab));
-                        return Intent::None;
-                    }
+                if let Some(index) = clicked_section(&tab_rects, BTN_TABS) {
+                    tab = index;
+                    SETTINGS_TAB.with(|c| c.set(tab));
+                    return Intent::None;
                 }
                 SETTINGS_TAB.with(|c| c.set(tab));
             }
@@ -1988,26 +1994,41 @@ fn slot_pages_input(
             *selected = local;
         }
     }
-    if is_mouse_button_pressed(MouseButton::Left) {
-        match hit {
-            Some(crate::ui_blocks::SavePageHit::PrevArrow) => {
+    let target = match hit {
+        Some(crate::ui_blocks::SavePageHit::PrevArrow) => Some(PAGE_HIT_PREV),
+        Some(crate::ui_blocks::SavePageHit::NextArrow) => Some(PAGE_HIT_NEXT),
+        Some(crate::ui_blocks::SavePageHit::Tab(tab))
+            if theme.save_slots.pages.show_page_labels && tab < pages.len() =>
+        {
+            Some(PAGE_HIT_TAB_BASE + tab)
+        }
+        Some(crate::ui_blocks::SavePageHit::Card(local)) if local < slot_count => {
+            Some(PAGE_HIT_CARD_BASE + local)
+        }
+        _ => None,
+    };
+    if let Some(encoded) = clicked_target(BTN_PAGES, target) {
+        match encoded {
+            PAGE_HIT_PREV => {
                 *page = (*page + pages.len() - 1) % pages.len();
                 *selected = 0;
                 return Intent::None;
             }
-            Some(crate::ui_blocks::SavePageHit::NextArrow) => {
+            PAGE_HIT_NEXT => {
                 *page = (*page + 1) % pages.len();
                 *selected = 0;
                 return Intent::None;
             }
-            Some(crate::ui_blocks::SavePageHit::Tab(tab))
-                if theme.save_slots.pages.show_page_labels && tab < pages.len() =>
-            {
-                *page = tab;
-                *selected = 0;
-                return Intent::None;
+            _ if encoded >= PAGE_HIT_TAB_BASE && encoded < PAGE_HIT_CARD_BASE => {
+                let tab = encoded - PAGE_HIT_TAB_BASE;
+                if tab < pages.len() {
+                    *page = tab;
+                    *selected = 0;
+                    return Intent::None;
+                }
             }
-            Some(crate::ui_blocks::SavePageHit::Card(local)) => {
+            _ if encoded >= PAGE_HIT_CARD_BASE => {
+                let local = encoded - PAGE_HIT_CARD_BASE;
                 if local < slot_count {
                     let present =
                         page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme)
@@ -6569,7 +6590,9 @@ fn draw_choice(
     let rects = choice_rects(theme, layout, options.len());
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
-        let state = if index == selected {
+        let state = if button_is_pressed(index) {
+            ButtonState::Pressed
+        } else if index == selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -7061,7 +7084,9 @@ fn draw_title(
                 *rect,
                 label,
                 &theme.title.button,
-                if index == selected {
+                if button_is_pressed(index) {
+                    ButtonState::Pressed
+                } else if index == selected {
                     ButtonState::Hover
                 } else {
                     ButtonState::Normal
@@ -7244,13 +7269,16 @@ fn draw_list_item(
     label: &str,
     enabled: bool,
     selected: bool,
+    pressed: bool,
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let state = if selected && enabled {
+    let state = if pressed && enabled {
+        ButtonState::Pressed
+    } else if selected && enabled {
         ButtonState::Hover
     } else {
         ButtonState::Normal
@@ -7308,6 +7336,7 @@ fn draw_item_list(
             label,
             *enabled,
             index == selected && *enabled,
+            button_is_pressed(index),
             theme,
             fonts,
             layout,
@@ -7428,8 +7457,7 @@ fn chrome_close_clicked(theme: &Theme, layout: &UiLayout) -> bool {
     let Some((area, _)) = close_button_area(theme, layout) else {
         return false;
     };
-    let (mx, my) = mouse_position();
-    is_mouse_button_pressed(MouseButton::Left) && point_in_rect(mx, my, to_mq_rect(area))
+    clicked_section(&[to_mq_rect(area)], BTN_CLOSE).is_some()
 }
 
 fn to_mq_rect(area: Area) -> Rect {
@@ -7564,7 +7592,9 @@ fn draw_menu_chrome_front(
                         to_mq_rect(area),
                         &label,
                         &close.style,
-                        if hovered {
+                        if pressed_in(BTN_CLOSE, 0) {
+                            ButtonState::Pressed
+                        } else if hovered {
                             ButtonState::Hover
                         } else {
                             ButtonState::Normal
@@ -7582,7 +7612,9 @@ fn draw_menu_chrome_front(
                     to_mq_rect(area),
                     &label,
                     &close.style,
-                    if hovered {
+                    if pressed_in(BTN_CLOSE, 0) {
+                        ButtonState::Pressed
+                    } else if hovered {
                         ButtonState::Hover
                     } else {
                         ButtonState::Normal
@@ -7733,6 +7765,7 @@ fn draw_save_card(
     thumb: Option<&Texture2D>,
     enabled: bool,
     active: bool,
+    pressed: bool,
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
@@ -7747,7 +7780,16 @@ fn draw_save_card(
     let preview_size = layout.font_size(card.preview_style.size);
     let time_size = layout.font_size(card.time_style.size);
     let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
-    if active {
+    if enabled && pressed {
+        draw_state_style(
+            rect,
+            &theme.menus.button.pressed,
+            1.0,
+            layout,
+            bundle,
+            textures,
+        );
+    } else if active {
         draw_state_style(
             rect,
             &theme.menus.button.hover,
@@ -7895,7 +7937,18 @@ fn draw_slot_grid_cards(
             .unwrap_or_else(|| format!("{}. {}", index + 1, theme.strings.menu.empty_slot));
         let thumb = thumbs.get(index).and_then(Option::as_ref);
         draw_save_card(
-            rect, title, slot, thumb, enabled, active, theme, fonts, layout, bundle, textures,
+            rect,
+            title,
+            slot,
+            thumb,
+            enabled,
+            active,
+            button_is_pressed(local),
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
         );
     }
 }
@@ -7934,12 +7987,16 @@ fn draw_save_pages_body(
     let arrow_style = &theme.save_slots.pages.page_arrows;
     let (mx, my) = mouse_position();
     let hover = crate::ui_blocks::save_pages_hit(&geom, mx, my);
-    let prev_state = if matches!(hover, Some(crate::ui_blocks::SavePageHit::PrevArrow)) {
+    let prev_state = if pressed_in(BTN_PAGES, PAGE_HIT_PREV) {
+        ButtonState::Pressed
+    } else if matches!(hover, Some(crate::ui_blocks::SavePageHit::PrevArrow)) {
         ButtonState::Hover
     } else {
         ButtonState::Normal
     };
-    let next_state = if matches!(hover, Some(crate::ui_blocks::SavePageHit::NextArrow)) {
+    let next_state = if pressed_in(BTN_PAGES, PAGE_HIT_NEXT) {
+        ButtonState::Pressed
+    } else if matches!(hover, Some(crate::ui_blocks::SavePageHit::NextArrow)) {
         ButtonState::Hover
     } else {
         ButtonState::Normal
@@ -7970,7 +8027,9 @@ fn draw_save_pages_body(
     );
     if theme.save_slots.pages.show_page_labels {
         for (i, tab) in geom.tabs.iter().enumerate() {
-            let state = if i == page_index
+            let state = if pressed_in(BTN_PAGES, PAGE_HIT_TAB_BASE + i) {
+                ButtonState::Pressed
+            } else if i == page_index
                 || matches!(hover, Some(crate::ui_blocks::SavePageHit::Tab(t)) if t == i)
             {
                 ButtonState::Hover
@@ -8007,6 +8066,7 @@ fn draw_save_pages_body(
             thumb,
             enabled,
             active,
+            pressed_in(BTN_PAGES, PAGE_HIT_CARD_BASE + local),
             theme,
             fonts,
             layout,
@@ -8111,7 +8171,9 @@ fn draw_slots_overlay(
         };
         let Some(slot) = slot else {
             if let Some((label, _)) = items.get(index) {
-                let state = if index == selected {
+                let state = if button_is_pressed(local) {
+                    ButtonState::Pressed
+                } else if index == selected {
                     ButtonState::Hover
                 } else {
                     ButtonState::Normal
@@ -8131,15 +8193,17 @@ fn draw_slots_overlay(
             }
             continue;
         };
-        let state = if index == selected {
+        let state = if button_is_pressed(local) {
+            ButtonState::Pressed
+        } else if index == selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
         };
-        let style = if state == ButtonState::Hover {
-            &theme.menus.button.hover
-        } else {
-            &theme.menus.button.normal
+        let style = match state {
+            ButtonState::Pressed => &theme.menus.button.pressed,
+            ButtonState::Hover => &theme.menus.button.hover,
+            ButtonState::Normal => &theme.menus.button.normal,
         };
         draw_state_style(*rect, style, 1.0, layout, bundle, textures);
         let mut pad = layout.w(12.0);
@@ -8367,7 +8431,7 @@ fn draw_settings(
             let hovered = mouse_position_opt()
                 .map(|(x, y)| point_in_rect(x, y, *rect))
                 .unwrap_or(false);
-            let state = if i == current {
+            let state = if i == current || pressed_in(BTN_TABS, i) {
                 ButtonState::Pressed
             } else if hovered {
                 ButtonState::Hover
@@ -8405,7 +8469,9 @@ fn draw_settings(
         let value_size = label_geom.value_size;
         let label_y = label_geom.baseline;
         let is_selected = index == selected;
-        let state = if is_selected {
+        let state = if button_is_pressed(index) {
+            ButtonState::Pressed
+        } else if is_selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -8781,7 +8847,7 @@ fn draw_quick_menu(
         let hovered_now = mouse_position_opt()
             .map(|(x, y)| point_in_rect(x, y, rect))
             .unwrap_or(false);
-        let state = if active {
+        let state = if button_is_pressed(index) || active {
             ButtonState::Pressed
         } else if hovered_now {
             ButtonState::Hover
@@ -9334,11 +9400,72 @@ fn hovered(rects: &[Rect]) -> Option<usize> {
     rects.iter().position(|rect| point_in_rect(x, y, *rect))
 }
 
-fn clicked(rects: &[Rect]) -> Option<usize> {
-    if !is_mouse_button_pressed(MouseButton::Left) {
+const BTN_MAIN: u8 = 0;
+const BTN_TABS: u8 = 1;
+const BTN_CLOSE: u8 = 2;
+const BTN_PAGES: u8 = 3;
+const PAGE_HIT_PREV: usize = 0;
+const PAGE_HIT_NEXT: usize = 1;
+const PAGE_HIT_TAB_BASE: usize = 2;
+const PAGE_HIT_CARD_BASE: usize = 100;
+
+thread_local! {
+    static PRESSED_BUTTON: std::cell::Cell<Option<(u8, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+fn pressed_in(section: u8, index: usize) -> bool {
+    is_mouse_button_down(MouseButton::Left)
+        && PRESSED_BUTTON.with(|cell| cell.get() == Some((section, index)))
+}
+
+fn button_is_pressed(index: usize) -> bool {
+    pressed_in(BTN_MAIN, index)
+}
+
+fn quick_press_absorbed(mouse_pressed: bool, over_quick_bar: bool) -> bool {
+    mouse_pressed && over_quick_bar
+}
+
+/// Press starts on a button; activation happens only when the mouse is
+/// released over the same enabled button. Moving away cancels the press.
+fn clicked_target(section: u8, hovered_now: Option<usize>) -> Option<usize> {
+    let owns_target =
+        PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
+    // A section that is neither hovered nor armed must not clear another
+    // section's pressed button (e.g. the chrome close probe on the title).
+    if hovered_now.is_none() && !owns_target {
         return None;
     }
-    hovered(rects)
+    let armed_before =
+        hovered_now.is_some_and(|i| PRESSED_BUTTON.with(|cell| cell.get() == Some((section, i))));
+    let step = crate::ui_blocks::step_button_pointer(
+        true,
+        hovered_now.is_some(),
+        is_mouse_button_down(MouseButton::Left),
+        is_mouse_button_pressed(MouseButton::Left),
+        is_mouse_button_released(MouseButton::Left),
+        armed_before,
+    );
+    PRESSED_BUTTON.with(|cell| {
+        cell.set(if step.armed {
+            hovered_now.map(|i| (section, i))
+        } else {
+            None
+        });
+    });
+    if step.activate {
+        hovered_now
+    } else {
+        None
+    }
+}
+
+fn clicked_section(rects: &[Rect], section: u8) -> Option<usize> {
+    clicked_target(section, hovered(rects))
+}
+
+fn clicked(rects: &[Rect]) -> Option<usize> {
+    clicked_section(rects, BTN_MAIN)
 }
 
 fn point_in_rect(x: f32, y: f32, rect: Rect) -> bool {
@@ -11555,6 +11682,14 @@ mod tests {
         assert_eq!(selected_choice(&choices, Some("removed")), None);
         assert_eq!(selected_choice(&choices, None), None);
     }
+    #[test]
+    fn quick_bar_press_is_absorbed_and_does_not_advance() {
+        assert!(quick_press_absorbed(true, true));
+        assert!(!quick_press_absorbed(true, false));
+        assert!(!quick_press_absorbed(false, true));
+        assert!(!quick_press_absorbed(false, false));
+    }
+
     #[test]
     fn save_pages_mapping_for_2x3x10_and_3x3_layouts() {
         use vn_core::theme::Theme;
