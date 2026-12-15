@@ -48,11 +48,48 @@ pub(super) fn input(
             || is_key_pressed(KeyCode::Space)
             || is_key_pressed(KeyCode::Enter)
             || is_key_pressed(KeyCode::KpEnter);
-        if confirm && scene_transition_click_consumes().is_some() {
-            camera_finish();
-            effects_finish_if_active();
+        if confirm {
+            if scene_transition_active() && scene_transition_click_consumes().is_some() {
+                camera_finish();
+                effects_finish_if_active();
+            } else if bg_transition_active() {
+                bg_transition_finish();
+            }
         }
         return Intent::None;
+    }
+    // Common game intents stay available during an investigation.
+    if is_key_pressed(KeyCode::F5) {
+        return Intent::QuickSave;
+    }
+    if is_key_pressed(KeyCode::F9) {
+        return Intent::QuickLoad;
+    }
+    if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+        return Intent::OpenPause;
+    }
+    let (_, wheel) = mouse_wheel();
+    if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
+        return Intent::Rollback;
+    }
+    if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
+        return Intent::RollbackForward;
+    }
+    // Quick bar takes priority over hotspots beneath it.
+    let buttons = quick_buttons(theme);
+    let rects = quick_menu_rects(theme, layout);
+    if let Some(i) = clicked(&rects) {
+        if let Some(b) = buttons.get(i) {
+            match b.action {
+                QuickAction::Hint => trigger_hint(story, theme),
+                QuickAction::ShowHotspots => STATE.with(|c| {
+                    let mut st = c.borrow_mut();
+                    st.show_all = !st.show_all;
+                }),
+                action => return quick_action_intent(action),
+            }
+            return Intent::None;
+        }
     }
     let fp = fingerprint(story);
     STATE.with(|cell| {
@@ -63,10 +100,11 @@ pub(super) fn input(
             st.hovered = None;
             st.fresh = true;
         }
+        st.hint.tick(get_frame_time() as f64);
+        if is_key_pressed(KeyCode::H) {
+            st.hide_markers = !st.hide_markers;
+        }
     });
-    if list.is_empty() {
-        return Intent::None;
-    }
     let (mx, my) = mouse_position();
     let hovered = {
         let mut combined = shapes(story, theme, layout, bundle, textures, &list);
@@ -80,26 +118,55 @@ pub(super) fn input(
         if let Some(i) = hovered {
             st.focus = Some(i);
         }
-        st.hint.tick(get_frame_time() as f64);
-        if is_key_pressed(KeyCode::H) {
-            st.hide_markers = !st.hide_markers;
-        }
     });
-    // View switching (Left/Right cycle; Up/Down may follow nav links).
-    if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Right) {
-        let views = views_of(story);
+    // View switching: explicit nav links win, otherwise Left/Right cycle views.
+    let nav = current_nav(story);
+    let views = views_of(story);
+    let switch_dir = if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Right) {
+        Some(if is_key_pressed(KeyCode::Left) {
+            ViewDirection::Prev
+        } else {
+            ViewDirection::Next
+        })
+    } else {
+        None
+    };
+    if let Some(dir) = switch_dir {
+        let linked = match dir {
+            ViewDirection::Prev => nav.as_ref().and_then(|n| n.left.clone()),
+            ViewDirection::Next => nav.as_ref().and_then(|n| n.right.clone()),
+        };
+        if let Some(view) = linked {
+            switch_view(story, theme, &view);
+            return Intent::None;
+        }
         if views.len() > 1 {
             let cur = current_view_index(story, &views);
-            let dir = if is_key_pressed(KeyCode::Left) {
-                ViewDirection::Prev
-            } else {
-                ViewDirection::Next
-            };
             if let Some(next) = hotspots::cycle_view(cur, views.len(), dir) {
                 switch_view(story, theme, &views[next]);
                 return Intent::None;
             }
         }
+    }
+    if is_key_pressed(KeyCode::Down) {
+        if let Some(view) = nav.as_ref().and_then(|n| n.down.clone()) {
+            switch_view(story, theme, &view);
+            return Intent::None;
+        }
+        STATE.with(|cell| {
+            let mut st = cell.borrow_mut();
+            st.focus = hotspots::cycle_focus(st.focus, list.len(), 1);
+        });
+    }
+    if is_key_pressed(KeyCode::Up) {
+        if let Some(view) = nav.as_ref().and_then(|n| n.up.clone()) {
+            switch_view(story, theme, &view);
+            return Intent::None;
+        }
+        STATE.with(|cell| {
+            let mut st = cell.borrow_mut();
+            st.focus = hotspots::cycle_focus(st.focus, list.len(), -1);
+        });
     }
     if is_key_pressed(KeyCode::Tab) {
         let delta = if is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift) {
@@ -112,41 +179,27 @@ pub(super) fn input(
             st.focus = hotspots::cycle_focus(st.focus, list.len(), delta);
         });
     }
-    if is_key_pressed(KeyCode::Down) {
-        STATE.with(|cell| {
-            let mut st = cell.borrow_mut();
-            st.focus = hotspots::cycle_focus(st.focus, list.len(), 1);
-        });
-    }
-    if is_key_pressed(KeyCode::Up) {
-        STATE.with(|cell| {
-            let mut st = cell.borrow_mut();
-            st.focus = hotspots::cycle_focus(st.focus, list.len(), -1);
-        });
-    }
     // Hint button.
     let hint_rect = hint_button_rect(theme, layout);
     let clicked_hint = clicked_rect(hint_rect);
-    let (quick_hint, quick_show_all) = quick_actions_clicked(theme, layout);
-    if clicked_hint || is_key_pressed(KeyCode::F1) || quick_hint {
+    if clicked_hint || is_key_pressed(KeyCode::F1) {
         trigger_hint(story, theme);
-    }
-    if quick_show_all {
-        STATE.with(|cell| {
-            let mut st = cell.borrow_mut();
-            st.show_all = !st.show_all;
-        });
+        if clicked_hint {
+            return Intent::None;
+        }
     }
     // Activate hovered/focused hotspot.
     let activate = is_key_pressed(KeyCode::Enter)
         || is_key_pressed(KeyCode::KpEnter)
-        || is_key_pressed(KeyCode::Space)
         || is_mouse_button_pressed(MouseButton::Left);
     if activate {
         let index = if is_mouse_button_pressed(MouseButton::Left) && !clicked_hint {
             hovered
         } else {
-            STATE.with(|cell| cell.borrow().focus)
+            STATE.with(|cell| {
+                let st = cell.borrow();
+                st.focus
+            })
         };
         if let Some(i) = index {
             if i < list.len() {
@@ -157,20 +210,6 @@ pub(super) fn input(
     Intent::None
 }
 
-fn quick_actions_clicked(theme: &Theme, layout: &UiLayout) -> (bool, bool) {
-    let buttons = quick_buttons(theme);
-    let rects = quick_menu_rects(theme, layout);
-    if let Some(i) = clicked(&rects) {
-        if let Some(b) = buttons.get(i) {
-            return (
-                b.action == QuickAction::Hint,
-                b.action == QuickAction::ShowHotspots,
-            );
-        }
-    }
-    (false, false)
-}
-
 fn switch_view(story: &mut Story, theme: &Theme, view: &str) {
     let tv = &theme.hotspots.view_transition;
     let patch: vn_core::model::Transition =
@@ -179,15 +218,17 @@ fn switch_view(story: &mut Story, theme: &Theme, view: &str) {
         Some(&patch),
         &vn_core::model::Transition::default(),
     );
-    let instant = effects_instant_flag() || crate::preview::still() || scene_transition_active();
+    let instant = effects_instant_flag()
+        || crate::preview::still()
+        || scene_transition_active()
+        || bg_transition_active();
+    let from = story.visual().background.clone();
     if let Err(error) = story.switch_view(view) {
         let _ = error;
         return;
     }
     camera_snap(story.visual().camera);
-    if !instant {
-        scene_transition_start(resolved, false);
-    }
+    bg_transition_start(from, &resolved, instant);
 }
 
 fn trigger_hint(story: &mut Story, theme: &Theme) {
@@ -231,6 +272,20 @@ fn hint_button_rect(theme: &Theme, layout: &UiLayout) -> Rect {
         w: size,
         h: size,
     }
+}
+
+fn current_nav(story: &Story) -> Option<vn_core::model::HotspotNav> {
+    let p = story.state().pending_hotspots.as_ref()?;
+    let scene = story.project().scene(&p.scene)?;
+    let Some(vn_core::Step::Hotspots { views, .. }) = scene.steps.get(p.step) else {
+        return None;
+    };
+    let view = p
+        .current_view
+        .as_deref()
+        .and_then(|id| views.iter().find(|v| v.id == id))
+        .or_else(|| views.first())?;
+    view.nav.clone()
 }
 
 fn views_of(story: &Story) -> Vec<String> {

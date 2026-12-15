@@ -27,6 +27,14 @@
     <!-- Editor preview bridge (?scene= and stuck/end postMessage). -->
     <script src="vn_preview.js"></script>
     <script>
+      // Keep Tab/Shift+Tab in the game canvas (focus navigation for hotspots).
+      window.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key === "Tab") event.preventDefault();
+        },
+        true
+      );
       // The player fetches `game.vnb` itself once it starts.
       load("vn-player.wasm");
     </script>
