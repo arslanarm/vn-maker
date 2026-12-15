@@ -168,6 +168,10 @@ pub struct ResolvedTransition {
     pub phase: TransitionPhase,
     pub scale_from: f64,
     pub scale_to: f64,
+    /// Whether `scale_from` / `scale_to` came from an explicit patch rather
+    /// than the resolver defaults (element hide zoom has its own defaults).
+    pub scale_from_explicit: bool,
+    pub scale_to_explicit: bool,
     pub skippable: bool,
     pub wait: bool,
 }
@@ -183,6 +187,8 @@ impl Default for ResolvedTransition {
             phase: TransitionPhase::OutIn,
             scale_from: 0.92,
             scale_to: 1.0,
+            scale_from_explicit: false,
+            scale_to_explicit: false,
             skippable: true,
             wait: false,
         }
@@ -262,6 +268,8 @@ pub fn resolve(
     if let Some(phase) = phase {
         out.phase = phase;
     }
+    out.scale_from_explicit = scale_from.is_some();
+    out.scale_to_explicit = scale_to.is_some();
     if let Some(v) = scale_from {
         out.scale_from = v;
     } else if matches!(kind, Some(TransitionKind::Zoom | TransitionKind::FadeZoom))
@@ -326,6 +334,7 @@ pub struct TransitionDefaults {
     pub background: Transition,
     pub show: Transition,
     pub hide: Transition,
+    pub r#move: Transition,
     pub expression: Transition,
 }
 
@@ -411,6 +420,7 @@ impl TransitionDefaults {
             background: convert(&transitions.background),
             show: convert(&transitions.show),
             hide: convert(&transitions.hide),
+            r#move: convert(&transitions.r#move),
             expression: convert(&transitions.expression),
         }
     }

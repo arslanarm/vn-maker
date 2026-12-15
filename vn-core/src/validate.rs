@@ -1395,6 +1395,12 @@ impl<'a> Validator<'a> {
                             "transition",
                             transition,
                         );
+                        self.check_show_scale_to_warning(
+                            scene_id,
+                            Some(index),
+                            "transition",
+                            transition,
+                        );
                     }
                 }
                 Step::InsertHide {
@@ -1443,6 +1449,38 @@ impl<'a> Validator<'a> {
         }
     }
 
+    /// Show transitions always settle at scale 1.0; an explicit `scale_to`
+    /// != 1 is ignored (hide still uses `scale_to` exactly).
+    fn check_show_scale_to_warning(
+        &mut self,
+        scene: &str,
+        step: Option<usize>,
+        field: &str,
+        transition: &crate::model::Transition,
+    ) {
+        use crate::model::TransitionKind;
+        if !matches!(
+            transition.kind,
+            Some(TransitionKind::Zoom | TransitionKind::FadeZoom)
+        ) {
+            return;
+        }
+        if let Some(to) = transition.scale_to {
+            if (to - 1.0).abs() > 1e-9 {
+                self.push(
+                    Severity::Warning,
+                    IssueKind::TransitionInvalid,
+                    Some(scene),
+                    step,
+                    field,
+                    "scale_to is ignored for show transitions; shown elements settle at scale 1.0."
+                        .into(),
+                    &[("reason", "show_scale_to"), ("value", &to.to_string())],
+                );
+            }
+        }
+    }
+
     fn check_step_transitions(&mut self, scene: &str, index: usize, step: &Step) {
         use crate::model::TransitionKind;
         use crate::transitions::TransitionContext;
@@ -1465,13 +1503,9 @@ impl<'a> Validator<'a> {
                 ..
             } => {
                 if let Some(t) = transition {
-                    self.check_transition(
-                        scene,
-                        Some(index),
-                        &field("transition"),
-                        t,
-                        TransitionContext::Show,
-                    );
+                    let field = field("transition");
+                    self.check_transition(scene, Some(index), &field, t, TransitionContext::Show);
+                    self.check_show_scale_to_warning(scene, Some(index), &field, t);
                 }
                 if let Some(t) = move_transition {
                     self.check_transition(
@@ -1565,13 +1599,9 @@ impl<'a> Validator<'a> {
         use crate::model::{HotspotArea, HotspotComplete, HotspotTarget, HotspotThen, Step as S};
         let element = crate::transitions::TransitionContext::Show;
         if let Some(t) = appear_transition {
-            self.check_transition(
-                scene,
-                Some(step_index),
-                &format!("{base}.appear_transition"),
-                t,
-                element,
-            );
+            let field = format!("{base}.appear_transition");
+            self.check_transition(scene, Some(step_index), &field, t, element);
+            self.check_show_scale_to_warning(scene, Some(step_index), &field, t);
         }
         if let Some(t) = hover_transition {
             self.check_transition(
