@@ -53,6 +53,17 @@ fn ogg_stats(ogg: &[u8]) -> (u8, u32, f64) {
     (channels, rate, frames as f64 / rate as f64)
 }
 
+fn ogg_left_samples(ogg: &[u8]) -> Vec<f32> {
+    let mut reader = lewton::inside_ogg::OggStreamReader::new(Cursor::new(ogg.to_vec())).unwrap();
+    let mut out = Vec::new();
+    while let Some(packet) = reader.read_dec_packet().unwrap() {
+        if let Some(left) = packet.first() {
+            out.extend(left.iter().map(|&sample| sample as f32 / 32_768.0));
+        }
+    }
+    out
+}
+
 fn id3v1_tag() -> Vec<u8> {
     let mut tag = b"TAG".to_vec();
     tag.resize(128, 0);
@@ -94,27 +105,26 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
         Step::Sound { asset, .. } if asset == "assets/audio/mono_mpeg1_44100.ogg"
     ));
 
-    // ...and the OGG decodes fully, matching the fixture's 28 MP3 frames
-    // (28 * 1152 / 44100 = 0.731 s; frame duration includes encoder padding).
+    // ...and the OGG decodes fully at the real clip length (~0.69 s, gapless
+    // LAME delay/padding and the metadata frame trimmed).
     let (channels, rate, seconds) = ogg_stats(&ogg);
     assert_eq!(channels, 1);
     assert_eq!(rate, 44_100);
     assert!(
-        (seconds - 28.0 * 1152.0 / 44_100.0).abs() <= 0.05,
-        "decoded {seconds:.3}s, expected 0.731s ±0.05s"
+        (seconds - 0.6875).abs() <= 0.02,
+        "decoded {seconds:.3}s, expected 0.688s ±0.02s"
     );
 }
 
 #[test]
 fn real_cc0_stereo_and_mpeg2_mp3_fixtures_transcode_with_channel_rate_and_duration() {
     // All three fixtures come from the real CC0 recording "Completion Sound"
-    // (source and licence in fixtures/ASSETS.md). The expected duration is
-    // the MP3 frame duration (frames * samples_per_frame / rate), which
-    // includes encoder delay/padding; puremp3 transcodes every decoded frame.
+    // (source and licence in fixtures/ASSETS.md): 0.6875 s after gapless
+    // trimming (LAME delay/padding and the Xing/Info metadata frame removed).
     let cases = [
-        ("stereo_mpeg1_44100.mp3", 44_100, 33_408.0 / 44_100.0),
-        ("mpeg2_stereo_22050.mp3", 22_050, 16_704.0 / 22_050.0),
-        ("mpeg25_stereo_11025.mp3", 11_025, 9_216.0 / 11_025.0),
+        ("stereo_mpeg1_44100.mp3", 44_100, 0.6875),
+        ("mpeg2_stereo_22050.mp3", 22_050, 0.6875),
+        ("mpeg25_stereo_11025.mp3", 11_025, 0.6875),
     ];
     for (fixture_name, expected_rate, expected_seconds) in cases {
         let mp3 = std::fs::read(fixture(fixture_name)).unwrap();
@@ -143,10 +153,80 @@ fn real_cc0_stereo_and_mpeg2_mp3_fixtures_transcode_with_channel_rate_and_durati
         assert_eq!(channels, 2, "{fixture_name}: stereo preserved");
         assert_eq!(rate, expected_rate, "{fixture_name}: sample rate preserved");
         assert!(
-            (seconds - expected_seconds).abs() <= 0.05,
-            "{fixture_name}: decoded {seconds:.3}s, expected {expected_seconds:.3}s ±0.05s"
+            (seconds - expected_seconds).abs() <= 0.02,
+            "{fixture_name}: decoded {seconds:.3}s, expected {expected_seconds:.3}s ±0.02s"
         );
     }
+}
+
+#[test]
+fn gapless_trim_starts_at_the_real_signal_not_decoder_silence() {
+    // Use the fixture with a real original LAME Info tag.
+    let mp3 = std::fs::read(fixture("stereo_mpeg1_44100.mp3")).unwrap();
+    let mut files = tiny_project(Some("assets/audio/stereo_mpeg1_44100.mp3"), "Hello");
+    files.insert("assets/audio/stereo_mpeg1_44100.mp3".into(), mp3.clone());
+    let bundle = Bundle::open(&pack_project(files).unwrap()).unwrap();
+    let ogg = bundle
+        .asset("assets/audio/stereo_mpeg1_44100.ogg")
+        .unwrap()
+        .unwrap();
+    let ogg_samples = ogg_left_samples(&ogg);
+
+    // Raw puremp3 decode includes the metadata frame, LAME encoder delay and
+    // the 529-sample Layer III decoder delay.
+    let mut decoder = puremp3::Mp3Decoder::new(&mp3[..]);
+    let mut raw_left = Vec::new();
+    while let Ok(frame) = decoder.next_frame() {
+        raw_left.extend_from_slice(&frame.samples[0][..frame.num_samples]);
+    }
+    assert_eq!(raw_left.len(), 29 * 1152);
+    let tag_frame = 1152;
+    let encoder_delay = 576;
+    let start = tag_frame + encoder_delay + 529;
+    let rms = |samples: &[f32]| {
+        (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let silence = rms(&raw_left[tag_frame + encoder_delay..start]);
+    assert!(
+        silence < 1e-3,
+        "expected decoder-delay silence, got {silence}"
+    );
+    // The chime's attack starts a few hundred samples into the clip; over the
+    // first 1024 samples the correctly trimmed clip has clear signal, while
+    // the old start (529 samples early) would still be silent there.
+    let window = 1024;
+    let expected = rms(&raw_left[start..start + window]);
+    let shifted_early =
+        rms(&raw_left[tag_frame + encoder_delay..tag_frame + encoder_delay + window]);
+    assert!(
+        expected > 0.01 && shifted_early < expected * 0.5,
+        "expected attack inside first {window} samples (expected={expected}, early={shifted_early})"
+    );
+    let got = rms(&ogg_samples[..window]);
+    assert!(
+        got > expected * 0.25,
+        "OGG starts with decoder silence: first {window} samples rms={got}, expected ~{expected} (529-sample shift?)"
+    );
+}
+
+#[test]
+fn untagged_mp3_still_converts_with_the_529_sample_fallback_delay() {
+    // Corrupt the Info magic so the fixture behaves like an MP3 without a
+    // LAME/Xing tag: the first frame is then decoded as audio (29 frames) and
+    // only the standard 529-sample decoder delay is trimmed from the start.
+    let mut mp3 = std::fs::read(fixture("stereo_mpeg1_44100.mp3")).unwrap();
+    mp3[36..40].copy_from_slice(b"JUNK");
+    let mut files = tiny_project(Some("assets/audio/untagged.mp3"), "Hello");
+    files.insert("assets/audio/untagged.mp3".into(), mp3);
+    let bundle = Bundle::open(&pack_project(files).unwrap()).unwrap();
+    let ogg = bundle.asset("assets/audio/untagged.ogg").unwrap().unwrap();
+    let (channels, rate, seconds) = ogg_stats(&ogg);
+    assert_eq!((channels, rate), (2, 44_100));
+    let expected = (29.0 * 1152.0 - 529.0) / 44_100.0;
+    assert!(
+        (seconds - expected).abs() <= 0.02,
+        "decoded {seconds:.3}s, expected {expected:.3}s ±0.02s"
+    );
 }
 
 #[test]
@@ -174,8 +254,8 @@ fn mp3_with_id3_tags_transcodes_in_debug_and_release() {
         assert_eq!(channels, 1, "{name}");
         assert_eq!(rate, 44_100, "{name}");
         assert!(
-            (seconds - 28.0 * 1152.0 / 44_100.0).abs() <= 0.05,
-            "{name}: decoded {seconds:.3}s, expected 0.731s ±0.05s"
+            (seconds - 0.6875).abs() <= 0.02,
+            "{name}: decoded {seconds:.3}s, expected 0.688s ±0.02s"
         );
     }
 }
