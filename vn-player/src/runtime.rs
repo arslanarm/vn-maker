@@ -735,11 +735,11 @@ impl Ui {
     }
 
     fn say(&mut self, message: impl Into<String>) {
-        self.toasts.push(message.into(), None, false);
+        self.toasts.push_normal(message.into(), None);
     }
 
     fn say_achievement(&mut self, text: String, icon: Option<String>) {
-        self.toasts.push(text, icon, true);
+        self.toasts.push_achievement(text, icon);
     }
 }
 
