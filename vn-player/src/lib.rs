@@ -71,20 +71,31 @@ pub const VERSION: &str = vn_core::VERSION;
 /// Reads only `manifest.json` (no full bundle open) so the native window can be
 /// created with the right title. A theme's `screen.window_title` can override
 /// this later (see `spec/theme`).
+/// Native window title for an opened bundle: theme `screen.window_title`,
+/// then the project title, then the manifest title, then `"VN-Maker"`.
+pub fn window_title(bundle: &vn_core::bundle::Bundle) -> String {
+    if let Some(title) = bundle
+        .theme()
+        .and_then(|theme| theme.screen.window_title.as_deref())
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+    {
+        return title.to_string();
+    }
+    let project_title = bundle.project().meta.title.trim();
+    if !project_title.is_empty() {
+        return project_title.to_string();
+    }
+    let manifest_title = bundle.manifest().project_title.trim();
+    if !manifest_title.is_empty() {
+        return manifest_title.to_string();
+    }
+    "VN-Maker".to_string()
+}
+
 pub fn window_title_from_bundle(bundle_bytes: &[u8]) -> String {
     if let Ok(bundle) = vn_core::bundle::Bundle::open(bundle_bytes) {
-        if let Some(title) = bundle
-            .theme()
-            .and_then(|theme| theme.screen.window_title.as_deref())
-            .map(str::trim)
-            .filter(|title| !title.is_empty())
-        {
-            return title.to_string();
-        }
-        let title = bundle.project().meta.title.trim();
-        if !title.is_empty() {
-            return title.to_string();
-        }
+        return window_title(&bundle);
     }
     vn_core::bundle::read_manifest(bundle_bytes)
         .ok()

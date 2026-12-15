@@ -59,6 +59,8 @@ fn fake_templates(root: &Path) {
     write(&root.join("web/vn_localstorage.js"), b"// storage");
     write(&root.join("web/vn_screenshot.js"), b"// screenshot");
     write(&root.join("web/vn_preview.js"), b"// preview");
+    write(&root.join("web/vn_loader.js"), b"// loader");
+    write(&root.join("web/vn_bundle.js"), b"// bundle");
     write(
         &root.join("web/index.html"),
         br#"<html><head><title>old</title></head><body><script>load("vn-player.wasm")</script></body></html>"#,
@@ -330,6 +332,8 @@ fn exports_web_zip_with_game_title() {
         "vn_localstorage.js",
         "vn_screenshot.js",
         "vn_preview.js",
+        "vn_loader.js",
+        "vn_bundle.js",
         "vn-player.wasm",
         "game.vnb",
         "licenses/OFL-player-font.txt",

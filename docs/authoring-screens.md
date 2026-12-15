@@ -200,3 +200,20 @@ Help):
 - Title and splash screens have no game frame behind them and are unaffected.
 - `examples/demo/theme-adv.json` enables a modest blur (12) + dim (0.25); the
   main demo `theme.json` keeps both at 0.
+
+## Web loading screen
+
+The exported browser game shows a loading overlay before the first game frame:
+the project title, a progress bar with percent and MB loaded/total (indeterminate
+when the server sends no `Content-Length`), then the game. A failed download
+shows a plain error message and a Reload button; `prefers-reduced-motion`
+disables the indeterminate animation.
+
+The look comes from the project, filled in at export: the title from
+`project.json`; the background from `theme.title.background_color`; text from
+`theme.menus.heading.color`; the progress bar from
+`theme.menus.button.normal.border.color`, falling back to
+`theme.menus.button.hover.color`; and `theme.title.background` as a cover image
+only when the file is ≤ 300 KB (larger images are skipped with an export
+warning). Without a theme the overlay is black with white text and bar. No
+theme format change is needed.
