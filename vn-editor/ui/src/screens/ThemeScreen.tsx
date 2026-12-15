@@ -8,7 +8,7 @@ import { FontsEditor } from "../components/FontsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { ButtonStyleEditor, ChromeOptionButtons, DecorationList } from "./DesignBlocks";
+import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList } from "./DesignBlocks";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -57,6 +57,7 @@ function fieldsForGroup(fields: string[], group: ThemeGroupId): string[] {
   const root = decorationRoot(group);
   return fields.filter((path) => {
     if (root && (path === root || path.startsWith(root + "."))) return false;
+    if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
     return !isButtonEditorPath(path, group);
   });
 }
@@ -231,6 +232,12 @@ export function ThemeScreen() {
                   </>
                 ) : (
                   <GroupFields paths={fieldsForGroup(fields, group.id)} ctx={ctx} />
+                )}
+                {group.id === "controls" && (
+                  <>
+                    <ArtExtras kind="slider" value={(theme.menus?.slider as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.slider", next)} />
+                    <ArtExtras kind="checkbox" value={(theme.menus?.checkbox as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.checkbox", next)} />
+                  </>
                 )}
                 {buttonRootsForGroup(group.id).map((root) =>
                   getPath(theme, root) ? (
@@ -621,6 +628,8 @@ const ENUMS: Record<string, string[]> = {
 };
 
 function enumOptions(path: string): string[] | undefined {
+  if (path === "dialogue.mode") return ["box", "adv"];
+  if (path === "quick_bar.mode") return ["inline", "drawer", "hidden"];
   if (path === "save_slots.layout") return ["list", "grid"];
   const key = path.split(".").pop() ?? "";
   return ENUMS[key];

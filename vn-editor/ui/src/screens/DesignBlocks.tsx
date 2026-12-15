@@ -217,3 +217,33 @@ export function ButtonStyleEditor({
     </div>
   );
 }
+
+
+const SLIDER_ART = ["knob_image", "track_image", "fill_image", "knob_hover_image", "knob_active_image"] as const;
+const CHECKBOX_ART = ["off_image", "on_image", "knob_off_image", "knob_on_image", "knob_hover_image"] as const;
+
+export function ArtExtras({
+  kind,
+  value,
+  onChange,
+}: {
+  kind: "slider" | "checkbox";
+  value: Record<string, any>;
+  onChange: (next: Record<string, any>) => void;
+}) {
+  const keys = kind === "slider" ? SLIDER_ART : CHECKBOX_ART;
+  return (
+    <div className="theme-subgroup" data-design-block={`${kind}-art`}>
+      <strong>{t(kind === "slider" ? "design.sliderArt" : "design.checkboxArt")}</strong>
+      {keys.map((key) => (
+        <label key={key} className="theme-field" data-theme-path={`menus.${kind}.${key}`}>
+          <span>{t(`design.art.${key}` as Parameters<typeof t>[0])}</span>
+          <div className="theme-control">
+            <input value={value[key] ?? ""} placeholder={t("design.art.none")} onChange={(e) => onChange({ ...value, [key]: e.target.value || null })} />
+            <button type="button" className="icon" title={t("design.clear")} onClick={() => onChange({ ...value, [key]: null })}>×</button>
+          </div>
+        </label>
+      ))}
+    </div>
+  );
+}
