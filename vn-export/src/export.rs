@@ -1237,16 +1237,53 @@ fn set_loader_title(html: &str, title: &str) -> String {
     out
 }
 
+/// Black or white button text with the better contrast against `accent`
+/// (WCAG relative luminance; black wins above L = 0.179).
+pub fn loader_button_text(accent: &str) -> &'static str {
+    fn linear(channel: u8) -> f64 {
+        let c = channel as f64 / 255.0;
+        if c <= 0.039_28 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    let hex = accent.trim().trim_start_matches('#');
+    let (r, g, b) = match hex.len() {
+        6 => (
+            u8::from_str_radix(&hex[0..2], 16),
+            u8::from_str_radix(&hex[2..4], 16),
+            u8::from_str_radix(&hex[4..6], 16),
+        ),
+        3 => (
+            u8::from_str_radix(&hex[0..1], 16).map(|v| v * 17),
+            u8::from_str_radix(&hex[1..2], 16).map(|v| v * 17),
+            u8::from_str_radix(&hex[2..3], 16).map(|v| v * 17),
+        ),
+        _ => return "#ffffff",
+    };
+    let (Ok(r), Ok(g), Ok(b)) = (r, g, b) else {
+        return "#ffffff";
+    };
+    let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    if luminance > 0.179 {
+        "#000000"
+    } else {
+        "#ffffff"
+    }
+}
+
 fn web_loader_style(loader: &WebLoaderConfig) -> String {
     let image = match &loader.image_data_url {
         Some(url) => format!("url(\"{}\")", escape_html(url)),
         None => "none".to_string(),
     };
     format!(
-        "<style id=\"vn-loader-theme\">:root{{--vn-loader-bg:{};--vn-loader-text:{};--vn-loader-accent:{};--vn-loader-image:{};}}</style>\n",
+        "<style id=\"vn-loader-theme\">:root{{--vn-loader-bg:{};--vn-loader-text:{};--vn-loader-accent:{};--vn-loader-button-text:{};--vn-loader-image:{};}}</style>\n",
         escape_html(&loader.theme.background),
         escape_html(&loader.theme.text),
         escape_html(&loader.theme.accent),
+        loader_button_text(&loader.theme.accent),
         image
     )
 }
@@ -2026,10 +2063,24 @@ mod tests {
         assert!(out.contains("id=\"vn-loading-title\">&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; 'quoted'</h1>"), "{out}");
         assert!(out.contains("--vn-loader-bg:#000000"), "{out}");
         assert!(out.contains("--vn-loader-accent:#ff00ff"), "{out}");
+        assert!(out.contains("--vn-loader-button-text:#000000"), "{out}");
         assert!(
             out.contains("--vn-loader-image:url(\"data:image/png;base64,AAAA\")"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn reload_button_text_contrasts_with_light_and_dark_accents() {
+        assert_eq!(loader_button_text("#ffffff"), "#000000");
+        assert_eq!(loader_button_text("#ffe9b0"), "#000000");
+        assert_eq!(loader_button_text("#ff9f43"), "#000000");
+        assert_eq!(loader_button_text("#000000"), "#ffffff");
+        assert_eq!(loader_button_text("#1a0e18"), "#ffffff");
+        assert_eq!(loader_button_text("#6a3a2a"), "#ffffff");
+        assert_eq!(loader_button_text("#abc"), "#000000");
+        assert_eq!(loader_button_text("#333"), "#ffffff");
+        assert_eq!(loader_button_text("not-a-colour"), "#ffffff");
     }
 
     #[test]
