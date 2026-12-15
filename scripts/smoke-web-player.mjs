@@ -221,14 +221,44 @@ async function runNormal(browser, consoleErrors) {
     );
 
     // Fast Alt+Enter never advances the story on web (3 taps).
-    for (let tap = 0; tap < 3; tap++) {
-      const before = await page.evaluate(() => window.__VN_DEBUG_STATE__);
-      await page.keyboard.press("Alt+Enter");
-      await frames(page, 3);
-      const after = await page.evaluate(() => window.__VN_DEBUG_STATE__);
-      if (after.scene !== before.scene || after.step !== before.step || after.screen !== before.screen) {
-        throw new Error(`fast Alt+Enter advanced the story: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    const assertSameStoryState = (before, after, tap) => {
+      if (
+        after.screen !== before.screen ||
+        after.scene !== before.scene ||
+        after.step !== before.step ||
+        (after.label ?? null) !== (before.label ?? null)
+      ) {
+        throw new Error(
+          `fast Alt+Enter tap ${tap + 1} advanced/confirmed the story: ` +
+            `${JSON.stringify(before)} -> ${JSON.stringify(after)}`,
+        );
       }
+    };
+    for (let tap = 0; tap < 3; tap++) {
+      const before = await waitState(
+        page,
+        (state) => state.screen === "story" && state.hidden === false,
+        "story before Alt+Enter",
+      );
+      await page.keyboard.press("Alt+Enter");
+      // Wait on the debug-state probe (not a fixed frame count): a reversible
+      // H toggle emits a fresh state after Alt+Enter has been processed.
+      await page.keyboard.press("H");
+      const hidden = await waitState(
+        page,
+        (state) => state.hidden === true,
+        `H hide after Alt+Enter tap ${tap + 1}`,
+        30000,
+      );
+      assertSameStoryState(before, hidden, tap);
+      await page.keyboard.press("H");
+      const shown = await waitState(
+        page,
+        (state) => state.hidden === false,
+        `H show after Alt+Enter tap ${tap + 1}`,
+        30000,
+      );
+      assertSameStoryState(before, shown, tap);
     }
 
     // H twice hides and restores the UI without advancing.
