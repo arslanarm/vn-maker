@@ -77,6 +77,7 @@ export function StepPreview({
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(snapshot?.theme ?? null);
+  const screensJson = JSON.stringify(snapshot?.screens ?? null);
 
   function frameFor(slot: SlotId) {
     return slot === "a" ? frameA.current : frameB.current;
@@ -338,6 +339,7 @@ export function StepPreview({
               play: false,
               project_json: projectJson,
               theme_json: themeJson,
+              screens_json: screensJson,
               generation: nextGeneration(),
             });
             if (cancelled || generation.current !== seq) return;
@@ -396,6 +398,7 @@ export function StepPreview({
         play: true,
         project_json: projectJson,
         theme_json: themeJson,
+        screens_json: screensJson,
         generation: nextGeneration(),
       });
       const targetSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
@@ -408,6 +411,7 @@ export function StepPreview({
             play: false,
             project_json: projectJson,
             theme_json: themeJson,
+            screens_json: screensJson,
             generation: nextGeneration(),
           });
           const returnSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";

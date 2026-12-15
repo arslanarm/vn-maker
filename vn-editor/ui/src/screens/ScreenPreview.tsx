@@ -42,6 +42,7 @@ export function ScreenPreview({
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(theme);
+  const screensJson = JSON.stringify(snapshot?.screens ?? null);
 
   useEffect(() => {
     if (!snapshot || !startScene) return;
@@ -56,6 +57,7 @@ export function ScreenPreview({
             play: false,
             project_json: projectJson,
             theme_json: themeJson,
+            screens_json: screensJson,
             generation: nextGeneration(),
           });
           if (cancelled || generation.current !== seq) return;
@@ -74,7 +76,7 @@ export function ScreenPreview({
       cancelled = true;
       debouncer.cancel();
     };
-  }, [api, gameState, projectJson, screen, snapshot, startScene, themeJson]);
+  }, [api, gameState, projectJson, screen, screensJson, snapshot, startScene, themeJson]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

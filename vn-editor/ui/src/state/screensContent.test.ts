@@ -151,5 +151,18 @@ describe("screens content store actions", () => {
     expect(store.getState().getScreens()?.splash).toEqual([]);
     expect(await store.getState().save()).toBe(true);
     expect(mockSavedScreens()).toBeNull();
+
+    // extras_order alone is not content and must not create screens.json.
+    store.getState().patchScreens((screens) => ({
+      ...screens,
+      splash: [],
+      help: [],
+      credits: [],
+      achievements: [],
+      jukebox: { tracks: [] },
+      extras_order: ["jukebox", "achievements", "credits"],
+    }));
+    expect(await store.getState().save()).toBe(true);
+    expect(mockSavedScreens()).toBeNull();
   });
 });

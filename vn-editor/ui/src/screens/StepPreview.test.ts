@@ -113,6 +113,23 @@ describe("StepPreview", () => {
     expect(previewStill).toHaveBeenCalledTimes(2);
   });
 
+  it("passes the current unsaved screens snapshot to previewStill", async () => {
+    const screens = {
+      screens_version: 1,
+      help: [{ id: "keys", title: "Keys", rows: [{ keys: "H", action: "Hide" }] }],
+    };
+    useEditor.setState({
+      snapshot: { project: projectFor("T"), theme: null, screens, assets: [], issues: [] },
+    });
+    await act(async () => {
+      root.render(createElement(StepPreview, { scene, step: scene.steps[0], stepIndex: 0 }));
+    });
+    await waitDebounce();
+    expect(previewStill).toHaveBeenCalledWith(
+      expect.objectContaining({ screens_json: JSON.stringify(screens) }),
+    );
+  });
+
   it("swaps the already-loaded preloaded iframe without remounting or reloading it", async () => {
     previewStill.mockImplementation(async (req: { generation?: string }) => ({
       url: `/still/${req.generation}/player.html?still=1&audio=0`,
