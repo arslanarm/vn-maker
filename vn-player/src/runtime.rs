@@ -306,7 +306,7 @@ async fn run_loaded(
         } else if let Some(menu) = &mut ui.menu {
             menu_input(menu, story.backlog().len(), &theme, &layout)
         } else if story.current_hotspots().is_some() {
-            hotspots_ui::input(&mut story, &theme, &layout)
+            hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
             story_input(
                 &mut ui.story_screen,
@@ -2835,7 +2835,8 @@ fn draw_all(
                     caption_hidden: false,
                     ..
                 })
-            ) {
+            ) || story.current_hotspots().is_some()
+            {
                 draw_quick_menu(
                     &persistent.settings,
                     skip_mode,
@@ -3635,7 +3636,25 @@ fn draw_world(
             options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
         ),
         StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
-        StoryScreen::Blank => {}
+        StoryScreen::Blank => {
+            if story.current_hotspots().is_some()
+                && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
+            {
+                if let Some(line) = story.backlog().last().cloned() {
+                    let geometry =
+                        DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                    let mut dialogue = Dialogue::from_backlog(
+                        line,
+                        fonts,
+                        geometry.inner_w,
+                        geometry.max_lines,
+                        layout.font_size(theme.dialogue.text.size),
+                    );
+                    dialogue.reveal_all();
+                    draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+                }
+            }
+        }
     }
     anim_end_frame();
 }

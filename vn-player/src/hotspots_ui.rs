@@ -16,6 +16,7 @@ struct HotspotUi {
     hovered: Option<usize>,
     hint: HintTimer,
     hide_markers: bool,
+    show_all: bool,
     fresh: bool,
 }
 
@@ -32,7 +33,13 @@ fn fingerprint(story: &Story) -> String {
 
 /// Modal input for a pending hotspots step. Direct view switches are applied
 /// here; activating a hotspot returns an Intent handled by the runtime pump.
-pub(super) fn input(story: &mut Story, theme: &Theme, layout: &UiLayout) -> Intent {
+pub(super) fn input(
+    story: &mut Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) -> Intent {
     let Some(list) = story.current_hotspots() else {
         return Intent::None;
     };
@@ -50,12 +57,12 @@ pub(super) fn input(story: &mut Story, theme: &Theme, layout: &UiLayout) -> Inte
         return Intent::None;
     }
     let (mx, my) = mouse_position();
-    let hovered = STATE.with(|cell| {
-        let mut combined = shapes(story, theme, layout, &list);
-        combined.extend(target_shapes(story, theme, layout, &list));
+    let hovered = {
+        let mut combined = shapes(story, theme, layout, bundle, textures, &list);
+        combined.extend(target_shapes(story, theme, layout, bundle, textures, &list));
         hotspots::pick(&combined, &[], mx as f64, my as f64)
             .and_then(|id| list.iter().position(|h| h.id == id))
-    });
+    };
     STATE.with(|cell| {
         let mut st = cell.borrow_mut();
         st.hovered = hovered;
@@ -110,10 +117,15 @@ pub(super) fn input(story: &mut Story, theme: &Theme, layout: &UiLayout) -> Inte
     // Hint button.
     let hint_rect = hint_button_rect(theme, layout);
     let clicked_hint = clicked_rect(hint_rect);
-    let want_hint =
-        clicked_hint || is_key_pressed(KeyCode::F1) || quick_hint_clicked(theme, layout);
-    if want_hint {
+    let (quick_hint, quick_show_all) = quick_actions_clicked(theme, layout);
+    if clicked_hint || is_key_pressed(KeyCode::F1) || quick_hint {
         trigger_hint(story, theme);
+    }
+    if quick_show_all {
+        STATE.with(|cell| {
+            let mut st = cell.borrow_mut();
+            st.show_all = !st.show_all;
+        });
     }
     // Activate hovered/focused hotspot.
     let activate = is_key_pressed(KeyCode::Enter)
@@ -135,15 +147,18 @@ pub(super) fn input(story: &mut Story, theme: &Theme, layout: &UiLayout) -> Inte
     Intent::None
 }
 
-fn quick_hint_clicked(theme: &Theme, layout: &UiLayout) -> bool {
+fn quick_actions_clicked(theme: &Theme, layout: &UiLayout) -> (bool, bool) {
     let buttons = quick_buttons(theme);
     let rects = quick_menu_rects(theme, layout);
     if let Some(i) = clicked(&rects) {
         if let Some(b) = buttons.get(i) {
-            return b.action == QuickAction::Hint;
+            return (
+                b.action == QuickAction::Hint,
+                b.action == QuickAction::ShowHotspots,
+            );
         }
     }
-    false
+    (false, false)
 }
 
 fn trigger_hint(story: &mut Story, theme: &Theme) {
@@ -219,11 +234,13 @@ fn shapes(
     story: &Story,
     theme: &Theme,
     layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
     list: &[HotspotViewInfo],
 ) -> Vec<(String, ScreenShape)> {
     let _ = theme;
     let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
-    let (tex_w, tex_h) = background_dims(story, layout);
+    let (tex_w, tex_h) = background_dims(story, layout, bundle, textures);
     let cam = story.visual().camera;
     let mut out = Vec::new();
     for h in list {
@@ -239,9 +256,10 @@ fn target_shapes(
     story: &Story,
     theme: &Theme,
     layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
     list: &[HotspotViewInfo],
 ) -> Vec<(String, ScreenShape)> {
-    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
     let mut out = Vec::new();
     for h in list {
         let Some(target) = &h.target else {
@@ -249,55 +267,114 @@ fn target_shapes(
         };
         let rect = match target {
             vn_core::model::HotspotTarget::Sprite { character } => {
-                sprite_rect(story, theme, layout, character)
+                sprite_rect(story, theme, layout, bundle, textures, character)
             }
             vn_core::model::HotspotTarget::Insert { insert } => {
-                insert_rect(story, theme, layout, insert)
+                insert_rect(story, theme, layout, bundle, textures, insert)
             }
         };
         if let Some(r) = rect {
-            let _ = (sw, sh);
             out.push((h.id.clone(), ScreenShape::Rect(r)));
         }
     }
     out
 }
 
-fn background_dims(story: &Story, layout: &UiLayout) -> (f64, f64) {
-    let _ = story;
-    (layout.window_w as f64, layout.window_h as f64)
+fn background_dims(
+    story: &Story,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) -> (f64, f64) {
+    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
+    let Some(asset) = story.visual().background.as_deref() else {
+        return (sw, sh);
+    };
+    if let Some((_, def, _)) = animation_frame(bundle, textures, "hotspot-bg-dims", asset, true) {
+        let (w, h) = def.logical_dimensions();
+        return (w as f64, h as f64);
+    }
+    if let Some(tex) = textures.get(bundle, asset) {
+        return (tex.width() as f64, tex.height() as f64);
+    }
+    (sw, sh)
 }
 
-fn sprite_rect(story: &Story, theme: &Theme, layout: &UiLayout, character: &str) -> Option<Rect> {
-    let sprite = story.visual().sprites.get(character)?;
+fn world_view(
+    story: &Story,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) -> (f64, f64, f64, f64, vn_core::story::CameraState) {
     let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
-    let height = sh as f32 * 0.8;
-    let width = height * 0.5;
-    let x = match sprite.position {
-        Position::Preset(PositionPreset::Left) => (sw as f32) * 0.18 - width / 2.0,
-        Position::Preset(PositionPreset::Center) => (sw as f32) * 0.5 - width / 2.0,
-        Position::Preset(PositionPreset::Right) => (sw as f32) * 0.82 - width / 2.0,
-        Position::Free { x } => (sw as f32) * x as f32 - width / 2.0,
+    let (tex_w, tex_h) = background_dims(story, layout, bundle, textures);
+    let (world_w, world_h) = hotspots::cover_world(tex_w, tex_h, sw, sh);
+    let camera = clamp_to_view(story.visual().camera, tex_w, tex_h, sw, sh);
+    (sw, sh, world_w, world_h, camera)
+}
+
+fn asset_dims(bundle: &Bundle, textures: &mut Textures, asset: &str) -> Option<(f32, f32)> {
+    if let Some((_, def, _)) = animation_frame(bundle, textures, "hotspot-dims", asset, true) {
+        let (w, h) = def.logical_dimensions();
+        return Some((w as f32, h as f32));
+    }
+    textures.get(bundle, asset).map(|t| (t.width(), t.height()))
+}
+
+fn sprite_rect(
+    story: &Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    character: &str,
+) -> Option<Rect> {
+    let sprite = story.visual().sprites.get(character)?;
+    let (sw, sh, world_w, world_h, camera) = world_view(story, layout, bundle, textures);
+    let (tw, th) = sprite
+        .asset
+        .as_deref()
+        .and_then(|a| asset_dims(bundle, textures, a))
+        .unwrap_or((1.0, 2.0));
+    let height = sh * 0.8;
+    let width = height * (tw as f64 / th.max(1.0) as f64);
+    let bx = match sprite.position {
+        Position::Preset(PositionPreset::Left) => sw * 0.18 - width / 2.0,
+        Position::Preset(PositionPreset::Center) => sw * 0.5 - width / 2.0,
+        Position::Preset(PositionPreset::Right) => sw * 0.82 - width / 2.0,
+        Position::Free { x } => sw * x as f64 - width / 2.0,
     };
-    let y = (sh as f32) * 0.92 - height;
+    let by = sh * 0.92 - height;
+    let wx = bx + (world_w - sw) * 0.5;
+    let wy = by + (world_h - sh) * 0.5;
+    let zoom = camera.zoom;
+    let sx = sw * 0.5 + (wx - camera.x * world_w) * zoom;
+    let sy = sh * 0.5 + (wy - camera.y * world_h) * zoom;
     let _ = theme;
     Some(Rect {
-        x: x as f64,
-        y: y as f64,
-        w: width as f64,
-        h: height as f64,
+        x: sx,
+        y: sy,
+        w: width * zoom,
+        h: height * zoom,
     })
 }
 
-fn insert_rect(story: &Story, theme: &Theme, layout: &UiLayout, id: &str) -> Option<Rect> {
+fn insert_rect(
+    story: &Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    id: &str,
+) -> Option<Rect> {
     let state = story.visual().inserts.get(id)?;
-    let _ = theme;
+    let _ = (theme, bundle, textures);
     let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
-    let w = state.width * sw as f64;
-    let h = state.height.map(|h| h * sh as f64).unwrap_or(w * 0.5);
+    let w = state.width * sw;
+    let h = state.height.map(|h| h * sh).unwrap_or(w * 0.5);
     Some(Rect {
-        x: state.position.x * sw as f64 - w / 2.0,
-        y: state.position.y * sh as f64 - h / 2.0,
+        x: state.position.x * sw - w / 2.0,
+        y: state.position.y * sh - h / 2.0,
         w,
         h,
     })
@@ -331,7 +408,7 @@ pub(super) fn draw(
             st.fresh = true;
         }
         (
-            is_key_down(KeyCode::Space),
+            is_key_down(KeyCode::Space) || st.show_all,
             st.hide_markers && !st.fresh,
             st.hovered,
             st.focus,
@@ -342,8 +419,8 @@ pub(super) fn draw(
     if hide {
         return;
     }
-    let shapes = shapes(story, theme, layout, &list);
-    let targets = target_shapes(story, theme, layout, &list);
+    let shapes = shapes(story, theme, layout, bundle, textures, &list);
+    let targets = target_shapes(story, theme, layout, bundle, textures, &list);
     let styles = &theme.hotspots;
     for (i, h) in list.iter().enumerate() {
         let is_hover = hovered == Some(i);
