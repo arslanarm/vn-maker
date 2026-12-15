@@ -288,3 +288,51 @@ fn zoom_out_default_scale_from_only_when_unset() {
     }
     let _ = Easing::Linear;
 }
+
+#[test]
+fn scene_change_then_background_then_line_has_new_scene_visuals() {
+    use vn_core::story::{Event, Story};
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":7,"title":"T","start_scene":"start","variables":[]}"#.into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r##"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"background","id":"b1","asset":"assets/images/old.png"},
+        {"type":"jump","id":"j","to":"next","transition":{"kind":"slide","duration_ms":500}}
+    ],"exit":{"type":"end"}}"##
+            .into(),
+    );
+    files.insert(
+        "scenes/next.json".into(),
+        r##"{"id":"next","title":"Next","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"background","id":"b2","asset":"assets/images/new.png"},
+        {"type":"line","id":"l","text":"new scene line"}
+    ],"exit":{"type":"end"}}"##
+            .into(),
+    );
+    files.insert("assets/images/old.png".into(), String::new());
+    files.insert("assets/images/new.png".into(), String::new());
+    let project = Project::from_files(files).unwrap();
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Background { .. }));
+    assert!(matches!(story.advance(), Event::SceneChange { .. }));
+    let Event::Background { asset, .. } = story.advance() else {
+        panic!("expected next scene background");
+    };
+    assert_eq!(asset, "assets/images/new.png");
+    assert_eq!(
+        story.visual().background.as_deref(),
+        Some("assets/images/new.png")
+    );
+    let Event::Line { text, .. } = story.advance() else {
+        panic!("expected Line");
+    };
+    assert_eq!(text, "new scene line");
+    assert_eq!(
+        story.visual().background.as_deref(),
+        Some("assets/images/new.png")
+    );
+}

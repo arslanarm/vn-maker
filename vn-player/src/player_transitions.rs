@@ -151,6 +151,23 @@ pub fn resolve_transition(
     vn_core::transitions::resolve(&[patch], Some(theme_default))
 }
 
+/// What the pump should do with a `Background` event during a transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackgroundPumpAction {
+    /// First background of an incoming scene: apply instantly, no bg transition.
+    Instant,
+    /// Normal in-scene background change: start the background transition and stall.
+    StartTransition,
+}
+
+pub fn background_pump_action(scene_transition_active: bool) -> BackgroundPumpAction {
+    if scene_transition_active {
+        BackgroundPumpAction::Instant
+    } else {
+        BackgroundPumpAction::StartTransition
+    }
+}
+
 /// Story UI (dialogue/choice/end/typewriter) is hidden while any blocking
 /// scene/background transition runs; the story advances only after it ends.
 pub fn transition_hides_story_ui(scene_active: bool, bg_active: bool) -> bool {
@@ -375,6 +392,11 @@ mod tests {
         assert!(transition_hides_story_ui(true, false));
         assert!(transition_hides_story_ui(false, true));
         assert!(transition_hides_story_ui(true, true));
+        assert_eq!(background_pump_action(true), BackgroundPumpAction::Instant);
+        assert_eq!(
+            background_pump_action(false),
+            BackgroundPumpAction::StartTransition
+        );
         // Flow: a skippable scene transition hides UI until click finishes it.
         let mut p = Playback::start(
             ResolvedTransition {

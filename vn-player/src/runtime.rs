@@ -2305,7 +2305,9 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { transition, .. } => {
-                if !scene_transition_active() {
+                if crate::player_transitions::background_pump_action(scene_transition_active())
+                    == crate::player_transitions::BackgroundPumpAction::StartTransition
+                {
                     let from = CURRENT_BG.with(|cell| cell.borrow().clone());
                     bg_transition_start(from, &transition, effects_instant_flag());
                     if bg_transition_active() {
