@@ -24,6 +24,12 @@ import { truncateLabel } from "../graph/condition";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
 import { updateScene } from "../scene/model";
 import { t } from "../i18n";
+import {
+  resolveTransition,
+  transitionThemePatch,
+  TRANSITION_KIND_LABEL_KEYS,
+  type ResolvedTransition,
+} from "../scene/transitions";
 import { useEditor } from "../store";
 
 interface SceneNodeData extends Record<string, unknown> {
@@ -88,6 +94,10 @@ interface SceneEdgeData extends Record<string, unknown> {
   conditional: boolean;
   missing: boolean;
   back: boolean;
+  transitionLabel?: string;
+  transitionTitle?: string;
+  transitionOverride?: boolean;
+  transitionSkippable?: boolean;
 }
 
 type SceneEdge = Edge<SceneEdgeData, "scene">;
@@ -134,6 +144,18 @@ function SceneEdgeView({
           }}
         >
           {truncateLabel(data?.full ?? "", 42)}
+          {data?.transitionLabel && (
+            <span
+              className={`graph-transition-badge${data.transitionOverride ? " override" : ""}${
+                data.transitionSkippable === false ? " locked" : ""
+              }`}
+              data-testid={`edge-transition-${id}`}
+              title={data.transitionTitle}
+            >
+              {data.transitionLabel}
+              {data.transitionSkippable === false && <span className="transition-lock" aria-label={t("graph.transitionLocked")}>🔒</span>}
+            </span>
+          )}
         </div>
       </EdgeLabelRenderer>
     </>
@@ -189,6 +211,29 @@ function GraphCanvas({
     () => buildGraph(snapshot.project, snapshot.issues),
     [snapshot.project, snapshot.issues],
   );
+  const [edgeTransitions, setEdgeTransitions] = useState<Record<string, ResolvedTransition>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const themeDefault = await transitionThemePatch(snapshot.theme, "scene");
+        const next: Record<string, ResolvedTransition> = {};
+        for (const edge of model.edges) {
+          const meta = edge.transition ?? { explicit: null, sourceExit: null, targetEnter: null, override: false };
+          next[edge.id] = await resolveTransition(
+            [meta.explicit, meta.sourceExit, meta.targetEnter] as never[],
+            themeDefault,
+          );
+        }
+        if (!cancelled) setEdgeTransitions(next);
+      } catch {
+        if (!cancelled) setEdgeTransitions({});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [model.edges, snapshot.theme]);
 
   const layout = useMemo(() => {
     const sceneNodes = model.nodes.map((node) => ({
@@ -264,12 +309,32 @@ function GraphCanvas({
           conditional: edge.conditional,
           missing,
           back: layout.back.has(edge.id),
+          ...(edgeTransitions[edge.id]
+            ? {
+                transitionLabel: (() => {
+                  const resolved = edgeTransitions[edge.id];
+                  if (resolved.kind === "none") return "";
+                  const kindLabel = t((TRANSITION_KIND_LABEL_KEYS[resolved.kind] ?? "scene.transitionNone") as Parameters<typeof t>[0]);
+                  return `${kindLabel} · ${Math.round(resolved.duration_ms)} ms`;
+                })(),
+                transitionTitle: (() => {
+                  const resolved = edgeTransitions[edge.id];
+                  const kindLabel = t((TRANSITION_KIND_LABEL_KEYS[resolved.kind] ?? "scene.transitionNone") as Parameters<typeof t>[0]);
+                  const directionPart = resolved.direction && ["slide", "push", "wipe", "zoom"].includes(resolved.kind)
+                    ? ` · ${t(`transition.direction.${resolved.direction}` as Parameters<typeof t>[0])}`
+                    : "";
+                  return `${kindLabel} · ${Math.round(resolved.duration_ms)} ms${directionPart} · ${t(resolved.skippable ? "scene.transitionSkippable" : "graph.transitionLocked")}${(edge.transition?.override ?? false) ? ` · ${t("graph.transitionOverride")}` : ""}`;
+                })(),
+                transitionOverride: edge.transition?.override ?? false,
+                transitionSkippable: edgeTransitions[edge.id].skippable,
+              }
+            : {}),
         },
         markerEnd: { type: MarkerType.ArrowClosed },
         className,
       };
     });
-  }, [model.edges, model.missingTargets, layout.back]);
+  }, [model.edges, model.missingTargets, layout.back, edgeTransitions]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<SceneNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);

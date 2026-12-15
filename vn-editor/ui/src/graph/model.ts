@@ -1,5 +1,6 @@
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
+import type { Scene } from "../gen/Scene";
 import { caseLabel, choiceLabel, formatCondition } from "./condition";
 
 export interface GraphNode {
@@ -10,6 +11,13 @@ export interface GraphNode {
 
 export type GraphEdgeKind = "goto" | "choice" | "case" | "default" | "jump";
 
+export interface EdgeTransitionInfo {
+  explicit: unknown;
+  sourceExit: unknown;
+  targetEnter: unknown;
+  override: boolean;
+}
+
 export interface GraphEdge {
   id: string;
   source: string;
@@ -19,6 +27,19 @@ export interface GraphEdge {
   /// True when the edge is guarded by a condition (choice option condition or
   /// any branch case).
   conditional: boolean;
+  transition?: EdgeTransitionInfo;
+}
+
+function edgeTransition(
+  project: Project,
+  scene: Scene,
+  target: string,
+  explicit: unknown,
+): EdgeTransitionInfo | undefined {
+  const sourceExit = scene.exit_transition ?? null;
+  const targetEnter = project.scenes[target]?.enter_transition ?? null;
+  if (explicit == null && sourceExit == null && targetEnter == null) return undefined;
+  return { explicit: explicit ?? null, sourceExit, targetEnter, override: explicit != null };
 }
 
 export interface GraphModel {
@@ -60,6 +81,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           label: condition || "jump",
           kind: "jump",
           conditional: condition !== "",
+          ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, step.to, step.transition)),
         });
       }
       if (step.type === "choice") {
@@ -73,6 +95,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
             label: choiceLabel(option.label, option.condition),
             kind: "choice",
             conditional: condition !== "",
+          ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, option.then.goto, option.transition)),
           });
         });
       }
@@ -85,6 +108,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
         target: exit.scene,
         kind: "goto",
         conditional: false,
+          ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, exit.scene, null)),
       });
     } else if (exit.type === "choice") {
       exit.options.forEach((option, index) => {
@@ -95,6 +119,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           label: choiceLabel(option.text || `Option ${index + 1}`, option.condition),
           kind: "choice",
           conditional: formatCondition(option.condition) !== "",
+          ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, option.target, option.transition)),
         });
       });
     } else if (exit.type === "branch") {
@@ -106,6 +131,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           label: caseLabel(index, branchCase.condition),
           kind: "case",
           conditional: formatCondition(branchCase.condition) !== "",
+          ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, branchCase.target, null)),
         });
       });
       edges.push({
@@ -115,6 +141,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
         label: "default",
         kind: "default",
         conditional: false,
+          ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, exit.default, null)),
       });
     }
   }

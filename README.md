@@ -28,6 +28,10 @@ The editor's `vn_core` wasm and JS/d.ts glue are **generated at build time** int
 is the single builder; `npm run dev`/`npm run build`/`npm test`/Playwright,
 `scripts/check.sh`, CI and Tauri (through npm `prebuild`) call it automatically.
 
+## Author guide
+
+- [Styled text, scene effects, inserts and captions](docs/authoring-text-and-effects.md)
+
 ## Check (must pass before review)
 
 ```

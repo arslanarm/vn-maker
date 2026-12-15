@@ -127,6 +127,112 @@ pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> St
     }
 }
 
+fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
+    json!({
+        "kind": resolved.kind,
+        "duration_ms": resolved.duration_ms,
+        "easing": resolved.easing,
+        "direction": resolved.direction,
+        "color": resolved.color,
+        "phase": resolved.phase,
+        "scale_from": resolved.scale_from,
+        "scale_to": resolved.scale_to,
+        "skippable": resolved.skippable,
+        "wait": resolved.wait,
+    })
+    .to_string()
+}
+
+/// Resolve transition patches (JSON array of project Transition objects/nulls)
+/// and an optional theme default patch via core `transitions::resolve`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn resolve_transition(patches_json: &str, theme_default_json: &str) -> String {
+    let patches: Vec<Option<vn_core::Transition>> = match serde_json::from_str(patches_json) {
+        Ok(value) => value,
+        Err(error) => return error_json(error),
+    };
+    let theme: Option<vn_core::Transition> =
+        if theme_default_json.trim().is_empty() || theme_default_json.trim() == "null" {
+            None
+        } else {
+            match serde_json::from_str(theme_default_json) {
+                Ok(Some(value)) => Some(value),
+                Ok(None) => None,
+                Err(error) => return error_json(error),
+            }
+        };
+    let refs: Vec<Option<&vn_core::Transition>> = patches.iter().map(|p| p.as_ref()).collect();
+    let resolved = vn_core::transitions::resolve(&refs, theme.as_ref());
+    resolved_transition_json(resolved)
+}
+
+/// Validate present fields of a project transition patch in a context
+/// (scene/background/show/hide/move/expression/insert).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_transition(patch_json: &str, context: &str) -> String {
+    use vn_core::transitions::TransitionContext;
+    let patch: vn_core::Transition = if patch_json.trim().is_empty() || patch_json.trim() == "null"
+    {
+        vn_core::Transition::default()
+    } else {
+        match serde_json::from_str(patch_json) {
+            Ok(value) => value,
+            Err(error) => return error_json(error),
+        }
+    };
+    let ctx = match context {
+        "scene" => TransitionContext::Scene,
+        "background" => TransitionContext::Background,
+        "show" => TransitionContext::Show,
+        "hide" => TransitionContext::Hide,
+        "move" => TransitionContext::Move,
+        "expression" => TransitionContext::Expression,
+        "insert" => TransitionContext::Insert,
+        _ => return error_json(format!("unknown transition context `{context}`")),
+    };
+    let problems: Vec<serde_json::Value> = vn_core::transitions::validate(&patch, ctx)
+        .into_iter()
+        .map(|problem| {
+            json!({
+                "reason": problem.reason,
+                "message": problem.message,
+                "value": problem.value,
+            })
+        })
+        .collect();
+    serde_json::to_string(&problems).unwrap_or_else(error_json)
+}
+
+/// Theme transitions category patch (or the insert fallback: theme show with
+/// built-in fade 200 only when there is no theme); JSON project Transition.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn transition_theme_patch(theme_json: &str, category: &str) -> String {
+    let text = theme_json.trim();
+    let theme = if text.is_empty() || text == "null" {
+        None
+    } else {
+        match vn_core::theme::Theme::from_json(text) {
+            Ok(theme) => Some(theme),
+            Err(error) => return error_json(error),
+        }
+    };
+    let patch = if category == "insert" {
+        let show = theme
+            .as_ref()
+            .and_then(|t| vn_core::transitions::theme_category_patch(&t.transitions, "show"));
+        vn_core::transitions::insert_fallback(show.as_ref())
+    } else {
+        match theme
+            .as_ref()
+            .and_then(|t| vn_core::transitions::theme_category_patch(&t.transitions, category))
+        {
+            Some(patch) => patch,
+            None => return "null".to_string(),
+        }
+    };
+    serde_json::to_string(&patch).unwrap_or_else(error_json)
+}
+
 /// Core info hint for a raw animated GIF (`animated_gif_hint`), as JSON Issue.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn animated_gif_hint(path: &str, frames: u32) -> String {
