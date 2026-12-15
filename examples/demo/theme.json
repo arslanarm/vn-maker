@@ -1,5 +1,5 @@
 {
-  "theme_version": 2,
+  "theme_version": 3,
   "screen": {
     "base_width": 1280,
     "base_height": 720,
@@ -215,8 +215,8 @@
     },
     "hints": {
       "backlog": "Колесо или вверх/вниз — прокрутка; Esc — назад",
-      "save": "Выберите слот; колесо — прокрутка; Esc — назад",
-      "load": "Выберите сохранение; колесо — прокрутка; Esc — назад",
+      "save": "Стрелки — выбор слота, PgUp/PgDn — страницы; Enter — сохранить; Esc — назад",
+      "load": "Стрелки — выбор слота, PgUp/PgDn — страницы; Enter — загрузить; Esc — назад",
       "settings": "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc — назад",
       "end": "Клик или Enter — вернуться в меню"
     }
@@ -429,6 +429,37 @@
     "ui": {
       "path": "assets/fonts/LiberationSerif-Regular.ttf",
       "license": "assets/fonts/LiberationSerif-LICENSE.txt"
+    }
+  },
+  "save_slots": {
+    "thumbnail": "small",
+    "layout": "grid",
+    "columns": 2,
+    "rows": 3,
+    "grid": {
+      "columns": 2,
+      "rows": 3,
+      "gap_x": 14.0,
+      "gap_y": 14.0,
+      "align": "center"
+    },
+    "pages": {
+      "enabled": true,
+      "manual_pages": 10,
+      "include": [
+        "auto",
+        "quick",
+        "manual"
+      ],
+      "show_page_labels": true
+    },
+    "card": {
+      "background": "#2a1420",
+      "opacity": 0.94,
+      "border": {
+        "color": "#8a5a6a",
+        "width": 2.0
+      }
     }
   }
 }
