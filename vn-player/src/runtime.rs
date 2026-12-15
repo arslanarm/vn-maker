@@ -14453,4 +14453,54 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn text_scale_15_to_10_relayout_preserves_page_two_start() {
+        use crate::rich_layout::{paginate, paginate_preserving, RevealAnchor};
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let text =
+            "Text scale check: {i}The quick brown fox{/i} jumps over the lazy dog. ".repeat(5);
+        let total = vn_core::rich::plain_text(&text).chars().count();
+        let make = |scale: f64| {
+            let (inner_w, max_lines, size) = dialogue_metrics(&theme, &layout, true, scale);
+            let laid =
+                crate::rich_layout::layout(&text, scale, size as f32, inner_w, |_, _, px| {
+                    px * 0.55
+                });
+            (laid.lines, max_lines)
+        };
+        let (lines15, max15) = make(1.5);
+        let old = paginate(lines15, max15);
+        assert!(old.len() > 2, "string must have at least page 2");
+        let prev_start = old[1]
+            .iter()
+            .flat_map(|l| l.glyphs.iter())
+            .map(|g| g.char_index)
+            .min()
+            .unwrap();
+        let prev_end = old[2]
+            .iter()
+            .flat_map(|l| l.glyphs.iter())
+            .map(|g| g.char_index)
+            .min()
+            .unwrap_or(total);
+        let (lines10, max10) = make(1.0);
+        let previous = RevealAnchor {
+            revealed: prev_end as f32,
+            page_start: prev_start,
+            page_end: prev_end,
+        };
+        let new = paginate_preserving(lines10, max10, total, Some(previous));
+        let new_start = new.starts[new.page];
+        eprintln!(
+            "prev.page_start={prev_start} starts[new_page]={new_start} new_page={}",
+            new.page
+        );
+        assert!(new.pages.len() <= old.len());
+        assert!(
+            new_start <= prev_start,
+            "new page {new_start} must start at or before old page start {prev_start}"
+        );
+    }
 }
