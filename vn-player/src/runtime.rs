@@ -49,7 +49,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 11;
+const SETTINGS_COUNT: usize = 12;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -114,7 +114,7 @@ async fn run_loaded(
     };
 
     let bundle: &'static Bundle = Box::leak(Box::new(bundle));
-    let fonts = match load_font_roles(bundle) {
+    let mut fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
@@ -135,6 +135,8 @@ async fn run_loaded(
     let mut persistent = store.load_persistent();
     persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
+    fonts.apply_choice(persistent.settings.player_font.as_deref());
+    let mut last_player_font = persistent.settings.player_font.clone();
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
@@ -377,6 +379,19 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if persistent.settings.player_font != last_player_font {
+            last_player_font = persistent.settings.player_font.clone();
+            fonts.apply_choice(last_player_font.as_deref());
+            if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
+                let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
+                dialogue.relayout(
+                    &fonts,
+                    geometry.inner_w,
+                    geometry.max_lines,
+                    layout.font_size(theme.dialogue.text.size),
+                );
+            }
+        }
         if let Some(screens) = bundle.screens() {
             let newly =
                 vn_core::screens::newly_unlocked(screens, story.state(), &persistent.achievements);
@@ -525,12 +540,35 @@ impl FontRoles {
     }
 }
 
-struct FontRoles {
+#[derive(Clone)]
+struct FontRoleSet {
     dialogue: Font,
     name: Font,
     ui: Font,
     /// Optional theme v3 faces: [role: dialogue/name/ui][style: bold/italic/bold_italic].
     faces: [[Option<Font>; 3]; 3],
+}
+
+struct FontRoles {
+    dialogue: Font,
+    name: Font,
+    ui: Font,
+    faces: [[Option<Font>; 3]; 3],
+    base: FontRoleSet,
+    choices: std::collections::BTreeMap<String, FontRoleSet>,
+}
+
+impl FontRoles {
+    fn apply_choice(&mut self, id: Option<&str>) {
+        let set = id
+            .and_then(|id| self.choices.get(id))
+            .cloned()
+            .unwrap_or_else(|| self.base.clone());
+        self.dialogue = set.dialogue;
+        self.name = set.name;
+        self.ui = set.ui;
+        self.faces = set.faces;
+    }
 }
 
 impl FontRoles {
@@ -669,11 +707,68 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
             None => faces_for(dialogue_spec),
         },
     ];
+    let base = FontRoleSet {
+        dialogue: dialogue.clone(),
+        name: name.clone(),
+        ui: ui.clone(),
+        faces: faces.clone(),
+    };
+    let mut choices = std::collections::BTreeMap::new();
+    if let Some(theme) = theme {
+        for choice in &theme.fonts.player_choices {
+            let Some(path) = choice.path.as_deref() else {
+                continue;
+            };
+            let Some(bytes) = bundle.asset(path) else {
+                continue;
+            };
+            let Ok(font) = load_ttf_font_from_bytes(bytes) else {
+                continue;
+            };
+            let mut set = base.clone();
+            let mut ch_roles = [false; 3];
+            for role in &choice.roles {
+                match role {
+                    vn_core::theme::FontRole::Dialogue => ch_roles[0] = true,
+                    vn_core::theme::FontRole::Name => ch_roles[1] = true,
+                    vn_core::theme::FontRole::Ui => ch_roles[2] = true,
+                }
+            }
+            if ch_roles[0] {
+                set.dialogue = font.clone();
+            }
+            if ch_roles[1] {
+                set.name = font.clone();
+            }
+            if ch_roles[2] {
+                set.ui = font.clone();
+            }
+            let choice_faces = [
+                Some(load_face(choice.bold.as_ref()))
+                    .filter(Option::is_some)
+                    .flatten(),
+                Some(load_face(choice.italic.as_ref()))
+                    .filter(Option::is_some)
+                    .flatten(),
+                Some(load_face(choice.bold_italic.as_ref()))
+                    .filter(Option::is_some)
+                    .flatten(),
+            ];
+            for (r, enabled) in ch_roles.iter().enumerate() {
+                if *enabled {
+                    set.faces[r] = choice_faces.clone();
+                }
+            }
+            choices.insert(choice.id.clone(), set);
+        }
+    }
     Ok(FontRoles {
         dialogue,
         name,
         ui,
         faces,
+        base,
+        choices,
     })
 }
 
@@ -1232,7 +1327,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 if setting_spec(*selected).is_some() {
                     return Intent::AdjustSetting(*selected, direction);
                 }
-                if matches!(*selected, 1 | 3 | 6) {
+                if matches!(*selected, 1 | 3 | 8 | 9 | 10) {
                     return Intent::ToggleSetting(*selected);
                 }
             }
@@ -1240,7 +1335,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                 match *selected {
                     i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
-                    1 | 3 | 6 => return Intent::ToggleSetting(*selected),
+                    1 | 3 | 8 | 9 | 10 => return Intent::ToggleSetting(*selected),
                     _ => {}
                 }
             }
@@ -1856,7 +1951,11 @@ fn apply<'a>(
             }
         }
         Intent::ToggleSetting(index) => {
-            toggle_setting(&mut persistent.settings, index);
+            if index == 10 {
+                cycle_player_font(&mut persistent.settings, theme);
+            } else {
+                toggle_setting(&mut persistent.settings, index);
+            }
             if index == 1 {
                 ui.auto_wait = 0.0;
             }
@@ -2269,6 +2368,23 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
         9 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
     }
+}
+
+fn cycle_player_font(settings: &mut Settings, theme: &Theme) {
+    let mut ids: Vec<Option<String>> = vec![None];
+    for choice in &theme.fonts.player_choices {
+        if choice.path.is_some() && choice.id != "default" {
+            ids.push(Some(choice.id.clone()));
+        }
+    }
+    if ids.len() <= 1 {
+        return;
+    }
+    let current = ids
+        .iter()
+        .position(|id| id.as_deref() == settings.player_font.as_deref())
+        .unwrap_or(0);
+    settings.player_font = ids[(current + 1) % ids.len()].clone();
 }
 
 /// Consume events until a screen worth showing is reached.
@@ -6241,6 +6357,7 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
         strings.settings.voice_volume.clone(),
         strings.settings.mute_all.clone(),
         strings.settings.reduce_motion.clone(),
+        strings.settings.typeface.clone(),
         strings.menu.back.clone(),
     ]
 }
@@ -6376,6 +6493,27 @@ fn draw_settings(
             },
         );
 
+        if index == 10 {
+            let value_text = settings
+                .player_font
+                .as_deref()
+                .and_then(|id| theme.fonts.player_choices.iter().find(|c| c.id == id))
+                .map(|c| c.label.clone())
+                .unwrap_or_else(|| "Default".into());
+            let text_width = measure_text(&value_text, Some(label_font), value_size, 1.0).width;
+            draw_text_ex(
+                &value_text,
+                row.x + row.w - layout.w(18.0) - text_width,
+                label_y,
+                TextParams {
+                    font: Some(label_font),
+                    font_size: value_size,
+                    color: Color::from_rgba(180, 205, 250, 255),
+                    ..Default::default()
+                },
+            );
+            continue;
+        }
         match setting_spec(index) {
             Some(spec) => {
                 let value = setting_value(settings, index);

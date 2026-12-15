@@ -11,7 +11,7 @@
 mod supported_versions;
 pub use supported_versions::{
     SUPPORTED_ACHIEVEMENTS_VERSION, SUPPORTED_ANIMATIONS_VERSION, SUPPORTED_HOTSPOTS_VERSION,
-    SUPPORTED_SCREENS_VERSION,
+    SUPPORTED_PLAYER_FONTS_VERSION, SUPPORTED_SCREENS_VERSION,
 };
 
 /// Plain text for the interim player before rich-text layout lands (#hpptk6y2):
