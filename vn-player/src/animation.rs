@@ -289,6 +289,61 @@ impl AtlasQueue {
     }
 }
 
+/// Phase for the shared animation instant decision.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum InstantPhase {
+    Running,
+    Settled,
+    Still,
+}
+
+/// One shared decision for which playback state an asset animation starts/resumes in.
+/// `reduce_motion` always wins: `Playback::reduced` (`rest_frame ?? 0`).
+pub fn instant_for(
+    def: &AnimationDef,
+    phase: InstantPhase,
+    still: bool,
+    reduce_motion: bool,
+) -> Playback {
+    if reduce_motion {
+        Playback::reduced(def)
+    } else if phase == InstantPhase::Running && !still {
+        Playback::start(def)
+    } else {
+        Playback::settled(def)
+    }
+}
+
+/// Step one animation instance. Tracks the reduce_motion flag so toggling on
+/// snaps to reduced immediately, and toggling off resumes from a deterministic
+/// start (`Playback::start` while running, `Playback::settled` otherwise).
+#[allow(clippy::too_many_arguments)]
+pub fn step_playback(
+    tracked: Option<(&str, &Playback, bool)>,
+    asset: &str,
+    def: &AnimationDef,
+    phase: InstantPhase,
+    still: bool,
+    reduce_motion: bool,
+    dt_ms: f64,
+    advance: bool,
+) -> (Playback, bool) {
+    let same = tracked.is_some_and(|(path, _, _)| path == asset);
+    let flag_changed = tracked.is_some_and(|(_, _, reduced)| reduced != reduce_motion);
+    let resuming = !same || flag_changed || tracked.is_none();
+    let mut playback = if resuming {
+        instant_for(def, phase, still, reduce_motion)
+    } else {
+        tracked.expect("checked above").1.clone()
+    };
+    if reduce_motion {
+        playback = Playback::reduced(def);
+    } else if phase == InstantPhase::Running && !still && advance && !resuming {
+        playback.advance(def, dt_ms);
+    }
+    (playback, reduce_motion)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,5 +518,50 @@ mod tests {
             br#"{"animations_version":1,"animations":{"a.anim.json":{"atlas":"atlas.png","frames":[]}}}"#
         )
         .is_err());
+    }
+    #[test]
+    fn instant_for_reduce_motion_and_modes() {
+        for mode in [
+            AnimationMode::Once,
+            AnimationMode::Loop,
+            AnimationMode::PingPong,
+        ] {
+            let d = def(mode.clone(), &[50, 50, 50], 1, Some(2));
+            let reduced = instant_for(&d, InstantPhase::Running, false, true);
+            assert_eq!(reduced.frame, 2, "reduce_motion always uses rest_frame");
+            assert!(reduced.done);
+            let running = instant_for(&d, InstantPhase::Running, false, false);
+            let expected_start = if mode == AnimationMode::Once { 0 } else { 1 };
+            assert_eq!(running.frame, expected_start);
+            assert!(!running.done);
+            let settled = instant_for(&d, InstantPhase::Settled, false, false);
+            assert_eq!(settled.frame, d.stop_frame());
+        }
+        let d = def(AnimationMode::Loop, &[50, 50], 0, None);
+        let still = instant_for(&d, InstantPhase::Running, true, false);
+        assert_eq!(still.frame, d.stop_frame());
+    }
+
+    #[test]
+    fn step_playback_toggles_reduce_motion_both_ways() {
+        let d = def(AnimationMode::Loop, &[100, 100, 100, 100], 0, Some(1));
+        let mut tracked: Option<(String, Playback, bool)> = None;
+        let phase = InstantPhase::Running;
+        let run = |tracked: &mut Option<(String, Playback, bool)>, rm: bool, advance: bool| {
+            let tup = tracked.as_ref().map(|(a, p, r)| (a.as_str(), p, *r));
+            let (p, flag) = step_playback(tup, "a.anim.json", &d, phase, false, rm, 100.0, advance);
+            *tracked = Some(("a.anim.json".into(), p.clone(), flag));
+            p.frame
+        };
+        // on: advancing N ms never changes the reduced frame
+        let f1 = run(&mut tracked, true, true);
+        run(&mut tracked, true, true);
+        assert_eq!(run(&mut tracked, true, true), f1);
+        // off: resumes from deterministic start and animates
+        let f_off = run(&mut tracked, false, true);
+        assert_eq!(f_off, Playback::start(&d).frame);
+        assert_ne!(run(&mut tracked, false, true), f_off);
+        // on again: snap back to reduced
+        assert_eq!(run(&mut tracked, true, true), f1);
     }
 }
