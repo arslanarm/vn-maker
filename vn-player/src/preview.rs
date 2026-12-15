@@ -76,6 +76,175 @@ pub struct PreviewStart {
     pub still: bool,
 }
 
+/// Screen shown directly by an editor preview (`?screen=<id>`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewScreen {
+    Title,
+    Settings,
+    Save,
+    Load,
+    Extras,
+    Help,
+    Splash,
+    Game,
+}
+
+/// In-game preview states for the drawer availability rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewState {
+    Normal,
+    Choice,
+    End,
+    NoQuicksave,
+    EmptyBacklog,
+    NothingToSkip,
+}
+
+/// Whether the editor preview should draw the game's drawer quick bar open:
+/// only for an In-game preview whose theme uses `quick_bar.mode = drawer`.
+/// Normal games and the inline/hidden quick bars are unaffected.
+pub fn game_preview_drawer_open(
+    mode: vn_core::theme::QuickMode,
+    screen: Option<PreviewScreen>,
+) -> bool {
+    screen == Some(PreviewScreen::Game) && mode == vn_core::theme::QuickMode::Drawer
+}
+
+/// States the runtime preview can apply today. The other query states are
+/// accepted by the parser but the runtime warns instead of pretending.
+pub fn state_supported(state: PreviewState) -> bool {
+    matches!(state, PreviewState::Normal | PreviewState::NoQuicksave)
+}
+
+/// Plain warning for a parsed but not-yet-implemented game preview state.
+pub fn unsupported_state_warning(state: PreviewState) -> Option<String> {
+    if state_supported(state) {
+        return None;
+    }
+    let name = match state {
+        PreviewState::Normal => "normal",
+        PreviewState::Choice => "choice",
+        PreviewState::End => "end",
+        PreviewState::NoQuicksave => "no_quicksave",
+        PreviewState::EmptyBacklog => "empty_backlog",
+        PreviewState::NothingToSkip => "nothing_to_skip",
+    };
+    Some(format!(
+        "Preview state `{name}` is not supported yet; showing normal."
+    ))
+}
+
+impl PreviewScreen {
+    /// Stable query id, also sent in the preview-ready message.
+    pub fn id(self) -> &'static str {
+        match self {
+            PreviewScreen::Title => "title",
+            PreviewScreen::Settings => "settings",
+            PreviewScreen::Save => "save",
+            PreviewScreen::Load => "load",
+            PreviewScreen::Extras => "extras",
+            PreviewScreen::Help => "help",
+            PreviewScreen::Splash => "splash",
+            PreviewScreen::Game => "game",
+        }
+    }
+}
+
+/// First dialogue/choice step of a scene, used for the In-game preview so the
+/// first frame is a real dialogue line rather than a background-only step.
+pub fn first_narrative_step_id(project: &vn_core::Project, scene_id: &str) -> Option<String> {
+    let scene = project.scene(scene_id)?;
+    scene.steps.iter().find_map(|step| {
+        let id = step.id();
+        (matches!(
+            step,
+            vn_core::model::Step::Line { .. } | vn_core::model::Step::Choice { .. }
+        ) && !id.is_empty())
+        .then(|| id.to_string())
+    })
+}
+
+/// The parsed editor preview intent for a screen preview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScreenIntent {
+    Show {
+        screen: PreviewScreen,
+        state: Option<PreviewState>,
+        audio: bool,
+        still: bool,
+        warning: Option<String>,
+    },
+    Error(String),
+}
+
+/// Parse `?screen=<id>&state=<state>` into a screen preview intent.
+/// `None` when no `screen` key is present (normal game/step preview).
+/// Unknown screen id is a plain error; `state` on a non-game screen (or an
+/// unknown state) is ignored with a warning.
+pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let mut screen = None;
+    let mut state = None;
+    let mut audio = true;
+    let mut still = true;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        let value = percent_decode(value);
+        match key {
+            "screen" if !value.is_empty() => screen = Some(value),
+            "state" if !value.is_empty() => state = Some(value),
+            "audio" => audio = value != "0" && value != "false",
+            "still" => still = value == "1" || value == "true",
+            _ => {}
+        }
+    }
+    let id = screen?;
+    let screen = match id.as_str() {
+        "title" => PreviewScreen::Title,
+        "settings" => PreviewScreen::Settings,
+        "save" => PreviewScreen::Save,
+        "load" => PreviewScreen::Load,
+        "extras" => PreviewScreen::Extras,
+        "help" => PreviewScreen::Help,
+        "splash" => PreviewScreen::Splash,
+        "game" => PreviewScreen::Game,
+        other => {
+            return Some(ScreenIntent::Error(format!(
+                "Unknown preview screen `{other}`. Use title, settings, save, load, extras, help, splash or game."
+            )))
+        }
+    };
+    let mut warning = None;
+    let parsed_state = match state.as_deref() {
+        None => None,
+        Some(raw) if screen != PreviewScreen::Game => {
+            warning = Some(format!(
+                "Preview state `{raw}` is only used with screen=game; ignored."
+            ));
+            None
+        }
+        Some("normal") => Some(PreviewState::Normal),
+        Some("choice") => Some(PreviewState::Choice),
+        Some("end") => Some(PreviewState::End),
+        Some("no_quicksave") => Some(PreviewState::NoQuicksave),
+        Some("empty_backlog") => Some(PreviewState::EmptyBacklog),
+        Some("nothing_to_skip") => Some(PreviewState::NothingToSkip),
+        Some(raw) => {
+            warning = Some(format!("Unknown preview state `{raw}`; using normal."));
+            Some(PreviewState::Normal)
+        }
+    };
+    Some(ScreenIntent::Show {
+        screen,
+        state: parsed_state,
+        audio: audio && !still,
+        still,
+        warning,
+    })
+}
+
 /// Parse the URL query string (`?scene=s&step=opt`) into a start request.
 /// Unknown keys are ignored; `step` only makes sense with `scene`.
 pub fn parse_query(query: &str) -> Option<PreviewStart> {
@@ -170,6 +339,32 @@ pub fn requested() -> Option<PreviewStart> {
     None
 }
 
+/// Parse the page URL's `?screen=` intent (web build only).
+#[cfg(target_arch = "wasm32")]
+pub fn requested_screen_intent() -> Option<ScreenIntent> {
+    let len = unsafe { ffi::vn_preview_query_len() };
+    if len <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; len as usize];
+    let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+    if written < 0 {
+        return None;
+    }
+    buf.truncate(written as usize);
+    parse_screen_intent(&String::from_utf8_lossy(&buf))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn requested_screen_intent() -> Option<ScreenIntent> {
+    None
+}
+
+/// Whether the page URL asks for any editor preview (scene or screen).
+pub fn preview_active() -> bool {
+    requested().is_some() || requested_screen_intent().is_some()
+}
+
 /// Pop one `show_state` request queued by `vn_preview.js` (web preview only).
 pub fn take_request() -> Option<PreviewStart> {
     #[cfg(target_arch = "wasm32")]
@@ -217,12 +412,35 @@ pub fn take_swap_request() -> Result<Option<SwapRequest>, String> {
 /// Whether the preview may load and play sounds. Native builds and exported
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
+    if let Some(ScreenIntent::Show { audio, .. }) = requested_screen_intent() {
+        return audio;
+    }
     requested().map(|start| start.audio).unwrap_or(true)
 }
 
 /// Whether the preview is a still frame (no timers, typewriter or animation).
 pub fn still() -> bool {
+    if let Some(ScreenIntent::Show { still, .. }) = requested_screen_intent() {
+        return still;
+    }
     requested().map(|start| start.still).unwrap_or(false)
+}
+
+/// Tell the wrapper page that the requested preview screen has drawn its
+/// first frame. No-op outside a screen preview.
+pub fn report_ready(screen: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if matches!(requested_screen_intent(), Some(ScreenIntent::Show { .. })) {
+            unsafe {
+                ffi::vn_preview_ready(screen.as_ptr(), screen.len() as u32);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = screen;
+    }
 }
 
 /// Tell the wrapper page that the player could not start or run the story.
@@ -230,7 +448,7 @@ pub fn still() -> bool {
 pub fn report_error(message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
-        if requested().is_some() {
+        if preview_active() {
             unsafe {
                 ffi::vn_preview_error(message.as_ptr(), message.len() as u32);
             }
@@ -260,7 +478,7 @@ pub fn audio_failures() -> u32 {
 pub fn report_audio_warning(message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
-        if requested().is_some() {
+        if preview_active() {
             unsafe {
                 ffi::vn_preview_audio(message.as_ptr(), message.len() as u32);
             }
@@ -296,6 +514,7 @@ mod ffi {
         pub fn vn_preview_stuck(scene_ptr: *const u8, scene_len: u32);
         pub fn vn_preview_end();
         pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
+        pub fn vn_preview_ready(screen_ptr: *const u8, screen_len: u32);
         pub fn vn_preview_audio_failed_count() -> u32;
         pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
         pub fn vn_preview_request_len() -> i32;
@@ -452,5 +671,117 @@ mod tests {
             error.contains("missing.png") || error.to_lowercase().contains("missing"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn screen_preview_query_maps_ids_and_states() {
+        let Some(ScreenIntent::Show {
+            screen,
+            state,
+            still,
+            ..
+        }) = parse_screen_intent("?screen=settings&audio=0&still=1")
+        else {
+            panic!("expected screen intent");
+        };
+        assert_eq!(screen, PreviewScreen::Settings);
+        assert_eq!(state, None);
+        assert!(still);
+        let Some(ScreenIntent::Show {
+            screen,
+            state,
+            warning,
+            ..
+        }) = parse_screen_intent("?screen=game&state=no_quicksave")
+        else {
+            panic!("expected game intent");
+        };
+        assert_eq!(screen, PreviewScreen::Game);
+        assert_eq!(state, Some(PreviewState::NoQuicksave));
+        assert!(warning.is_none());
+        let Some(ScreenIntent::Show {
+            screen,
+            state,
+            warning,
+            ..
+        }) = parse_screen_intent("?screen=extras&state=normal")
+        else {
+            panic!("expected extras intent");
+        };
+        assert_eq!(screen, PreviewScreen::Extras);
+        assert_eq!(state, None);
+        assert!(warning.is_some());
+        assert!(parse_screen_intent("?scene=rooftop").is_none());
+    }
+
+    #[test]
+    fn unknown_screen_is_a_plain_error_and_bad_state_is_a_warning() {
+        let Some(ScreenIntent::Error(message)) = parse_screen_intent("?screen=jukebox") else {
+            panic!("expected error");
+        };
+        assert!(message.contains("Unknown preview screen `jukebox`"));
+        let Some(ScreenIntent::Show { state, warning, .. }) =
+            parse_screen_intent("?screen=game&state=bogus")
+        else {
+            panic!("expected game intent");
+        };
+        assert_eq!(state, Some(PreviewState::Normal));
+        assert!(warning.is_some());
+    }
+
+    #[test]
+    fn unsupported_game_state_warns_instead_of_silently_falling_back() {
+        assert!(state_supported(PreviewState::Normal));
+        assert!(state_supported(PreviewState::NoQuicksave));
+        assert!(unsupported_state_warning(PreviewState::Normal).is_none());
+        for state in [
+            PreviewState::Choice,
+            PreviewState::End,
+            PreviewState::EmptyBacklog,
+            PreviewState::NothingToSkip,
+        ] {
+            assert!(!state_supported(state));
+            assert!(unsupported_state_warning(state)
+                .unwrap()
+                .contains("not supported yet"));
+        }
+    }
+
+    #[test]
+    fn game_preview_starts_at_first_narrative_step_of_demo() {
+        let project = vn_core::files::from_files([
+            (
+                "project.json",
+                r#"{"format_version":7,"title":"T","start_scene":"rooftop"}"#,
+            ),
+            (
+                "scenes/rooftop.json",
+                r#"{"id":"rooftop","title":"R","graph_pos":{"x":0,"y":0},"steps":[{"type":"background","id":"s1","asset":"a.png"},{"type":"music","id":"s2","asset":null},{"type":"line","id":"s4","text":"hello"}],"exit":{"type":"end"}}"#,
+            ),
+        ])
+        .unwrap();
+        assert_eq!(
+            first_narrative_step_id(&project, "rooftop").as_deref(),
+            Some("s4")
+        );
+        assert_eq!(PreviewScreen::Game.id(), "game");
+    }
+
+    #[test]
+    fn game_preview_drawer_open_is_limited_to_drawer_theme_game_preview() {
+        use vn_core::theme::QuickMode;
+        assert!(game_preview_drawer_open(
+            QuickMode::Drawer,
+            Some(PreviewScreen::Game)
+        ));
+        assert!(!game_preview_drawer_open(
+            QuickMode::Drawer,
+            Some(PreviewScreen::Title)
+        ));
+        assert!(!game_preview_drawer_open(QuickMode::Drawer, None));
+        assert!(!game_preview_drawer_open(
+            QuickMode::Inline,
+            Some(PreviewScreen::Game)
+        ));
     }
 }

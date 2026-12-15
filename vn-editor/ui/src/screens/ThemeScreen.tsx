@@ -7,6 +7,9 @@ import { AssetPicker } from "../components/AssetPicker";
 import { FontsEditor } from "../components/FontsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
+import { ScreenPreview } from "./ScreenPreview";
+import { ScreensContentScreen } from "./ScreensContentScreen";
+import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
@@ -36,10 +39,18 @@ export function ThemeScreen() {
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
+  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content">("design");
+  const [previewScreen, setPreviewScreen] = useState<PreviewScreenId>("title");
+  const [gameState, setGameState] = useState<PreviewGameState>("normal");
+  const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (requestedScreensField != null) setWorkspaceMode("content");
+  }, [requestedScreensField]);
 
   useEffect(() => {
     setTheme(themeForEditing(useEditor.getState().snapshot?.theme ?? null));
@@ -80,11 +91,28 @@ export function ThemeScreen() {
   const query = search.trim().toLowerCase();
   const ctx: RenderContext = { theme, assets, change, reset };
 
+  if (workspaceMode === "content") {
+    return (
+      <div>
+        <div className="view-toggle" style={{ marginBottom: 8 }}>
+          <button onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
+          <button className="active" onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+        </div>
+        <ScreensContentScreen />
+      </div>
+    );
+  }
+
   return (
     <div className="theme-layout">
       <section className="panel theme-forms">
         <div className="row spread">
-          <h2>{t("theme.title")}</h2>
+          <div className="view-toggle" style={{ marginBottom: 8 }}>
+            <button className={workspaceMode === "design" ? "active" : ""} onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
+            <button className={String(workspaceMode) === "content" ? "active" : ""} onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+          </div>
+          <h2>{t("shell.tab.theme")}</h2>
+          <h3 style={{ marginTop: 0 }}>{t("theme.title")}</h3>
           <button
             className="small"
             onClick={() => {
@@ -138,10 +166,10 @@ export function ThemeScreen() {
                 setOpenSections((current) =>
                   current[group.id] === isOpen ? current : { ...current, [group.id]: isOpen },
                 );
-                if (isOpen) setPreviewMode(group.id);
+                if (isOpen) { setPreviewMode(group.id); setPreviewScreen(screenForGroup(group.id)); }
               }}
             >
-              <summary onClick={() => setPreviewMode(group.id)}>{t(group.titleKey as Parameters<typeof t>[0])}</summary>
+              <summary onClick={() => { setPreviewMode(group.id); setPreviewScreen(screenForGroup(group.id)); }}>{t(group.titleKey as Parameters<typeof t>[0])}</summary>
               <div className="theme-section-body">
                 {group.id === "fonts" ? (
                   <FontsEditor
@@ -185,10 +213,12 @@ export function ThemeScreen() {
           );
         })}
       </section>
-      <ThemePreview
+      <ScreenPreview
         theme={previewTheme}
-        title={snapshot?.project.meta.title ?? t("theme.yourNovel")}
-        mode={previewMode}
+        screen={previewScreen}
+        gameState={gameState}
+        onScreen={setPreviewScreen}
+        onGameState={setGameState}
       />
     </div>
   );
@@ -962,81 +992,3 @@ function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: 
   );
 }
 
-function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mode: ThemeGroupId | "dialogue" }) {
-  const dialogue = theme.dialogue ?? {};
-  const box = dialogue.box ?? {};
-  const layout = box.layout ?? {};
-  const text = dialogue.text ?? {};
-  const name = dialogue.name?.text ?? {};
-  const titleStyle = theme.title?.title_text ?? {};
-  const subtitleStyle = theme.title?.subtitle_text ?? {};
-  const subtitle = theme.strings?.title?.subtitle ?? "VN-Maker";
-  const opacity = Math.round((box.opacity ?? 0.88) * 255).toString(16).padStart(2, "0");
-  const quickLabels = ["back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map(themeWord);
-  const showTitle = mode === "title";
-  const showChoices = mode === "choices";
-  const showMenu = mode === "menus" || mode === "controls" || mode === "saves";
-
-  return (
-    <section className="panel theme-preview">
-      <div className="row spread">
-        <h3>{t("theme.livePreview")}</h3>
-        <span className="muted">{t("theme.previewDelay")}</span>
-      </div>
-      {showTitle && (
-        <div className="preview-title" style={{ backgroundColor: theme.title?.background_color ?? "#0a0e1a" }}>
-          <div style={{ color: titleStyle.color, fontSize: `${(titleStyle.size ?? 64) / 3}px` }}>{title}</div>
-          <div style={{ color: subtitleStyle.color, fontSize: `${(subtitleStyle.size ?? 24) / 2}px` }}>{subtitle}</div>
-        </div>
-      )}
-      {showChoices && (
-        <div className="preview-choices">
-          {[t("theme.previewChoice1"), t("theme.previewChoice2")].map((choice) => (
-            <div key={choice} style={{ borderColor: theme.choices?.button?.normal?.border?.color }}>
-              {choice}
-            </div>
-          ))}
-        </div>
-      )}
-      {showMenu && (
-        <div className="preview-menu">
-          <h4 style={{ color: theme.menus?.heading?.color }}>{theme.strings?.headings?.pause ?? t("theme.previewPaused")}</h4>
-          <label className="checkbox">
-            <input type="checkbox" checked={false} readOnly /> {theme.strings?.settings?.skip_unread ?? t("theme.previewSkipUnread")}
-          </label>
-          <div className="preview-slider" style={{ background: theme.menus?.slider?.track_color }} />
-        </div>
-      )}
-      {!showTitle && !showChoices && !showMenu && (
-        <>
-          <div className="preview-title" style={{ backgroundColor: theme.title?.background_color ?? "#0a0e1a" }}>
-            <div style={{ color: titleStyle.color, fontSize: `${(titleStyle.size ?? 64) / 3}px` }}>{title}</div>
-            <div style={{ color: subtitleStyle.color, fontSize: `${(subtitleStyle.size ?? 24) / 2}px` }}>{subtitle}</div>
-          </div>
-          <div
-            className="preview-dialogue"
-            style={{
-              ["--box-color" as string]: `${box.color ?? "#080a12"}${opacity}`,
-              borderColor: box.border?.color ?? undefined,
-              borderWidth: `${box.border?.width ?? 0}px`,
-              padding: `${Math.max(4, (box.padding?.top ?? 20) / 4)}px`,
-            }}
-          >
-            <div style={{ color: name.color ?? "#96beff", fontSize: `${(name.size ?? 28) / 2}px` }}>{t("theme.previewSampleName")}</div>
-            <div style={{ color: text.color ?? "#ffffff", fontSize: `${(text.size ?? 30) / 2}px` }}>
-              {t("theme.previewSampleLine")}
-            </div>
-            <div className="preview-quick">
-              {quickLabels.map((label) => (
-                <span key={label}>{label}</span>
-              ))}
-            </div>
-          </div>
-          <p className="muted">
-            {t("theme.previewBox", { width: Math.round((layout.width ?? 0) ? Number(layout.width) : Number(theme.screen?.base_width ?? 1280)), height: layout.height ?? 250 })}
-          </p>
-        </>
-      )}
-    </section>
-  );
-}

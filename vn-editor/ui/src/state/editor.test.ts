@@ -354,7 +354,7 @@ describe("save before export", () => {
       .snapshot!.issues.find((item) => item.kind === "screens_invalid")!;
     expect(issue.field).toBe("jukebox.tracks[0].asset");
     store.getState().focusIssue(issue);
-    expect(store.getState().tab).toBe("screens");
+    expect(store.getState().tab).toBe("theme");
     expect(store.getState().requestedScreensField).toBe("jukebox.tracks[0].asset");
     expect(store.getState().requestedField).toBeNull();
   });

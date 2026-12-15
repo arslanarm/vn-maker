@@ -44,7 +44,7 @@ import type { JukeboxTrack } from "../gen/JukeboxTrack";
 import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
 
-export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "screens" | "problems" | "export";
+export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
 
 export interface EditorState {
@@ -720,7 +720,7 @@ export function createEditorStore(api: EditorApi) {
     focusIssue(issue) {
       if (issue.kind.startsWith("screens_")) {
         set({
-          tab: "screens",
+          tab: "theme",
           requestedScreensField: issue.field || null,
         });
         return;

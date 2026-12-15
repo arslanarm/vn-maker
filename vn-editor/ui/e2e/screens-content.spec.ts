@@ -13,6 +13,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
 
   // Edit an existing help row.
@@ -67,6 +68,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
   await expect(page.locator('[data-screens-field="help[0].rows[0]"]').getByLabel("Action")).toHaveValue(
     "Advance dialogue (edited)",
@@ -117,6 +119,7 @@ test("deleting a referenced achievement clears the jukebox requires_achievement"
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
 
   const track = page.locator('[data-screens-field="jukebox.tracks[1]"]');

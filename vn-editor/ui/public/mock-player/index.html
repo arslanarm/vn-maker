@@ -565,5 +565,41 @@
       });
       postCapabilities();
     </script>
-  </body>
+  
+    <script>
+      (function () {
+        const params = new URLSearchParams(location.search);
+        const screen = params.get("screen");
+        if (!screen) return;
+        const state = params.get("state") || "normal";
+        const stage = document.getElementById("still-stage");
+        const box = "max-width:900px;margin:auto;padding:24px;color:#e7eefc;font:16px system-ui,sans-serif;text-align:center";
+        const btn = "display:inline-block;margin:8px 12px;padding:8px 18px;border:1px solid #6f8fc9;border-radius:8px;background:#1b2740;color:#fff";
+        const panel = "background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:12px;padding:18px;text-align:left;margin:10px 0";
+        let html = "";
+        if (screen === "title") {
+          html = `<div style="${box};padding-top:180px"><h1 style="font-size:46px;margin:0 0 8px">Крыша</h1><p style="color:#9fb4d8">Демо VN-Maker</p><div style="margin-top:36px"><div style="${btn}">New game</div><div style="${btn}">Continue</div><div style="${btn}">Load</div><div style="${btn}">Settings</div><div style="${btn}">Extras</div></div></div>`;
+        } else if (screen === "settings") {
+          html = `<div style="${box}"><h2>Settings</h2><div style="${panel}"><div>Text speed <span style="float:right">50</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:50%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Master volume <span style="float:right">100%</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:100%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Text scale <span style="float:right">1.25×</span></div><div>Fullscreen <span style="float:right">Off</span></div><div style="margin-top:16px"><span style="${btn}">Back</span></div></div></div>`;
+        } else if (screen === "load" || screen === "save") {
+          const slots = [1, 2, 3, 4, 5, 6].map((n) => `<div style="${panel};display:flex;gap:14px;align-items:center"><div style="width:96px;height:54px;background:linear-gradient(#405a86,#1c2942);border-radius:4px"></div><div><b>Slot ${n}</b><div style="color:#9fb4d8">Sample scene — A sample preview line.</div></div></div>`).join("");
+          html = `<div style="${box}"><h2>${screen === "load" ? "Load" : "Save"}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${slots}</div></div>`;
+        } else if (screen === "extras") {
+          html = `<div style="${box}"><h2>Extras</h2><div style="${panel}"><h3 style="margin-top:0">Jukebox</h3><div>Demo theme — Track 1</div><div style="margin-top:10px"><span style="${btn}">Play</span></div></div><div style="${panel}"><h3 style="margin-top:0">Gallery</h3><div style="color:#9fb4d8">Sample extra entry</div></div></div>`;
+        } else if (screen === "help") {
+          html = `<div style="${box}"><h2>Help</h2><div style="${panel}"><p><b>Controls</b></p><p>Click or Space — next line</p><p>Esc — menu</p><p>PageUp — rollback</p></div></div>`;
+        } else if (screen === "splash") {
+          html = `<div style="${box};padding-top:220px"><h1>Studio</h1><p style="color:#9fb4d8">A sample splash screen</p></div>`;
+        } else {
+          const quick = state === "no_quicksave" ? "Backlog · Skip · Auto · Save · Load · Settings" : "Backlog · Skip · Auto · Save · Load · Quick save · Quick load · Settings";
+          html = `<div style="position:absolute;inset:0;background:linear-gradient(#6f9ed8,#cfe4f7)"></div><div style="position:absolute;left:6%;right:6%;bottom:5%;padding:18px 22px;background:rgba(8,10,18,.9);border:2px solid #7896d2;border-radius:10px;color:#fff;font:20px/1.4 system-ui"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div><div style="position:absolute;left:0;right:0;bottom:0;padding:8px;text-align:center;background:rgba(10,14,26,.75);color:#e7eefc;font:13px system-ui">${quick}</div>`;
+        }
+        stage.innerHTML = html;
+        stage.style.display = "block";
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "vn-preview-ready", screen }, "*");
+        }
+      })();
+    </script>
+</body>
 </html>

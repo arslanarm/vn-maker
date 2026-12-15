@@ -221,7 +221,7 @@ theme format change is needed.
 
 ## Editing content in the editor
 
-The editor's **Screens** tab has the Content forms for every `screens.json`
+The editor's **Screens** tab → **Content** mode has the forms for every `screens.json`
 collection; no JSON editing is needed:
 
 - **Splash** — add, remove and reorder entries; edit the multiline text,
@@ -246,3 +246,8 @@ duplicate or malformed id is refused with a message. Validation problems from
 `screens.json` appear inline under the field; clicking a Screens issue in
 **Problems** opens the Screens tab at that item. The form content itself is game
 content and is not translated by the editor.
+
+
+## Editor Screens workspace (Design)
+
+The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms below). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots.
