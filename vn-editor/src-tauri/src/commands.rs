@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
+use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::Project;
 
@@ -268,8 +269,9 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
             format!("`{path}` is not a project folder."),
         ));
     }
-    let (project, theme, assets) = project::read_project_dir(&root).map_err(CommandError::from)?;
-    let snapshot = project::snapshot(&root, project.clone(), theme.clone(), assets)
+    let (project, theme, screens, assets) =
+        project::read_project_dir(&root).map_err(CommandError::from)?;
+    let snapshot = project::snapshot(&root, project.clone(), theme.clone(), screens, assets)
         .map_err(CommandError::from)?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
@@ -285,10 +287,12 @@ pub fn project_save(
     state: State<'_, AppState>,
     project: Project,
     theme: Option<Theme>,
+    screens: Option<Screens>,
 ) -> CommandResult<SaveResult> {
     let root = active_root(&state)?;
     let title = project.meta.title.clone();
-    let result = project::write_project(&root, &project, &theme).map_err(CommandError::from)?;
+    let result =
+        project::write_project(&root, &project, &theme, &screens).map_err(CommandError::from)?;
     let mut active = state.active.lock().unwrap();
     if let Some(active) = active.as_mut() {
         active.project = project;
@@ -395,9 +399,10 @@ pub fn validate_project(
     state: State<'_, AppState>,
     project: Project,
     theme: Option<Theme>,
+    screens: Option<Screens>,
 ) -> CommandResult<ValidationReport> {
     let root = active_root(&state)?;
-    project::validate_project(&root, &project, &theme).map_err(CommandError::from)
+    project::validate_project(&root, &project, &theme, screens.as_ref()).map_err(CommandError::from)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

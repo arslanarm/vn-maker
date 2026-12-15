@@ -16,6 +16,7 @@ import type {
   Theme,
 } from "../api/types";
 import type { Project } from "../gen/Project";
+import type { Screens } from "../gen/Screens";
 import type { Exit } from "../gen/Exit";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
@@ -33,6 +34,7 @@ import {
   updateScene,
 } from "../scene/model";
 import type { StepType } from "../scene/model";
+import { cloneScreens, patchScreensData } from "../project/screens";
 
 export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
@@ -40,6 +42,9 @@ export type SceneView = "editor" | "graph";
 export interface EditorState {
   api: EditorApi;
   snapshot: ProjectSnapshot | null;
+  /// Plain-data screens.json slice (mirrored in snapshot.screens); patching it
+  /// never mutates existing objects/arrays so undo snapshots stay valid.
+  screens: Screens | null;
   path: string | null;
   recent: RecentProject[];
   infoMock: boolean;
@@ -83,6 +88,10 @@ export interface EditorState {
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
+  getScreens(): Screens | null;
+  setScreens(screens: Screens | null): void;
+  patchScreens(patch: Partial<Screens> | ((screens: Screens) => Screens)): void;
+  updateScreens(screens: Screens | null): void;
   validateNow(): Promise<void>;
   addScene(): string;
   deleteScene(sceneId: string): void;
@@ -124,6 +133,7 @@ export function createEditorStore(api: EditorApi) {
   return create<EditorState>((set, get) => ({
     api,
     snapshot: null,
+    screens: null,
     path: null,
     recent: [],
     infoMock: true,
@@ -176,6 +186,7 @@ export function createEditorStore(api: EditorApi) {
         const snapshot = await api.projectOpen(path);
         set({
           snapshot,
+          screens: snapshot.screens ?? null,
           path,
           dirty: false,
           saving: false,
@@ -194,6 +205,7 @@ export function createEditorStore(api: EditorApi) {
         const snapshot = await api.projectCreate(req);
         set({
           snapshot,
+          screens: snapshot.screens ?? null,
           path: req.parent_dir,
           dirty: false,
           saving: false,
@@ -214,6 +226,7 @@ export function createEditorStore(api: EditorApi) {
         await api.projectSave({
           project: snapshot.project,
           theme: snapshot.theme,
+          screens: snapshot.screens,
         });
         set({ saving: false, dirty: false, notice: t("notice.saved") });
         return true;
@@ -239,6 +252,38 @@ export function createEditorStore(api: EditorApi) {
       });
       scheduleValidation(get);
     },
+    getScreens() {
+      return get().snapshot?.screens ?? get().screens;
+    },
+    setScreens(screens) {
+      const snapshot = get().snapshot;
+      if (!snapshot) return;
+      const next = screens === null ? null : cloneScreens(screens);
+      set({
+        screens: next,
+        snapshot: { ...snapshot, screens: next },
+        dirty: true,
+        notice: null,
+        error: null,
+      });
+      scheduleValidation(get);
+    },
+    patchScreens(patch) {
+      const snapshot = get().snapshot;
+      if (!snapshot) return;
+      const next = patchScreensData(snapshot.screens ?? get().screens ?? null, patch);
+      set({
+        screens: next,
+        snapshot: { ...snapshot, screens: next },
+        dirty: true,
+        notice: null,
+        error: null,
+      });
+      scheduleValidation(get);
+    },
+    updateScreens(screens) {
+      get().setScreens(screens);
+    },
     async validateNow() {
       const { snapshot, api } = get();
       if (!snapshot) return;
@@ -250,13 +295,18 @@ export function createEditorStore(api: EditorApi) {
         const report = await api.validateProject({
           project: snapshot.project,
           theme: snapshot.theme,
+          screens: snapshot.screens,
         });
         const current = get().snapshot;
         if (!current || current.project !== snapshot.project) return;
         set({
           snapshot: {
             ...current,
-            issues: [...report.issues, ...report.theme_issues],
+            issues: [
+              ...report.issues,
+              ...report.theme_issues,
+              ...(report.screens_issues ?? []),
+            ],
           },
         });
       } catch (error) {
@@ -522,6 +572,11 @@ export function createEditorStore(api: EditorApi) {
       set({ sceneView: view });
     },
     focusIssue(issue) {
+      if (issue.kind.startsWith("screens_")) {
+        // TODO(screens-content): focus the Content form once the Screens
+        // workspace lands; for now clicking a screens issue is a no-op.
+        return;
+      }
       if (issue.kind.startsWith("theme_")) {
         set({ tab: "theme" });
         return;
