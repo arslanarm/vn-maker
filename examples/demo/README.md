@@ -9,6 +9,9 @@ The Jukebox tracks reuse the demo's existing CC0 audio listed in `ASSETS.md`:
 - `Completion Sound` (`assets/audio/chime.mp3`, requires the `rooftop_talk`
   achievement, so it shows as locked/`???` until that achievement unlocks).
 
+`theme-adv.json` is the same theme switched to ADV dialogue + the drawer quick
+menu for trying those features (see `docs/authoring-screens.md`).
+
 Pack/run normally:
 
 ```

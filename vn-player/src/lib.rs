@@ -21,6 +21,7 @@ pub fn display_text(text: &str) -> String {
 }
 
 pub mod headless;
+pub mod ingame;
 pub mod jukebox;
 pub mod preview;
 pub mod storage;

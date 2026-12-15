@@ -1252,8 +1252,16 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
         &strings.quick.quicksave,
         &strings.quick.quickload,
         &strings.quick.settings,
+        &strings.quick.menu,
     ] {
         add(&mut out, style_role(quick_style, FontRole::Ui), text);
+    }
+    if theme.dialogue.mode == vn_core::theme::DialogueMode::Adv {
+        let adv = &theme.dialogue.adv;
+        let adv_role = style_role(&adv.text_style, FontRole::Dialogue);
+        add(&mut out, adv_role, &adv.quote_open);
+        add(&mut out, adv_role, &adv.quote_close);
+        add(&mut out, adv_role, &adv.continue_indicator.glyph);
     }
     for button in &theme.quick_bar.buttons {
         if let Some(label) = &button.label {
