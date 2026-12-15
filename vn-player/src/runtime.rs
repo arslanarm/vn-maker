@@ -3249,11 +3249,7 @@ fn sprite_hide(
 
 struct InsertAnim {
     state: vn_core::model::InsertState,
-    elapsed_ms: f64,
-    duration_ms: f64,
-    kind: vn_core::model::TransitionKind,
-    easing: vn_core::model::Easing,
-    scale_from: f64,
+    trans: crate::element_transitions::ElementTransition,
     exiting: bool,
 }
 
@@ -3261,17 +3257,36 @@ thread_local! {
     static INSERTS: RefCell<Vec<InsertAnim>> = const { RefCell::new(Vec::new()) };
 }
 
+fn insert_from_state(
+    tr: vn_core::model::TransitionKind,
+) -> crate::element_transitions::ElementState {
+    use crate::element_transitions::ElementState;
+    use vn_core::model::TransitionKind;
+    let mut from = ElementState::default();
+    if matches!(tr, TransitionKind::Fade | TransitionKind::FadeZoom) {
+        from.alpha = 0.0;
+    }
+    if matches!(tr, TransitionKind::Slide | TransitionKind::Push) {
+        from.x = 1.0;
+    }
+    from
+}
+
 fn inserts_reset(visual: &vn_core::story::VisualState) {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
     let mut list = Vec::new();
     for id in &visual.insert_order {
         if let Some(state) = visual.inserts.get(id) {
+            let tr = vn_core::transitions::ResolvedTransition::default();
             list.push(InsertAnim {
                 state: state.clone(),
-                elapsed_ms: 0.0,
-                duration_ms: 0.0,
-                kind: vn_core::model::TransitionKind::None,
-                easing: vn_core::model::Easing::Linear,
-                scale_from: 0.85,
+                trans: ElementTransition::start(
+                    tr,
+                    ElementContext::Insert,
+                    ElementState::default(),
+                    ElementState::default(),
+                    true,
+                ),
                 exiting: false,
             });
         }
@@ -3285,27 +3300,46 @@ fn insert_show(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
-    let duration = if instant { 0.0 } else { tr.duration_ms };
+    let from = insert_from_state(tr.kind);
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
         list.retain(|a| a.state.insert != state.insert || a.exiting);
-        if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert) {
-            existing.state = state;
-            existing.elapsed_ms = 0.0;
-            existing.duration_ms = duration;
-            existing.kind = tr.kind;
-            existing.easing = tr.easing;
-            existing.scale_from = tr.scale_from;
+        let start = if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert)
+        {
+            let current = existing.trans.current;
+            existing.state = state.clone();
             existing.exiting = false;
+            let mut next_from = from;
+            next_from.x += current.x;
+            next_from.y += current.y;
+            next_from.scale = current.scale;
+            next_from.alpha = if matches!(
+                tr.kind,
+                vn_core::model::TransitionKind::Fade | vn_core::model::TransitionKind::FadeZoom
+            ) {
+                0.0
+            } else {
+                current.alpha
+            };
+            next_from
+        } else {
+            from
+        };
+        let anim = ElementTransition::start(
+            tr,
+            ElementContext::Insert,
+            start,
+            ElementState::default(),
+            instant,
+        );
+        if let Some(existing) = list.iter_mut().find(|a| a.state.insert == state.insert) {
+            existing.trans = anim;
         } else {
             list.push(InsertAnim {
                 state,
-                elapsed_ms: 0.0,
-                duration_ms: duration,
-                kind: tr.kind,
-                easing: tr.easing,
-                scale_from: tr.scale_from,
+                trans: anim,
                 exiting: false,
             });
         }
@@ -3318,24 +3352,33 @@ fn insert_hide(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
     TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("insert:{insert}")));
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
-    let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
         if let Some(a) = list
             .iter_mut()
             .find(|a| a.state.insert == insert && !a.exiting)
         {
-            if duration <= 0.0 {
+            let current = a.trans.current;
+            let target = ElementState {
+                alpha: 0.0,
+                scale: tr.scale_to as f32,
+                ..current
+            };
+            let anim = ElementTransition::start(
+                tr.clone(),
+                ElementContext::Hide,
+                current,
+                target,
+                instant,
+            );
+            if anim.finished {
                 list.retain(|a| a.state.insert != insert);
             } else {
                 a.exiting = true;
-                a.elapsed_ms = 0.0;
-                a.duration_ms = duration;
-                a.kind = tr.kind;
-                a.easing = tr.easing;
-                a.scale_from = tr.scale_to;
+                a.trans = anim;
             }
         }
     });
@@ -3355,26 +3398,17 @@ fn draw_inserts(
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
         for a in list.iter_mut() {
-            if instant && a.duration_ms > 0.0 {
-                a.elapsed_ms = a.duration_ms;
-            } else if a.duration_ms > 0.0 {
-                a.elapsed_ms = (a.elapsed_ms + dt_ms.max(0.0)).min(a.duration_ms);
-            }
+            a.trans.tick(dt_ms, instant || reduce_motion);
         }
-        list.retain(|a| !(a.exiting && a.elapsed_ms >= a.duration_ms));
+        list.retain(|a| !(a.exiting && a.trans.finished));
         let mut order: Vec<usize> = (0..list.len()).collect();
         order.sort_by_key(|&i| (list[i].state.z, i));
         for index in order {
             let a = &list[index];
             let state = &a.state;
-            let t = if a.duration_ms <= 0.0 {
-                1.0
-            } else {
-                a.elapsed_ms / a.duration_ms
-            };
-            let t = crate::inserts::ease(a.easing, t);
-            let (alpha, scale) =
-                crate::inserts::transition_factors(a.kind, t, a.exiting, a.scale_from);
+            let ef = a.trans.frame();
+            let alpha = ef.alpha;
+            let scale = ef.scale as f64;
             let talk = talk_frame_for(
                 bundle,
                 textures,
@@ -3446,8 +3480,8 @@ fn draw_inserts(
             }
             let outer_w = w * scale as f32;
             let outer_h = h * scale as f32;
-            let cx = state.position.x as f32 * sw;
-            let cy = state.position.y as f32 * sh;
+            let cx = state.position.x as f32 * sw + ef.x * sw;
+            let cy = state.position.y as f32 * sh + ef.y * sh;
             let outer = Area {
                 x: cx - outer_w / 2.0,
                 y: cy - outer_h / 2.0,
@@ -3513,7 +3547,7 @@ fn draw_inserts(
                     h: dh,
                 };
                 let mut tint = WHITE;
-                tint.a = (style.opacity * alpha) as f32;
+                tint.a = (style.opacity * alpha as f64) as f32;
                 if let Some((_, def, frame)) = &anim {
                     draw_animation_frame(
                         tex,
