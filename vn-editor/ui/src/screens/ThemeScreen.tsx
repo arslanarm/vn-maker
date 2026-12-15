@@ -41,9 +41,19 @@ function decorationRoot(group: ThemeGroupId): string | null {
 
 function buttonRootsForGroup(group: ThemeGroupId): string[] {
   if (group === "title") return ["title.button"];
-  if (group === "menus") return ["menus.button", "menus.chrome.side_tab.style", "menus.chrome.close_button.style"];
+  if (group === "menus") return [
+    "menus.button",
+    "menus.chrome.side_tab.style",
+    "menus.chrome.close_button.style",
+    "extras.tabs.style",
+    "extras.jukebox.transport_style",
+    "help.tabs.style",
+  ];
   if (group === "quick_bar") return ["quick_bar.button", "quick_bar.drawer.handle.style"];
   if (group === "choices") return ["choices.button"];
+  if (group === "controls") return ["options.tabs.style"];
+  if (group === "saves") return ["save_slots.pages.page_arrows"];
+  if (group === "hotspots_captions") return ["hotspots.hint_button.style"];
   return [];
 }
 
@@ -683,6 +693,7 @@ const ENUMS: Record<string, string[]> = {
 };
 
 function enumOptions(path: string): string[] | undefined {
+  if (path.endsWith(".variant")) return ["box", "text", "image"];
   if (path === "dialogue.mode") return ["box", "adv"];
   if (path === "quick_bar.mode") return ["inline", "drawer", "hidden"];
   if (path === "save_slots.layout") return ["list", "grid"];

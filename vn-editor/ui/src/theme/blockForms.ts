@@ -15,12 +15,13 @@ export interface DecorationValue {
 
 export function defaultDecoration(): DecorationValue {
   return {
+    color: "#e0a060",
     anchor: "center",
-    position: { x: 0, y: 0 },
-    width: 0,
-    height: 0,
-    opacity: 1,
-    layer: "back",
+    position: { x: 0.5, y: 0.5 },
+    width: 200,
+    height: 200,
+    opacity: 0.35,
+    layer: "front",
   };
 }
 

@@ -57,12 +57,12 @@ export function DecorationList({
             <span>{t("design.dAnchor")}</span>
             <select value={item.anchor} onChange={(e) => set(index, { anchor: e.target.value })}>
               {["center", "top_left", "top", "top_right", "left", "right", "bottom_left", "bottom", "bottom_right"].map((v) => (
-                <option key={v} value={v}>{v}</option>
+                <option key={v} value={v}>{t((`design.anchor.${v}`) as Parameters<typeof t>[0])}</option>
               ))}
             </select>
           </label>
           <label className="theme-field">
-            <span>X / Y</span>
+            <span>{t("design.xy")}</span>
             <div className="theme-composite-row">
               <input type="number" step={0.01} value={item.position.x} onChange={(e) => set(index, { position: { ...item.position, x: Number(e.target.value) } })} />
               <input type="number" step={0.01} value={item.position.y} onChange={(e) => set(index, { position: { ...item.position, y: Number(e.target.value) } })} />
@@ -82,7 +82,7 @@ export function DecorationList({
           <label className="theme-field">
             <span>{t("design.dLayer")}</span>
             <select value={item.layer} onChange={(e) => set(index, { layer: e.target.value })}>
-              {["back", "front"].map((v) => <option key={v} value={v}>{v}</option>)}
+              {["back", "front"].map((v) => <option key={v} value={v}>{t((`design.layer.${v}`) as Parameters<typeof t>[0])}</option>)}
             </select>
           </label>
           <label className="theme-field">
@@ -93,7 +93,7 @@ export function DecorationList({
             <div className="theme-composite-row">
               {(["left", "right", "top", "bottom"] as const).map((side) => (
                 <label key={side} className="theme-axis">
-                  <span>{side}</span>
+                  <span>{t((`design.slice.${side}`) as Parameters<typeof t>[0])}</span>
                   <input type="number" min={0} value={item.slice![side]} onChange={(e) => set(index, { slice: { ...item.slice!, [side]: Math.max(0, Math.round(Number(e.target.value))) } })} />
                 </label>
               ))}
@@ -131,7 +131,9 @@ export function ChromeOptionButtons({
               onChange({ ...chrome, [key]: present ? null : structuredClone(CHROME_OPTION_DEFAULTS[key]) })
             }
           >
-            {present ? t("design.removeOptional", { name: key }) : t("design.addOptional", { name: key })}
+            {present
+              ? t("design.removeOptional", { name: t((`design.optional.${key}`) as Parameters<typeof t>[0]) })
+              : t("design.addOptional", { name: t((`design.optional.${key}`) as Parameters<typeof t>[0]) })}
           </button>
         );
       })}
@@ -167,10 +169,10 @@ export function ButtonStyleEditor({
   return (
     <div className="theme-subgroup" data-design-block="button-style" data-theme-path={path}>
       <div className="row spread">
-        <strong>{path}</strong>
+        <strong>{t("design.buttonStyle")}</strong>
         <div className="row">
           <select aria-label={t("design.buttonVariant")} value={String(button.variant ?? "box")} onChange={(e) => onChange({ ...button, variant: e.target.value })}>
-            {["box", "text", "image"].map((v) => <option key={v} value={v}>{v}</option>)}
+            {["box", "text", "image"].map((v) => <option key={v} value={v}>{t((`design.variant.${v}`) as Parameters<typeof t>[0])}</option>)}
           </select>
           <button type="button" className="small" onClick={onReset}>{t("common.resetSection")}</button>
         </div>
@@ -215,7 +217,7 @@ export function ButtonStyleEditor({
         <div className="theme-composite-row">
           {(["left", "right", "top", "bottom", "scale"] as const).map((side) => (
             <label key={side} className="theme-axis">
-              <span>{side}</span>
+              <span>{t((`design.slice.${side}`) as Parameters<typeof t>[0])}</span>
               <input type="number" min={side === "scale" ? 1 : 0} value={Number(style.slice?.[side] ?? (side === "scale" ? 1 : 0))} onChange={(e) => patch({ slice: { ...(style.slice ?? { left: 0, right: 0, top: 0, bottom: 0, scale: 1 }), [side]: Math.max(side === "scale" ? 1 : 0, Math.round(Number(e.target.value))) } })} />
             </label>
           ))}
