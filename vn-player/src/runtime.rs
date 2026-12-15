@@ -7040,7 +7040,6 @@ fn draw_world(
             fonts,
             theme,
             layout,
-            persistent.settings.text_scale,
             bundle,
             textures,
             sw,
