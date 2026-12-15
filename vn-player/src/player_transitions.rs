@@ -501,6 +501,12 @@ mod tests {
     }
 
     #[test]
+    fn click_finishes_rule() {
+        assert!(click_finishes(true));
+        assert!(!click_finishes(false));
+    }
+
+    #[test]
     fn rt_fallback_decision() {
         assert!(world_rt_available(1280.0, 720.0, false));
         assert!(!world_rt_available(1280.0, 720.0, true));
