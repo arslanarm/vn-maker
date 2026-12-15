@@ -59,6 +59,11 @@ Playback details:
   looping.
 - The player preloads the animations a scene needs; if an atlas is missing it
   shows the rest frame and loads it in the background.
+- During scene and background transitions, the incoming animated background and
+  incoming scene sprites keep their animation clocks running (the transition
+  composites live frames each frame). The outgoing scene stays as a frozen
+  capture, and an outgoing animated background shows its frame captured when
+  the background transition started.
 - **Reduce motion** shows the rest/first frame (`rest_frame ?? 0`) instead of animating. Toggling it at runtime applies immediately: on snaps every animation to its rest frame; off resumes from the deterministic new/start state (`loop_start` for loops, frame 0 for once), not from where it stopped.
 - Saving never stores animation phase: after loading or rolling back, `once`
   animations show their rest/last frame and loops start at their `loop_start`
