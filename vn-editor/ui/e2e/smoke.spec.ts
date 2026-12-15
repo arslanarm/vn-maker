@@ -135,7 +135,7 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
 test("theme search and slider update the live preview", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
   const search = page.getByLabel("Search theme settings");
   await search.fill("opacity");
   await expect(page.getByText("Window title", { exact: true })).toBeHidden();
@@ -167,7 +167,7 @@ test("theme search and slider update the live preview", async ({ page }) => {
 test("theme tab and mock preview bridge: ended, stuck and error", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   const color = page.locator('.theme-forms input[type="color"]').first();
   await color.fill("#ff0000");

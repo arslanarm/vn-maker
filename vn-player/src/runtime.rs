@@ -193,7 +193,14 @@ async fn run_loaded(
 
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
-    ui.has_quick_save = store.load_quick().is_some();
+    ui.has_quick_save = match preview_screen {
+        Some((
+            crate::preview::PreviewScreen::Game,
+            Some(crate::preview::PreviewState::NoQuicksave),
+        )) => false,
+        Some((crate::preview::PreviewScreen::Game, _)) => true,
+        _ => store.load_quick().is_some(),
+    };
     ui.has_any_save = store.latest_slot().is_some();
     anim_reset(if crate::preview::still() {
         AnimPhase::Still

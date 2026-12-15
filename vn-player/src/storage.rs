@@ -1252,4 +1252,17 @@ mod project_id_tests {
             );
         }
     }
+
+    #[test]
+    fn preview_store_never_reads_or_writes_game_storage() {
+        let store = Store::preview();
+        assert_eq!(store.game_id(), "__preview__");
+        let mut p = Persistent::default();
+        p.settings.text_scale = 1.5;
+        store.save_persistent(&p).unwrap();
+        assert_eq!(store.load_persistent(), Persistent::default());
+        assert!(store.load_quick().is_none());
+        assert!(store.save_quick_thumbnail(&[1, 2, 3]).is_ok());
+        assert!(store.load_quick_thumbnail().is_none());
+    }
 }
