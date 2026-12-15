@@ -87,6 +87,7 @@ fn take_web_bundle() -> Result<Vec<u8>, String> {
 #[cfg(target_arch = "wasm32")]
 extern "C" {
     fn vn_loader_ready();
+    fn vn_loader_error(message_ptr: *const u8, message_len: u32);
 }
 
 /// Load `game.vnb` (downloaded by `vn_bundle.js`) and run the game (web build).
@@ -839,6 +840,10 @@ fn capture_screenshot_file(_store: &Store) -> Result<ScreenshotOutcome, String> 
 /// A simple centred message screen for fatal load errors (no panic).
 async fn error_screen(message: &str) {
     crate::preview::report_error(message);
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        vn_loader_error(message.as_ptr(), message.len() as u32);
+    }
     loop {
         clear_background(Color::from_rgba(20, 8, 12, 255));
         let font_size = 28;

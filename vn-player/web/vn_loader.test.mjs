@@ -31,3 +31,11 @@ test("phase labels name both downloads", () => {
   assert.equal(loader.phaseLabel("wasm"), "Loading game engine");
   assert.equal(loader.phaseLabel("ready"), "Starting game");
 });
+
+test("compressed responses report an unknown total", () => {
+  assert.equal(loader.contentLengthForProgress("1024", "gzip"), 0);
+  assert.equal(loader.contentLengthForProgress("1024", "br, gzip"), 0);
+  assert.equal(loader.contentLengthForProgress("1024", "identity"), 1024);
+  assert.equal(loader.contentLengthForProgress("1024", ""), 1024);
+  assert.equal(loader.contentLengthForProgress(null, null), 0);
+});

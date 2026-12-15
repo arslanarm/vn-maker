@@ -61,7 +61,8 @@
   fetch(e)
     .then(function (response) {
       if (!response.ok) throw new Error("Could not load " + e + ": HTTP " + response.status);
-      var total = Number(response.headers.get("Content-Length") || 0);
+      var encoding = (response.headers.get("Content-Encoding") || "").trim().toLowerCase();
+      var total = encoding && encoding !== "identity" ? 0 : Number(response.headers.get("Content-Length") || 0);
       if (!response.body || typeof response.body.getReader !== "function") {
         return response.arrayBuffer().then(function (buffer) {
           onProgress(buffer.byteLength, total || buffer.byteLength);

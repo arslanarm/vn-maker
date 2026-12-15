@@ -10,7 +10,7 @@ Files:
 | `vn_screenshot.js` | screenshot download bridge (`vn_screenshot_download`: Blob + `<a download>`) |
 | `vn_preview.js` | editor preview bridge: reads `?scene=`/`?step=` and posts stuck/end messages |
 | `vn_loader.js` | pure progress formatting helpers for the loading overlay (`vn_loader.test.mjs` tests them with `node --test`) |
-| `vn_bundle.js` | streams `game.vnb` with progress and hands the bytes to wasm (`vn_bundle_len` / `vn_bundle_read` / `vn_loader_ready`) |
+| `vn_bundle.js` | streams `game.vnb` with progress and hands the bytes to wasm (`vn_bundle_len` / `vn_bundle_read` / `vn_loader_ready` / `vn_loader_error`) |
 
 The served folder needs `index.html`, `vn-player.wasm`, `game.vnb` and the JS
 files together. `index.html` first downloads `game.vnb` with streaming progress
@@ -18,8 +18,12 @@ files together. `index.html` first downloads `game.vnb` with streaming progress
 hands the bundle bytes to Rust through `vn_bundle.js` (no second network
 request). After the wasm copy the JS reference is dropped. The player calls
 `vn_loader_ready` after its first presented frame, which hides the overlay.
-A failed request (for example 404 on `game.vnb` or the wasm) shows a plain error
-and a Reload button. The overlay colours and optional title background come
+A failed request (for example 404 on `game.vnb` or the wasm), a player error
+before the first frame (damaged bundle, fonts/theme, start story) and uncaught
+errors/OOM traps while the overlay is visible all show a plain error and a Reload
+button instead of leaving the loading screen. Compressed responses
+(`Content-Encoding: gzip`/`br`) report an unknown total, so the bar stays
+indeterminate rather than using the compressed `Content-Length`. The overlay colours and optional title background come
 from the project theme at export (`title.background_color`, `menus.heading.color`,
 `menus.button.normal.border.color` or `menus.button.hover.color`, and
 `title.background` only when ≤ 300 KB); exported games keep the defaults

@@ -38,6 +38,15 @@
     };
   }
 
+  // Content-Length counts compressed bytes when Content-Encoding is set, so
+  // progress against it would be meaningless; treat the total as unknown.
+  function contentLengthForProgress(contentLength, contentEncoding) {
+    var encoding = String(contentEncoding || "").trim().toLowerCase();
+    if (encoding && encoding !== "identity") return 0;
+    var value = Number(contentLength) || 0;
+    return value > 0 ? value : 0;
+  }
+
   function phaseLabel(phase) {
     if (phase === "bundle") return "Downloading game data";
     if (phase === "wasm") return "Loading game engine";
@@ -48,6 +57,7 @@
   return {
     formatMegabytes: formatMegabytes,
     formatProgress: formatProgress,
+    contentLengthForProgress: contentLengthForProgress,
     phaseLabel: phaseLabel,
   };
 });

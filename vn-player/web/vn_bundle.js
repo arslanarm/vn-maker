@@ -21,7 +21,10 @@
             "Could not load game.vnb: HTTP " + response.status + (response.statusText ? " " + response.statusText : "")
           );
         }
-        var total = Number(response.headers.get("Content-Length") || 0);
+        var total = window.VnLoader.contentLengthForProgress(
+          response.headers.get("Content-Length"),
+          response.headers.get("Content-Encoding")
+        );
         if (!response.body || typeof response.body.getReader !== "function") {
           return response.arrayBuffer().then(function (buffer) {
             if (options.onProgress) options.onProgress(buffer.byteLength, total || buffer.byteLength);
@@ -81,6 +84,16 @@
         if (typeof window.vnLoaderOnReady === "function") {
           try {
             window.vnLoaderOnReady();
+          } catch (e) {}
+        }
+      };
+      // The player hit a fatal error before its first frame: show it in the
+      // overlay (with Reload) instead of leaving the loading screen at 100%.
+      importObject.env.vn_loader_error = function (messagePtr, messageLen) {
+        var message = UTF8ToString(messagePtr, messageLen);
+        if (typeof window.vnLoaderShowError === "function") {
+          try {
+            window.vnLoaderShowError(message);
           } catch (e) {}
         }
       };

@@ -206,8 +206,9 @@ Help):
 The exported browser game shows a loading overlay before the first game frame:
 the project title, a progress bar with percent and MB loaded/total (indeterminate
 when the server sends no `Content-Length`), then the game. A failed download
-shows a plain error message and a Reload button; `prefers-reduced-motion`
-disables the indeterminate animation.
+shows a plain error message and a Reload button; a damaged/unsupported bundle
+(or another player error before the first frame) is shown in the same overlay
+with Reload; `prefers-reduced-motion` disables the indeterminate animation.
 
 The look comes from the project, filled in at export: the title from
 `project.json`; the background from `theme.title.background_color`; text from
