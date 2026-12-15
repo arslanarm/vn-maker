@@ -62,6 +62,18 @@ pub fn fit_for_size(image: &RgbaImage, large: bool) -> Option<Vec<u8>> {
     )
 }
 
+/// Resize a captured game frame to the theme's thumbnail width (160 small /
+/// 320 large) and encode it under the byte cap, preserving aspect ratio.
+pub fn encode_frame_for_size(frame: &RgbaImage, large: bool) -> Option<Vec<u8>> {
+    if frame.width() == 0 || frame.height() == 0 {
+        return None;
+    }
+    let width = if large { 320 } else { 160 };
+    let height = ((width as u64 * frame.height() as u64 / frame.width() as u64) as u32).max(1);
+    let resized = image::imageops::resize(frame, width, height, FilterType::Triangle);
+    fit_for_size(&resized, large)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,5 +102,18 @@ mod tests {
             assert!(out.len() <= cap, "{} > {cap}", out.len());
         }
         assert!(fit_thumbnail(&RgbaImage::new(0, 0), 100).is_none());
+    }
+
+    #[test]
+    fn noisy_full_hd_frame_stays_under_small_and_large_caps() {
+        let frame = noisy(1920, 1080);
+        for (large, cap) in [(false, SMALL_CAP_BYTES), (true, LARGE_CAP_BYTES)] {
+            let out = encode_frame_for_size(&frame, large).expect("encoded");
+            assert_eq!(&out[..2], &[0xFF, 0xD8], "JPEG magic");
+            assert!(out.len() <= cap, "{} > {cap}", out.len());
+            let decoded = image::load_from_memory(&out).expect("decodes").to_rgba8();
+            assert_eq!(decoded.width(), if large { 320 } else { 160 });
+            assert_eq!(decoded.height(), if large { 180 } else { 90 });
+        }
     }
 }

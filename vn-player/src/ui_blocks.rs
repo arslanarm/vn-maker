@@ -490,6 +490,133 @@ pub fn reflection_rect(logo: Area, reflection: &LogoReflection, layout: &UiLayou
     }
 }
 
+/// Which save/load page element a point hits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavePageHit {
+    PrevArrow,
+    NextArrow,
+    Tab(usize),
+    Card(usize),
+}
+
+/// One geometry for the paged save/load screen: cards, page tabs and arrows.
+/// Drawing, mouse hit-testing and keyboard focus all use these same rects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavePagesGeometry {
+    pub grid_area: Area,
+    pub cards: Vec<Area>,
+    pub prev_arrow: Area,
+    pub next_arrow: Area,
+    pub tabs: Vec<Area>,
+}
+
+fn area_contains(area: &Area, x: f32, y: f32) -> bool {
+    x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h
+}
+
+pub fn save_pages_geometry(
+    area: Area,
+    layout: &UiLayout,
+    columns: u32,
+    rows: u32,
+    grid: &GridSpec,
+    page_count: usize,
+    slots_on_page: usize,
+) -> SavePagesGeometry {
+    let grid_top = area.y + area.h * 0.16;
+    let arrow_h = layout.h(40.0);
+    let tabs_y = area.y + area.h - layout.h(96.0);
+    let grid_bottom = (tabs_y - layout.h(12.0)).max(grid_top + 1.0);
+    let grid_w = (area.w * 0.78).min(layout.w(920.0)).max(1.0);
+    let grid_x = area.x + (area.w - grid_w) * 0.5;
+    let grid_area = Area {
+        x: grid_x,
+        y: grid_top,
+        w: grid_w,
+        h: (grid_bottom - grid_top).max(1.0),
+    };
+    let cols = columns.max(1);
+    let row_count = rows.max(1);
+    let spec = GridSpec {
+        columns: cols,
+        rows: row_count,
+        ..grid.clone()
+    };
+    let cell_count = (cols * row_count) as usize;
+    let cells = grid_rects(grid_area, &spec, cell_count, layout);
+    let cards = if slots_on_page <= 1 && !cells.is_empty() {
+        let cell = cells[0];
+        vec![Area {
+            x: grid_area.x + (grid_area.w - cell.w) * 0.5,
+            y: grid_area.y + (grid_area.h - cell.h) * 0.5,
+            w: cell.w,
+            h: cell.h,
+        }]
+    } else {
+        grid_rects(grid_area, &spec, slots_on_page.min(cell_count), layout)
+    };
+    let arrow_w = layout.w(56.0);
+    let gap = layout.w(8.0);
+    let prev_arrow = Area {
+        x: grid_x,
+        y: tabs_y,
+        w: arrow_w,
+        h: arrow_h,
+    };
+    let next_arrow = Area {
+        x: grid_x + grid_w - arrow_w,
+        y: tabs_y,
+        w: arrow_w,
+        h: arrow_h,
+    };
+    let mut tabs = Vec::with_capacity(page_count);
+    if page_count > 0 {
+        let tab_x0 = prev_arrow.x + prev_arrow.w + gap;
+        let tab_x1 = next_arrow.x - gap;
+        let avail = (tab_x1 - tab_x0).max(1.0);
+        let tgap = layout.w(6.0);
+        let tab_w =
+            ((avail - tgap * page_count.saturating_sub(1) as f32) / page_count as f32).max(1.0);
+        for i in 0..page_count {
+            tabs.push(Area {
+                x: tab_x0 + i as f32 * (tab_w + tgap),
+                y: tabs_y,
+                w: tab_w,
+                h: arrow_h,
+            });
+        }
+    }
+    SavePagesGeometry {
+        grid_area,
+        cards,
+        prev_arrow,
+        next_arrow,
+        tabs,
+    }
+}
+
+/// Hit-test a point against the paged save/load geometry. Sharing this with
+/// the draw path guarantees what is painted is what reacts to the mouse.
+pub fn save_pages_hit(geom: &SavePagesGeometry, x: f32, y: f32) -> Option<SavePageHit> {
+    if area_contains(&geom.prev_arrow, x, y) {
+        return Some(SavePageHit::PrevArrow);
+    }
+    if area_contains(&geom.next_arrow, x, y) {
+        return Some(SavePageHit::NextArrow);
+    }
+    for (i, tab) in geom.tabs.iter().enumerate() {
+        if area_contains(tab, x, y) {
+            return Some(SavePageHit::Tab(i));
+        }
+    }
+    for (i, card) in geom.cards.iter().enumerate() {
+        if area_contains(card, x, y) {
+            return Some(SavePageHit::Card(i));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -742,5 +869,67 @@ mod tests {
                 "knob {i} outside row"
             );
         }
+    }
+    #[test]
+    fn save_pages_geometry_has_no_overlaps_and_draw_equals_hit_test() {
+        let lay = layout(1280.0, 720.0, Scaling::Stretch);
+        let grid = GridSpec::default();
+        let area = lay.area;
+        let geom = save_pages_geometry(area, &lay, 2, 3, &grid, 12, 6);
+        assert_eq!(geom.cards.len(), 6);
+        assert_eq!(geom.tabs.len(), 12);
+        let overlaps = |a: &Area, b: &Area| {
+            a.x < b.x + b.w - 1e-3
+                && b.x < a.x + a.w - 1e-3
+                && a.y < b.y + b.h - 1e-3
+                && b.y < a.y + a.h - 1e-3
+        };
+        // Cards never overlap each other.
+        for i in 0..geom.cards.len() {
+            for j in i + 1..geom.cards.len() {
+                assert!(!overlaps(&geom.cards[i], &geom.cards[j]), "cards {i},{j}");
+            }
+        }
+        // Tabs never overlap each other or the arrows.
+        for i in 0..geom.tabs.len() {
+            assert!(!overlaps(&geom.tabs[i], &geom.prev_arrow), "tab {i}/prev");
+            assert!(!overlaps(&geom.tabs[i], &geom.next_arrow), "tab {i}/next");
+            for j in i + 1..geom.tabs.len() {
+                assert!(!overlaps(&geom.tabs[i], &geom.tabs[j]), "tabs {i},{j}");
+            }
+        }
+        assert!(!overlaps(&geom.prev_arrow, &geom.next_arrow));
+        // Every drawn rect's center hit-tests to itself (draw == hit-test).
+        for (i, card) in geom.cards.iter().enumerate() {
+            let hit = save_pages_hit(&geom, card.x + card.w * 0.5, card.y + card.h * 0.5);
+            assert_eq!(hit, Some(SavePageHit::Card(i)));
+            assert!(card.x >= area.x && card.x + card.w <= area.x + area.w + 1e-3);
+            assert!(card.y >= area.y && card.y + card.h <= area.y + area.h + 1e-3);
+        }
+        for (i, tab) in geom.tabs.iter().enumerate() {
+            assert_eq!(
+                save_pages_hit(&geom, tab.x + tab.w * 0.5, tab.y + tab.h * 0.5),
+                Some(SavePageHit::Tab(i))
+            );
+        }
+        for arrow in [&geom.prev_arrow, &geom.next_arrow] {
+            assert!(
+                save_pages_hit(&geom, arrow.x + arrow.w * 0.5, arrow.y + arrow.h * 0.5).is_some()
+            );
+        }
+        // A/Q single-card page stays centered, inside the same grid area, and hit-tests.
+        let single = save_pages_geometry(area, &lay, 2, 3, &grid, 12, 1);
+        assert_eq!(single.cards.len(), 1);
+        let card = single.cards[0];
+        let center_x = card.x + card.w * 0.5;
+        let center_y = card.y + card.h * 0.5;
+        assert!((center_x - (single.grid_area.x + single.grid_area.w * 0.5)).abs() < 1e-3);
+        assert!((center_y - (single.grid_area.y + single.grid_area.h * 0.5)).abs() < 1e-3);
+        assert_eq!(
+            save_pages_hit(&single, center_x, center_y),
+            Some(SavePageHit::Card(0))
+        );
+        // Off-geometry point hits nothing.
+        assert_eq!(save_pages_hit(&geom, -10.0, -10.0), None);
     }
 }
