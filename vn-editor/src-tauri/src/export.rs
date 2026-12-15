@@ -174,6 +174,7 @@ mod tests {
             "vn-player.wasm",
             "mq_js_bundle.js",
             "vn_localstorage.js",
+            "vn_screenshot.js",
             "vn_preview.js",
         ] {
             std::fs::write(root.join("web").join(name), b"stub").unwrap();

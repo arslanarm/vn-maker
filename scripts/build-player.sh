@@ -50,7 +50,7 @@ build_web() {
     cargo build -p vn-player --features runtime --release --target wasm32-unknown-unknown
     mkdir -p "$OUT/web"
     cp target/wasm32-unknown-unknown/release/vn-player.wasm "$OUT/web/vn-player.wasm"
-    cp vn-player/web/index.html vn-player/web/mq_js_bundle.js vn-player/web/vn_localstorage.js vn-player/web/vn_preview.js "$OUT/web/"
+    cp vn-player/web/index.html vn-player/web/mq_js_bundle.js vn-player/web/vn_localstorage.js vn-player/web/vn_screenshot.js vn-player/web/vn_preview.js "$OUT/web/"
     if command -v wasm-opt >/dev/null 2>&1; then
         echo "    wasm-opt -Oz"
         wasm-opt -Oz -o "$OUT/web/vn-player.wasm" "$OUT/web/vn-player.wasm"

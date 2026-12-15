@@ -41,6 +41,7 @@ pub mod inserts;
 pub mod italic;
 pub mod player_transitions;
 pub mod rich_layout;
+pub mod screenshot;
 #[cfg(feature = "runtime")]
 pub mod talk;
 #[cfg(feature = "runtime")]

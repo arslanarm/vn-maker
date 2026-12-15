@@ -40,6 +40,7 @@ use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
 use crate::layout::{
     AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
 };
+use crate::screenshot::{self, ScreenshotFlow};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
 use vn_core::story::CameraState;
@@ -366,7 +367,30 @@ async fn run_loaded(
             quick_ctx.mode = StoryMode::Choice;
         }
         let quick_enabled = quick_button_enabled(&theme, quick_ctx);
-        let quick_shown = quick_bar_shown(&theme, &ui.story_screen, hotspots_active);
+        if ui.menu.is_some() {
+            ui.ui_hidden = false;
+        }
+        let any_input = get_last_key_pressed().is_some()
+            || is_mouse_button_pressed(MouseButton::Left)
+            || is_mouse_button_pressed(MouseButton::Right);
+        let hide_step = ingame::hide_ui_step(
+            ui.ui_hidden,
+            ui.menu.is_none() && !hotspots_active,
+            is_key_pressed(KeyCode::H),
+            is_key_pressed(KeyCode::S),
+            any_input,
+        );
+        if hide_step.screenshot {
+            ui.screenshot_flow.request();
+        }
+        if hide_step.hidden != ui.ui_hidden {
+            ui.ui_hidden = hide_step.hidden;
+            if ui.ui_hidden {
+                ui.drawer.reset();
+            }
+        }
+        let quick_shown =
+            !ui.ui_hidden && quick_bar_shown(&theme, &ui.story_screen, hotspots_active);
         let drawer_active = theme.quick_bar.mode == QuickMode::Drawer
             && ui.menu.is_none()
             && quick_shown
@@ -382,7 +406,10 @@ async fn run_loaded(
             ui.drawer.reset();
         }
 
+        let hidden_consume = hide_step.consume || ui.ui_hidden;
         let intent = if crate::preview::still() {
+            Intent::None
+        } else if hidden_consume {
             Intent::None
         } else if consume_advance {
             Intent::None
@@ -439,6 +466,7 @@ async fn run_loaded(
                     &mut ui.auto_wait,
                     &mut ui.skip_mode,
                     ui.drawer.open,
+                    quick_ctx,
                     &quick_enabled,
                 )
             }
@@ -606,6 +634,7 @@ async fn run_loaded(
         } else {
             (fade_now, None, None)
         };
+        ui.screenshot_flow.begin_capture();
         draw_all(
             &story,
             &ui.story_screen,
@@ -614,6 +643,7 @@ async fn run_loaded(
             ui.skip_mode,
             &ui.drawer,
             &draw_quick_enabled,
+            ui.ui_hidden,
             draw_toast,
             draw_toast_icon,
             &fonts,
@@ -645,8 +675,81 @@ async fn run_loaded(
                 }
             }
         }
+        if ui.screenshot_flow.capturing {
+            let result = capture_screenshot_file(&store);
+            ui.screenshot_flow.finish_capture();
+            if ui.screenshot_flow.take_toast_queued() {
+                let message = match result {
+                    Ok(ScreenshotOutcome::Saved) => theme.strings.toasts.screenshot_saved.clone(),
+                    Ok(ScreenshotOutcome::Downloaded(_)) => {
+                        theme.strings.toasts.screenshot_downloaded.clone()
+                    }
+                    Err(error) => theme
+                        .strings
+                        .toasts
+                        .screenshot_failed
+                        .replace("{error}", &error),
+                };
+                ui.say(message);
+            }
+        }
 
         next_frame().await;
+    }
+}
+
+enum ScreenshotOutcome {
+    Saved,
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    Downloaded(String),
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web_screenshot {
+    extern "C" {
+        fn vn_screenshot_download(
+            name_ptr: *const u8,
+            name_len: u32,
+            bytes_ptr: *const u8,
+            bytes_len: u32,
+        ) -> i32;
+    }
+
+    pub fn download(file_name: &str, png: &[u8]) -> Result<(), String> {
+        let status = unsafe {
+            vn_screenshot_download(
+                file_name.as_ptr(),
+                file_name.len() as u32,
+                png.as_ptr(),
+                png.len() as u32,
+            )
+        };
+        if status == 0 {
+            Ok(())
+        } else {
+            Err("the browser refused the download".into())
+        }
+    }
+}
+
+/// Capture the current frame (after all drawing for this frame, including
+/// transitions and menus) and save it natively or download it on web.
+fn capture_screenshot_file(_store: &Store) -> Result<ScreenshotOutcome, String> {
+    let screen = get_screen_data();
+    let png =
+        screenshot::encode_screenshot_png(screen.width as u32, screen.height as u32, screen.bytes)?;
+    let file_name = screenshot::screenshot_file_name(screenshot::now_millis());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        _store
+            .save_screenshot(&file_name, &png)
+            .map_err(|error| error.to_string())?;
+        Ok(ScreenshotOutcome::Saved)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_screenshot::download(&file_name, &png)?;
+        Ok(ScreenshotOutcome::Downloaded(file_name))
     }
 }
 
@@ -943,6 +1046,9 @@ struct Ui {
     drawer: DrawerState,
     has_quick_save: bool,
     has_any_save: bool,
+    /// Hide-UI (H) state and deferred screenshot capture/toast state (S).
+    ui_hidden: bool,
+    screenshot_flow: ScreenshotFlow,
     /// Retired menus/textures are dropped one frame later, after the frame
     /// that queued their draw calls has been presented.
     retired_menus: crate::ui_blocks::DeferredDrop<Menu>,
@@ -982,6 +1088,8 @@ impl Ui {
             drawer: DrawerState::new(),
             has_quick_save: false,
             has_any_save: false,
+            ui_hidden: false,
+            screenshot_flow: ScreenshotFlow::default(),
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
@@ -1171,6 +1279,7 @@ fn story_input(
     auto_wait: &mut f64,
     skip_mode: &mut bool,
     drawer_open: bool,
+    quick_context: QuickContext,
     quick_enabled: &[bool],
 ) -> Intent {
     if scene_transition_active() {
@@ -1345,6 +1454,12 @@ fn story_input(
         ) {
             return Intent::None;
         }
+    }
+
+    if is_key_pressed(KeyCode::Tab)
+        && ingame::tab_route(false, false, quick_context) == ingame::TabRoute::ToggleSkip
+    {
+        return Intent::ToggleSkip;
     }
 
     let confirm = is_mouse_button_pressed(MouseButton::Left)
@@ -4581,6 +4696,7 @@ fn draw_all(
     skip_mode: bool,
     drawer: &DrawerState,
     quick_enabled: &[bool],
+    hide_story_ui: bool,
     toast: Option<&(String, f64)>,
     toast_icon: Option<&str>,
     fonts: &FontRoles,
@@ -4610,6 +4726,7 @@ fn draw_all(
             layout,
             persistent,
             skip_mode,
+            hide_story_ui,
             sw,
             sh,
         );
@@ -4795,38 +4912,44 @@ fn draw_all(
             );
         }
         None => {
-            let hotspots_active = crate::hotspots::hotspots_active(story);
-            draw_ingame_quick_bar(
-                story_screen,
-                hotspots_active && hotspots_ui::quick_bar_visible(story),
-                drawer,
-                quick_enabled,
-                &persistent.settings,
-                skip_mode,
-                fonts,
-                theme,
-                layout,
+            if !hide_story_ui {
+                let hotspots_active = crate::hotspots::hotspots_active(story);
+                draw_ingame_quick_bar(
+                    story_screen,
+                    hotspots_active && hotspots_ui::quick_bar_visible(story),
+                    drawer,
+                    quick_enabled,
+                    &persistent.settings,
+                    skip_mode,
+                    fonts,
+                    theme,
+                    layout,
+                    bundle,
+                    textures,
+                    sw,
+                    sh,
+                );
+                draw_status_indicators(&persistent.settings, skip_mode, &fonts.ui, theme, sw);
+            }
+        }
+    }
+
+    // Hide-UI (H) hides all in-game UI, including notifications; a screenshot
+    // captured with H active has no toast either.
+    if !hide_story_ui {
+        if let Some((message, until)) = toast {
+            draw_toast(
+                message,
+                toast_icon,
+                &fonts.ui,
                 bundle,
                 textures,
                 sw,
                 sh,
+                persistent.settings.reduce_motion,
+                until - get_time(),
             );
-            draw_status_indicators(&persistent.settings, skip_mode, &fonts.ui, theme, sw);
         }
-    }
-
-    if let Some((message, until)) = toast {
-        draw_toast(
-            message,
-            toast_icon,
-            &fonts.ui,
-            bundle,
-            textures,
-            sw,
-            sh,
-            persistent.settings.reduce_motion,
-            until - get_time(),
-        );
     }
     if let Some((alpha, color)) = fade {
         draw_rectangle(0.0, 0.0, sw, sh, with_opacity(color, alpha as f64));
@@ -6785,6 +6908,7 @@ fn draw_world(
     layout: &UiLayout,
     persistent: &Persistent,
     skip_mode: bool,
+    hide_story_ui: bool,
     sw: f32,
     sh: f32,
 ) {
@@ -6798,10 +6922,11 @@ fn draw_world(
     } else {
         None
     };
-    let ui_hidden = crate::player_transitions::transition_hides_story_ui(
-        scene_transition_active(),
-        bg_transition_active(),
-    );
+    let ui_hidden = hide_story_ui
+        || crate::player_transitions::transition_hides_story_ui(
+            scene_transition_active(),
+            bg_transition_active(),
+        );
 
     if scene_transition_active() {
         if ensure_scene_rts(sw_u, sh_u) {
@@ -12334,6 +12459,8 @@ mod tests {
             drawer: crate::ingame::DrawerState::new(),
             has_quick_save: false,
             has_any_save: false,
+            ui_hidden: false,
+            screenshot_flow: crate::screenshot::ScreenshotFlow::default(),
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }

@@ -567,6 +567,24 @@ impl Store {
         persistent_storage_key(&self.game_id)
     }
 
+    /// Save a screenshot PNG under `<data dir>/screenshots/<file_name>`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn save_screenshot(
+        &self,
+        file_name: &str,
+        png: &[u8],
+    ) -> Result<std::path::PathBuf, StoreError> {
+        let dir = self.dir.join("screenshots");
+        std::fs::create_dir_all(&dir).map_err(|error| StoreError::Write {
+            message: format!("cannot create screenshots folder: {error}"),
+        })?;
+        let path = dir.join(file_name);
+        std::fs::write(&path, png).map_err(|error| StoreError::Write {
+            message: format!("cannot write screenshot: {error}"),
+        })?;
+        Ok(path)
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn read(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.dir.join(name)).ok()
@@ -604,31 +622,13 @@ impl Store {
 fn native_base_dir() -> std::path::PathBuf {
     use std::path::PathBuf;
 
-    if cfg!(target_os = "windows") {
-        if let Some(appdata) = std::env::var_os("APPDATA") {
-            return PathBuf::from(appdata).join("vn-maker");
-        }
-    }
-    if cfg!(target_os = "macos") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home)
-                .join("Library")
-                .join("Application Support")
-                .join("vn-maker");
-        }
-    }
-    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-        if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("vn-maker");
-        }
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        return PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("vn-maker");
-    }
-    std::env::temp_dir().join("vn-maker")
+    let env = crate::screenshot::DataDirEnv {
+        xdg_data_home: std::env::var_os("XDG_DATA_HOME").map(PathBuf::from),
+        home: std::env::var_os("HOME").map(PathBuf::from),
+        appdata: std::env::var_os("APPDATA").map(PathBuf::from),
+        temp_dir: std::env::temp_dir(),
+    };
+    crate::screenshot::data_dir_for(crate::screenshot::current_platform(), &env)
 }
 
 /// Seconds since the Unix epoch, for save timestamps.

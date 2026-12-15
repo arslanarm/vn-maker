@@ -487,7 +487,10 @@
       "no_saved_game": "Сохранений пока нет",
       "nothing_to_load": "Нечего загружать",
       "quick_saved": "Быстро сохранено",
-      "saved_slot": "Сохранено в слот {slot}"
+      "saved_slot": "Сохранено в слот {slot}",
+      "screenshot_downloaded": "Скриншот загружен",
+      "screenshot_failed": "Не удалось сделать скриншот: {error}",
+      "screenshot_saved": "Скриншот сохранён"
     }
   },
   "title": {
