@@ -227,7 +227,11 @@ async fn run_loaded(
         // decides whether to advance).
         if ui.menu.is_none() {
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
-                let new_chars = dialogue.tick(dt, persistent.settings.text_speed);
+                let new_chars = dialogue.tick(
+                    dt,
+                    persistent.settings.text_speed,
+                    text_speed_is_instant(&persistent.settings),
+                );
                 if let Some(sound) = &theme.dialogue.typewriter_sound {
                     let volume = (persistent.settings.sound_volume as f64 * sound.volume) as f32;
                     if dialogue.wants_typewriter_click(
@@ -1909,7 +1913,7 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
     let spec = match index {
         0 => SliderSpec {
             min: 10.0,
-            max: 200.0,
+            max: 205.0,
             step: 5.0,
         },
         2 => SliderSpec {
@@ -1927,9 +1931,20 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
     Some(spec)
 }
 
+fn text_speed_is_instant(settings: &Settings) -> bool {
+    settings.text_speed >= Settings::TEXT_SPEED_MAX
+}
+
 fn setting_value(settings: &Settings, index: usize) -> f32 {
     match index {
-        0 => settings.text_speed,
+        0 => {
+            let spec = setting_spec(0).unwrap();
+            if text_speed_is_instant(settings) {
+                spec.max
+            } else {
+                settings.text_speed.min(200.0)
+            }
+        }
         2 => settings.auto_delay,
         4 => settings.music_volume,
         5 => settings.sound_volume,
@@ -1943,7 +1958,16 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
     };
     let value = spec.quantize(value);
     match index {
-        0 => settings.text_speed = value,
+        0 => {
+            // One step right of the old 200 cps maximum is "Instant"
+            // (persistent >= TEXT_SPEED_MAX); old 200 saves stay 200 cps.
+            let spec = setting_spec(0).unwrap();
+            settings.text_speed = if value >= spec.max {
+                Settings::TEXT_SPEED_MAX
+            } else {
+                value
+            };
+        }
         2 => settings.auto_delay = value,
         4 => settings.music_volume = value,
         5 => settings.sound_volume = value,
@@ -1993,7 +2017,13 @@ fn setting_value_text(
     };
     let value = spec.clamp(setting_value(settings, index));
     match index {
-        0 => format!("{value:.0} {}", strings.text_speed_unit),
+        0 => {
+            if text_speed_is_instant(settings) {
+                strings.instant.clone()
+            } else {
+                format!("{value:.0} {}", strings.text_speed_unit)
+            }
+        }
         2 => format!(
             "{} {}",
             format_decimal(value, &strings.decimal_separator),
@@ -2459,11 +2489,11 @@ impl Dialogue {
         self.page = page;
     }
 
-    fn tick(&mut self, dt: f32, chars_per_second: f32) -> u32 {
+    fn tick(&mut self, dt: f32, chars_per_second: f32, instant: bool) -> u32 {
         let before = self.typing.revealed.floor() as u32;
         let limit = self.page_end();
         self.typing
-            .tick_limited(dt, chars_per_second, false, false, limit);
+            .tick_limited(dt, chars_per_second, false, instant, limit);
         self.typing.revealed.floor() as u32 - before
     }
 
@@ -6312,9 +6342,14 @@ mod tests {
         assert_eq!(spec.value_at_x(900.0, track), 1.0);
         assert!((spec.value_at_x(200.0, track) - 0.5).abs() < 1e-4);
 
-        // The text-speed slider maps its midpoint to 105 cps.
+        // The text-speed slider has normal 10..200 cps plus a separate
+        // Instant step at 205.
         let text = setting_spec(0).expect("text speed is a slider");
-        assert!((text.value_at_fraction(0.5) - 105.0).abs() < 1e-4);
+        assert_eq!(text.max, 205.0);
+        assert_eq!(text.value_at_fraction(1.0), 205.0);
+        assert_eq!(text.value_at_fraction(0.0), 10.0);
+        let old_max_fraction = (200.0 - text.min) / (text.max - text.min);
+        assert_eq!(text.value_at_fraction(old_max_fraction), 200.0);
     }
 
     #[test]
@@ -6337,9 +6372,37 @@ mod tests {
         };
         adjust_setting(&mut settings, 0, -1);
         assert_eq!(settings.text_speed, 10.0);
-        settings.text_speed = 200.0;
+        settings.text_speed = 195.0;
         adjust_setting(&mut settings, 0, 1);
-        assert_eq!(settings.text_speed, 200.0);
+        assert_eq!(settings.text_speed, 200.0, "old max stays 200 cps");
+        assert!(!text_speed_is_instant(&settings));
+        adjust_setting(&mut settings, 0, 1);
+        assert_eq!(
+            settings.text_speed,
+            Settings::TEXT_SPEED_MAX,
+            "one step right of 200 is Instant"
+        );
+        assert!(text_speed_is_instant(&settings));
+
+        // Legacy 200 saves show 200 cps with the knob one step left of the edge.
+        let legacy = Settings {
+            text_speed: 200.0,
+            ..Default::default()
+        };
+        let spec = setting_spec(0).unwrap();
+        let value = setting_value(&legacy, 0);
+        assert_eq!(value, 200.0);
+        assert!(!text_speed_is_instant(&legacy));
+        assert!(spec.fraction_of(value) < 1.0);
+        assert_eq!(
+            spec.nudged(value, 1),
+            spec.max,
+            "next step right is Instant"
+        );
+        let mut upgraded = legacy.clone();
+        set_setting(&mut upgraded, 0, spec.max);
+        assert!(text_speed_is_instant(&upgraded));
+        assert_eq!(setting_value(&upgraded, 0), spec.max);
     }
 
     #[test]
@@ -6994,5 +7057,69 @@ mod tests {
             Some("quick")
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn instant_text_speed_shows_label_and_reveals_without_pauses() {
+        let make = |text: &str| {
+            let parsed = vn_core::rich::parse(text);
+            let controls = parsed.controls;
+            let chars = vn_core::rich::plain_text(text).chars().count();
+            Dialogue {
+                speaker: None,
+                name_color: None,
+                raw: text.into(),
+                pages: vec![vec![]],
+                starts: vec![0],
+                ends: vec![chars],
+                typing: crate::rich_layout::Typing::new(chars, &controls),
+                page: 0,
+                caption: false,
+                caption_style: None,
+                caption_hidden: false,
+                text_size: 24,
+                typed_since_sound: 0,
+                last_sound_at: 0.0,
+                was_seen: false,
+            }
+        };
+        let normal_max = Settings {
+            text_speed: 200.0,
+            ..Default::default()
+        };
+        let mut strings = vn_core::theme::SettingsStrings::default();
+        assert!(!text_speed_is_instant(&normal_max));
+        assert_eq!(
+            setting_value_text(&normal_max, 0, &strings),
+            "200 chars/s",
+            "old maximum stays 200 cps, not Instant"
+        );
+        let mut settings = Settings::default();
+        let top = setting_spec(0).unwrap().max;
+        set_setting(&mut settings, 0, top);
+        assert!(text_speed_is_instant(&settings));
+        assert_eq!(setting_value(&settings, 0), top, "knob sits at slider top");
+        assert_eq!(setting_value_text(&settings, 0, &strings), "Instant");
+        strings.instant = "Мгновенно".into();
+        assert_eq!(setting_value_text(&settings, 0, &strings), "Мгновенно");
+
+        let mut instant = make("Start{w=2.0}END");
+        instant.tick(0.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(
+            instant.typing.revealed, 8.0,
+            "max speed shows whole page on first frame via Dialogue::tick"
+        );
+
+        settings.text_speed = 195.0;
+        assert!(!text_speed_is_instant(&settings));
+        let mut timed = make("Start{w=2.0}END");
+        timed.tick(0.2, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "reveal stops at the pause");
+        timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "still paused before w expires");
+        timed.tick(1.1, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "pause started and 1.1s elapsed");
+        timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 8.0, "finishes after the pause");
     }
 }

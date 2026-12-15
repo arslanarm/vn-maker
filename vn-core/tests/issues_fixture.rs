@@ -115,6 +115,20 @@ fn fixture_issues() -> Vec<Issue> {
             .into(),
         params: faux_params,
     });
+    let mut builtin_params = BTreeMap::new();
+    builtin_params.insert("field".to_string(), "fonts".to_string());
+    builtin_params.insert("value".to_string(), "dialogue".to_string());
+    builtin_params.insert("reason".to_string(), "faux_builtin".to_string());
+    builtin_params.insert("style".to_string(), "italic".to_string());
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::FontFallback,
+        scene: None,
+        step: None,
+        field: "fonts".into(),
+        message: "Built-in dialogue font has no italic face; faux italic will be used.".into(),
+        params: builtin_params,
+    });
     issues.push(animated_gif_hint("assets/images/raw.gif", 12));
     issues.extend(validate_animation_with_dims(
         "assets/images/broken.anim.json",
