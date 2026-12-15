@@ -232,15 +232,7 @@ async fn run_loaded(
             ui.last_height = sh;
             crate::italic::clear_italic_cache();
             layout = UiLayout::new(&theme, sw, sh);
-            if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
-                let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
-                dialogue.relayout(
-                    &fonts,
-                    geometry.inner_w,
-                    geometry.max_lines,
-                    layout.font_size(theme.dialogue.text.size),
-                );
-            }
+            relayout_dialogue_line(&mut ui.story_screen, &fonts, &theme, &layout);
         }
 
         // Reveal text and click the typewriter sound (the input layer only
@@ -381,15 +373,8 @@ async fn run_loaded(
         );
         if player_font_changed(&mut last_player_font, &persistent.settings) {
             fonts.apply_choice(last_player_font.as_deref());
-            if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
-                let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
-                dialogue.relayout(
-                    &fonts,
-                    geometry.inner_w,
-                    geometry.max_lines,
-                    layout.font_size(theme.dialogue.text.size),
-                );
-            }
+            crate::italic::clear_italic_cache();
+            relayout_dialogue_line(&mut ui.story_screen, &fonts, &theme, &layout);
         }
         if let Some(screens) = bundle.screens() {
             let newly =
@@ -559,7 +544,7 @@ struct FontRoles {
 
 impl FontRoles {
     fn apply_choice(&mut self, id: Option<&str>) {
-        let set = id
+        let set = selected_choice(&self.choices, id)
             .and_then(|id| self.choices.get(id))
             .cloned()
             .unwrap_or_else(|| self.base.clone());
@@ -2004,6 +1989,8 @@ fn apply<'a>(
             if index == 1 {
                 ui.auto_wait = 0.0;
             }
+            // Mute all (and any toggle) applies to the music already playing.
+            audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
@@ -2412,6 +2399,34 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
         8 => settings.mute_all = !settings.mute_all,
         9 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
+    }
+}
+
+/// Resolve a saved `player_font` id to an available choice; unknown or absent
+/// ids fall back to the base role fonts.
+fn selected_choice<'a, V>(
+    choices: &std::collections::BTreeMap<String, V>,
+    id: Option<&'a str>,
+) -> Option<&'a str> {
+    id.filter(|id| choices.contains_key(*id))
+}
+
+/// Re-lay out and re-paginate the currently shown line; shared by the window
+/// resize path and player typeface changes.
+fn relayout_dialogue_line(
+    screen: &mut StoryScreen,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) {
+    if let StoryScreen::Line(dialogue) = screen {
+        let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
+        dialogue.relayout(
+            fonts,
+            geometry.inner_w,
+            geometry.max_lines,
+            layout.font_size(theme.dialogue.text.size),
+        );
     }
 }
 
@@ -7055,8 +7070,15 @@ fn draw_settings(
                 .player_font
                 .as_deref()
                 .and_then(|id| theme.fonts.player_choices.iter().find(|c| c.id == id))
+                .or_else(|| {
+                    theme
+                        .fonts
+                        .player_choices
+                        .iter()
+                        .find(|c| c.id == "default" || c.path.is_none())
+                })
                 .map(|c| c.label.clone())
-                .unwrap_or_else(|| "Default".into());
+                .unwrap_or_else(|| theme.strings.settings.typeface.clone());
             let text_width = measure_text(&value_text, Some(label_font), value_size, 1.0).width;
             draw_text_ex(
                 &value_text,
@@ -9536,5 +9558,14 @@ mod tests {
         assert!(!player_font_changed(&mut last, &settings));
         settings.player_font = None;
         assert!(player_font_changed(&mut last, &settings));
+    }
+
+    #[test]
+    fn player_font_choice_resolution_falls_back_to_base() {
+        use std::collections::BTreeMap;
+        let choices = BTreeMap::from([("sans".to_string(), 1), ("serif".to_string(), 2)]);
+        assert_eq!(selected_choice(&choices, Some("sans")), Some("sans"));
+        assert_eq!(selected_choice(&choices, Some("removed")), None);
+        assert_eq!(selected_choice(&choices, None), None);
     }
 }
