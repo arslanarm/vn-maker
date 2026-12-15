@@ -186,8 +186,8 @@ Outside a scene transition the world is drawn straight to the screen; no
 full-frame targets are created and no extra full-screen pass runs. A scene
 transition takes its two full-frame targets from the shared render-target pool
 (the same bounded pool the background blur uses) and returns them when it
-settles; excess free targets are dropped at the start of the next frame, never
-mid-frame. Instant cuts and element transitions allocate nothing.
+settles; the pool keeps at most two free targets per size and four in total,
+and drops excess targets at the start of the next frame, never mid-frame. Instant cuts and element transitions allocate nothing.
 
 Final measurements on the same software-only reference box (native 1080p:
 Xvfb + Mesa software, release; web 1280x720: headless Chromium/SwiftShader):

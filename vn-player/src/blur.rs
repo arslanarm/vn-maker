@@ -103,6 +103,7 @@ mod tests {
 pub struct RtPoolCore<T> {
     free: Vec<(u32, u32, T)>,
     max_per_size: usize,
+    max_total: usize,
 }
 
 impl<T> Default for RtPoolCore<T> {
@@ -110,6 +111,7 @@ impl<T> Default for RtPoolCore<T> {
         RtPoolCore {
             free: Vec::new(),
             max_per_size: 2,
+            max_total: 4,
         }
     }
 }
@@ -119,6 +121,7 @@ impl<T> RtPoolCore<T> {
         RtPoolCore {
             free: Vec::new(),
             max_per_size: max_per_size.max(1),
+            max_total: 4,
         }
     }
     pub fn acquire(&mut self, w: u32, h: u32) -> Option<T> {
@@ -148,6 +151,11 @@ impl<T> RtPoolCore<T> {
             }
         }
         keep.reverse();
+        // Also bound the total number of free targets across all sizes so the
+        // pool cannot accumulate pairs for many different window sizes.
+        while keep.len() > self.max_total {
+            dropped.push(keep.remove(0).2);
+        }
         self.free = keep;
         dropped
     }
@@ -509,6 +517,16 @@ mod alpha_regression_tests {
         assert_eq!(pool.acquire(10, 10), Some(2));
         assert_eq!(pool.acquire(10, 10), Some(3));
         assert_eq!(pool.acquire(10, 10), None);
+        // Total free targets across sizes are bounded too.
+        for size in 0..5u32 {
+            for id in 0..2u32 {
+                pool.release(100 + size, 100, size * 10 + id);
+            }
+        }
+        let dropped = pool.trim_at_frame_start();
+        assert_eq!(pool.free_count(100, 100), 0);
+        assert_eq!(pool.free_count(104, 100), 2);
+        assert_eq!(dropped.len(), 6);
     }
 
     #[test]
