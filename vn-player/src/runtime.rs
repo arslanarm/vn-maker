@@ -845,7 +845,11 @@ fn story_input(
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::KpEnter);
-            if confirm && scene_transition_click_consumes().is_some() {
+            if confirm
+                && scene_transition_skippable()
+                    .is_some_and(crate::player_transitions::click_finishes)
+                && scene_transition_click_consumes().is_some()
+            {
                 camera_finish();
                 effects_finish_if_active();
                 return Intent::None;
