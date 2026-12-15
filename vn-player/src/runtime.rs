@@ -1149,7 +1149,9 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 let enabled = vec![true; count];
                 let mut tab = settings_tab_index(count);
                 if is_key_pressed(KeyCode::Tab) {
-                    if let Some(next) = crate::ui_blocks::tab_focus_next(&enabled, tab, true) {
+                    let backward =
+                        is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+                    if let Some(next) = crate::ui_blocks::tab_focus_next(&enabled, tab, !backward) {
                         tab = next;
                     }
                 }
@@ -1162,7 +1164,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 }
                 SETTINGS_TAB.with(|c| c.set(tab));
             }
-            let rects = settings_rects(layout);
+            let rects = settings_rects(theme, layout);
             let tracks = settings_track_rects(theme, layout, &rects);
 
             if is_key_pressed(KeyCode::Down) {
@@ -6640,15 +6642,25 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
     ]
 }
 
-fn settings_rects(layout: &UiLayout) -> Vec<Rect> {
+fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
     let area = layout.area;
     let w = (area.w * 0.72).min(layout.w(820.0));
     let h = layout.h(SETTINGS_ROW_H as f64);
     let gap = layout.h(SETTINGS_GAP as f64);
     let total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
     let x = area.x + (area.w - w) * 0.5;
-    let top = area.y + area.h * 0.16;
-    let mut y = top + ((area.h * 0.82 - total) * 0.5).max(0.0);
+    let custom = chrome_is_custom(theme)
+        || theme
+            .options
+            .as_ref()
+            .is_some_and(|o| !o.tabs.items.is_empty());
+    let mut y = if custom {
+        let top = area.y + area.h * 0.17;
+        let available = area.h * 0.82 - layout.h(44.0);
+        top + ((available - total) * 0.5).max(0.0)
+    } else {
+        area.y + (area.h - total) * 0.5
+    };
     let mut rects = Vec::with_capacity(SETTINGS_COUNT);
     for _ in 0..SETTINGS_COUNT {
         rects.push(Rect { x, y, w, h });
@@ -6777,7 +6789,7 @@ fn draw_settings(
             );
         }
     }
-    let rows = settings_rects(layout);
+    let rows = settings_rects(theme, layout);
     let labels = settings_row_labels(theme);
     let slider = &theme.menus.slider;
     let checkbox = &theme.menus.checkbox;
@@ -7321,7 +7333,7 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
             }
             Menu::Backlog { .. } => None,
             Menu::Settings { .. } => {
-                let rects = settings_rects(layout);
+                let rects = settings_rects(theme, layout);
                 hovered(&rects).map(|index| (SOUND_MENUS, index))
             }
         };
@@ -8743,7 +8755,7 @@ mod tests {
     fn settings_geometry_stays_inside_the_fit_canvas() {
         let theme = Theme::default();
         let layout = UiLayout::new(&theme, 1024.0, 768.0);
-        let rects = settings_rects(&layout);
+        let rects = settings_rects(theme, &layout);
         for rect in &rects {
             assert!(rect.x >= layout.area.x);
             assert!(rect.y >= layout.area.y);
