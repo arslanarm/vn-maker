@@ -694,99 +694,130 @@ void main() {
             const { RefCell::new(None) };
     }
 
-    /// Acquire the reduced-resolution source render target for one backdrop
-    /// capture. The caller renders the frozen game frame into it, then hands it
-    /// to [`backdrop_blur_from`].
-    pub fn backdrop_source(sw: u32, sh: u32) -> Option<RenderTarget> {
+    /// Prepared render targets for one backdrop capture. All three targets and
+    /// the blur shader are acquired up front, so a missing RT/shader fails
+    /// before the game frame is rendered (the caller can fall back to a normal
+    /// live frame without drawing/advancing the world twice in one frame).
+    pub struct BackdropCapture {
+        w: u32,
+        h: u32,
+        source: RenderTarget,
+        temp: RenderTarget,
+        dest: RenderTarget,
+    }
+
+    impl BackdropCapture {
+        pub fn source(&self) -> &RenderTarget {
+            &self.source
+        }
+
+        /// Blur the rendered source (horizontal + vertical pass) into a pooled
+        /// render target held for the rest of the menu session. The source and
+        /// intermediate targets are returned to the pool (deleted, if unused,
+        /// at the next frame start) and the previous held target, if any, is
+        /// released to the pool.
+        pub fn finish(self, radius: f64) -> bool {
+            let BackdropCapture {
+                w,
+                h,
+                source,
+                temp,
+                dest,
+            } = self;
+            let ok = GPU.with(|cell| {
+                let borrow = cell.borrow();
+                let Some(g) = borrow.as_ref() else {
+                    return false;
+                };
+                let steps = (super::clamp_backdrop_radius(radius) * 0.5) as f32;
+                gl_use_material(&g.material);
+                g.material
+                    .set_uniform("texel_size", vec2(1.0 / w as f32, 1.0 / h as f32));
+                g.material.set_uniform("radius", steps);
+                g.material.set_uniform("desaturate", 0.0_f32);
+                g.material.set_uniform("tint", vec3(0.0, 0.0, 0.0));
+                g.material.set_uniform("tint_strength", 0.0_f32);
+                g.material.set_uniform("dim", 0.0_f32);
+                g.material.set_uniform("copy_flip", 0.0_f32);
+                // Horizontal pass: source -> temp.
+                set_camera_for(temp.clone(), w as f32, h as f32);
+                clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+                g.material.set_uniform("direction", vec2(1.0, 0.0));
+                draw_texture_ex(
+                    &source.texture,
+                    0.0,
+                    0.0,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(w as f32, h as f32)),
+                        ..Default::default()
+                    },
+                );
+                // Vertical pass: temp -> dest.
+                set_camera_for(dest.clone(), w as f32, h as f32);
+                clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+                g.material.set_uniform("direction", vec2(0.0, 1.0));
+                draw_texture_ex(
+                    &temp.texture,
+                    0.0,
+                    0.0,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(w as f32, h as f32)),
+                        ..Default::default()
+                    },
+                );
+                gl_use_default_material();
+                set_default_camera();
+                true
+            });
+            release_rt(w, h, temp);
+            release_rt(w, h, source);
+            if !ok {
+                release_rt(w, h, dest);
+                return false;
+            }
+            HELD_BACKDROP.with(|cell| {
+                if let Some((pw, ph, previous)) = cell.borrow_mut().replace((w, h, dest)) {
+                    release_rt(pw, ph, previous);
+                }
+            });
+            true
+        }
+    }
+
+    /// Acquire the reduced-resolution source/temp/dest render targets and
+    /// prepare the blur shader for one backdrop capture.
+    pub fn backdrop_begin(sw: u32, sh: u32) -> Option<BackdropCapture> {
         if sw < 2 || sh < 2 {
             return None;
         }
-        let (w, h) = reduced_size(sw, sh);
-        acquire_rt(w, h)
-    }
-
-    /// Blur a rendered backdrop source (horizontal + vertical pass) into a
-    /// pooled render target held for the rest of the menu session. The source
-    /// and intermediate targets are returned to the pool (deleted, if unused,
-    /// at the next frame start) and the previous held target, if any, is
-    /// released to the pool.
-    pub fn backdrop_blur_from(source: RenderTarget, sw: u32, sh: u32, radius: f64) -> bool {
-        let (w, h) = reduced_size(sw.max(2), sh.max(2));
-        if !ensure(sw.max(2), sh.max(2)) {
-            release_rt(w, h, source);
-            return false;
+        if !ensure(sw, sh) {
+            return None;
         }
+        let (w, h) = reduced_size(sw, sh);
+        let Some(source) = acquire_rt(w, h) else {
+            return None;
+        };
         let Some(temp) = acquire_rt(w, h) else {
             release_rt(w, h, source);
-            return false;
+            return None;
         };
         let Some(dest) = acquire_rt(w, h) else {
             release_rt(w, h, temp);
             release_rt(w, h, source);
-            return false;
+            return None;
         };
         source.texture.set_filter(FilterMode::Linear);
         temp.texture.set_filter(FilterMode::Linear);
         dest.texture.set_filter(FilterMode::Linear);
-        let ok = GPU.with(|cell| {
-            let borrow = cell.borrow();
-            let Some(g) = borrow.as_ref() else {
-                return false;
-            };
-            let steps = (super::clamp_backdrop_radius(radius) * 0.5) as f32;
-            gl_use_material(&g.material);
-            g.material
-                .set_uniform("texel_size", vec2(1.0 / w as f32, 1.0 / h as f32));
-            g.material.set_uniform("radius", steps);
-            g.material.set_uniform("desaturate", 0.0_f32);
-            g.material.set_uniform("tint", vec3(0.0, 0.0, 0.0));
-            g.material.set_uniform("tint_strength", 0.0_f32);
-            g.material.set_uniform("dim", 0.0_f32);
-            g.material.set_uniform("copy_flip", 0.0_f32);
-            // Horizontal pass: source -> temp.
-            set_camera_for(temp.clone(), w as f32, h as f32);
-            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
-            g.material.set_uniform("direction", vec2(1.0, 0.0));
-            draw_texture_ex(
-                &source.texture,
-                0.0,
-                0.0,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(w as f32, h as f32)),
-                    ..Default::default()
-                },
-            );
-            // Vertical pass: temp -> dest.
-            set_camera_for(dest.clone(), w as f32, h as f32);
-            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
-            g.material.set_uniform("direction", vec2(0.0, 1.0));
-            draw_texture_ex(
-                &temp.texture,
-                0.0,
-                0.0,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(w as f32, h as f32)),
-                    ..Default::default()
-                },
-            );
-            gl_use_default_material();
-            set_default_camera();
-            true
-        });
-        release_rt(w, h, temp);
-        release_rt(w, h, source);
-        if !ok {
-            release_rt(w, h, dest);
-            return false;
-        }
-        HELD_BACKDROP.with(|cell| {
-            if let Some((pw, ph, previous)) = cell.borrow_mut().replace((w, h, dest)) {
-                release_rt(pw, ph, previous);
-            }
-        });
-        true
+        Some(BackdropCapture {
+            w,
+            h,
+            source,
+            temp,
+            dest,
+        })
     }
 
     /// Draw the held blurred backdrop full-screen (rescaled, so a window
@@ -875,9 +906,9 @@ void main() {
 
 #[cfg(feature = "runtime")]
 pub use gpu::{
-    acquire_rt, backdrop_blur_from, backdrop_draw, backdrop_release, backdrop_source,
-    begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish, release_rt,
-    release_rt_keep, trim_rt_pool,
+    acquire_rt, backdrop_begin, backdrop_draw, backdrop_release, begin as gpu_begin,
+    copy_opaque as gpu_copy_opaque, finish as gpu_finish, release_rt, release_rt_keep,
+    trim_rt_pool, BackdropCapture,
 };
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):

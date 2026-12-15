@@ -4866,6 +4866,8 @@ fn draw_all(
             sw,
             sh,
         );
+    } else if blurred_drawn {
+        anim_end_frame();
     }
     if layout.area.x > 0.0 || layout.area.y > 0.0 {
         draw_letterbox(theme, layout, sw, sh);
@@ -7065,7 +7067,7 @@ fn capture_blurred_game_frame(
 ) -> bool {
     let sw_u = sw.round().max(2.0) as u32;
     let sh_u = sh.round().max(2.0) as u32;
-    let Some(src) = crate::blur::backdrop_source(sw_u, sh_u) else {
+    let Some(cap) = crate::blur::backdrop_begin(sw_u, sh_u) else {
         return false;
     };
     let hotspot_keep = crate::hotspots::hotspots_active(story)
@@ -7079,7 +7081,7 @@ fn capture_blurred_game_frame(
         scene_transition_active(),
         bg_transition_active(),
     );
-    world_camera(&src, sw, sh);
+    world_camera(cap.source(), sw, sh);
     draw_world_content(
         story.visual(),
         screen,
@@ -7098,7 +7100,7 @@ fn capture_blurred_game_frame(
         (0.0, 0.0),
         None,
         true,
-        Some(&src),
+        Some(cap.source()),
     );
     save_last_snapshot(story.visual(), &effects_current());
     if !ui_hidden {
@@ -7117,9 +7119,8 @@ fn capture_blurred_game_frame(
             persistent.settings.text_scale as f64,
         );
     }
-    anim_end_frame();
     set_default_camera();
-    crate::blur::backdrop_blur_from(src, sw_u, sh_u, radius)
+    cap.finish(radius)
 }
 
 fn draw_world(
