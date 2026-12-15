@@ -46,6 +46,69 @@ pub fn button_state_style(
     }
 }
 
+/// Standard pointer-button activation: the press must start on the button and
+/// the release must land on the same enabled button; leaving cancels.
+pub fn button_release_activates(pressed_here: bool, released_here: bool, enabled: bool) -> bool {
+    enabled && pressed_here && released_here
+}
+
+/// Pointer visual state for a normal button: pressed only while down inside,
+/// hover otherwise when the pointer is over it, disabled always wins.
+pub fn pointer_button_state(enabled: bool, hovered: bool, down_inside: bool) -> ButtonVisualState {
+    if !enabled {
+        ButtonVisualState::Disabled
+    } else if hovered && down_inside {
+        ButtonVisualState::Pressed
+    } else if hovered {
+        ButtonVisualState::Hover
+    } else {
+        ButtonVisualState::Normal
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonPointerStep {
+    pub visual: ButtonVisualState,
+    pub armed: bool,
+    pub activate: bool,
+}
+
+/// One frame of the shared pointer-button state machine: press inside arms and
+/// shows Pressed while held over the button; moving off cancels; release only
+/// activates when still armed and inside. Disabled never arms/activates.
+pub fn step_button_pointer(
+    enabled: bool,
+    hovered: bool,
+    down: bool,
+    pressed: bool,
+    released: bool,
+    armed_before: bool,
+) -> ButtonPointerStep {
+    if !enabled {
+        return ButtonPointerStep {
+            visual: ButtonVisualState::Disabled,
+            armed: false,
+            activate: false,
+        };
+    }
+    let mut armed = armed_before;
+    if pressed && hovered {
+        armed = true;
+    }
+    if down && armed && !hovered {
+        armed = false;
+    }
+    let activate = released && armed && hovered;
+    if released {
+        armed = false;
+    }
+    let visual = pointer_button_state(enabled, hovered, armed && down);
+    ButtonPointerStep {
+        visual,
+        armed,
+        activate,
+    }
+}
 /// Next enabled index in a focus ring. Disabled entries are skipped; `None`
 /// means no entry is focusable.
 pub fn focus_next(enabled: &[bool], current: usize, forward: bool) -> Option<usize> {
@@ -646,5 +709,38 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn button_pointer_state_machine_covers_hover_press_release_cancel() {
+        // hover only
+        let s = step_button_pointer(true, true, false, false, false, false);
+        assert_eq!(s.visual, ButtonVisualState::Hover);
+        assert!(!s.activate && !s.armed);
+        // press inside -> pressed while held
+        let s = step_button_pointer(true, true, true, true, false, false);
+        assert_eq!(s.visual, ButtonVisualState::Pressed);
+        assert!(s.armed && !s.activate);
+        let s = step_button_pointer(true, true, true, false, false, true);
+        assert_eq!(s.visual, ButtonVisualState::Pressed);
+        assert!(s.armed);
+        // release inside -> activate
+        let s = step_button_pointer(true, true, false, false, true, true);
+        assert!(s.activate && !s.armed);
+        assert_eq!(s.visual, ButtonVisualState::Hover);
+        // release outside -> cancel
+        let s = step_button_pointer(true, false, false, false, true, true);
+        assert!(!s.activate && !s.armed);
+        // move off while held cancels
+        let s = step_button_pointer(true, false, true, false, false, true);
+        assert!(!s.armed);
+        assert_eq!(s.visual, ButtonVisualState::Normal);
+        // re-entering while still held does not re-arm
+        let s = step_button_pointer(true, true, true, false, false, false);
+        assert!(!s.armed && !s.activate);
+        assert_eq!(s.visual, ButtonVisualState::Hover);
+        // disabled ignores press/release
+        let s = step_button_pointer(false, true, true, true, false, false);
+        assert_eq!(s.visual, ButtonVisualState::Disabled);
+        assert!(!s.armed && !s.activate);
     }
 }

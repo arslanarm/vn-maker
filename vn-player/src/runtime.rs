@@ -1185,12 +1185,10 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                         tab = next;
                     }
                 }
-                if let Some(index) = hovered(&tab_rects) {
-                    if is_mouse_button_pressed(MouseButton::Left) {
-                        tab = index;
-                        SETTINGS_TAB.with(|c| c.set(tab));
-                        return Intent::None;
-                    }
+                if let Some(index) = clicked_section(&tab_rects, BTN_TABS) {
+                    tab = index;
+                    SETTINGS_TAB.with(|c| c.set(tab));
+                    return Intent::None;
                 }
                 SETTINGS_TAB.with(|c| c.set(tab));
             }
@@ -6016,8 +6014,7 @@ fn chrome_close_clicked(theme: &Theme, layout: &UiLayout) -> bool {
     let Some((area, _)) = close_button_area(theme, layout) else {
         return false;
     };
-    let (mx, my) = mouse_position();
-    is_mouse_button_pressed(MouseButton::Left) && point_in_rect(mx, my, to_mq_rect(area))
+    clicked_section(&[to_mq_rect(area)], BTN_CLOSE).is_some()
 }
 
 fn to_mq_rect(area: Area) -> Rect {
@@ -6152,7 +6149,9 @@ fn draw_menu_chrome_front(
                         to_mq_rect(area),
                         &label,
                         &close.style,
-                        if hovered {
+                        if pressed_in(BTN_CLOSE, 0) {
+                            ButtonState::Pressed
+                        } else if hovered {
                             ButtonState::Hover
                         } else {
                             ButtonState::Normal
@@ -6170,7 +6169,9 @@ fn draw_menu_chrome_front(
                     to_mq_rect(area),
                     &label,
                     &close.style,
-                    if hovered {
+                    if pressed_in(BTN_CLOSE, 0) {
+                        ButtonState::Pressed
+                    } else if hovered {
                         ButtonState::Hover
                     } else {
                         ButtonState::Normal
@@ -6356,7 +6357,16 @@ fn draw_slot_grid_cards(
         let enabled = !load || slot.is_some();
         let rect = rects[local];
         let active = index == selected && enabled;
-        if active {
+        if enabled && button_is_pressed(index) {
+            draw_state_style(
+                rect,
+                &theme.menus.button.pressed,
+                1.0,
+                layout,
+                bundle,
+                textures,
+            );
+        } else if active {
             draw_state_style(
                 rect,
                 &theme.menus.button.hover,
@@ -6795,7 +6805,7 @@ fn draw_settings(
             let hovered = mouse_position_opt()
                 .map(|(x, y)| point_in_rect(x, y, *rect))
                 .unwrap_or(false);
-            let state = if i == current {
+            let state = if i == current || pressed_in(BTN_TABS, i) {
                 ButtonState::Pressed
             } else if hovered {
                 ButtonState::Hover
@@ -7694,11 +7704,53 @@ fn hovered(rects: &[Rect]) -> Option<usize> {
     rects.iter().position(|rect| point_in_rect(x, y, *rect))
 }
 
-fn clicked(rects: &[Rect]) -> Option<usize> {
-    if !is_mouse_button_pressed(MouseButton::Left) {
-        return None;
+const BTN_MAIN: u8 = 0;
+const BTN_TABS: u8 = 1;
+const BTN_CLOSE: u8 = 2;
+
+thread_local! {
+    static PRESSED_BUTTON: std::cell::Cell<Option<(u8, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+fn pressed_in(section: u8, index: usize) -> bool {
+    is_mouse_button_down(MouseButton::Left)
+        && PRESSED_BUTTON.with(|cell| cell.get() == Some((section, index)))
+}
+
+fn button_is_pressed(index: usize) -> bool {
+    pressed_in(BTN_MAIN, index)
+}
+
+/// Press starts on a button; activation happens only when the mouse is
+/// released over the same enabled button. Moving away cancels the press.
+fn clicked_section(rects: &[Rect], section: u8) -> Option<usize> {
+    let hovered_now = hovered(rects);
+    let armed_before =
+        hovered_now.is_some_and(|i| PRESSED_BUTTON.with(|cell| cell.get() == Some((section, i))));
+    let step = crate::ui_blocks::step_button_pointer(
+        true,
+        hovered_now.is_some(),
+        is_mouse_button_down(MouseButton::Left),
+        is_mouse_button_pressed(MouseButton::Left),
+        is_mouse_button_released(MouseButton::Left),
+        armed_before,
+    );
+    PRESSED_BUTTON.with(|cell| {
+        cell.set(if step.armed {
+            hovered_now.map(|i| (section, i))
+        } else {
+            None
+        });
+    });
+    if step.activate {
+        hovered_now
+    } else {
+        None
     }
-    hovered(rects)
+}
+
+fn clicked(rects: &[Rect]) -> Option<usize> {
+    clicked_section(rects, BTN_MAIN)
 }
 
 fn point_in_rect(x: f32, y: f32, rect: Rect) -> bool {
