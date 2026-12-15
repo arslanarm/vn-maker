@@ -68,8 +68,8 @@ miniquad_add_plugin({
   version: 1,
 });
 
-// Track recent touch input so the player can apply tap semantics (first tap
-// hovers, second activates) instead of the desktop single-click path.
+// Track recent touch input so the player applies spec touch tap semantics
+// (single tap activates the topmost hotspot) instead of hover state.
 window.__vnLastTouch = 0;
 for (const type of ["touchstart", "touchend", "touchcancel"]) {
   window.addEventListener(

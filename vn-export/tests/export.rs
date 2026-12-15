@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"player_version":"test"}"#,
+            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -1607,7 +1607,7 @@ fn screens_json_is_packed_validated_coverage_and_version_gated() {
     fake_templates(&templates);
     std::fs::write(
         templates.join("web/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"achievements_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     let report = export(
@@ -1700,7 +1700,7 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
     fake_templates(&templates);
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"player_version":"new"}"#,
+        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"achievements_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     let report = export(
@@ -1727,6 +1727,7 @@ fn template_current_declares_animations_and_no_screens_yet() {
     let meta = vn_export::TemplateMeta::current();
     assert_eq!(meta.animations_version, 1);
     assert_eq!(meta.screens_version, 0);
+    assert_eq!(meta.achievements_version, 1);
 }
 
 #[test]
@@ -2128,4 +2129,76 @@ fn builtin_font_italic_warns_faux_italic() {
         report.warnings
     );
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn achievements_gate_accepts_only_templates_with_achievements_version() {
+    let dir = temp_dir("ach-gate");
+    let project = dir.join("project");
+    files_for_gate(&project);
+    write(
+        &project.join("screens.json"),
+        br#"{"screens_version":1,"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}}]}"#,
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    // Old template without achievements_version reads as 0 and refuses.
+    for target in ["linux", "windows", "web", "macos"] {
+        write(
+        &templates.join(target).join("template.json"),
+        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"player_version":"old"}"#,
+    );
+    }
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let text = err.to_string();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{text}"
+    );
+    assert!(text.contains("supports achievements v0"), "{text}");
+    assert!(text.contains("project has achievements v1"), "{text}");
+    // Same old template is fine for a project without achievements.
+    write(&project.join("screens.json"), br#"{"screens_version":1}"#);
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    // New template with achievements support accepts the achievement project.
+    files_for_gate(&project);
+    write(
+        &project.join("screens.json"),
+        br#"{"screens_version":1,"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}}]}"#,
+    );
+    for target in ["linux", "windows", "web", "macos"] {
+        write(
+        &templates.join(target).join("template.json"),
+        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"new"}"#,
+    );
+    }
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+fn files_for_gate(root: &Path) {
+    let _ = std::fs::remove_dir_all(root);
+    minimal_project(root, r#"{"type":"line","id":"l","text":"Hi"}"#);
 }
