@@ -91,6 +91,12 @@ if "achievements_version" not in template:
 if int(template["achievements_version"]) != 1:
     print(f"template.json declares achievements v{template['achievements_version']}, expected 1")
     sys.exit(1)
+if "player_fonts_version" not in template:
+    print("template.json has no player_fonts_version")
+    sys.exit(1)
+if int(template["player_fonts_version"]) != 1:
+    print(f"template.json declares player fonts v{template['player_fonts_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

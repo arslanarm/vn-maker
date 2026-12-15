@@ -51,6 +51,9 @@ pub struct TemplateMeta {
     /// templates reads as 0.
     #[serde(default)]
     pub achievements_version: u32,
+    /// Narrow gate for theme player font choices with custom font files.
+    #[serde(default)]
+    pub player_fonts_version: u32,
     pub player_version: String,
 }
 
@@ -63,6 +66,7 @@ impl TemplateMeta {
             screens_version: SUPPORTED_SCREENS_VERSION,
             hotspots_version: SUPPORTED_HOTSPOTS_VERSION,
             achievements_version: SUPPORTED_ACHIEVEMENTS_VERSION,
+            player_fonts_version: SUPPORTED_PLAYER_FONTS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -200,7 +204,7 @@ impl fmt::Display for ExportError {
                 target, message, ..
             } => write!(
                 f,
-                "Export template for {} is outdated ({}). Rebuild it with scripts/build-player.sh.",
+                "Templates are outdated, rebuild them with scripts/build-player.sh ({}: {}).",
                 target.display_name(),
                 message
             ),
@@ -448,6 +452,16 @@ pub fn export(
     } else {
         0
     };
+    let player_fonts_version = if theme.as_ref().is_some_and(|t| {
+        t.fonts
+            .player_choices
+            .iter()
+            .any(|choice| choice.path.is_some())
+    }) {
+        1
+    } else {
+        0
+    };
     let hotspots_version = if project.scenes.values().any(|scene| {
         scene
             .steps
@@ -467,6 +481,7 @@ pub fn export(
         screens_version,
         hotspots_version,
         achievements_version,
+        player_fonts_version,
     )?;
 
     say("Packing the game bundle");
@@ -952,6 +967,7 @@ pub fn check_template(
     project_screens: u32,
     project_hotspots: u32,
     project_achievements: u32,
+    project_player_fonts: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -980,6 +996,10 @@ pub fn check_template(
             Ok(meta) if meta.achievements_version < project_achievements => Some(format!(
                 "it supports achievements v{} but the project has achievements v{}; player {}",
                 meta.achievements_version, project_achievements, meta.player_version
+            )),
+            Ok(meta) if meta.player_fonts_version < project_player_fonts => Some(format!(
+                "it supports player fonts v{} but the project has player fonts v{}; player {}",
+                meta.player_fonts_version, project_player_fonts, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
@@ -1679,6 +1699,45 @@ fn subset_theme_fonts(
             }
         })?;
         files.insert(path, subset);
+    }
+    // Warn when custom player typefaces add more than ~2 MB to the bundle.
+    let mut choice_paths = std::collections::BTreeSet::new();
+    for choice in &theme.fonts.player_choices {
+        if let Some(spec) = font_spec_from_choice(choice) {
+            choice_paths.insert(spec.path);
+            for face in [spec.bold, spec.italic, spec.bold_italic]
+                .into_iter()
+                .flatten()
+            {
+                choice_paths.insert(face.path);
+            }
+        }
+    }
+    let choice_bytes: usize = choice_paths
+        .iter()
+        .filter_map(|path| files.get(path).map(Vec::len))
+        .sum();
+    if choice_bytes > 2 * 1024 * 1024 {
+        warnings.push(Issue {
+            severity: Severity::Warning,
+            kind: IssueKind::ThemeValue,
+            scene: None,
+            step: None,
+            field: "fonts.player_choices".into(),
+            params: [
+                ("field".to_string(), "fonts.player_choices".to_string()),
+                ("value".to_string(), choice_bytes.to_string()),
+                (
+                    "reason".to_string(),
+                    "player_font_size".to_string(),
+                ),
+            ]
+            .into(),
+            message: format!(
+                "Player font choices add {:.1} MB of font data; consider fewer choices or lighter fonts.",
+                choice_bytes as f64 / (1024.0 * 1024.0)
+            ),
+        });
     }
     Ok(warnings)
 }
