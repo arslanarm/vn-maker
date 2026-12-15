@@ -1,7 +1,7 @@
 import { getLocale } from "../i18n";
 
 const enWords: Record<string, string> = {
-  action: "Action", achievements: "Achievements", align: "Align", anchor: "Anchor", auto: "Auto",
+  action: "Action", achievements: "Achievements", align: "Align", anchor: "Anchor", auto: "Auto", jukebox: "Jukebox", jukebox_loop: "Loop", jukebox_next: "Next", jukebox_now_playing: "Now playing", jukebox_play: "Play", jukebox_prev: "Prev", jukebox_stop: "Stop",
   auto_advance: "Auto-advance", auto_delay: "Auto delay", auto_delay_unit: "Auto delay unit",
   back: "Back", background: "Background", background_color: "Background colour",
   background_images: "Background images", background_opacity: "Background opacity",
@@ -41,7 +41,7 @@ const enWords: Record<string, string> = {
 };
 
 const ruWords: Record<keyof typeof enWords, string> = {
-  action: "Действие", achievements: "Достижения", align: "Выравнивание", anchor: "Привязка", auto: "Авто",
+  action: "Действие", achievements: "Достижения", align: "Выравнивание", anchor: "Привязка", auto: "Авто", jukebox: "Музыка", jukebox_loop: "Повтор", jukebox_next: "Вперёд", jukebox_now_playing: "Сейчас играет", jukebox_play: "Играть", jukebox_prev: "Назад", jukebox_stop: "Стоп",
   auto_advance: "Автопродолжение", auto_delay: "Задержка автопродолжения",
   auto_delay_unit: "Единица задержки", back: "Назад", background: "Фон",
   background_color: "Цвет фона", background_images: "Фоновые изображения",

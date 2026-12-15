@@ -5,15 +5,20 @@
 //! without a window; the draw/input glue uses the same geometry rectangles.
 
 use super::*;
+use crate::jukebox::{JukeboxAction, JukeboxFocus, JukeboxState, JukeboxTransport};
 use crate::layout::{Area, UiLayout};
 use crate::ui_blocks::{card_layout, grid_rects, tab_bar_rects};
+use std::collections::BTreeSet;
+use vn_core::save::Settings;
 use vn_core::screens::{Achievement, CreditSection, HelpSection, Screens, SplashEntry};
-use vn_core::theme::{FontRole, GridSpec, TabOrientation, TextStyle};
+use vn_core::theme::{FontRole, GridSpec, SliderStyle, TabOrientation, TextStyle};
 
 const BTN_SCREEN_TABS: u8 = 10;
 const BTN_SCREEN_BACK: u8 = 11;
 const BTN_EXTRA_CARDS: u8 = 12;
 const BTN_EXTRA_PAGES: u8 = 13;
+const BTN_JUKEBOX_TRACKS: u8 = 14;
+const BTN_JUKEBOX_TRANSPORT: u8 = 15;
 
 // ---------------------------------------------------------------------------
 // Splash
@@ -236,13 +241,14 @@ pub(super) fn tab_step(current: usize, count: usize, forward: bool) -> usize {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ExtraCollection {
+    Jukebox,
     Achievements,
     Credits,
 }
 
 /// Visible Extras tabs in `extras_order` order; empty collections are hidden,
-/// omitted non-empty collections are appended in default order. Jukebox is a
-/// separate task and is ignored here.
+/// omitted non-empty collections are appended in default order
+/// (jukebox → achievements → credits).
 pub(super) fn extras_collections(screens: &Screens) -> Vec<ExtraCollection> {
     let mut out = Vec::new();
     let add = |out: &mut Vec<ExtraCollection>, kind: ExtraCollection| {
@@ -250,23 +256,30 @@ pub(super) fn extras_collections(screens: &Screens) -> Vec<ExtraCollection> {
             out.push(kind);
         }
     };
+    let present = |kind: ExtraCollection| match kind {
+        ExtraCollection::Jukebox => !screens.jukebox.tracks.is_empty(),
+        ExtraCollection::Achievements => !screens.achievements.is_empty(),
+        ExtraCollection::Credits => !screens.credits.is_empty(),
+    };
     if let Some(order) = &screens.extras_order {
         for item in order {
-            match item.as_str() {
-                "achievements" if !screens.achievements.is_empty() => {
-                    add(&mut out, ExtraCollection::Achievements)
-                }
-                "credits" if !screens.credits.is_empty() => add(&mut out, ExtraCollection::Credits),
-                _ => {}
+            let kind = match item.as_str() {
+                "jukebox" => ExtraCollection::Jukebox,
+                "achievements" => ExtraCollection::Achievements,
+                "credits" => ExtraCollection::Credits,
+                _ => continue,
+            };
+            if present(kind) {
+                add(&mut out, kind);
             }
         }
     }
-    for default in [ExtraCollection::Achievements, ExtraCollection::Credits] {
-        let present = match default {
-            ExtraCollection::Achievements => !screens.achievements.is_empty(),
-            ExtraCollection::Credits => !screens.credits.is_empty(),
-        };
-        if present {
+    for default in [
+        ExtraCollection::Jukebox,
+        ExtraCollection::Achievements,
+        ExtraCollection::Credits,
+    ] {
+        if present(default) {
             add(&mut out, default);
         }
     }
@@ -279,8 +292,19 @@ pub(super) fn extras_available(screens: Option<&Screens>) -> bool {
 
 pub(super) fn extra_label(kind: ExtraCollection, theme: &Theme) -> String {
     match kind {
+        ExtraCollection::Jukebox => theme.strings.menu.jukebox.clone(),
         ExtraCollection::Achievements => theme.strings.menu.achievements.clone(),
         ExtraCollection::Credits => theme.strings.menu.credits.clone(),
+    }
+}
+
+pub(super) fn jukebox_transport_label(action: JukeboxTransport, theme: &Theme) -> String {
+    match action {
+        JukeboxTransport::Prev => theme.strings.menu.jukebox_prev.clone(),
+        JukeboxTransport::Play => theme.strings.menu.jukebox_play.clone(),
+        JukeboxTransport::Stop => theme.strings.menu.jukebox_stop.clone(),
+        JukeboxTransport::Next => theme.strings.menu.jukebox_next.clone(),
+        JukeboxTransport::Loop => theme.strings.menu.jukebox_loop.clone(),
     }
 }
 
@@ -622,6 +646,244 @@ pub(super) fn extras_hit(geom: &ExtrasGeometry, x: f32, y: f32) -> Option<Screen
         .iter()
         .position(|card| in_area(card, x, y))
         .map(ScreenHit::Card)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct JukeboxGeometry {
+    pub now_playing: Area,
+    pub progress: Area,
+    pub first_track: usize,
+    pub tracks: Vec<Area>,
+    pub transport: Vec<Area>,
+    pub volume_label: Area,
+    pub volume: Area,
+    pub volume_value: Area,
+}
+
+/// Jukebox content geometry inside the Extras content area. Every area drawn
+/// by `draw_extras` is also used by `extras_input` for hit-testing.
+pub(super) fn jukebox_geometry(
+    layout: &UiLayout,
+    base: &ExtrasGeometry,
+    track_count: usize,
+    selected: usize,
+) -> JukeboxGeometry {
+    let content = base.content;
+    let now_playing = Area {
+        x: content.x,
+        y: content.y,
+        w: content.w,
+        h: layout.h(34.0),
+    };
+    let progress = Area {
+        x: content.x,
+        y: now_playing.y + now_playing.h + layout.h(10.0),
+        w: content.w,
+        h: layout.h(40.0),
+    };
+    let transport_h = layout.h(48.0);
+    let volume_h = layout.h(44.0);
+    let section_gap = layout.h(12.0);
+    let volume_y = content.y + content.h - volume_h;
+    let transport_y = volume_y - section_gap - transport_h;
+    let tracks_top = progress.y + progress.h + layout.h(14.0);
+    let tracks_bottom = transport_y - layout.h(10.0);
+    let row_h = layout.h(46.0);
+    let row_gap = layout.h(8.0);
+    let available = (tracks_bottom - tracks_top).max(row_h);
+    let visible = (((available + row_gap) / (row_h + row_gap)).floor() as usize)
+        .max(1)
+        .min(track_count.max(1));
+    let first_track = selected.saturating_sub(visible.saturating_sub(1));
+    let shown = track_count.saturating_sub(first_track).min(visible);
+    let mut tracks = Vec::with_capacity(shown);
+    for i in 0..shown {
+        tracks.push(Area {
+            x: content.x,
+            y: tracks_top + i as f32 * (row_h + row_gap),
+            w: content.w,
+            h: row_h,
+        });
+    }
+    let transport_gap = layout.w(10.0);
+    let button_w = ((content.w - transport_gap * 4.0) / 5.0).max(1.0);
+    let transport = (0..5)
+        .map(|i| Area {
+            x: content.x + i as f32 * (button_w + transport_gap),
+            y: transport_y,
+            w: button_w,
+            h: transport_h,
+        })
+        .collect();
+    let volume_label = Area {
+        x: content.x,
+        y: volume_y,
+        w: content.w * 0.22,
+        h: volume_h,
+    };
+    let value_w = layout.w(70.0);
+    let volume_x = volume_label.x + volume_label.w + layout.w(12.0);
+    let volume_value = Area {
+        x: content.x + content.w - value_w,
+        y: volume_y,
+        w: value_w,
+        h: volume_h,
+    };
+    let volume = Area {
+        x: volume_x,
+        y: volume_y,
+        w: (volume_value.x - layout.w(12.0) - volume_x).max(1.0),
+        h: volume_h,
+    };
+    JukeboxGeometry {
+        now_playing,
+        progress,
+        first_track,
+        tracks,
+        transport,
+        volume_label,
+        volume,
+        volume_value,
+    }
+}
+
+fn slider_track_in(area: Area, style: &SliderStyle, layout: &UiLayout) -> Area {
+    let pad = layout.w(style.padding.max(0.0));
+    let track_h = layout.h(style.track_height).max(2.0);
+    Area {
+        x: area.x + pad,
+        y: area.y + (area.h - track_h) * 0.5,
+        w: (area.w - pad * 2.0).max(1.0),
+        h: track_h,
+    }
+}
+
+fn slider_fill_in(track: Area, fraction: f32) -> Area {
+    Area {
+        x: track.x,
+        y: track.y,
+        w: track.w * fraction.clamp(0.0, 1.0),
+        h: track.h,
+    }
+}
+
+fn slider_knob_in(track: Area, style: &SliderStyle, fraction: f32, layout: &UiLayout) -> Area {
+    let size = layout.w((style.knob_size + style.padding.max(0.0) * 2.0).max(1.0));
+    let cx = track.x + track.w * fraction.clamp(0.0, 1.0);
+    let cy = track.y + track.h * 0.5;
+    Area {
+        x: cx - size * 0.5,
+        y: cy - size * 0.5,
+        w: size,
+        h: size,
+    }
+}
+
+fn quantize_volume(value: f32) -> f32 {
+    ((value.clamp(0.0, 1.0) / 0.05).round() * 0.05).clamp(0.0, 1.0)
+}
+
+fn volume_at_x(x: f32, track: Area) -> f32 {
+    if track.w <= 0.0 {
+        return 0.0;
+    }
+    quantize_volume((x - track.x) / track.w)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_slider_style(
+    area: Area,
+    style: &SliderStyle,
+    fraction: f32,
+    active: bool,
+    focused: bool,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let track = slider_track_in(area, style, layout);
+    let fill = slider_fill_in(track, fraction);
+    let knob = slider_knob_in(track, style, fraction, layout);
+    if let Some(texture) = style
+        .track_image
+        .as_deref()
+        .and_then(|image| textures.get(bundle, image))
+    {
+        draw_nine_slice(
+            &texture,
+            track,
+            &style.track_slice,
+            layout.font_scale,
+            WHITE,
+        );
+    } else {
+        draw_rectangle(
+            track.x,
+            track.y,
+            track.w,
+            track.h,
+            theme_color(&style.track_color),
+        );
+    }
+    if fill.w > 0.0 {
+        if let Some(texture) = style
+            .fill_image
+            .as_deref()
+            .and_then(|image| textures.get(bundle, image))
+        {
+            draw_texture_ex(
+                &texture,
+                fill.x,
+                fill.y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(fill.w, fill.h)),
+                    ..Default::default()
+                },
+            );
+        } else {
+            draw_rectangle(
+                fill.x,
+                fill.y,
+                fill.w,
+                fill.h,
+                theme_color(&style.fill_color),
+            );
+        }
+    }
+    let knob_image = if active {
+        style
+            .knob_active_image
+            .as_deref()
+            .or(style.knob_hover_image.as_deref())
+            .or(style.knob_image.as_deref())
+    } else if focused {
+        style
+            .knob_hover_image
+            .as_deref()
+            .or(style.knob_image.as_deref())
+    } else {
+        style.knob_image.as_deref()
+    };
+    if let Some(texture) = knob_image.and_then(|image| textures.get(bundle, image)) {
+        draw_texture_ex(
+            &texture,
+            knob.x,
+            knob.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(knob.w, knob.h)),
+                ..Default::default()
+            },
+        );
+    } else {
+        draw_circle(
+            knob.x + knob.w * 0.5,
+            knob.y + knob.h * 0.5,
+            knob.w * 0.5,
+            theme_color(&style.knob_color),
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1125,16 +1387,29 @@ pub(super) fn draw_credits(
 // Extras (achievements gallery + credits)
 // ---------------------------------------------------------------------------
 
+fn jukebox_action_intent(action: Option<JukeboxAction>) -> Intent {
+    match action {
+        Some(JukeboxAction::Play { track }) => Intent::JukeboxPlay(track),
+        Some(JukeboxAction::Stop) => Intent::JukeboxStop,
+        None => Intent::None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn extras_input(
     tab: &mut usize,
     page: &mut usize,
     selected: &mut usize,
     credits_scroll: &mut usize,
+    jukebox: &mut JukeboxState,
+    durations: &[f64],
     screens: Option<&Screens>,
     theme: &Theme,
     layout: &UiLayout,
     fonts: &FontRoles,
+    unlocked: &BTreeSet<String>,
+    settings: &Settings,
+    dt_ms: f64,
 ) -> Intent {
     let Some(screens) = screens else {
         return Intent::CloseMenu;
@@ -1154,7 +1429,7 @@ pub(super) fn extras_input(
                 achievements_page_bounds(screens.achievements.len(), *page, columns, rows);
             end - start
         }
-        ExtraCollection::Credits => 0,
+        ExtraCollection::Jukebox | ExtraCollection::Credits => 0,
     };
     let labels: Vec<String> = collections
         .iter()
@@ -1172,25 +1447,137 @@ pub(super) fn extras_input(
     if clicked_section(&[to_mq_rect(geom.back)], BTN_SCREEN_BACK).is_some() {
         return Intent::CloseMenu;
     }
+    let mut new_tab = None;
     let tab_rects: Vec<Rect> = geom.tabs.iter().map(|a| to_mq_rect(*a)).collect();
     if let Some(i) = clicked_section(&tab_rects, BTN_SCREEN_TABS) {
-        if i != *tab {
-            *tab = i.min(collections.len() - 1);
-            *page = 0;
-            *selected = 0;
-            *credits_scroll = 0;
-        }
-        return Intent::None;
+        new_tab = Some(i.min(collections.len() - 1));
     }
     if is_key_pressed(KeyCode::Tab) {
         let back = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        *tab = tab_step(*tab, collections.len(), !back);
-        *page = 0;
-        *selected = 0;
-        *credits_scroll = 0;
+        new_tab = Some(tab_step(*tab, collections.len(), !back));
+    }
+    if let Some(i) = new_tab {
+        if i != *tab {
+            let old = collections[*tab];
+            *tab = i;
+            *page = 0;
+            *selected = 0;
+            *credits_scroll = 0;
+            if old == ExtraCollection::Jukebox {
+                jukebox.stop();
+                return Intent::JukeboxLeave;
+            }
+            if collections[i] == ExtraCollection::Jukebox {
+                return Intent::JukeboxEnter;
+            }
+        }
         return Intent::None;
     }
     match collections[*tab] {
+        ExtraCollection::Jukebox => {
+            let tracks = &screens.jukebox.tracks;
+            jukebox.clamp(tracks);
+            if let Some(action) = jukebox.tick(dt_ms, durations) {
+                return jukebox_action_intent(Some(action));
+            }
+            let jgeom = jukebox_geometry(layout, &geom, tracks.len(), jukebox.selected);
+            let row_rects: Vec<Rect> = jgeom.tracks.iter().map(|a| to_mq_rect(*a)).collect();
+            if let Some(local) = clicked_section(&row_rects, BTN_JUKEBOX_TRACKS) {
+                let index = jgeom.first_track + local;
+                return jukebox_action_intent(jukebox.select_track(index, tracks, unlocked));
+            }
+            let transport_rects: Vec<Rect> =
+                jgeom.transport.iter().map(|a| to_mq_rect(*a)).collect();
+            if let Some(local) = clicked_section(&transport_rects, BTN_JUKEBOX_TRANSPORT) {
+                let action = JukeboxTransport::from_index(local);
+                return jukebox_action_intent(jukebox.activate_transport(action, tracks, unlocked));
+            }
+            let slider = &theme.menus.slider;
+            let track_area = slider_track_in(jgeom.volume, slider, layout);
+            let (mx, my) = mouse_position();
+            let hover_vol = point_in_rect(mx, my, to_mq_rect(jgeom.volume));
+            if is_mouse_button_pressed(MouseButton::Left) && hover_vol {
+                jukebox.volume_drag = true;
+                jukebox.focus = JukeboxFocus::Volume;
+                return Intent::JukeboxVolume(volume_at_x(mx, track_area));
+            }
+            if jukebox.volume_drag {
+                if is_mouse_button_down(MouseButton::Left) {
+                    return Intent::JukeboxVolume(volume_at_x(mx, track_area));
+                }
+                jukebox.volume_drag = false;
+            }
+            let (_, wheel) = mouse_wheel();
+            if hover_vol && wheel.abs() > 0.0 {
+                let step = if wheel > 0.0 { 0.05 } else { -0.05 };
+                return Intent::JukeboxVolume(quantize_volume(settings.music_volume + step));
+            }
+            let confirm = is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter)
+                || is_key_pressed(KeyCode::Space);
+            match jukebox.focus {
+                JukeboxFocus::Track(_) => {
+                    if is_key_pressed(KeyCode::Up) {
+                        jukebox.move_selection(-1, tracks);
+                        return Intent::None;
+                    }
+                    if is_key_pressed(KeyCode::Down) {
+                        jukebox.move_selection(1, tracks);
+                        return Intent::None;
+                    }
+                    if is_key_pressed(KeyCode::Right) {
+                        jukebox.focus = JukeboxFocus::Transport(JukeboxTransport::Play);
+                        return Intent::None;
+                    }
+                    if confirm {
+                        return jukebox_action_intent(jukebox.play_selected(tracks, unlocked));
+                    }
+                }
+                JukeboxFocus::Transport(action) => {
+                    if is_key_pressed(KeyCode::Left) {
+                        jukebox.focus = JukeboxFocus::Transport(action.step(false));
+                        return Intent::None;
+                    }
+                    if is_key_pressed(KeyCode::Right) {
+                        jukebox.focus = JukeboxFocus::Transport(action.step(true));
+                        return Intent::None;
+                    }
+                    if is_key_pressed(KeyCode::Up) {
+                        jukebox.focus = JukeboxFocus::Track(jukebox.selected);
+                        return Intent::None;
+                    }
+                    if is_key_pressed(KeyCode::Down) {
+                        jukebox.focus = JukeboxFocus::Volume;
+                        return Intent::None;
+                    }
+                    if confirm {
+                        return jukebox_action_intent(
+                            jukebox.activate_transport(action, tracks, unlocked),
+                        );
+                    }
+                }
+                JukeboxFocus::Volume => {
+                    if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A) {
+                        return Intent::JukeboxVolume(quantize_volume(
+                            settings.music_volume - 0.05,
+                        ));
+                    }
+                    if is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D) {
+                        return Intent::JukeboxVolume(quantize_volume(
+                            settings.music_volume + 0.05,
+                        ));
+                    }
+                    if is_key_pressed(KeyCode::Up) {
+                        jukebox.focus = JukeboxFocus::Transport(JukeboxTransport::Loop);
+                        return Intent::None;
+                    }
+                    if is_key_pressed(KeyCode::Down) {
+                        jukebox.focus = JukeboxFocus::Track(jukebox.selected);
+                        return Intent::None;
+                    }
+                }
+            }
+        }
         ExtraCollection::Achievements => {
             let page_rects = [to_mq_rect(geom.page_prev), to_mq_rect(geom.page_next)];
             if page_count > 1 {
@@ -1438,18 +1825,200 @@ fn draw_achievement_card(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_jukebox_tab(
+    screens: &Screens,
+    base: &ExtrasGeometry,
+    jukebox: &JukeboxState,
+    durations: &[f64],
+    unlocked: &BTreeSet<String>,
+    settings: &Settings,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let tracks = &screens.jukebox.tracks;
+    let jgeom = jukebox_geometry(layout, base, tracks.len(), jukebox.selected);
+
+    // Now-playing label + progress bar (display-only; seeking is not supported).
+    let now_style = &theme.extras.jukebox.now_playing_style;
+    if let Some(title) = jukebox.now_playing_title(tracks) {
+        let font = style_font(fonts, now_style.font, FontRole::Ui);
+        let size = layout.font_size(now_style.size);
+        let text = format!(
+            "{}: {}",
+            theme.strings.menu.jukebox_now_playing,
+            clip_to_width(title, font, size, jgeom.now_playing.w)
+        );
+        draw_text_ex(
+            &text,
+            jgeom.now_playing.x,
+            jgeom.now_playing.y + jgeom.now_playing.h * 0.72,
+            TextParams {
+                font: Some(font),
+                font_size: size,
+                color: theme_color(&now_style.color),
+                ..Default::default()
+            },
+        );
+    }
+    draw_slider_style(
+        jgeom.progress,
+        &theme.extras.jukebox.progress,
+        jukebox.progress(durations),
+        false,
+        false,
+        layout,
+        bundle,
+        textures,
+    );
+
+    // Track rows: unlocked titles / locked text, disabled when locked.
+    let locked_text = &theme.extras.achievements.locked_text;
+    for (local, area) in jgeom.tracks.iter().enumerate() {
+        let index = jgeom.first_track + local;
+        let Some(track) = tracks.get(index) else {
+            continue;
+        };
+        let view = jukebox::track_view(track, unlocked, locked_text);
+        let rect = to_mq_rect(*area);
+        let focused = matches!(jukebox.focus, JukeboxFocus::Track(i) if i == index)
+            || jukebox.selected == index;
+        let hovered_now = mouse_position_opt().is_some_and(|(x, y)| point_in_rect(x, y, rect));
+        let state = if pressed_in(BTN_JUKEBOX_TRACKS, local) && !view.locked {
+            ButtonState::Pressed
+        } else if (focused || hovered_now) && !view.locked {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        };
+        draw_button(
+            rect,
+            &view.title,
+            &theme.menus.button,
+            state,
+            !view.locked,
+            fonts,
+            FontRole::Ui,
+            layout,
+            bundle,
+            textures,
+        );
+        if view.locked && focused {
+            let color = theme
+                .menus
+                .button
+                .hover
+                .border
+                .color
+                .as_deref()
+                .map(theme_color)
+                .unwrap_or_else(|| theme_color(&theme.menus.button.hover.color));
+            draw_rectangle_lines(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                layout.h(theme.menus.button.hover.border.width).max(2.0),
+                with_opacity(color, 0.65),
+            );
+        }
+    }
+
+    // Transport: prev / play / stop / next / loop, release-activated buttons.
+    let transport_style = &theme.extras.jukebox.transport_style;
+    let focused_transport = match jukebox.focus {
+        JukeboxFocus::Transport(action) => Some(action),
+        _ => None,
+    };
+    for (index, area) in jgeom.transport.iter().enumerate() {
+        let action = JukeboxTransport::from_index(index);
+        let rect = to_mq_rect(*area);
+        let hovered_now = mouse_position_opt().is_some_and(|(x, y)| point_in_rect(x, y, rect));
+        let active_loop = action == JukeboxTransport::Loop && jukebox.loop_enabled;
+        let state = if pressed_in(BTN_JUKEBOX_TRANSPORT, index) {
+            ButtonState::Pressed
+        } else if focused_transport == Some(action) || hovered_now || active_loop {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        };
+        draw_button(
+            rect,
+            &jukebox_transport_label(action, theme),
+            transport_style,
+            state,
+            true,
+            fonts,
+            FontRole::Ui,
+            layout,
+            bundle,
+            textures,
+        );
+    }
+
+    // Volume: the persistent music setting, no separate jukebox volume.
+    let label_font = style_font(fonts, theme.menus.button.text.font, FontRole::Ui);
+    let label_size = layout.font_size(theme.menus.button.text.size).min(24);
+    let label = clip_to_width(
+        &theme.strings.settings.music_volume,
+        label_font,
+        label_size,
+        jgeom.volume_label.w,
+    );
+    draw_text_ex(
+        &label,
+        jgeom.volume_label.x,
+        jgeom.volume_label.y + jgeom.volume_label.h * 0.62,
+        TextParams {
+            font: Some(label_font),
+            font_size: label_size,
+            color: theme_color(&theme.menus.button.text.color),
+            ..Default::default()
+        },
+    );
+    let value_text = format!("{}%", (settings.music_volume * 100.0).round() as i32);
+    let value_w = measure_text(&value_text, Some(label_font), label_size, 1.0).width;
+    draw_text_ex(
+        &value_text,
+        jgeom.volume_value.x + (jgeom.volume_value.w - value_w).max(0.0),
+        jgeom.volume_value.y + jgeom.volume_value.h * 0.62,
+        TextParams {
+            font: Some(label_font),
+            font_size: label_size,
+            color: theme_color(&theme.menus.button.text.color),
+            ..Default::default()
+        },
+    );
+    draw_slider_style(
+        jgeom.volume,
+        &theme.menus.slider,
+        settings.music_volume,
+        jukebox.volume_drag,
+        matches!(jukebox.focus, JukeboxFocus::Volume),
+        layout,
+        bundle,
+        textures,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_extras(
     screens: Option<&Screens>,
     tab: usize,
     page: usize,
     selected: usize,
     credits_scroll: usize,
+    jukebox: &JukeboxState,
+    durations: &[f64],
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
-    unlocked: &std::collections::BTreeSet<String>,
+    unlocked: &BTreeSet<String>,
+    settings: &Settings,
     sw: f32,
     sh: f32,
 ) {
@@ -1482,7 +2051,7 @@ pub(super) fn draw_extras(
     let (start, end) = achievements_page_bounds(screens.achievements.len(), page, columns, rows);
     let card_count = match collections[tab] {
         ExtraCollection::Achievements => end - start,
-        ExtraCollection::Credits => 0,
+        ExtraCollection::Jukebox | ExtraCollection::Credits => 0,
     };
     let labels: Vec<String> = collections
         .iter()
@@ -1533,6 +2102,12 @@ pub(super) fn draw_extras(
         );
     }
     match collections[tab] {
+        ExtraCollection::Jukebox => {
+            draw_jukebox_tab(
+                screens, &geom, jukebox, durations, unlocked, settings, theme, fonts, layout,
+                bundle, textures,
+            );
+        }
         ExtraCollection::Achievements => {
             let cards = &screens.achievements[start..end];
             for (i, (card_rect, achievement)) in geom.cards.iter().zip(cards).enumerate() {
@@ -1712,6 +2287,41 @@ pub(super) fn prewarm_menu_text(
                 }
                 let tab = (*tab).min(collections.len() - 1);
                 match collections[tab] {
+                    ExtraCollection::Jukebox => {
+                        let now_style = &theme.extras.jukebox.now_playing_style;
+                        measure(
+                            &theme.strings.menu.jukebox_now_playing,
+                            FontRole::Ui,
+                            now_style.font,
+                            now_style.size,
+                        );
+                        for track in &screens.jukebox.tracks {
+                            measure(&track.title, FontRole::Ui, now_style.font, now_style.size);
+                        }
+                        measure(
+                            &theme.extras.achievements.locked_text,
+                            FontRole::Ui,
+                            now_style.font,
+                            now_style.size,
+                        );
+                        let transport = &theme.extras.jukebox.transport_style;
+                        for action in JukeboxTransport::ALL {
+                            measure(
+                                &jukebox_transport_label(action, theme),
+                                FontRole::Ui,
+                                transport.text.font,
+                                transport.text.size,
+                            );
+                        }
+                        let button = &theme.menus.button.text;
+                        measure(
+                            &theme.strings.settings.music_volume,
+                            FontRole::Ui,
+                            button.font,
+                            button.size,
+                        );
+                        measure("100%", FontRole::Ui, button.font, button.size);
+                    }
                     ExtraCollection::Achievements => {
                         let grid = &theme.extras.achievements.grid;
                         let columns = grid.columns.clamp(1, 8) as usize;
@@ -1937,6 +2547,125 @@ mod tests {
         assert_eq!(achievements_page_bounds(7, 1, 2, 3), (6, 7));
         assert_eq!(achievements_page_bounds(7, 99, 2, 3), (6, 7));
         assert_eq!(achievements_page_count(0, 2, 3), 1);
+    }
+
+    #[test]
+    fn extras_tabs_include_jukebox_order_and_hide_empty() {
+        let mut screens = screens();
+        screens.jukebox = vn_core::screens::Jukebox {
+            tracks: vec![vn_core::screens::JukeboxTrack {
+                id: "theme".into(),
+                title: "Theme".into(),
+                asset: "assets/audio/theme.ogg".into(),
+                r#loop: true,
+                requires_achievement: None,
+            }],
+        };
+        // Default order is jukebox → achievements → credits.
+        screens.extras_order = None;
+        assert_eq!(
+            extras_collections(&screens),
+            vec![
+                ExtraCollection::Jukebox,
+                ExtraCollection::Achievements,
+                ExtraCollection::Credits
+            ]
+        );
+        // Listed order controls jukebox; omitted non-empty collections append.
+        screens.extras_order = Some(vec!["credits".into(), "jukebox".into()]);
+        assert_eq!(
+            extras_collections(&screens),
+            vec![
+                ExtraCollection::Credits,
+                ExtraCollection::Jukebox,
+                ExtraCollection::Achievements
+            ]
+        );
+        // Listed-but-empty jukebox is hidden; clearing all tracks hides its tab.
+        screens.jukebox.tracks.clear();
+        assert_eq!(
+            extras_collections(&screens),
+            vec![ExtraCollection::Credits, ExtraCollection::Achievements]
+        );
+        screens.credits.clear();
+        screens.achievements.clear();
+        assert!(extras_collections(&screens).is_empty());
+        assert!(!extras_available(Some(&screens)));
+        // A jukebox-only project still exposes Extras.
+        let only = Screens::from_json(
+            r#"{"screens_version":1,"jukebox":{"tracks":[{"id":"t","title":"T","asset":"assets/audio/t.ogg"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(extras_collections(&only), vec![ExtraCollection::Jukebox]);
+        assert!(extras_available(Some(&only)));
+        assert_eq!(
+            extra_label(ExtraCollection::Jukebox, &Theme::default()),
+            "Jukebox"
+        );
+    }
+
+    fn overlaps_area(a: &Area, b: &Area) -> bool {
+        a.x < b.x + b.w - 0.01
+            && b.x < a.x + a.w - 0.01
+            && a.y < b.y + b.h - 0.01
+            && b.y < a.y + a.h - 0.01
+    }
+
+    #[test]
+    fn jukebox_geometry_stays_inside_extras_content_without_overlap() {
+        let theme = Theme::default();
+        let lay = layout(1280.0, 720.0);
+        let base = extras_geometry(
+            &lay,
+            &theme,
+            &[140.0, 96.0, 96.0],
+            1,
+            0,
+            &GridSpec::default(),
+        );
+        let jg = jukebox_geometry(&lay, &base, 3, 2);
+        assert_eq!(jg.tracks.len(), 3);
+        assert_eq!(jg.transport.len(), 5);
+        assert_eq!(jg.first_track, 0);
+        let content = base.content;
+        let mut rects: Vec<Area> = vec![
+            jg.now_playing,
+            jg.progress,
+            jg.volume_label,
+            jg.volume,
+            jg.volume_value,
+        ];
+        rects.extend(jg.tracks.iter().copied());
+        rects.extend(jg.transport.iter().copied());
+        for (i, area) in rects.iter().enumerate() {
+            assert!(
+                area.x >= content.x - 0.01
+                    && area.x + area.w <= content.x + content.w + 0.01
+                    && area.y >= content.y - 0.01
+                    && area.y + area.h <= content.y + content.h + 0.01,
+                "jukebox rect {i} outside content: {area:?}"
+            );
+            for (j, other) in rects.iter().enumerate().skip(i + 1) {
+                assert!(
+                    !overlaps_area(area, other),
+                    "jukebox overlap {i}/{j}: {area:?} vs {other:?}"
+                );
+            }
+        }
+        // Tabs/divider/back do not overlap jukebox controls either.
+        let mut chrome: Vec<Area> = base.tabs.clone();
+        chrome.push(base.divider);
+        chrome.push(base.back);
+        for c in &chrome {
+            for r in &rects {
+                assert!(!overlaps_area(c, r), "chrome {c:?} overlaps {r:?}");
+            }
+        }
+        // More tracks than fit: the list follows the selected row.
+        let jg = jukebox_geometry(&lay, &base, 20, 19);
+        assert!(jg.tracks.len() < 20);
+        assert_eq!(jg.first_track + jg.tracks.len(), 20);
+        assert_eq!(jg.first_track, 20 - jg.tracks.len());
     }
 
     fn overlaps(a: &Area, b: &Area) -> bool {
