@@ -1874,6 +1874,9 @@ impl<'a> Story<'a> {
 
     /// Answer a pending hotspots step with an index into the last emitted list.
     pub fn choose_hotspot(&mut self, index: usize) -> Result<(), StoryError> {
+        if self.state.examine.is_some() {
+            return Err(StoryError::NoPendingHotspots);
+        }
         let Some(pending) = self.state.pending_hotspots.clone() else {
             return Err(StoryError::NoPendingHotspots);
         };

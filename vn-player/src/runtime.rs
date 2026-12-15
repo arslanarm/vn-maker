@@ -10,6 +10,9 @@ use std::collections::HashMap;
 #[path = "rollback.rs"]
 mod rollback;
 
+#[path = "hotspots_ui.rs"]
+mod hotspots_ui;
+
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
@@ -202,6 +205,13 @@ async fn run_loaded(
     let mut last_bg = story.visual().background.clone();
     loop {
         let dt = get_frame_time();
+        SKIP_ACTIVE.with(|c| {
+            c.set(
+                ui.skip_mode
+                    || is_key_down(KeyCode::LeftControl)
+                    || is_key_down(KeyCode::RightControl),
+            )
+        });
         let sw = screen_width();
         let sh = screen_height();
         let fx_instant = crate::effects::instant_for(
@@ -316,8 +326,12 @@ async fn run_loaded(
         } else if camera_waiting() && !ui.skip_mode {
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
+            hotspots_ui::reset_cursor();
             menu_input(menu, story.backlog().len(), &theme, &layout)
+        } else if crate::hotspots::hotspots_active(&story) {
+            hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
+            hotspots_ui::reset_cursor();
             story_input(
                 &mut ui.story_screen,
                 &persistent.settings,
@@ -799,6 +813,7 @@ enum Intent {
     QuickSave,
     QuickLoad,
     CloseMenu,
+    HotspotAct(usize),
 }
 
 fn open_title(store: &Store) -> Menu {
@@ -1577,6 +1592,24 @@ fn apply<'a>(
 ) {
     match intent {
         Intent::None => {}
+        Intent::HotspotAct(index) => {
+            if let Err(error) = story.choose_hotspot(index) {
+                ui.say(error.to_string());
+                return;
+            }
+            ui.story_screen = StoryScreen::Blank;
+            pump(
+                story,
+                bundle,
+                &mut ui.story_screen,
+                audio,
+                persistent,
+                &mut ui.dirty_persistent,
+                fonts,
+                theme,
+                layout,
+            );
+        }
         Intent::Rollback => {
             rollback::step(false, story, ui, audio, persistent, fonts, theme, layout);
         }
@@ -2389,7 +2422,27 @@ fn pump(
     let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
 
     loop {
-        match story.advance() {
+        let was_examining = story.state().examine.is_some();
+        let event = story.advance();
+        if was_examining && story.state().examine.is_none() {
+            let cam = story.visual().camera;
+            match crate::hotspots::examine_camera_action(
+                theme.hotspots.examine_camera_return_transition,
+            ) {
+                crate::hotspots::ExamineCameraAction::Snap => camera_snap(cam),
+                crate::hotspots::ExamineCameraAction::Slide => {
+                    let instant = persistent.settings.reduce_motion
+                        || SKIP_ACTIVE.with(|c| c.get())
+                        || crate::preview::still();
+                    if instant {
+                        camera_snap(cam);
+                    } else {
+                        camera_animate(cam.zoom, cam.x, cam.y, 300, Easing::EaseInOut, false)
+                    }
+                }
+            }
+        }
+        match event {
             Event::Background { transition, .. } => {
                 let has_bg_transition = transition.kind != vn_core::model::TransitionKind::None
                     && transition.duration_ms > 0.0;
@@ -2480,7 +2533,11 @@ fn pump(
                     effects_instant_flag(),
                 );
             }
-            Event::Hotspots { .. } => {}
+            Event::Hotspots { .. } => {
+                // The hotspots step is pending: stop pumping and let the
+                // hotspots screen module drive input/views.
+                return;
+            }
             Event::Camera {
                 zoom,
                 x,
@@ -2933,7 +2990,8 @@ fn draw_all(
                     caption_hidden: false,
                     ..
                 })
-            ) {
+            ) || crate::hotspots::hotspots_active(&story)
+            {
                 draw_quick_menu(
                     &persistent.settings,
                     skip_mode,
@@ -3774,6 +3832,7 @@ fn camera_view() -> (CameraState, f64, f64) {
 }
 
 thread_local! {
+    static SKIP_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TALK: RefCell<crate::talk::Talk> = RefCell::new(crate::talk::Talk::new());
     static ANIM_PHASE: RefCell<AnimPhase> = const { RefCell::new(AnimPhase::Running) };
     static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback, bool)>> =
@@ -4248,6 +4307,7 @@ fn draw_world(
         effects_instant_flag(),
         persistent.settings.reduce_motion,
     );
+    hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
 
     let scene_comp =
         scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
@@ -4313,7 +4373,25 @@ fn draw_world(
                 options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
-            StoryScreen::Blank => {}
+            StoryScreen::Blank => {
+                if crate::hotspots::hotspots_active(&story)
+                    && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
+                {
+                    if let Some(line) = story.backlog().last().cloned() {
+                        let geometry =
+                            DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                        let mut dialogue = Dialogue::from_backlog(
+                            line,
+                            fonts,
+                            geometry.inner_w,
+                            geometry.max_lines,
+                            layout.font_size(theme.dialogue.text.size),
+                        );
+                        dialogue.reveal_all();
+                        draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+                    }
+                }
+            }
         }
     }
     anim_end_frame();

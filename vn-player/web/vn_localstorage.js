@@ -59,7 +59,24 @@ miniquad_add_plugin({
     importObject.env.vn_now_ms = function () {
       return Date.now();
     };
+
+    importObject.env.vn_touch_active = function () {
+      return Date.now() - (window.__vnLastTouch || 0) < 200 ? 1 : 0;
+    };
   },
   name: "vn_save",
   version: 1,
 });
+
+// Track recent touch input so the player can apply tap semantics (first tap
+// hovers, second activates) instead of the desktop single-click path.
+window.__vnLastTouch = 0;
+for (const type of ["touchstart", "touchend", "touchcancel"]) {
+  window.addEventListener(
+    type,
+    () => {
+      window.__vnLastTouch = Date.now();
+    },
+    { capture: true, passive: true }
+  );
+}

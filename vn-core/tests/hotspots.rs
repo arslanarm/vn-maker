@@ -447,3 +447,25 @@ fn reconcile_uses_stable_ids_when_a_step_is_inserted_before_hotspots() {
         "pending hotspots step index updated via step_id"
     );
 }
+
+#[test]
+fn choose_hotspot_is_rejected_while_examine_is_active() {
+    let scene = r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"hotspots","id":"h1","hotspots":[
+            {"id":"a","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2},"then":{"examine":{"steps":[
+                {"type":"line","id":"sub1","text":"Examined"}
+            ]}}},
+            {"id":"b","area":{"kind":"rect","x":0.4,"y":0.4,"w":0.2,"h":0.2},"then":"continue"}
+        ]}
+    ],"exit":{"type":"end"}}"#;
+    let project = make_project(&[("start", scene)]);
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), vn_core::Event::Hotspots { .. }));
+    story.choose_hotspot(0).unwrap();
+    assert!(matches!(story.advance(), vn_core::Event::Line { .. }));
+    assert!(story.state().examine.is_some());
+    assert!(
+        story.choose_hotspot(1).is_err(),
+        "cannot activate a hotspot during examine"
+    );
+}

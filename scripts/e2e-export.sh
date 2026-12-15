@@ -82,8 +82,8 @@ if int(template["screens_version"]) != 0:
 if "hotspots_version" not in template:
     print("template.json has no hotspots_version")
     sys.exit(1)
-if int(template["hotspots_version"]) != 0:
-    print(f"template.json declares hotspots v{template['hotspots_version']}, expected 0 until the hotspots runtime lands")
+if int(template["hotspots_version"]) != 1:
+    print(f"template.json declares hotspots v{template['hotspots_version']}, expected 1 (hotspots screen)")
     sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
