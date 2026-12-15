@@ -4693,8 +4693,8 @@ fn draw_all(
             layout,
             persistent,
             skip_mode,
-            hide_ui.box_and_caption,
-            hide_ui.hotspots,
+            !hide_ui.box_and_caption,
+            !hide_ui.hotspots,
             sw,
             sh,
         );
