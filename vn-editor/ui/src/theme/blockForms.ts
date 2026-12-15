@@ -129,14 +129,15 @@ export function buttonRootsFromFields(fields: string[], theme: Record<string, un
   const roots: string[] = [];
   const get = (path: string): unknown => {
     let value: unknown = theme;
-    for (const key of path.split(".")) {
+    for (const token of path.match(/[^.[\]]+|\[\d+\]/g) ?? []) {
       if (value === null || typeof value !== "object") return undefined;
-      value = (value as Record<string, unknown>)[key];
+      const key = token.startsWith("[") ? Number(token.slice(1, -1)) : token;
+      value = (value as Record<string | number, unknown>)[key];
     }
     return value;
   };
   for (const root of BUTTON_STYLE_ROOTS) {
-    if (isButtonStyle(get(root))) roots.push(root);
+    if (fields.some((field) => field === `${root}.variant`) && isButtonStyle(get(root))) roots.push(root);
   }
   for (const pattern of BUTTON_STYLE_ITEM_ROOTS) {
     const [prefix, suffix] = pattern.split("[]");
