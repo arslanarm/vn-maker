@@ -165,6 +165,11 @@ export function ThemeScreen() {
                       />
                     )}
                   </>
+                ) : group.id === "menus" ? (
+                  <>
+                    <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
+                    <GroupFields paths={fields} ctx={ctx} />
+                  </>
                 ) : (
                   <GroupFields paths={fields} ctx={ctx} />
                 )}
@@ -553,6 +558,110 @@ function AssetControl({
         hideLabel={hideLabel}
         allowEmpty
       />
+    </div>
+  );
+}
+
+function HotspotThemeExtras({
+  theme,
+  assets,
+  onChange,
+}: {
+  theme: Theme;
+  assets: AssetEntry[];
+  onChange: (path: string, value: unknown) => void;
+}) {
+  const hotspots = (theme.hotspots ?? {}) as Record<string, any>;
+  const captions = (theme.captions ?? {}) as { styles?: Record<string, any> };
+  const styles = captions.styles ?? {};
+  const examineReturn = hotspots.examine_camera_return_transition ?? "none";
+  function addCaptionStyle() {
+    if (styles.default) return;
+    onChange("captions", {
+      ...(theme.captions ?? {}),
+      styles: {
+        ...styles,
+        default: {
+          font: "dialogue",
+          size: 32,
+          color: "#ffffff",
+          letter_spacing: 0,
+          line_spacing: 0,
+          position: { x: 0.5, y: 0.5 },
+          max_width: 0.8,
+          max_height: 0.4,
+          align: "center",
+          frame: { image: null, mode: "nine_slice", slice: { left: 24, right: 24, top: 24, bottom: 24, scale: 1 }, padding: { left: 48, top: 28, right: 48, bottom: 28 }, opacity: 1, color: "#000000" },
+        },
+      },
+    });
+  }
+  return (
+    <div className="theme-group" data-testid="hotspot-theme-extras">
+      <span className="theme-subtitle">{t("hotspots.themeTitle")}</span>
+      <label className="theme-field" data-theme-path="hotspots.examine_camera_return_transition">
+        <span>{t("hotspots.examineCameraReturn")}</span>
+        <div className="theme-control">
+          <select
+            aria-label={t("hotspots.examineCameraReturn")}
+            value={examineReturn}
+            onChange={(event) => onChange("hotspots.examine_camera_return_transition", event.target.value)}
+          >
+            <option value="none">{t("hotspots.examineReturnNone")}</option>
+            <option value="slide">{t("hotspots.examineReturnSlide")}</option>
+          </select>
+        </div>
+      </label>
+      <label className="theme-field" data-theme-path="hotspots.dialogue">
+        <span>{t("hotspots.dialogueTheme")}</span>
+        <div className="theme-control">
+          <select
+            aria-label={t("hotspots.dialogueTheme")}
+            value={hotspots.dialogue ?? "hidden"}
+            onChange={(event) => onChange("hotspots.dialogue", event.target.value)}
+          >
+            <option value="hidden">{t("hotspots.dialogueHidden")}</option>
+            <option value="keep">{t("hotspots.dialogueKeep")}</option>
+          </select>
+        </div>
+      </label>
+      <span className="theme-subtitle">{t("hotspots.captionStyles")}</span>
+      {!styles.default && (
+        <button type="button" className="small" onClick={addCaptionStyle}>{t("hotspots.addCaptionStyle")}</button>
+      )}
+      {styles.default && (
+        <div className="theme-subgroup" data-theme-path="captions.styles.default">
+          <AssetPicker
+            label={t("hotspots.captionFrameImage")}
+            kind="image"
+            assets={assets}
+            value={styles.default.frame?.image ?? null}
+            field="captions.styles.default.frame.image"
+            allowEmpty
+            onChange={(image) => onChange("captions", {
+              ...(theme.captions ?? {}),
+              styles: { ...styles, default: { ...styles.default, frame: { ...(styles.default.frame ?? {}), image: image ?? null } } },
+            })}
+          />
+          <label className="theme-field">
+            <span>{t("hotspots.captionFrameMode")}</span>
+            <div className="theme-control">
+              <select
+                aria-label={t("hotspots.captionFrameMode")}
+                value={styles.default.frame?.mode ?? "nine_slice"}
+                onChange={(event) => onChange("captions", {
+                  ...(theme.captions ?? {}),
+                  styles: { ...styles, default: { ...styles.default, frame: { ...(styles.default.frame ?? {}), mode: event.target.value } } },
+                })}
+              >
+                <option value="nine_slice">nine_slice</option>
+                <option value="fit">fit</option>
+                <option value="stretch">stretch</option>
+              </select>
+            </div>
+          </label>
+        </div>
+      )}
     </div>
   );
 }

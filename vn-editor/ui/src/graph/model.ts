@@ -1,6 +1,9 @@
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
+import type { Step } from "../gen/Step";
+
+type HotspotData = NonNullable<Extract<Step, { type: "hotspots" }>["hotspots"]>[number];
 import { caseLabel, choiceLabel, formatCondition } from "./condition";
 
 export interface GraphNode {
@@ -85,7 +88,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
         });
       }
       if (step.type === "hotspots") {
-        const groups: { view?: string; prefix: string; hotspots: any[] }[] = step.views?.length
+        const groups: { view?: string; prefix: string; hotspots: HotspotData[] }[] = step.views?.length
           ? step.views.map((view, vi) => ({ view: view.id, prefix: `v${vi}`, hotspots: view.hotspots }))
           : [{ prefix: "flat", hotspots: step.hotspots ?? [] }];
         for (const group of groups) {

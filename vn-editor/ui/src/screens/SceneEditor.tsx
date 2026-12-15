@@ -607,16 +607,19 @@ function SceneTransitions({
   );
 }
 
+type HotspotData = NonNullable<Extract<Step, { type: "hotspots" }>["hotspots"]>[number];
+type HotspotViewData = NonNullable<Extract<Step, { type: "hotspots" }>["views"]>[number];
+
 const HOTSPOT_SUBSTEP_TYPES = ["line", "insert_show", "insert_hide", "scene_effect", "camera", "set", "music", "sound"] as const;
 const HOTSPOT_CURSORS = ["pointer", "default", "crosshair", "help"] as const;
 
-function nextHotspotId(list: any[]): string {
+function nextHotspotId(list: HotspotData[]): string {
   let n = 1;
   while (list.some((item) => item.id === `hotspot_${n}`)) n += 1;
   return `hotspot_${n}`;
 }
 
-function makeHotspot(list: any[]): any {
+function makeHotspot(list: HotspotData[]): HotspotData {
   return {
     id: nextHotspotId(list),
     area: { kind: "rect", x: 0.1, y: 0.1, w: 0.25, h: 0.25 },
@@ -629,7 +632,7 @@ function makeHotspot(list: any[]): any {
     once: false,
     required: false,
     then: "continue",
-  };
+  } as HotspotData;
 }
 
 function HotspotsFields({
@@ -647,10 +650,10 @@ function HotspotsFields({
   theme: Theme | null;
   onChange: (step: Step) => void;
 }) {
-  const raw = step as any;
+  const raw = step;
   const inheritedScene = useTransitionInherited(theme, "scene");
   const inheritedShow = useTransitionInherited(theme, "show");
-  const views: any[] | undefined = raw.views?.length ? raw.views : undefined;
+  const views: HotspotViewData[] | undefined = raw.views?.length ? raw.views : undefined;
   const update = (patch: Record<string, unknown>) => onChange({ ...raw, ...patch } as Step);
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
 
@@ -667,7 +670,7 @@ function HotspotsFields({
     delete next.views;
     onChange(next as Step);
   }
-  function updateView(index: number, view: any) {
+  function updateView(index: number, view: HotspotViewData) {
     update({ views: (views ?? []).map((item, i) => (i === index ? view : item)) });
   }
   function moveView(index: number, delta: number) {
@@ -681,9 +684,9 @@ function HotspotsFields({
   const viewIds = (views ?? []).map((view) => view.id).filter(Boolean);
 
   function renderHotspotList(
-    list: any[],
+    list: HotspotData[],
     prefix: string,
-    onList: (next: any[]) => void,
+    onList: (next: HotspotData[]) => void,
   ) {
     return (
       <div className="hotspot-list" data-hotspot-list={prefix}>
@@ -798,15 +801,15 @@ function HotspotsFields({
                 <div className="row">
                   <label>
                     {t("scene.cameraZoom")}
-                    <input type="number" min={1} max={8} step={0.1} value={view.camera.zoom} onChange={(event) => updateView(vi, { ...view, camera: { ...view.camera, zoom: Math.max(1, Math.min(8, Number(event.target.value) || 1)) } })} />
+                    <input type="number" min={1} max={8} step={0.1} value={view.camera.zoom} onChange={(event) => updateView(vi, { ...view, camera: { zoom: Math.max(1, Math.min(8, Number(event.target.value) || 1)), x: Number(view.camera?.x ?? 0.5), y: Number(view.camera?.y ?? 0.5) } })} />
                   </label>
                   <label>
                     X
-                    <input type="number" min={0} max={1} step={0.01} value={view.camera.x} onChange={(event) => updateView(vi, { ...view, camera: { ...view.camera, x: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } })} />
+                    <input type="number" min={0} max={1} step={0.01} value={view.camera.x} onChange={(event) => updateView(vi, { ...view, camera: { zoom: Number(view.camera?.zoom ?? 1), x: Math.max(0, Math.min(1, Number(event.target.value) || 0)), y: Number(view.camera?.y ?? 0.5) } })} />
                   </label>
                   <label>
                     Y
-                    <input type="number" min={0} max={1} step={0.01} value={view.camera.y} onChange={(event) => updateView(vi, { ...view, camera: { ...view.camera, y: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } })} />
+                    <input type="number" min={0} max={1} step={0.01} value={view.camera.y} onChange={(event) => updateView(vi, { ...view, camera: { zoom: Number(view.camera?.zoom ?? 1), x: Number(view.camera?.x ?? 0.5), y: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } })} />
                   </label>
                 </div>
               )}
@@ -822,7 +825,7 @@ function HotspotsFields({
                       onChange={(event) =>
                         updateView(vi, {
                           ...view,
-                          nav: { ...(view.nav ?? {}), [side]: event.target.value === "" ? null : event.target.value },
+                          nav: { ...(view.nav ?? {}), [side]: event.target.value === "" ? null : event.target.value } as HotspotViewData["nav"],
                         })
                       }
                     >
@@ -880,18 +883,19 @@ function HotspotEditor({
   scene: Scene;
   assets: AssetEntry[];
   theme: Theme | null;
-  hotspot: any;
+  hotspot: HotspotData;
   index: number;
   prefix: string;
   scenes: Scene[];
-  onChange: (hotspot: any) => void;
+  onChange: (hotspot: HotspotData) => void;
   onMove: (delta: number) => void;
   onRemove: () => void;
 }) {
-  const update = (patch: Record<string, unknown>) => onChange({ ...hotspot, ...patch });
+  const update = (patch: Record<string, unknown>) => onChange({ ...hotspot, ...patch } as HotspotData);
   const [newSubstep, setNewSubstep] = useState<string>("camera");
-  const then = hotspot.then;
-  const thenMode = typeof then === "object" && then && "examine" in then ? "examine" : typeof then === "object" && then && "goto" in then ? "goto" : "continue";
+  const then = hotspot.then as { goto?: string; examine?: { steps?: Step[] } } | "continue" | null;
+  const thenObj = typeof then === "object" && then ? then : null;
+  const thenMode = thenObj?.examine ? "examine" : thenObj?.goto ? "goto" : "continue";
   const area = hotspot.area ?? null;
   const target = hotspot.target ?? null;
   function setAreaKind(kind: "rect" | "polygon") {
@@ -906,7 +910,7 @@ function HotspotEditor({
     else if (mode === "goto") update({ then: { goto: scenes.find((item) => item.id !== scene.id)?.id ?? scene.id } });
     else update({ then: { examine: { steps: [] } } });
   }
-  const substeps: Step[] = thenMode === "examine" ? (then.examine?.steps ?? []) : [];
+  const substeps: Step[] = thenMode === "examine" ? (thenObj?.examine?.steps ?? []) : [];
   return (
     <div className="hotspot-item" data-testid={`hotspot-${prefix}`}>
       <div className="row spread">
@@ -1048,7 +1052,7 @@ function HotspotEditor({
       {thenMode === "goto" && (
         <label>
           {t("scene.targetScene")}
-          <select data-issue-field={`${prefix}.then.goto`} value={then.goto ?? ""} onChange={(event) => update({ then: { goto: event.target.value } })}>
+          <select data-issue-field={`${prefix}.then.goto`} value={thenObj?.goto ?? ""} onChange={(event) => update({ then: { goto: event.target.value } })}>
             {scenes.map((item) => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
           </select>
         </label>
