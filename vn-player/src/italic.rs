@@ -11,11 +11,20 @@ use std::collections::HashMap;
 
 use macroquad::prelude::*;
 
-use crate::rich_layout::{revealed_prefix_uv, ItalicCache};
+use crate::rich_layout::{italic_prefix_uv, ItalicCache};
 
 pub const ITALIC_CACHE_CAPACITY: usize = 32;
 pub const ITALIC_SKEW: f32 = 0.24;
+pub const MAX_ITALIC_RT_DIM: u32 = 4096;
 const PAD: f32 = 4.0;
+
+/// Pure RT-size gate: runs that would exceed texture limits use upright fallback.
+pub fn rt_size_allowed(width: f32, height: f32) -> bool {
+    width > 0.0
+        && height > 0.0
+        && width.ceil() <= MAX_ITALIC_RT_DIM as f32
+        && height.ceil() <= MAX_ITALIC_RT_DIM as f32
+}
 
 struct Entry {
     target: RenderTarget,
@@ -53,14 +62,11 @@ pub fn cache_len() -> usize {
     CACHE.with(|cell| cell.borrow().lru.len())
 }
 
-fn entry_key(text: &str, size: f32, color: Color, faux_bold: bool, font_key: &str) -> String {
+fn entry_key(text: &str, size: f32, faux_bold: bool, font_key: &str) -> String {
     format!(
-        "{font_key}|{}|{}|{:?}|{:?}|{:?}|{faux_bold}|{text}",
+        "{font_key}|{}|{}|{faux_bold}|{text}",
         size.round() as u16,
-        size.to_bits(),
-        color.r.to_bits(),
-        color.g.to_bits(),
-        color.b.to_bits()
+        size.to_bits()
     )
 }
 
@@ -72,7 +78,6 @@ fn ensure_entry(
     font: &Font,
     font_key: &str,
     size: f32,
-    color: Color,
     faux_bold: bool,
 ) -> bool {
     CACHE.with(|cell| {
@@ -96,6 +101,9 @@ fn ensure_entry(
         let total: f32 = advances.iter().sum();
         let width = (total + PAD * 2.0).ceil().max(1.0);
         let height = (size * 1.6 + PAD * 2.0).ceil().max(1.0);
+        if !rt_size_allowed(width, height) {
+            return false;
+        }
         let target = render_target(width as u32, height as u32);
         target.texture.set_filter(FilterMode::Linear);
         let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, width, height));
@@ -111,7 +119,7 @@ fn ensure_entry(
             TextParams {
                 font: Some(font),
                 font_size,
-                color,
+                color: WHITE,
                 ..Default::default()
             },
         );
@@ -123,7 +131,7 @@ fn ensure_entry(
                 TextParams {
                     font: Some(font),
                     font_size,
-                    color,
+                    color: WHITE,
                     ..Default::default()
                 },
             );
@@ -158,8 +166,8 @@ pub fn draw_italic_run(
     if text.is_empty() {
         return true;
     }
-    let key = entry_key(text, size, color, faux_bold, font_key);
-    if !ensure_entry(&key, text, font, font_key, size, color, faux_bold) {
+    let key = entry_key(text, size, faux_bold, font_key);
+    if !ensure_entry(&key, text, font, font_key, size, faux_bold) {
         return false;
     }
     CACHE.with(|cell| {
@@ -167,27 +175,25 @@ pub fn draw_italic_run(
         let Some(entry) = cache.entries.get(&key) else {
             return false;
         };
-        let (u0, u1) = revealed_prefix_uv(&entry.advances, revealed_glyphs);
-        if u1 <= u0 {
-            return true;
-        }
         let rt_w = entry.target.texture.width();
         let rt_h = entry.target.texture.height();
-        let text_w = entry.advances.iter().sum::<f32>();
+        let (u0, u1, draw_w) = italic_prefix_uv(&entry.advances, revealed_glyphs, rt_w, PAD);
+        if draw_w <= 0.0 || u1 <= u0 {
+            return true;
+        }
         let text_h = size * 1.6;
         let top = baseline_y - size;
         let bottom = top + text_h;
-        let v0 = PAD / rt_h;
-        let v1 = (PAD + text_h) / rt_h;
-        let left = x - PAD;
-        let draw_w = rt_w * (u1 - u0);
+        // RenderTarget from Camera2D is vertically flipped: sample v inverted.
+        let v_top = 1.0 - PAD / rt_h;
+        let v_bottom = 1.0 - (PAD + text_h) / rt_h;
+        let left = x;
         let skew_top = ITALIC_SKEW * text_h;
-        let _ = text_w;
         let vertices = vec![
-            Vertex::new(left + skew_top, top, 0.0, u0, v0, WHITE),
-            Vertex::new(left + draw_w + skew_top, top, 0.0, u1, v0, WHITE),
-            Vertex::new(left + draw_w, bottom, 0.0, u1, v1, WHITE),
-            Vertex::new(left, bottom, 0.0, u0, v1, WHITE),
+            Vertex::new(left + skew_top, top, 0.0, u0, v_top, color),
+            Vertex::new(left + draw_w + skew_top, top, 0.0, u1, v_top, color),
+            Vertex::new(left + draw_w, bottom, 0.0, u1, v_bottom, color),
+            Vertex::new(left, bottom, 0.0, u0, v_bottom, color),
         ];
         let mesh = Mesh {
             vertices,
@@ -204,6 +210,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rt_size_gate_rejects_oversized_or_empty_targets() {
+        assert!(rt_size_allowed(100.0, 40.0));
+        assert!(rt_size_allowed(4096.0, 4096.0));
+        assert!(!rt_size_allowed(4097.0, 40.0));
+        assert!(!rt_size_allowed(100.0, 4097.0));
+        assert!(!rt_size_allowed(0.0, 10.0));
+    }
+
+    #[test]
     fn motion_runs_use_upright_fallback() {
         assert!(motion_allows_italic_rt(None, None));
         assert!(!motion_allows_italic_rt(Some(4.0), None));
@@ -212,11 +227,11 @@ mod tests {
 
     #[test]
     fn cache_key_separates_style_size_and_color() {
-        let a = entry_key("hi", 24.0, WHITE, false, "font");
-        let b = entry_key("hi", 24.0, WHITE, true, "font");
-        let c = entry_key("ho", 24.0, WHITE, false, "font");
+        let a = entry_key("hi", 24.0, false, "font");
+        let b = entry_key("hi", 24.0, true, "font");
+        let c = entry_key("ho", 24.0, false, "font");
         assert_ne!(a, b);
         assert_ne!(a, c);
-        assert_eq!(a, entry_key("hi", 24.0, WHITE, false, "font"));
+        assert_eq!(a, entry_key("hi", 24.0, false, "font"));
     }
 }

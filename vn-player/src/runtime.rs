@@ -197,6 +197,7 @@ async fn run_loaded(
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
     let mut swap_count = 0usize;
+    let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     loop {
@@ -253,6 +254,10 @@ async fn run_loaded(
             }
         }
 
+        if (persistent.settings.text_scale - last_text_scale).abs() > f32::EPSILON {
+            last_text_scale = persistent.settings.text_scale;
+            crate::italic::clear_italic_cache();
+        }
         if crate::preview::still() {
             apply_swap_request(
                 &bundle,
@@ -2220,6 +2225,7 @@ fn apply_swap_request(
     *project = leaked;
     *theme = new_theme;
     *story = next_story;
+    crate::italic::clear_italic_cache();
     *layout = UiLayout::new(theme, screen_width(), screen_height());
     ui.menu = None;
     ui.auto_wait = 0.0;

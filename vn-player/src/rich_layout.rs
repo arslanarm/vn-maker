@@ -403,6 +403,29 @@ pub fn revealed_prefix_uv(advances: &[f32], revealed_glyphs: usize) -> (f32, f32
     (0.0, (prefix / total).clamp(0.0, 1.0))
 }
 
+/// Map the revealed prefix of a run into render-target UV coordinates,
+/// including the horizontal padding used when rendering the upright RT.
+/// Returns `(u0, u1, draw_width_px)`.
+pub fn italic_prefix_uv(
+    advances: &[f32],
+    revealed_glyphs: usize,
+    rt_width: f32,
+    pad: f32,
+) -> (f32, f32, f32) {
+    if rt_width <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let prefix: f32 = advances
+        .iter()
+        .take(revealed_glyphs.min(advances.len()))
+        .copied()
+        .filter(|v| *v > 0.0)
+        .sum();
+    let u0 = (pad / rt_width).clamp(0.0, 1.0);
+    let u1 = ((pad + prefix) / rt_width).clamp(0.0, 1.0);
+    (u0, u1.max(u0), prefix.max(0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,5 +598,21 @@ mod tests {
         assert_eq!(revealed_prefix_uv(&advances, 2), (0.0, 0.3));
         assert_eq!(revealed_prefix_uv(&advances, 99), (0.0, 1.0));
         assert_eq!(revealed_prefix_uv(&[], 1), (0.0, 0.0));
+    }
+    #[test]
+    fn italic_prefix_uv_maps_pad_into_rt_coordinates() {
+        // RT width = PAD(4) + text(100) + PAD(4) = 108.
+        let advances = [25.0, 25.0, 50.0];
+        assert_eq!(
+            italic_prefix_uv(&advances, 0, 108.0, 4.0),
+            (4.0 / 108.0, 4.0 / 108.0, 0.0)
+        );
+        let (u0, u1, w) = italic_prefix_uv(&advances, 1, 108.0, 4.0);
+        assert!((u0 - 4.0 / 108.0).abs() < 1e-6);
+        assert!((u1 - 29.0 / 108.0).abs() < 1e-6, "u1={u1}");
+        assert_eq!(w, 25.0);
+        let (_, u1, w) = italic_prefix_uv(&advances, 3, 108.0, 4.0);
+        assert!((u1 - 104.0 / 108.0).abs() < 1e-6);
+        assert_eq!(w, 100.0);
     }
 }
