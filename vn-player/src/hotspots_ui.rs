@@ -100,6 +100,11 @@ pub(super) fn hint_control_visible(has_eligible_target: bool) -> bool {
     has_eligible_target
 }
 
+/// A hidden control (quick bar / hint) must not intercept pointer/touch input.
+pub(super) fn ui_control_accepts(visible: bool, inside: bool) -> bool {
+    visible && inside
+}
+
 fn quick_bar_hidden(hotspots_active: bool, hide_markers: bool, fresh: bool) -> bool {
     hotspots_active && hide_markers && !fresh
 }
@@ -395,20 +400,24 @@ pub(super) fn input(
     if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
         return Intent::RollbackForward;
     }
-    // Quick bar takes priority over hotspots beneath it.
+    // Quick bar takes priority over hotspots beneath it, unless H hid it.
+    let bar_visible = quick_bar_visible(story);
+    let hint_visible = hint_control_visible(story.hint_target().is_some());
     let buttons = quick_buttons(theme);
     let rects = quick_menu_rects(theme, layout);
-    if let Some(i) = clicked(&rects) {
-        if let Some(b) = buttons.get(i) {
-            match b.action {
-                QuickAction::Hint => trigger_hint(story, theme),
-                QuickAction::ShowHotspots => STATE.with(|c| {
-                    let mut st = c.borrow_mut();
-                    st.show_all = !st.show_all;
-                }),
-                action => return quick_action_intent(action),
+    if bar_visible {
+        if let Some(i) = clicked(&rects) {
+            if let Some(b) = buttons.get(i) {
+                match b.action {
+                    QuickAction::Hint => trigger_hint(story, theme),
+                    QuickAction::ShowHotspots => STATE.with(|c| {
+                        let mut st = c.borrow_mut();
+                        st.show_all = !st.show_all;
+                    }),
+                    action => return quick_action_intent(action),
+                }
+                return Intent::None;
             }
-            return Intent::None;
         }
     }
     // Touch taps activate the topmost hotspot directly (no hover/tooltip).
@@ -427,8 +436,8 @@ pub(super) fn input(
             }
         });
     if let Some((tx, ty)) = touch_pos {
-        let on_ui = clicked_hint_rect(theme, layout, tx, ty)
-            || quick_bar_hit(theme, layout, tx, ty)
+        let on_ui = ui_control_accepts(hint_visible, clicked_hint_rect(theme, layout, tx, ty))
+            || ui_control_accepts(bar_visible, quick_bar_hit(theme, layout, tx, ty))
             || arrow_hit(story, theme, layout, tx, ty);
         if !on_ui {
             let mut combined = shapes(story, theme, layout, bundle, textures, &list);
@@ -583,8 +592,9 @@ pub(super) fn input(
 
     // Hint button.
     let hint_rect = hint_button_rect(theme, layout);
-    let clicked_hint = clicked_rect(hint_rect);
-    if clicked_hint || is_key_pressed(KeyCode::F1) {
+    let hint_visible = hint_control_visible(story.hint_target().is_some());
+    let clicked_hint = ui_control_accepts(hint_visible, clicked_rect(hint_rect));
+    if clicked_hint || (hint_visible && is_key_pressed(KeyCode::F1)) {
         trigger_hint(story, theme);
         if clicked_hint {
             return Intent::None;
@@ -1531,5 +1541,8 @@ mod tests {
         // Hint is hidden without an eligible required target.
         assert!(hint_control_visible(true));
         assert!(!hint_control_visible(false));
+        assert!(ui_control_accepts(true, true));
+        assert!(!ui_control_accepts(false, true));
+        assert!(!ui_control_accepts(true, false));
     }
 }
