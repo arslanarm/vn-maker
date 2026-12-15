@@ -61,6 +61,8 @@ pub(super) fn step<'a>(
 fn settle<'a>(story: &Story<'a>, ui: &mut Ui, audio: &mut Audio, persistent: &Persistent) {
     camera_snap(story.visual().camera);
     inserts_reset(story.visual());
+    sprite_anims_reset();
+    sprites_sync(story.visual());
     effects_reset(&story.visual().effects);
     set_pump_stalled(false);
     anim_reset(AnimPhase::Settled);

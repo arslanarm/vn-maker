@@ -336,3 +336,154 @@ fn scene_change_then_background_then_line_has_new_scene_visuals() {
         Some("assets/images/new.png")
     );
 }
+
+#[test]
+fn show_step_move_and_expression_inherit_theme_categories_not_show_transition() {
+    use vn_core::story::Event;
+    use vn_core::story::Story;
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        format!(
+            r#"{{"format_version":{},"title":"T","start_scene":"start"}}"#,
+            vn_core::FORMAT_VERSION
+        ),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"show","id":"s","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"fade","duration_ms":100,"skippable":false}}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    files.insert("assets/images/bg.png".into(), String::new());
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/bg.png"}}"#
+            .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let mut theme = vn_core::theme::Theme::default();
+    theme.transitions.r#move = vn_core::theme::Transition {
+        kind: vn_core::theme::TransitionKind::Slide,
+        duration_ms: 250.0,
+        ..Default::default()
+    };
+    theme.transitions.expression = vn_core::theme::Transition {
+        kind: vn_core::theme::TransitionKind::Dissolve,
+        duration_ms: 180.0,
+        ..Default::default()
+    };
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let Event::Show {
+        transition,
+        move_transition,
+        expression_transition,
+        ..
+    } = story.advance()
+    else {
+        panic!("expected Show event");
+    };
+    assert_eq!(transition.kind, TransitionKind::Fade);
+    assert_eq!(transition.duration_ms, 100.0);
+    assert!(!transition.skippable);
+    assert_eq!(move_transition.kind, TransitionKind::Slide);
+    assert_eq!(move_transition.duration_ms, 250.0);
+    assert_eq!(expression_transition.kind, TransitionKind::Dissolve);
+    assert_eq!(expression_transition.duration_ms, 180.0);
+}
+
+#[test]
+fn show_scale_to_warns_while_hide_scale_to_stays_exact() {
+    use vn_core::validate::Severity;
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        format!(
+            r#"{{"format_version":{},"title":"T","start_scene":"start"}}"#,
+            vn_core::FORMAT_VERSION
+        ),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"show","id":"s","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.2}},
+            {"type":"hide","id":"h","character":"anna",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":0.5}},
+            {"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.0}},
+            {"type":"insert_show","id":"i","insert":"mug","asset":"assets/images/bg.png",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.4}}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    files.insert("assets/images/bg.png".into(), String::new());
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/bg.png"}}"#
+            .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let assets = AssetIndex::from_paths(["assets/images/bg.png"]);
+    let issues = validate(&project, &assets);
+    let warning = issues
+        .iter()
+        .find(|i| i.field == "steps[0].transition" && i.kind == IssueKind::TransitionInvalid)
+        .expect("show scale_to warning");
+    assert_eq!(warning.severity, Severity::Warning);
+    assert!(warning.message.contains("scale_to is ignored for show"));
+    assert_eq!(
+        warning.params.get("reason").map(String::as_str),
+        Some("show_scale_to")
+    );
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.field == "steps[1].transition" && i.kind == IssueKind::TransitionInvalid),
+        "hide scale_to is exact and must not warn: {issues:?}"
+    );
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.field == "steps[2].transition" && i.kind == IssueKind::TransitionInvalid),
+        "show scale_to 1.0 is the default and must not warn"
+    );
+    let insert_warning = issues
+        .iter()
+        .find(|i| {
+            i.step == Some(3)
+                && i.severity == Severity::Warning
+                && i.params.get("reason").map(String::as_str) == Some("show_scale_to")
+        })
+        .expect("insert_show scale_to warning");
+    assert!(insert_warning
+        .message
+        .contains("scale_to is ignored for show"));
+}
+
+#[test]
+fn theme_show_scale_to_warns_while_hide_is_exact() {
+    use vn_core::validate::Severity;
+    let mut theme = vn_core::theme::Theme::default();
+    theme.transitions.show.kind = vn_core::theme::TransitionKind::Zoom;
+    theme.transitions.show.duration_ms = 300.0;
+    theme.transitions.show.scale_to = Some(1.2);
+    theme.transitions.hide.kind = vn_core::theme::TransitionKind::Zoom;
+    theme.transitions.hide.duration_ms = 300.0;
+    theme.transitions.hide.scale_to = Some(0.5);
+    let issues = vn_core::theme::validate(&theme, &AssetIndex::new());
+    let warning = issues
+        .iter()
+        .find(|i| i.field == "transitions.show" && i.severity == Severity::Warning)
+        .expect("theme show scale_to warning");
+    assert_eq!(warning.kind, IssueKind::TransitionInvalid);
+    assert!(warning.message.contains("scale_to is ignored for show"));
+    assert!(
+        !issues.iter().any(|i| i.field == "transitions.hide"),
+        "hide scale_to is exact and must not warn"
+    );
+}
