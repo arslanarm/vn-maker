@@ -275,6 +275,32 @@ pub fn requested() -> Option<PreviewStart> {
     None
 }
 
+/// Parse the page URL's `?screen=` intent (web build only).
+#[cfg(target_arch = "wasm32")]
+pub fn requested_screen_intent() -> Option<ScreenIntent> {
+    let len = unsafe { ffi::vn_preview_query_len() };
+    if len <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; len as usize];
+    let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+    if written < 0 {
+        return None;
+    }
+    buf.truncate(written as usize);
+    parse_screen_intent(&String::from_utf8_lossy(&buf))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn requested_screen_intent() -> Option<ScreenIntent> {
+    None
+}
+
+/// Whether the page URL asks for any editor preview (scene or screen).
+pub fn preview_active() -> bool {
+    requested().is_some() || requested_screen_intent().is_some()
+}
+
 /// Pop one `show_state` request queued by `vn_preview.js` (web preview only).
 pub fn take_request() -> Option<PreviewStart> {
     #[cfg(target_arch = "wasm32")]
@@ -335,7 +361,7 @@ pub fn still() -> bool {
 pub fn report_error(message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
-        if requested().is_some() {
+        if preview_active() {
             unsafe {
                 ffi::vn_preview_error(message.as_ptr(), message.len() as u32);
             }
@@ -365,7 +391,7 @@ pub fn audio_failures() -> u32 {
 pub fn report_audio_warning(message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
-        if requested().is_some() {
+        if preview_active() {
             unsafe {
                 ffi::vn_preview_audio(message.as_ptr(), message.len() as u32);
             }

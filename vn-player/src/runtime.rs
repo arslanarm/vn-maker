@@ -67,6 +67,13 @@ pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
 /// Load `game.vnb` next to `index.html` and run the game (web build).
 #[cfg(target_arch = "wasm32")]
 pub async fn run_web(start_scene: Option<String>) {
+    if let Some(crate::preview::ScreenIntent::Error(message)) =
+        crate::preview::requested_screen_intent()
+    {
+        crate::preview::report_error(&message);
+        error_screen(&message).await;
+        return;
+    }
     let (start_scene, start_step) =
         crate::preview::merge_start(start_scene, crate::preview::requested());
     match macroquad::file::load_file("game.vnb").await {
