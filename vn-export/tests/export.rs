@@ -2113,9 +2113,9 @@ fn builtin_font_italic_warns_faux_italic() {
     assert!(
         report.warnings.iter().any(|w| {
             w.kind == IssueKind::FontFallback
-                && w.params.get("reason").map(String::as_str) == Some("faux")
+                && w.params.get("reason").map(String::as_str) == Some("faux_builtin")
                 && w.params.get("style").map(String::as_str) == Some("italic")
-                && w.params.get("value").map(String::as_str) == Some("built-in dialogue")
+                && w.params.get("value").map(String::as_str) == Some("dialogue")
                 && w.message.contains("faux italic")
         }),
         "{:?}",

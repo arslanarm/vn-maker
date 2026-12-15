@@ -264,6 +264,7 @@
       "auto_delay": "Задержка",
       "auto_delay_unit": "с",
       "decimal_separator": ",",
+      "instant": "Мгновенно",
       "music_volume": "Музыка",
       "skip_unread": "Пропускать непрочитанное",
       "sound_volume": "Звуки",

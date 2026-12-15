@@ -7032,6 +7032,28 @@ mod tests {
 
     #[test]
     fn instant_text_speed_shows_label_and_reveals_without_pauses() {
+        let make = |text: &str| {
+            let parsed = vn_core::rich::parse(text);
+            let controls = parsed.controls;
+            let chars = vn_core::rich::plain_text(text).chars().count();
+            Dialogue {
+                speaker: None,
+                name_color: None,
+                raw: text.into(),
+                pages: vec![vec![]],
+                starts: vec![0],
+                ends: vec![chars],
+                typing: crate::rich_layout::Typing::new(chars, &controls),
+                page: 0,
+                caption: false,
+                caption_style: None,
+                caption_hidden: false,
+                text_size: 24,
+                typed_since_sound: 0,
+                last_sound_at: 0.0,
+                was_seen: false,
+            }
+        };
         let mut settings = Settings::default();
         set_setting(&mut settings, 0, 200.0);
         assert!(text_speed_is_instant(&settings));
@@ -7044,26 +7066,24 @@ mod tests {
         assert_eq!(setting_value_text(&settings, 0, &strings), "Instant");
         strings.instant = "Мгновенно".into();
         assert_eq!(setting_value_text(&settings, 0, &strings), "Мгновенно");
-        // One step below the top still uses normal timed reveal + pauses.
+
+        let mut instant = make("Start{w=2.0}END");
+        instant.tick(0.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(
+            instant.typing.revealed, 8.0,
+            "max speed shows whole page on first frame via Dialogue::tick"
+        );
+
         settings.text_speed = 195.0;
         assert!(!text_speed_is_instant(&settings));
-        let controls = vn_core::rich::parse("Start{w=2.0}END").controls;
-        let total = "Start{w=2.0}END"
-            .chars()
-            .filter(|c| {
-                *c != '{' && *c != '}' && !c.is_ascii_alphabetic()
-                    || matches!(*c, 'S' | 't' | 'a' | 'r' | 'E' | 'N' | 'D')
-            })
-            .count();
-        let mut instant = crate::rich_layout::Typing::new(8, &controls);
-        instant.tick_limited(0.0, 195.0, false, true, 8);
-        assert_eq!(
-            instant.revealed, 8.0,
-            "max speed shows whole page on first frame"
-        );
-        let mut timed = crate::rich_layout::Typing::new(8, &controls);
-        timed.tick_limited(0.01, 195.0, false, false, 8);
-        assert!(timed.revealed < 8.0, "one step below max still pauses");
-        let _ = total;
+        let mut timed = make("Start{w=2.0}END");
+        timed.tick(0.2, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "reveal stops at the pause");
+        timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "still paused before w expires");
+        timed.tick(1.1, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "pause started and 1.1s elapsed");
+        timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 8.0, "finishes after the pause");
     }
 }

@@ -1560,7 +1560,6 @@ fn subset_theme_fonts(
     let mut warnings = Vec::new();
     for (role, style) in builtin_faux {
         let label = style_label(&style);
-        let value = format!("built-in {role}");
         warnings.push(Issue {
             severity: Severity::Warning,
             kind: IssueKind::FontFallback,
@@ -1569,8 +1568,8 @@ fn subset_theme_fonts(
             field: "fonts".into(),
             params: [
                 ("field".to_string(), "fonts".to_string()),
-                ("value".to_string(), value.clone()),
-                ("reason".to_string(), "faux".to_string()),
+                ("value".to_string(), role.clone()),
+                ("reason".to_string(), "faux_builtin".to_string()),
                 ("style".to_string(), style),
             ]
             .into(),
