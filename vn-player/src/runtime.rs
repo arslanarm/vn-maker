@@ -2941,6 +2941,7 @@ fn draw_inserts(
     sh: f32,
     dt_ms: f64,
     instant: bool,
+    _reduce_motion: bool,
 ) {
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
@@ -3335,6 +3336,7 @@ fn animation_frame(
     instance: &str,
     asset: &str,
     still: bool,
+    reduce_motion: bool,
 ) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
     let def = textures.animation(bundle, asset)?;
     let phase = ANIM_PHASE.with(|cell| *cell.borrow());
@@ -3345,15 +3347,20 @@ fn animation_frame(
             None => true,
         };
         if reset {
-            let playback = match phase {
-                AnimPhase::Running => Playback::start(&def),
-                AnimPhase::Settled | AnimPhase::Still => Playback::settled(&def),
+            let playback = if reduce_motion {
+                Playback::reduced(&def)
+            } else {
+                match phase {
+                    AnimPhase::Running => Playback::start(&def),
+                    AnimPhase::Settled | AnimPhase::Still => Playback::settled(&def),
+                }
             };
             map.insert(instance.to_string(), (asset.to_string(), playback));
         }
         let (_, playback) = map.get_mut(instance)?;
         if phase == AnimPhase::Running
             && !still
+            && !reduce_motion
             && ANIM_TRACKER.with(|tracker| tracker.borrow_mut().should_advance(instance))
         {
             playback.advance(&def, ANIM_DT_MS.with(|dt| dt.get()));
@@ -3489,7 +3496,14 @@ fn draw_world(
     let still = crate::preview::still();
     let bg_anim = visual.background.as_deref().and_then(|asset| {
         if textures.animation(bundle, asset).is_some() {
-            animation_frame(bundle, textures, "bg", asset, still)
+            animation_frame(
+                bundle,
+                textures,
+                "bg",
+                asset,
+                still,
+                persistent.settings.reduce_motion,
+            )
         } else {
             None
         }
@@ -3579,7 +3593,17 @@ fn draw_world(
         }
     }
     draw_sprites(
-        visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+        visual,
+        sw,
+        sh,
+        world_w,
+        world_h,
+        bundle,
+        textures,
+        camera,
+        shake_x,
+        shake_y,
+        persistent.settings.reduce_motion,
     );
     draw_inserts(
         bundle,
@@ -3590,6 +3614,7 @@ fn draw_world(
         sh,
         get_frame_time() as f64 * 1000.0,
         effects_instant_flag(),
+        persistent.settings.reduce_motion,
     );
 
     match screen {
@@ -3694,6 +3719,7 @@ fn draw_sprites(
     camera: CameraState,
     shake_x: f64,
     shake_y: f64,
+    reduce_motion: bool,
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
@@ -3704,7 +3730,14 @@ fn draw_sprites(
             .or_else(|| {
                 sprite.asset.as_deref().and_then(|asset| {
                     if textures.animation(bundle, asset).is_some() {
-                        animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
+                        animation_frame(
+                            bundle,
+                            textures,
+                            &format!("sprite:{id}"),
+                            asset,
+                            still,
+                            reduce_motion,
+                        )
                     } else {
                         None
                     }

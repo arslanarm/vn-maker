@@ -59,7 +59,7 @@ Playback details:
   looping.
 - The player preloads the animations a scene needs; if an atlas is missing it
   shows the rest frame and loads it in the background.
-- **Reduce motion** shows the rest/first frame instead of animating.
+- **Reduce motion** shows the rest/first frame (`rest_frame ?? 0`) instead of animating.
 - Saving never stores animation phase: after loading or rolling back, `once`
   animations show their rest/last frame and loops start at their `loop_start`
   (then continue). Still previews behave the same way.
@@ -72,7 +72,7 @@ picker suggests `loop` for new talk animations; the asset's own default stays
 `once`.
 
 - Only the character who is speaking (`speaker` on the line) plays a talk
-  animation. Narration and free-text speakers animate nobody.
+  animation. Narration and free-text names that are not a character id animate nobody.
 - **Every visible representation of the speaker animates**: the character sprite
   for that expression, and every character-linked insert for that character and
   expression.
