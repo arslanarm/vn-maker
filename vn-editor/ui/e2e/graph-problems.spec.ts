@@ -27,7 +27,7 @@ test("problems: filter tabs and jump-to-scene", async ({ page }) => {
   const tabs = page.locator(".problems-tabs");
   await expect(tabs.getByRole("button", { name: /^All/ })).toBeVisible();
   await expect(tabs.getByRole("button", { name: /^Story/ })).toBeVisible();
-  await expect(tabs.getByRole("button", { name: /^Screens/ })).toBeVisible();
+  await expect(tabs.getByRole("button", { name: /^Theme/ })).toBeVisible();
   await expect(tabs.getByRole("button", { name: /^Runtime/ })).toBeVisible();
 
   const unreachable = page.locator(".issue-row", { hasText: /cannot be reached/i }).first();
@@ -107,7 +107,7 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
 
   await page.getByRole("button", { name: /Problems/ }).click();
   const tabs = page.locator(".problems-tabs");
-  await expect(tabs.getByRole("button", { name: /^Screens/ })).toContainText("1");
+  await expect(tabs.getByRole("button", { name: /^Theme/ })).toContainText("1");
   await expect(tabs.getByRole("button", { name: /^Runtime/ })).toContainText("1");
 
   // Jump to the step's text field.
