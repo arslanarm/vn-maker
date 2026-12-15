@@ -3445,13 +3445,16 @@ fn bg_transition_tick(dt_ms: f64, instant: bool) -> Option<crate::player_transit
             return None;
         }
         tr.elapsed_ms = (tr.elapsed_ms + dt_ms.max(0.0)).min(tr.duration_ms);
+        if std::env::var_os("VN_HOLD_TRANSITION").is_some() {
+            tr.elapsed_ms = tr.duration_ms * 0.5;
+        }
         let t = crate::player_transitions::ease(
             tr.easing,
             crate::player_transitions::progress(tr.elapsed_ms, tr.duration_ms),
         );
         let c =
             crate::player_transitions::composite(tr.kind, tr.phase, t, tr.direction, tr.scale_from);
-        if tr.elapsed_ms >= tr.duration_ms {
+        if std::env::var_os("VN_HOLD_TRANSITION").is_none() && tr.elapsed_ms >= tr.duration_ms {
             *borrow = None;
         }
         Some(c)
@@ -4368,7 +4371,7 @@ fn draw_world(
                 draw_rectangle(0.0, 0.0, sw, sh, color);
             }
         } else {
-            draw_world_texture(&cur.texture, sw, sh, 1.0, (0.0, 0.0), 1.0, None, None);
+            crate::blur::gpu_copy_opaque(&cur.texture, sw_u, sh_u, true);
         }
     }
 

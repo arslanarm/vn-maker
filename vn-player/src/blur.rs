@@ -135,7 +135,10 @@ uniform float desaturate;
 uniform vec3 tint;
 uniform float tint_strength;
 uniform float dim;
+uniform float copy_flip;
 void main() {
+    vec2 base_uv = v_texcoord;
+    if (copy_flip > 0.5) { base_uv.y = 1.0 - base_uv.y; }
     vec3 acc = vec3(0.0);
     float total = 0.0;
     float sigma = max(radius * 0.5, 0.5);
@@ -143,7 +146,7 @@ void main() {
         float fi = float(i);
         if (abs(fi) > radius + 0.5) { continue; }
         float w = exp(-(fi * fi) / (2.0 * sigma * sigma));
-        vec2 uv = clamp(v_texcoord + direction * texel_size * fi, vec2(0.0), vec2(1.0));
+        vec2 uv = clamp(base_uv + direction * texel_size * fi, vec2(0.0), vec2(1.0));
         acc += texture2D(Texture, uv).rgb * w;
         total += w;
     }
@@ -183,6 +186,7 @@ void main() {
                     UniformDesc::new("tint", UniformType::Float3),
                     UniformDesc::new("tint_strength", UniformType::Float1),
                     UniformDesc::new("dim", UniformType::Float1),
+                    UniformDesc::new("copy_flip", UniformType::Float1),
                 ],
                 ..Default::default()
             },
@@ -268,6 +272,7 @@ void main() {
                 .set_uniform("tint", vec3(tint[0], tint[1], tint[2]));
             g.material.set_uniform("tint_strength", 0.0_f32);
             g.material.set_uniform("dim", 0.0_f32);
+            g.material.set_uniform("copy_flip", 0.0_f32);
             draw_texture_ex(
                 &g.rt_a.texture,
                 0.0,
@@ -297,8 +302,55 @@ void main() {
             g.material
                 .set_uniform("tint_strength", effects.tint_strength as f32);
             g.material.set_uniform("dim", effects.dim as f32);
+            g.material.set_uniform("copy_flip", 0.0_f32);
             draw_texture_ex(
                 &g.rt_b.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sw as f32, sh as f32)),
+                    ..Default::default()
+                },
+            );
+            gl_use_default_material();
+        });
+    }
+
+    /// Draw a texture full-screen with alpha forced to 1.0 (ignores RT alpha),
+    /// optionally flipping Y (render targets are bottom-up in macroquad).
+    pub fn copy_opaque(texture: &Texture2D, sw: u32, sh: u32, flip_y: bool) {
+        if !ensure(sw, sh) {
+            draw_texture_ex(
+                texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sw as f32, sh as f32)),
+                    flip_y,
+                    ..Default::default()
+                },
+            );
+            return;
+        }
+        GPU.with(|cell| {
+            let borrow = cell.borrow();
+            let Some(g) = borrow.as_ref() else { return };
+            set_default_camera();
+            gl_use_material(&g.material);
+            g.material
+                .set_uniform("texel_size", vec2(1.0 / sw as f32, 1.0 / sh as f32));
+            g.material.set_uniform("direction", vec2(0.0, 0.0));
+            g.material.set_uniform("radius", 0.0_f32);
+            g.material.set_uniform("desaturate", 0.0_f32);
+            g.material.set_uniform("tint", vec3(0.0, 0.0, 0.0));
+            g.material.set_uniform("tint_strength", 0.0_f32);
+            g.material.set_uniform("dim", 0.0_f32);
+            g.material
+                .set_uniform("copy_flip", if flip_y { 1.0_f32 } else { 0.0_f32 });
+            draw_texture_ex(
+                texture,
                 0.0,
                 0.0,
                 WHITE,
@@ -313,4 +365,4 @@ void main() {
 }
 
 #[cfg(feature = "runtime")]
-pub use gpu::{begin as gpu_begin, finish as gpu_finish};
+pub use gpu::{begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish};
