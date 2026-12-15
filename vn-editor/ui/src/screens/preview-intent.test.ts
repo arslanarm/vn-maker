@@ -17,8 +17,15 @@ describe("theme group -> player preview screen", () => {
 });
 
 import { SUPPORTED_GAME_STATES } from "./preview-intent";
-it("offers only runtime-supported game states in the editor selector", () => {
-  expect(SUPPORTED_GAME_STATES).toEqual(["normal", "no_quicksave"]);
+it("offers all six in-game preview states in the editor selector", () => {
+  expect(SUPPORTED_GAME_STATES).toEqual([
+    "normal",
+    "choice",
+    "end",
+    "no_quicksave",
+    "empty_backlog",
+    "nothing_to_skip",
+  ]);
 });
 
 import { debouncePreview } from "./preview-intent";

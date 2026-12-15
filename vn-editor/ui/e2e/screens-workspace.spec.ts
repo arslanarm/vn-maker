@@ -18,8 +18,12 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.getByLabel("Screen", { exact: true }).selectOption("load");
   await expect(frame).toHaveAttribute("src", /screen=load/);
   await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(6);
+  for (const state of ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip"]) {
+    await page.getByLabel("In-game state", { exact: true }).selectOption(state);
+    await expect(frame).toHaveAttribute("src", new RegExp(`screen=game&state=${state}`));
+  }
   await page.getByLabel("In-game state", { exact: true }).selectOption("no_quicksave");
-  await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(2);
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
   await page.getByRole("button", { name: "1920×1080" }).click();
   await expect(frame).toHaveAttribute("data-preview-size", "1920x1080");
@@ -36,4 +40,45 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   expect(storageAfter).toEqual(storageBefore);
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+});
+
+test("In-game preview shows a plain message for an unreachable state", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => {
+          mutateProject: (
+            mutator: (project: {
+              scenes: Record<string, {
+                steps: Array<{ type: string }>;
+                exit: { type: string };
+              }>;
+            }) => unknown,
+          ) => void;
+        };
+      };
+    }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((project) => ({
+      ...project,
+      scenes: Object.fromEntries(
+        Object.entries(project.scenes).map(([id, scene]) => [
+          id,
+          {
+            ...scene,
+            steps: scene.steps.filter((step) => step.type !== "choice"),
+            exit: scene.exit.type === "choice" ? { type: "end" } : scene.exit,
+          },
+        ]),
+      ),
+    }));
+  });
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByLabel("In-game state", { exact: true }).selectOption("choice");
+  const frame = page.locator('iframe[title="player-preview"]');
+  await expect(frame).toHaveAttribute("src", /screen=game&state=choice/);
+  await expect(frame.contentFrame().getByText("This project has no choice to preview")).toBeVisible();
 });
