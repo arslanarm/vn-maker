@@ -1,0 +1,12 @@
+{
+  "id": "perf_blur12",
+  "title": "perf_blur12",
+  "graph_pos": { "x": 0.0, "y": 0.0 },
+  "steps": [
+    { "type": "background", "id": "b", "asset": "assets/images/hall_front.png" },
+    { "type": "scene_effect", "id": "fx", "blur": 12, "dim": 0.0, "duration_ms": 0 },
+    { "type": "line", "id": "l", "text": "Performance scene: click to continue" },
+    { "type": "line", "id": "l2", "text": "Second line for steady-state measurement" }
+  ],
+  "exit": { "type": "end" }
+}
