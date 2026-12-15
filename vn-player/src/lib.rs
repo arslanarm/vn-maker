@@ -31,6 +31,8 @@ pub mod effects;
 #[cfg(feature = "runtime")]
 pub mod hotspots;
 pub mod inserts;
+#[cfg(feature = "runtime")]
+pub mod italic;
 pub mod player_transitions;
 pub mod rich_layout;
 #[cfg(feature = "runtime")]

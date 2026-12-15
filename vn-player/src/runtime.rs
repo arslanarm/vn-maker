@@ -200,6 +200,7 @@ async fn run_loaded(
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
     let mut swap_count = 0usize;
+    let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     loop {
@@ -220,6 +221,7 @@ async fn run_loaded(
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
             ui.last_height = sh;
+            crate::italic::clear_italic_cache();
             layout = UiLayout::new(&theme, sw, sh);
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
                 let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
@@ -234,7 +236,12 @@ async fn run_loaded(
 
         // Reveal text and click the typewriter sound (the input layer only
         // decides whether to advance).
-        if ui.menu.is_none() {
+        if ui.menu.is_none()
+            && !crate::player_transitions::transition_hides_story_ui(
+                scene_transition_active(),
+                bg_transition_active(),
+            )
+        {
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
                 let new_chars = dialogue.tick(
                     dt,
@@ -255,6 +262,10 @@ async fn run_loaded(
             }
         }
 
+        if (persistent.settings.text_scale - last_text_scale).abs() > f32::EPSILON {
+            last_text_scale = persistent.settings.text_scale;
+            crate::italic::clear_italic_cache();
+        }
         if crate::preview::still() {
             apply_swap_request(
                 &bundle,
@@ -283,7 +294,11 @@ async fn run_loaded(
                 consume_advance = advance && !skip && !pause;
             }
         }
-        if pump_stalled() && !camera_waiting() {
+        if pump_stalled()
+            && !camera_waiting()
+            && !scene_transition_active()
+            && !bg_transition_active()
+        {
             set_pump_stalled(false);
             pump(
                 &mut story,
@@ -816,6 +831,66 @@ fn story_input(
     auto_wait: &mut f64,
     skip_mode: &mut bool,
 ) -> Intent {
+    if scene_transition_active() {
+        if effects_instant_flag() {
+            scene_transition_finish();
+        } else {
+            if is_key_pressed(KeyCode::F5) {
+                scene_transition_finish();
+                return Intent::QuickSave;
+            }
+            if is_key_pressed(KeyCode::F9) {
+                scene_transition_finish();
+                return Intent::QuickLoad;
+            }
+            if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+                scene_transition_finish();
+                return Intent::OpenPause;
+            }
+            let confirm = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if confirm && scene_transition_click_consumes().is_some() {
+                camera_finish();
+                effects_finish_if_active();
+                return Intent::None;
+            }
+            if scene_transition_active() {
+                return Intent::None;
+            }
+        }
+    }
+    if bg_transition_active() {
+        if effects_instant_flag() {
+            bg_transition_finish();
+        } else {
+            if is_key_pressed(KeyCode::F5) {
+                bg_transition_finish();
+                return Intent::QuickSave;
+            }
+            if is_key_pressed(KeyCode::F9) {
+                bg_transition_finish();
+                return Intent::QuickLoad;
+            }
+            if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+                bg_transition_finish();
+                return Intent::OpenPause;
+            }
+            let confirm = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if confirm
+                && bg_transition_skippable().is_some_and(crate::player_transitions::click_finishes)
+            {
+                bg_transition_finish();
+                camera_finish();
+                effects_finish_if_active();
+            }
+            return Intent::None;
+        }
+    }
     if is_key_pressed(KeyCode::F5) {
         return Intent::QuickSave;
     }
@@ -1812,6 +1887,8 @@ fn load_slot<'a>(
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
             effects_reset(&story.visual().effects);
+            bg_transition_reset();
+            scene_transition_finish();
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -2243,6 +2320,7 @@ fn apply_swap_request(
     *project = leaked;
     *theme = new_theme;
     *story = next_story;
+    crate::italic::clear_italic_cache();
     *layout = UiLayout::new(theme, screen_width(), screen_height());
     ui.menu = None;
     ui.auto_wait = 0.0;
@@ -2281,6 +2359,8 @@ fn apply_still_request<'a>(
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
             effects_reset(&story.visual().effects);
+            bg_transition_reset();
+            scene_transition_finish();
             anim_reset(AnimPhase::Still);
             true
         }
@@ -2311,7 +2391,28 @@ fn pump(
 
     loop {
         match story.advance() {
-            Event::Background { .. } | Event::Show { .. } => {}
+            Event::Background { transition, .. } => {
+                let has_bg_transition = transition.kind != vn_core::model::TransitionKind::None
+                    && transition.duration_ms > 0.0;
+                match crate::player_transitions::pump_action(
+                    crate::player_transitions::PumpEvent::Background,
+                    scene_transition_active(),
+                    has_bg_transition,
+                ) {
+                    crate::player_transitions::PumpAction::BackgroundInstant => {}
+                    crate::player_transitions::PumpAction::BackgroundStartStall => {
+                        let from = CURRENT_BG.with(|cell| cell.borrow().clone());
+                        bg_transition_start(from, &transition, effects_instant_flag());
+                        if bg_transition_active() {
+                            *screen = StoryScreen::Blank;
+                            set_pump_stalled(true);
+                            return;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Show { .. } => {}
             Event::Hide { character, .. } => {
                 TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("sprite:{character}")));
             }
@@ -2322,9 +2423,11 @@ fn pump(
             } => {
                 effects_start(effects, duration_ms, easing, effects_instant_flag());
             }
-            Event::SceneChange { .. } => {
+            Event::SceneChange { transition, .. } => {
                 effects_reset(&vn_core::model::SceneEffects::default());
                 inserts_reset(story.visual());
+                bg_transition_reset();
+                scene_transition_start(transition, effects_instant_flag());
             }
             Event::InsertShow {
                 insert,
@@ -3180,6 +3283,345 @@ fn effects_current() -> vn_core::model::SceneEffects {
     EFFECTS.with(|cell| cell.borrow().current().clone())
 }
 
+struct BgTransition {
+    from: String,
+    elapsed_ms: f64,
+    duration_ms: f64,
+    kind: vn_core::model::TransitionKind,
+    easing: vn_core::model::Easing,
+    phase: vn_core::model::TransitionPhase,
+    direction: Option<vn_core::model::TransitionDirection>,
+    scale_from: f64,
+    skippable: bool,
+}
+
+thread_local! {
+    static BG_TRANSITION: RefCell<Option<BgTransition>> = const { RefCell::new(None) };
+    static CURRENT_BG: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+fn bg_transition_start(
+    from: Option<String>,
+    transition: &vn_core::transitions::ResolvedTransition,
+    instant: bool,
+) {
+    let active = !instant
+        && transition.kind != vn_core::model::TransitionKind::None
+        && transition.duration_ms > 0.0;
+    BG_TRANSITION.with(|cell| {
+        *cell.borrow_mut() = if active {
+            from.map(|from| BgTransition {
+                from,
+                elapsed_ms: 0.0,
+                duration_ms: transition.duration_ms,
+                kind: transition.kind,
+                easing: transition.easing,
+                phase: transition.phase,
+                direction: transition.direction,
+                scale_from: transition.scale_from,
+                skippable: transition.skippable,
+            })
+        } else {
+            None
+        };
+    });
+}
+
+fn bg_transition_reset() {
+    BG_TRANSITION.with(|cell| *cell.borrow_mut() = None);
+    CURRENT_BG.with(|cell| *cell.borrow_mut() = None);
+}
+
+fn bg_transition_tick(dt_ms: f64, instant: bool) -> Option<crate::player_transitions::Composite> {
+    BG_TRANSITION.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let tr = borrow.as_mut()?;
+        if instant {
+            *borrow = None;
+            return None;
+        }
+        tr.elapsed_ms = (tr.elapsed_ms + dt_ms.max(0.0)).min(tr.duration_ms);
+        let t = crate::player_transitions::ease(
+            tr.easing,
+            crate::player_transitions::progress(tr.elapsed_ms, tr.duration_ms),
+        );
+        let c =
+            crate::player_transitions::composite(tr.kind, tr.phase, t, tr.direction, tr.scale_from);
+        if tr.elapsed_ms >= tr.duration_ms {
+            *borrow = None;
+        }
+        Some(c)
+    })
+}
+
+fn bg_transition_from() -> Option<String> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.from.clone()))
+}
+
+fn bg_transition_kind() -> Option<vn_core::model::TransitionKind> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.kind))
+}
+
+fn bg_transition_direction() -> Option<vn_core::model::TransitionDirection> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.direction))
+}
+
+fn bg_transition_active() -> bool {
+    BG_TRANSITION.with(|cell| cell.borrow().is_some())
+}
+
+fn bg_transition_finish() {
+    BG_TRANSITION.with(|cell| *cell.borrow_mut() = None);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_cover_composited(
+    texture: &Texture2D,
+    sw: f32,
+    sh: f32,
+    world_w: f32,
+    world_h: f32,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
+    alpha: f32,
+    offset: (f32, f32),
+    scale: f32,
+    wipe: Option<(f32, Option<vn_core::model::TransitionDirection>)>,
+) {
+    if alpha <= 0.001 {
+        return;
+    }
+    let zoom = camera.zoom as f32 * scale;
+    let focus_x = camera.x as f32 * world_w;
+    let focus_y = camera.y as f32 * world_h;
+    let x = sw * 0.5 - focus_x * zoom + shake_x as f32 * sw + offset.0 * sw;
+    let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh + offset.1 * sh;
+    let mut tint = WHITE;
+    tint.a = alpha;
+    let mut dest_size = vec2(world_w * zoom, world_h * zoom);
+    let mut source = None;
+    let mut dx = x;
+    let mut dy = y;
+    if let Some((f, dir)) = wipe {
+        use vn_core::model::TransitionDirection as D;
+        let w = texture.width();
+        let h = texture.height();
+        match dir.unwrap_or(D::Left) {
+            D::Right => {
+                source = Some(Rect::new(w * (1.0 - f), 0.0, w * f, h));
+                dx = x + dest_size.x * (1.0 - f);
+                dest_size.x *= f;
+            }
+            D::Down => {
+                source = Some(Rect::new(0.0, 0.0, w, h * f));
+                dest_size.y *= f;
+            }
+            D::Up => {
+                source = Some(Rect::new(0.0, h * (1.0 - f), w, h * f));
+                dy = y + dest_size.y * (1.0 - f);
+                dest_size.y *= f;
+            }
+            _ => {
+                source = Some(Rect::new(0.0, 0.0, w * f, h));
+                dest_size.x *= f;
+            }
+        }
+    }
+    draw_texture_ex(
+        texture,
+        dx,
+        dy,
+        tint,
+        DrawTextureParams {
+            dest_size: Some(dest_size),
+            source,
+            ..Default::default()
+        },
+    );
+}
+
+thread_local! {
+    static SCENE_TRANSITION: RefCell<Option<crate::player_transitions::Playback>> =
+        const { RefCell::new(None) };
+}
+
+fn scene_transition_start(tr: vn_core::transitions::ResolvedTransition, instant: bool) {
+    if instant || tr.kind == vn_core::model::TransitionKind::None || tr.duration_ms <= 0.0 {
+        SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
+    } else {
+        SCENE_TRANSITION.with(|c| {
+            *c.borrow_mut() = Some(crate::player_transitions::Playback::start(tr, false))
+        });
+    }
+}
+
+fn scene_transition_active() -> bool {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().is_some_and(|p| !p.finished))
+}
+
+fn scene_transition_click_consumes() -> Option<bool> {
+    SCENE_TRANSITION.with(|cell| {
+        let mut b = cell.borrow_mut();
+        let p = b.as_mut()?;
+        if p.finished {
+            return None;
+        }
+        if p.transition.skippable {
+            p.finish();
+            *b = None;
+            Some(true)
+        } else {
+            Some(false)
+        }
+    })
+}
+
+fn scene_transition_tick(
+    dt_ms: f64,
+    instant: bool,
+) -> Option<crate::player_transitions::Composite> {
+    SCENE_TRANSITION.with(|cell| {
+        let mut b = cell.borrow_mut();
+        let p = b.as_mut()?;
+        p.tick(dt_ms, instant);
+        if p.finished {
+            *b = None;
+            None
+        } else {
+            Some(p.composite())
+        }
+    })
+}
+
+fn scene_transition_backdrop() -> (String, f32) {
+    SCENE_TRANSITION.with(|c| match c.borrow().as_ref() {
+        Some(p) => (p.transition.color.clone(), 0.0),
+        None => (String::new(), 0.0),
+    })
+}
+
+fn scene_transition_kind() -> Option<vn_core::model::TransitionKind> {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.kind))
+}
+
+fn scene_transition_direction() -> Option<vn_core::model::TransitionDirection> {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().and_then(|p| p.transition.direction))
+}
+
+fn scene_transition_skippable() -> Option<bool> {
+    SCENE_TRANSITION.with(|c| {
+        c.borrow()
+            .as_ref()
+            .filter(|p| !p.finished)
+            .map(|p| p.transition.skippable)
+    })
+}
+
+fn bg_transition_skippable() -> Option<bool> {
+    BG_TRANSITION.with(|c| c.borrow().as_ref().map(|t| t.skippable))
+}
+
+fn scene_transition_finish() {
+    SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
+}
+
+struct WorldRts {
+    w: u32,
+    h: u32,
+    a: RenderTarget,
+    b: RenderTarget,
+    plan: crate::player_transitions::WorldPlan,
+}
+
+thread_local! {
+    static WORLD_RTS: RefCell<Option<WorldRts>> = const { RefCell::new(None) };
+}
+
+fn world_begin(sw: u32, sh: u32) -> Option<(RenderTarget, Option<RenderTarget>)> {
+    let disabled = std::env::var_os("VN_NO_TRANSITION_RT").is_some();
+    if !crate::player_transitions::world_rt_available(sw as f32, sh as f32, disabled) {
+        return None;
+    }
+    WORLD_RTS.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let needs_new = borrow.as_ref().is_none_or(|w| w.w != sw || w.h != sh);
+        if needs_new {
+            *borrow = Some(WorldRts {
+                w: sw,
+                h: sh,
+                a: render_target(sw, sh),
+                b: render_target(sw, sh),
+                plan: crate::player_transitions::WorldPlan::default(),
+            });
+        }
+        let w = borrow.as_mut().unwrap();
+        let (cur_a, outgoing_a) = w.plan.begin(scene_transition_active());
+        let current = if cur_a { w.a.clone() } else { w.b.clone() };
+        let outgoing = outgoing_a.map(|a| if a { w.a.clone() } else { w.b.clone() });
+        Some((current, outgoing))
+    })
+}
+
+fn world_camera(rt: &RenderTarget, sw: f32, sh: f32) {
+    let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+    cam.render_target = Some(rt.clone());
+    set_camera(&cam);
+}
+
+fn draw_world_texture(
+    texture: &Texture2D,
+    sw: f32,
+    sh: f32,
+    alpha: f32,
+    offset: (f32, f32),
+    scale: f32,
+    wipe: Option<f32>,
+    wipe_dir: Option<vn_core::model::TransitionDirection>,
+) {
+    if alpha <= 0.001 {
+        return;
+    }
+    let w = sw * scale;
+    let h = sh * scale;
+    let mut x = sw * 0.5 - w * 0.5 + offset.0 * sw;
+    let mut y = sh * 0.5 - h * 0.5 + offset.1 * sh;
+    let mut tint = WHITE;
+    tint.a = alpha;
+    let mut params = DrawTextureParams {
+        dest_size: Some(vec2(w, h)),
+        flip_y: true,
+        ..Default::default()
+    };
+    if let Some(fraction) = wipe {
+        use vn_core::model::TransitionDirection as D;
+        let f = fraction.clamp(0.0, 1.0);
+        let tex_w = texture.width();
+        let tex_h = texture.height();
+        match wipe_dir.unwrap_or(D::Left) {
+            D::Right => {
+                params.source = Some(Rect::new(tex_w * (1.0 - f), 0.0, tex_w * f, tex_h));
+                x = (sw - w) * 0.5 + offset.0 * sw + w * (1.0 - f);
+                params.dest_size = Some(vec2(w * f, h));
+            }
+            D::Down => {
+                params.source = Some(Rect::new(0.0, 0.0, tex_w, tex_h * f));
+                params.dest_size = Some(vec2(w, h * f));
+            }
+            D::Up => {
+                params.source = Some(Rect::new(0.0, tex_h * (1.0 - f), tex_w, tex_h * f));
+                y = (sh - h) * 0.5 + offset.1 * sh + h * (1.0 - f);
+                params.dest_size = Some(vec2(w, h * f));
+            }
+            _ => {
+                params.source = Some(Rect::new(0.0, 0.0, tex_w * f, tex_h));
+                params.dest_size = Some(vec2(w * f, h));
+            }
+        }
+    }
+    draw_texture_ex(texture, x, y, tint, params);
+}
+
 struct CameraAnim {
     current: CameraState,
     from: CameraState,
@@ -3472,7 +3914,22 @@ fn draw_world(
     sw: f32,
     sh: f32,
 ) {
+    let sw_u = sw.round().max(1.0) as u32;
+    let sh_u = sh.round().max(1.0) as u32;
+    let world_frame = world_begin(sw_u, sh_u);
+    if world_frame.is_none() {
+        // No RT available: transitions fall back to instant settled state.
+        scene_transition_finish();
+        bg_transition_finish();
+    }
+    if let Some((cur, _)) = &world_frame {
+        world_camera(cur, sw, sh);
+    }
     clear_background(Color::from_rgba(8, 10, 16, 255));
+    let bg_key = story.visual().background.clone();
+    CURRENT_BG.with(|cell| *cell.borrow_mut() = bg_key);
+    let bg_comp = bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+    let bg_from = bg_transition_from();
     if crate::preview::still() {
         effects_reset(&story.visual().effects);
     }
@@ -3571,26 +4028,85 @@ fn draw_world(
     let use_gpu =
         (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
-    if let Some((texture, def, frame)) = &bg_anim {
-        let (lw, lh) = def.logical_dimensions();
-        let scale = (sw / lw as f32).max(sh / lh as f32);
-        let aw = lw as f32 * scale;
-        let ah = lh as f32 * scale;
-        let zoom = camera.zoom as f32;
-        let x = sw * 0.5 - camera.x as f32 * aw * zoom + shake_x as f32 * sw;
-        let y = sh * 0.5 - camera.y as f32 * ah * zoom + shake_y as f32 * sh;
-        let f = &def.frames[*frame];
-        draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
-    } else if let Some(texture) = &background {
-        draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+    let mut bg_composited = false;
+    if let (Some(c), Some(_)) = (&bg_comp, bg_from.as_deref()) {
+        if c.backdrop_alpha > 0.001 {
+            let (color_hex, _) = scene_transition_backdrop();
+            let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+            color.a = c.backdrop_alpha;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
+        }
+    }
+    if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
+        if bg_anim.is_none() {
+            if let (Some(old_tex), Some(new_tex)) =
+                (textures.get(bundle, from), background.as_ref())
+            {
+                let old_world = match textures.get(bundle, from) {
+                    Some(t) => {
+                        let scale = (sw / t.width()).max(sh / t.height());
+                        (t.width() * scale, t.height() * scale)
+                    }
+                    None => (sw, sh),
+                };
+                draw_cover_composited(
+                    &old_tex,
+                    sw,
+                    sh,
+                    old_world.0,
+                    old_world.1,
+                    camera,
+                    shake_x,
+                    shake_y,
+                    c.old_alpha,
+                    c.old_offset,
+                    c.old_scale,
+                    None,
+                );
+                let bg_wipe = bg_transition_kind()
+                    .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
+                    .map(|f| {
+                        (
+                            f,
+                            scene_transition_direction().or(bg_transition_direction()),
+                        )
+                    });
+                draw_cover_composited(
+                    new_tex,
+                    sw,
+                    sh,
+                    world_w,
+                    world_h,
+                    camera,
+                    shake_x,
+                    shake_y,
+                    c.new_alpha,
+                    c.new_offset,
+                    c.new_scale,
+                    bg_wipe,
+                );
+                bg_composited = true;
+            }
+        }
+    }
+    if !bg_composited {
+        if let Some((texture, def, frame)) = &bg_anim {
+            let (lw, lh) = def.logical_dimensions();
+            let scale = (sw / lw as f32).max(sh / lh as f32);
+            let aw = lw as f32 * scale;
+            let ah = lh as f32 * scale;
+            let zoom = camera.zoom as f32;
+            let x = sw * 0.5 - camera.x as f32 * aw * zoom + shake_x as f32 * sw;
+            let y = sh * 0.5 - camera.y as f32 * ah * zoom + shake_y as f32 * sh;
+            let f = &def.frames[*frame];
+            draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
+        } else if let Some(texture) = &background {
+            draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+        }
     }
     if use_gpu {
-        crate::blur::gpu_finish(
-            sw.round().max(1.0) as u32,
-            sh.round().max(1.0) as u32,
-            &blur_settings,
-            tint_rgb,
-        );
+        let target = world_frame.as_ref().map(|(cur, _)| cur);
+        crate::blur::gpu_finish(sw_u, sh_u, &blur_settings, tint_rgb, target);
     } else if effects.dim > 0.0 {
         draw_rectangle(
             0.0,
@@ -3622,36 +4138,87 @@ fn draw_world(
     );
     hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
 
-    match screen {
-        StoryScreen::Line(dialogue) => {
-            if dialogue.caption {
-                if !dialogue.caption_hidden {
-                    draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
-                }
+    let scene_comp =
+        scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+    if world_frame.is_some() {
+        set_default_camera();
+        clear_background(Color::from_rgba(8, 10, 16, 255));
+    }
+    if let Some((cur, prev)) = &world_frame {
+        if let (Some(c), Some(prev)) = (&scene_comp, prev) {
+            draw_world_texture(
+                &prev.texture,
+                sw,
+                sh,
+                c.old_alpha,
+                c.old_offset,
+                c.old_scale,
+                None,
+                None,
+            );
+            let wipe = if scene_transition_kind() == Some(vn_core::model::TransitionKind::Wipe) {
+                Some(c.wipe)
             } else {
-                draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
+                None
+            };
+            draw_world_texture(
+                &cur.texture,
+                sw,
+                sh,
+                c.new_alpha,
+                c.new_offset,
+                c.new_scale,
+                wipe,
+                scene_transition_direction(),
+            );
+            if c.backdrop_alpha > 0.001 {
+                let (color_hex, _) = scene_transition_backdrop();
+                let mut color =
+                    parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+                color.a = c.backdrop_alpha;
+                draw_rectangle(0.0, 0.0, sw, sh, color);
             }
+        } else {
+            draw_world_texture(&cur.texture, sw, sh, 1.0, (0.0, 0.0), 1.0, None, None);
         }
-        StoryScreen::Choice { options, selected } => draw_choice(
-            options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
-        ),
-        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
-        StoryScreen::Blank => {
-            if story.current_hotspots().is_some()
-                && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
-            {
-                if let Some(line) = story.backlog().last().cloned() {
-                    let geometry =
-                        DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
-                    let mut dialogue = Dialogue::from_backlog(
-                        line,
-                        fonts,
-                        geometry.inner_w,
-                        geometry.max_lines,
-                        layout.font_size(theme.dialogue.text.size),
-                    );
-                    dialogue.reveal_all();
-                    draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+    }
+
+    let transitions_active = crate::player_transitions::transition_hides_story_ui(
+        scene_transition_active(),
+        bg_transition_active(),
+    );
+    if !transitions_active {
+        match screen {
+            StoryScreen::Line(dialogue) => {
+                if dialogue.caption {
+                    if !dialogue.caption_hidden {
+                        draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
+                    }
+                } else {
+                    draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
+                }
+            }
+            StoryScreen::Choice { options, selected } => draw_choice(
+                options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+            ),
+            StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
+            StoryScreen::Blank => {
+                if story.current_hotspots().is_some()
+                    && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
+                {
+                    if let Some(line) = story.backlog().last().cloned() {
+                        let geometry =
+                            DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                        let mut dialogue = Dialogue::from_backlog(
+                            line,
+                            fonts,
+                            geometry.inner_w,
+                            geometry.max_lines,
+                            layout.font_size(theme.dialogue.text.size),
+                        );
+                        dialogue.reveal_all();
+                        draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+                    }
                 }
             }
         }
@@ -3980,6 +4547,168 @@ fn warn_faux_italic() {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn draw_rich_glyph(
+    text: &str,
+    font: &Font,
+    size: f32,
+    color: Color,
+    x: f32,
+    y: f32,
+    faux_bold: bool,
+    faux_italic: bool,
+    shake: Option<f64>,
+    wave: Option<f64>,
+    revealed: usize,
+) {
+    let font_key = format!("{font:p}");
+    let italic_rt = faux_italic && crate::italic::motion_allows_italic_rt(shake, wave);
+    if italic_rt
+        && crate::italic::draw_italic_run(
+            text, font, &font_key, size, color, x, y, revealed, faux_bold,
+        )
+    {
+        return;
+    }
+    if italic_rt {
+        // Only a failed/unavailable RT warns; shake/wave runs use upright by design.
+        warn_faux_italic();
+    }
+    draw_text_ex(
+        text,
+        x,
+        y,
+        TextParams {
+            font: Some(font),
+            font_size: size.round().max(1.0) as u16,
+            color,
+            ..Default::default()
+        },
+    );
+    if faux_bold {
+        draw_text_ex(
+            text,
+            x + (size * 0.04).max(0.5),
+            y,
+            TextParams {
+                font: Some(font),
+                font_size: size.round().max(1.0) as u16,
+                color,
+                ..Default::default()
+            },
+        );
+    }
+}
+
+fn glyph_role(
+    glyph: &crate::rich_layout::StyledGlyph,
+    default: vn_core::theme::FontRole,
+) -> vn_core::theme::FontRole {
+    match glyph.font.as_deref() {
+        Some("name") => vn_core::theme::FontRole::Name,
+        Some("ui") => vn_core::theme::FontRole::Ui,
+        _ => default,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_draw_italic_run(
+    glyphs: &[crate::rich_layout::StyledGlyph],
+    start: usize,
+    base_size: f32,
+    base_color: Color,
+    default_role: vn_core::theme::FontRole,
+    fonts: &FontRoles,
+    x: f32,
+    baseline_y: f32,
+    revealed: usize,
+) -> Option<(usize, f32)> {
+    let first = glyphs.get(start)?;
+    if first.shake.is_some() || first.wave.is_some() {
+        return None;
+    }
+    let role = glyph_role(first, default_role);
+    let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, first.bold, first.italic);
+    if !faux_italic {
+        return None;
+    }
+    let mut end = start + 1;
+    while end < glyphs.len() {
+        let next = &glyphs[end];
+        if next.shake.is_some()
+            || next.wave.is_some()
+            || next.bold != first.bold
+            || next.italic != first.italic
+            || next.color != first.color
+            || next.size_percent != first.size_percent
+            || next.font != first.font
+        {
+            break;
+        }
+        end += 1;
+    }
+    let mut run = String::new();
+    for glyph in &glyphs[start..end] {
+        run.push(glyph.ch);
+    }
+    let size = base_size * (first.size_percent as f32 / 100.0);
+    let color = first
+        .color
+        .as_deref()
+        .map(theme_color)
+        .unwrap_or(base_color);
+    let revealed_count = glyphs[start..end]
+        .iter()
+        .take_while(|g| g.char_index < revealed)
+        .count();
+    let font_key = format!("{font:p}");
+    if !crate::italic::draw_italic_run(
+        &run,
+        font,
+        &font_key,
+        size,
+        color,
+        x,
+        baseline_y,
+        revealed_count,
+        faux_bold,
+    ) {
+        return None;
+    }
+    let mut advance = 0.0;
+    for glyph in &glyphs[start..end] {
+        let gsize = base_size * (glyph.size_percent as f32 / 100.0);
+        let gcolor = glyph
+            .color
+            .as_deref()
+            .map(theme_color)
+            .unwrap_or(base_color);
+        let mut buf = [0u8; 4];
+        let text = glyph.ch.encode_utf8(&mut buf);
+        let w = measure_text(text, Some(font), gsize.round().max(1.0) as u16, 1.0).width;
+        if glyph.char_index < revealed && glyph.underline {
+            draw_rectangle(
+                x + advance,
+                baseline_y + gsize * 0.12,
+                w,
+                (gsize * 0.06).max(1.0),
+                gcolor,
+            );
+        }
+        if glyph.char_index < revealed && glyph.strike {
+            draw_rectangle(
+                x + advance,
+                baseline_y - gsize * 0.32,
+                w,
+                (gsize * 0.06).max(1.0),
+                gcolor,
+            );
+        }
+        advance += w;
+    }
+    Some((end, advance))
+}
+
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -4061,9 +4790,26 @@ fn draw_dialogue(
     if let Some(lines) = dialogue.pages.get(dialogue.page) {
         for line in lines {
             let mut x = geometry.inner_x;
-            for glyph in &line.glyphs {
+            let mut gi = 0usize;
+            while gi < line.glyphs.len() {
+                let glyph = &line.glyphs[gi];
                 if glyph.char_index >= revealed {
                     break;
+                }
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &line.glyphs,
+                    gi,
+                    text_size as f32,
+                    base_color,
+                    vn_core::theme::FontRole::Dialogue,
+                    fonts,
+                    x,
+                    text_y,
+                    revealed,
+                ) {
+                    x += advance;
+                    gi = next;
+                    continue;
                 }
                 let size = text_size as f32 * (glyph.size_percent as f32 / 100.0);
                 let role = match glyph.font.as_deref() {
@@ -4073,9 +4819,6 @@ fn draw_dialogue(
                 };
                 let (font, faux_bold, faux_italic) =
                     fonts.resolve_rich(role, glyph.bold, glyph.italic);
-                if faux_italic {
-                    warn_faux_italic();
-                }
                 let color = glyph
                     .color
                     .as_deref()
@@ -4094,30 +4837,19 @@ fn draw_dialogue(
                         glyph.wave,
                     )
                 };
-                draw_text_ex(
+                draw_rich_glyph(
                     text,
+                    font,
+                    size,
+                    color,
                     x + dx,
                     text_y + dy,
-                    TextParams {
-                        font: Some(font),
-                        font_size: size.round().max(1.0) as u16,
-                        color,
-                        ..Default::default()
-                    },
+                    faux_bold,
+                    faux_italic,
+                    glyph.shake,
+                    glyph.wave,
+                    1,
                 );
-                if faux_bold {
-                    draw_text_ex(
-                        text,
-                        x + dx + (size * 0.04).max(0.5),
-                        text_y + dy,
-                        TextParams {
-                            font: Some(font),
-                            font_size: size.round().max(1.0) as u16,
-                            color,
-                            ..Default::default()
-                        },
-                    );
-                }
                 let advance =
                     measure_text(text, Some(font), size.round().max(1.0) as u16, 1.0).width;
                 if glyph.underline {
@@ -4139,6 +4871,7 @@ fn draw_dialogue(
                     );
                 }
                 x += advance;
+                gi += 1;
             }
             text_y += geometry.line_height;
             line_index += 1;
@@ -4236,40 +4969,43 @@ fn draw_choice(
         let mut y = rect.y + (rect.h - total_h) / 2.0 + size;
         for line in &laid.lines {
             let mut x = rect.x + (rect.w - line.width) / 2.0;
-            for glyph in &line.glyphs {
+            let mut gi = 0usize;
+            while gi < line.glyphs.len() {
+                let glyph = &line.glyphs[gi];
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &line.glyphs,
+                    gi,
+                    size,
+                    color,
+                    default_role,
+                    fonts,
+                    x,
+                    y,
+                    usize::MAX,
+                ) {
+                    x += advance;
+                    gi = next;
+                    continue;
+                }
                 let gsize = size * glyph.size_percent as f32 / 100.0;
                 let gcolor = glyph.color.as_deref().map(theme_color).unwrap_or(color);
                 let (gfont, faux_bold, faux_italic) =
                     fonts.resolve_rich(default_role, glyph.bold, glyph.italic);
-                if faux_italic {
-                    warn_faux_italic();
-                }
                 let mut buf = [0u8; 4];
                 let text: &str = glyph.ch.encode_utf8(&mut buf);
-                draw_text_ex(
+                draw_rich_glyph(
                     text,
+                    gfont,
+                    gsize,
+                    gcolor,
                     x,
                     y,
-                    TextParams {
-                        font: Some(gfont),
-                        font_size: gsize as u16,
-                        color: gcolor,
-                        ..Default::default()
-                    },
+                    faux_bold,
+                    faux_italic,
+                    None,
+                    None,
+                    1,
                 );
-                if faux_bold {
-                    draw_text_ex(
-                        text,
-                        x + (gsize * 0.04).max(0.5),
-                        y,
-                        TextParams {
-                            font: Some(gfont),
-                            font_size: gsize as u16,
-                            color: gcolor,
-                            ..Default::default()
-                        },
-                    );
-                }
                 let advance = measure_text(text, Some(gfont), gsize as u16, 1.0).width;
                 if glyph.underline {
                     draw_rectangle(
@@ -4290,6 +5026,7 @@ fn draw_choice(
                     );
                 }
                 x += advance;
+                gi += 1;
             }
             y += line_h;
         }
@@ -4404,9 +5141,26 @@ fn draw_caption(
     for line in lines {
         let revealed = dialogue.typing.revealed.floor() as usize;
         let mut x = anchor_x - line.width / 2.0;
-        for glyph in &line.glyphs {
+        let mut gi = 0usize;
+        while gi < line.glyphs.len() {
+            let glyph = &line.glyphs[gi];
             if glyph.char_index >= revealed {
                 break;
+            }
+            if let Some((next, advance)) = try_draw_italic_run(
+                &line.glyphs,
+                gi,
+                dialogue.text_size as f32,
+                base_color,
+                role,
+                fonts,
+                x,
+                y,
+                revealed,
+            ) {
+                x += advance;
+                gi = next;
+                continue;
             }
             let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
             let color = glyph
@@ -4415,35 +5169,21 @@ fn draw_caption(
                 .map(theme_color)
                 .unwrap_or(base_color);
             let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
-            if faux_italic {
-                warn_faux_italic();
-            }
             let mut buf = [0u8; 4];
             let text: &str = glyph.ch.encode_utf8(&mut buf);
-            draw_text_ex(
+            draw_rich_glyph(
                 text,
+                font,
+                size,
+                color,
                 x,
                 y,
-                TextParams {
-                    font: Some(font),
-                    font_size: size as u16,
-                    color,
-                    ..Default::default()
-                },
+                faux_bold,
+                faux_italic,
+                None,
+                None,
+                1,
             );
-            if faux_bold {
-                draw_text_ex(
-                    text,
-                    x + (size * 0.04).max(0.5),
-                    y,
-                    TextParams {
-                        font: Some(font),
-                        font_size: size as u16,
-                        color,
-                        ..Default::default()
-                    },
-                );
-            }
             let advance = measure_text(text, Some(font), size as u16, 1.0).width;
             if glyph.underline {
                 draw_rectangle(x, y + size * 0.12, advance, (size * 0.06).max(1.0), color);
@@ -4452,6 +5192,7 @@ fn draw_caption(
                 draw_rectangle(x, y - size * 0.32, advance, (size * 0.06).max(1.0), color);
             }
             x += advance;
+            gi += 1;
         }
         y += line_h;
     }
@@ -5957,9 +6698,27 @@ fn draw_backlog(
         let mut x = text_x;
         let mut seen = 0usize;
         'outer: for laid_line in &laid.lines {
-            for glyph in &laid_line.glyphs {
+            let mut gi = 0usize;
+            while gi < laid_line.glyphs.len() {
+                let glyph = &laid_line.glyphs[gi];
                 if seen >= 90 {
                     break 'outer;
+                }
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &laid_line.glyphs,
+                    gi,
+                    line_size as f32,
+                    WHITE,
+                    vn_core::theme::FontRole::Dialogue,
+                    fonts,
+                    x,
+                    y + name_gap,
+                    usize::MAX,
+                ) {
+                    seen += next - gi;
+                    x += advance;
+                    gi = next;
+                    continue;
                 }
                 seen += 1;
                 let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
@@ -5969,35 +6728,21 @@ fn draw_backlog(
                     glyph.bold,
                     glyph.italic,
                 );
-                if faux_italic {
-                    warn_faux_italic();
-                }
                 let mut buf = [0u8; 4];
                 let text: &str = glyph.ch.encode_utf8(&mut buf);
-                draw_text_ex(
+                draw_rich_glyph(
                     text,
+                    gfont,
+                    size,
+                    color,
                     x,
                     y + name_gap,
-                    TextParams {
-                        font: Some(gfont),
-                        font_size: size as u16,
-                        color,
-                        ..Default::default()
-                    },
+                    faux_bold,
+                    faux_italic,
+                    None,
+                    None,
+                    1,
                 );
-                if faux_bold {
-                    draw_text_ex(
-                        text,
-                        x + (size * 0.04).max(0.5),
-                        y + name_gap,
-                        TextParams {
-                            font: Some(gfont),
-                            font_size: size as u16,
-                            color,
-                            ..Default::default()
-                        },
-                    );
-                }
                 let advance = measure_text(text, Some(gfont), size as u16, 1.0).width;
                 if glyph.underline {
                     draw_rectangle(
@@ -6018,6 +6763,7 @@ fn draw_backlog(
                     );
                 }
                 x += advance;
+                gi += 1;
             }
         }
         y += step;

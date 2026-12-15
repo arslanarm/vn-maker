@@ -43,6 +43,17 @@ pub(super) fn input(
     let Some(list) = story.current_hotspots() else {
         return Intent::None;
     };
+    if scene_transition_active() || bg_transition_active() {
+        let confirm = is_mouse_button_pressed(MouseButton::Left)
+            || is_key_pressed(KeyCode::Space)
+            || is_key_pressed(KeyCode::Enter)
+            || is_key_pressed(KeyCode::KpEnter);
+        if confirm && scene_transition_click_consumes().is_some() {
+            camera_finish();
+            effects_finish_if_active();
+        }
+        return Intent::None;
+    }
     let fp = fingerprint(story);
     STATE.with(|cell| {
         let mut st = cell.borrow_mut();
@@ -85,8 +96,7 @@ pub(super) fn input(
                 ViewDirection::Next
             };
             if let Some(next) = hotspots::cycle_view(cur, views.len(), dir) {
-                let _ = story.switch_view(&views[next]);
-                camera_snap(story.visual().camera);
+                switch_view(story, theme, &views[next]);
                 return Intent::None;
             }
         }
@@ -161,6 +171,25 @@ fn quick_actions_clicked(theme: &Theme, layout: &UiLayout) -> (bool, bool) {
     (false, false)
 }
 
+fn switch_view(story: &mut Story, theme: &Theme, view: &str) {
+    let tv = &theme.hotspots.view_transition;
+    let patch: vn_core::model::Transition =
+        serde_json::from_value(serde_json::to_value(tv).unwrap_or_default()).unwrap_or_default();
+    let resolved = crate::player_transitions::resolve_transition(
+        Some(&patch),
+        &vn_core::model::Transition::default(),
+    );
+    let instant = effects_instant_flag() || crate::preview::still() || scene_transition_active();
+    if let Err(error) = story.switch_view(view) {
+        let _ = error;
+        return;
+    }
+    camera_snap(story.visual().camera);
+    if !instant {
+        scene_transition_start(resolved, false);
+    }
+}
+
 fn trigger_hint(story: &mut Story, theme: &Theme) {
     let Some(key) = story.hint_target() else {
         return;
@@ -172,8 +201,7 @@ fn trigger_hint(story: &mut Story, theme: &Theme) {
         .and_then(|p| p.current_view.clone());
     if key.view_id.is_some() && key.view_id != current {
         if let Some(view) = key.view_id.clone() {
-            let _ = story.switch_view(&view);
-            camera_snap(story.visual().camera);
+            switch_view(story, theme, &view);
         }
     }
     STATE.with(|cell| {
@@ -395,7 +423,7 @@ pub(super) fn draw(
     let Some(list) = story.current_hotspots() else {
         return;
     };
-    if list.is_empty() {
+    if list.is_empty() || scene_transition_active() || bg_transition_active() {
         return;
     }
     let (show_all, hide, hovered, focus, hint_target) = STATE.with(|cell| {

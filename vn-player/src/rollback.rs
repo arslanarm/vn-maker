@@ -3,6 +3,10 @@
 
 use super::*;
 
+fn blocks_rollback(scene: Option<bool>, background: Option<bool>) -> bool {
+    matches!(scene, Some(false)) || matches!(background, Some(false))
+}
+
 /// Rewind (`forward == false`) or replay (`forward == true`) one visible stop.
 /// Returns true when the story moved. Disabled while a non-skippable transition
 /// is still waiting.
@@ -17,8 +21,15 @@ pub(super) fn step<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) -> bool {
-    // A skippable camera wait/transition is finished by the settled restore
-    // below; only non-skippable transitions would block rollback.
+    if blocks_rollback(scene_transition_skippable(), bg_transition_skippable()) {
+        return false;
+    }
+    // Skippable transitions finish with the settled restore below.
+    if scene_transition_active() || bg_transition_active() {
+        scene_transition_finish();
+        bg_transition_finish();
+        effects_finish_if_active();
+    }
     if pump_stalled() || camera_waiting() {
         camera_finish();
         set_pump_stalled(false);
@@ -243,5 +254,15 @@ mod tests {
             "restored line is fully revealed"
         );
         assert_eq!(dialogue.typing.revealed, 5.0);
+    }
+
+    #[test]
+    fn non_skippable_transitions_block_rollback() {
+        assert!(!blocks_rollback(None, None));
+        assert!(!blocks_rollback(Some(true), None));
+        assert!(!blocks_rollback(None, Some(true)));
+        assert!(blocks_rollback(Some(false), None));
+        assert!(blocks_rollback(None, Some(false)));
+        assert!(blocks_rollback(Some(true), Some(false)));
     }
 }
