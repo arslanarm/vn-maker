@@ -227,13 +227,25 @@ export function ThemeScreen() {
                     )}
                   </>
                 ) : group.id === "saves" ? (
-                  <SaveSlotsEditor
-                    theme={theme}
-                    assets={assets}
-                    issues={issues}
-                    onChange={change}
-                    onPreview={() => setPreviewScreen("load")}
-                  />
+                  <>
+                    <SaveSlotsEditor
+                      theme={theme}
+                      assets={assets}
+                      issues={issues}
+                      onChange={change}
+                      onPreview={() => setPreviewScreen("load")}
+                    />
+                    {fields.some((field) =>
+                      /^save_slots\.card\.(title_style|preview_style|time_style)\./.test(field),
+                    ) && (
+                      <GroupFields
+                        paths={fields.filter((field) =>
+                          /^save_slots\.card\.(title_style|preview_style|time_style)\./.test(field),
+                        )}
+                        ctx={ctx}
+                      />
+                    )}
+                  </>
                 ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />

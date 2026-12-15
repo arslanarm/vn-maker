@@ -43,6 +43,14 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   await expect(estimate).toContainText("MB");
   await expect(frame).toHaveAttribute("src", /screen=load/);
 
+  // Existing generic text-style fields stay editable in the saves section.
+  const titleColor = page.locator(
+    '[data-theme-path="save_slots.card.title_style.color"] input.hex',
+  );
+  await expect(titleColor).toBeVisible();
+  await titleColor.fill("#ff0000");
+  await expect(titleColor).toHaveValue("#ff0000");
+
   // The preview reloads through the existing debounced preview path.
   await expect(frame).toHaveAttribute("src", /still=1/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
@@ -68,6 +76,7 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   expect(savedTheme?.save_slots?.pages?.manual_pages).toBe(10);
   expect(savedTheme?.save_slots?.columns).toBe(2);
   expect(savedTheme?.save_slots?.rows).toBe(3);
+  expect(savedTheme?.save_slots?.card?.title_style?.color).toBe("#ff0000");
 
   // Reopen the project and check the edited fields survive.
   await page.evaluate(async () => {
@@ -95,6 +104,9 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   await expect(
     page.locator('[data-design-block="save-slots"] [data-save-field="manual-pages"]'),
   ).toHaveValue("10");
+  await expect(
+    page.locator('[data-theme-path="save_slots.card.title_style.color"] input.hex'),
+  ).toHaveValue("#ff0000");
 });
 
 test("Screens Design: player font choices show validation issues and cap at 3", async ({ page }) => {
