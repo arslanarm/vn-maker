@@ -6808,7 +6808,7 @@ fn draw_settings(
         let current = settings_tab_index(tab_spec.items.len());
         let tab_area = Area {
             x: layout.area.x,
-            y: layout.area.y + layout.h(48.0),
+            y: layout.area.y + layout.h(84.0),
             w: layout.area.w,
             h: layout.h(64.0),
         };
