@@ -31,6 +31,35 @@ fn fingerprint(story: &Story) -> String {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ArrowDir {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+fn arrow_rect(theme: &Theme, layout: &UiLayout, dir: ArrowDir, fallback_pos: (f64, f64)) -> Rect {
+    let a = &theme.hotspots.nav_arrows;
+    let cfg = match dir {
+        ArrowDir::Left => a.left.as_ref(),
+        ArrowDir::Right => a.right.as_ref(),
+        ArrowDir::Up => a.up.as_ref(),
+        ArrowDir::Down => a.down.as_ref(),
+    };
+    let (x, y, size) = match cfg {
+        Some(c) => (c.position.x, c.position.y, c.size),
+        None => (fallback_pos.0, fallback_pos.1, 56.0),
+    };
+    let size = layout.w(size) as f64;
+    Rect {
+        x: x * layout.window_w as f64 - size / 2.0,
+        y: y * layout.window_h as f64 - size / 2.0,
+        w: size,
+        h: size,
+    }
+}
+
 /// Modal input for a pending hotspots step. Direct view switches are applied
 /// here; activating a hotspot returns an Intent handled by the runtime pump.
 pub(super) fn input(
@@ -179,6 +208,59 @@ pub(super) fn input(
             st.focus = hotspots::cycle_focus(st.focus, list.len(), delta);
         });
     }
+    // Theme nav arrows (click = same as the matching key).
+    let (mx_a, my_a) = mouse_position();
+    if is_mouse_button_pressed(MouseButton::Left) {
+        let views = views_of(story);
+        let nav = current_nav(story);
+        let arrows: Vec<(ArrowDir, Rect)> = [
+            (ArrowDir::Left, ViewDirection::Prev, (0.04, 0.5)),
+            (ArrowDir::Right, ViewDirection::Next, (0.96, 0.5)),
+        ]
+        .into_iter()
+        .filter_map(|(dir, _v, pos)| {
+            let configured = match dir {
+                ArrowDir::Left => theme.hotspots.nav_arrows.left.is_some(),
+                ArrowDir::Right => theme.hotspots.nav_arrows.right.is_some(),
+                _ => false,
+            };
+            (configured || views.len() > 1).then(|| (dir, arrow_rect(theme, layout, dir, pos)))
+        })
+        .chain(
+            [(ArrowDir::Up, (0.5, 0.08)), (ArrowDir::Down, (0.5, 0.92))]
+                .into_iter()
+                .filter_map(|(dir, pos)| {
+                    let linked = match dir {
+                        ArrowDir::Up => nav.as_ref().is_some_and(|n| n.up.is_some()),
+                        ArrowDir::Down => nav.as_ref().is_some_and(|n| n.down.is_some()),
+                        _ => false,
+                    };
+                    linked.then(|| (dir, arrow_rect(theme, layout, dir, pos)))
+                }),
+        )
+        .collect();
+        for (dir, rect) in arrows {
+            if rect.contains(mx_a as f64, my_a as f64) {
+                let target = match dir {
+                    ArrowDir::Left => nav
+                        .as_ref()
+                        .and_then(|n| n.left.clone())
+                        .or_else(|| cycle_target(story, ViewDirection::Prev)),
+                    ArrowDir::Right => nav
+                        .as_ref()
+                        .and_then(|n| n.right.clone())
+                        .or_else(|| cycle_target(story, ViewDirection::Next)),
+                    ArrowDir::Up => nav.as_ref().and_then(|n| n.up.clone()),
+                    ArrowDir::Down => nav.as_ref().and_then(|n| n.down.clone()),
+                };
+                if let Some(view) = target {
+                    switch_view(story, theme, &view);
+                    return Intent::None;
+                }
+            }
+        }
+    }
+
     // Hint button.
     let hint_rect = hint_button_rect(theme, layout);
     let clicked_hint = clicked_rect(hint_rect);
@@ -272,6 +354,15 @@ fn hint_button_rect(theme: &Theme, layout: &UiLayout) -> Rect {
         w: size,
         h: size,
     }
+}
+
+fn cycle_target(story: &Story, dir: ViewDirection) -> Option<String> {
+    let views = views_of(story);
+    if views.len() <= 1 {
+        return None;
+    }
+    let cur = current_view_index(story, &views);
+    hotspots::cycle_view(cur, views.len(), dir).map(|i| views[i].clone())
 }
 
 fn current_nav(story: &Story) -> Option<vn_core::model::HotspotNav> {
@@ -614,30 +705,92 @@ pub(super) fn draw(
             },
         );
     }
-    // View nav arrows (simple chevrons when no image).
+    // View nav arrows: theme image/hover_image when set, chevron fallback.
     let views = views_of(story);
-    if views.len() > 1 {
-        for (dir, label) in [(ViewDirection::Prev, "<"), (ViewDirection::Next, ">")] {
-            let frac = match dir {
-                ViewDirection::Prev => 0.04,
-                ViewDirection::Next => 0.96,
-            };
-            let size = layout.w(56.0);
-            let x = frac * sw - size / 2.0;
-            let y = sh * 0.5 - size / 2.0;
-            draw_text_ex(
-                label,
-                x + size * 0.3,
-                y + size * 0.7,
-                TextParams {
-                    font: Some(&fonts.ui),
-                    font_size: (size * 0.7) as u16,
-                    color: WHITE,
-                    ..Default::default()
-                },
-            );
-        }
+    let nav = current_nav(story);
+    let (mx, my) = mouse_position();
+    let mut arrows: Vec<(ArrowDir, ViewDirection, (f64, f64))> = Vec::new();
+    if views.len() > 1 || theme.hotspots.nav_arrows.left.is_some() {
+        arrows.push((ArrowDir::Left, ViewDirection::Prev, (0.04, 0.5)));
     }
+    if views.len() > 1 || theme.hotspots.nav_arrows.right.is_some() {
+        arrows.push((ArrowDir::Right, ViewDirection::Next, (0.96, 0.5)));
+    }
+    if nav.as_ref().and_then(|n| n.up.as_ref()).is_some() {
+        arrows.push((ArrowDir::Up, ViewDirection::Prev, (0.5, 0.08)));
+    }
+    if nav.as_ref().and_then(|n| n.down.as_ref()).is_some() {
+        arrows.push((ArrowDir::Down, ViewDirection::Next, (0.5, 0.92)));
+    }
+    for (dir, view_dir, pos) in arrows {
+        let rect = arrow_rect(theme, layout, dir, pos);
+        if !rect.contains(mx as f64, my as f64) && !arrow_visible(theme, dir) {
+            continue;
+        }
+        let cfg = match dir {
+            ArrowDir::Left => theme.hotspots.nav_arrows.left.as_ref(),
+            ArrowDir::Right => theme.hotspots.nav_arrows.right.as_ref(),
+            ArrowDir::Up => theme.hotspots.nav_arrows.up.as_ref(),
+            ArrowDir::Down => theme.hotspots.nav_arrows.down.as_ref(),
+        };
+        let hovered = rect.contains(mx as f64, my as f64);
+        let image = cfg.and_then(|c| {
+            if hovered {
+                c.hover_image.as_deref().or(c.image.as_deref())
+            } else {
+                c.image.as_deref()
+            }
+        });
+        let opacity = cfg.map(|c| c.opacity).unwrap_or(1.0).clamp(0.0, 1.0) as f32;
+        if let Some(path) = image {
+            if let Some(tex) = textures.get(bundle, path) {
+                draw_texture_ex(
+                    &tex,
+                    rect.x as f32,
+                    rect.y as f32,
+                    Color::new(1.0, 1.0, 1.0, opacity),
+                    DrawTextureParams {
+                        dest_size: Some(vec2(rect.w as f32, rect.h as f32)),
+                        ..Default::default()
+                    },
+                );
+                continue;
+            }
+        }
+        let label = match dir {
+            ArrowDir::Left | ArrowDir::Up
+                if view_dir == ViewDirection::Prev && dir == ArrowDir::Up =>
+            {
+                "^"
+            }
+            ArrowDir::Left => "<",
+            ArrowDir::Right => ">",
+            ArrowDir::Up => "^",
+            ArrowDir::Down => "v",
+        };
+        draw_text_ex(
+            label,
+            rect.x as f32 + rect.w as f32 * 0.3,
+            rect.y as f32 + rect.h as f32 * 0.7,
+            TextParams {
+                font: Some(&fonts.ui),
+                font_size: (rect.w as f32 * 0.7) as u16,
+                color: with_opacity(WHITE, opacity as f64),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+fn arrow_visible(theme: &Theme, dir: ArrowDir) -> bool {
+    let a = &theme.hotspots.nav_arrows;
+    let cfg = match dir {
+        ArrowDir::Left => a.left.as_ref(),
+        ArrowDir::Right => a.right.as_ref(),
+        ArrowDir::Up => a.up.as_ref(),
+        ArrowDir::Down => a.down.as_ref(),
+    };
+    cfg.is_some_and(|c| c.visible != "never" && c.visible != "false")
 }
 
 fn style_or(style: &vn_core::theme::ButtonStyle) -> String {
