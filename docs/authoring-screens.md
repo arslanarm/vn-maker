@@ -155,6 +155,16 @@ cargo run -p vn-player --features runtime --release -- /tmp/demo-adv.vnb --start
   restores it and is consumed (it never advances the story or activates a
   hotspot); **S** while hidden captures a UI-free screenshot and keeps the UI
   hidden.
+- **F11 / Alt+Enter (desktop)** toggle fullscreen from any screen (title,
+  story, menus, Options, Extras, splash, hotspots), flip the saved
+  `settings.fullscreen`, update the Options → Fullscreen row immediately, and
+  show a short toast (`strings.toasts.fullscreen` / `windowed`, defaults
+  "Fullscreen" / "Windowed"). Alt+Enter never confirms, advances the story or
+  activates a focused button. Leaving fullscreen requests the last usable
+  windowed size (or the theme base size) through the normal resize path so
+  dialogue re-lays out without text loss. On web F11 stays the browser's own
+  fullscreen (not swallowed) and Alt+Enter is ignored; the Options row is
+  disabled with the browser hint.
 - **Tab** toggles Skip (same as the quick-menu Skip button, same availability
   rule and SKIP badge). It does nothing in menus, on the hotspots screen (Tab
   moves focus there), or when Skip is unavailable (choices/end/unskippable

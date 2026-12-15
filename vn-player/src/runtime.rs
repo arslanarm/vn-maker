@@ -35,6 +35,7 @@ use crate::animation::{
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
+use crate::fullscreen::{self, FullscreenPlatform, FullscreenScreen};
 use crate::ingame::{self, DrawerState, QuickContext, StoryMode};
 use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
 use crate::layout::{
@@ -320,8 +321,26 @@ async fn run_loaded(
             );
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
         }
+        let fullscreen_platform = if crate::options::fullscreen_enabled() {
+            FullscreenPlatform::Native
+        } else {
+            FullscreenPlatform::Web
+        };
+        let fullscreen_screen =
+            fullscreen_screen_kind(&ui, crate::hotspots::hotspots_active(&story));
+        let alt_down = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
+        let enter_pressed = is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter);
+        let fullscreen_intent = fullscreen::fullscreen_key_intent(
+            fullscreen_platform,
+            fullscreen_screen,
+            is_key_pressed(KeyCode::F11),
+            alt_down,
+            enter_pressed,
+        );
+        let swallow_confirm = fullscreen_intent.swallow_confirm;
+
         let mut consume_advance = false;
-        if camera_waiting() {
+        if !swallow_confirm && camera_waiting() {
             let skip = ui.skip_mode || is_key_down(KeyCode::LeftControl);
             let advance = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
@@ -410,7 +429,11 @@ async fn run_loaded(
         }
 
         let hidden_consume = hide_step.consume || ui.ui_hidden;
-        let intent = if crate::preview::still() {
+        let intent = if fullscreen_intent.toggle && crate::options::fullscreen_enabled() {
+            Intent::ToggleFullscreen
+        } else if swallow_confirm {
+            Intent::None
+        } else if crate::preview::still() {
             Intent::None
         } else if hidden_consume {
             Intent::None
@@ -1052,6 +1075,8 @@ struct Ui {
     /// Hide-UI (H) state and deferred screenshot capture/toast state (S).
     ui_hidden: bool,
     screenshot_flow: ScreenshotFlow,
+    /// Last windowed size before entering fullscreen (restored on exit).
+    windowed_size: Option<(f32, f32)>,
     /// Retired menus/textures are dropped one frame later, after the frame
     /// that queued their draw calls has been presented.
     retired_menus: crate::ui_blocks::DeferredDrop<Menu>,
@@ -1093,6 +1118,7 @@ impl Ui {
             has_any_save: false,
             ui_hidden: false,
             screenshot_flow: ScreenshotFlow::default(),
+            windowed_size: None,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
@@ -1250,6 +1276,7 @@ enum Intent {
     AdjustSetting(usize, i32),
     SetSetting(usize, f32),
     ToggleSetting(usize),
+    ToggleFullscreen,
     ToggleSkip,
     QuickSave,
     QuickLoad,
@@ -3334,13 +3361,14 @@ fn apply<'a>(
             }
         }
         Intent::ToggleSetting(index) => {
+            let was_fullscreen = persistent.settings.fullscreen;
             if index == 10 {
                 cycle_player_font(&mut persistent.settings, theme);
             } else {
                 toggle_setting(&mut persistent.settings, index);
             }
-            if index == 11 && crate::options::fullscreen_enabled() {
-                macroquad::window::set_fullscreen(persistent.settings.fullscreen);
+            if index == 11 {
+                apply_fullscreen_setting(ui, &persistent.settings, theme, was_fullscreen);
             }
             if index == 13 {
                 crate::italic::clear_italic_cache();
@@ -3359,6 +3387,24 @@ fn apply<'a>(
             audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
+            }
+        }
+        Intent::ToggleFullscreen => {
+            if crate::options::fullscreen_enabled() {
+                let was_fullscreen = persistent.settings.fullscreen;
+                toggle_setting(&mut persistent.settings, 11);
+                if persistent.settings.fullscreen != was_fullscreen {
+                    apply_fullscreen_setting(ui, &persistent.settings, theme, was_fullscreen);
+                    if let Err(error) = store.save_persistent(persistent) {
+                        ui.say(error.to_string());
+                    }
+                    let message = if persistent.settings.fullscreen {
+                        theme.strings.toasts.fullscreen.clone()
+                    } else {
+                        theme.strings.toasts.windowed.clone()
+                    };
+                    ui.say(message);
+                }
             }
         }
         Intent::ToggleSkip => ui.skip_mode = !ui.skip_mode,
@@ -3829,6 +3875,44 @@ fn setting_value_text(
             format!("{scale:.2}x")
         }
         _ => String::new(),
+    }
+}
+
+fn fullscreen_screen_kind(ui: &Ui, hotspots_active: bool) -> FullscreenScreen {
+    match &ui.menu {
+        Some(Menu::Splash { .. }) => FullscreenScreen::Splash,
+        Some(Menu::Title { .. }) => FullscreenScreen::Title,
+        Some(Menu::Extras { .. }) => FullscreenScreen::Extras,
+        Some(_) => FullscreenScreen::Menu,
+        None if hotspots_active => FullscreenScreen::Hotspots,
+        None => FullscreenScreen::Story,
+    }
+}
+
+/// Apply `settings.fullscreen` to the window. Entering saves the current
+/// windowed size; leaving restores a usable windowed size (never 0×0/NaN)
+/// through `request_new_screen_size`, which also triggers the normal resize
+/// path (layout + `relayout_dialogue_line` with paginate_preserving).
+fn apply_fullscreen_setting(ui: &mut Ui, settings: &Settings, theme: &Theme, was_fullscreen: bool) {
+    if !crate::options::fullscreen_enabled() {
+        return;
+    }
+    if settings.fullscreen {
+        if !was_fullscreen {
+            let size = (screen_width(), screen_height());
+            if fullscreen::usable_window_size(size.0, size.1) {
+                ui.windowed_size = Some(size);
+            }
+        }
+        macroquad::window::set_fullscreen(true);
+    } else {
+        macroquad::window::set_fullscreen(false);
+        let fallback = (
+            theme.screen.base_width as f32,
+            theme.screen.base_height as f32,
+        );
+        let (width, height) = fullscreen::windowed_restore_size(ui.windowed_size, fallback);
+        macroquad::window::request_new_screen_size(width, height);
     }
 }
 
@@ -12501,6 +12585,7 @@ mod tests {
             has_any_save: false,
             ui_hidden: false,
             screenshot_flow: crate::screenshot::ScreenshotFlow::default(),
+            windowed_size: None,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }

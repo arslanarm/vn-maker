@@ -2758,6 +2758,9 @@ pub struct ToastStrings {
     pub screenshot_downloaded: String,
     /// Toast with the error when a screenshot could not be saved/downloaded.
     pub screenshot_failed: String,
+    /// Toast when F11/Alt+Enter enters/leaves fullscreen (desktop).
+    pub fullscreen: String,
+    pub windowed: String,
 }
 
 impl Default for ToastStrings {
@@ -2773,6 +2776,8 @@ impl Default for ToastStrings {
             screenshot_saved: "Screenshot saved".into(),
             screenshot_downloaded: "Screenshot downloaded".into(),
             screenshot_failed: "Screenshot failed: {error}".into(),
+            fullscreen: "Fullscreen".into(),
+            windowed: "Windowed".into(),
         }
     }
 }
