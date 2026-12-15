@@ -1,24 +1,185 @@
+import { t } from "./i18n";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function plainObject(value: unknown): Record<string, unknown> | null {
+  return isRecord(value) && !Array.isArray(value) ? value : null;
 }
 
 /// Tauri commands reject with `CommandError { code, message }`, not an Error.
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
-  if (isRecord(error)) {
-    if (typeof error.message === "string" && error.message.trim() !== "") {
-      return error.message;
+  const record = plainObject(error);
+  if (record) {
+    if (typeof record.message === "string" && record.message.trim() !== "") {
+      return record.message;
     }
-    if (typeof error.error === "string" && error.error.trim() !== "") {
-      return error.error;
+    if (typeof record.error === "string" && record.error.trim() !== "") {
+      return record.error;
     }
     try {
-      const json = JSON.stringify(error);
+      const json = JSON.stringify(record);
       if (json && json !== "{}") return json;
     } catch {
       /* fall through */
     }
   }
+  if (error === null) return "null";
+  if (typeof error === "object") return t("error.unknown");
   return String(error);
+}
+
+export type PreviewErrorSource = "project" | "theme" | "screens";
+
+export interface PreviewErrorInfo {
+  /// Plain, translated sentence for the artist (never JSON or "[object Object]").
+  message: string;
+  /// Validation failures point at the Problems tab instead of dumping details.
+  openProblems: boolean;
+  source: PreviewErrorSource | null;
+}
+
+interface CollectedError {
+  text: string;
+  issues: Record<string, unknown>[];
+  codes: string[];
+}
+
+function issueList(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item) => isRecord(item) && typeof item.message === "string" && item.message.trim() !== "",
+  ) as Record<string, unknown>[];
+}
+
+function tryJson(value: string): unknown {
+  const trimmed = value.trim();
+  if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) return null;
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function collect(value: unknown, out: CollectedError, depth: number): void {
+  if (depth > 4 || value === null || value === undefined) return;
+  if (value instanceof Error) {
+    if (value.message.trim() !== "") out.text = value.message.trim();
+    const record = value as unknown as Record<string, unknown>;
+    out.issues.push(...issueList(record.issues), ...issueList(record.errors));
+    if (isRecord(record.cause)) collect(record.cause, out, depth + 1);
+    return;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    const parsed = tryJson(trimmed);
+    if (parsed !== null) {
+      collect(parsed, out, depth + 1);
+      return;
+    }
+    if (!out.text) out.text = trimmed;
+    return;
+  }
+  if (Array.isArray(value)) {
+    const issues = issueList(value);
+    if (issues.length > 0) {
+      out.issues.push(...issues);
+      return;
+    }
+    if (value.every((item) => typeof item === "string")) {
+      if (!out.text) out.text = value.join(" ").trim();
+      return;
+    }
+    for (const item of value) collect(item, out, depth + 1);
+    return;
+  }
+  const record = plainObject(value);
+  if (!record) {
+    if (!out.text) out.text = String(value);
+    return;
+  }
+  if (typeof record.code === "string" && record.code.trim() !== "") out.codes.push(record.code);
+  out.issues.push(
+    ...issueList(record.issues),
+    ...issueList(record.errors),
+    ...issueList(record.problems),
+  );
+  const details = plainObject(record.details);
+  if (details) {
+    out.issues.push(...issueList(details.issues), ...issueList(details.errors));
+  }
+  if (typeof record.message === "string" && record.message.trim() !== "") {
+    const trimmed = record.message.trim();
+    const parsed = tryJson(trimmed);
+    if (parsed !== null) collect(parsed, out, depth + 1);
+    else if (!out.text) out.text = trimmed;
+  }
+  if (typeof record.error === "string" && record.error.trim() !== "") {
+    const trimmed = record.error.trim();
+    const parsed = tryJson(trimmed);
+    if (parsed !== null) collect(parsed, out, depth + 1);
+    else if (!out.text) out.text = trimmed;
+  } else if (record.error !== undefined) {
+    collect(record.error, out, depth + 1);
+  }
+  if (record.cause !== undefined) collect(record.cause, out, depth + 1);
+}
+
+const VALIDATION_MESSAGE = /(?:blocking (?:issue|problem)\(s\)|project has \d+ blocking|in bundle:|theme\.json|screens\.json|validation failed|invalid (?:project|theme|screens) snapshot)/i;
+
+function sourceFromIssues(issues: Record<string, unknown>[]): PreviewErrorSource | null {
+  let theme = false;
+  let screens = false;
+  for (const issue of issues) {
+    const kind = typeof issue.kind === "string" ? issue.kind : "";
+    if (kind.startsWith("theme_") || kind.startsWith("theme.")) theme = true;
+    if (kind.startsWith("screens_") || kind.startsWith("screens.")) screens = true;
+  }
+  if (theme && !screens) return "theme";
+  if (screens && !theme) return "screens";
+  if (theme && screens) return "project";
+  return null;
+}
+
+function sourceFromText(text: string): PreviewErrorSource {
+  if (/\btheme\b|theme\.json|theme format/i.test(text)) return "theme";
+  if (/\bscreens\b|screens\.json/i.test(text)) return "screens";
+  return "project";
+}
+
+/// Shared formatter for `preview_start` / `preview_still` failures and the
+/// preview bridge. Host errors can be strings, `CommandError` objects, nested
+/// `{ error }` wrappers or structured validator issues. Validation failures
+/// become a short translated sentence plus the Problems action; raw JSON is
+/// never shown to the artist.
+export function previewErrorInfo(error: unknown): PreviewErrorInfo {
+  const collected: CollectedError = { text: "", issues: [], codes: [] };
+  collect(error, collected, 0);
+  const hasIssues = collected.issues.length > 0;
+  const looksValidation =
+    hasIssues ||
+    collected.codes.includes("validation") ||
+    VALIDATION_MESSAGE.test(collected.text);
+  const validation =
+    looksValidation && !/invalid preview generation/i.test(collected.text);
+  if (validation) {
+    const source =
+      sourceFromIssues(collected.issues) ??
+      sourceFromText(collected.text);
+    return {
+      message: t(`preview.validation.${source}` as Parameters<typeof t>[0]),
+      openProblems: true,
+      source,
+    };
+  }
+  const text = collected.text;
+  if (!text || text === "[object Object]") {
+    return { message: t("error.unknown"), openProblems: false, source: null };
+  }
+  return { message: text, openProblems: false, source: null };
 }

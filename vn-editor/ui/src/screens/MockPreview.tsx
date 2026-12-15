@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t } from "../i18n";
+import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { useEditor } from "../store";
 
 /// The browser mock has no wasm player window; the iframe stands in for the
@@ -50,9 +51,11 @@ export function MockPreview() {
           <span className="badge">{t("app.mock")}</span>
         </header>
         {previewError ? (
-          <p className="error" role="alert">
-            {t("mock.failed", { message: previewError })}
-          </p>
+          <PreviewErrorNotice
+            error={previewError}
+            prefixKey="mock.failed"
+            testId="mock-preview-error"
+          />
         ) : ended ? (
           <h3>{t("mock.end")}</h3>
         ) : null}

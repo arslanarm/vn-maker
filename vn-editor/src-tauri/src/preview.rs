@@ -27,6 +27,32 @@ pub fn prepare(
     prepare_from_snapshot(project_root, templates_dir, cache_dir, &BTreeMap::new())
 }
 
+/// Keep the validation source in the pack failure so the editor can say
+/// "theme/screens/project has problems" and offer the Problems tab.
+fn pack_error_message(error: vn_export::BundleError) -> String {
+    if let vn_export::BundleError::Invalid { issues } = &error {
+        let has_theme = issues
+            .iter()
+            .any(|issue| issue.kind.as_str().starts_with("theme_"));
+        let has_screens = issues
+            .iter()
+            .any(|issue| issue.kind.as_str().starts_with("screens_"));
+        let source = if has_theme && !has_screens {
+            "theme"
+        } else if has_screens && !has_theme {
+            "screens"
+        } else {
+            "project"
+        };
+        let first = issues
+            .first()
+            .map(|issue| issue.message.as_str())
+            .unwrap_or("");
+        return format!("{source} has {} blocking problem(s): {first}", issues.len());
+    }
+    format!("cannot pack the preview: {error}")
+}
+
 /// Like [`prepare`], but replaces project/theme JSON files with unsaved bytes
 /// from the editor snapshot. Assets stay on disk; the project is not written.
 pub fn prepare_from_snapshot(
@@ -56,7 +82,7 @@ pub fn prepare_from_snapshot(
             font_license: options.font_license.as_deref(),
         },
     )
-    .map_err(|error| format!("cannot pack the preview: {error}"))?;
+    .map_err(pack_error_message)?;
     std::fs::write(tmp.join("game.vnb"), bundle).map_err(|error| error.to_string())?;
 
     let web = templates_dir.join("web");
@@ -792,6 +818,27 @@ mod tests {
             200
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn pack_errors_keep_the_validation_source() {
+        use vn_core::validate::{Issue, IssueKind, Severity};
+        let theme = Issue {
+            severity: Severity::Error,
+            kind: IssueKind::ThemeValue,
+            scene: None,
+            step: None,
+            field: "title.decorations[0].position.y".into(),
+            message: "must be between 0 and 1".into(),
+            params: Default::default(),
+        };
+        let message = pack_error_message(vn_export::BundleError::Invalid {
+            issues: vec![theme],
+        });
+        assert!(
+            message.starts_with("theme has 1 blocking problem(s):"),
+            "{message}"
+        );
     }
 
     #[test]

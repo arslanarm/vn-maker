@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { useEditor } from "../store";
@@ -34,6 +35,7 @@ export function Shell() {
     dirty,
     saving,
     error,
+    errorProblems,
     notice,
     setTab,
     setSceneView,
@@ -106,12 +108,23 @@ export function Shell() {
         </div>
       </header>
 
-      {(error || notice) && (
-        <div className={error ? "error" : "notice"} role="status">
-          {error ?? notice}{" "}
+      {error ? (
+        <PreviewErrorNotice
+          error={error}
+          prefixKey={null}
+          role="status"
+          className="error"
+          forceProblems={errorProblems}
+        >
+          {" "}
+          <button onClick={clearNotices}>{t("common.dismiss")}</button>
+        </PreviewErrorNotice>
+      ) : notice ? (
+        <div className="notice" role="status">
+          {notice}{" "}
           <button onClick={clearNotices}>{t("common.dismiss")}</button>
         </div>
-      )}
+      ) : null}
 
       <div className="body">
         <nav className="rail">

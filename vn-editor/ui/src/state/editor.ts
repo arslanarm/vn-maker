@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { errorMessage } from "../errors";
+import { errorMessage, previewErrorInfo } from "../errors";
 import {
   isValidVariableId,
   variableDefault,
@@ -59,6 +59,7 @@ export interface EditorState {
   dirty: boolean;
   saving: boolean;
   error: string | null;
+  errorProblems: boolean;
   notice: string | null;
   tab: Tab;
   sceneView: SceneView;
@@ -181,6 +182,7 @@ export function createEditorStore(api: EditorApi) {
     dirty: false,
     saving: false,
     error: null,
+    errorProblems: false,
     notice: null,
     tab: "scenes",
     sceneView: "editor",
@@ -201,7 +203,7 @@ export function createEditorStore(api: EditorApi) {
         ]);
         set({ recent, infoMock: info.mock });
       } catch (error) {
-        set({ error: errorMessage(error) });
+        set({ error: errorMessage(error), errorProblems: false });
       }
     },
     async refreshAssets() {
@@ -216,14 +218,14 @@ export function createEditorStore(api: EditorApi) {
         }
         set({ snapshot: { ...current, assets } });
       } catch (error) {
-        set({ error: errorMessage(error) });
+        set({ error: errorMessage(error), errorProblems: false });
       }
     },
     async openDemo() {
       await get().openPath("demo");
     },
     async openPath(path) {
-      set({ saving: true, error: null, notice: null });
+      set({ saving: true, error: null, errorProblems: false, notice: null });
       try {
         const snapshot = await api.projectOpen(path);
         set({
@@ -242,7 +244,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     async create(req) {
-      set({ saving: true, error: null, notice: null });
+      set({ saving: true, error: null, errorProblems: false, notice: null });
       try {
         const snapshot = await api.projectCreate(req);
         set({
@@ -263,7 +265,7 @@ export function createEditorStore(api: EditorApi) {
     async save() {
       const { snapshot, api } = get();
       if (!snapshot) return false;
-      set({ saving: true, error: null, notice: null });
+      set({ saving: true, error: null, errorProblems: false, notice: null });
       try {
         await api.projectSave({
           project: snapshot.project,
@@ -291,6 +293,7 @@ export function createEditorStore(api: EditorApi) {
         dirty: true,
         notice: null,
         error: null,
+        errorProblems: false,
       });
       scheduleValidation(get);
     },
@@ -307,6 +310,7 @@ export function createEditorStore(api: EditorApi) {
         dirty: true,
         notice: null,
         error: null,
+        errorProblems: false,
       });
       scheduleValidation(get);
     },
@@ -320,6 +324,7 @@ export function createEditorStore(api: EditorApi) {
         dirty: true,
         notice: null,
         error: null,
+        errorProblems: false,
       });
       scheduleValidation(get);
     },
@@ -414,10 +419,14 @@ export function createEditorStore(api: EditorApi) {
       const current = get().snapshot?.screens ?? emptyScreens();
       const result = screensEdit.renameAchievement(current, index, id);
       if (result.error) {
-        set({ error: t(`screens.idError.${result.error}` as Parameters<typeof t>[0]), notice: null });
+        set({
+          error: t(`screens.idError.${result.error}` as Parameters<typeof t>[0]),
+          errorProblems: false,
+          notice: null,
+        });
         return false;
       }
-      set({ error: null, notice: null });
+      set({ error: null, errorProblems: false, notice: null });
       get().setScreens(result.screens);
       return true;
     },
@@ -456,7 +465,7 @@ export function createEditorStore(api: EditorApi) {
           },
         });
       } catch (error) {
-        set({ error: errorMessage(error) });
+        set({ error: errorMessage(error), errorProblems: false });
       }
     },
     addScene() {
@@ -482,12 +491,12 @@ export function createEditorStore(api: EditorApi) {
       const { snapshot } = get();
       if (!snapshot) return;
       if (sceneId === snapshot.project.meta.start_scene) {
-        set({ error: t("error.chooseStart") });
+        set({ error: t("error.chooseStart"), errorProblems: false });
         return;
       }
       const project = removeScene(snapshot.project, sceneId);
       if (!project) {
-        set({ error: t("error.needScene") });
+        set({ error: t("error.needScene"), errorProblems: false });
         return;
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
@@ -639,6 +648,7 @@ export function createEditorStore(api: EditorApi) {
         dirty: true,
         notice: null,
         error: null,
+        errorProblems: false,
       });
       scheduleValidation(get);
     },
@@ -659,10 +669,13 @@ export function createEditorStore(api: EditorApi) {
             previewEnded: false,
             previewError: null,
             runtimeIssues: [],
+            error: null,
+            errorProblems: false,
           });
         }
       } catch (error) {
-        set({ error: errorMessage(error) });
+        const info = previewErrorInfo(error);
+        set({ error: info.message, errorProblems: info.openProblems });
       }
     },
     closePreview() {
@@ -781,7 +794,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({ error: null, notice: null });
+      set({ error: null, errorProblems: false, notice: null });
     },
   }));
 }
