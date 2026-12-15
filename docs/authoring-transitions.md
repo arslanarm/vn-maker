@@ -37,9 +37,11 @@ side; move derives its direction from old→new position and ignores `direction`
 
 Defaults for `zoom`/`fade_zoom`: full-frame `in` scales 0.92→1.0, `out` scales
 1.08→1.0; show 0.92→1.0; hide 1.0→0.92. Explicit `scale_from`/`scale_to` are
-used as given, except that a show transition always settles at scale 1.0 (the
-editor validates `scale_to` on show with a warning and the player ignores it).
-Hide with explicit values uses them exactly.
+used as given, except that a show transition always settles at scale 1.0:
+validation warns about `scale_to` on show (the editor shows that warning) and
+the player ignores it. Hide with explicit values uses them exactly. A hide
+`zoom` only shrinks the element (default 1.0→0.92, no fade); use `fade_zoom` to
+fade while zooming.
 
 ## Theme defaults and old themes
 
@@ -85,7 +87,11 @@ transition settles.
 ## Background changes inside a scene
 
 A background step has its own `transition` (inherits the theme `background`
-default, which is instant unless the theme was migrated from v2). The old
+default, which is instant unless the theme was migrated from v2).
+
+> **v7 QA note (target behaviour):** background `fade` currently ignores its
+> `color`/the theme fade colour and renders black; scene-change `fade` colour
+> works. Tracked in **#jj6tyina**. The old
 background stays **live** alongside the new one until the transition ends: both
 are drawn through the current camera and scene effects, animated old
 backgrounds keep playing, then the combined background gets the scene effects
@@ -105,7 +111,8 @@ On a **show** step:
 - no change → no animation.
 
 A **hide** step uses `transition`; direction is the side the sprite leaves
-toward; hide zoom defaults to shrinking to 0.92 while fading.
+toward. Hide `zoom` defaults to shrinking from 1.0 to 0.92 (scale only, no
+fade); use `fade_zoom` for a fade together with the zoom.
 
 **Inserts** use the same transition shape on Insert show / Insert hide. The
 theme insert frame/fill stays around the image during the transition. Showing
@@ -126,6 +133,9 @@ current visual state and replaces the old target.
 - **Camera `wait`** is always skippable; skip and Reduce motion make it instant.
 - **Reduce motion** and **Skip** make all transitions and camera waits instant,
   even non-skippable ones.
+  *(v7 QA note: pressing PageUp/rolling back during a skippable scene/background
+  transition is currently ignored instead of settling then rolling back — target
+  behaviour, tracked in **#jj6tyina**.)*
 - Esc/right-click pause, F5/F9 quick save/load, opening a menu, saving or
   loading all settle active transitions first. Save/load/rollback never resume
   a transition mid-way: saves store the settled target state and loading or
@@ -158,11 +168,21 @@ active (about 7.4 MB at 720p, 16.6 MB at 1080p for the pair) and releases them
 when it settles. Instant cuts (`none`, duration 0, Reduce motion, Skip) do not
 allocate them. Element transitions do not need full-frame targets.
 
-For QA reference, in software GL at 1920×1080 the player measured roughly 58 fps
-without blur, 26 fps with background blur 12 and 21 fps with blur 24 (native
-Mesa software); a real GPU was not available on the QA machine, so treat these
-as software-renderer numbers, not GPU expectations. On the web build in
-headless Chromium/SwiftShader the same scenes were far slower (about 4 / 2 / 1
-fps) because 1080p software rasterisation dominates. Keep blur moderate when
-targeting low-end web devices and prefer `reduce_motion`-friendly short
-transitions.
+For QA reference, `scripts/perf/` measures a 1080p fixture (`perf_off`,
+`perf_blur12`, `perf_blur24`). The QA box had **no usable GPU**, so the numbers
+below are **software-renderer only** (native: Xvfb + Mesa software; web:
+headless Chromium/SwiftShader) and are **not representative of a real GPU**:
+
+| scene | native software 1080p | web SwiftShader 1080p |
+| --- | --- | --- |
+| blur off | ~58–63 fps | ~3–9 fps |
+| blur 12 | ~26 fps | ~1.5–6.5 fps |
+| blur 24 | ~21 fps | ~1–6 fps |
+
+On software rendering background blur 12/24 is noticeably expensive (native
+roughly halves–thirds the no-blur frame rate; web numbers fluctuate and are
+dominated by 1080p software rasterisation). **Authors are advised to use blur
+0 (the default) or a small radius** unless targeting hardware with a real GPU,
+and to keep `reduce_motion`-friendly transitions short. Re-run `scripts/perf/` on a machine
+with a GPU for hardware figures; software numbers should never be used to size
+GPU budgets.

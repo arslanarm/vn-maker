@@ -1,0 +1,13 @@
+{
+  "theme_version": 3,
+  "screen": { "base_width": 1280, "base_height": 720, "scaling": "fit", "letterbox_color": "#000000" },
+  "transitions": {
+    "color": "#000000",
+    "scene": { "kind": "none", "skippable": true },
+    "background": { "kind": "none", "skippable": true },
+    "show": { "kind": "none", "skippable": true },
+    "hide": { "kind": "none", "skippable": true },
+    "move": { "kind": "none", "skippable": true },
+    "expression": { "kind": "none", "skippable": true }
+  }
+}
