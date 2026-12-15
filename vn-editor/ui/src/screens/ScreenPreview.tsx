@@ -115,7 +115,7 @@ export function ScreenPreview({
           {t("preview.mockBadge")}
         </div>
       )}
-      {error !== null && <PreviewErrorNotice error={error} className="notice error" testId="screen-preview-error" />}
+      {error !== null && <PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />}
       <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (
           <iframe
