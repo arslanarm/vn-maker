@@ -512,6 +512,36 @@ pub fn export(
         })
     });
 
+    let loader_theme = web_loader_theme(packed.theme());
+    let loader_image = match packed.theme().and_then(|t| t.title.background.as_deref()) {
+        Some(path) => match packed.asset(path)? {
+            Some(bytes) if bytes.len() <= WEB_LOADER_IMAGE_MAX_BYTES => {
+                web_loader_image_data_url(path, &bytes)
+            }
+            Some(bytes) => {
+                warnings.push(Issue {
+                    severity: Severity::Warning,
+                    kind: IssueKind::ThemeValue,
+                    scene: None,
+                    step: None,
+                    field: "title.background".into(),
+                    message: format!(
+                        "The title background `{path}` is {:.0} KB; the web loading screen only embeds images up to 300 KB, so it uses the background colour instead.",
+                        bytes.len() as f64 / 1024.0
+                    ),
+                    params: Default::default(),
+                });
+                None
+            }
+            None => None,
+        },
+        None => None,
+    };
+    let loader = WebLoaderConfig {
+        theme: loader_theme,
+        image_data_url: loader_image,
+    };
+
     let game_name = safe_file_name(&project.meta.title);
     fs::create_dir_all(out_dir).map_err(|error| io_error(out_dir, error))?;
 
@@ -536,6 +566,7 @@ pub fn export(
                 .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
             &bundle,
             &packed,
+            &loader,
         )?,
     };
 
@@ -759,6 +790,7 @@ fn export_windows_zip(
     Ok(path)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn export_web_zip(
     template_dir: &Path,
     out_dir: &Path,
@@ -767,6 +799,7 @@ fn export_web_zip(
     favicon: Option<(&str, &[u8])>,
     bundle: &[u8],
     opened: &vn_core::bundle::Bundle,
+    loader: &WebLoaderConfig,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-web.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -778,6 +811,8 @@ fn export_web_zip(
         "vn_localstorage.js",
         "vn_screenshot.js",
         "vn_preview.js",
+        "vn_loader.js",
+        "vn_bundle.js",
         "vn-player.wasm",
     ] {
         let source = template_dir.join(name);
@@ -785,7 +820,7 @@ fn export_web_zip(
         if name == "index.html" {
             let html = String::from_utf8_lossy(&bytes).into_owned();
             let favicon_name = favicon.map(|(name, _)| name);
-            bytes = configure_web_html(&html, title, favicon_name).into_bytes();
+            bytes = configure_web_html(&html, title, favicon_name, Some(loader)).into_bytes();
         }
         add_zip_entry(&mut zip, name, &bytes, 0o644)?;
     }
@@ -1082,9 +1117,196 @@ pub fn set_html_title(html: &str, title: &str) -> String {
     out
 }
 
-/// Set the page title and, when a favicon exists, point the page at it.
-pub fn configure_web_html(html: &str, title: &str, favicon: Option<&str>) -> String {
-    let html = set_html_title(html, title);
+/// Colours and optional image for the web loading overlay, taken from the
+/// theme: background from `title.background_color`, text from
+/// `menus.heading.color`, bar/accent from `menus.button.normal.border.color`
+/// when set, else `menus.button.hover.color`. Defaults: black + white.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebLoaderTheme {
+    pub background: String,
+    pub text: String,
+    pub accent: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct WebLoaderConfig {
+    pub theme: WebLoaderTheme,
+    pub image_data_url: Option<String>,
+}
+
+impl Default for WebLoaderTheme {
+    fn default() -> Self {
+        WebLoaderTheme {
+            background: "#000000".into(),
+            text: "#ffffff".into(),
+            accent: "#ffffff".into(),
+        }
+    }
+}
+
+/// Largest `theme.title.background` file embedded in the web loader.
+pub const WEB_LOADER_IMAGE_MAX_BYTES: usize = 300 * 1024;
+
+fn nonempty_trimmed(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+pub fn web_loader_theme(theme: Option<&vn_core::theme::Theme>) -> WebLoaderTheme {
+    let Some(theme) = theme else {
+        return WebLoaderTheme::default();
+    };
+    let background =
+        nonempty_trimmed(&theme.title.background_color).unwrap_or_else(|| "#000000".to_string());
+    let text =
+        nonempty_trimmed(&theme.menus.heading.color).unwrap_or_else(|| "#ffffff".to_string());
+    let accent = theme
+        .menus
+        .button
+        .normal
+        .border
+        .color
+        .as_deref()
+        .and_then(nonempty_trimmed)
+        .or_else(|| nonempty_trimmed(&theme.menus.button.hover.color))
+        .unwrap_or_else(|| "#ffffff".to_string());
+    WebLoaderTheme {
+        background,
+        text,
+        accent,
+    }
+}
+
+fn web_loader_image_mime(path: &str) -> Option<&'static str> {
+    let extension = path.rsplit('.').next()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+fn web_loader_image_data_url(path: &str, bytes: &[u8]) -> Option<String> {
+    let mime = web_loader_image_mime(path)?;
+    Some(format!("data:{mime};base64,{}", base64_encode(bytes)))
+}
+
+fn set_loader_title(html: &str, title: &str) -> String {
+    let marker = "id=\"vn-loading-title\"";
+    let Some(id_pos) = html.find(marker) else {
+        return html.to_string();
+    };
+    let Some(open_rel) = html[id_pos + marker.len()..].find('>') else {
+        return html.to_string();
+    };
+    let text_start = id_pos + marker.len() + open_rel + 1;
+    let Some(close_rel) = html[text_start..].find("</h1>") else {
+        return html.to_string();
+    };
+    let text_end = text_start + close_rel;
+    let mut out = String::with_capacity(html.len() + title.len());
+    out.push_str(&html[..text_start]);
+    out.push_str(&escape_html(title));
+    out.push_str(&html[text_end..]);
+    out
+}
+
+/// Black or white button text with the better contrast against `accent`
+/// (WCAG relative luminance; black wins above L = 0.179).
+pub fn loader_button_text(accent: &str) -> &'static str {
+    fn linear(channel: u8) -> f64 {
+        let c = channel as f64 / 255.0;
+        if c <= 0.039_28 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    let hex = accent.trim().trim_start_matches('#');
+    let (r, g, b) = match hex.len() {
+        6 => (
+            u8::from_str_radix(&hex[0..2], 16),
+            u8::from_str_radix(&hex[2..4], 16),
+            u8::from_str_radix(&hex[4..6], 16),
+        ),
+        3 => (
+            u8::from_str_radix(&hex[0..1], 16).map(|v| v * 17),
+            u8::from_str_radix(&hex[1..2], 16).map(|v| v * 17),
+            u8::from_str_radix(&hex[2..3], 16).map(|v| v * 17),
+        ),
+        _ => return "#ffffff",
+    };
+    let (Ok(r), Ok(g), Ok(b)) = (r, g, b) else {
+        return "#ffffff";
+    };
+    let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    if luminance > 0.179 {
+        "#000000"
+    } else {
+        "#ffffff"
+    }
+}
+
+fn web_loader_style(loader: &WebLoaderConfig) -> String {
+    let image = match &loader.image_data_url {
+        Some(url) => format!("url(\"{}\")", escape_html(url)),
+        None => "none".to_string(),
+    };
+    format!(
+        "<style id=\"vn-loader-theme\">:root{{--vn-loader-bg:{};--vn-loader-text:{};--vn-loader-accent:{};--vn-loader-button-text:{};--vn-loader-image:{};}}</style>\n",
+        escape_html(&loader.theme.background),
+        escape_html(&loader.theme.text),
+        escape_html(&loader.theme.accent),
+        loader_button_text(&loader.theme.accent),
+        image
+    )
+}
+
+/// Set the page title, favicon and (when given) the loading-overlay look.
+pub fn configure_web_html(
+    html: &str,
+    title: &str,
+    favicon: Option<&str>,
+    loader: Option<&WebLoaderConfig>,
+) -> String {
+    let mut html = set_html_title(html, title);
+    if let Some(loader) = loader {
+        html = set_loader_title(&html, title);
+        let style = web_loader_style(loader);
+        if let Some(head_end) = html.find("</head>") {
+            let mut out = String::with_capacity(html.len() + style.len());
+            out.push_str(&html[..head_end]);
+            out.push_str(&style);
+            out.push_str(&html[head_end..]);
+            html = out;
+        }
+    }
     match favicon {
         Some(name) => {
             let link = format!("<link rel=\"icon\" href=\"{}\">", escape_html(name));
@@ -1792,6 +2014,87 @@ mod tests {
             "<head><title>A &amp; B</title></head>"
         );
         assert_eq!(set_html_title("<head></head>", "X"), "<head></head>");
+    }
+
+    #[test]
+    fn web_loader_theme_maps_theme_colours_with_black_white_defaults() {
+        let defaults = web_loader_theme(None);
+        assert_eq!(
+            defaults,
+            WebLoaderTheme {
+                background: "#000000".into(),
+                text: "#ffffff".into(),
+                accent: "#ffffff".into(),
+            }
+        );
+        let mut theme = vn_core::theme::Theme::default();
+        theme.title.background_color = "#112233".into();
+        theme.menus.heading.color = "#445566".into();
+        theme.menus.button.normal.border.color = Some("#778899".into());
+        let mapped = web_loader_theme(Some(&theme));
+        assert_eq!(mapped.background, "#112233");
+        assert_eq!(mapped.text, "#445566");
+        assert_eq!(mapped.accent, "#778899");
+        theme.menus.button.normal.border.color = None;
+        theme.menus.button.hover.color = "#abcdef".into();
+        assert_eq!(web_loader_theme(Some(&theme)).accent, "#abcdef");
+    }
+
+    #[test]
+    fn web_loader_title_is_escaped_in_page_and_overlay() {
+        let html = "<html><head><title>old</title></head><body><h1 id=\"vn-loading-title\">VN-Maker</h1></body></html>";
+        let loader = WebLoaderConfig {
+            theme: WebLoaderTheme {
+                background: "#000000".into(),
+                text: "#ffffff".into(),
+                accent: "#ff00ff".into(),
+            },
+            image_data_url: Some("data:image/png;base64,AAAA".into()),
+        };
+        let title = "<script>alert(\"x\")</script> & 'quoted'";
+        let out = configure_web_html(html, title, None, Some(&loader));
+        assert!(!out.contains("<script>alert"), "{out}");
+        assert!(
+            out.contains(
+                "<title>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; 'quoted'</title>"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("id=\"vn-loading-title\">&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; 'quoted'</h1>"), "{out}");
+        assert!(out.contains("--vn-loader-bg:#000000"), "{out}");
+        assert!(out.contains("--vn-loader-accent:#ff00ff"), "{out}");
+        assert!(out.contains("--vn-loader-button-text:#000000"), "{out}");
+        assert!(
+            out.contains("--vn-loader-image:url(\"data:image/png;base64,AAAA\")"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn reload_button_text_contrasts_with_light_and_dark_accents() {
+        assert_eq!(loader_button_text("#ffffff"), "#000000");
+        assert_eq!(loader_button_text("#ffe9b0"), "#000000");
+        assert_eq!(loader_button_text("#ff9f43"), "#000000");
+        assert_eq!(loader_button_text("#000000"), "#ffffff");
+        assert_eq!(loader_button_text("#1a0e18"), "#ffffff");
+        assert_eq!(loader_button_text("#6a3a2a"), "#ffffff");
+        assert_eq!(loader_button_text("#abc"), "#000000");
+        assert_eq!(loader_button_text("#333"), "#ffffff");
+        assert_eq!(loader_button_text("not-a-colour"), "#ffffff");
+    }
+
+    #[test]
+    fn base64_encodes_loading_images() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+        assert_eq!(
+            web_loader_image_data_url("assets/bg.PNG", b"abc").as_deref(),
+            Some("data:image/png;base64,YWJj")
+        );
+        assert_eq!(web_loader_image_data_url("assets/bg.bmp", b"abc"), None);
     }
 
     #[test]

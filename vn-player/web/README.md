@@ -4,15 +4,30 @@ Files:
 
 | File | Purpose |
 | ---- | ------- |
-| `index.html` | canvas + script tags, calls `load("vn-player.wasm")` |
+| `index.html` | canvas + loading overlay; starts `vnBundleFetch()` then `load("vn-player.wasm")` |
 | `mq_js_bundle.js` | miniquad/macroquad JS glue (WebGL, audio, sapp_jsutils, quad-net) |
 | `vn_localstorage.js` | ~30-line raw-pointer localStorage bridge (`vn_local_get` / `vn_local_set`) |
 | `vn_screenshot.js` | screenshot download bridge (`vn_screenshot_download`: Blob + `<a download>`) |
 | `vn_preview.js` | editor preview bridge: reads `?scene=`/`?step=` and posts stuck/end messages |
+| `vn_loader.js` | pure progress formatting helpers for the loading overlay (`vn_loader.test.mjs` tests them with `node --test`) |
+| `vn_bundle.js` | streams `game.vnb` with progress and hands the bytes to wasm (`vn_bundle_len` / `vn_bundle_read` / `vn_loader_ready` / `vn_loader_error`) |
 
-The player fetches `game.vnb` (a packed bundle, see `spec/bundle-format`) from
-the same directory once it starts, so the served folder needs `index.html`,
-`vn-player.wasm` and `game.vnb` together.
+The served folder needs `index.html`, `vn-player.wasm`, `game.vnb` and the JS
+files together. `index.html` first downloads `game.vnb` with streaming progress
+(`fetch` + `ReadableStream`), then loads `vn-player.wasm` with progress, and
+hands the bundle bytes to Rust through `vn_bundle.js` (no second network
+request). After the wasm copy the JS reference is dropped. The player calls
+`vn_loader_ready` after its first presented frame, which hides the overlay.
+A failed request (for example 404 on `game.vnb` or the wasm), a player error
+before the first frame (damaged bundle, fonts/theme, start story) and uncaught
+errors/OOM traps while the overlay is visible all show a plain error and a Reload
+button instead of leaving the loading screen. Compressed responses
+(`Content-Encoding: gzip`/`br`) report an unknown total, so the bar stays
+indeterminate rather than using the compressed `Content-Length`. The overlay colours and optional title background come
+from the project theme at export (`title.background_color`, `menus.heading.color`,
+`menus.button.normal.border.color` or `menus.button.hover.color`, and
+`title.background` only when ≤ 300 KB); exported games keep the defaults
+black/white when no theme is set.
 
 ## Vendored JavaScript
 
@@ -34,6 +49,10 @@ macroquad):
    textures, but WebKitGTK (the Tauri preview) does not expose it, and the modal
    used to freeze the first preview. `scripts/check-web-alerts.sh` (run by
    `scripts/check.sh`) fails if any `alert(` returns to `vn-player/web/*.js`.
+4. `load(url, options)` accepts optional `onProgress(loaded, total)` and
+   `onError(error)` callbacks. With `onProgress`, the wasm is fetched with a
+   stream reader and compiled/instantiated from the bytes instead of
+   `compileStreaming`; plain `load("vn-player.wasm")` keeps the upstream path.
 3. macroquad_audio: a failed `decodeAudioData` no longer hangs startup. WebKitGTK
    without the GStreamer OGG decoder calls the error callback and never loads the
    buffer; quad-snd's `while !is_loaded` then waited forever before the first

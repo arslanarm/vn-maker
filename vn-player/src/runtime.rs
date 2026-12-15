@@ -64,15 +64,41 @@ pub async fn run_native(bundle_bytes: std::sync::Arc<Vec<u8>>, start_scene: Opti
     run_loaded(bundle_bytes, start_scene, None).await;
 }
 
-/// Load `game.vnb` next to `index.html` and run the game (web build).
+/// Take the bundle bytes downloaded by `vn_bundle.js` into wasm memory.
+/// The JS side drops its reference after this copy.
+#[cfg(target_arch = "wasm32")]
+fn take_web_bundle() -> Result<Vec<u8>, String> {
+    extern "C" {
+        fn vn_bundle_len() -> i32;
+        fn vn_bundle_read(out_ptr: *mut u8, out_cap: u32) -> i32;
+    }
+    let len = unsafe { vn_bundle_len() };
+    if len <= 0 {
+        return Err("game.vnb was not downloaded".to_string());
+    }
+    let mut bytes = vec![0u8; len as usize];
+    let written = unsafe { vn_bundle_read(bytes.as_mut_ptr(), bytes.len() as u32) };
+    if written != len {
+        return Err("could not copy game.vnb into the player".to_string());
+    }
+    Ok(bytes)
+}
+
+#[cfg(target_arch = "wasm32")]
+extern "C" {
+    fn vn_loader_ready();
+    fn vn_loader_error(message_ptr: *const u8, message_len: u32);
+}
+
+/// Load `game.vnb` (downloaded by `vn_bundle.js`) and run the game (web build).
 #[cfg(target_arch = "wasm32")]
 pub async fn run_web(start_scene: Option<String>) {
     let (start_scene, start_step) =
         crate::preview::merge_start(start_scene, crate::preview::requested());
-    match macroquad::file::load_file("game.vnb").await {
+    match take_web_bundle() {
         Ok(bytes) => run_loaded(std::sync::Arc::new(bytes), start_scene, start_step).await,
         Err(error) => {
-            eprintln!("could not fetch game.vnb: {error}");
+            eprintln!("could not load game.vnb: {error}");
             error_screen(&format!("Could not load game.vnb: {error}")).await;
         }
     }
@@ -234,6 +260,7 @@ async fn run_loaded(
     let mut backdrop_state = crate::blur::BackdropState::default();
     let debug_enabled = crate::preview::debug_enabled();
     let mut debug_last = String::new();
+    let mut loader_ready_sent = false;
     loop {
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
@@ -766,6 +793,13 @@ async fn run_loaded(
         }
 
         next_frame().await;
+        if !loader_ready_sent {
+            loader_ready_sent = true;
+            #[cfg(target_arch = "wasm32")]
+            unsafe {
+                vn_loader_ready();
+            }
+        }
     }
 }
 
@@ -827,6 +861,10 @@ fn capture_screenshot_file(_store: &Store) -> Result<ScreenshotOutcome, String> 
 /// A simple centred message screen for fatal load errors (no panic).
 async fn error_screen(message: &str) {
     crate::preview::report_error(message);
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        vn_loader_error(message.as_ptr(), message.len() as u32);
+    }
     loop {
         clear_background(Color::from_rgba(20, 8, 12, 255));
         let font_size = 28;
