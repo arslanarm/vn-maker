@@ -519,6 +519,7 @@ async fn run_loaded(
             fullscreen_screen_kind(&ui, crate::hotspots::hotspots_active(&story));
         let alt_pressed = is_key_pressed(KeyCode::LeftAlt) || is_key_pressed(KeyCode::RightAlt);
         let alt_held = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
+        let alt_released = is_key_released(KeyCode::LeftAlt) || is_key_released(KeyCode::RightAlt);
         let enter_pressed = is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter);
         let fullscreen_intent = fullscreen::fullscreen_key_intent(
             fullscreen_platform,
@@ -526,6 +527,7 @@ async fn run_loaded(
             is_key_pressed(KeyCode::F11),
             alt_pressed,
             alt_held,
+            alt_released,
             enter_pressed,
         );
         let swallow_confirm = fullscreen_intent.swallow_confirm;
