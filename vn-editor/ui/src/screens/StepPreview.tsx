@@ -6,7 +6,8 @@ import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
-import { updateHotspotInStep, useHotspotEdit } from "../scene/hotspot-edit";
+import { useHotspotEdit } from "../scene/hotspot-edit";
+import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -108,6 +109,12 @@ export function StepPreview({
     setHotspotViewIndex(0);
   }, [scene.id, step?.id]);
 
+  useEffect(() => {
+    if (hotspotEdit.stepId !== step?.id) return;
+    const match = /^views\[(\d+)\]\.hotspots$/.exec(hotspotEdit.path);
+    if (match) setHotspotViewIndex(Number(match[1]));
+  }, [hotspotEdit.stepId, hotspotEdit.path, step?.id]);
+
   // Send edit-mode changes into the already loaded preview.
   useEffect(() => {
     if (slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
@@ -116,9 +123,9 @@ export function StepPreview({
   // Preview -> step edits and investigation view navigation.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameFor(visibleSlotRef.current)?.contentWindow) return;
       const data = event.data as {
-        type?: string; direction?: string; path?: string; index?: number;
-        area?: unknown; target?: unknown; scene?: string; stepId?: string;
+        type?: string; direction?: string;
       } | null;
       if (!data) return;
       if (data.type === "hotspot_nav" && step?.type === "hotspots") {
@@ -129,17 +136,6 @@ export function StepPreview({
         const nextIndex = hs.views.findIndex((view) => view.id === targetId);
         if (nextIndex >= 0) setHotspotViewIndex(nextIndex);
         return;
-      }
-      if (data.type === "hotspot_edit" && data.path && typeof data.index === "number") {
-        const store = useEditor.getState();
-        const current = store.snapshot?.project.scenes[scene.id]?.steps[stepIndex];
-        if (!current || current.type !== "hotspots") return;
-        const patch = data.area
-          ? { area: data.area, target: null }
-          : data.target
-            ? { target: data.target, area: null }
-            : {};
-        store.updateStep(scene.id, stepIndex, updateHotspotInStep(current, data.path, data.index, patch));
       }
     };
     window.addEventListener("message", onMessage);
@@ -464,6 +460,15 @@ export function StepPreview({
                   onLoad={() => onSlotLoad(slot)}
                 />
               ) : null,
+            )}
+            {step?.type === "hotspots" && (
+              <HotspotEditOverlay
+                scene={scene}
+                step={step}
+                stepIndex={stepIndex}
+                viewIndex={hotspotViewIndex}
+                stateAt={stateAt}
+              />
             )}
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>

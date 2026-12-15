@@ -25,11 +25,12 @@ test("draw rect on preview, aspect switch keeps normalized coords, numeric field
   await addHotspotsStep(page);
   const item = page.locator(".hotspot-item").first();
   await item.getByTestId("hotspot-draw-rect").click();
-  const frame = await waitMockFrame(page);
-  await expect(frame.locator(".still-hotspot.selected")).toBeVisible({ timeout: 5000 });
-  const box = await frame.locator("#still-scene").boundingBox();
-  if (!box) throw new Error("no scene box");
-  await frame.locator("#still-scene").evaluate((el) => {
+  const overlay = page.getByTestId("hotspot-edit-overlay");
+  await expect(overlay).toHaveAttribute("data-tool", "rect");
+  await expect(overlay).toHaveCSS("pointer-events", "auto");
+  const box = await overlay.boundingBox();
+  if (!box) throw new Error("no overlay box");
+  await overlay.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const pt = (fx: number, fy: number) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, bubbles: true, pointerId: 1 });
     el.dispatchEvent(new PointerEvent("pointerdown", pt(0.2, 0.3)));
@@ -56,8 +57,24 @@ test("draw rect on preview, aspect switch keeps normalized coords, numeric field
   await page.locator('[data-aspect="21:9"]').click();
   await page.waitForTimeout(350);
   await expect(page.locator('[data-aspect="21:9"]')).toHaveClass(/active/);
-  const styleLeft = await mockFrame(page).locator('[data-hotspot="hotspot_1"]').evaluate((el) => (el as HTMLElement).style.left);
-  expect(styleLeft).toBe(`${area.x * 100}%`);
+  const shape = overlay.locator("rect.hotspot-shape").first();
+  expect(Number(await shape.getAttribute("x"))).toBeCloseTo(area.x, 2);
+  await expect(page.getByTestId("hotspot-move-handle")).toBeVisible();
+  // Resize via corner handle keeps normalized coordinates valid.
+  const handle = overlay.locator('.hotspot-edit-handle[data-handle="2"]');
+  await handle.evaluate((el) => {
+    const overlayEl = el.closest(".hotspot-edit-overlay")!;
+    const r = overlayEl.getBoundingClientRect();
+    const pt = (fx: number, fy: number) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, bubbles: true, pointerId: 1 });
+    el.dispatchEvent(new PointerEvent("pointerdown", pt(0.6, 0.7)));
+    window.dispatchEvent(new PointerEvent("pointermove", pt(0.8, 0.8)));
+    window.dispatchEvent(new PointerEvent("pointerup", pt(0.8, 0.8)));
+  });
+  await expect.poll(async () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.w;
+  })).toBeGreaterThan(area.w);
+  await overlay.getByTestId("hotspot-undo").click();
 });
 
 test("drag polygon point, add points, enforce 64-point limit", async ({ page }) => {
@@ -65,19 +82,19 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
   const item = page.locator(".hotspot-item").first();
   await item.getByLabel("Area shape").selectOption("polygon");
   await item.getByTestId("hotspot-draw-polygon").click();
-  const frame = await waitMockFrame(page);
-  const handle = frame.locator('.still-hotspot-point[data-point="0"]');
+  const overlay = page.getByTestId("hotspot-edit-overlay");
+  await expect(overlay).toHaveAttribute("data-tool", "polygon");
+  const handle = overlay.locator('.hotspot-edit-handle.point[data-point="0"]');
   await expect(handle).toBeVisible({ timeout: 8000 });
-  const sb = await frame.locator("#still-scene").boundingBox();
-  if (!sb) throw new Error("no scene");
+  const sb = await overlay.boundingBox();
+  if (!sb) throw new Error("no handles");
   await handle.evaluate((el) => {
-    const scene = document.getElementById("still-scene")!;
-    const r = scene.getBoundingClientRect();
-    const h = el.getBoundingClientRect();
-    const pt = (fx: number, fy: number, target: EventTarget) => ({ clientX: target === el ? h.left + h.width / 2 : r.left + r.width * fx, clientY: target === el ? h.top + h.height / 2 : r.top + r.height * fy, bubbles: true, pointerId: 1 });
-    el.dispatchEvent(new PointerEvent("pointerdown", pt(0, 0, el)));
-    window.dispatchEvent(new PointerEvent("pointermove", pt(0.6, 0.6, window)));
-    window.dispatchEvent(new PointerEvent("pointerup", pt(0.6, 0.6, window)));
+    const overlayEl = el.closest(".hotspot-edit-overlay")!;
+    const r = overlayEl.getBoundingClientRect();
+    const pt = (fx: number, fy: number) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, bubbles: true, pointerId: 1 });
+    el.dispatchEvent(new PointerEvent("pointerdown", pt(0.1, 0.1)));
+    window.dispatchEvent(new PointerEvent("pointermove", pt(0.6, 0.6)));
+    window.dispatchEvent(new PointerEvent("pointerup", pt(0.6, 0.6)));
   });
   await expect.poll(async () => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
@@ -91,7 +108,7 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
   expect(first.x).toBeGreaterThan(0.5);
   expect(first.y).toBeGreaterThan(0.5);
   // Click on empty background adds a point while polygon tool is active.
-  await frame.locator("#still-scene").evaluate((el) => {
+  await overlay.evaluate((el) => {
     const r = el.getBoundingClientRect();
     el.dispatchEvent(new MouseEvent("click", { clientX: r.left + r.width * 0.3, clientY: r.top + r.height * 0.8, bubbles: true }));
   });
@@ -100,6 +117,22 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
   for (let i = 0; i < 60; i += 1) await add.click();
   await expect(add).toBeDisabled();
   await expect(add).toContainText("64/64");
+  // Alt-click removes a polygon vertex (until 3 remain); double-click closes the polygon tool.
+  const before = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  });
+  const last = overlay.locator(".hotspot-edit-handle.point").last();
+  await last.evaluate((el) => {
+    const r = el.closest(".hotspot-edit-overlay")!.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent("pointerdown", { altKey: true, clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5, bubbles: true, pointerId: 1 }));
+  });
+  await expect.poll(async () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  })).toBe(before - 1);
+  await overlay.evaluate((el) => el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  await expect(overlay).toHaveAttribute("data-tool", "select");
 });
 
 test("view nav arrow switches view, hint/show-all work, once hides, target stamp sets sprite", async ({ page }) => {
@@ -120,9 +153,7 @@ test("view nav arrow switches view, hint/show-all work, once hides, target stamp
 
   // Target stamp: pick the visible Anna sprite.
   await item.getByTestId("hotspot-stamp-sprite").click();
-  await expect(frame.locator(".still-hotspot.selected")).toBeVisible({ timeout: 5000 });
-  await page.waitForTimeout(150);
-  await frame.locator('.still-sprite[data-character="anna"]').click();
+  await page.getByTestId("hotspot-stamp-option-anna").click();
   await expect.poll(() => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].target;

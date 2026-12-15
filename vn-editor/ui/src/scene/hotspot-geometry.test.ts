@@ -32,3 +32,27 @@ describe("hotspot preview coordinate conversion", () => {
     expect(normalizedRect(0.99, 0.99, 0.995, 0.995, 0.02)).toEqual({ x: 0.98, y: 0.98, w: 0.02, h: 0.02 });
   });
 });
+
+import { deletePolygonVertex, polygonBounds, stampBounds } from "./hotspot-geometry";
+
+describe("hotspot polygon and stamp bounds", () => {
+  it("deletes vertices only while at least three remain", () => {
+    const triangle = [{ x: 0.1, y: 0.1 }, { x: 0.4, y: 0.1 }, { x: 0.25, y: 0.4 }];
+    expect(deletePolygonVertex(triangle, 1)).toBeNull();
+    const quad = [...triangle, { x: 0.6, y: 0.5 }];
+    expect(deletePolygonVertex(quad, 3)).toEqual(triangle);
+    expect(deletePolygonVertex(quad, 9)).toBeNull();
+  });
+
+  it("computes polygon and rect stamp bounds clamped to the stage", () => {
+    const bounds = polygonBounds([{ x: 0.2, y: 0.1 }, { x: 0.6, y: 0.7 }, { x: 0.3, y: 0.4 }]);
+    expect(bounds).toMatchObject({ x: 0.2, y: 0.1 });
+    expect(bounds!.w).toBeCloseTo(0.4, 6); expect(bounds!.h).toBeCloseTo(0.6, 6);
+    const rect = stampBounds({ kind: "rect", x: 0.9, y: 0.8, w: 0.4, h: 0.5 });
+    expect(rect.x).toBeCloseTo(0.9, 6); expect(rect.y).toBeCloseTo(0.8, 6);
+    expect(rect.w).toBeCloseTo(0.1, 6); expect(rect.h).toBeCloseTo(0.2, 6);
+    const polygon = stampBounds({ kind: "polygon", points: [{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.6 }] });
+    expect(polygon).toMatchObject({ x: 0.1, y: 0.2 });
+    expect(polygon.w).toBeCloseTo(0.4, 6); expect(polygon.h).toBeCloseTo(0.4, 6);
+  });
+});
