@@ -3482,17 +3482,23 @@ fn draw_inserts(
                     );
                 }
             }
-            draw_panel(
-                outer,
-                style.background.as_deref().unwrap_or("#000000"),
-                style.opacity * alpha as f64,
-                style.frame.as_deref(),
-                &style.slice,
-                &style.border,
-                bundle,
-                textures,
-                layout,
-            );
+            // Only draw a plate when the style has one. The default insert
+            // style has no background/frame/border; drawing a fallback plate at
+            // the transition alpha and then the image at the same alpha again
+            // would darken a fading insert (double compositing).
+            if style.background.is_some() || style.frame.is_some() || style.border.width > 0.0 {
+                draw_panel(
+                    outer,
+                    style.background.as_deref().unwrap_or("#000000"),
+                    style.opacity * alpha as f64,
+                    style.frame.as_deref(),
+                    &style.slice,
+                    &style.border,
+                    bundle,
+                    textures,
+                    layout,
+                );
+            }
             if let Some(tex) = &texture {
                 let (cx, cy, cw, ch) = crate::inserts::padded_rect(
                     outer.x,
@@ -4585,7 +4591,7 @@ fn draw_world(
                 draw_rectangle(0.0, 0.0, sw, sh, color);
             }
         } else {
-            draw_world_texture(&cur.texture, sw, sh, 1.0, (0.0, 0.0), 1.0, None, None);
+            crate::blur::gpu_copy_opaque(&cur.texture, sw_u, sh_u, true);
         }
     }
 
