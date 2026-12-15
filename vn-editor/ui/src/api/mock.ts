@@ -7,6 +7,7 @@ import init, {
   canonical_screens as wasmCanonicalScreens,
 } from "../wasm/vn_core_wasm.js";
 import { t } from "../i18n";
+import { screensHaveContent } from "../project/screens";
 import type { Issue } from "../gen/Issue";
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
@@ -209,15 +210,7 @@ export function projectFileList(
   theme: Theme | null,
   screens: Screens | null = null,
 ): string[] {
-  const hasScreens = Boolean(
-    screens &&
-      (screens.splash?.length ||
-        screens.help?.length ||
-        screens.credits?.length ||
-        screens.jukebox?.tracks?.length ||
-        screens.achievements?.length ||
-        screens.extras_order?.length),
-  );
+  const hasScreens = screensHaveContent(screens);
   return [
     "project.json",
     ...Object.keys(project.characters).map((id) => `characters/${id}.json`),
@@ -271,15 +264,7 @@ export const mockApi: EditorApi = {
   async projectSave(req) {
     if (!snapshot) fail("not_found", t("error.openFirst"));
     savedProject = req.project;
-    const hasScreens = Boolean(
-      req.screens &&
-        (req.screens.splash?.length ||
-          req.screens.help?.length ||
-          req.screens.credits?.length ||
-          req.screens.jukebox?.tracks?.length ||
-          req.screens.achievements?.length ||
-          req.screens.extras_order?.length),
-    );
+    const hasScreens = screensHaveContent(req.screens);
     if (hasScreens && req.screens) {
       await ensureWasm();
       const canonical = wasmCanonicalScreens(JSON.stringify(req.screens));
@@ -685,7 +670,7 @@ export const mockApi: EditorApi = {
   async revealExport() {
     /* no filesystem in the browser mock */
   },
-  async previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; generation?: string }) {
+  async previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; screens_json?: string | null; generation?: string }) {
     const gen = req.generation ? `&gen=${encodeURIComponent(req.generation)}` : "";
     let project: { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> } | null = null;
     let theme: { dialogue?: { mode?: string }; quick_bar?: { mode?: string } } | null = null;

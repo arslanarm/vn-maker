@@ -44,6 +44,7 @@ struct ActiveProject {
     root: PathBuf,
     project: Project,
     theme: Option<Theme>,
+    screens: Option<Screens>,
 }
 
 impl AppState {
@@ -253,6 +254,7 @@ pub fn project_create(
         root: root.clone(),
         project: snapshot.project.clone(),
         theme: snapshot.theme.clone(),
+        screens: snapshot.screens.clone(),
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
@@ -271,12 +273,19 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
     }
     let (project, theme, screens, assets) =
         project::read_project_dir(&root).map_err(CommandError::from)?;
-    let snapshot = project::snapshot(&root, project.clone(), theme.clone(), screens, assets)
-        .map_err(CommandError::from)?;
+    let snapshot = project::snapshot(
+        &root,
+        project.clone(),
+        theme.clone(),
+        screens.clone(),
+        assets,
+    )
+    .map_err(CommandError::from)?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
         project,
         theme,
+        screens,
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
@@ -297,6 +306,7 @@ pub fn project_save(
     if let Some(active) = active.as_mut() {
         active.project = project;
         active.theme = theme;
+        active.screens = screens;
     }
     remember(&root, &title);
     Ok(result)
@@ -689,7 +699,35 @@ pub fn preview_start(
         });
         let _ = app.emit("preview://warning", PreviewWarningPayload { message });
     }
-    let prepared = crate::preview::prepare(&root, &templates, &cache)
+    let (project, theme, screens) = {
+        let active = state.active.lock().unwrap();
+        let Some(active) = active.as_ref() else {
+            return Err(CommandError::new("not_found", "No project is open."));
+        };
+        (
+            active.project.clone(),
+            active.theme.clone(),
+            active.screens.clone(),
+        )
+    };
+    let theme_json = theme
+        .as_ref()
+        .map(|theme| theme.to_json())
+        .transpose()
+        .map_err(|error| CommandError::new("validation", error.to_string()))?;
+    let screens_json = screens
+        .as_ref()
+        .filter(|screens| !screens.is_empty())
+        .map(|screens| screens.to_json())
+        .transpose()
+        .map_err(|error| CommandError::new("validation", error.to_string()))?;
+    let overrides = crate::preview::snapshot_overrides(
+        &project,
+        theme_json.as_deref(),
+        screens_json.as_deref(),
+    )
+    .map_err(|error| CommandError::new("validation", error))?;
+    let prepared = crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
         .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene, audio.available));
     if let Err(error) = prepared {
         if let Some(window) = &existing {
@@ -744,6 +782,7 @@ pub fn preview_still(
     play: Option<bool>,
     project_json: String,
     theme_json: Option<String>,
+    screens_json: Option<String>,
     generation: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let stamp = std::time::SystemTime::now()
@@ -763,19 +802,12 @@ pub fn preview_still(
     let project: vn_core::Project = serde_json::from_str(&project_json).map_err(|error| {
         CommandError::new("validation", format!("invalid project snapshot: {error}"))
     })?;
-    let mut overrides: std::collections::BTreeMap<String, Vec<u8>> =
-        std::collections::BTreeMap::new();
-    let files = project
-        .to_files()
-        .map_err(|error| CommandError::new("validation", error.to_string()))?;
-    for (path, text) in files {
-        overrides.insert(path, text.into_bytes());
-    }
-    if let Some(theme) = theme_json {
-        if !theme.trim().is_empty() && theme.trim() != "null" {
-            overrides.insert(vn_core::theme::THEME_FILE.to_string(), theme.into_bytes());
-        }
-    }
+    let overrides = crate::preview::snapshot_overrides(
+        &project,
+        theme_json.as_deref(),
+        screens_json.as_deref(),
+    )
+    .map_err(|error| CommandError::new("validation", error))?;
     let cache = data_dir().join("preview-still").join(&generation);
     crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
         .map_err(CommandError::from)?;

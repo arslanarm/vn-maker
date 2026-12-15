@@ -527,6 +527,70 @@ mod tests {
     }
 
     #[test]
+    fn pack_project_dir_overrides_keep_screens_and_omit_empty_screens() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "vn-export-screens-override-{}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("scenes")).unwrap();
+        std::fs::write(
+            root.join("project.json"),
+            r#"{"format_version":1,"title":"Disk","start_scene":"s"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("scenes/s.json"),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#,
+        )
+        .unwrap();
+        let mut project_only = BTreeMap::new();
+        project_only.insert(
+            "project.json".into(),
+            br#"{"format_version":1,"title":"Memory","start_scene":"s"}"#.to_vec(),
+        );
+        project_only.insert(
+            "scenes/s.json".into(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#
+                .to_vec(),
+        );
+        // Project override + no screens override and no file on disk: no screens.json.
+        let without =
+            pack_project_dir_with_overrides(&root, &project_only, PackOptions::default()).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&without).unwrap();
+        assert!(bundle.screens().is_none());
+        assert!(!root.join("screens.json").exists());
+
+        let mut with_screens = project_only.clone();
+        with_screens.insert(
+            "screens.json".into(),
+            br#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Hide"}]}]}"#.to_vec(),
+        );
+        let packed =
+            pack_project_dir_with_overrides(&root, &with_screens, PackOptions::default()).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        assert_eq!(bundle.project().meta.title, "Memory");
+        let screens = bundle.screens().expect("override screens.json is packed");
+        assert_eq!(screens.help[0].title, "Keys");
+        assert!(!root.join("screens.json").exists());
+
+        // A stale on-disk screens.json is dropped when the snapshot has no screens content.
+        std::fs::write(
+            root.join("screens.json"),
+            br#"{"screens_version":1,"splash":[{"id":"disk","text":"Disk"}]}"#,
+        )
+        .unwrap();
+        let packed =
+            pack_project_dir_with_overrides(&root, &project_only, PackOptions::default()).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        assert!(bundle.screens().is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
     fn pack_project_dir_skips_os_junk() {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)

@@ -85,6 +85,44 @@ pub fn prepare_from_snapshot(
     Ok(cache_dir.to_path_buf())
 }
 
+/// Build the in-memory override map for a preview bundle from the editor's
+/// current (possibly unsaved) snapshot. `screens_json` follows the same rule as
+/// the editor save: empty/null screens content inserts no override, so the pack
+/// drops any stale on-disk `screens.json` and the bundle has none.
+pub fn snapshot_overrides(
+    project: &vn_core::Project,
+    theme_json: Option<&str>,
+    screens_json: Option<&str>,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mut overrides = BTreeMap::new();
+    let files = project.to_files().map_err(|error| error.to_string())?;
+    for (path, text) in files {
+        overrides.insert(path, text.into_bytes());
+    }
+    if let Some(theme) = theme_json {
+        if !theme.trim().is_empty() && theme.trim() != "null" {
+            overrides.insert(
+                vn_core::theme::THEME_FILE.to_string(),
+                theme.as_bytes().to_vec(),
+            );
+        }
+    }
+    if let Some(screens) = screens_json {
+        if !screens.trim().is_empty() && screens.trim() != "null" {
+            let parsed =
+                vn_core::screens::Screens::from_json(screens).map_err(|error| error.to_string())?;
+            if !parsed.is_empty() {
+                let canonical = parsed.to_json().map_err(|error| error.to_string())?;
+                overrides.insert(
+                    vn_core::screens::SCREENS_FILE.to_string(),
+                    canonical.into_bytes(),
+                );
+            }
+        }
+    }
+    Ok(overrides)
+}
+
 /// Numeric ordering key for editor generation ids `g<timestamp>-<counter>`.
 /// Anything else is garbage/in-flight and is never treated as a generation.
 fn generation_key(name: &str) -> Option<(u64, u64)> {
@@ -448,6 +486,71 @@ mod tests {
         assert_eq!(still_missing.status(), 404);
         let full = response_for(&data_dir, "/player.html");
         assert_eq!(full.status(), 200);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn preview_still_overrides_include_current_screens_and_drop_empty_content() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "vn-preview-still-screens-{}-{unique}",
+            std::process::id()
+        ));
+        let project_root = dir.join("project");
+        let templates = dir.join("templates");
+        let cache = dir.join("preview-still").join("g1");
+        std::fs::create_dir_all(project_root.join("scenes")).unwrap();
+        std::fs::create_dir_all(templates.join("web")).unwrap();
+        let project_json = r#"{"format_version":7,"title":"P","start_scene":"s"}"#;
+        let scene_json =
+            r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#;
+        std::fs::write(project_root.join("project.json"), project_json).unwrap();
+        std::fs::write(project_root.join("scenes/s.json"), scene_json).unwrap();
+        for name in [
+            "vn-player.wasm",
+            "mq_js_bundle.js",
+            "vn_localstorage.js",
+            "vn_screenshot.js",
+            "vn_preview.js",
+            "vn_loader.js",
+            "vn_bundle.js",
+        ] {
+            std::fs::write(templates.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
+        let project = vn_core::files::from_files([
+            ("project.json", project_json),
+            ("scenes/s.json", scene_json),
+        ])
+        .unwrap();
+        let screens_json = r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Hide"}]}]}"#;
+        let overrides = snapshot_overrides(&project, None, Some(screens_json)).unwrap();
+        prepare_from_snapshot(&project_root, &templates, &cache, &overrides).unwrap();
+        let packed = std::fs::read(cache.join("game.vnb")).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        let screens = bundle.screens().expect("screens override is packed");
+        assert_eq!(screens.help[0].title, "Keys");
+        assert!(!project_root.join("screens.json").exists());
+
+        // Empty collections with extras_order alone: no screens override, no bundle file.
+        let order_only = r#"{"screens_version":1,"extras_order":["jukebox","credits"]}"#;
+        let overrides = snapshot_overrides(&project, None, Some(order_only)).unwrap();
+        let cache2 = dir.join("preview-still").join("g2");
+        prepare_from_snapshot(&project_root, &templates, &cache2, &overrides).unwrap();
+        let packed = std::fs::read(cache2.join("game.vnb")).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        assert!(bundle.screens().is_none());
+
+        // Missing/null screens snapshot behaves the same as no content.
+        let overrides = snapshot_overrides(&project, None, None).unwrap();
+        let cache3 = dir.join("preview-still").join("g3");
+        prepare_from_snapshot(&project_root, &templates, &cache3, &overrides).unwrap();
+        let packed = std::fs::read(cache3.join("game.vnb")).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        assert!(bundle.screens().is_none());
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -169,6 +169,19 @@ describe("mock screens.json", () => {
     expect(result.written).not.toContain("screens.json");
     expect(result.removed).toContain("screens.json");
     expect(mockSavedScreens()).toBeNull();
+
+    // extras_order alone is not content: saving deletes screens.json and lists no file.
+    resetMock();
+    seedMock({ project, theme: null, screens, assets: [], issues: [] });
+    const orderOnly = {
+      screens_version: 1,
+      extras_order: ["jukebox", "achievements", "credits"],
+    };
+    expect(projectFileList(project, null, orderOnly)).not.toContain("screens.json");
+    const saved = await mockApi.projectSave({ project, theme: null, screens: orderOnly });
+    expect(saved.written).not.toContain("screens.json");
+    expect(saved.removed).toContain("screens.json");
+    expect(mockSavedScreens()).toBeNull();
   });
 
   it("validates screens content against project assets and variables", async () => {

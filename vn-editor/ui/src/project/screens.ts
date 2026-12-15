@@ -18,8 +18,7 @@ export function screensHaveContent(screens: Screens | null | undefined): boolean
       screens.help?.length ||
       screens.credits?.length ||
       screens.jukebox?.tracks?.length ||
-      screens.achievements?.length ||
-      screens.extras_order?.length,
+      screens.achievements?.length,
   );
 }
 
