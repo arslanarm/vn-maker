@@ -3274,6 +3274,8 @@ fn effects_current() -> vn_core::model::SceneEffects {
 
 struct BgTransition {
     from: String,
+    /// Frame of the old animated background captured when the transition started.
+    from_frame: Option<usize>,
     elapsed_ms: f64,
     duration_ms: f64,
     kind: vn_core::model::TransitionKind,
@@ -3297,10 +3299,12 @@ fn bg_transition_start(
     let active = !instant
         && transition.kind != vn_core::model::TransitionKind::None
         && transition.duration_ms > 0.0;
+    let from_frame = from.as_deref().and_then(bg_last_frame);
     BG_TRANSITION.with(|cell| {
         *cell.borrow_mut() = if active {
             from.map(|from| BgTransition {
                 from,
+                from_frame,
                 elapsed_ms: 0.0,
                 duration_ms: transition.duration_ms,
                 kind: transition.kind,
@@ -3314,6 +3318,18 @@ fn bg_transition_start(
             None
         };
     });
+}
+
+fn bg_last_frame(asset: &str) -> Option<usize> {
+    ANIM_PLAYBACK.with(|cell| {
+        let map = cell.borrow();
+        let (path, playback, _) = map.get("bg")?;
+        (path == asset).then_some(playback.frame)
+    })
+}
+
+fn bg_transition_from_frame() -> Option<usize> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.from_frame))
 }
 
 fn bg_transition_reset() {
@@ -3363,9 +3379,12 @@ fn bg_transition_finish() {
     BG_TRANSITION.with(|cell| *cell.borrow_mut() = None);
 }
 
+/// Draw one frame rect from `texture` (a static image or an animation atlas
+/// frame) through the cover/camera/transition composite pipeline.
 #[allow(clippy::too_many_arguments)]
-fn draw_cover_composited(
+fn draw_cover_frame_composited(
     texture: &Texture2D,
+    frame: Rect,
     sw: f32,
     sh: f32,
     world_w: f32,
@@ -3389,30 +3408,30 @@ fn draw_cover_composited(
     let mut tint = WHITE;
     tint.a = alpha;
     let mut dest_size = vec2(world_w * zoom, world_h * zoom);
-    let mut source = None;
+    let mut source = Some(frame);
     let mut dx = x;
     let mut dy = y;
     if let Some((f, dir)) = wipe {
         use vn_core::model::TransitionDirection as D;
-        let w = texture.width();
-        let h = texture.height();
+        let w = frame.w;
+        let h = frame.h;
         match dir.unwrap_or(D::Left) {
             D::Right => {
-                source = Some(Rect::new(w * (1.0 - f), 0.0, w * f, h));
+                source = Some(Rect::new(frame.x + w * (1.0 - f), frame.y, w * f, h));
                 dx = x + dest_size.x * (1.0 - f);
                 dest_size.x *= f;
             }
             D::Down => {
-                source = Some(Rect::new(0.0, 0.0, w, h * f));
+                source = Some(Rect::new(frame.x, frame.y, w, h * f));
                 dest_size.y *= f;
             }
             D::Up => {
-                source = Some(Rect::new(0.0, h * (1.0 - f), w, h * f));
+                source = Some(Rect::new(frame.x, frame.y + h * (1.0 - f), w, h * f));
                 dy = y + dest_size.y * (1.0 - f);
                 dest_size.y *= f;
             }
             _ => {
-                source = Some(Rect::new(0.0, 0.0, w * f, h));
+                source = Some(Rect::new(frame.x, frame.y, w * f, h));
                 dest_size.x *= f;
             }
         }
@@ -3830,6 +3849,19 @@ fn animation_frame(
     Some((texture, def, frame))
 }
 
+/// A non-advancing frame of an animation, used for the outgoing/frozen side.
+fn frozen_animation_frame(
+    bundle: &Bundle,
+    textures: &mut Textures,
+    asset: &str,
+    frame: Option<usize>,
+) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
+    let def = textures.animation(bundle, asset)?;
+    let index = frame.unwrap_or(0).min(def.frames.len().saturating_sub(1));
+    let texture = textures.ensure_atlas(bundle, &def.atlas)?;
+    Some((texture, def, index))
+}
+
 fn preload_scene_animations(
     bundle: &Bundle,
     project: &vn_core::Project,
@@ -4040,55 +4072,99 @@ fn draw_world(
         }
     }
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
-        if bg_anim.is_none() {
-            if let (Some(old_tex), Some(new_tex)) =
-                (textures.get(bundle, from), background.as_ref())
-            {
-                let old_world = match textures.get(bundle, from) {
-                    Some(t) => {
-                        let scale = (sw / t.width()).max(sh / t.height());
-                        (t.width() * scale, t.height() * scale)
-                    }
-                    None => (sw, sh),
-                };
-                draw_cover_composited(
-                    &old_tex,
-                    sw,
-                    sh,
-                    old_world.0,
-                    old_world.1,
-                    camera,
-                    shake_x,
-                    shake_y,
-                    c.old_alpha,
-                    c.old_offset,
-                    c.old_scale,
-                    None,
-                );
-                let bg_wipe = bg_transition_kind()
-                    .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
-                    .map(|f| {
-                        (
-                            f,
-                            scene_transition_direction().or(bg_transition_direction()),
-                        )
-                    });
-                draw_cover_composited(
-                    new_tex,
-                    sw,
-                    sh,
-                    world_w,
-                    world_h,
-                    camera,
-                    shake_x,
-                    shake_y,
-                    c.new_alpha,
-                    c.new_offset,
-                    c.new_scale,
-                    bg_wipe,
-                );
-                bg_composited = true;
-            }
+        // Outgoing side: static image, or a frozen frame for an animated old background.
+        let old_anim = if textures.animation(bundle, from).is_some() {
+            frozen_animation_frame(bundle, textures, from, bg_transition_from_frame())
+        } else {
+            None
+        };
+        let old_static = if old_anim.is_none() {
+            textures.get(bundle, from)
+        } else {
+            None
+        };
+        let old_draw = if let Some((tex, def, frame)) = &old_anim {
+            let (lw, lh) = def.logical_dimensions();
+            let scale = (sw / lw as f32).max(sh / lh as f32);
+            let f = &def.frames[*frame];
+            Some((
+                tex.clone(),
+                Rect::new(f.x as f32, f.y as f32, f.w as f32, f.h as f32),
+                lw as f32 * scale,
+                lh as f32 * scale,
+            ))
+        } else if let Some(tex) = &old_static {
+            let scale = (sw / tex.width()).max(sh / tex.height());
+            Some((
+                tex.clone(),
+                Rect::new(0.0, 0.0, tex.width(), tex.height()),
+                tex.width() * scale,
+                tex.height() * scale,
+            ))
+        } else {
+            None
+        };
+        // Incoming side: live each frame for animations so the clock keeps running.
+        let new_draw = if let Some((tex, def, frame)) = &bg_anim {
+            let f = &def.frames[*frame];
+            Some((
+                tex.clone(),
+                Rect::new(f.x as f32, f.y as f32, f.w as f32, f.h as f32),
+                world_w,
+                world_h,
+            ))
+        } else if let Some(tex) = &background {
+            Some((
+                tex.clone(),
+                Rect::new(0.0, 0.0, tex.width(), tex.height()),
+                world_w,
+                world_h,
+            ))
+        } else {
+            None
+        };
+        if let (Some((old_tex, old_rect, old_w, old_h)), Some((new_tex, new_rect, new_w, new_h))) =
+            (old_draw, new_draw)
+        {
+            draw_cover_frame_composited(
+                &old_tex,
+                old_rect,
+                sw,
+                sh,
+                old_w,
+                old_h,
+                camera,
+                shake_x,
+                shake_y,
+                c.old_alpha,
+                c.old_offset,
+                c.old_scale,
+                None,
+            );
+            let bg_wipe = bg_transition_kind()
+                .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
+                .map(|f| {
+                    (
+                        f,
+                        scene_transition_direction().or(bg_transition_direction()),
+                    )
+                });
+            draw_cover_frame_composited(
+                &new_tex,
+                new_rect,
+                sw,
+                sh,
+                new_w,
+                new_h,
+                camera,
+                shake_x,
+                shake_y,
+                c.new_alpha,
+                c.new_offset,
+                c.new_scale,
+                bg_wipe,
+            );
+            bg_composited = true;
         }
     }
     if !bg_composited {
@@ -8298,5 +8374,125 @@ mod tests {
         assert_eq!(run(false, 50.0, true), 0, "off resumes from new/start");
         assert_eq!(run(false, 50.0, true), 1, "off animates normally");
         assert_eq!(run(true, 50.0, true), first, "on snaps back to rest_frame");
+    }
+    #[test]
+    fn background_transition_keeps_incoming_animation_running_under_fade_and_slide() {
+        use crate::animation::{AnimationDef, InstantPhase, Playback};
+        use crate::player_transitions::{
+            background_pump_action, BackgroundPumpAction, Playback as TransitionPlayback,
+        };
+        use vn_core::model::{Easing, TransitionDirection, TransitionKind, TransitionPhase};
+        let manifest = parse_manifest(include_bytes!(
+            "../tests/fixtures/animations/animations.json"
+        ))
+        .expect("fixture manifest");
+        let def: AnimationDef = manifest
+            .animations
+            .get("assets/images/test.anim.json")
+            .expect("fixture entry")
+            .clone();
+        let asset = "assets/images/test.anim.json";
+        assert_eq!(
+            background_pump_action(false),
+            BackgroundPumpAction::StartTransition
+        );
+        for kind in [TransitionKind::Fade, TransitionKind::Slide] {
+            let tr = vn_core::transitions::ResolvedTransition {
+                kind,
+                duration_ms: 500.0,
+                easing: Easing::Linear,
+                direction: Some(TransitionDirection::Left),
+                phase: TransitionPhase::OutIn,
+                skippable: true,
+                ..Default::default()
+            };
+            let mut transition = TransitionPlayback::start(tr, false);
+            let mut incoming = Playback::start(&def);
+            let mut last_frame = incoming.frame;
+            let mut saw_advance = false;
+            let mut saw_live_side = false;
+            for _ in 0..4 {
+                transition.tick(100.0, false);
+                assert!(!transition.finished);
+                let composite = transition.composite();
+                if kind == TransitionKind::Fade {
+                    if composite.new_alpha > 0.0 && composite.new_alpha < 1.0 {
+                        saw_live_side = true;
+                    }
+                } else if composite.new_offset != (0.0, 0.0) {
+                    saw_live_side = true;
+                }
+                let tracked = Some((asset, &incoming, false));
+                let (next, _) = crate::animation::step_playback(
+                    tracked,
+                    asset,
+                    &def,
+                    InstantPhase::Running,
+                    false,
+                    false,
+                    100.0,
+                    true,
+                );
+                if next.frame != last_frame {
+                    saw_advance = true;
+                }
+                last_frame = next.frame;
+                incoming = next;
+            }
+            assert!(saw_live_side);
+            assert!(
+                saw_advance,
+                "incoming animated background frame must advance during {kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn scene_transition_keeps_incoming_sprite_slot_live_and_advancing() {
+        use crate::animation::{InstantPhase, Playback};
+        let manifest = parse_manifest(include_bytes!(
+            "../tests/fixtures/animations/animations.json"
+        ))
+        .expect("fixture manifest");
+        let def = manifest
+            .animations
+            .get("assets/images/test.anim.json")
+            .expect("fixture entry")
+            .clone();
+        let mut plan = crate::player_transitions::WorldPlan::default();
+        let (live_a, _) = plan.begin(false);
+        let (cur_a, old_a) = plan.begin(true);
+        assert_ne!(cur_a, old_a.expect("outgoing slot"));
+        let (cur_a2, old_a2) = plan.begin(true);
+        assert_eq!(
+            cur_a, cur_a2,
+            "incoming slot stays live across transition frames"
+        );
+        assert_eq!(old_a, old_a2, "outgoing capture stays frozen");
+        assert_ne!(live_a, cur_a);
+        let mut playback = Playback::start(&def);
+        let mut saw_advance = false;
+        for _ in 0..4 {
+            let ticked = playback.clone();
+            let tracked = Some(("assets/images/test.anim.json", &ticked, false));
+            let (next, _) = crate::animation::step_playback(
+                tracked,
+                "assets/images/test.anim.json",
+                &def,
+                InstantPhase::Running,
+                false,
+                false,
+                100.0,
+                true,
+            );
+            if next.frame != playback.frame {
+                saw_advance = true;
+            }
+            playback = next;
+        }
+        assert!(
+            saw_advance,
+            "incoming sprite animation advances during scene transition"
+        );
     }
 }
