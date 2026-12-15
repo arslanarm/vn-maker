@@ -1,4 +1,4 @@
-import { mockApi, mockAssetText, mockSavedProject } from "./mock";
+import { mockApi, mockAssetText, mockSavedProject, mockSavedScreens } from "./mock";
 import { tauriApi } from "./real";
 import type { EditorApi } from "./types";
 
@@ -15,6 +15,9 @@ if (api === mockApi) {
   (
     window as unknown as { __VN_MOCK_SAVED_PROJECT__?: () => unknown }
   ).__VN_MOCK_SAVED_PROJECT__ = mockSavedProject;
+  (
+    window as unknown as { __VN_MOCK_SAVED_SCREENS__?: () => unknown }
+  ).__VN_MOCK_SAVED_SCREENS__ = mockSavedScreens;
 }
 
 export type { EditorApi } from "./types";
