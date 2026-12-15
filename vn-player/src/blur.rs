@@ -162,12 +162,12 @@ void main() {
         material: Material,
         width: u32,
         height: u32,
-        rt_a: RenderTarget,
-        rt_b: RenderTarget,
     }
 
     thread_local! {
         static GPU: RefCell<Option<Gpu>> = const { RefCell::new(None) };
+        static BLUR_RTS: RefCell<Option<(u32, u32, RenderTarget, RenderTarget)>> =
+            const { RefCell::new(None) };
     }
 
     fn new_gpu(width: u32, height: u32) -> Option<Gpu> {
@@ -198,16 +198,11 @@ void main() {
                 return None;
             }
         };
-        let rt_a = render_target(w, h);
-        let rt_b = render_target(w, h);
-        rt_a.texture.set_filter(FilterMode::Linear);
-        rt_b.texture.set_filter(FilterMode::Linear);
+        let _ = (w, h);
         Some(Gpu {
             material,
             width,
             height,
-            rt_a,
-            rt_b,
         })
     }
 
@@ -235,12 +230,19 @@ void main() {
         if !ensure(sw, sh) {
             return false;
         }
-        GPU.with(|cell| {
-            let borrow = cell.borrow();
-            let g = borrow.as_ref().unwrap();
-            set_camera_for(g.rt_a.clone(), sw as f32, sh as f32);
-            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
-        });
+        let (w, h) = reduced_size(sw, sh);
+        let Some(rt_a) = acquire_rt(w, h) else {
+            return false;
+        };
+        let Some(rt_b) = acquire_rt(w, h) else {
+            release_rt_keep(w, h, rt_a);
+            return false;
+        };
+        rt_a.texture.set_filter(FilterMode::Linear);
+        rt_b.texture.set_filter(FilterMode::Linear);
+        set_camera_for(rt_a.clone(), sw as f32, sh as f32);
+        clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+        BLUR_RTS.with(|cell| *cell.borrow_mut() = Some((w, h, rt_a, rt_b)));
         true
     }
 
@@ -254,12 +256,15 @@ void main() {
         tint: [f32; 3],
         target: Option<&RenderTarget>,
     ) {
+        let Some((w, h, rt_a, rt_b)) = BLUR_RTS.with(|c| c.borrow_mut().take()) else {
+            return;
+        };
         GPU.with(|cell| {
             let borrow = cell.borrow();
-            let Some(g) = borrow.as_ref() else { return };
-            let (w, h) = reduced_size(sw, sh);
-            // Pass 1: horizontal blur rt_a -> rt_b.
-            set_camera_for(g.rt_b.clone(), w as f32, h as f32);
+            let Some(g) = borrow.as_ref() else {
+                return;
+            };
+            set_camera_for(rt_b.clone(), w as f32, h as f32);
             clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
             gl_use_material(&g.material);
             g.material
@@ -274,7 +279,7 @@ void main() {
             g.material.set_uniform("dim", 0.0_f32);
             g.material.set_uniform("copy_flip", 0.0_f32);
             draw_texture_ex(
-                &g.rt_a.texture,
+                &rt_a.texture,
                 0.0,
                 0.0,
                 WHITE,
@@ -283,7 +288,6 @@ void main() {
                     ..Default::default()
                 },
             );
-            // Pass 2: vertical blur rt_b -> screen/RT with colour effects.
             if let Some(rt) = target {
                 set_camera_for(rt.clone(), sw as f32, sh as f32);
             } else {
@@ -304,7 +308,7 @@ void main() {
             g.material.set_uniform("dim", effects.dim as f32);
             g.material.set_uniform("copy_flip", 0.0_f32);
             draw_texture_ex(
-                &g.rt_b.texture,
+                &rt_b.texture,
                 0.0,
                 0.0,
                 WHITE,
@@ -315,6 +319,8 @@ void main() {
             );
             gl_use_default_material();
         });
+        release_rt_keep(w, h, rt_a);
+        release_rt_keep(w, h, rt_b);
     }
 
     thread_local! {
@@ -336,8 +342,12 @@ void main() {
         })
     }
 
-    /// Return a render target to the shared pool for reuse by later transitions/blur.
-    pub fn release_rt(w: u32, h: u32, rt: RenderTarget) {
+    /// Release a transition render target: drop it so no full-res RT memory is
+    /// retained outside transitions.
+    pub fn release_rt(_w: u32, _h: u32, _rt: RenderTarget) {}
+
+    /// Return a reusable RT (blur's half-res pair) to the shared pool.
+    pub fn release_rt_keep(w: u32, h: u32, rt: RenderTarget) {
         if w < 2 || h < 2 {
             return;
         }
@@ -402,7 +412,7 @@ void main() {
 #[cfg(feature = "runtime")]
 pub use gpu::{
     acquire_rt, begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish,
-    release_rt,
+    release_rt, release_rt_keep,
 };
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):

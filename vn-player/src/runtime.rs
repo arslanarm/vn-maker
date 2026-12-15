@@ -4841,7 +4841,7 @@ thread_local! {
 }
 
 fn scene_transition_start(tr: vn_core::transitions::ResolvedTransition, instant: bool) {
-    SCENE_RTS.with(|c| *c.borrow_mut() = None);
+    release_scene_rts();
     if instant || tr.kind == vn_core::model::TransitionKind::None || tr.duration_ms <= 0.0 {
         SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
         release_scene_rts();
@@ -5683,6 +5683,78 @@ fn draw_world_content(
     }
 }
 
+fn snapshot_insert_states(
+    visual: &vn_core::story::VisualState,
+) -> Vec<vn_core::model::InsertState> {
+    visual
+        .insert_order
+        .iter()
+        .filter_map(|id| visual.inserts.get(id).cloned())
+        .collect()
+}
+
+fn snapshot_insert_anims(visual: &vn_core::story::VisualState) -> Vec<InsertAnim> {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+    snapshot_insert_states(visual)
+        .into_iter()
+        .map(|state| InsertAnim {
+            state,
+            trans: ElementTransition::start(
+                vn_core::transitions::ResolvedTransition::default(),
+                ElementContext::Insert,
+                ElementState::default(),
+                ElementState::default(),
+                true,
+            ),
+            exiting: false,
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_world_snapshot(
+    snap: &WorldSnapshot,
+    rt: &RenderTarget,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    persistent: &Persistent,
+    skip_mode: bool,
+    sw: f32,
+    sh: f32,
+) {
+    // Isolate all live animation/order state so rendering the frozen outgoing
+    // world neither sees the new scene's inserts/animations nor mutates them.
+    let saved_anims = SPRITE_ANIMS.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let saved_last = LAST_SPRITES.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let saved_inserts = INSERTS
+        .with(|c| std::mem::replace(&mut *c.borrow_mut(), snapshot_insert_anims(&snap.visual)));
+    draw_world_content(
+        &snap.visual,
+        &StoryScreen::Blank,
+        None,
+        fonts,
+        bundle,
+        textures,
+        theme,
+        layout,
+        persistent,
+        skip_mode,
+        sw,
+        sh,
+        Some(snap.camera),
+        snap.shake,
+        Some(snap.effects.clone()),
+        false,
+        Some(rt),
+    );
+    SPRITE_ANIMS.with(|c| *c.borrow_mut() = saved_anims);
+    LAST_SPRITES.with(|c| *c.borrow_mut() = saved_last);
+    INSERTS.with(|c| *c.borrow_mut() = saved_inserts);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_story_ui(
     screen: &StoryScreen,
@@ -5772,24 +5844,9 @@ fn draw_world(
                 let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
                 let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
                 if let (Some(snap), Some(rt)) = (snap, rt) {
-                    draw_world_content(
-                        &snap.visual,
-                        &StoryScreen::Blank,
-                        None,
-                        fonts,
-                        bundle,
-                        textures,
-                        theme,
-                        layout,
-                        persistent,
-                        skip_mode,
-                        sw,
-                        sh,
-                        Some(snap.camera),
-                        snap.shake,
-                        Some(snap.effects),
-                        false,
-                        Some(&rt),
+                    render_world_snapshot(
+                        &snap, &rt, fonts, bundle, textures, theme, layout, persistent, skip_mode,
+                        sw, sh,
                     );
                 }
                 SCENE_RTS.with(|c| {
@@ -12003,5 +12060,23 @@ mod tests {
             "failed auto-save leaves the previous auto slot"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn snapshot_insert_states_come_from_outgoing_visual() {
+        let mut visual = vn_core::story::VisualState::default();
+        visual.inserts.insert(
+            "pic".into(),
+            vn_core::model::InsertState {
+                insert: "pic".into(),
+                asset: Some("assets/images/old.png".into()),
+                ..Default::default()
+            },
+        );
+        visual.insert_order.push("pic".into());
+        let states = snapshot_insert_states(&visual);
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].insert, "pic");
+        assert_eq!(states[0].asset.as_deref(), Some("assets/images/old.png"));
     }
 }
