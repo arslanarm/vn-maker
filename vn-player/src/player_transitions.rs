@@ -209,6 +209,30 @@ pub fn pump_action(
     }
 }
 
+/// Navigation intent while a blocking transition is active.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransitionNav {
+    Rollback,
+    RollbackForward,
+}
+
+/// PageUp/wheel-up during a transition maps to Rollback; PageDown/wheel-down to
+/// RollbackForward (settle/refuse is then decided by rollback::step).
+pub fn transition_nav_action(page_up: bool, wheel: f32, page_down: bool) -> Option<TransitionNav> {
+    if page_up || wheel > 0.0 {
+        Some(TransitionNav::Rollback)
+    } else if page_down || wheel < 0.0 {
+        Some(TransitionNav::RollbackForward)
+    } else {
+        None
+    }
+}
+
+/// H toggles caption visibility: hidden captions are restored by the same key.
+pub fn caption_visibility_after_h(hidden: bool) -> bool {
+    !hidden
+}
+
 /// A click finishes blocking skippable work; non-skippable work ignores clicks.
 pub fn click_finishes(skippable: bool) -> bool {
     skippable
@@ -501,9 +525,55 @@ mod tests {
     }
 
     #[test]
+    fn background_fade_color_precedence() {
+        let step_color = Transition {
+            kind: Some(TransitionKind::Fade),
+            color: Some("#ff0000".into()),
+            ..Default::default()
+        };
+        let no_color = Transition {
+            kind: Some(TransitionKind::Fade),
+            ..Default::default()
+        };
+        let theme = Transition {
+            kind: Some(TransitionKind::Fade),
+            color: Some("#3366cc".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_transition(Some(&step_color), &theme).color,
+            "#ff0000"
+        );
+        assert_eq!(resolve_transition(Some(&no_color), &theme).color, "#3366cc");
+        assert_eq!(
+            resolve_transition(Some(&no_color), &Transition::default()).color,
+            "#000000"
+        );
+    }
+
+    #[test]
+    fn page_up_during_transition_requests_rollback() {
+        assert_eq!(
+            transition_nav_action(true, 0.0, false),
+            Some(TransitionNav::Rollback)
+        );
+        assert_eq!(
+            transition_nav_action(false, 1.0, false),
+            Some(TransitionNav::Rollback)
+        );
+        assert_eq!(
+            transition_nav_action(false, 0.0, true),
+            Some(TransitionNav::RollbackForward)
+        );
+        assert_eq!(transition_nav_action(false, 0.0, false), None);
+    }
+
+    #[test]
     fn click_finishes_rule() {
         assert!(click_finishes(true));
         assert!(!click_finishes(false));
+        assert!(caption_visibility_after_h(false));
+        assert!(!caption_visibility_after_h(true));
     }
 
     #[test]
