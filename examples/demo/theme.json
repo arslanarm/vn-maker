@@ -210,7 +210,14 @@
       "extras": "Экстра",
       "help": "Справка",
       "credits": "Титры",
-      "achievements": "Достижения"
+      "achievements": "Достижения",
+      "jukebox": "Музыка",
+      "jukebox_now_playing": "Сейчас играет",
+      "jukebox_play": "Играть",
+      "jukebox_stop": "Стоп",
+      "jukebox_prev": "Назад",
+      "jukebox_next": "Вперёд",
+      "jukebox_loop": "Повтор"
     },
     "quick": {
       "backlog": "История",
@@ -760,6 +767,66 @@
         "color": "#fbe8d0"
       },
       "scroll_speed": 40.0
+    },
+    "jukebox": {
+      "transport_style": {
+        "variant": "box",
+        "normal": {
+          "color": "#3a1e2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#8a5a6a",
+            "width": 2.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#ffcf8a",
+            "width": 2.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "border": {
+            "color": "#ffcf8a",
+            "width": 2.0
+          }
+        },
+        "disabled": {
+          "color": "#2a1420",
+          "opacity": 0.4,
+          "border": {
+            "color": "#5a3a44",
+            "width": 2.0
+          }
+        },
+        "text": {
+          "font": "ui",
+          "size": 18.0,
+          "color": "#fbe8d0",
+          "line_spacing": 0.0
+        },
+        "sounds": {
+          "hover": null,
+          "click": "assets/audio/ui_click.ogg"
+        }
+      },
+      "progress": {
+        "track_color": "#3a1e2a",
+        "track_height": 8.0,
+        "fill_color": "#ffcf8a",
+        "knob_color": "#fbe8d0",
+        "knob_size": 16.0
+      },
+      "now_playing_style": {
+        "font": "ui",
+        "size": 22.0,
+        "color": "#ffcf8a",
+        "line_spacing": 0.0
+      }
     }
   }
 }

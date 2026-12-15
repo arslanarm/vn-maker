@@ -958,7 +958,14 @@
       "extras": "Extras",
       "help": "Help",
       "credits": "Credits",
-      "achievements": "Achievements"
+      "achievements": "Achievements",
+      "jukebox": "Jukebox",
+      "jukebox_now_playing": "Now playing",
+      "jukebox_play": "Play",
+      "jukebox_stop": "Stop",
+      "jukebox_prev": "Prev",
+      "jukebox_next": "Next",
+      "jukebox_loop": "Loop"
     },
     "quick": {
       "back": "Back",

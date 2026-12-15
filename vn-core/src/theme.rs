@@ -2575,6 +2575,15 @@ pub struct MenuStrings {
     pub credits: String,
     /// Label for the Achievements tab in the Extras screen.
     pub achievements: String,
+    /// Label for the Jukebox tab in the Extras screen.
+    pub jukebox: String,
+    /// Prefix before the playing track title.
+    pub jukebox_now_playing: String,
+    pub jukebox_play: String,
+    pub jukebox_stop: String,
+    pub jukebox_prev: String,
+    pub jukebox_next: String,
+    pub jukebox_loop: String,
 }
 
 impl Default for MenuStrings {
@@ -2595,6 +2604,13 @@ impl Default for MenuStrings {
             help: "Help".into(),
             credits: "Credits".into(),
             achievements: "Achievements".into(),
+            jukebox: "Jukebox".into(),
+            jukebox_now_playing: "Now playing".into(),
+            jukebox_play: "Play".into(),
+            jukebox_stop: "Stop".into(),
+            jukebox_prev: "Prev".into(),
+            jukebox_next: "Next".into(),
+            jukebox_loop: "Loop".into(),
         }
     }
 }
@@ -4256,6 +4272,16 @@ impl<'a> Validator<'a> {
             ("menu.help", &strings.menu.help),
             ("menu.credits", &strings.menu.credits),
             ("menu.achievements", &strings.menu.achievements),
+            ("menu.jukebox", &strings.menu.jukebox),
+            (
+                "menu.jukebox_now_playing",
+                &strings.menu.jukebox_now_playing,
+            ),
+            ("menu.jukebox_play", &strings.menu.jukebox_play),
+            ("menu.jukebox_stop", &strings.menu.jukebox_stop),
+            ("menu.jukebox_prev", &strings.menu.jukebox_prev),
+            ("menu.jukebox_next", &strings.menu.jukebox_next),
+            ("menu.jukebox_loop", &strings.menu.jukebox_loop),
             ("quick.show_hotspots", &strings.quick.show_hotspots),
             ("quick.hint", &strings.quick.hint),
             ("quick.menu", &strings.quick.menu),
