@@ -9,6 +9,10 @@ import { clientPointToNormalized, deletePolygonVertex, normalizedRect, stampBoun
 import { issueText } from "../problems/translate";
 import type { Issue } from "../gen/Issue";
 
+type HotspotData = NonNullable<Extract<Step, { type: "hotspots" }>["hotspots"]>[number];
+type HotspotViewData = NonNullable<Extract<Step, { type: "hotspots" }>["views"]>[number];
+type HotspotAreaData = NonNullable<HotspotData["area"]>;
+
 const SNAP = 100;
 const snapPoint = (p: NormalizedPoint): NormalizedPoint => ({
   x: Math.round(p.x * SNAP) / SNAP,
@@ -40,17 +44,19 @@ export function HotspotEditOverlay({
   const stage = useRef<HTMLDivElement | null>(null);
   const drag = useRef<DragState | null>(null);
   const undoStack = useRef<Step[]>([]);
-  const [preview, setPreview] = useState<{ index: number; area: any } | null>(null);
-  const previewRef = useRef<{ index: number; area: any } | null>(null);
-  const updatePreview = (value: { index: number; area: any } | null) => {
+  const [preview, setPreview] = useState<{ index: number; area: HotspotAreaData } | null>(null);
+  const previewRef = useRef<{ index: number; area: HotspotAreaData } | null>(null);
+  const suppressClick = useRef(false);
+  const addTimer = useRef<number | null>(null);
+  const updatePreview = (value: { index: number; area: HotspotAreaData } | null) => {
     previewRef.current = value;
     setPreview(value);
   };
-  const raw = step as any;
-  const views = raw.views as any[] | undefined;
+  const raw = step;
+  const views: HotspotViewData[] | undefined = raw.views?.length ? raw.views : undefined;
   const hasViews = Boolean(views?.length);
   const listPrefix = hasViews ? `views[${viewIndex}].hotspots` : "hotspots";
-  const list: any[] = (hasViews ? views?.[viewIndex]?.hotspots : raw.hotspots) ?? [];
+  const list: HotspotData[] = (hasViews ? views?.[viewIndex]?.hotspots : raw.hotspots) ?? [];
   const active = edit.stepId === step.id && edit.index != null && edit.index >= 0 && edit.index < list.length && edit.path === listPrefix ? edit : null;
   const selectedIndex = active?.index ?? null;
   const tool = active?.tool ?? "select";
@@ -60,6 +66,13 @@ export function HotspotEditOverlay({
   const norm = (clientX: number, clientY: number): NormalizedPoint => {
     const bounds = stageBounds();
     return bounds ? snapPoint(clientPointToNormalized(bounds, clientX, clientY)) : { x: 0, y: 0 };
+  };
+  const areaFromCurrent = (index: number): HotspotAreaData | null => {
+    const current = currentStep();
+    if (!current) return null;
+    const rawCurrent = current as { views?: HotspotViewData[]; hotspots?: HotspotData[] };
+    const listCurrent = hasViews ? rawCurrent.views?.[viewIndex]?.hotspots : rawCurrent.hotspots;
+    return (listCurrent?.[index]?.area as HotspotAreaData | null | undefined) ?? null;
   };
   const currentStep = (): Extract<Step, { type: "hotspots" }> | null => {
     const current = useEditor.getState().snapshot?.project.scenes[scene.id]?.steps[stepIndex];
@@ -79,6 +92,8 @@ export function HotspotEditOverlay({
     useEditor.getState().updateStep(scene.id, stepIndex, previous);
     updatePreview(null);
   };
+
+  useEffect(() => () => { if (addTimer.current != null) window.clearTimeout(addTimer.current); }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -170,6 +185,7 @@ export function HotspotEditOverlay({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
+      window.setTimeout(() => { suppressClick.current = false; }, 0);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -178,11 +194,14 @@ export function HotspotEditOverlay({
   function startPointDrag(index: number, pointIndex: number, event: React.PointerEvent) {
     event.stopPropagation();
     event.preventDefault();
+    suppressClick.current = true;
+    if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
     const area = shapeArea(index);
     if (!area || area.kind !== "polygon") return;
     if (event.altKey) {
       const points = deletePolygonVertex(area.points, pointIndex);
       if (points) commit(index, { area: { kind: "polygon", points } });
+      window.setTimeout(() => { suppressClick.current = false; }, 0);
       return;
     }
     const move = (ev: PointerEvent) => {
@@ -194,6 +213,7 @@ export function HotspotEditOverlay({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
+      window.setTimeout(() => { suppressClick.current = false; }, 0);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -219,11 +239,19 @@ export function HotspotEditOverlay({
 
   function beginPolygonAdd(event: React.MouseEvent) {
     if (tool !== "polygon" || selectedIndex == null) return;
-    if ((event.target as Element).closest(".hotspot-edit-control")) return;
-    const base = selectedArea?.kind === "polygon" ? selectedArea.points : [];
-    if (base.length >= 64) return;
+    if (suppressClick.current) { suppressClick.current = false; return; }
+    if ((event.target as Element).closest(".hotspot-edit-control, .hotspot-edit-handle")) return;
+    if (event.detail > 1) return;
+    if (addTimer.current != null) window.clearTimeout(addTimer.current);
     const point = norm(event.clientX, event.clientY);
-    commit(selectedIndex, { area: { kind: "polygon", points: [...base, point] }, target: null });
+    const index = selectedIndex;
+    addTimer.current = window.setTimeout(() => {
+      addTimer.current = null;
+      const latest = areaFromCurrent(index);
+      const base = latest?.kind === "polygon" ? latest.points : [];
+      if (base.length >= 64) return;
+      commit(index, { area: { kind: "polygon", points: [...base, point] }, target: null });
+    }, 180);
   }
 
   const interactive = tool === "rect" || tool === "polygon";
@@ -237,7 +265,12 @@ export function HotspotEditOverlay({
       data-tool={tool}
       onPointerDown={beginRectDraw}
       onClick={beginPolygonAdd}
-      onDoubleClick={() => { if (tool === "polygon") setTool("select"); }}
+      onDoubleClick={() => {
+        if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
+        suppressClick.current = true;
+        window.setTimeout(() => { suppressClick.current = false; }, 0);
+        if (tool === "polygon") setTool("select");
+      }}
     >
       {active && (
         <div className="hotspot-edit-controls hotspot-edit-control">
@@ -279,60 +312,48 @@ export function HotspotEditOverlay({
             </polygon>
           );
         })}
-        {selectedIndex != null && selectedArea && (
-          <>
-            {selectedArea.kind === "rect" ? (
-              <>
-                {([[selectedArea.x, selectedArea.y], [selectedArea.x + selectedArea.w, selectedArea.y], [selectedArea.x + selectedArea.w, selectedArea.y + selectedArea.h], [selectedArea.x, selectedArea.y + selectedArea.h]] as [number, number][]).map(([hx, hy], handle) => (
-                  <circle
-                    key={handle}
-                    className="hotspot-edit-handle"
-                    data-handle={handle}
-                    cx={hx}
-                    cy={hy}
-                    r={0.018}
-                    vectorEffect="non-scaling-stroke"
-                    onPointerDown={(event) => startResize(selectedIndex, handle, event)}
-                  />
-                ))}
-                <circle
-                  className="hotspot-edit-handle move"
-                  data-testid="hotspot-move-handle"
-                  cx={selectedArea.x + selectedArea.w / 2}
-                  cy={selectedArea.y}
-                  r={0.018}
-                  vectorEffect="non-scaling-stroke"
-                  onPointerDown={(event) => startMove(selectedIndex, event)}
-                />
-              </>
-            ) : (
-              <>
-                {selectedArea.points.map((point: NormalizedPoint, pi: number) => (
-                  <circle
-                    key={pi}
-                    className="hotspot-edit-handle point"
-                    data-point={pi}
-                    cx={point.x}
-                    cy={point.y}
-                    r={0.016}
-                    vectorEffect="non-scaling-stroke"
-                    onPointerDown={(event) => startPointDrag(selectedIndex, pi, event)}
-                  />
-                ))}
-                <circle
-                  className="hotspot-edit-handle move"
-                  data-testid="hotspot-move-handle"
-                  cx={(stampBounds({ kind: "polygon", points: selectedArea.points }).x + stampBounds({ kind: "polygon", points: selectedArea.points }).w / 2)}
-                  cy={stampBounds({ kind: "polygon", points: selectedArea.points }).y}
-                  r={0.016}
-                  vectorEffect="non-scaling-stroke"
-                  onPointerDown={(event) => startMove(selectedIndex, event)}
-                />
-              </>
-            )}
-          </>
-        )}
       </svg>
+      {selectedIndex != null && selectedArea && selectedArea.kind === "rect" && (
+        <>
+          {([[selectedArea.x, selectedArea.y], [selectedArea.x + selectedArea.w, selectedArea.y], [selectedArea.x + selectedArea.w, selectedArea.y + selectedArea.h], [selectedArea.x, selectedArea.y + selectedArea.h]] as [number, number][]).map(([hx, hy], handle) => (
+            <div
+              key={handle}
+              className="hotspot-edit-handle"
+              data-handle={handle}
+              style={{ left: `${hx * 100}%`, top: `${hy * 100}%` }}
+              onPointerDown={(event) => startResize(selectedIndex, handle, event)}
+            />
+          ))}
+          <div
+            className="hotspot-edit-handle move"
+            data-testid="hotspot-move-handle"
+            style={{ left: `${(selectedArea.x + selectedArea.w / 2) * 100}%`, top: `${selectedArea.y * 100}%` }}
+            onPointerDown={(event) => startMove(selectedIndex, event)}
+          />
+        </>
+      )}
+      {selectedIndex != null && selectedArea && selectedArea.kind === "polygon" && (
+        <>
+          {selectedArea.points.map((point: NormalizedPoint, pi: number) => (
+            <div
+              key={pi}
+              className="hotspot-edit-handle point"
+              data-point={pi}
+              style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
+              onPointerDown={(event) => startPointDrag(selectedIndex, pi, event)}
+            />
+          ))}
+          <div
+            className="hotspot-edit-handle move"
+            data-testid="hotspot-move-handle"
+            style={{
+              left: `${(stampBounds({ kind: "polygon", points: selectedArea.points }).x + stampBounds({ kind: "polygon", points: selectedArea.points }).w / 2) * 100}%`,
+              top: `${stampBounds({ kind: "polygon", points: selectedArea.points }).y * 100}%`,
+            }}
+            onPointerDown={(event) => startMove(selectedIndex, event)}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -84,18 +84,21 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
   await item.getByTestId("hotspot-draw-polygon").click();
   const overlay = page.getByTestId("hotspot-edit-overlay");
   await expect(overlay).toHaveAttribute("data-tool", "polygon");
+  await overlay.scrollIntoViewIfNeeded();
   const handle = overlay.locator('.hotspot-edit-handle.point[data-point="0"]');
   await expect(handle).toBeVisible({ timeout: 8000 });
   const sb = await overlay.boundingBox();
-  if (!sb) throw new Error("no handles");
-  await handle.evaluate((el) => {
-    const overlayEl = el.closest(".hotspot-edit-overlay")!;
-    const r = overlayEl.getBoundingClientRect();
-    const pt = (fx: number, fy: number) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, bubbles: true, pointerId: 1 });
-    el.dispatchEvent(new PointerEvent("pointerdown", pt(0.1, 0.1)));
-    window.dispatchEvent(new PointerEvent("pointermove", pt(0.6, 0.6)));
-    window.dispatchEvent(new PointerEvent("pointerup", pt(0.6, 0.6)));
+  const hb = await handle.boundingBox();
+  if (!sb || !hb) throw new Error("no handles");
+  const beforePoints = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
   });
+  await handle.hover();
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sb.x + sb.width * 0.6, sb.y + sb.height * 0.6, { steps: 8 });
+  await page.mouse.up();
   await expect.poll(async () => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points[0].x;
@@ -107,12 +110,13 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
   });
   expect(first.x).toBeGreaterThan(0.5);
   expect(first.y).toBeGreaterThan(0.5);
-  // Click on empty background adds a point while polygon tool is active.
-  await overlay.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    el.dispatchEvent(new MouseEvent("click", { clientX: r.left + r.width * 0.3, clientY: r.top + r.height * 0.8, bubbles: true }));
-  });
-  await expect.poll(async () => (await item.locator(".hotspot-points .row").count())).toBe(4);
+  await expect.poll(async () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  })).toBe(beforePoints);
+  // Real click on empty background adds a point while polygon tool is active.
+  await page.mouse.click(sb.x + sb.width * 0.3, sb.y + sb.height * 0.8);
+  await expect.poll(async () => (await item.locator(".hotspot-points .row").count())).toBe(beforePoints + 1);
   const add = item.getByTestId("hotspot-add-point");
   for (let i = 0; i < 60; i += 1) await add.click();
   await expect(add).toBeDisabled();
@@ -123,16 +127,18 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
   });
   const last = overlay.locator(".hotspot-edit-handle.point").last();
-  await last.evaluate((el) => {
-    const r = el.closest(".hotspot-edit-overlay")!.getBoundingClientRect();
-    el.dispatchEvent(new PointerEvent("pointerdown", { altKey: true, clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5, bubbles: true, pointerId: 1 }));
-  });
+  await last.click({ modifiers: ["Alt"] });
   await expect.poll(async () => page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
   })).toBe(before - 1);
-  await overlay.evaluate((el) => el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  await page.waitForTimeout(250);
+  await page.mouse.dblclick(sb.x + sb.width * 0.15, sb.y + sb.height * 0.85);
   await expect(overlay).toHaveAttribute("data-tool", "select");
+  await expect.poll(async () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  })).toBe(before - 1);
 });
 
 test("view nav arrow switches view, hint/show-all work, once hides, target stamp sets sprite", async ({ page }) => {
