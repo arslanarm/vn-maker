@@ -5,7 +5,8 @@
 use crate::layout::{Area, UiLayout};
 use vn_core::theme::{
     Align, ButtonStyle, CardStyle, CheckboxStyle, CloseButton, Decoration, DecorationAnchor,
-    GridSpec, LogoReflection, Side, SideTab, SliderStyle, TextSpec, Watermark,
+    GridSpec, LogoReflection, Side, SideTab, SliderStyle, TabBarSpec, TabOrientation, TextSpec,
+    Watermark,
 };
 
 pub fn to_rect(area: Area) -> macroquad::prelude::Rect {
@@ -218,6 +219,55 @@ pub fn checkbox_switch_rect(row: Area, style: &CheckboxStyle, layout: &UiLayout)
         w: layout.w(style.width),
         h: layout.h(style.height),
     }
+}
+
+/// Tab rectangles in tab order. `widths` are measured label widths in pixels;
+/// horizontal tabs flow left→right, vertical top→bottom, with `gap` theme units.
+pub fn tab_bar_rects(
+    area: Area,
+    spec: &TabBarSpec,
+    widths: &[f32],
+    layout: &UiLayout,
+) -> Vec<Area> {
+    let pos = spec
+        .position
+        .unwrap_or(vn_core::theme::Point { x: 0.0, y: 0.0 });
+    let start_x = area.x + area.w * pos.x as f32;
+    let start_y = area.y + area.h * pos.y as f32;
+    let pad = layout.w(16.0);
+    let mut out = Vec::with_capacity(widths.len());
+    match spec.orientation {
+        TabOrientation::Horizontal => {
+            let h = layout.h(spec.style.text.size * 1.8).max(layout.h(32.0));
+            let gap = layout.w(spec.gap);
+            let mut x = start_x;
+            for w in widths {
+                out.push(Area {
+                    x,
+                    y: start_y,
+                    w: w + pad * 2.0,
+                    h,
+                });
+                x += w + pad * 2.0 + gap;
+            }
+        }
+        TabOrientation::Vertical => {
+            let w = widths.iter().copied().fold(0.0_f32, f32::max) + pad * 2.0;
+            let h = layout.h(spec.style.text.size * 1.6).max(layout.h(30.0));
+            let gap = layout.h(spec.gap);
+            let mut y = start_y;
+            for _ in widths {
+                out.push(Area {
+                    x: start_x,
+                    y,
+                    w,
+                    h,
+                });
+                y += h + gap;
+            }
+        }
+    }
+    out
 }
 
 /// Layout of a card's inner blocks: thumbnail, title, preview, time.
@@ -444,5 +494,46 @@ mod tests {
             assert!(c.thumb.x >= c.content.x && c.thumb.y >= c.content.y);
             assert!(c.title.x >= c.content.x);
         }
+    }
+    #[test]
+    fn tab_bar_geometry_is_horizontal_and_vertical_and_focus_skips_disabled() {
+        use vn_core::theme::{ButtonStyle, TabItem};
+        for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+            let lay = layout(w, h, Scaling::Stretch);
+            let area = Area {
+                x: 0.0,
+                y: 0.0,
+                w,
+                h,
+            };
+            let mut spec = TabBarSpec::default();
+            spec.style = ButtonStyle {
+                variant: vn_core::theme::ButtonVariant::Text,
+                ..ButtonStyle::default()
+            };
+            spec.gap = 10.0;
+            spec.items = vec![
+                TabItem {
+                    id: "a".into(),
+                    label_key: "A".into(),
+                },
+                TabItem {
+                    id: "b".into(),
+                    label_key: "B".into(),
+                },
+            ];
+            let hrects = tab_bar_rects(area, &spec, &[80.0, 60.0], &lay);
+            assert_eq!(hrects.len(), 2);
+            assert!(hrects[1].x >= hrects[0].x + hrects[0].w);
+            assert!((hrects[1].y - hrects[0].y).abs() < 1e-4);
+            spec.orientation = TabOrientation::Vertical;
+            let vrects = tab_bar_rects(area, &spec, &[80.0, 60.0], &lay);
+            assert!(vrects[1].y >= vrects[0].y + vrects[0].h);
+            assert!((vrects[1].x - vrects[0].x).abs() < 1e-4);
+        }
+        let enabled = [true, false, true];
+        assert_eq!(tab_focus_next(&enabled, 0, true), Some(2));
+        assert_eq!(tab_focus_next(&enabled, 2, true), Some(0));
+        assert_eq!(tab_focus_next(&enabled, 2, false), Some(0));
     }
 }

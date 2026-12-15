@@ -1694,6 +1694,8 @@ pub struct SaveSlots {
     pub layout: SaveLayout,
     pub columns: u32,
     pub rows: u32,
+    #[serde(default)]
+    pub grid: GridSpec,
     pub pages: SavePages,
     pub card: CardStyle,
 }
@@ -1705,6 +1707,7 @@ impl Default for SaveSlots {
             layout: SaveLayout::List,
             columns: 1,
             rows: 3,
+            grid: GridSpec::default(),
             pages: SavePages::default(),
             card: CardStyle::default(),
         }
