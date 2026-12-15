@@ -98,6 +98,67 @@ mod tests {
     }
 }
 
+/// Pure bounded pool keyed by `(width, height)`. `trim_at_frame_start` returns
+/// entries over the per-size cap so the caller can drop them at a safe point.
+pub struct RtPoolCore<T> {
+    free: Vec<(u32, u32, T)>,
+    max_per_size: usize,
+}
+
+impl<T> Default for RtPoolCore<T> {
+    fn default() -> Self {
+        RtPoolCore {
+            free: Vec::new(),
+            max_per_size: 2,
+        }
+    }
+}
+
+impl<T> RtPoolCore<T> {
+    pub fn new(max_per_size: usize) -> Self {
+        RtPoolCore {
+            free: Vec::new(),
+            max_per_size: max_per_size.max(1),
+        }
+    }
+    pub fn acquire(&mut self, w: u32, h: u32) -> Option<T> {
+        let pos = self
+            .free
+            .iter()
+            .position(|(pw, ph, _)| *pw == w && *ph == h)?;
+        Some(self.free.remove(pos).2)
+    }
+    pub fn release(&mut self, w: u32, h: u32, item: T) {
+        self.free.push((w, h, item));
+    }
+    /// Drop entries above `max_per_size` for each size; called at frame start.
+    pub fn trim_at_frame_start(&mut self) -> Vec<T> {
+        let mut keep: Vec<(u32, u32, T)> = Vec::new();
+        let mut dropped = Vec::new();
+        let mut counts: std::collections::HashMap<(u32, u32), usize> =
+            std::collections::HashMap::new();
+        // Keep the most recently released entries for each size.
+        for (w, h, item) in self.free.drain(..).rev() {
+            let c = counts.entry((w, h)).or_insert(0);
+            if *c < self.max_per_size {
+                *c += 1;
+                keep.push((w, h, item));
+            } else {
+                dropped.push(item);
+            }
+        }
+        keep.reverse();
+        self.free = keep;
+        dropped
+    }
+    pub fn free_count(&self, w: u32, h: u32) -> usize {
+        self.free
+            .iter()
+            .filter(|(pw, ph, _)| *pw == w && *ph == h)
+            .count()
+    }
+}
+
 #[cfg(feature = "runtime")]
 mod gpu {
     use super::{reduced_size, BlurSettings, MAX_RADIUS};
@@ -324,7 +385,8 @@ void main() {
     }
 
     thread_local! {
-        static RT_POOL: RefCell<Vec<(u32, u32, RenderTarget)>> = const { RefCell::new(Vec::new()) };
+        static RT_POOL: RefCell<super::RtPoolCore<RenderTarget>> =
+            RefCell::new(super::RtPoolCore::default());
     }
 
     /// Acquire a render target of `(w, h)` from the shared pool (or allocate one).
@@ -333,29 +395,30 @@ void main() {
             return None;
         }
         RT_POOL.with(|cell| {
-            let mut pool = cell.borrow_mut();
-            if let Some(pos) = pool.iter().position(|(pw, ph, _)| *pw == w && *ph == h) {
-                let (_, _, rt) = pool.remove(pos);
-                return Some(rt);
-            }
-            Some(render_target(w, h))
+            cell.borrow_mut()
+                .acquire(w, h)
+                .or_else(|| Some(render_target(w, h)))
         })
     }
 
-    /// Release a transition render target: drop it so no full-res RT memory is
-    /// retained outside transitions.
-    pub fn release_rt(_w: u32, _h: u32, _rt: RenderTarget) {}
-
-    /// Return a reusable RT (blur's half-res pair) to the shared pool.
-    pub fn release_rt_keep(w: u32, h: u32, rt: RenderTarget) {
+    /// Return an RT to the shared pool (bounded by size on the next frame start).
+    pub fn release_rt(w: u32, h: u32, rt: RenderTarget) {
         if w < 2 || h < 2 {
             return;
         }
+        RT_POOL.with(|cell| cell.borrow_mut().release(w, h, rt));
+    }
+
+    pub fn release_rt_keep(w: u32, h: u32, rt: RenderTarget) {
+        release_rt(w, h, rt);
+    }
+
+    /// Drop excess free RTs above 2 per size at a safe point (frame start).
+    pub fn trim_rt_pool() {
         RT_POOL.with(|cell| {
-            let mut pool = cell.borrow_mut();
-            if pool.len() < 4 {
-                pool.push((w, h, rt));
-            }
+            let dropped = cell.borrow_mut().trim_at_frame_start();
+            // `dropped` are destroyed here, before any draw calls of the frame.
+            drop(dropped);
         });
     }
 
@@ -412,7 +475,7 @@ void main() {
 #[cfg(feature = "runtime")]
 pub use gpu::{
     acquire_rt, begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish,
-    release_rt, release_rt_keep,
+    release_rt, release_rt_keep, trim_rt_pool,
 };
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):
@@ -430,6 +493,23 @@ pub fn opaque_copy_alpha(_texture_alpha: f32) -> f32 {
 #[cfg(test)]
 mod alpha_regression_tests {
     use super::*;
+
+    #[test]
+    fn rt_pool_reuses_and_trims_per_size() {
+        let mut pool: RtPoolCore<u32> = RtPoolCore::new(2);
+        pool.release(100, 50, 7);
+        assert_eq!(pool.acquire(100, 50), Some(7));
+        for id in 1..=3 {
+            pool.release(10, 10, id);
+        }
+        assert_eq!(pool.free_count(10, 10), 3);
+        let dropped = pool.trim_at_frame_start();
+        assert_eq!(dropped, vec![1]); // oldest excess dropped at frame start
+        assert_eq!(pool.free_count(10, 10), 2);
+        assert_eq!(pool.acquire(10, 10), Some(2));
+        assert_eq!(pool.acquire(10, 10), Some(3));
+        assert_eq!(pool.acquire(10, 10), None);
+    }
 
     #[test]
     fn dissolve_rt_alpha_drop_is_neutralized_by_opaque_copy() {

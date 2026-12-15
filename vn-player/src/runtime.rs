@@ -5729,6 +5729,7 @@ fn render_world_snapshot(
     // world neither sees the new scene's inserts/animations nor mutates them.
     let saved_anims = SPRITE_ANIMS.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let saved_last = LAST_SPRITES.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let saved_order = LAST_ORDER.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let saved_inserts = INSERTS
         .with(|c| std::mem::replace(&mut *c.borrow_mut(), snapshot_insert_anims(&snap.visual)));
     draw_world_content(
@@ -5752,6 +5753,7 @@ fn render_world_snapshot(
     );
     SPRITE_ANIMS.with(|c| *c.borrow_mut() = saved_anims);
     LAST_SPRITES.with(|c| *c.borrow_mut() = saved_last);
+    LAST_ORDER.with(|c| *c.borrow_mut() = saved_order);
     INSERTS.with(|c| *c.borrow_mut() = saved_inserts);
 }
 
@@ -5822,6 +5824,7 @@ fn draw_world(
     sw: f32,
     sh: f32,
 ) {
+    crate::blur::trim_rt_pool();
     let sw_u = sw.round().max(1.0) as u32;
     let sh_u = sh.round().max(1.0) as u32;
     let hotspot_keep = crate::hotspots::hotspots_active(story)
