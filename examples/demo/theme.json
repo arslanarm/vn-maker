@@ -203,7 +203,8 @@
       "loaded_quick_save": "Быстрая загрузка",
       "no_saved_game": "Сохранений пока нет",
       "saved_slot": "Сохранено в слот {slot}",
-      "empty_slot": "Слот {slot} пуст"
+      "empty_slot": "Слот {slot} пуст",
+      "achievement": "Достижение получено: {title}"
     },
     "title": {
       "subtitle": "Демо VN-Maker"

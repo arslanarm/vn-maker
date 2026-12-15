@@ -1014,7 +1014,8 @@
       "loaded_quick_save": "Loaded quick save",
       "no_saved_game": "No saved game yet",
       "saved_slot": "Saved to slot {slot}",
-      "empty_slot": "Slot {slot} is empty"
+      "empty_slot": "Slot {slot} is empty",
+      "achievement": "Achievement unlocked: {title}"
     },
     "title": {
       "subtitle": "VN-Maker"
