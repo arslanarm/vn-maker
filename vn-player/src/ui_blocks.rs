@@ -618,6 +618,16 @@ mod tests {
                     &lay,
                 );
                 assert_eq!(g.rows.len(), 8);
+                // Menus keep theme sizes; scaling heading/hint emulates larger
+                // theme font sizes (text_scale itself only affects story text).
+                let heading_size = (34.0 * scale) as f32;
+                let hint_size = (18.0 * scale) as f32;
+                let heading_baseline = g.heading.y + heading_size;
+                let hint_baseline = g.hint.y + hint_size;
+                assert!(heading_baseline - heading_size * 0.8 >= g.heading.y);
+                assert!(heading_baseline <= g.heading.y + g.heading.h);
+                assert!(hint_baseline - hint_size * 0.8 >= g.hint.y);
+                assert!(hint_baseline <= g.hint.y + g.hint.h);
                 for (i, row) in g.rows.iter().enumerate() {
                     assert!(
                         row.y >= g.heading.y + g.heading.h

@@ -6755,12 +6755,13 @@ fn draw_settings(
         theme.menus.background_opacity,
     );
     let geometry = settings_geometry(theme, layout);
+    let heading_baseline = geometry.heading.y + layout.font_size(theme.menus.heading.size) as f32;
     draw_menu_text(
         &theme.strings.headings.settings,
         &theme.menus.heading,
         fonts,
         layout,
-        geometry.heading.y,
+        heading_baseline,
     );
 
     let tab_spec = theme.options.as_ref().map(|o| &o.tabs);
@@ -7059,12 +7060,13 @@ fn draw_settings(
         }
     }
 
+    let hint_baseline = geometry.hint.y + layout.font_size(theme.menus.hint.size) as f32;
     draw_menu_text(
         &theme.strings.hints.settings,
         &theme.menus.hint,
         fonts,
         layout,
-        geometry.hint.y,
+        hint_baseline,
     );
     draw_menu_chrome_front(theme, fonts, layout, bundle, textures);
 }
