@@ -19,7 +19,7 @@ const VORBIS_QUALITY: u8 = 60;
 const DEFAULT_DECODER_DELAY: u32 = 529;
 
 /// Gapless metadata parsed from the first MP3 frame (Xing/Info + LAME tag).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct GaplessInfo {
     /// The first frame is a Xing/Info metadata frame (no audio samples).
     tag_frame: bool,
@@ -27,16 +27,6 @@ struct GaplessInfo {
     encoder_delay: u32,
     /// Encoder padding at the end of the audio frames, in samples.
     encoder_padding: u32,
-}
-
-impl Default for GaplessInfo {
-    fn default() -> Self {
-        GaplessInfo {
-            tag_frame: false,
-            encoder_delay: 0,
-            encoder_padding: 0,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
