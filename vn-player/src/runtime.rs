@@ -4341,7 +4341,6 @@ impl Dialogue {
 
     fn relayout(&mut self, fonts: &FontRoles, max_width: f32, max_lines: usize, text_size: u16) {
         self.text_size = text_size;
-        let absolute = self.typing.revealed as usize;
         let laid = crate::rich_layout::layout(
             &self.raw,
             1.0,
@@ -4365,43 +4364,25 @@ impl Dialogue {
             },
         );
         let total = laid.plain_text.chars().count();
-        self.pages = crate::rich_layout::paginate(laid.lines, max_lines);
-        self.starts.clear();
-        self.ends.clear();
-        for index in 0..self.pages.len() {
-            let start = self.pages[index]
-                .iter()
-                .flat_map(|line| line.glyphs.iter())
-                .map(|g| g.char_index)
-                .min()
-                .unwrap_or(total);
-            let start = if index == 0 { 0 } else { start };
-            self.starts.push(start);
-        }
-        for index in 0..self.pages.len() {
-            let end = if index + 1 < self.pages.len() {
-                self.starts[index + 1]
-            } else {
-                total
-            };
-            self.ends.push(end.max(self.starts[index]));
-        }
-        let mut typing = crate::rich_layout::Typing::new(total, &laid.controls);
-        let mut absolute = absolute.min(total);
-        let mut page = 0;
-        for index in 0..self.pages.len() {
-            if absolute < self.ends[index] || index + 1 == self.pages.len() {
-                page = index;
-                break;
-            }
-        }
-        if absolute == total && !self.pages.is_empty() {
-            page = self.pages.len() - 1;
-        }
-        absolute = absolute.max(self.starts[page]);
-        typing.set_revealed(absolute);
+        let controls = laid.controls;
+        let previous = if self.pages.is_empty() {
+            None
+        } else {
+            let page = self.page.min(self.pages.len() - 1);
+            Some(crate::rich_layout::RevealAnchor {
+                revealed: self.typing.revealed,
+                page_start: self.starts.get(page).copied().unwrap_or(0),
+                page_end: self.ends.get(page).copied().unwrap_or(total),
+            })
+        };
+        let paged = crate::rich_layout::paginate_preserving(laid.lines, max_lines, total, previous);
+        self.pages = paged.pages;
+        self.starts = paged.starts;
+        self.ends = paged.ends;
+        let mut typing = crate::rich_layout::Typing::new(total, &controls);
+        typing.set_revealed(paged.revealed);
         self.typing = typing;
-        self.page = page;
+        self.page = paged.page;
     }
 
     fn tick(&mut self, dt: f32, chars_per_second: f32, instant: bool) -> u32 {
