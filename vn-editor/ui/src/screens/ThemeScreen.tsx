@@ -102,6 +102,11 @@ export function ThemeScreen() {
     });
   }
 
+  function replaceTheme(next: Theme) {
+    setTheme(next);
+    updateTheme(next);
+  }
+
   function reset(path: string) {
     change(path, defaultAt(path));
   }
@@ -280,17 +285,8 @@ export function ThemeScreen() {
                 ) : (
                   <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
                 )}
-                {group.id === "controls" && (
-                  <OptionalStateStyles parent="options.tabs" theme={theme} onChange={change} />
-                )}
-                {group.id === "menus" && (
-                  <>
-                    <OptionalStateStyles parent="extras.tabs" theme={theme} onChange={change} />
-                    <OptionalStateStyles parent="help.tabs" theme={theme} onChange={change} />
-                  </>
-                )}
                 {group.id === "hotspots_captions" && (
-                  <OptionalStateStyles parent="hotspots.hint_button" theme={theme} onChange={change} />
+                  <OptionalStateStyles parent="hotspots.hint_button" theme={theme} onTheme={replaceTheme} />
                 )}
                 {group.id === "controls" && (
                   <>

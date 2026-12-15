@@ -264,14 +264,13 @@ export function ArtExtras({
 export function OptionalStateStyles({
   parent,
   theme,
-  onChange,
+  onTheme,
 }: {
   parent: string;
   theme: Record<string, any>;
-  onChange: (path: string, value: unknown) => void;
+  onTheme: (next: Record<string, any>) => void;
 }) {
   if (getPath(theme, parent) == null) return null;
-  const base = structuredClone(getPath(theme, "menus.button") ?? {});
   return (
     <div className="row" data-design-block="optional-state-styles" data-parent={parent}>
       {(["hover", "disabled"] as const).map((state) => {
@@ -283,10 +282,7 @@ export function OptionalStateStyles({
             type="button"
             className="small"
             data-optional-state={state}
-            onClick={() => {
-              if (present) onChange(`${parent}.${state}`, undefined);
-              else onChange(`${parent}.${state}`, structuredClone(base));
-            }}
+            onClick={() => onTheme(present ? clearOptionalStyle(theme, parent, state) : customizeOptionalStyle(theme, parent, state))}
           >
             {present ? t("design.resetState", { name }) : `${t("design.customize")}: ${name}`}
           </button>

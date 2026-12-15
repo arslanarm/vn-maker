@@ -107,57 +107,35 @@ export const BUTTON_STYLE_ROOTS = [
   "menus.button",
   "menus.chrome.side_tab.style",
   "menus.chrome.close_button.style",
-  "extras.tabs.style", "extras.tabs.hover", "extras.tabs.disabled",
+  "extras.tabs.style",
   "extras.jukebox.transport_style",
-  "help.tabs.style", "help.tabs.hover", "help.tabs.disabled",
+  "help.tabs.style",
   "quick_bar.button",
   "quick_bar.drawer.handle.style",
   "choices.button",
-  "options.tabs.style", "options.tabs.hover", "options.tabs.disabled",
+  "options.tabs.style",
   "save_slots.pages.page_arrows",
   "hotspots.hint_button.style", "hotspots.hint_button.hover", "hotspots.hint_button.disabled",
 ] as const;
 
-/** Dynamic TabItem.style paths (one per item) for every TabBarSpec. */
-export const BUTTON_STYLE_ITEM_ROOTS = [
-  "options.tabs.items[].style",
-  "extras.tabs.items[].style",
-  "help.tabs.items[].style",
-] as const;
-
 export function buttonRootsFromFields(fields: string[], theme: Record<string, unknown>): string[] {
-  const roots: string[] = [];
   const get = (path: string): unknown => {
     let value: unknown = theme;
-    for (const token of path.match(/[^.[\]]+|\[\d+\]/g) ?? []) {
+    for (const key of path.split(".")) {
       if (value === null || typeof value !== "object") return undefined;
-      const key = token.startsWith("[") ? Number(token.slice(1, -1)) : token;
-      value = (value as Record<string | number, unknown>)[key];
+      value = (value as Record<string, unknown>)[key];
     }
     return value;
   };
-  for (const root of BUTTON_STYLE_ROOTS) {
-    if (fields.some((field) => field === `${root}.variant`) && isButtonStyle(get(root))) roots.push(root);
-  }
-  for (const pattern of BUTTON_STYLE_ITEM_ROOTS) {
-    const [prefix, suffix] = pattern.split("[]");
-    for (const field of fields) {
-      if (!field.endsWith(".variant")) continue;
-      const root = field.slice(0, -".variant".length);
-      if (root.startsWith(prefix) && root.endsWith(suffix) && isButtonStyle(get(root)) && !roots.includes(root)) {
-        roots.push(root);
-      }
-    }
-  }
-  return roots;
+  return BUTTON_STYLE_ROOTS.filter(
+    (root) => fields.some((field) => field === `${root}.variant`) && isButtonStyle(get(root)),
+  );
 }
 
-/** Create an Option<ButtonStyle> slot as a copy of the ButtonStyle's normal state. */
+/** Create Option<ButtonStyle> hover/disabled as a full copy of the button's style. */
 export function customizeOptionalStyle(theme: Record<string, any>, parent: string, state: "hover" | "disabled"): Record<string, any> {
-  const base = theme[parent.split(".")[0]];
-  const normal = getIn(theme, `${parent}.style.normal`) ?? getIn(theme, "menus.button.normal") ?? {};
-  void base;
-  return setIn(theme, `${parent}.${state}`, structuredClone(normal));
+  const source = parent === "hotspots.hint_button" ? getIn(theme, `${parent}.style`) : getIn(theme, `${parent}.style`);
+  return setIn(theme, `${parent}.${state}`, structuredClone(source ?? getIn(theme, "menus.button")));
 }
 
 export function clearOptionalStyle(theme: Record<string, any>, parent: string, state: "hover" | "disabled"): Record<string, any> {
