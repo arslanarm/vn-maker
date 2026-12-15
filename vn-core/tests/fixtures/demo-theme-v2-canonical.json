@@ -1,5 +1,5 @@
 {
-  "theme_version": 3,
+  "theme_version": 2,
   "choices": {
     "button": {
       "hover": {
@@ -597,7 +597,7 @@
       "jukebox_next": "Вперёд",
       "jukebox_now_playing": "Сейчас играет",
       "jukebox_play": "Играть",
-      "jukebox_prev": "Назад",
+      "jukebox_prev": "Пред.",
       "jukebox_stop": "Стоп",
       "load": "Загрузить",
       "new_game": "Новая игра",

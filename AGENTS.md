@@ -6,7 +6,7 @@ Guidance for AI coding agents (and humans) working in this repository.
 ## What this is
 
 VN-Maker is a desktop editor that lets artists make visual novels **without writing code**.
-It exports each novel as a native game for Windows, Linux and macOS (macOS builds are unsigned)
+It exports each novel as a native game for Windows, Linux and macOS (macOS export code stays, but CI no longer builds macOS player templates or editor installers; any macOS build is unsigned and local)
 and as a browser game. Rust is the main language. Almost everything in the game's look must be
 customisable by the artist through forms (theme), never code.
 

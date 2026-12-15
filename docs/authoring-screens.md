@@ -83,3 +83,54 @@ Conditions reuse story variables and are evaluated after state changes.
 Unlocked ids persist globally (persistent v2) and are never undone by load or
 rollback. Hidden achievements show `extras.achievements.locked_text` until
 unlocked; the Extras gallery shows unlocked, locked and hidden cards.
+
+## In-game ADV mode and the drawer quick menu
+
+`theme.dialogue.mode: "adv"` draws dialogue without a box/border/padding over a
+bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
+`bottom_opacity`, `color`). `dialogue.adv` controls the look:
+
+- `name_style` / `text_style`: font role, colour, size and line spacing
+  (`text_scale` multiplies the ADV font size; text wraps to `text_width` at
+  `position` and paginates inside the gradient band, never clipping).
+- `show_name`: draw the speaker name (character `name_color` when set, else
+  `name_style.color`) using the `fonts.name` role.
+- `quote_open` / `quote_close` (default `«` / `»`): wrapped around spoken lines
+  only; narration and captions are never quoted. Box mode is unchanged.
+- `continue_indicator`: `glyph`, `font`, `color`, `size`, `anchor`,
+  `position` (fractions of the content area), optional `image`, and `pulse`.
+  Reduce motion disables the pulse. Captions and inserts keep their own
+  rendering.
+
+`theme.quick_bar.mode` selects the in-game quick menu:
+
+- `inline` (default): the strip inside the dialogue box, unchanged.
+- `drawer`: hides the inline strip, shows the vertical `MENU` handle
+  (`quick_bar.drawer.handle`: width, height, offset_y, style, `label_key`), and
+  slides in a side panel (`side`, `width`, `max_height`, `margin`, `frame`
+  9-slice style, `item` variant/gap/align, `open_ms`). The handle or **Q**
+  toggles it; **Esc**, **Q**, the handle, or a click outside closes it. While
+  open, auto/skip timers pause and every click is consumed; a click under the
+  panel or an outside-close click never advances the story. Up/Down move focus
+  through enabled items, Enter/Space activates, and focus returns to the story
+  on close. Reduce motion makes open/close instant.
+- `hidden`: no quick bar at all; keyboard shortcuts (F5/F9/Esc/PageUp/…) still
+  work.
+
+All modes share one availability table: quick-save is disabled at End/Blank;
+quick-load without a quick save; backlog when empty; save without resumable
+state; load with no save slots; settings always; auto at Choice/End; skip at
+Choice/End or when nothing is skippable. Disabled items use the button
+`disabled` style, ignore hover/press/click/sounds and are skipped by focus;
+active Auto/Skip uses the `pressed` style, and buttons act on release.
+
+`examples/demo/theme-adv.json` is the demo's second theme with ADV + drawer
+enabled (the main `theme.json` stays box + inline). To try it, copy the demo to
+a temp folder and replace `theme.json` with `theme-adv.json` before packing:
+
+```
+cp -r examples/demo /tmp/demo-adv
+cp /tmp/demo-adv/theme-adv.json /tmp/demo-adv/theme.json
+cargo run -p vn-export --example pack -- /tmp/demo-adv /tmp/demo-adv.vnb
+cargo run -p vn-player --features runtime --release -- /tmp/demo-adv.vnb --start-scene rooftop
+```

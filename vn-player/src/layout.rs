@@ -113,7 +113,7 @@ mod tests {
 // Theme-aware layout
 // ---------------------------------------------------------------------------
 
-use vn_core::theme::{Anchor, Scaling, Theme};
+use vn_core::theme::{Anchor, DecorationAnchor, QuickMode, Scaling, Side, Theme};
 
 /// A rectangle in screen pixels (macroquad-free).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -278,7 +278,9 @@ impl DialogueGeometry {
         // least its height even for themes with a smaller padding, so text and
         // the strip cannot overlap.
         let quick_reserve = match theme.quick_bar.position {
-            vn_core::theme::QuickPosition::BoxBottom if theme.quick_bar.enabled => {
+            vn_core::theme::QuickPosition::BoxBottom
+                if theme.quick_bar.enabled && theme.quick_bar.mode == QuickMode::Inline =>
+            {
                 layout.h(QUICK_MENU_HEIGHT as f64) + layout.h(8.0)
             }
             _ => 0.0,
@@ -324,7 +326,7 @@ impl DialogueGeometry {
 /// Quick-menu button rectangles for `count` visible buttons, clamped to the
 /// visible area and kept inside the dialogue box when positioned there.
 pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Area> {
-    if count == 0 || !theme.quick_bar.enabled {
+    if count == 0 || !theme.quick_bar.enabled || theme.quick_bar.mode != QuickMode::Inline {
         return Vec::new();
     }
     let quick = &theme.quick_bar;
@@ -365,6 +367,217 @@ pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<A
             h,
         })
         .collect()
+}
+
+/// Padding inside the ADV bottom gradient band (theme units).
+pub const ADV_GRADIENT_PAD: f32 = 14.0;
+
+/// Geometry of an ADV line: bottom gradient band, wrapping width/position,
+/// pagination capacity inside the band and the continue indicator rect.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AdvGeometry {
+    pub gradient_rect: Area,
+    pub inner_x: f32,
+    pub inner_w: f32,
+    pub anchor_y: f32,
+    pub pad: f32,
+    pub line_height: f32,
+    pub name_line_height: f32,
+    pub max_lines: usize,
+    pub text_size: u16,
+    pub name_size: u16,
+    pub indicator_rect: Area,
+}
+
+impl AdvGeometry {
+    pub fn new(theme: &Theme, layout: &UiLayout, speaker: bool, text_scale: f64) -> Self {
+        let adv = &theme.dialogue.adv;
+        let area = layout.area;
+        let scale = text_scale.clamp(0.5, 2.0);
+        let text_size = layout.font_size(adv.text_style.size * scale).max(1);
+        let name_size = layout.font_size(adv.name_style.size * scale).max(1);
+        let line_height = text_size as f32 + layout.h(adv.text_style.line_spacing * scale);
+        let show_name = speaker && adv.show_name;
+        let name_line_height = if show_name {
+            name_size as f32 + layout.h(adv.name_style.line_spacing * scale) + layout.h(6.0)
+        } else {
+            0.0
+        };
+        let gradient_h = layout
+            .h(adv.gradient.height.max(0.0))
+            .clamp(0.0, area.h.max(0.0));
+        let gradient_rect = Area {
+            x: area.x,
+            y: area.y + area.h - gradient_h,
+            w: area.w,
+            h: gradient_h,
+        };
+        let pad = layout.h(ADV_GRADIENT_PAD as f64).max(0.0);
+        let max_w = (area.w - pad * 2.0).max(1.0);
+        let inner_w = (area.w * adv.text_width.clamp(0.1, 1.0) as f32).clamp(1.0, max_w);
+        let center_x = area.x + area.w * adv.position.x as f32;
+        let min_x = area.x + pad;
+        let max_x = (area.x + area.w - pad - inner_w).max(min_x);
+        let inner_x = (center_x - inner_w * 0.5).clamp(min_x, max_x);
+        let usable_h = (gradient_rect.h - pad * 2.0).max(line_height);
+        let max_lines = (((usable_h - name_line_height) / line_height).floor() as usize).max(1);
+        let anchor_y = area.y + area.h * adv.position.y as f32;
+        AdvGeometry {
+            gradient_rect,
+            inner_x,
+            inner_w,
+            anchor_y,
+            pad,
+            line_height,
+            name_line_height,
+            max_lines,
+            text_size,
+            name_size,
+            indicator_rect: adv_indicator_rect(theme, layout),
+        }
+    }
+
+    /// Text block rectangle for a page with `lines` lines, centred on the
+    /// theme's position.y and clamped inside the gradient band.
+    pub fn block_for_lines(&self, lines: usize) -> Area {
+        let lines = lines.clamp(1, self.max_lines.max(1));
+        let h = self.name_line_height + lines as f32 * self.line_height;
+        let min_top = self.gradient_rect.y + self.pad;
+        let max_top = (self.gradient_rect.y + self.gradient_rect.h - self.pad - h).max(min_top);
+        let top = (self.anchor_y - h * 0.5).clamp(min_top, max_top);
+        Area {
+            x: self.inner_x,
+            y: top,
+            w: self.inner_w,
+            h,
+        }
+    }
+
+    /// Baseline of the first text line for a block starting at `block.y`.
+    pub fn first_text_baseline(&self, block: Area) -> f32 {
+        block.y + self.name_line_height + self.text_size as f32
+    }
+}
+
+fn anchored_rect(anchor: DecorationAnchor, px: f32, py: f32, w: f32, h: f32) -> Area {
+    let (x, y) = match anchor {
+        DecorationAnchor::TopLeft => (px, py),
+        DecorationAnchor::TopCenter => (px - w * 0.5, py),
+        DecorationAnchor::TopRight => (px - w, py),
+        DecorationAnchor::CenterLeft => (px, py - h * 0.5),
+        DecorationAnchor::Center => (px - w * 0.5, py - h * 0.5),
+        DecorationAnchor::CenterRight => (px - w, py - h * 0.5),
+        DecorationAnchor::BottomLeft => (px, py - h),
+        DecorationAnchor::BottomCenter => (px - w * 0.5, py - h),
+        DecorationAnchor::BottomRight => (px - w, py - h),
+    };
+    Area { x, y, w, h }
+}
+
+/// Continue-indicator rect anchored at the theme's fractional position.
+pub fn adv_indicator_rect(theme: &Theme, layout: &UiLayout) -> Area {
+    let indicator = &theme.dialogue.adv.continue_indicator;
+    let size = layout.w(indicator.size.max(1.0));
+    let area = layout.area;
+    let px = area.x + area.w * indicator.position.x as f32;
+    let py = area.y + area.h * indicator.position.y as f32;
+    anchored_rect(indicator.anchor, px, py, size, size)
+}
+
+/// Geometry of the drawer quick menu: handle, panel/frame and item rects all
+/// come from this one function (also used for hit-testing and focus mapping).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawerGeometry {
+    pub handle: Area,
+    pub panel: Area,
+    pub frame: Area,
+    pub items: Vec<Area>,
+}
+
+pub fn quick_drawer_geometry(
+    theme: &Theme,
+    layout: &UiLayout,
+    item_count: usize,
+    open_t: f32,
+) -> DrawerGeometry {
+    let drawer = &theme.quick_bar.drawer;
+    let area = layout.area;
+    let open_t = open_t.clamp(0.0, 1.0);
+    let margin = layout.w(drawer.margin.max(0.0));
+    let panel_w = layout.w(drawer.width).clamp(1.0, area.w.max(1.0));
+    let panel_h = (area.h * drawer.max_height.clamp(0.1, 1.0) as f32).clamp(1.0, area.h.max(1.0));
+    let panel_y = area.y + (area.h - panel_h) * 0.5;
+    let handle_w = layout.w(drawer.handle.width).clamp(1.0, area.w.max(1.0));
+    let handle_h = layout.h(drawer.handle.height).clamp(1.0, area.h.max(1.0));
+    let handle_y = (area.y + area.h * drawer.handle.offset_y as f32)
+        .clamp(area.y, (area.y + area.h - handle_h).max(area.y));
+    let (panel_x, handle_x) = match drawer.side {
+        Side::Right => {
+            let open_x = area.x + area.w - margin - panel_w;
+            let x = open_x + (1.0 - open_t) * (panel_w + margin);
+            (
+                x,
+                (x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
+            )
+        }
+        Side::Left => {
+            let open_x = area.x + margin;
+            let x = open_x - (1.0 - open_t) * (panel_w + margin);
+            (
+                x,
+                (x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
+            )
+        }
+    };
+    let panel = Area {
+        x: panel_x,
+        y: panel_y,
+        w: panel_w,
+        h: panel_h,
+    };
+    let pad = layout.w(drawer.frame.padding.max(0.0));
+    let content_h = (panel_h - pad * 2.0).max(1.0);
+    let gap = layout.h(drawer.item.gap.max(0.0));
+    let count = item_count.max(1) as f32;
+    let row_h = ((content_h - gap * (item_count.saturating_sub(1) as f32)) / count)
+        .min(layout.h(44.0))
+        .max(1.0);
+    let items_h = item_count as f32 * row_h + item_count.saturating_sub(1) as f32 * gap;
+    let top = panel_y + pad + ((content_h - items_h) * 0.5).max(0.0);
+    let items = (0..item_count)
+        .map(|index| Area {
+            x: panel_x + pad,
+            y: top + index as f32 * (row_h + gap),
+            w: (panel_w - pad * 2.0).max(1.0),
+            h: row_h,
+        })
+        .collect();
+    DrawerGeometry {
+        handle: Area {
+            x: handle_x,
+            y: handle_y,
+            w: handle_w,
+            h: handle_h,
+        },
+        panel,
+        frame: panel,
+        items,
+    }
+}
+
+fn point_in_area(area: &Area, x: f32, y: f32) -> bool {
+    x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h
+}
+
+pub fn drawer_handle_hit(geometry: &DrawerGeometry, x: f32, y: f32) -> bool {
+    point_in_area(&geometry.handle, x, y)
+}
+
+pub fn drawer_item_hit(geometry: &DrawerGeometry, x: f32, y: f32) -> Option<usize> {
+    geometry
+        .items
+        .iter()
+        .position(|area| point_in_area(area, x, y))
 }
 
 #[cfg(test)]
@@ -495,5 +708,148 @@ mod theme_layout_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn adv_layout_stays_inside_gradient_at_all_text_scales_and_paginates() {
+        let mut theme = Theme::default();
+        theme.screen.scaling = Scaling::Stretch;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let long = (0..80)
+            .map(|i| format!("word{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut previous_lines = usize::MAX;
+        let mut previous_size = 0u16;
+        for scale in [1.0, 1.25, 1.5] {
+            let geom = AdvGeometry::new(&theme, &layout, true, scale);
+            assert!(geom.text_size > previous_size, "text grows with text_scale");
+            previous_size = geom.text_size;
+            assert!(geom.max_lines <= previous_lines);
+            previous_lines = geom.max_lines;
+            let pad = geom.pad;
+            let gradient = geom.gradient_rect;
+            assert!(gradient.y >= layout.area.y - 0.01);
+            assert!(gradient.y + gradient.h <= layout.area.y + layout.area.h + 0.01);
+            // Approximate glyph width so the test is macroquad-free.
+            let lines = wrap_with(&long, geom.inner_w, |trial| {
+                trial.chars().count() as f32 * geom.text_size as f32 * 0.55
+            });
+            let pages: Vec<Vec<String>> = lines
+                .chunks(geom.max_lines.max(1))
+                .map(|chunk| chunk.to_vec())
+                .collect();
+            assert!(pages.len() > 1, "long line paginates at scale {scale}");
+            for page in &pages {
+                assert!(page.len() <= geom.max_lines);
+                let block = geom.block_for_lines(page.len());
+                assert!(block.x >= layout.area.x - 0.01);
+                assert!(block.x + block.w <= layout.area.x + layout.area.w + 0.01);
+                assert!(block.y >= gradient.y + pad - 0.01);
+                assert!(block.y + block.h <= gradient.y + gradient.h - pad + 0.01);
+                let last_baseline =
+                    geom.first_text_baseline(block) + (page.len() - 1) as f32 * geom.line_height;
+                assert!(
+                    last_baseline <= block.y + block.h + 0.01,
+                    "scale {scale}: baseline {last_baseline} outside block"
+                );
+            }
+            // Narration has no name line and fits at least as many text lines.
+            let narration = AdvGeometry::new(&theme, &layout, false, scale);
+            assert!(narration.max_lines >= geom.max_lines);
+            assert_eq!(narration.name_line_height, 0.0);
+        }
+        // Indicator sits at its anchored position inside the content area.
+        let geom = AdvGeometry::new(&theme, &layout, false, 1.0);
+        let ind = geom.indicator_rect;
+        assert!(ind.x >= layout.area.x && ind.y >= layout.area.y);
+        assert!(ind.x + ind.w <= layout.area.x + layout.area.w + 0.01);
+        assert!(ind.y + ind.h <= layout.area.y + layout.area.h + 0.01);
+    }
+
+    #[test]
+    fn drawer_geometry_one_source_for_draw_hit_and_focus() {
+        use crate::ingame::{focus_next_enabled, DrawerState};
+        let mut theme = Theme::default();
+        theme.screen.scaling = Scaling::Stretch;
+        theme.quick_bar.mode = QuickMode::Drawer;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let area = layout.area;
+        let open = quick_drawer_geometry(&theme, &layout, 8, 1.0);
+        assert_eq!(open.panel, open.frame);
+        assert_eq!(open.items.len(), 8);
+        // Panel/frame, handle and items stay on screen and never overlap.
+        let mut rects = vec![open.handle, open.panel, open.frame];
+        rects.extend(open.items.iter().copied());
+        for (i, r) in rects.iter().enumerate() {
+            assert!(
+                r.x >= area.x - 0.01
+                    && r.x + r.w <= area.x + area.w + 0.01
+                    && r.y >= area.y - 0.01
+                    && r.y + r.h <= area.y + area.h + 0.01,
+                "drawer rect {i} outside area: {r:?}"
+            );
+        }
+        let overlaps = |a: &Area, b: &Area| {
+            a.x < b.x + b.w - 0.01
+                && b.x < a.x + a.w - 0.01
+                && a.y < b.y + b.h - 0.01
+                && b.y < a.y + a.h - 0.01
+        };
+        assert!(!overlaps(&open.handle, &open.panel));
+        for (i, item) in open.items.iter().enumerate() {
+            assert!(
+                item.x >= open.panel.x + open.frame.x * 0.0
+                    && item.x + item.w <= open.panel.x + open.panel.w + 0.01
+                    && item.y >= open.panel.y - 0.01
+                    && item.y + item.h <= open.panel.y + open.panel.h + 0.01,
+                "item {i} outside panel: {item:?} panel {:?}",
+                open.panel
+            );
+            for other in open.items.iter().skip(i + 1) {
+                assert!(!overlaps(item, other), "items overlap");
+            }
+        }
+        // Draw/hit/focus use the same item rects and indices.
+        for (i, item) in open.items.iter().enumerate() {
+            let cx = item.x + item.w * 0.5;
+            let cy = item.y + item.h * 0.5;
+            assert_eq!(drawer_item_hit(&open, cx, cy), Some(i));
+        }
+        let hc = (
+            open.handle.x + open.handle.w * 0.5,
+            open.handle.y + open.handle.h * 0.5,
+        );
+        assert!(drawer_handle_hit(&open, hc.0, hc.1));
+        let enabled = [false, true, false, true, true, false, true, true];
+        assert_eq!(focus_next_enabled(&enabled, None, true), Some(1));
+        // The focused index draws/hits the item rect at that same index.
+        let focused = 3usize;
+        let rect = open.items[focused];
+        assert_eq!(
+            drawer_item_hit(&open, rect.x + 2.0, rect.y + 2.0),
+            Some(focused)
+        );
+        let mut state = DrawerState::new();
+        state.toggle(&enabled);
+        assert_eq!(state.focus, Some(1));
+        state.move_focus(&enabled, true);
+        assert_eq!(state.focus, Some(3));
+
+        // Closed drawer keeps only the handle on screen; the panel is off-screen.
+        let closed = quick_drawer_geometry(&theme, &layout, 8, 0.0);
+        assert!(drawer_handle_hit(
+            &closed,
+            closed.handle.x + 1.0,
+            closed.handle.y + 1.0
+        ));
+        assert!(closed.panel.x >= area.x + area.w - 0.01);
+        assert_eq!(
+            drawer_item_hit(&closed, closed.panel.x + 10.0, closed.panel.y + 10.0),
+            None
+        );
+        // Mid-animation the panel moves between closed and open.
+        let mid = quick_drawer_geometry(&theme, &layout, 8, 0.5);
+        assert!(mid.panel.x < closed.panel.x && mid.panel.x > open.panel.x);
     }
 }
