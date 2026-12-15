@@ -461,6 +461,7 @@ pub fn fullscreen_enabled() -> bool {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+    use vn_core::theme::OptionsLayout;
 
     fn theme_with(options: Option<OptionsLayout>) -> Theme {
         let mut t = Theme::default();
