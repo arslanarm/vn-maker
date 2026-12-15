@@ -230,6 +230,7 @@ async fn run_loaded(
     loop {
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
+        macroquad::text::flush_pending_texture_deletes();
         let dt = get_frame_time();
         SKIP_ACTIVE.with(|c| {
             c.set(
