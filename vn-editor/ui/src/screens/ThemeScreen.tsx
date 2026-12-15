@@ -108,7 +108,8 @@ export function ThemeScreen() {
             <button className={workspaceMode === "design" ? "active" : ""} onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
             <button className={String(workspaceMode) === "content" ? "active" : ""} onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
           </div>
-          <h2>{t("theme.title")}</h2>
+          <h2>{t("shell.tab.theme")}</h2>
+          <h3 style={{ marginTop: 0 }}>{t("theme.title")}</h3>
           <button
             className="small"
             onClick={() => {
