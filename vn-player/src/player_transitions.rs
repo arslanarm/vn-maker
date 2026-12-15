@@ -305,7 +305,7 @@ mod tests {
         let mut p = Playback::start(tr.clone(), false);
         p.tick(400.0, false);
         assert!(p.finished);
-        let mut p = Playback::start(tr.clone(), true);
+        let p = Playback::start(tr.clone(), true);
         assert!(p.finished);
         let mut nonskip = tr.clone();
         nonskip.skippable = false;
