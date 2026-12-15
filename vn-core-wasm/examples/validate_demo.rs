@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use vn_core::screens::Screens;
 use vn_core::theme;
 use vn_core::{validate, AssetIndex, Project};
 
@@ -62,6 +63,18 @@ fn main() {
         Err(_) => Vec::new(),
     };
     println!("{}", serde_json::to_string(&theme).unwrap());
+    let screens_text = std::fs::read_to_string(root.join("screens.json")).ok();
+    let screens = match screens_text.as_deref() {
+        Some(text) if !text.trim().is_empty() => match Screens::from_json(text) {
+            Ok(screens) => vn_core::screens::validate(&screens, &project, &index),
+            Err(error) => {
+                println!("{}", serde_json::json!({"error": error.to_string()}));
+                return;
+            }
+        },
+        _ => Vec::new(),
+    };
+    println!("{}", serde_json::to_string(&screens).unwrap());
 }
 
 fn walk(dir: &Path, relative: &str, paths: &mut Vec<String>) {

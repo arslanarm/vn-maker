@@ -1,13 +1,19 @@
 import type { Issue } from "../gen/Issue";
 
-export type ProblemTab = "all" | "story" | "theme" | "runtime";
+export type ProblemTab = "all" | "story" | "theme" | "screens" | "runtime";
+export type IssueSource = "story" | "theme" | "screens" | "runtime";
 
 export function isThemeIssue(issue: Issue): boolean {
   return issue.kind.startsWith("theme_");
 }
 
-export function issueCategory(issue: Issue): "story" | "theme" | "runtime" {
+export function isScreensIssue(issue: Issue): boolean {
+  return issue.kind === "screens_invalid" || issue.kind.startsWith("screens_");
+}
+
+export function issueCategory(issue: Issue): IssueSource {
   if (isThemeIssue(issue)) return "theme";
+  if (isScreensIssue(issue)) return "screens";
   return "story";
 }
 
@@ -38,6 +44,7 @@ export function problemCounts(
     all: issues.length + runtimeIssues.length,
     story: issues.filter((issue) => issueCategory(issue) === "story").length,
     theme: issues.filter((issue) => issueCategory(issue) === "theme").length,
+    screens: issues.filter((issue) => issueCategory(issue) === "screens").length,
     runtime: runtimeIssues.length,
   };
 }
