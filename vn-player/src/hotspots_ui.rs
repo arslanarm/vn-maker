@@ -105,20 +105,6 @@ pub(super) fn ui_control_accepts(visible: bool, inside: bool) -> bool {
     visible && inside
 }
 
-fn quick_bar_hidden(hotspots_active: bool, hide_markers: bool, fresh: bool) -> bool {
-    hotspots_active && hide_markers && !fresh
-}
-
-/// Runtime draw decision: H on the hotspots screen hides the shared quick bar.
-pub(super) fn quick_bar_visible(story: &Story) -> bool {
-    let active = hotspots::hotspots_active(story);
-    let (hide, fresh) = STATE.with(|cell| {
-        let st = cell.borrow();
-        (st.hide_markers, st.fresh)
-    });
-    !quick_bar_hidden(active, hide, fresh)
-}
-
 /// Next hover animation for a hotspot when its hovered/focused/hint flag
 /// changes. Pure: the draw loop ticks the returned animation. Hover is not a
 /// show: while on it holds the hover transition's `scale_to`; on leave the
@@ -171,10 +157,8 @@ struct HotspotUi {
     focus: Option<usize>,
     hovered: Option<usize>,
     hint: HintTimer,
-    hide_markers: bool,
     show_all: bool,
     tap: TapMachine,
-    fresh: bool,
     appear: Option<crate::element_transitions::ElementTransition>,
     hover: std::collections::BTreeMap<String, HoverAnim>,
 }
@@ -233,7 +217,6 @@ fn ensure_step_anims(
     st.focus = None;
     st.hovered = None;
     st.tap.reset();
-    st.fresh = true;
     st.hover.clear();
     st.appear = Some(ElementTransition::start(
         appear_tr.clone(),
@@ -400,24 +383,23 @@ pub(super) fn input(
     if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
         return Intent::RollbackForward;
     }
-    // Quick bar takes priority over hotspots beneath it, unless H hid it.
-    let bar_visible = quick_bar_visible(story);
+    // Quick bar takes priority over hotspots beneath it. Global H hide-UI
+    // consumes input before hotspots_ui::input, so the bar is visible here.
+    let bar_visible = true;
     let hint_visible = hint_control_visible(story.hint_target().is_some());
     let buttons = quick_buttons(theme);
     let rects = quick_menu_rects(theme, layout);
-    if bar_visible {
-        if let Some(i) = clicked(&rects) {
-            if let Some(b) = buttons.get(i) {
-                match b.action {
-                    QuickAction::Hint => trigger_hint(story, theme),
-                    QuickAction::ShowHotspots => STATE.with(|c| {
-                        let mut st = c.borrow_mut();
-                        st.show_all = !st.show_all;
-                    }),
-                    action => return quick_action_intent(action),
-                }
-                return Intent::None;
+    if let Some(i) = clicked(&rects) {
+        if let Some(b) = buttons.get(i) {
+            match b.action {
+                QuickAction::Hint => trigger_hint(story, theme),
+                QuickAction::ShowHotspots => STATE.with(|c| {
+                    let mut st = c.borrow_mut();
+                    st.show_all = !st.show_all;
+                }),
+                action => return quick_action_intent(action),
             }
+            return Intent::None;
         }
     }
     // Touch taps activate the topmost hotspot directly (no hover/tooltip).
@@ -458,9 +440,6 @@ pub(super) fn input(
         let mut st = cell.borrow_mut();
         ensure_step_anims(&mut st, &fp, &appear_tr, instant);
         st.hint.tick(get_frame_time() as f64);
-        if is_key_pressed(KeyCode::H) {
-            st.hide_markers = !st.hide_markers;
-        }
     });
     let (mx, my) = mouse_position();
     let hovered = {
@@ -1006,22 +985,17 @@ pub(super) fn draw(
     }
     let (appear_tr, hover_tr) = resolved_hotspot_transitions(story, theme);
     let instant = effects_instant_flag();
-    let (show_all, hide, hovered, focus, hint_target) = STATE.with(|cell| {
+    let (show_all, hovered, focus, hint_target) = STATE.with(|cell| {
         let mut st = cell.borrow_mut();
         let fp = fingerprint(story);
         ensure_step_anims(&mut st, &fp, &appear_tr, instant);
         (
             is_key_down(KeyCode::Space) || st.show_all,
-            st.hide_markers && !st.fresh,
             st.hovered,
             st.focus,
             st.hint.target().cloned(),
         )
     });
-    STATE.with(|cell| cell.borrow_mut().fresh = false);
-    if hide {
-        return;
-    }
     let dt_ms = get_frame_time() as f64 * 1000.0;
     let on_flags: Vec<(String, bool)> = list
         .iter()
@@ -1530,10 +1504,6 @@ mod tests {
             view_transition_action(false, false, false, false, false, true, false),
             ViewTransitionAction::None
         );
-        // H hides the quick bar only on hotspots; focus uses hover art/tooltip.
-        assert!(quick_bar_hidden(true, true, false));
-        assert!(!quick_bar_hidden(false, true, false));
-        assert!(!quick_bar_hidden(true, true, true));
         let hover = hotspot_visual_state(true, false, false, false, false);
         let focus = hotspot_visual_state(false, true, false, false, false);
         assert_eq!(hover.hover_art, focus.hover_art);
