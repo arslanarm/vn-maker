@@ -298,6 +298,7 @@ export function ThemeScreen() {
                       key={root}
                       path={root}
                       button={getPath(theme, root) as Record<string, any>}
+                      issues={issues}
                       onChange={(next) => change(root, next)}
                       onReset={() => reset(root)}
                     />
@@ -307,6 +308,7 @@ export function ThemeScreen() {
                   <DecorationList
                     path={decorationRoot(group.id)!}
                     items={(getPath(theme, decorationRoot(group.id)!) as any[] | undefined) ?? []}
+                    issues={issues}
                     onChange={(next) => change(decorationRoot(group.id)!, next)}
                     onReset={() => reset(decorationRoot(group.id)!)}
                   />

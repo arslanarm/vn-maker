@@ -1,15 +1,19 @@
 import { t } from "../i18n";
+import type { Issue } from "../gen/Issue";
+import { ThemeIssues } from "../components/ThemeIssues";
 import { addDecoration, buttonStateView, canonicalButton, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, type ButtonState, type DecorationValue } from "../theme/blockForms";
 import { useState } from "react";
 
 export function DecorationList({
   path,
   items,
+  issues = [],
   onChange,
   onReset,
 }: {
   path: string;
   items: DecorationValue[];
+  issues?: Issue[];
   onChange: (next: DecorationValue[]) => void;
   onReset: () => void;
 }) {
@@ -27,6 +31,7 @@ export function DecorationList({
           <button type="button" className="small" onClick={onReset}>{t("common.resetSection")}</button>
         </div>
       </div>
+      <ThemeIssues issues={issues} field={path} />
       {items.map((item, index) => (
         <div key={index} className="theme-subgroup" data-decoration-index={index}>
           <div className="row spread">
@@ -145,11 +150,13 @@ const STATE_KEYS: Record<ButtonState, string> = {
 export function ButtonStyleEditor({
   path,
   button,
+  issues = [],
   onChange,
   onReset,
 }: {
   path: string;
   button: Record<string, any>;
+  issues?: Issue[];
   onChange: (next: Record<string, any>) => void;
   onReset: () => void;
 }) {
@@ -182,6 +189,7 @@ export function ButtonStyleEditor({
           </button>
         ))}
       </div>
+      <ThemeIssues issues={issues} field={path} />
       {view.implicitDisabled && <p className="muted" data-implicit-disabled="1">{t("design.implicitDisabled")}</p>}
       <label className="theme-field">
         <span>{t("design.dColor")}</span>
