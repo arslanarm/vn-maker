@@ -5819,14 +5819,6 @@ fn draw_world(
         (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     let mut bg_composited = false;
-    if let (Some(c), Some(_)) = (&bg_comp, bg_from.as_deref()) {
-        if c.backdrop_alpha > 0.001 {
-            let (color_hex, _) = scene_transition_backdrop();
-            let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
-            color.a = c.backdrop_alpha;
-            draw_rectangle(0.0, 0.0, sw, sh, color);
-        }
-    }
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
         // Outgoing side: static image, or a frozen frame for an animated old background.
         let old_anim = if textures.animation(bundle, from).is_some() {
@@ -5936,6 +5928,14 @@ fn draw_world(
             draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
         } else if let Some(texture) = &background {
             draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+        }
+    }
+    if let Some(c) = &bg_comp {
+        if crate::player_transitions::bg_backdrop_after_frames(c) {
+            let (color_hex, _) = scene_transition_backdrop();
+            let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+            color.a = c.backdrop_alpha;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
         }
     }
     if use_gpu {

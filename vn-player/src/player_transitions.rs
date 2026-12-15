@@ -214,6 +214,13 @@ pub fn click_finishes(skippable: bool) -> bool {
     skippable
 }
 
+/// The fade backdrop must be drawn *after* the background frames: `Fade` with
+/// `phase: In` keeps the incoming frame fully opaque and only varies the
+/// backdrop alpha, so drawing the backdrop first would hide it under the frame.
+pub fn bg_backdrop_after_frames(comp: &Composite) -> bool {
+    comp.backdrop_alpha > 0.001
+}
+
 /// Only wipe transitions clip the incoming background; others stay whole.
 pub fn background_wipe(kind: TransitionKind, composite_wipe: f32) -> Option<f32> {
     if kind == TransitionKind::Wipe {
@@ -421,6 +428,19 @@ mod tests {
         assert!((z.new_scale - 0.9).abs() < 1e-5);
         let n = composite(TransitionKind::None, TransitionPhase::In, 0.0, None, 1.0);
         assert_eq!((n.old_alpha, n.new_alpha), (0.0, 1.0));
+    }
+
+    #[test]
+    fn bg_fade_in_backdrop_is_drawn_over_the_opaque_new_frame() {
+        let mid = composite(TransitionKind::Fade, TransitionPhase::In, 0.5, None, 1.0);
+        assert_eq!(mid.old_alpha, 0.0);
+        assert_eq!(mid.new_alpha, 1.0);
+        assert!(mid.backdrop_alpha > 0.4);
+        assert!(bg_backdrop_after_frames(&mid));
+        let done = composite(TransitionKind::Fade, TransitionPhase::In, 1.0, None, 1.0);
+        assert!(!bg_backdrop_after_frames(&done));
+        let dissolve = composite(TransitionKind::Dissolve, TransitionPhase::In, 0.5, None, 1.0);
+        assert!(!bg_backdrop_after_frames(&dissolve));
     }
 
     #[test]
