@@ -5204,9 +5204,12 @@ thread_local! {
 }
 
 fn scene_transition_start(tr: vn_core::transitions::ResolvedTransition, instant: bool) {
+    release_scene_rts();
     if instant || tr.kind == vn_core::model::TransitionKind::None || tr.duration_ms <= 0.0 {
         SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
+        release_scene_rts();
     } else {
+        SCENE_SNAPSHOT.with(|c| *c.borrow_mut() = LAST_SNAPSHOT.with(|l| l.borrow().clone()));
         SCENE_TRANSITION.with(|c| {
             *c.borrow_mut() = Some(crate::player_transitions::Playback::start(tr, false))
         });
@@ -5244,6 +5247,7 @@ fn scene_transition_tick(
         p.tick(dt_ms, instant);
         if p.finished {
             *b = None;
+            release_scene_rts();
             None
         } else {
             Some(p.composite())
@@ -5281,43 +5285,8 @@ fn bg_transition_skippable() -> Option<bool> {
 
 fn scene_transition_finish() {
     SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
-}
-
-struct WorldRts {
-    w: u32,
-    h: u32,
-    a: RenderTarget,
-    b: RenderTarget,
-    plan: crate::player_transitions::WorldPlan,
-}
-
-thread_local! {
-    static WORLD_RTS: RefCell<Option<WorldRts>> = const { RefCell::new(None) };
-}
-
-fn world_begin(sw: u32, sh: u32) -> Option<(RenderTarget, Option<RenderTarget>)> {
-    let disabled = std::env::var_os("VN_NO_TRANSITION_RT").is_some();
-    if !crate::player_transitions::world_rt_available(sw as f32, sh as f32, disabled) {
-        return None;
-    }
-    WORLD_RTS.with(|cell| {
-        let mut borrow = cell.borrow_mut();
-        let needs_new = borrow.as_ref().is_none_or(|w| w.w != sw || w.h != sh);
-        if needs_new {
-            *borrow = Some(WorldRts {
-                w: sw,
-                h: sh,
-                a: render_target(sw, sh),
-                b: render_target(sw, sh),
-                plan: crate::player_transitions::WorldPlan::default(),
-            });
-        }
-        let w = borrow.as_mut().unwrap();
-        let (cur_a, outgoing_a) = w.plan.begin(scene_transition_active());
-        let current = if cur_a { w.a.clone() } else { w.b.clone() };
-        let outgoing = outgoing_a.map(|a| if a { w.a.clone() } else { w.b.clone() });
-        Some((current, outgoing))
-    })
+    SCENE_SNAPSHOT.with(|c| *c.borrow_mut() = None);
+    release_scene_rts();
 }
 
 fn world_camera(rt: &RenderTarget, sw: f32, sh: f32) {
@@ -5678,9 +5647,91 @@ fn preload_scene_animations(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_world(
-    story: &Story,
+#[derive(Clone)]
+struct WorldSnapshot {
+    visual: vn_core::story::VisualState,
+    effects: vn_core::model::SceneEffects,
+    camera: CameraState,
+    shake: (f64, f64),
+}
+
+thread_local! {
+    static LAST_SNAPSHOT: RefCell<Option<WorldSnapshot>> = const { RefCell::new(None) };
+    static SCENE_SNAPSHOT: RefCell<Option<WorldSnapshot>> = const { RefCell::new(None) };
+}
+
+struct SceneRts {
+    w: u32,
+    h: u32,
+    outgoing: RenderTarget,
+    current: RenderTarget,
+    outgoing_done: bool,
+}
+
+thread_local! {
+    static SCENE_RTS: RefCell<Option<SceneRts>> = const { RefCell::new(None) };
+}
+
+fn ensure_scene_rts(w: u32, h: u32) -> bool {
+    let disabled = std::env::var_os("VN_NO_TRANSITION_RT").is_some();
+    if !crate::player_transitions::world_rt_available(w as f32, h as f32, disabled) {
+        return false;
+    }
+    SCENE_RTS.with(|cell| {
+        let mut b = cell.borrow_mut();
+        if let Some(r) = b.as_ref() {
+            if r.w == w && r.h == h {
+                return true;
+            }
+        }
+        *b = None;
+        let Some(outgoing) = crate::blur::acquire_rt(w, h) else {
+            return false;
+        };
+        let Some(current) = crate::blur::acquire_rt(w, h) else {
+            crate::blur::release_rt(w, h, outgoing);
+            return false;
+        };
+        *b = Some(SceneRts {
+            w,
+            h,
+            outgoing,
+            current,
+            outgoing_done: false,
+        });
+        true
+    })
+}
+
+fn release_scene_rts() {
+    SCENE_RTS.with(|cell| {
+        if let Some(r) = cell.borrow_mut().take() {
+            crate::blur::release_rt(r.w, r.h, r.outgoing);
+            crate::blur::release_rt(r.w, r.h, r.current);
+        }
+    });
+}
+
+fn save_last_snapshot(
+    visual: &vn_core::story::VisualState,
+    effects: &vn_core::model::SceneEffects,
+) {
+    let (camera, sx, sy) = camera_view();
+    LAST_SNAPSHOT.with(|cell| {
+        *cell.borrow_mut() = Some(WorldSnapshot {
+            visual: visual.clone(),
+            effects: effects.clone(),
+            camera,
+            shake: (sx, sy),
+        });
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_world_content(
+    visual: &vn_core::story::VisualState,
     screen: &StoryScreen,
+    story: Option<&Story>,
     fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
@@ -5690,41 +5741,52 @@ fn draw_world(
     skip_mode: bool,
     sw: f32,
     sh: f32,
+    camera_override: Option<CameraState>,
+    shake: (f64, f64),
+    effects_override: Option<vn_core::model::SceneEffects>,
+    live: bool,
+    target: Option<&RenderTarget>,
 ) {
-    let sw_u = sw.round().max(1.0) as u32;
-    let sh_u = sh.round().max(1.0) as u32;
-    let world_frame = world_begin(sw_u, sh_u);
-    if world_frame.is_none() {
-        // No RT available: transitions fall back to instant settled state.
-        scene_transition_finish();
-        bg_transition_finish();
-    }
-    if let Some((cur, _)) = &world_frame {
-        world_camera(cur, sw, sh);
+    if let Some(rt) = target {
+        world_camera(rt, sw, sh);
     }
     clear_background(Color::from_rgba(8, 10, 16, 255));
-    let bg_key = story.visual().background.clone();
-    CURRENT_BG.with(|cell| *cell.borrow_mut() = bg_key);
-    let bg_comp = bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
-    sprite_anims_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
-    inserts_tick(
-        get_frame_time() as f64 * 1000.0,
-        effects_instant_flag() || persistent.settings.reduce_motion,
-    );
-    let bg_from = bg_transition_from();
-    if crate::preview::still() {
-        effects_reset(&story.visual().effects);
+    if live {
+        CURRENT_BG.with(|cell| *cell.borrow_mut() = visual.background.clone());
     }
-    effects_tick(get_frame_time() as f64 * 1000.0);
-    let visual = story.visual();
-    let (requested, shake_x, shake_y) = camera_view();
+    let bg_comp = if live {
+        bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag())
+    } else {
+        None
+    };
+    if live {
+        sprite_anims_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+        inserts_tick(
+            get_frame_time() as f64 * 1000.0,
+            effects_instant_flag() || persistent.settings.reduce_motion,
+        );
+    }
+    let bg_from = if live { bg_transition_from() } else { None };
+    if live {
+        if crate::preview::still() {
+            effects_reset(&visual.effects);
+        }
+        effects_tick(get_frame_time() as f64 * 1000.0);
+    }
+    let (requested, shake_x, shake_y) = if let Some(cam) = camera_override {
+        (cam, shake.0, shake.1)
+    } else {
+        let (c, sx, sy) = camera_view();
+        (c, sx, sy)
+    };
     let dt_ms = get_frame_time() as f64 * 1000.0;
-    anim_begin_frame(dt_ms);
+    if live {
+        anim_begin_frame(dt_ms);
+    }
     let still = crate::preview::still();
     let (talk_speaker, talk_cue) = match screen {
         StoryScreen::Line(dialogue) => {
-            let speaker = story
-                .visual()
+            let speaker = visual
                 .current_line
                 .as_ref()
                 .and_then(|line| line.speaker.as_deref())
@@ -5753,7 +5815,9 @@ fn draw_world(
         talk.borrow_mut()
             .begin_frame(talk_speaker, talk_cue, dt_ms, still)
     });
-    textures.decode_pending_atlas(bundle);
+    if live {
+        textures.decode_pending_atlas(bundle);
+    }
     let still = crate::preview::still();
     let bg_anim = visual.background.as_deref().and_then(|asset| {
         if textures.animation(bundle, asset).is_some() {
@@ -5800,7 +5864,7 @@ fn draw_world(
         ),
         _ => clamp_to_view(requested, sw as f64, sh as f64, sw as f64, sh as f64),
     };
-    let effects = effects_current();
+    let effects = effects_override.unwrap_or_else(effects_current);
     let tint_rgb = effects
         .tint
         .as_deref()
@@ -5938,8 +6002,7 @@ fn draw_world(
         }
     }
     if use_gpu {
-        let target = world_frame.as_ref().map(|(cur, _)| cur);
-        crate::blur::gpu_finish(sw_u, sh_u, &blur_settings, tint_rgb, target);
+        crate::blur::gpu_finish(sw as u32, sh as u32, &blur_settings, tint_rgb, target);
     } else if effects.dim > 0.0 {
         draw_rectangle(
             0.0,
@@ -5978,53 +6041,98 @@ fn draw_world(
         sh,
         persistent.settings.reduce_motion,
     );
-    hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
-
-    let scene_comp =
-        scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
-    if world_frame.is_some() {
-        set_default_camera();
-        clear_background(Color::from_rgba(8, 10, 16, 255));
+    if let Some(story) = story {
+        hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
     }
-    if let Some((cur, prev)) = &world_frame {
-        if let (Some(c), Some(prev)) = (&scene_comp, prev) {
-            draw_world_texture(
-                &prev.texture,
-                sw,
-                sh,
-                c.old_alpha,
-                c.old_offset,
-                c.old_scale,
-                None,
-                None,
-            );
-            let wipe = if scene_transition_kind() == Some(vn_core::model::TransitionKind::Wipe) {
-                Some(c.wipe)
-            } else {
-                None
-            };
-            draw_world_texture(
-                &cur.texture,
-                sw,
-                sh,
-                c.new_alpha,
-                c.new_offset,
-                c.new_scale,
-                wipe,
-                scene_transition_direction(),
-            );
-            if c.backdrop_alpha > 0.001 {
-                let (color_hex, _) = scene_transition_backdrop();
-                let mut color =
-                    parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
-                color.a = c.backdrop_alpha;
-                draw_rectangle(0.0, 0.0, sw, sh, color);
-            }
-        } else {
-            crate::blur::gpu_copy_opaque(&cur.texture, sw_u, sh_u, true);
-        }
-    }
+}
 
+fn snapshot_insert_states(
+    visual: &vn_core::story::VisualState,
+) -> Vec<vn_core::model::InsertState> {
+    visual
+        .insert_order
+        .iter()
+        .filter_map(|id| visual.inserts.get(id).cloned())
+        .collect()
+}
+
+fn snapshot_insert_anims(visual: &vn_core::story::VisualState) -> Vec<InsertAnim> {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+    snapshot_insert_states(visual)
+        .into_iter()
+        .map(|state| InsertAnim {
+            state,
+            trans: ElementTransition::start(
+                vn_core::transitions::ResolvedTransition::default(),
+                ElementContext::Insert,
+                ElementState::default(),
+                ElementState::default(),
+                true,
+            ),
+            exiting: false,
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_world_snapshot(
+    snap: &WorldSnapshot,
+    rt: &RenderTarget,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    persistent: &Persistent,
+    skip_mode: bool,
+    sw: f32,
+    sh: f32,
+) {
+    // Isolate all live animation/order state so rendering the frozen outgoing
+    // world neither sees the new scene's inserts/animations nor mutates them.
+    let saved_anims = SPRITE_ANIMS.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let saved_last = LAST_SPRITES.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let saved_order = LAST_ORDER.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let saved_inserts = INSERTS
+        .with(|c| std::mem::replace(&mut *c.borrow_mut(), snapshot_insert_anims(&snap.visual)));
+    draw_world_content(
+        &snap.visual,
+        &StoryScreen::Blank,
+        None,
+        fonts,
+        bundle,
+        textures,
+        theme,
+        layout,
+        persistent,
+        skip_mode,
+        sw,
+        sh,
+        Some(snap.camera),
+        snap.shake,
+        Some(snap.effects.clone()),
+        false,
+        Some(rt),
+    );
+    SPRITE_ANIMS.with(|c| *c.borrow_mut() = saved_anims);
+    LAST_SPRITES.with(|c| *c.borrow_mut() = saved_last);
+    LAST_ORDER.with(|c| *c.borrow_mut() = saved_order);
+    INSERTS.with(|c| *c.borrow_mut() = saved_inserts);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_story_ui(
+    screen: &StoryScreen,
+    hotspot_keep: bool,
+    last_hotspot_line: Option<&vn_core::story::BacklogLine>,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    sw: f32,
+    sh: f32,
+) {
     let transitions_active = crate::player_transitions::transition_hides_story_ui(
         scene_transition_active(),
         bg_transition_active(),
@@ -6045,10 +6153,9 @@ fn draw_world(
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
             StoryScreen::Blank => {
-                if crate::hotspots::hotspots_active(&story)
-                    && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
+                if hotspot_keep && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
                 {
-                    if let Some(line) = story.backlog().last().cloned() {
+                    if let Some(line) = last_hotspot_line.cloned() {
                         let geometry =
                             DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
                         let mut dialogue = Dialogue::from_backlog(
@@ -6064,6 +6171,179 @@ fn draw_world(
                 }
             }
         }
+    }
+}
+
+fn draw_world(
+    story: &Story,
+    screen: &StoryScreen,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    persistent: &Persistent,
+    skip_mode: bool,
+    sw: f32,
+    sh: f32,
+) {
+    crate::blur::trim_rt_pool();
+    let sw_u = sw.round().max(1.0) as u32;
+    let sh_u = sh.round().max(1.0) as u32;
+    let hotspot_keep = crate::hotspots::hotspots_active(story)
+        && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep;
+    let last_hotspot_line = if hotspot_keep {
+        story.backlog().last().cloned()
+    } else {
+        None
+    };
+    let ui_hidden = crate::player_transitions::transition_hides_story_ui(
+        scene_transition_active(),
+        bg_transition_active(),
+    );
+
+    if scene_transition_active() {
+        if ensure_scene_rts(sw_u, sh_u) {
+            let outgoing_done =
+                SCENE_RTS.with(|c| c.borrow().as_ref().is_some_and(|r| r.outgoing_done));
+            if !outgoing_done {
+                let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
+                let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
+                if let (Some(snap), Some(rt)) = (snap, rt) {
+                    render_world_snapshot(
+                        &snap, &rt, fonts, bundle, textures, theme, layout, persistent, skip_mode,
+                        sw, sh,
+                    );
+                }
+                SCENE_RTS.with(|c| {
+                    if let Some(r) = c.borrow_mut().as_mut() {
+                        r.outgoing_done = true;
+                    }
+                });
+            }
+            let current_rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.current.clone()));
+            let outgoing_rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
+            if let (Some(current_rt), Some(outgoing_rt)) = (current_rt, outgoing_rt) {
+                draw_world_content(
+                    story.visual(),
+                    screen,
+                    Some(story),
+                    fonts,
+                    bundle,
+                    textures,
+                    theme,
+                    layout,
+                    persistent,
+                    skip_mode,
+                    sw,
+                    sh,
+                    None,
+                    (0.0, 0.0),
+                    None,
+                    true,
+                    Some(&current_rt),
+                );
+                save_last_snapshot(story.visual(), &effects_current());
+                set_default_camera();
+                clear_background(Color::from_rgba(8, 10, 16, 255));
+                let comp =
+                    scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+                if let Some(c) = &comp {
+                    draw_world_texture(
+                        &outgoing_rt.texture,
+                        sw,
+                        sh,
+                        c.old_alpha,
+                        c.old_offset,
+                        c.old_scale,
+                        None,
+                        None,
+                    );
+                    let wipe =
+                        if scene_transition_kind() == Some(vn_core::model::TransitionKind::Wipe) {
+                            Some(c.wipe)
+                        } else {
+                            None
+                        };
+                    draw_world_texture(
+                        &current_rt.texture,
+                        sw,
+                        sh,
+                        c.new_alpha,
+                        c.new_offset,
+                        c.new_scale,
+                        wipe,
+                        scene_transition_direction(),
+                    );
+                    if c.backdrop_alpha > 0.001 {
+                        let (color_hex, _) = scene_transition_backdrop();
+                        let mut color =
+                            parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+                        color.a = c.backdrop_alpha;
+                        draw_rectangle(0.0, 0.0, sw, sh, color);
+                    }
+                } else {
+                    crate::blur::gpu_copy_opaque(&current_rt.texture, sw_u, sh_u, true);
+                }
+                if !scene_transition_active() {
+                    release_scene_rts();
+                }
+            }
+            if !ui_hidden {
+                draw_story_ui(
+                    screen,
+                    hotspot_keep,
+                    last_hotspot_line.as_ref(),
+                    fonts,
+                    theme,
+                    layout,
+                    bundle,
+                    textures,
+                    sw,
+                    sh,
+                );
+            }
+            anim_end_frame();
+            return;
+        }
+        scene_transition_finish();
+        bg_transition_finish();
+        release_scene_rts();
+    }
+
+    draw_world_content(
+        story.visual(),
+        screen,
+        Some(story),
+        fonts,
+        bundle,
+        textures,
+        theme,
+        layout,
+        persistent,
+        skip_mode,
+        sw,
+        sh,
+        None,
+        (0.0, 0.0),
+        None,
+        true,
+        None,
+    );
+    save_last_snapshot(story.visual(), &effects_current());
+    if !ui_hidden {
+        draw_story_ui(
+            screen,
+            hotspot_keep,
+            last_hotspot_line.as_ref(),
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        );
     }
     anim_end_frame();
 }
@@ -12446,5 +12726,23 @@ mod tests {
         );
         store.set_fail_auto_writes(false);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn snapshot_insert_states_come_from_outgoing_visual() {
+        let mut visual = vn_core::story::VisualState::default();
+        visual.inserts.insert(
+            "pic".into(),
+            vn_core::model::InsertState {
+                insert: "pic".into(),
+                asset: Some("assets/images/old.png".into()),
+                ..Default::default()
+            },
+        );
+        visual.insert_order.push("pic".into());
+        let states = snapshot_insert_states(&visual);
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].insert, "pic");
+        assert_eq!(states[0].asset.as_deref(), Some("assets/images/old.png"));
     }
 }
