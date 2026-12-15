@@ -46,26 +46,6 @@ pub fn button_state_style(
     }
 }
 
-/// Standard pointer-button activation: the press must start on the button and
-/// the release must land on the same enabled button; leaving cancels.
-pub fn button_release_activates(pressed_here: bool, released_here: bool, enabled: bool) -> bool {
-    enabled && pressed_here && released_here
-}
-
-/// Pointer visual state for a normal button: pressed only while down inside,
-/// hover otherwise when the pointer is over it, disabled always wins.
-pub fn pointer_button_state(enabled: bool, hovered: bool, down_inside: bool) -> ButtonVisualState {
-    if !enabled {
-        ButtonVisualState::Disabled
-    } else if hovered && down_inside {
-        ButtonVisualState::Pressed
-    } else if hovered {
-        ButtonVisualState::Hover
-    } else {
-        ButtonVisualState::Normal
-    }
-}
-
 /// Next enabled index in a focus ring. Disabled entries are skipped; `None`
 /// means no entry is focusable.
 pub fn focus_next(enabled: &[bool], current: usize, forward: bool) -> Option<usize> {
@@ -555,28 +535,5 @@ mod tests {
         assert_eq!(tab_focus_next(&enabled, 0, true), Some(2));
         assert_eq!(tab_focus_next(&enabled, 2, true), Some(0));
         assert_eq!(tab_focus_next(&enabled, 2, false), Some(0));
-    }
-    #[test]
-    fn pointer_button_pressed_on_down_and_activates_only_on_release_inside() {
-        assert!(button_release_activates(true, true, true));
-        assert!(!button_release_activates(true, false, true));
-        assert!(!button_release_activates(false, true, true));
-        assert!(!button_release_activates(true, true, false));
-        assert_eq!(
-            pointer_button_state(true, true, true),
-            ButtonVisualState::Pressed
-        );
-        assert_eq!(
-            pointer_button_state(true, true, false),
-            ButtonVisualState::Hover
-        );
-        assert_eq!(
-            pointer_button_state(true, false, true),
-            ButtonVisualState::Normal
-        );
-        assert_eq!(
-            pointer_button_state(false, true, true),
-            ButtonVisualState::Disabled
-        );
     }
 }

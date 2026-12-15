@@ -1217,22 +1217,17 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 *selected = index;
             }
 
-            let released = clicked(&rects);
-            // A slider starts adjusting on press; toggles/Back activate on release.
+            // A press starts a slider drag, flips a toggle, or presses Back.
             if is_mouse_button_pressed(MouseButton::Left) {
                 if let Some(index) = hovered(&rects) {
+                    if index == SETTINGS_COUNT - 1 {
+                        return Intent::CloseMenu;
+                    }
                     if let Some(spec) = setting_spec(index) {
                         *drag = Some(index);
                         let (x, _) = mouse_position();
                         return Intent::SetSetting(index, spec.value_at_x(x, tracks[index]));
                     }
-                }
-            }
-            if let Some(index) = released {
-                if index == SETTINGS_COUNT - 1 {
-                    return Intent::CloseMenu;
-                }
-                if setting_spec(index).is_none() {
                     return Intent::ToggleSetting(index);
                 }
             }
@@ -5172,9 +5167,7 @@ fn draw_choice(
     let rects = choice_rects(theme, layout, options.len());
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
-        let state = if button_is_pressed(index) {
-            ButtonState::Pressed
-        } else if index == selected {
+        let state = if index == selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -5666,9 +5659,7 @@ fn draw_title(
                 *rect,
                 label,
                 &theme.title.button,
-                if button_is_pressed(index) {
-                    ButtonState::Pressed
-                } else if index == selected {
+                if index == selected {
                     ButtonState::Hover
                 } else {
                     ButtonState::Normal
@@ -5851,16 +5842,13 @@ fn draw_list_item(
     label: &str,
     enabled: bool,
     selected: bool,
-    pressed: bool,
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let state = if pressed && enabled {
-        ButtonState::Pressed
-    } else if selected && enabled {
+    let state = if selected && enabled {
         ButtonState::Hover
     } else {
         ButtonState::Normal
@@ -5918,7 +5906,6 @@ fn draw_item_list(
             label,
             *enabled,
             index == selected && *enabled,
-            button_is_pressed(index),
             theme,
             fonts,
             layout,
@@ -6874,9 +6861,7 @@ fn draw_settings(
         let label = &labels[index];
         let row = rows[index];
         let is_selected = index == selected;
-        let state = if button_is_pressed(index) {
-            ButtonState::Pressed
-        } else if is_selected {
+        let state = if is_selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -7223,7 +7208,7 @@ fn draw_quick_menu(
         let hovered_now = mouse_position_opt()
             .map(|(x, y)| point_in_rect(x, y, rect))
             .unwrap_or(false);
-        let state = if button_is_pressed(index) || active {
+        let state = if active {
             ButtonState::Pressed
         } else if hovered_now {
             ButtonState::Hover
@@ -7738,39 +7723,11 @@ fn hovered(rects: &[Rect]) -> Option<usize> {
     rects.iter().position(|rect| point_in_rect(x, y, *rect))
 }
 
-thread_local! {
-    static PRESSED_BUTTON: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-}
-
-fn button_is_pressed(index: usize) -> bool {
-    is_mouse_button_down(MouseButton::Left) && PRESSED_BUTTON.with(|cell| cell.get() == Some(index))
-}
-
-/// Press starts on a button; activation happens only when the mouse is
-/// released over the same button. Moving away cancels the press.
 fn clicked(rects: &[Rect]) -> Option<usize> {
-    let hovered_now = hovered(rects);
-    if is_mouse_button_pressed(MouseButton::Left) {
-        PRESSED_BUTTON.with(|cell| cell.set(hovered_now));
+    if !is_mouse_button_pressed(MouseButton::Left) {
         return None;
     }
-    if is_mouse_button_down(MouseButton::Left) {
-        PRESSED_BUTTON.with(|cell| {
-            if hovered_now != cell.get() {
-                cell.set(None);
-            }
-        });
-        return None;
-    }
-    if is_mouse_button_released(MouseButton::Left) {
-        let pressed = PRESSED_BUTTON.with(|cell| cell.replace(None));
-        if let (Some(p), Some(h)) = (pressed, hovered_now) {
-            if crate::ui_blocks::button_release_activates(true, p == h, true) {
-                return Some(h);
-            }
-        }
-    }
-    None
+    hovered(rects)
 }
 
 fn point_in_rect(x: f32, y: f32, rect: Rect) -> bool {
