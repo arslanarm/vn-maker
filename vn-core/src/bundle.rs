@@ -18,7 +18,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -439,15 +440,49 @@ pub fn write_archive(
     Ok(cursor.into_inner())
 }
 
-/// An opened bundle: parsed project plus raw files (assets are read lazily by
-/// the player via [`Bundle::asset`]).
+/// Shared raw bundle bytes. Wrapping `Arc<Vec<u8>>` lets `open_owned` and
+/// `open_shared` keep the original allocation by reference count instead of
+/// copying the whole bundle.
+#[derive(Clone, Debug)]
+struct BundleBytes(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for BundleBytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_slice()
+    }
+}
+
+/// An opened bundle: parsed project plus the shared parsed zip archive and a
+/// small index of its payload entries. Entries are decompressed lazily on
+/// [`Bundle::read`] / [`Bundle::asset`] demand; only small repeatedly-read
+/// documents are cached. Cloning the archive shares its central directory and
+/// bytes, so a read does not re-parse the directory.
 #[derive(Debug)]
 pub struct Bundle {
     manifest: BundleManifest,
     project: Project,
     theme: Option<Theme>,
     screens: Option<crate::screens::Screens>,
-    files: BTreeMap<String, Vec<u8>>,
+    archive: zip::ZipArchive<Cursor<BundleBytes>>,
+    entries: BTreeMap<String, PackedEntry>,
+    /// Small documents kept decompressed: `project.json`, `characters/*.json`,
+    /// `scenes/*.json`, `theme.json`, `screens.json`, `animations.json`.
+    cached: BTreeMap<String, Vec<u8>>,
+}
+
+#[derive(Clone, Debug)]
+struct PackedEntry {
+    archive_index: usize,
+    size: u64,
+    hash: String,
+}
+
+/// Small files that are read repeatedly and may stay decompressed in memory.
+fn is_cached_file(path: &str) -> bool {
+    is_project_file(path)
+        || path == crate::theme::THEME_FILE
+        || path == crate::screens::SCREENS_FILE
+        || path == crate::animation::manifest::ANIMATIONS_FILE
 }
 
 /// Read only `manifest.json` from a bundle, before opening (and decompressing)
@@ -483,8 +518,26 @@ pub fn read_manifest(bytes: &[u8]) -> Result<BundleManifest, BundleError> {
 impl Bundle {
     /// Open and verify a bundle from its bytes. Works on wasm: no threads, no fs.
     pub fn open(bytes: &[u8]) -> Result<Bundle, BundleError> {
-        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(archive_error)?;
-        let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        Self::open_inner(Arc::new(bytes.to_vec()))
+    }
+
+    /// Like [`Bundle::open`], taking ownership of the raw bytes so the fetched
+    /// bundle is not copied in memory (used by the player).
+    pub fn open_owned(bytes: Vec<u8>) -> Result<Bundle, BundleError> {
+        Self::open_inner(Arc::new(bytes))
+    }
+
+    /// Like [`Bundle::open_owned`], for callers that need to share the raw
+    /// bytes before opening (native window title/icon + runtime).
+    pub fn open_shared(bytes: Arc<Vec<u8>>) -> Result<Bundle, BundleError> {
+        Self::open_inner(bytes)
+    }
+
+    fn open_inner(bytes: Arc<Vec<u8>>) -> Result<Bundle, BundleError> {
+        let mut archive = zip::ZipArchive::new(Cursor::new(BundleBytes(Arc::clone(&bytes))))
+            .map_err(archive_error)?;
+        let mut manifest_index = None;
+        let mut archive_index: BTreeMap<String, usize> = BTreeMap::new();
         for index in 0..archive.len() {
             let entry = archive.by_index(index).map_err(archive_error)?;
             if entry.is_dir() {
@@ -492,15 +545,20 @@ impl Bundle {
             }
             let path = entry.name().to_string();
             validate_entry_path(&path)?;
-            let contents = read_entry(entry, &path, MAX_ENTRY_BYTES)?;
-            if raw.insert(path.clone(), contents).is_some() {
+            if path == MANIFEST_PATH {
+                if manifest_index.replace(index).is_some() {
+                    return Err(BundleError::DuplicateEntry { path });
+                }
+            } else if archive_index.insert(path.clone(), index).is_some() {
                 return Err(BundleError::DuplicateEntry { path });
             }
         }
 
-        let manifest_bytes = raw
-            .remove(MANIFEST_PATH)
-            .ok_or(BundleError::MissingManifest)?;
+        let manifest_index = manifest_index.ok_or(BundleError::MissingManifest)?;
+        let manifest_bytes = {
+            let entry = archive.by_index(manifest_index).map_err(archive_error)?;
+            read_entry(entry, MANIFEST_PATH, MAX_ENTRY_BYTES)?
+        };
         let manifest: BundleManifest =
             serde_json::from_slice(&manifest_bytes).map_err(|error| {
                 BundleError::InvalidManifest {
@@ -514,8 +572,48 @@ impl Bundle {
             });
         }
 
-        verify_entries(&manifest, &raw)?;
-        if let Some(bytes) = raw.get(crate::animation::manifest::ANIMATIONS_FILE) {
+        // Verify that manifest and archive list the same paths. Payload bytes
+        // (size/hash/decompression) are checked on access, except for the
+        // small cached documents read eagerly below.
+        let mut listed = BTreeSet::new();
+        let mut entries: BTreeMap<String, PackedEntry> = BTreeMap::new();
+        for entry in &manifest.entries {
+            if entry.path == MANIFEST_PATH || !listed.insert(entry.path.clone()) {
+                return Err(BundleError::InvalidManifest {
+                    message: format!("bad or duplicate entry `{}`", entry.path),
+                });
+            }
+            validate_entry_path(&entry.path)?;
+            let Some(&index) = archive_index.get(&entry.path) else {
+                return Err(BundleError::MissingEntry {
+                    path: entry.path.clone(),
+                });
+            };
+            entries.insert(
+                entry.path.clone(),
+                PackedEntry {
+                    archive_index: index,
+                    size: entry.size,
+                    hash: entry.hash.clone(),
+                },
+            );
+        }
+        for path in archive_index.keys() {
+            if !listed.contains(path) {
+                return Err(BundleError::UnexpectedEntry { path: path.clone() });
+            }
+        }
+
+        // Read and verify only the small cached documents at open time.
+        let mut cached: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (path, entry) in &entries {
+            if is_cached_file(path) {
+                let bytes = read_verified(&mut archive, entry, path, MAX_ENTRY_BYTES)?;
+                cached.insert(path.clone(), bytes);
+            }
+        }
+
+        if let Some(bytes) = cached.get(crate::animation::manifest::ANIMATIONS_FILE) {
             let animations: crate::animation::manifest::AnimationsManifest =
                 serde_json::from_slice(bytes).map_err(|error| BundleError::InvalidManifest {
                     message: format!("animations.json: {error}"),
@@ -527,7 +625,7 @@ impl Bundle {
                 });
             }
         }
-        let screens = match raw.get(crate::screens::SCREENS_FILE) {
+        let screens = match cached.get(crate::screens::SCREENS_FILE) {
             Some(bytes) => {
                 let text = std::str::from_utf8(bytes).map_err(|_| {
                     BundleError::Screens(FormatError::Parse {
@@ -554,7 +652,7 @@ impl Bundle {
             }
         }
 
-        let project = load_project(&raw)?;
+        let project = load_project(&cached)?;
         if project.meta.format_version != manifest.format_version {
             return Err(BundleError::InconsistentManifest {
                 message: format!(
@@ -581,7 +679,7 @@ impl Bundle {
             }
         }
 
-        let theme = match raw.get(crate::theme::THEME_FILE) {
+        let theme = match cached.get(crate::theme::THEME_FILE) {
             Some(bytes) => {
                 let text = std::str::from_utf8(bytes).map_err(|_| {
                     BundleError::Theme(FormatError::Parse {
@@ -599,7 +697,9 @@ impl Bundle {
             project,
             theme,
             screens,
-            files: raw,
+            archive,
+            entries,
+            cached,
         })
     }
 
@@ -621,24 +721,60 @@ impl Bundle {
         self.screens.as_ref()
     }
 
-    /// Raw bytes of any packed file (asset or project JSON).
+    /// Raw bytes of a cached small document (`project.json`, `characters/*.json`,
+    /// `scenes/*.json`, `theme.json`, `screens.json`, `animations.json`).
+    /// Other entries are decompressed on demand with [`Bundle::read`].
     pub fn file(&self, path: &str) -> Option<&[u8]> {
-        self.files.get(path).map(Vec::as_slice)
+        self.cached.get(path).map(Vec::as_slice)
+    }
+
+    /// Decompress and verify any packed file on demand. Returns `Ok(None)` if
+    /// the bundle has no such entry; corrupt entries return an error here
+    /// (never panic). The caller owns the returned bytes.
+    pub fn read(&self, path: &str) -> Result<Option<Vec<u8>>, BundleError> {
+        self.read_with_limit(path, MAX_ENTRY_BYTES)
+    }
+
+    fn read_with_limit(&self, path: &str, limit: u64) -> Result<Option<Vec<u8>>, BundleError> {
+        if let Some(bytes) = self.cached.get(path) {
+            if bytes.len() as u64 > limit {
+                return Err(BundleError::EntryTooLarge {
+                    path: path.to_string(),
+                    size: bytes.len() as u64,
+                    limit,
+                });
+            }
+            return Ok(Some(bytes.clone()));
+        }
+        let Some(entry) = self.entries.get(path) else {
+            return Ok(None);
+        };
+        if entry.size > limit {
+            return Err(BundleError::EntryTooLarge {
+                path: path.to_string(),
+                size: entry.size,
+                limit,
+            });
+        }
+        let mut archive = self.archive.clone();
+        read_verified(&mut archive, entry, path, limit).map(Some)
     }
 
     /// Raw bytes of a packed asset, e.g. `assets/images/anna.png`. Returns
-    /// `None` for the project JSON documents (use [`Bundle::file`] for those).
-    pub fn asset(&self, path: &str) -> Option<&[u8]> {
+    /// `Ok(None)` for project JSON documents (use [`Bundle::file`] for those)
+    /// and for unknown paths. The bytes are decompressed on demand and owned by
+    /// the caller, so they can be dropped right after creating a texture/sound.
+    pub fn asset(&self, path: &str) -> Result<Option<Vec<u8>>, BundleError> {
         if is_project_file(path) {
-            None
+            Ok(None)
         } else {
-            self.file(path)
+            self.read(path)
         }
     }
 
     /// Paths of all packed files.
     pub fn paths(&self) -> impl Iterator<Item = &str> {
-        self.files.keys().map(String::as_str)
+        self.entries.keys().map(String::as_str)
     }
 }
 
@@ -675,41 +811,29 @@ fn is_project_file(path: &str) -> bool {
             && path.ends_with(".json"))
 }
 
-fn verify_entries(
-    manifest: &BundleManifest,
-    files: &BTreeMap<String, Vec<u8>>,
-) -> Result<(), BundleError> {
-    let mut listed = BTreeSet::new();
-    for entry in &manifest.entries {
-        if entry.path == MANIFEST_PATH || !listed.insert(entry.path.clone()) {
-            return Err(BundleError::InvalidManifest {
-                message: format!("bad or duplicate entry `{}`", entry.path),
-            });
-        }
-        let bytes = files
-            .get(&entry.path)
-            .ok_or_else(|| BundleError::MissingEntry {
-                path: entry.path.clone(),
-            })?;
-        if bytes.len() as u64 != entry.size {
-            return Err(BundleError::SizeMismatch {
-                path: entry.path.clone(),
-                expected: entry.size,
-                found: bytes.len() as u64,
-            });
-        }
-        if content_hash(bytes) != entry.hash {
-            return Err(BundleError::HashMismatch {
-                path: entry.path.clone(),
-            });
-        }
+fn read_verified<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    entry: &PackedEntry,
+    path: &str,
+    limit: u64,
+) -> Result<Vec<u8>, BundleError> {
+    let reader = archive
+        .by_index(entry.archive_index)
+        .map_err(archive_error)?;
+    let bytes = read_entry(reader, path, limit)?;
+    if bytes.len() as u64 != entry.size {
+        return Err(BundleError::SizeMismatch {
+            path: path.to_string(),
+            expected: entry.size,
+            found: bytes.len() as u64,
+        });
     }
-    for path in files.keys() {
-        if !listed.contains(path) {
-            return Err(BundleError::UnexpectedEntry { path: path.clone() });
-        }
+    if content_hash(&bytes) != entry.hash {
+        return Err(BundleError::HashMismatch {
+            path: path.to_string(),
+        });
     }
-    Ok(())
+    Ok(bytes)
 }
 
 fn check_entry_size(path: &str, size: u64, limit: u64) -> Result<(), BundleError> {
@@ -841,6 +965,30 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn size_bound_is_enforced_on_access_not_open() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":1,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        files.insert("assets/images/medium.png".to_string(), vec![7u8; 1024]);
+        let bytes = pack(&files).unwrap();
+        let bundle = Bundle::open(&bytes).unwrap();
+        assert!(bundle.asset("assets/images/medium.png").unwrap().is_some());
+        assert!(matches!(
+            bundle.read_with_limit("assets/images/medium.png", 64),
+            Err(BundleError::EntryTooLarge { .. })
+        ));
+        assert!(matches!(
+            bundle.read_with_limit("project.json", 4),
+            Err(BundleError::EntryTooLarge { .. })
+        ));
+    }
     #[test]
     fn images_are_stored_and_json_deflated() {
         assert!(is_already_compressed("assets/images/a.PNG"));

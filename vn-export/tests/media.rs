@@ -81,7 +81,10 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
 
     // The MP3 is gone, replaced by an OGG.
     assert!(!bundle.paths().any(|path| path.ends_with(".mp3")));
-    let ogg = bundle.asset("assets/audio/tone.ogg").expect("ogg present");
+    let ogg = bundle
+        .asset("assets/audio/tone.ogg")
+        .expect("ogg present")
+        .unwrap();
     assert!(ogg.starts_with(b"OggS"));
 
     // The scene now points at the OGG.
@@ -92,7 +95,7 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
     ));
 
     // ...and the OGG decodes fully, matching the source duration (~1.218 s).
-    let (channels, rate, seconds) = ogg_stats(ogg);
+    let (channels, rate, seconds) = ogg_stats(&ogg);
     assert_eq!(channels, 1);
     assert_eq!(rate, 44_100);
     assert!(
@@ -120,8 +123,9 @@ fn mp3_with_id3_tags_transcodes_in_debug_and_release() {
         assert!(!bundle.paths().any(|path| path.ends_with(".mp3")), "{name}");
         let ogg = bundle
             .asset("assets/audio/tone.ogg")
+            .unwrap()
             .unwrap_or_else(|| panic!("{name}: no ogg"));
-        let (channels, rate, seconds) = ogg_stats(ogg);
+        let (channels, rate, seconds) = ogg_stats(&ogg);
         assert_eq!(channels, 1, "{name}");
         assert_eq!(rate, 44_100, "{name}");
         assert!(
@@ -153,12 +157,15 @@ fn font_is_subset_shipped_with_its_licence() {
     .unwrap();
     let bundle = Bundle::open(&bytes).unwrap();
 
-    let subset = bundle.asset(FONT_PATH).expect("subset font in bundle");
+    let subset = bundle
+        .asset(FONT_PATH)
+        .expect("subset font in bundle")
+        .unwrap();
     assert!(!subset.is_empty() && subset.len() < font.len());
-    assert!(bundle.asset(FONT_LICENSE_PATH).is_some());
+    assert!(bundle.asset(FONT_LICENSE_PATH).unwrap().is_some());
     // Still a parseable OpenType font with cmap entries for the project text.
     use read_fonts::TableProvider;
-    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let font_ref = read_fonts::FontRef::new(&subset).unwrap();
     let cmap = font_ref.cmap().unwrap();
     for character in "Привет你好AЖ。Save".chars() {
         assert!(
@@ -203,8 +210,11 @@ fn demo_bundle_font_covers_all_project_text() {
     )
     .unwrap();
     let bundle = Bundle::open(&bytes).unwrap();
-    let subset = bundle.asset(FONT_PATH).expect("demo bundle has a font");
-    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let subset = bundle
+        .asset(FONT_PATH)
+        .expect("demo bundle has a font")
+        .unwrap();
+    let font_ref = read_fonts::FontRef::new(&subset).unwrap();
     let cmap = font_ref.cmap().unwrap();
 
     let text = vn_export::collect_font_text(bundle.project());

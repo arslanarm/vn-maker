@@ -502,13 +502,13 @@ pub fn export(
         .unwrap_or(&project.meta.title)
         .to_string();
     let favicon = theme.screen.icon.as_deref().and_then(|path| {
-        packed.asset(path).map(|bytes| {
+        packed.asset(path).ok().flatten().map(|bytes| {
             let extension = path
                 .rsplit_once('.')
                 .map(|(_, ext)| ext.to_ascii_lowercase())
                 .filter(|ext| matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif"))
                 .unwrap_or_else(|| "png".to_string());
-            (format!("favicon.{extension}"), bytes.to_vec())
+            (format!("favicon.{extension}"), bytes)
         })
     });
 
@@ -517,9 +517,15 @@ pub fn export(
 
     say(&format!("Writing the {} build", target.display_name()));
     let output = match target {
-        ExportTarget::Linux => export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle)?,
-        ExportTarget::Macos => export_macos_zip(&template_dir, out_dir, &game_name, &bundle)?,
-        ExportTarget::Windows => export_windows_zip(&template_dir, out_dir, &game_name, &bundle)?,
+        ExportTarget::Linux => {
+            export_linux_tar_gz(&template_dir, out_dir, &game_name, &bundle, &packed)?
+        }
+        ExportTarget::Macos => {
+            export_macos_zip(&template_dir, out_dir, &game_name, &bundle, &packed)?
+        }
+        ExportTarget::Windows => {
+            export_windows_zip(&template_dir, out_dir, &game_name, &bundle, &packed)?
+        }
         ExportTarget::Web => export_web_zip(
             &template_dir,
             out_dir,
@@ -529,6 +535,7 @@ pub fn export(
                 .as_ref()
                 .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
             &bundle,
+            &packed,
         )?,
     };
 
@@ -581,6 +588,7 @@ fn export_linux_tar_gz(
     out_dir: &Path,
     game_name: &str,
     bundle: &[u8],
+    opened: &vn_core::bundle::Bundle,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-linux.tar.gz"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -592,7 +600,7 @@ fn export_linux_tar_gz(
         .map_err(|error| io_error(&template_dir.join("vn-player"), error))?;
     add_tar_entry(&mut tar, &format!("{prefix}/{game_name}"), &binary, 0o755)?;
     add_tar_entry(&mut tar, &format!("{prefix}/game.vnb"), bundle, 0o644)?;
-    for (name, bytes) in license_files(template_dir, bundle)? {
+    for (name, bytes) in license_files(template_dir, opened)? {
         add_tar_entry(
             &mut tar,
             &format!("{prefix}/licenses/{name}"),
@@ -638,6 +646,7 @@ fn export_macos_zip(
     out_dir: &Path,
     game_name: &str,
     bundle: &[u8],
+    opened: &vn_core::bundle::Bundle,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-macos.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -670,7 +679,7 @@ fn export_macos_zip(
         bundle,
         0o644,
     )?;
-    for (name, bytes) in license_files(template_dir, bundle)? {
+    for (name, bytes) in license_files(template_dir, opened)? {
         add_zip_entry(
             &mut zip,
             &format!("{game_name}.app/Contents/Resources/licenses/{name}"),
@@ -735,6 +744,7 @@ fn export_windows_zip(
     out_dir: &Path,
     game_name: &str,
     bundle: &[u8],
+    opened: &vn_core::bundle::Bundle,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-windows.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -744,7 +754,7 @@ fn export_windows_zip(
         .map_err(|error| io_error(&template_dir.join("vn-player.exe"), error))?;
     add_zip_entry(&mut zip, &format!("{game_name}.exe"), &exe, 0o755)?;
     add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
-    add_license_entries(&mut zip, template_dir, bundle)?;
+    add_license_entries(&mut zip, template_dir, opened)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -756,6 +766,7 @@ fn export_web_zip(
     title: &str,
     favicon: Option<(&str, &[u8])>,
     bundle: &[u8],
+    opened: &vn_core::bundle::Bundle,
 ) -> Result<PathBuf, ExportError> {
     let path = out_dir.join(format!("{game_name}-web.zip"));
     let file = fs::File::create(&path).map_err(|error| io_error(&path, error))?;
@@ -782,7 +793,7 @@ fn export_web_zip(
         add_zip_entry(&mut zip, name, bytes, 0o644)?;
     }
     add_zip_entry(&mut zip, "game.vnb", bundle, 0o644)?;
-    add_license_entries(&mut zip, template_dir, bundle)?;
+    add_license_entries(&mut zip, template_dir, opened)?;
     zip.finish().map_err(archive_error)?;
     Ok(path)
 }
@@ -790,9 +801,9 @@ fn export_web_zip(
 fn add_license_entries(
     zip: &mut zip::ZipWriter<fs::File>,
     template_dir: &Path,
-    bundle: &[u8],
+    opened: &vn_core::bundle::Bundle,
 ) -> Result<(), ExportError> {
-    for (name, bytes) in license_files(template_dir, bundle)? {
+    for (name, bytes) in license_files(template_dir, opened)? {
         add_zip_entry(zip, &format!("licenses/{name}"), &bytes, 0o644)?;
     }
     Ok(())
@@ -823,7 +834,7 @@ fn add_zip_entry(
 /// Plus the player `THIRD_PARTY.txt` notices generated at template build time.
 fn license_files(
     template_dir: &Path,
-    bundle: &[u8],
+    opened: &vn_core::bundle::Bundle,
 ) -> Result<Vec<(String, Vec<u8>)>, ExportError> {
     let mut files = Vec::new();
 
@@ -834,19 +845,20 @@ fn license_files(
             fs::read(&player_ofl).map_err(|error| io_error(&player_ofl, error))?,
         ));
     }
-    if let Some(bytes) = bundle_font_license(bundle) {
+    if let Some(bytes) = opened.read(vn_core::bundle::FONT_LICENSE_PATH)? {
         files.push(("OFL-game-font.txt".to_string(), bytes));
     }
 
     // One licence per distinct custom theme font, named from the font stem.
     let mut notices_extra: Vec<String> = Vec::new();
     let mut has_credits = false;
-    if let Ok(opened) = vn_core::bundle::Bundle::open(bundle) {
-        if let Some(bytes) = opened
-            .file("CREDITS.md")
-            .or_else(|| opened.file("ASSETS.md"))
-        {
-            files.push(("CREDITS.md".to_string(), bytes.to_vec()));
+    {
+        let credits = match opened.read("CREDITS.md")? {
+            Some(bytes) => Some(bytes),
+            None => opened.read("ASSETS.md")?,
+        };
+        if let Some(bytes) = credits {
+            files.push(("CREDITS.md".to_string(), bytes));
             has_credits = true;
         }
         if let Some(theme) = opened.theme() {
@@ -894,7 +906,7 @@ fn license_files(
             }
             let mut used_names = std::collections::BTreeSet::new();
             for (path, (license, labels)) in by_path {
-                let licence = opened.file(&license).ok_or_else(|| ExportError::Font {
+                let licence = opened.read(&license)?.ok_or_else(|| ExportError::Font {
                     path: license.clone(),
                     message: "licence asset is missing from the bundle".into(),
                 })?;
@@ -903,7 +915,7 @@ fn license_files(
                     "font {path} — {name} — roles: {}",
                     labels.join(", ")
                 ));
-                files.push((name, licence.to_vec()));
+                files.push((name, licence));
             }
         }
     }
@@ -945,16 +957,6 @@ fn unique_font_licence_name(path: &str, used: &mut std::collections::BTreeSet<St
     }
     used.insert(name.clone());
     name
-}
-
-fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
-    vn_core::bundle::Bundle::open(bundle)
-        .ok()
-        .and_then(|bundle| {
-            bundle
-                .file(vn_core::bundle::FONT_LICENSE_PATH)
-                .map(<[u8]>::to_vec)
-        })
 }
 
 /// Refuse players without metadata or older than the project format.
