@@ -53,6 +53,20 @@
     } catch (e) {}
   }
 
+  function notifyReady(screen) {
+    var payload = { type: "vn-preview-ready", screen: screen };
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(payload, "*");
+      }
+    } catch (e) {}
+    try {
+      if (typeof window.__VN_PREVIEW_ON_READY === "function") {
+        window.__VN_PREVIEW_ON_READY(screen);
+      }
+    } catch (e) {}
+  }
+
   function notifyAudioWarning(message) {
     var payload = { type: "vn-preview-audio-warning", message: message };
     try {
@@ -114,6 +128,7 @@
   window.vnPreviewNotifyEnd = notifyEnd;
   window.vnPreviewNotifyError = notifyError;
   window.vnPreviewNotifyAudioWarning = notifyAudioWarning;
+  window.vnPreviewNotifyReady = notifyReady;
 
   miniquad_add_plugin({
     register_plugin: function (importObject) {
@@ -141,6 +156,9 @@
       };
       importObject.env.vn_preview_audio = function (messagePtr, messageLen) {
         notifyAudioWarning(UTF8ToString(messagePtr, messageLen));
+      };
+      importObject.env.vn_preview_ready = function (screenPtr, screenLen) {
+        notifyReady(UTF8ToString(screenPtr, screenLen));
       };
       importObject.env.vn_preview_request_len = function () {
         if (!pendingStill.length) return 0;

@@ -37,6 +37,7 @@ export function ScreenPreview({
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [mock, setMock] = useState(false);
   const generation = useRef(0);
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
@@ -60,6 +61,7 @@ export function ScreenPreview({
           if (cancelled || generation.current !== seq) return;
           const sep = info.url.includes("?") ? "&" : "?";
           setReady(false);
+          setMock(Boolean(info.mock));
           setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0`);
           setError(null);
         } catch (err) {
@@ -105,6 +107,11 @@ export function ScreenPreview({
         <button className={size === "1280x720" ? "small active" : "small"} onClick={() => setSize("1280x720")}>1280×720</button>
         <button className={size === "1920x1080" ? "small active" : "small"} onClick={() => setSize("1920x1080")}>1920×1080</button>
       </div>
+      {mock && (
+        <div role="note" className="notice" style={{ fontSize: 12 }}>
+          {t("preview.mockBadge")}
+        </div>
+      )}
       {error && <div className="notice error">{error}</div>}
       <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (

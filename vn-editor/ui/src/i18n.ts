@@ -602,6 +602,7 @@ export const en = {
   "problems.source.runtime": "Runtime",
 
   "preview.screen": "Screen",
+  "preview.mockBadge": "Mock preview — the real player runs in the desktop app",
   "preview.state": "In-game state",
   "preview.mode.design": "Design",
   "preview.mode.content": "Content",
@@ -1515,6 +1516,7 @@ export const ru: Record<MessageKey, string> = {
   "problems.source.runtime": "Плеер",
 
   "preview.screen": "Экран",
+  "preview.mockBadge": "Mock-превью — настоящий плеер работает в настольном приложении",
   "preview.state": "Состояние в игре",
   "preview.mode.design": "Дизайн",
   "preview.mode.content": "Содержимое",

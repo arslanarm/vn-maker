@@ -124,6 +124,36 @@ pub fn unsupported_state_warning(state: PreviewState) -> Option<String> {
     ))
 }
 
+impl PreviewScreen {
+    /// Stable query id, also sent in the preview-ready message.
+    pub fn id(self) -> &'static str {
+        match self {
+            PreviewScreen::Title => "title",
+            PreviewScreen::Settings => "settings",
+            PreviewScreen::Save => "save",
+            PreviewScreen::Load => "load",
+            PreviewScreen::Extras => "extras",
+            PreviewScreen::Help => "help",
+            PreviewScreen::Splash => "splash",
+            PreviewScreen::Game => "game",
+        }
+    }
+}
+
+/// First dialogue/choice step of a scene, used for the In-game preview so the
+/// first frame is a real dialogue line rather than a background-only step.
+pub fn first_narrative_step_id(project: &vn_core::Project, scene_id: &str) -> Option<String> {
+    let scene = project.scene(scene_id)?;
+    scene.steps.iter().find_map(|step| {
+        let id = step.id();
+        (matches!(
+            step,
+            vn_core::model::Step::Line { .. } | vn_core::model::Step::Choice { .. }
+        ) && !id.is_empty())
+        .then(|| id.to_string())
+    })
+}
+
 /// The parsed editor preview intent for a screen preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenIntent {
@@ -386,6 +416,23 @@ pub fn still() -> bool {
     requested().map(|start| start.still).unwrap_or(false)
 }
 
+/// Tell the wrapper page that the requested preview screen has drawn its
+/// first frame. No-op outside a screen preview.
+pub fn report_ready(screen: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if matches!(requested_screen_intent(), Some(ScreenIntent::Show { .. })) {
+            unsafe {
+                ffi::vn_preview_ready(screen.as_ptr(), screen.len() as u32);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = screen;
+    }
+}
+
 /// Tell the wrapper page that the player could not start or run the story.
 /// No-op on native.
 pub fn report_error(message: &str) {
@@ -457,6 +504,7 @@ mod ffi {
         pub fn vn_preview_stuck(scene_ptr: *const u8, scene_len: u32);
         pub fn vn_preview_end();
         pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
+        pub fn vn_preview_ready(screen_ptr: *const u8, screen_len: u32);
         pub fn vn_preview_audio_failed_count() -> u32;
         pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
         pub fn vn_preview_request_len() -> i32;
@@ -687,5 +735,25 @@ mod tests {
                 .unwrap()
                 .contains("not supported yet"));
         }
+    }
+
+    #[test]
+    fn game_preview_starts_at_first_narrative_step_of_demo() {
+        let project = vn_core::files::from_files([
+            (
+                "project.json",
+                r#"{"format_version":7,"title":"T","start_scene":"rooftop"}"#,
+            ),
+            (
+                "scenes/rooftop.json",
+                r#"{"id":"rooftop","title":"R","graph_pos":{"x":0,"y":0},"steps":[{"type":"background","id":"s1","asset":"a.png"},{"type":"music","id":"s2","asset":null},{"type":"line","id":"s4","text":"hello"}],"exit":{"type":"end"}}"#,
+            ),
+        ])
+        .unwrap();
+        assert_eq!(
+            first_narrative_step_id(&project, "rooftop").as_deref(),
+            Some("s4")
+        );
+        assert_eq!(PreviewScreen::Game.id(), "game");
     }
 }

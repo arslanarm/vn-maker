@@ -9,6 +9,7 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
     Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
   );
   const frame = page.locator('iframe[title="player-preview"]');
+  await expect(page.getByText("Mock preview — the real player runs in the desktop app")).toBeVisible();
   await expect(frame).toHaveAttribute("src", /screen=title/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 

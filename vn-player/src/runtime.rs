@@ -180,6 +180,12 @@ async fn run_loaded(
         Some(_) => None,
         None => start_scene,
     };
+    let start_step = match preview_screen {
+        Some((crate::preview::PreviewScreen::Game, _)) if start_step.is_none() => start_scene
+            .as_deref()
+            .and_then(|scene| crate::preview::first_narrative_step_id(project, scene)),
+        _ => start_step,
+    };
     let started = match &start_scene {
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
         None => Story::new(project)
@@ -350,6 +356,7 @@ async fn run_loaded(
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
     let mut swap_count = 0usize;
+    let mut preview_ready_sent = false;
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
@@ -866,6 +873,12 @@ async fn run_loaded(
             }
         }
 
+        if !preview_ready_sent {
+            if let Some((screen, _)) = preview_screen {
+                crate::preview::report_ready(screen.id());
+                preview_ready_sent = true;
+            }
+        }
         next_frame().await;
     }
 }
