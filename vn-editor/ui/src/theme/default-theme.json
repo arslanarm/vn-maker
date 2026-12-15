@@ -1014,7 +1014,8 @@
       "group_display": "Display",
       "group_text": "Text",
       "group_accessibility": "Accessibility",
-      "group_volume": "Volume"
+      "group_volume": "Volume",
+      "group_effects_voice": "Effects & voice"
     },
     "toasts": {
       "quick_saved": "Quick saved",
@@ -1026,7 +1027,9 @@
       "achievement": "Achievement unlocked: {title}",
       "screenshot_saved": "Screenshot saved",
       "screenshot_downloaded": "Screenshot downloaded",
-      "screenshot_failed": "Screenshot failed: {error}"
+      "screenshot_failed": "Screenshot failed: {error}",
+      "fullscreen": "Fullscreen",
+      "windowed": "Windowed"
     },
     "title": {
       "subtitle": "VN-Maker"

@@ -252,7 +252,19 @@
       "master_volume": "Общая громкость",
       "voice_volume": "Громкость голоса",
       "mute_all": "Заглушить всё",
-      "typeface": "Шрифт"
+      "typeface": "Шрифт",
+      "fullscreen": "Полный экран",
+      "skip_after_choices": "Пропускать после выборов",
+      "reduce_motion": "Уменьшить движение",
+      "text_scale": "Масштаб текста",
+      "options_toggle": "Переключатели",
+      "options_text": "Текст",
+      "options_volume": "Звук",
+      "group_display": "Отображение",
+      "group_text": "Текст",
+      "group_accessibility": "Доступность",
+      "group_volume": "Громкость",
+      "group_effects_voice": "Эффекты и голос"
     },
     "toasts": {
       "quick_saved": "Быстро сохранено",
@@ -264,7 +276,9 @@
       "achievement": "Достижение получено: {title}",
       "screenshot_saved": "Скриншот сохранён",
       "screenshot_downloaded": "Скриншот загружен",
-      "screenshot_failed": "Не удалось сделать скриншот: {error}"
+      "screenshot_failed": "Не удалось сделать скриншот: {error}",
+      "fullscreen": "Полный экран",
+      "windowed": "Оконный режим"
     },
     "title": {
       "subtitle": "Демо VN-Maker"
@@ -486,6 +500,80 @@
       "path": "assets/fonts/LiberationSerif-Regular.ttf",
       "license": "assets/fonts/LiberationSerif-LICENSE.txt"
     }
+  },
+  "options": {
+    "tabs": {
+      "items": [
+        {
+          "id": "display",
+          "label_key": "options.tab.display"
+        },
+        {
+          "id": "text",
+          "label_key": "options.tab.text"
+        },
+        {
+          "id": "sound",
+          "label_key": "options.tab.sound"
+        }
+      ]
+    },
+    "groups": [
+      {
+        "id": "display",
+        "tab": "display",
+        "title_key": "options.group.display",
+        "column": 0,
+        "items": [
+          "display.fullscreen",
+          "skip.unread",
+          "skip.after_choices"
+        ]
+      },
+      {
+        "id": "display-access",
+        "tab": "display",
+        "title_key": "options.group.accessibility",
+        "column": 1,
+        "items": [
+          "accessibility.reduce_motion"
+        ]
+      },
+      {
+        "id": "text",
+        "tab": "text",
+        "title_key": "options.group.text",
+        "column": 0,
+        "items": [
+          "text.typeface",
+          "text.speed",
+          "text.auto_advance",
+          "text.auto_delay",
+          "accessibility.text_scale"
+        ]
+      },
+      {
+        "id": "sound",
+        "tab": "sound",
+        "title_key": "options.group.volume",
+        "column": 0,
+        "items": [
+          "volume.master",
+          "volume.music"
+        ]
+      },
+      {
+        "id": "sound-b",
+        "tab": "sound",
+        "title_key": "options.group.effects_voice",
+        "column": 1,
+        "items": [
+          "volume.sound",
+          "volume.voice",
+          "volume.mute_all"
+        ]
+      }
+    ]
   },
   "save_slots": {
     "thumbnail": "small",

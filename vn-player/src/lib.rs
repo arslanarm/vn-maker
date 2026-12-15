@@ -23,9 +23,10 @@ pub fn display_text(text: &str) -> String {
 pub mod headless;
 pub mod ingame;
 pub mod jukebox;
+#[cfg(feature = "runtime")]
+pub mod options;
 pub mod preview;
 pub mod storage;
-#[cfg(feature = "runtime")]
 pub mod toast;
 
 #[cfg(feature = "runtime")]
@@ -34,6 +35,7 @@ pub mod audio;
 pub mod blur;
 pub mod effects;
 pub mod element_transitions;
+pub mod fullscreen;
 #[cfg(feature = "runtime")]
 pub mod hotspots;
 pub mod inserts;

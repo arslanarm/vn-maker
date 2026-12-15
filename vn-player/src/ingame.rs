@@ -293,6 +293,25 @@ pub fn hide_ui_step(
     }
 }
 
+/// What the global Hide-UI (H) state hides in-game. One flag set covers box /
+/// ADV dialogue, captions, choices, quick bar/drawer handle, hotspot markers and
+/// toasts; a second H or any click restores everything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HideUiVisibility {
+    pub box_and_caption: bool,
+    pub quick_bar: bool,
+    pub hotspots: bool,
+}
+
+pub fn hide_ui_visibility(hidden: bool) -> HideUiVisibility {
+    let visible = !hidden;
+    HideUiVisibility {
+        box_and_caption: visible,
+        quick_bar: visible,
+        hotspots: visible,
+    }
+}
+
 /// ADV quotes wrap only spoken lines (speaker present); narration and captions
 /// stay unquoted, and box mode never adds quotes.
 pub fn adv_display_text(
@@ -604,24 +623,36 @@ mod tests {
     }
 
     #[test]
-    fn hide_ui_toggles_restores_on_any_input_and_keeps_hidden_for_screenshot() {
-        // H hides only when in-game (menus/hotspots leave H to their own code).
+    fn global_hide_ui_covers_dialogue_adv_hotspots_captions_and_restores() {
+        // H hides only when in-game (menus leave H to menu input).
         let hidden = hide_ui_step(false, true, true, false, true);
         assert!(hidden.hidden && hidden.consume && !hidden.screenshot);
         assert!(!hide_ui_step(false, false, true, false, true).hidden);
-        // While hidden, any key/click restores and is consumed.
-        for (any_input, s) in [(true, false), (true, true)] {
-            let step = hide_ui_step(true, true, false, s, any_input);
-            assert!(step.consume);
-            if s {
-                assert!(
-                    step.hidden && step.screenshot,
-                    "S captures without restoring"
-                );
-            } else {
-                assert!(!step.hidden && !step.screenshot, "other input restores UI");
-            }
-        }
+
+        // While hidden, box/ADV text, captions, the quick bar and hotspot
+        // markers are all hidden (the same global state for every screen).
+        let vis = hide_ui_visibility(hidden.hidden);
+        assert!(!vis.box_and_caption);
+        assert!(!vis.quick_bar);
+        assert!(!vis.hotspots);
+
+        // A second H restores everything and is consumed.
+        let second_h = hide_ui_step(hidden.hidden, true, true, false, true);
+        assert!(!second_h.hidden && second_h.consume);
+        let restored = hide_ui_visibility(second_h.hidden);
+        assert!(restored.box_and_caption && restored.quick_bar && restored.hotspots);
+
+        // A click while hidden restores everything and is consumed (never
+        // advances or activates a hotspot).
+        let click = hide_ui_step(true, true, false, false, true);
+        assert!(!click.hidden && click.consume && !click.screenshot);
+        assert_eq!(hide_ui_visibility(click.hidden), restored);
+
+        // S while hidden captures the UI-free frame without restoring.
+        let shot = hide_ui_step(true, true, false, true, true);
+        assert!(shot.hidden && shot.screenshot && shot.consume);
+        assert!(!hide_ui_visibility(shot.hidden).box_and_caption);
+        // Idle hidden frames stay consumed/hidden.
         let idle = hide_ui_step(true, true, false, false, false);
         assert!(idle.hidden && idle.consume && !idle.screenshot);
         // S while visible requests a screenshot without consuming other input.

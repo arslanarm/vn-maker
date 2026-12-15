@@ -193,6 +193,12 @@ impl UiLayout {
         }
     }
 
+    /// Font-only scaling for story text (text_scale); menus keep 1.0.
+    pub fn scaled(mut self, factor: f32) -> Self {
+        self.font_scale *= factor.clamp(1.0, 1.5);
+        self
+    }
+
     /// Horizontal theme units -> px.
     pub fn x(&self, value: f64) -> f32 {
         self.area.x + value as f32 * self.scale_x
@@ -314,6 +320,34 @@ impl DialogueGeometry {
             name_line_height,
             max_lines,
         }
+    }
+
+    /// Box geometry with theme `text_scale`: only the dialogue text line
+    /// height scales; the speaker name line keeps theme sizes, so a large
+    /// scale still leaves room for at least two text lines.
+    pub fn with_text_scale(
+        theme: &Theme,
+        layout: &UiLayout,
+        speaker: bool,
+        text_scale: f64,
+    ) -> Self {
+        let mut g = DialogueGeometry::new(theme, layout, speaker);
+        let scaled = layout.scaled(text_scale as f32);
+        g.line_height = scaled
+            .line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing)
+            .max(1.0);
+        g.name_line_height = if speaker {
+            layout
+                .line_height(
+                    theme.dialogue.name.text.size,
+                    theme.dialogue.name.text.line_spacing,
+                )
+                .max(1.0)
+        } else {
+            0.0
+        };
+        g.max_lines = (((g.inner_h - g.name_line_height) / g.line_height).floor() as usize).max(1);
+        g
     }
 }
 
@@ -845,5 +879,35 @@ mod theme_layout_tests {
         // Mid-animation the panel moves between closed and open.
         let mid = quick_drawer_geometry(&theme, &layout, 8, 0.5);
         assert!(mid.panel.x < closed.panel.x && mid.panel.x > open.panel.x);
+    }
+
+    #[test]
+    fn box_keeps_at_least_two_lines_at_every_text_scale() {
+        let demo = Theme::from_json(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../examples/demo/theme.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        for (name, theme) in [("demo", demo), ("default", Theme::default())] {
+            for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+                let layout = UiLayout::new(&theme, w, h);
+                for scale in [1.0_f64, 1.25, 1.5] {
+                    for speaker in [false, true] {
+                        let g = DialogueGeometry::with_text_scale(&theme, &layout, speaker, scale);
+                        assert!(
+                            g.max_lines >= 2,
+                            "{name} {w}x{h} scale {scale} speaker {speaker}: max_lines={} inner_h={} line_h={} name_h={}",
+                            g.max_lines,
+                            g.inner_h,
+                            g.line_height,
+                            g.name_line_height
+                        );
+                    }
+                }
+            }
+        }
     }
 }

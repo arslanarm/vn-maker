@@ -2707,6 +2707,7 @@ pub struct SettingsStrings {
     pub group_text: String,
     pub group_accessibility: String,
     pub group_volume: String,
+    pub group_effects_voice: String,
 }
 
 impl Default for SettingsStrings {
@@ -2737,6 +2738,7 @@ impl Default for SettingsStrings {
             group_text: "Text".into(),
             group_accessibility: "Accessibility".into(),
             group_volume: "Volume".into(),
+            group_effects_voice: "Effects & voice".into(),
         }
     }
 }
@@ -2756,6 +2758,9 @@ pub struct ToastStrings {
     pub screenshot_downloaded: String,
     /// Toast with the error when a screenshot could not be saved/downloaded.
     pub screenshot_failed: String,
+    /// Toast when F11/Alt+Enter enters/leaves fullscreen (desktop).
+    pub fullscreen: String,
+    pub windowed: String,
 }
 
 impl Default for ToastStrings {
@@ -2771,6 +2776,8 @@ impl Default for ToastStrings {
             screenshot_saved: "Screenshot saved".into(),
             screenshot_downloaded: "Screenshot downloaded".into(),
             screenshot_failed: "Screenshot failed: {error}".into(),
+            fullscreen: "Fullscreen".into(),
+            windowed: "Windowed".into(),
         }
     }
 }
@@ -4321,6 +4328,10 @@ impl<'a> Validator<'a> {
                 &strings.settings.group_accessibility,
             ),
             ("settings.group_volume", &strings.settings.group_volume),
+            (
+                "settings.group_effects_voice",
+                &strings.settings.group_effects_voice,
+            ),
         ];
         for (field, value) in fields {
             self.string_limit(&format!("strings.{field}"), value, 200);
