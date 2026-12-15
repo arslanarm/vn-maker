@@ -71,8 +71,35 @@
   // new frame for the running wasm player (no page reload; the Rust runtime
   // polls the queue every frame). Messages are plain query strings.
   var pendingStill = [];
-  window.addEventListener("message", function (event) {
+  var pendingSwaps = [];
+  var IS_PREVIEW = /[?&](scene|still|step)=/.test(window.location.search);
+  var SWAP_LIMIT = 8 * 1024 * 1024;
+  function postCapabilities() {
+    if (!IS_PREVIEW) return;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT }, "*");
+      }
+    } catch (e) {}
+  }
+  if (IS_PREVIEW) window.addEventListener("message", function (event) {
     var data = event.data || {};
+    if (data.type === "preview_capabilities_request") {
+      postCapabilities();
+      return;
+    }
+    if (data.type === "swap_project") {
+      var projectText = typeof data.project_json === "string" ? data.project_json : "";
+      var themeText = typeof data.theme_json === "string" ? data.theme_json : "null";
+      var size = new TextEncoder().encode(projectText).length + new TextEncoder().encode(themeText).length;
+      if (size > SWAP_LIMIT) {
+        notifyError("Preview swap rejected: payload is larger than 8 MB; reloading.");
+        return;
+      }
+      pendingSwaps.push(JSON.stringify({ project_json: projectText, theme_json: themeText }));
+      if (pendingSwaps.length > 4) pendingSwaps.shift();
+      return;
+    }
     if (data.type !== "show_state" || typeof data.scene !== "string") return;
     var params = new URLSearchParams();
     params.set("scene", data.scene);
@@ -127,10 +154,24 @@
         pendingStill.shift();
         return bytes.length;
       };
+      importObject.env.vn_preview_swap_len = function () {
+        if (!pendingSwaps.length) return 0;
+        return new TextEncoder().encode(pendingSwaps[0]).length;
+      };
+      importObject.env.vn_preview_swap_read = function (outPtr, outCap) {
+        if (!pendingSwaps.length) return -1;
+        const bytes = new TextEncoder().encode(pendingSwaps[0]);
+        if (bytes.length > outCap) return -1;
+        new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
+        pendingSwaps.shift();
+        return bytes.length;
+      };
     },
     name: "vn_preview",
     version: 1,
   });
+
+  postCapabilities();
 
   // In the editor preview, a missing WebGL context would otherwise leave the
   // window black. Only check when a start scene was requested (exported games
