@@ -869,7 +869,9 @@ fn story_input(
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::KpEnter);
-            if confirm {
+            if confirm
+                && bg_transition_skippable().is_some_and(crate::player_transitions::click_finishes)
+            {
                 bg_transition_finish();
                 camera_finish();
                 effects_finish_if_active();

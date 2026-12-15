@@ -209,6 +209,11 @@ pub fn pump_action(
     }
 }
 
+/// A click finishes blocking skippable work; non-skippable work ignores clicks.
+pub fn click_finishes(skippable: bool) -> bool {
+    skippable
+}
+
 /// Only wipe transitions clip the incoming background; others stay whole.
 pub fn background_wipe(kind: TransitionKind, composite_wipe: f32) -> Option<f32> {
     if kind == TransitionKind::Wipe {
