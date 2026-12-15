@@ -6027,15 +6027,6 @@ fn draw_text_spec(
     );
 }
 
-fn chrome_is_custom(theme: &Theme) -> bool {
-    let c = &theme.menus.chrome;
-    c.watermark.is_some()
-        || c.side_tab.is_some()
-        || c.close_button.is_some()
-        || !c.decorations.is_empty()
-        || c.backdrop.game_frame_dim > 0.0
-}
-
 fn tab_label(key: &str) -> String {
     let last = key.rsplit('.').next().unwrap_or(key);
     let mut chars = last.chars();
@@ -6772,37 +6763,33 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
     ]
 }
 
-fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
-    let area = layout.area;
-    let w = (area.w * 0.72).min(layout.w(820.0));
-    let mut h = layout.h(SETTINGS_ROW_H as f64);
-    let mut gap = layout.h(SETTINGS_GAP as f64);
-    let mut total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
-    let x = area.x + (area.w - w) * 0.5;
-    let custom = chrome_is_custom(theme)
-        || theme
+fn settings_geometry(theme: &Theme, layout: &UiLayout) -> crate::ui_blocks::SettingsGeometry {
+    crate::ui_blocks::settings_geometry(
+        layout.area,
+        theme.menus.heading.size as f32,
+        SETTINGS_ROW_H as f32,
+        SETTINGS_GAP as f32,
+        SETTINGS_COUNT,
+        theme.menus.hint.size as f32,
+        if theme
             .options
             .as_ref()
-            .is_some_and(|o| !o.tabs.items.is_empty());
-    let mut y = if custom {
-        let top = area.y + area.h * 0.20;
-        let available = area.h * 0.80 - layout.h(48.0);
-        if total > available {
-            let k = (available / total).max(0.5);
-            h *= k;
-            gap *= k;
-            total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
-        }
-        top + ((available - total) * 0.5).max(0.0)
-    } else {
-        area.y + (area.h - total) * 0.5
-    };
-    let mut rects = Vec::with_capacity(SETTINGS_COUNT);
-    for _ in 0..SETTINGS_COUNT {
-        rects.push(Rect { x, y, w, h });
-        y += h + gap;
-    }
-    rects
+            .is_some_and(|o| !o.tabs.items.is_empty())
+        {
+            layout.h(112.0)
+        } else {
+            0.0
+        },
+        layout,
+    )
+}
+
+fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
+    settings_geometry(theme, layout)
+        .rows
+        .into_iter()
+        .map(to_mq_rect)
+        .collect()
 }
 
 thread_local! {
@@ -6856,21 +6843,14 @@ fn draw_settings(
         sh,
         theme.menus.background_opacity,
     );
-    if !chrome_is_custom(theme) {
-        draw_rectangle(
-            layout.area.x,
-            layout.area.y + layout.area.h * 0.12,
-            layout.area.w,
-            1.0,
-            Color::from_rgba(60, 90, 150, 255),
-        );
-    }
+    let geometry = settings_geometry(theme, layout);
+    let heading_baseline = geometry.heading.y + layout.font_size(theme.menus.heading.size) as f32;
     draw_menu_text(
         &theme.strings.headings.settings,
         &theme.menus.heading,
         fonts,
         layout,
-        layout.area.y + layout.area.h * 0.1,
+        heading_baseline,
     );
 
     let tab_spec = theme.options.as_ref().map(|o| &o.tabs);
@@ -6925,7 +6905,7 @@ fn draw_settings(
             );
         }
     }
-    let rows = settings_rects(theme, layout);
+    let rows: Vec<Rect> = geometry.rows.iter().map(|r| to_mq_rect(*r)).collect();
     let labels = settings_row_labels(theme);
     let slider = &theme.menus.slider;
     let checkbox = &theme.menus.checkbox;
@@ -7169,12 +7149,13 @@ fn draw_settings(
         }
     }
 
+    let hint_baseline = geometry.hint.y + layout.font_size(theme.menus.hint.size) as f32;
     draw_menu_text(
         &theme.strings.hints.settings,
         &theme.menus.hint,
         fonts,
         layout,
-        layout.area.y + layout.area.h - layout.h(24.0),
+        hint_baseline,
     );
     draw_menu_chrome_front(theme, fonts, layout, bundle, textures);
 }
