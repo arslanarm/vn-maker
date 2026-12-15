@@ -3832,15 +3832,16 @@ fn draw_rich_glyph(
     revealed: usize,
 ) {
     let font_key = format!("{font:p}");
-    if faux_italic
-        && crate::italic::motion_allows_italic_rt(shake, wave)
+    let italic_rt = faux_italic && crate::italic::motion_allows_italic_rt(shake, wave);
+    if italic_rt
         && crate::italic::draw_italic_run(
             text, font, &font_key, size, color, x, y, revealed, faux_bold,
         )
     {
         return;
     }
-    if faux_italic {
+    if italic_rt {
+        // Only a failed/unavailable RT warns; shake/wave runs use upright by design.
         warn_faux_italic();
     }
     draw_text_ex(

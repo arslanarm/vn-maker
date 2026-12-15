@@ -426,6 +426,13 @@ pub fn italic_prefix_uv(
     (u0, u1.max(u0), prefix.max(0.0))
 }
 
+/// Horizontal shear offset for faux italic at a given y. The pivot is the
+/// text baseline: `y == baseline` has zero offset, above shifts right, below
+/// shifts left, so italic runs align with their layout origin.
+pub fn italic_shear_offset(y: f32, baseline: f32, skew: f32) -> f32 {
+    skew * (baseline - y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -614,5 +621,13 @@ mod tests {
         let (_, u1, w) = italic_prefix_uv(&advances, 3, 108.0, 4.0);
         assert!((u1 - 104.0 / 108.0).abs() < 1e-6);
         assert_eq!(w, 100.0);
+    }
+    #[test]
+    fn italic_shear_has_zero_offset_at_baseline() {
+        assert_eq!(italic_shear_offset(40.0, 40.0, 0.24), 0.0);
+        assert!(italic_shear_offset(20.0, 40.0, 0.24) > 0.0);
+        assert!(italic_shear_offset(60.0, 40.0, 0.24) < 0.0);
+        assert!((italic_shear_offset(20.0, 40.0, 0.24) - 4.8).abs() < 1e-6);
+        assert!((italic_shear_offset(60.0, 40.0, 0.24) + 4.8).abs() < 1e-6);
     }
 }

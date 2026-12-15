@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use macroquad::prelude::*;
 
-use crate::rich_layout::{italic_prefix_uv, ItalicCache};
+use crate::rich_layout::{italic_prefix_uv, italic_shear_offset, ItalicCache};
 
 pub const ITALIC_CACHE_CAPACITY: usize = 32;
 pub const ITALIC_SKEW: f32 = 0.24;
@@ -187,13 +187,14 @@ pub fn draw_italic_run(
         // RenderTarget from Camera2D is vertically flipped: sample v inverted.
         let v_top = 1.0 - PAD / rt_h;
         let v_bottom = 1.0 - (PAD + text_h) / rt_h;
-        let left = x;
-        let skew_top = ITALIC_SKEW * text_h;
+        // Shear around the text baseline, not the quad bottom.
+        let top_left = x + italic_shear_offset(top, baseline_y, ITALIC_SKEW);
+        let bottom_left = x + italic_shear_offset(bottom, baseline_y, ITALIC_SKEW);
         let vertices = vec![
-            Vertex::new(left + skew_top, top, 0.0, u0, v_top, color),
-            Vertex::new(left + draw_w + skew_top, top, 0.0, u1, v_top, color),
-            Vertex::new(left + draw_w, bottom, 0.0, u1, v_bottom, color),
-            Vertex::new(left, bottom, 0.0, u0, v_bottom, color),
+            Vertex::new(top_left, top, 0.0, u0, v_top, color),
+            Vertex::new(top_left + draw_w, top, 0.0, u1, v_top, color),
+            Vertex::new(bottom_left + draw_w, bottom, 0.0, u1, v_bottom, color),
+            Vertex::new(bottom_left, bottom, 0.0, u0, v_bottom, color),
         ];
         let mesh = Mesh {
             vertices,
