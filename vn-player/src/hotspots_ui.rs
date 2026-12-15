@@ -80,7 +80,7 @@ fn ensure_step_anims(
     if st.fingerprint == fp {
         return;
     }
-    use crate::element_transitions::{show_from, ElementContext, ElementState, ElementTransition};
+    use crate::element_transitions::{show_from, show_target, ElementContext, ElementTransition};
     st.fingerprint = fp.to_string();
     st.focus = None;
     st.hovered = None;
@@ -91,7 +91,7 @@ fn ensure_step_anims(
         appear_tr.clone(),
         ElementContext::Insert,
         show_from(appear_tr),
-        ElementState::default(),
+        show_target(appear_tr),
         instant,
     ));
 }
@@ -847,7 +847,7 @@ pub(super) fn draw(
         .collect();
     let (appear_frame, hover_frames) = STATE.with(|cell| {
         use crate::element_transitions::{
-            hide_target, show_from, ElementContext, ElementFrame, ElementState, ElementTransition,
+            hide_target, show_from, show_target, ElementContext, ElementFrame, ElementTransition,
         };
         let mut st = cell.borrow_mut();
         if let Some(a) = &mut st.appear {
@@ -859,7 +859,7 @@ pub(super) fn draw(
                 Some(anim) => {
                     let current = anim.trans.current;
                     let (from, to) = if *on {
-                        (current, ElementState::default())
+                        (current, show_target(&hover_tr))
                     } else {
                         (current, hide_target(&hover_tr, current))
                     };
@@ -883,7 +883,7 @@ pub(super) fn draw(
                             hover_tr.clone(),
                             ElementContext::Insert,
                             show_from(&hover_tr),
-                            ElementState::default(),
+                            show_target(&hover_tr),
                             instant,
                         );
                         st.hover.insert(

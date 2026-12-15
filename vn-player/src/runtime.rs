@@ -3176,6 +3176,7 @@ struct SpriteAnim {
     expr: Option<crate::element_transitions::ElementTransition>,
     old_asset: Option<String>,
     exiting_sprite: Option<vn_core::story::SpriteState>,
+    base_scale: f32,
 }
 
 impl SpriteAnim {
@@ -3188,6 +3189,10 @@ impl SpriteAnim {
 
     fn finished(&self) -> bool {
         self.trans.finished && self.expr.as_ref().is_none_or(|e| e.finished)
+    }
+
+    fn keep_when_finished(&self) -> bool {
+        self.exiting_sprite.is_none() && (self.base_scale - 1.0).abs() > 1e-4
     }
 
     fn is_blocking(&self) -> bool {
@@ -3236,11 +3241,13 @@ thread_local! {
         RefCell::new(std::collections::BTreeMap::new());
     static LAST_SPRITES: RefCell<std::collections::BTreeMap<String, vn_core::story::SpriteState>> =
         RefCell::new(std::collections::BTreeMap::new());
+    static LAST_ORDER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn sprite_anims_reset() {
     SPRITE_ANIMS.with(|c| c.borrow_mut().clear());
     LAST_SPRITES.with(|c| c.borrow_mut().clear());
+    LAST_ORDER.with(|c| c.borrow_mut().clear());
 }
 
 /// Seed the last-drawn sprite map from a restored visual state (save load,
@@ -3253,6 +3260,52 @@ fn sprites_sync(visual: &vn_core::story::VisualState) {
             map.insert(id.clone(), sprite.clone());
         }
     });
+    LAST_ORDER.with(|c| {
+        *c.borrow_mut() = visual
+            .sprites_in_draw_order()
+            .into_iter()
+            .map(|(id, _)| id.to_string())
+            .collect();
+    });
+}
+
+/// Render order for current sprites plus exiting (hide) sprites. Exiting
+/// sprites keep their previous z slot instead of jumping above the stack.
+fn sprite_render_order(
+    visual: &vn_core::story::VisualState,
+    last_order: &[String],
+    exiting: &std::collections::BTreeSet<String>,
+) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for id in last_order {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if visual.sprites.contains_key(id) {
+            out.push((id.clone(), false));
+        } else if exiting.contains(id) {
+            out.push((id.clone(), true));
+        }
+    }
+    for (id, _) in visual.sprites_in_draw_order() {
+        if seen.insert(id.to_string()) {
+            out.push((id.to_string(), false));
+        }
+    }
+    out
+}
+
+fn last_order_set_top(character: &str) {
+    LAST_ORDER.with(|c| {
+        let mut order = c.borrow_mut();
+        order.retain(|id| id != character);
+        order.push(character.to_string());
+    });
+}
+
+fn last_order_remove(character: &str) {
+    LAST_ORDER.with(|c| c.borrow_mut().retain(|id| id != character));
 }
 
 fn sprite_transitions_finish() {
@@ -3269,7 +3322,7 @@ fn sprite_anims_tick(dt_ms: f64, instant: bool) {
         for a in map.values_mut() {
             a.tick(dt_ms, instant);
         }
-        map.retain(|_, a| !a.finished());
+        map.retain(|_, a| !a.finished() || a.keep_when_finished());
     });
 }
 
@@ -3294,7 +3347,7 @@ fn sprite_show(
     instant: bool,
 ) {
     use crate::element_transitions::{
-        expression_from, show_from, ElementContext, ElementState, ElementTransition,
+        show_from, show_target, ElementContext, ElementState, ElementTransition,
     };
     let prev = LAST_SPRITES.with(|c| c.borrow().get(&character).cloned());
     let active = SPRITE_ANIMS.with(|c| c.borrow().get(&character).cloned());
@@ -3307,17 +3360,21 @@ fn sprite_show(
         LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
     }
     let Some(prev) = prev else {
+        last_order_set_top(&character);
         let from = show_from(transition);
+        let target = show_target(transition);
+        let base_scale = target.scale;
         let anim = ElementTransition::start(
             transition.clone(),
             ElementContext::Show,
             from,
-            ElementState::default(),
+            target,
             instant,
         );
+        let keep_finished = (base_scale - 1.0).abs() > 1e-4;
         SPRITE_ANIMS.with(|c| {
             let mut map = c.borrow_mut();
-            if anim.finished {
+            if anim.finished && !keep_finished {
                 map.remove(&character);
             } else {
                 map.insert(
@@ -3327,6 +3384,7 @@ fn sprite_show(
                         expr: None,
                         old_asset: None,
                         exiting_sprite: None,
+                        base_scale,
                     },
                 );
             }
@@ -3336,6 +3394,7 @@ fn sprite_show(
     let expr_changed = prev.expression != expression;
     let pos_changed = prev.position != position;
     LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
+    last_order_set_top(&character);
     if !expr_changed && !pos_changed {
         // Show of an already visible character with the same look is a no-op.
         return;
@@ -3346,11 +3405,18 @@ fn sprite_show(
     } else {
         active.as_ref().and_then(|a| a.old_asset.clone())
     };
+    let base_scale = active.as_ref().map(|a| a.base_scale).unwrap_or(1.0);
+    let base = ElementState {
+        x: 0.0,
+        y: 0.0,
+        scale: base_scale,
+        alpha: 1.0,
+    };
+    let current = active.as_ref().map(|a| a.current()).unwrap_or(base);
 
     let primary = if pos_changed {
         let old_x = position_x(prev.position);
         let new_x = position_x(position);
-        let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
         let from = ElementState {
             x: current.x + (old_x - new_x),
             y: current.y,
@@ -3361,7 +3427,7 @@ fn sprite_show(
             move_transition.clone(),
             ElementContext::Move,
             from,
-            ElementState::default(),
+            base,
             instant,
         )
     } else if let Some(a) = &active {
@@ -3372,8 +3438,8 @@ fn sprite_show(
             ElementTransition::start(
                 expression_transition.clone(),
                 ElementContext::Expression,
-                expression_from(),
-                expression_from(),
+                current,
+                base,
                 instant,
             )
         }
@@ -3381,8 +3447,8 @@ fn sprite_show(
         ElementTransition::start(
             expression_transition.clone(),
             ElementContext::Expression,
-            expression_from(),
-            expression_from(),
+            current,
+            base,
             instant,
         )
     };
@@ -3394,8 +3460,8 @@ fn sprite_show(
             let e = ElementTransition::start(
                 expression_transition.clone(),
                 ElementContext::Expression,
-                expression_from(),
-                expression_from(),
+                base,
+                base,
                 instant,
             );
             if e.finished {
@@ -3413,10 +3479,12 @@ fn sprite_show(
         expr,
         old_asset,
         exiting_sprite: None,
+        base_scale,
     };
+    let keep_finished = anim.keep_when_finished();
     SPRITE_ANIMS.with(|c| {
         let mut map = c.borrow_mut();
-        if anim.finished() {
+        if anim.finished() && !keep_finished {
             map.remove(&character);
         } else {
             map.insert(character, anim);
@@ -3442,22 +3510,26 @@ fn sprite_hide(
         target,
         instant,
     );
-    SPRITE_ANIMS.with(|c| {
-        let mut map = c.borrow_mut();
-        if anim.finished || sprite.is_none() {
-            map.remove(&character);
-        } else {
-            map.insert(
+    if anim.finished || sprite.is_none() {
+        SPRITE_ANIMS.with(|c| {
+            c.borrow_mut().remove(&character);
+        });
+        last_order_remove(&character);
+    } else {
+        let base_scale = active.as_ref().map(|a| a.base_scale).unwrap_or(1.0);
+        SPRITE_ANIMS.with(|c| {
+            c.borrow_mut().insert(
                 character,
                 SpriteAnim {
                     trans: anim,
                     expr: None,
                     old_asset: None,
                     exiting_sprite: sprite,
+                    base_scale,
                 },
             );
-        }
-    });
+        });
+    }
 }
 
 struct InsertAnim {
@@ -3562,7 +3634,9 @@ fn insert_show(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
-    use crate::element_transitions::{show_from, ElementContext, ElementState, ElementTransition};
+    use crate::element_transitions::{
+        show_from, show_target, ElementContext, ElementState, ElementTransition,
+    };
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
@@ -3588,13 +3662,8 @@ fn insert_show(
             }
             _ => show_from(&tr),
         };
-        let anim = ElementTransition::start(
-            tr,
-            ElementContext::Insert,
-            from,
-            ElementState::default(),
-            instant,
-        );
+        let target = show_target(&tr);
+        let anim = ElementTransition::start(tr, ElementContext::Insert, from, target, instant);
         list.push(InsertAnim {
             state,
             trans: anim,
@@ -4988,16 +5057,43 @@ fn draw_sprites(
     reduce_motion: bool,
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
-    // and a loaded save stack sprites the same way.
+    // and a loaded save stack sprites the same way. Exiting hide transitions
+    // keep their previous slot in that order.
     let still = crate::preview::still();
-    let mut seen_ids = std::collections::BTreeSet::new();
-    for (id, sprite) in visual.sprites_in_draw_order() {
-        seen_ids.insert(id.to_string());
+    let exiting_ids: std::collections::BTreeSet<String> = SPRITE_ANIMS.with(|c| {
+        c.borrow()
+            .iter()
+            .filter(|(id, a)| a.exiting_sprite.is_some() && !visual.sprites.contains_key(*id))
+            .map(|(id, _)| id.clone())
+            .collect()
+    });
+    let order = LAST_ORDER.with(|c| sprite_render_order(visual, &c.borrow(), &exiting_ids));
+    LAST_ORDER.with(|c| {
+        *c.borrow_mut() = order.iter().map(|(id, _)| id.clone()).collect();
+    });
+    for (id, is_exiting) in order {
+        if is_exiting {
+            let pair = SPRITE_ANIMS.with(|c| {
+                c.borrow()
+                    .get(&id)
+                    .and_then(|a| a.exiting_sprite.clone().map(|sprite| (sprite, a.frame())))
+            });
+            if let Some((sprite, frame)) = pair {
+                draw_sprite_frame(
+                    &sprite, frame, None, sw, sh, world_w, world_h, bundle, textures, camera,
+                    shake_x, shake_y,
+                );
+            }
+            continue;
+        }
+        let Some(sprite) = visual.sprites.get(&id) else {
+            continue;
+        };
         LAST_SPRITES.with(|c| {
-            c.borrow_mut().insert(id.to_string(), sprite.clone());
+            c.borrow_mut().insert(id.clone(), sprite.clone());
         });
         let sprite_rep = format!("sprite:{id}");
-        let anim = talk_frame_for(bundle, textures, &sprite_rep, id, Some(&sprite.expression))
+        let anim = talk_frame_for(bundle, textures, &sprite_rep, &id, Some(&sprite.expression))
             .or_else(|| {
                 sprite.asset.as_deref().and_then(|asset| {
                     if textures.animation(bundle, asset).is_some() {
@@ -5016,39 +5112,99 @@ fn draw_sprites(
             });
         let (frame, old_asset) = SPRITE_ANIMS.with(|c| {
             c.borrow()
-                .get(id)
+                .get(&id)
                 .map(|a| (a.frame(), a.old_asset.clone()))
                 .unwrap_or((crate::element_transitions::ElementFrame::default(), None))
         });
+        let alpha = frame.alpha.clamp(0.0, 1.0);
         if let Some((texture, def, frame_index)) = anim {
             let (lw, lh) = def.logical_dimensions();
             let height = sh * 0.8;
-            let width = height * (lw as f32 / lh as f32);
             let scale = frame.scale.max(0.01);
-            let draw_w = width * scale;
-            let draw_h = height * scale;
-            let base_x = match sprite.position {
+            let base_x_for = |draw_w: f32| match sprite.position {
                 Position::Preset(PositionPreset::Left) => sw * 0.18 - draw_w / 2.0,
                 Position::Preset(PositionPreset::Center) => sw * 0.5 - draw_w / 2.0,
                 Position::Preset(PositionPreset::Right) => sw * 0.82 - draw_w / 2.0,
                 Position::Free { x } => sw * x as f32 - draw_w / 2.0,
             };
-            let bx = base_x + frame.x * sw;
-            let by = sh * 0.92 - height / 2.0 - draw_h / 2.0 + frame.y * sh;
-            let wx = bx as f64 + (world_w - sw) as f64 * 0.5;
-            let wy = by as f64 + (world_h - sh) as f64 * 0.5;
             let zoom = camera.zoom;
-            let sx = sw as f64 * 0.5 + (wx - camera.x * world_w as f64) * zoom;
-            let sy = sh as f64 * 0.5 + (wy - camera.y * world_h as f64) * zoom;
+            let screen_pos = |width: f32, aspect: f32| {
+                let draw_w = width * scale;
+                let draw_h = height * scale * aspect;
+                let bx = base_x_for(draw_w) + frame.x * sw;
+                let by = sh * 0.92 - height / 2.0 - draw_h / 2.0 + frame.y * sh;
+                let wx = bx as f64 + (world_w - sw) as f64 * 0.5;
+                let wy = by as f64 + (world_h - sh) as f64 * 0.5;
+                let sx = sw as f64 * 0.5 + (wx - camera.x * world_w as f64) * zoom;
+                let sy = sh as f64 * 0.5 + (wy - camera.y * world_h as f64) * zoom;
+                (
+                    sx as f32,
+                    sy as f32,
+                    draw_w * zoom as f32,
+                    draw_h * zoom as f32,
+                )
+            };
+            // Expression cross-fade: draw the old texture/frame underneath.
+            if let Some(old) = old_asset.as_deref() {
+                if frame.old_alpha > 0.001 {
+                    let old_alpha = (alpha * frame.old_alpha).clamp(0.0, 1.0);
+                    let old_anim = if textures.animation(bundle, old).is_some() {
+                        animation_frame(
+                            bundle,
+                            textures,
+                            &format!("sprite:{id}:old"),
+                            old,
+                            still,
+                            reduce_motion,
+                        )
+                    } else {
+                        None
+                    };
+                    if let Some((otex, odef, oframe)) = old_anim {
+                        let (olw, olh) = odef.logical_dimensions();
+                        let oaspect = olw as f32 / olh.max(1) as f32;
+                        let (sx, sy, dw, dh) = screen_pos(height * oaspect, 1.0);
+                        draw_animation_frame(
+                            &otex,
+                            &odef.frames[oframe],
+                            sx + shake_x as f32 * sw,
+                            sy + shake_y as f32 * sh,
+                            dw,
+                            dh,
+                            Color::new(1.0, 1.0, 1.0, 0.98 * old_alpha),
+                        );
+                    } else if let Some(otex) = textures.get(bundle, old) {
+                        let oaspect = if otex.height() > 0.0 {
+                            otex.width() / otex.height()
+                        } else {
+                            lw as f32 / lh.max(1) as f32
+                        };
+                        let (sx, sy, dw, dh) = screen_pos(height * oaspect, 1.0);
+                        draw_texture_ex(
+                            &otex,
+                            sx + shake_x as f32 * sw,
+                            sy + shake_y as f32 * sh,
+                            Color::new(1.0, 1.0, 1.0, 0.98 * old_alpha),
+                            DrawTextureParams {
+                                dest_size: Some(vec2(dw, dh)),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+            }
+            let aspect = lw as f32 / lh.max(1) as f32;
+            let new_alpha = (alpha * frame.new_alpha).clamp(0.0, 1.0);
+            let (sx, sy, dw, dh) = screen_pos(height * aspect, 1.0);
             let f = &def.frames[frame_index];
             draw_animation_frame(
                 &texture,
                 f,
-                sx as f32 + shake_x as f32 * sw,
-                sy as f32 + shake_y as f32 * sh,
-                draw_w * zoom as f32,
-                draw_h * zoom as f32,
-                Color::new(1.0, 1.0, 1.0, 0.98 * frame.alpha.clamp(0.0, 1.0)),
+                sx + shake_x as f32 * sw,
+                sy + shake_y as f32 * sh,
+                dw,
+                dh,
+                Color::new(1.0, 1.0, 1.0, 0.98 * new_alpha),
             );
         } else {
             draw_sprite_frame(
@@ -5067,26 +5223,8 @@ fn draw_sprites(
             );
         }
     }
-    // Exiting sprites (hide transitions) are drawn above the current stack.
-    let exits: Vec<(
-        vn_core::story::SpriteState,
-        crate::element_transitions::ElementFrame,
-    )> = SPRITE_ANIMS.with(|c| {
-        c.borrow()
-            .iter()
-            .filter(|(id, _)| !seen_ids.contains(*id))
-            .filter_map(|(_, a)| a.exiting_sprite.clone().map(|s| (s, a.frame())))
-            .collect()
-    });
-    for (sprite, frame) in exits {
-        draw_sprite_frame(
-            &sprite, frame, None, sw, sh, world_w, world_h, bundle, textures, camera, shake_x,
-            shake_y,
-        );
-    }
 }
 
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
 fn draw_sprite_frame(
     sprite: &vn_core::story::SpriteState,
@@ -10106,6 +10244,119 @@ mod tests {
         // Hide instant removes immediately.
         insert_hide("mug", Some(patch.clone()), &fallback, true);
         assert_eq!(INSERTS.with(|c| c.borrow().len()), 0);
+    }
+
+    #[test]
+    fn sprite_fade_interrupted_by_move_keeps_alpha_and_scale() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        let fade = eres(TransitionKind::Fade, 300.0);
+        let slide = eres(TransitionKind::Slide, 1000.0);
+        let expr = eres(TransitionKind::Dissolve, 200.0);
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Center),
+            None,
+            &fade,
+            &slide,
+            &expr,
+            false,
+        );
+        sprite_anims_tick(150.0, false);
+        let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
+        assert!((mid.alpha - 0.5).abs() < 1e-4);
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Left),
+            None,
+            &fade,
+            &slide,
+            &expr,
+            false,
+        );
+        let f0 = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
+        assert!((f0.alpha - 0.5).abs() < 1e-4, "alpha kept: {}", f0.alpha);
+        assert!(
+            (f0.scale - mid.scale).abs() < 1e-4,
+            "scale kept: {}",
+            f0.scale
+        );
+        sprite_anims_tick(100.0, false);
+        let later = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
+        assert!(later.alpha > 0.5 && later.alpha < 1.0);
+    }
+
+    #[test]
+    fn sprite_render_order_keeps_hidden_middle_sprite_in_its_z_slot() {
+        use std::collections::BTreeSet;
+        sprite_anims_reset();
+        let mut visual = vn_core::story::VisualState::default();
+        for id in ["anna", "bob"] {
+            visual.sprites.insert(
+                id.into(),
+                visible_sprite("neutral", Position::Preset(PositionPreset::Center)),
+            );
+            visual.sprite_order.push(id.into());
+        }
+        let last: Vec<String> = ["anna", "mira", "bob"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let exiting: BTreeSet<String> = ["mira".to_string()].into_iter().collect();
+        let order = sprite_render_order(&visual, &last, &exiting);
+        assert_eq!(
+            order,
+            vec![
+                ("anna".to_string(), false),
+                ("mira".to_string(), true),
+                ("bob".to_string(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn show_zoom_explicit_scale_to_is_applied_and_kept_settled() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        let mut zoom = eres(TransitionKind::Zoom, 1000.0);
+        zoom.scale_from = 0.4;
+        zoom.scale_to = 1.2;
+        zoom.scale_from_explicit = true;
+        zoom.scale_to_explicit = true;
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Preset(PositionPreset::Center),
+            None,
+            &zoom,
+            &zoom,
+            &zoom,
+            false,
+        );
+        sprite_anims_tick(500.0, false);
+        let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().frame());
+        assert!((mid.scale - 0.8).abs() < 1e-4);
+        sprite_anims_tick(500.0, false);
+        sprite_anims_tick(100.0, false);
+        let settled = SPRITE_ANIMS.with(|c| {
+            let map = c.borrow();
+            let a = map.get("anna").expect("scaled sprite stays settled");
+            a.frame()
+        });
+        assert!((settled.scale - 1.2).abs() < 1e-4);
+        // Inserts also keep an explicit show scale_to after settling.
+        INSERTS.with(|c| c.borrow_mut().clear());
+        let mut patch = tpatch(TransitionKind::Zoom, 1000.0, false, true);
+        patch.scale_from = Some(0.4);
+        patch.scale_to = Some(1.3);
+        let fallback = vn_core::model::Transition::default();
+        insert_show(test_insert("mug", 0.5), Some(patch), &fallback, false);
+        inserts_tick(1000.0, false);
+        inserts_tick(1.0, false);
+        let frame = INSERTS.with(|c| c.borrow()[0].trans.frame());
+        assert!((frame.scale - 1.3).abs() < 1e-4);
     }
 
     #[test]

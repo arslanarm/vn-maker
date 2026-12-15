@@ -336,3 +336,62 @@ fn scene_change_then_background_then_line_has_new_scene_visuals() {
         Some("assets/images/new.png")
     );
 }
+
+#[test]
+fn show_step_move_and_expression_inherit_theme_categories_not_show_transition() {
+    use vn_core::story::Event;
+    use vn_core::story::Story;
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        format!(
+            r#"{{"format_version":{},"title":"T","start_scene":"start"}}"#,
+            vn_core::FORMAT_VERSION
+        ),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"show","id":"s","character":"anna","expression":"neutral","position":"center",
+             "transition":{"kind":"fade","duration_ms":100,"skippable":false}}
+        ],"exit":{"type":"end"}}"#
+            .into(),
+    );
+    files.insert("assets/images/bg.png".into(), String::new());
+    files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/bg.png"}}"#
+            .into(),
+    );
+    let project = Project::from_files(files).unwrap();
+    let mut theme = vn_core::theme::Theme::default();
+    theme.transitions.r#move = vn_core::theme::Transition {
+        kind: vn_core::theme::TransitionKind::Slide,
+        duration_ms: 250.0,
+        ..Default::default()
+    };
+    theme.transitions.expression = vn_core::theme::Transition {
+        kind: vn_core::theme::TransitionKind::Dissolve,
+        duration_ms: 180.0,
+        ..Default::default()
+    };
+    let mut story = Story::new(&project)
+        .unwrap()
+        .with_transition_defaults(&theme.transitions);
+    let Event::Show {
+        transition,
+        move_transition,
+        expression_transition,
+        ..
+    } = story.advance()
+    else {
+        panic!("expected Show event");
+    };
+    assert_eq!(transition.kind, TransitionKind::Fade);
+    assert_eq!(transition.duration_ms, 100.0);
+    assert!(!transition.skippable);
+    assert_eq!(move_transition.kind, TransitionKind::Slide);
+    assert_eq!(move_transition.duration_ms, 250.0);
+    assert_eq!(expression_transition.kind, TransitionKind::Dissolve);
+    assert_eq!(expression_transition.duration_ms, 180.0);
+}
