@@ -57,6 +57,14 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
   steps, don't attempt them. No GitHub Releases from CI.
 - **No secrets or personal data** in commits, logs or requests to external services. No absolute home
   paths in scripts or e2e (`scripts/check-absolute-paths.sh`).
+- **Disk.** The machine's disk is shared and fills up. Delete workspaces you no longer use, only your own:
+  - extra git worktrees and scratch clones: trial merges, old-sha checkouts, perf copies. Use
+    `git worktree remove <path>`, then `git worktree prune`;
+  - export/unpack folders, extracted AppImages and old screenshots under `/tmp` or your worktree;
+  - each copy's own `target/`. If your worktree's `target/` grows over ~15 GB (`du -sh target`), run
+    `cargo clean`.
+  Clean up when the task is handed in, and at the latest when it is merged. Keep only your own
+  `worktrees/<project>/<handle>` checkout. Never delete another agent's files or the main checkout.
 
 ## Format and compatibility
 
@@ -108,6 +116,8 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
    vn-player/vn-export changes. For editor/Tauri changes also Editor installers. `editor.yml` does **not**
    run on push: start it with `gh workflow run editor.yml --ref swarm/<handle>`.
 7. Every "Done when" item with its proof. Do exactly what the task says. Ask before deviating.
+8. Delete the scratch worktrees, copies and `/tmp` folders you made for this task (see **Disk**), and say so in
+   the hand-in.
 
 Wiki-only tasks are handed in without a head. If the reviewer needs to re-check the same head (e.g. only
 screenshots were re-taken), post the proof in the thread and ask for an LGTM naming the full sha. Don't make
