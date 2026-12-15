@@ -19,7 +19,6 @@ use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
 use macroquad::prelude::*;
-use macroquad::texture::get_screen_data;
 use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
@@ -3399,14 +3398,38 @@ fn flip_vertical(bytes: &[u8], width: usize, height: usize) -> Vec<u8> {
     out
 }
 
+thread_local! {
+    /// Persistent capture target for save/auto-save thumbnails. Using a kept
+    /// RenderTarget instead of macroquad's `get_screen_data()` (which allocates
+    /// a temporary texture and schedules its deletion at frame end) avoids the
+    /// web "glBindTexture called with an already deleted texture ID" warning
+    /// after a choice/auto-save.
+    static CAPTURE_RT: RefCell<Option<(u32, u32, RenderTarget)>> = const { RefCell::new(None) };
+}
+
 /// Grab the current framebuffer and encode a small/large capped JPEG thumbnail.
+fn capture_screen_image() -> Image {
+    let w = screen_width().round().max(1.0) as u32;
+    let h = screen_height().round().max(1.0) as u32;
+    CAPTURE_RT.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let needs_new = slot.as_ref().is_none_or(|(sw, sh, _)| *sw != w || *sh != h);
+        if needs_new {
+            *slot = Some((w, h, render_target(w, h)));
+        }
+        let rt = &slot.as_ref().unwrap().2;
+        rt.texture.grab_screen();
+        rt.texture.get_texture_data()
+    })
+}
+
 fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let large = match size {
         Thumbnail::Off => return None,
         Thumbnail::Small => false,
         Thumbnail::Large => true,
     };
-    let screen = get_screen_data();
+    let screen = capture_screen_image();
     let source_w = screen.width as u32;
     let source_h = screen.height as u32;
     if source_w == 0 || source_h == 0 {
