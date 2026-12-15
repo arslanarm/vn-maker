@@ -7737,6 +7737,13 @@ fn button_is_pressed(index: usize) -> bool {
 /// released over the same enabled button. Moving away cancels the press.
 fn clicked_section(rects: &[Rect], section: u8) -> Option<usize> {
     let hovered_now = hovered(rects);
+    let owns_target =
+        PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
+    // A section that is neither hovered nor armed must not clear another
+    // section's pressed button (e.g. the chrome close probe on the title).
+    if hovered_now.is_none() && !owns_target {
+        return None;
+    }
     let armed_before =
         hovered_now.is_some_and(|i| PRESSED_BUTTON.with(|cell| cell.get() == Some((section, i))));
     let step = crate::ui_blocks::step_button_pointer(
