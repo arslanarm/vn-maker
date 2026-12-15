@@ -386,6 +386,23 @@ impl<K: Eq + Clone> ItalicCache<K> {
     }
 }
 
+/// UV range of the typewriter-revealed prefix inside an upright rendered run.
+/// `advances` are per-glyph pixel advances; returns `(u0, u1)` in 0..=1 at an
+/// exact glyph boundary (no fractional glyph popping).
+pub fn revealed_prefix_uv(advances: &[f32], revealed_glyphs: usize) -> (f32, f32) {
+    let total: f32 = advances.iter().copied().filter(|v| *v > 0.0).sum();
+    if total <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let prefix: f32 = advances
+        .iter()
+        .take(revealed_glyphs.min(advances.len()))
+        .copied()
+        .filter(|v| *v > 0.0)
+        .sum();
+    (0.0, (prefix / total).clamp(0.0, 1.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,5 +566,14 @@ mod tests {
         assert_eq!(cache.insert("c".into()), Some("b".into()));
         cache.clear();
         assert!(cache.is_empty());
+    }
+    #[test]
+    fn prefix_uv_range_is_exact_at_glyph_boundaries() {
+        let advances = [10.0, 20.0, 30.0, 40.0];
+        assert_eq!(revealed_prefix_uv(&advances, 0), (0.0, 0.0));
+        assert_eq!(revealed_prefix_uv(&advances, 1), (0.0, 0.1));
+        assert_eq!(revealed_prefix_uv(&advances, 2), (0.0, 0.3));
+        assert_eq!(revealed_prefix_uv(&advances, 99), (0.0, 1.0));
+        assert_eq!(revealed_prefix_uv(&[], 1), (0.0, 0.0));
     }
 }
