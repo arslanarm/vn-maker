@@ -6368,15 +6368,17 @@ fn settings_rects(layout: &UiLayout) -> Vec<Rect> {
     let mut h = layout.h(SETTINGS_ROW_H as f64);
     let mut gap = layout.h(SETTINGS_GAP as f64);
     let mut total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
-    // Keep all rows inside the fit canvas when more settings are added.
-    if total > area.h {
-        let scale = area.h / total;
+    // Leave space for the heading and bottom hint; shrink rows if needed.
+    let top = area.y + area.h * 0.13;
+    let available = area.h * 0.78;
+    if total > available {
+        let scale = available / total;
         h *= scale;
         gap *= scale;
-        total = area.h;
+        total = available;
     }
     let x = area.x + (area.w - w) * 0.5;
-    let mut y = area.y + (area.h - total) * 0.5;
+    let mut y = top + (available - total) * 0.5;
     let mut rects = Vec::with_capacity(SETTINGS_COUNT);
     for _ in 0..SETTINGS_COUNT {
         rects.push(Rect { x, y, w, h });
