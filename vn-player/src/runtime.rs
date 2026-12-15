@@ -330,6 +330,7 @@ async fn run_loaded(
         } else if crate::hotspots::hotspots_active(&story) {
             hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
+            hotspots_ui::reset_cursor();
             story_input(
                 &mut ui.story_screen,
                 &persistent.settings,

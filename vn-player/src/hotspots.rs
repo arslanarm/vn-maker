@@ -238,6 +238,48 @@ pub fn hotspots_active(story: &vn_core::Story<'_>) -> bool {
     story.current_hotspots().is_some() && story.state().examine.is_none()
 }
 
+/// Touch tap state machine: first tap hovers/shows tooltip, second tap on the
+/// same zone activates; a tap on empty space changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TapOutcome {
+    Hover(usize),
+    Activate(usize),
+    None,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TapMachine {
+    first: Option<usize>,
+}
+
+impl TapMachine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.first = None;
+    }
+
+    pub fn first(&self) -> Option<usize> {
+        self.first
+    }
+
+    pub fn tap(&mut self, hit: Option<usize>) -> TapOutcome {
+        match hit {
+            None => TapOutcome::None,
+            Some(i) if self.first == Some(i) => {
+                self.first = None;
+                TapOutcome::Activate(i)
+            }
+            Some(i) => {
+                self.first = Some(i);
+                TapOutcome::Hover(i)
+            }
+        }
+    }
+}
+
 /// Camera action after an inline examine ends (pure decision for tests).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExamineCameraAction {
@@ -441,5 +483,25 @@ mod tests {
             examine_camera_action(ExamineCameraReturn::Slide),
             ExamineCameraAction::Slide
         );
+    }
+
+    #[test]
+    fn touch_tap_state_machine_first_hover_second_same_activates() {
+        let mut t = TapMachine::new();
+        assert_eq!(t.tap(None), TapOutcome::None, "empty tap changes nothing");
+        assert_eq!(t.first(), None);
+        assert_eq!(t.tap(Some(1)), TapOutcome::Hover(1));
+        assert_eq!(t.first(), Some(1));
+        // Tapping another zone moves hover there, does not activate.
+        assert_eq!(t.tap(Some(2)), TapOutcome::Hover(2));
+        assert_eq!(t.first(), Some(2));
+        // Empty area changes nothing.
+        assert_eq!(t.tap(None), TapOutcome::None);
+        assert_eq!(t.first(), Some(2));
+        // Second tap on same zone activates and clears state.
+        assert_eq!(t.tap(Some(2)), TapOutcome::Activate(2));
+        assert_eq!(t.first(), None);
+        // Next tap starts over with hover.
+        assert_eq!(t.tap(Some(2)), TapOutcome::Hover(2));
     }
 }
