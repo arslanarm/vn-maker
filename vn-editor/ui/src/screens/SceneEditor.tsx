@@ -1031,18 +1031,18 @@ function HotspotEditor({
             </div>
           ) : (
             <div className="hotspot-points">
-              {(area.points ?? []).map((point: any, pi: number) => (
+              {(area.points ?? []).map((point: { x: number; y: number }, pi: number) => (
                 <div className="row" key={pi}>
                   <span>#{pi + 1}</span>
                   <input type="number" min={0} max={1} step={0.01} aria-label={`X ${pi + 1}`} value={point.x} onChange={(event) => {
-                    const points = area.points.map((p: any, i: number) => i === pi ? { ...p, x: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } : p);
+                    const points = area.points.map((p: { x: number; y: number }, i: number) => i === pi ? { ...p, x: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } : p);
                     update({ area: { ...area, points } });
                   }} />
                   <input type="number" min={0} max={1} step={0.01} aria-label={`Y ${pi + 1}`} value={point.y} onChange={(event) => {
-                    const points = area.points.map((p: any, i: number) => i === pi ? { ...p, y: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } : p);
+                    const points = area.points.map((p: { x: number; y: number }, i: number) => i === pi ? { ...p, y: Math.max(0, Math.min(1, Number(event.target.value) || 0)) } : p);
                     update({ area: { ...area, points } });
                   }} />
-                  <button type="button" className="small danger" onClick={() => update({ area: { ...area, points: area.points.filter((_: any, i: number) => i !== pi) } })}>×</button>
+                  <button type="button" className="small danger" onClick={() => update({ area: { ...area, points: area.points.filter((_: { x: number; y: number }, i: number) => i !== pi) } })}>×</button>
                 </div>
               ))}
               <button
