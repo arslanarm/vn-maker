@@ -677,6 +677,8 @@ export const en = {
   "design.slice.top": "Top",
   "design.slice.bottom": "Bottom",
   "design.slice.scale": "Scale",
+  "design.customize": "Customize",
+  "design.resetState": "Reset {name}",
   "theme.title": "Theme",
   "theme.search": "Search theme settings",
   "theme.hint":
@@ -1816,6 +1818,8 @@ export const ru: Record<MessageKey, string> = {
   "design.slice.top": "Сверху",
   "design.slice.bottom": "Снизу",
   "design.slice.scale": "Масштаб",
+  "design.customize": "Настроить",
+  "design.resetState": "Сбросить {name}",
   "theme.title": "Тема",
   "theme.search": "Поиск настроек темы",
   "theme.hint":

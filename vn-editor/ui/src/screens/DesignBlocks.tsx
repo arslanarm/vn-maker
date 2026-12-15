@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import type { Issue } from "../gen/Issue";
 import { ThemeIssues } from "../components/ThemeIssues";
-import { addDecoration, buttonStateView, canonicalButton, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, type ButtonState, type DecorationValue } from "../theme/blockForms";
+import { addDecoration, buttonStateView, canonicalButton, clearOptionalStyle, customizeOptionalStyle, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, type ButtonState, type DecorationValue } from "../theme/blockForms";
 import { useState } from "react";
 import { getPath, setPath } from "../theme/defaults";
 
@@ -282,9 +282,13 @@ export function OptionalStateStyles({
             key={state}
             type="button"
             className="small"
-            onClick={() => onChange(`${parent}.${state}`, present ? null : structuredClone(base))}
+            data-optional-state={state}
+            onClick={() => {
+              if (present) onChange(`${parent}.${state}`, undefined);
+              else onChange(`${parent}.${state}`, structuredClone(base));
+            }}
           >
-            {present ? t("design.removeOptional", { name }) : t("design.addOptional", { name })}
+            {present ? t("design.resetState", { name }) : `${t("design.customize")}: ${name}`}
           </button>
         );
       })}

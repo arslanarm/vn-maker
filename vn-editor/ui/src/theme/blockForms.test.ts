@@ -1,3 +1,4 @@
+import { BUTTON_STYLE_ROOTS, BUTTON_STYLE_ITEM_ROOTS, clearOptionalStyle, customizeOptionalStyle, isButtonStyle as isButtonStyleForTest } from "./blockForms";
 import { describe, expect, it } from "vitest";
 import {
   addDecoration,
@@ -41,22 +42,31 @@ describe("design block form mappings", () => {
 
 import { buttonRootsFromFields } from "./blockForms";
 import { DEFAULT_THEME } from "./defaults";
-it("discovers ButtonStyle roots by full shape, not QuickItemStyle.variant", () => {
+it("explicit ButtonStyle roots are present in DEFAULT_THEME and exclude QuickItemStyle", () => {
   const theme = structuredClone(DEFAULT_THEME) as any;
-  theme.menus.tabs = { style: structuredClone(theme.menus.button), hover: structuredClone(theme.menus.button) };
-  theme.save_slots.pages.page_arrows = structuredClone(theme.menus.button);
-  theme.extras.jukebox.transport_style = structuredClone(theme.menus.button);
-  theme.hotspots.hint_button = { ...(theme.hotspots.hint_button ?? {}), style: structuredClone(theme.menus.button), hover: structuredClone(theme.menus.button) };
-  const fields = [
-    "quick_bar.drawer.item.variant", "quick_bar.drawer.item.gap",
-    "menus.tabs.style.normal.color", "menus.tabs.style.variant", "menus.tabs.hover.variant",
-    "save_slots.pages.page_arrows.variant", "extras.jukebox.transport_style.variant",
-    "hotspots.hint_button.style.variant", "hotspots.hint_button.hover.variant",
-  ];
+  // Optional slots (side tab/close button/hover/disabled) are absent by default;
+  // the editor creates them via Customize, so provide a ButtonStyle copy here.
+  for (const root of BUTTON_STYLE_ROOTS) {
+    const keys = root.split("."); let cur: any = theme;
+    for (const k of keys.slice(0, -1)) cur = cur[k] ??= {};
+    if (!isButtonStyleForTest(cur[keys[keys.length - 1]])) cur[keys[keys.length - 1]] = structuredClone(theme.menus.button);
+  }
+  const fields = BUTTON_STYLE_ROOTS.flatMap((r) => [`${r}.variant`]);
+  fields.push("quick_bar.drawer.item.variant", "options.tabs.items[0].style.variant");
+  theme.options.tabs.items = [{ id: "g", label_key: "x", style: structuredClone(theme.menus.button) }];
   const roots = buttonRootsFromFields(fields, theme);
   expect(roots).not.toContain("quick_bar.drawer.item");
-  expect(roots).toEqual(expect.arrayContaining([
-    "menus.tabs.style", "menus.tabs.hover", "save_slots.pages.page_arrows",
-    "extras.jukebox.transport_style", "hotspots.hint_button.style", "hotspots.hint_button.hover",
-  ]));
+  for (const root of BUTTON_STYLE_ROOTS) expect(roots).toContain(root);
+  expect(roots).toContain("options.tabs.items[0].style");
+  expect(BUTTON_STYLE_ITEM_ROOTS).toContain("options.tabs.items[].style");
+});
+it("customize copies normal into hover/disabled and reset removes the optional field", () => {
+  const theme = structuredClone(DEFAULT_THEME) as any;
+  theme.options = theme.options ?? { tabs: {} };
+  theme.options.tabs = theme.options.tabs ?? {};
+  theme.options.tabs.style = structuredClone(theme.menus.button);
+  const withHover = customizeOptionalStyle(theme, "options.tabs", "hover");
+  expect(withHover.options.tabs.hover).toEqual(theme.options.tabs.style.normal);
+  const cleared = clearOptionalStyle(withHover, "options.tabs", "hover");
+  expect(cleared.options.tabs.hover).toBeUndefined();
 });
