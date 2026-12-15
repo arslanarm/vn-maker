@@ -326,10 +326,12 @@ async fn run_loaded(
         } else if camera_waiting() && !ui.skip_mode {
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
+            hotspots_ui::reset_cursor();
             menu_input(menu, story.backlog().len(), &theme, &layout)
         } else if crate::hotspots::hotspots_active(&story) {
             hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
+            hotspots_ui::reset_cursor();
             story_input(
                 &mut ui.story_screen,
                 &persistent.settings,

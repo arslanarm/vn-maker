@@ -2,11 +2,13 @@
 //! geometry/timers come from `crate::hotspots`.
 
 use super::*;
-use crate::hotspots::{self, HintTimer, Rect, ScreenShape, ViewDirection};
+use crate::hotspots::{self, HintTimer, Rect, ScreenShape, TapMachine, TapOutcome, ViewDirection};
 use vn_core::story::HotspotViewInfo;
 
 thread_local! {
     static STATE: RefCell<HotspotUi> = RefCell::new(HotspotUi::default());
+    static LAST_CURSOR: RefCell<Option<macroquad::miniquad::CursorIcon>> =
+        const { RefCell::new(None) };
 }
 
 #[derive(Default)]
@@ -17,6 +19,7 @@ struct HotspotUi {
     hint: HintTimer,
     hide_markers: bool,
     show_all: bool,
+    tap: TapMachine,
     fresh: bool,
 }
 
@@ -57,6 +60,22 @@ fn arrow_rect(theme: &Theme, layout: &UiLayout, dir: ArrowDir, fallback_pos: (f6
         y: y * layout.window_h as f64 - size / 2.0,
         w: size,
         h: size,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+extern "C" {
+    fn vn_touch_active() -> i32;
+}
+
+fn touch_recent() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe { vn_touch_active() != 0 }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
     }
 }
 
@@ -123,6 +142,37 @@ pub(super) fn input(
             return Intent::None;
         }
     }
+    // Touch taps: first tap hovers (tooltip), second tap on same zone activates.
+    // Taps on quick bar/hint/nav arrows fall through to the shared mouse path
+    // (web touch simulates mouse clicks).
+    let touch_pos = touches()
+        .into_iter()
+        .find(|t| t.phase == TouchPhase::Started)
+        .map(|t| (t.position.x as f64, t.position.y as f64))
+        .or_else(|| {
+            if touch_recent() && is_mouse_button_pressed(MouseButton::Left) {
+                let (x, y) = mouse_position();
+                Some((x as f64, y as f64))
+            } else {
+                None
+            }
+        });
+    if let Some((tx, ty)) = touch_pos {
+        let on_ui = clicked_hint_rect(theme, layout, tx, ty)
+            || quick_bar_hit(theme, layout, tx, ty)
+            || arrow_hit(story, theme, layout, tx, ty);
+        if !on_ui {
+            let mut combined = shapes(story, theme, layout, bundle, textures, &list);
+            combined.extend(target_shapes(story, theme, layout, bundle, textures, &list));
+            let hit = hotspots::pick(&combined, &[], tx, ty)
+                .and_then(|id| list.iter().position(|h| h.id == id));
+            let outcome = STATE.with(|cell| cell.borrow_mut().tap.tap(hit));
+            match outcome {
+                TapOutcome::Activate(i) => return Intent::HotspotAct(i),
+                TapOutcome::None => return Intent::None,
+            }
+        }
+    }
     let fp = fingerprint(story);
     STATE.with(|cell| {
         let mut st = cell.borrow_mut();
@@ -130,6 +180,7 @@ pub(super) fn input(
             st.fingerprint = fp;
             st.focus = None;
             st.hovered = None;
+            st.tap.reset();
             st.fresh = true;
         }
         st.hint.tick(get_frame_time() as f64);
@@ -151,6 +202,7 @@ pub(super) fn input(
             st.focus = Some(i);
         }
     });
+    apply_cursor(story, theme, layout, &list, hovered, mx as f64, my as f64);
     // View switching: explicit nav links win, otherwise Left/Right cycle views.
     let nav = current_nav(story);
     let views = views_of(story);
@@ -357,6 +409,81 @@ fn hint_button_rect(theme: &Theme, layout: &UiLayout) -> Rect {
         w: size,
         h: size,
     }
+}
+
+fn icon_for(cursor: vn_core::model::HotspotCursor) -> macroquad::miniquad::CursorIcon {
+    use macroquad::miniquad::CursorIcon;
+    use vn_core::model::HotspotCursor;
+    match cursor {
+        HotspotCursor::Pointer => CursorIcon::Pointer,
+        HotspotCursor::Default => CursorIcon::Default,
+        HotspotCursor::Crosshair => CursorIcon::Crosshair,
+        HotspotCursor::Help => CursorIcon::Help,
+    }
+}
+
+fn apply_cursor(
+    story: &Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    list: &[HotspotViewInfo],
+    hovered: Option<usize>,
+    x: f64,
+    y: f64,
+) {
+    let icon = if let Some(i) = hovered {
+        list.get(i)
+            .map(|h| icon_for(h.cursor))
+            .unwrap_or(macroquad::miniquad::CursorIcon::Pointer)
+    } else if arrow_hit(story, theme, layout, x, y) {
+        macroquad::miniquad::CursorIcon::Pointer
+    } else {
+        macroquad::miniquad::CursorIcon::Default
+    };
+    set_cursor_icon(icon);
+}
+
+fn set_cursor_icon(icon: macroquad::miniquad::CursorIcon) {
+    LAST_CURSOR.with(|cell| {
+        let mut last = cell.borrow_mut();
+        if *last != Some(icon) {
+            *last = Some(icon);
+            macroquad::miniquad::window::set_mouse_cursor(icon);
+        }
+    });
+}
+
+pub(super) fn reset_cursor() {
+    set_cursor_icon(macroquad::miniquad::CursorIcon::Default);
+}
+
+fn clicked_hint_rect(theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
+    hint_button_rect(theme, layout).contains(x, y)
+}
+
+fn quick_bar_hit(theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
+    quick_menu_rects(theme, layout).iter().any(|r| {
+        r.x as f64 <= x && x <= (r.x + r.w) as f64 && r.y as f64 <= y && y <= (r.y + r.h) as f64
+    })
+}
+
+fn arrow_hit(story: &Story, theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
+    let views = views_of(story);
+    let nav = current_nav(story);
+    let mut rects = Vec::new();
+    if views.len() > 1 || theme.hotspots.nav_arrows.left.is_some() {
+        rects.push(arrow_rect(theme, layout, ArrowDir::Left, (0.04, 0.5)));
+    }
+    if views.len() > 1 || theme.hotspots.nav_arrows.right.is_some() {
+        rects.push(arrow_rect(theme, layout, ArrowDir::Right, (0.96, 0.5)));
+    }
+    if nav.as_ref().is_some_and(|n| n.up.is_some()) {
+        rects.push(arrow_rect(theme, layout, ArrowDir::Up, (0.5, 0.08)));
+    }
+    if nav.as_ref().is_some_and(|n| n.down.is_some()) {
+        rects.push(arrow_rect(theme, layout, ArrowDir::Down, (0.5, 0.92)));
+    }
+    rects.iter().any(|r| r.contains(x, y))
 }
 
 fn cycle_target(story: &Story, dir: ViewDirection) -> Option<String> {

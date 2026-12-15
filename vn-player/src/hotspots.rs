@@ -238,6 +238,32 @@ pub fn hotspots_active(story: &vn_core::Story<'_>) -> bool {
     story.current_hotspots().is_some() && story.state().examine.is_none()
 }
 
+/// Touch tap state machine: spec §4.2/§9.8 — a tap directly activates the
+/// topmost hotspot (no hover/tooltip stage); an empty tap changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TapOutcome {
+    Activate(usize),
+    None,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TapMachine;
+
+impl TapMachine {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn reset(&mut self) {}
+
+    pub fn tap(&mut self, hit: Option<usize>) -> TapOutcome {
+        match hit {
+            Some(i) => TapOutcome::Activate(i),
+            None => TapOutcome::None,
+        }
+    }
+}
+
 /// Camera action after an inline examine ends (pure decision for tests).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExamineCameraAction {
@@ -441,5 +467,15 @@ mod tests {
             examine_camera_action(ExamineCameraReturn::Slide),
             ExamineCameraAction::Slide
         );
+    }
+
+    #[test]
+    fn touch_tap_activates_topmost_hotspot_directly() {
+        let mut t = TapMachine::new();
+        assert_eq!(t.tap(None), TapOutcome::None, "empty tap changes nothing");
+        assert_eq!(t.tap(Some(1)), TapOutcome::Activate(1));
+        assert_eq!(t.tap(Some(2)), TapOutcome::Activate(2));
+        t.reset();
+        assert_eq!(t.tap(Some(0)), TapOutcome::Activate(0));
     }
 }
