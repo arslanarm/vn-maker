@@ -142,7 +142,7 @@ pub(super) fn input(
             return Intent::None;
         }
     }
-    // Touch taps: first tap hovers (tooltip), second tap on same zone activates.
+    // Touch taps activate the topmost hotspot directly (no hover/tooltip).
     // Taps on quick bar/hint/nav arrows fall through to the shared mouse path
     // (web touch simulates mouse clicks).
     let touch_pos = touches()

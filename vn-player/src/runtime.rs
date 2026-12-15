@@ -377,6 +377,17 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if let Some(screens) = bundle.screens() {
+            let newly =
+                vn_core::screens::newly_unlocked(screens, story.state(), &persistent.achievements);
+            for id in newly {
+                persistent.achievements.insert(id.clone());
+                ui.dirty_persistent = true;
+                if let Some(achievement) = screens.achievements.iter().find(|a| a.id == id) {
+                    ui.say_achievement(achievement.title.clone(), achievement.icon.clone());
+                }
+            }
+        }
         if ui.dirty_persistent {
             if let Err(error) = store.save_persistent(&persistent) {
                 ui.say(error.to_string());
@@ -429,14 +440,15 @@ async fn run_loaded(
         if let Some((_, until)) = &ui.toast {
             if *until < get_time() {
                 ui.toast = None;
+                ui.toast_icon = None;
             }
         }
 
         let capture_now = ui.capture_game_frame;
-        let (draw_fade, draw_toast) = if capture_now {
-            (None, None)
+        let (draw_fade, draw_toast, draw_toast_icon) = if capture_now {
+            (None, None, None)
         } else {
-            (fade_now, ui.toast.as_ref())
+            (fade_now, ui.toast.as_ref(), ui.toast_icon.as_deref())
         };
         draw_all(
             &story,
@@ -445,6 +457,7 @@ async fn run_loaded(
             &persistent,
             ui.skip_mode,
             draw_toast,
+            draw_toast_icon,
             &fonts,
             &bundle,
             &mut ui.textures,
@@ -664,6 +677,7 @@ struct Ui {
     /// Last hovered (section, index) for hover sounds.
     last_hover: Option<(u8, usize)>,
     toast: Option<(String, f64)>,
+    toast_icon: Option<String>,
     last_width: f32,
     last_height: f32,
     auto_wait: f64,
@@ -697,6 +711,7 @@ impl Ui {
             textures: Textures::new(),
             last_hover: None,
             toast: None,
+            toast_icon: None,
             last_width: width,
             last_height: screen_height(),
             auto_wait: 0.0,
@@ -710,6 +725,12 @@ impl Ui {
 
     fn say(&mut self, message: impl Into<String>) {
         self.toast = Some((message.into(), get_time() + TOAST_SECONDS));
+        self.toast_icon = None;
+    }
+
+    fn say_achievement(&mut self, title: String, icon: Option<String>) {
+        self.toast = Some((title, get_time() + TOAST_SECONDS));
+        self.toast_icon = icon;
     }
 }
 
@@ -2833,6 +2854,7 @@ fn draw_all(
     persistent: &Persistent,
     skip_mode: bool,
     toast: Option<&(String, f64)>,
+    toast_icon: Option<&str>,
     fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
@@ -2985,8 +3007,18 @@ fn draw_all(
         }
     }
 
-    if let Some((message, _)) = toast {
-        draw_toast(message, &fonts.ui, sw, sh);
+    if let Some((message, until)) = toast {
+        draw_toast(
+            message,
+            toast_icon,
+            &fonts.ui,
+            bundle,
+            textures,
+            sw,
+            sh,
+            persistent.settings.reduce_motion,
+            until - get_time(),
+        );
     }
     if let Some((alpha, color)) = fade {
         draw_rectangle(0.0, 0.0, sw, sh, with_opacity(color, alpha as f64));
@@ -6923,15 +6955,34 @@ fn draw_backlog(
     );
 }
 
-fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
+#[allow(clippy::too_many_arguments)]
+fn draw_toast(
+    message: &str,
+    icon: Option<&str>,
+    font: &Font,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    sw: f32,
+    sh: f32,
+    reduce_motion: bool,
+    remaining: f64,
+) {
     let text = clip(message, 80);
-    let width = measure_text(&text, Some(font), 22, 1.0).width;
+    let text_w = measure_text(&text, Some(font), 22, 1.0).width;
+    let icon_tex = icon.and_then(|path| textures.get(bundle, path));
+    let icon_w = if icon_tex.is_some() { 32.0 + 10.0 } else { 0.0 };
+    let width = text_w + icon_w;
     let pad = 18.0;
     let x = (sw - width) / 2.0 - pad;
     // Above the dialogue box (and above the quick-menu tooltip strip), so the
     // message never covers the line being read.
     let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
-    let y = (box_top - 52.0).max(56.0);
+    let slide = if reduce_motion {
+        0.0
+    } else {
+        ((remaining - (TOAST_SECONDS - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
+    };
+    let y = (box_top - 52.0).max(56.0) + slide;
     draw_rectangle(
         x,
         y - 26.0,
@@ -6939,9 +6990,21 @@ fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
         40.0,
         Color::from_rgba(20, 30, 50, 235),
     );
+    if let Some(tex) = icon_tex {
+        draw_texture_ex(
+            &tex,
+            x + pad,
+            y - 22.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(32.0, 32.0)),
+                ..Default::default()
+            },
+        );
+    }
     draw_text_ex(
         &text,
-        (sw - width) / 2.0,
+        x + pad + icon_w,
         y,
         TextParams {
             font: Some(font),
@@ -7742,6 +7805,7 @@ mod tests {
             textures: Textures::new(),
             last_hover: None,
             toast: None,
+            toast_icon: None,
             last_width: 1024.0,
             last_height: 720.0,
             auto_wait: 0.0,
