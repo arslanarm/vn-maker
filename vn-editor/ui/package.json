@@ -15,7 +15,7 @@
     "prepreview": "npm run wasm",
     "preview": "node scripts/vite.mjs preview",
     "test": "vitest run",
-    "e2e": "npm run build:mock && playwright test",
+    "e2e": "playwright test",
     "tauri:dev": "node scripts/tauri-dev.mjs",
     "tauri:build": "npm run build && node scripts/tauri-build.mjs"
   },

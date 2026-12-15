@@ -32,6 +32,8 @@ is the single builder; `npm run dev`/`npm run build`/`npm test`/Playwright,
 
 - [Styled text, scene effects, inserts and captions](docs/authoring-text-and-effects.md)
 - [Animated images and talking animations](docs/authoring-animated-assets.md)
+- [Transitions: scene, background, characters and inserts](docs/authoring-transitions.md)
+- [Hotspots and investigation mode](docs/authoring-hotspots.md)
 
 ## Check (must pass before review)
 
