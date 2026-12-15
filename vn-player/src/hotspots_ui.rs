@@ -385,7 +385,6 @@ pub(super) fn input(
     }
     // Quick bar takes priority over hotspots beneath it. Global H hide-UI
     // consumes input before hotspots_ui::input, so the bar is visible here.
-    let bar_visible = true;
     let hint_visible = hint_control_visible(story.hint_target().is_some());
     let buttons = quick_buttons(theme);
     let rects = quick_menu_rects(theme, layout);
@@ -419,7 +418,7 @@ pub(super) fn input(
         });
     if let Some((tx, ty)) = touch_pos {
         let on_ui = ui_control_accepts(hint_visible, clicked_hint_rect(theme, layout, tx, ty))
-            || ui_control_accepts(bar_visible, quick_bar_hit(theme, layout, tx, ty))
+            || quick_bar_hit(theme, layout, tx, ty)
             || arrow_hit(story, theme, layout, tx, ty);
         if !on_ui {
             let mut combined = shapes(story, theme, layout, bundle, textures, &list);
