@@ -182,6 +182,12 @@ pub fn encode_screenshot_png(
             bottom_up_rgba.swap(top + index, bottom + index);
         }
     }
+    // A screen capture is opaque: blended translucent rectangles can leave the
+    // GL framebuffer alpha below 255, which would make the PNG look faded when
+    // viewed on a light background. Force alpha to 255 in place.
+    for pixel in bottom_up_rgba.chunks_exact_mut(4) {
+        pixel[3] = 255;
+    }
     let mut png = Vec::new();
     image::codecs::png::PngEncoder::new(&mut png)
         .write_image(
@@ -321,17 +327,25 @@ mod tests {
     fn png_encode_y_flips_and_decodes_back() {
         // get_screen_data rows are bottom-up: row 0 = bottom (red), row 1 = top
         // (blue). The saved PNG must show blue on top and red at the bottom.
-        let red = [255u8, 0, 0, 255];
-        let blue = [0u8, 0, 255, 255];
+        let red = [255u8, 0, 0, 128];
+        let blue = [0u8, 0, 255, 64];
         let bottom_up = [&red[..], &red[..], &blue[..], &blue[..]].concat();
         let png = encode_screenshot_png(2, 2, bottom_up).expect("encode");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         let decoded = image::load_from_memory(&png).expect("decode").to_rgba8();
         assert_eq!(decoded.dimensions(), (2, 2));
-        assert_eq!(decoded.get_pixel(0, 0).0, blue, "top row is blue");
-        assert_eq!(decoded.get_pixel(1, 0).0, blue);
-        assert_eq!(decoded.get_pixel(0, 1).0, red, "bottom row is red");
-        assert_eq!(decoded.get_pixel(1, 1).0, red);
+        assert_eq!(
+            decoded.get_pixel(0, 0).0,
+            [0, 0, 255, 255],
+            "top row is opaque blue"
+        );
+        assert_eq!(decoded.get_pixel(1, 0).0, [0, 0, 255, 255]);
+        assert_eq!(
+            decoded.get_pixel(0, 1).0,
+            [255, 0, 0, 255],
+            "bottom row is opaque red"
+        );
+        assert_eq!(decoded.get_pixel(1, 1).0, [255, 0, 0, 255]);
         // Bad buffers fail cleanly without panicking.
         assert!(encode_screenshot_png(0, 2, Vec::new()).is_err());
         assert!(encode_screenshot_png(2, 2, vec![0; 3]).is_err());
