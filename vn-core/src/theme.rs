@@ -2624,6 +2624,8 @@ impl Default for Headings {
 #[serde(default, deny_unknown_fields)]
 pub struct SettingsStrings {
     pub text_speed: String,
+    /// Shown at the top of the text-speed slider (instant reveal).
+    pub instant: String,
     pub auto_advance: String,
     pub auto_delay: String,
     pub skip_unread: String,
@@ -2656,6 +2658,7 @@ impl Default for SettingsStrings {
     fn default() -> Self {
         SettingsStrings {
             text_speed: "Text speed".into(),
+            instant: "Instant".into(),
             auto_advance: "Auto-advance".into(),
             auto_delay: "Auto delay".into(),
             skip_unread: "Skip unread".into(),
@@ -4155,6 +4158,7 @@ impl<'a> Validator<'a> {
             ("headings.backlog", &strings.headings.backlog),
             ("headings.the_end", &strings.headings.the_end),
             ("settings.text_speed", &strings.settings.text_speed),
+            ("settings.instant", &strings.settings.instant),
             ("settings.auto_advance", &strings.settings.auto_advance),
             ("settings.auto_delay", &strings.settings.auto_delay),
             ("settings.skip_unread", &strings.settings.skip_unread),

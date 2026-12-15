@@ -227,7 +227,11 @@ async fn run_loaded(
         // decides whether to advance).
         if ui.menu.is_none() {
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
-                let new_chars = dialogue.tick(dt, persistent.settings.text_speed);
+                let new_chars = dialogue.tick(
+                    dt,
+                    persistent.settings.text_speed,
+                    text_speed_is_instant(&persistent.settings),
+                );
                 if let Some(sound) = &theme.dialogue.typewriter_sound {
                     let volume = (persistent.settings.sound_volume as f64 * sound.volume) as f32;
                     if dialogue.wants_typewriter_click(
@@ -1925,9 +1929,20 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
     Some(spec)
 }
 
+fn text_speed_is_instant(settings: &Settings) -> bool {
+    settings.text_speed >= Settings::TEXT_SPEED_MAX
+}
+
 fn setting_value(settings: &Settings, index: usize) -> f32 {
     match index {
-        0 => settings.text_speed,
+        0 => {
+            let spec = setting_spec(0).unwrap();
+            if text_speed_is_instant(settings) {
+                spec.max
+            } else {
+                settings.text_speed
+            }
+        }
         2 => settings.auto_delay,
         4 => settings.music_volume,
         5 => settings.sound_volume,
@@ -1941,7 +1956,15 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
     };
     let value = spec.quantize(value);
     match index {
-        0 => settings.text_speed = value,
+        0 => {
+            // The top of the slider is "Instant" (persistent >= TEXT_SPEED_MAX).
+            let spec = setting_spec(0).unwrap();
+            settings.text_speed = if value >= spec.max {
+                Settings::TEXT_SPEED_MAX
+            } else {
+                value
+            };
+        }
         2 => settings.auto_delay = value,
         4 => settings.music_volume = value,
         5 => settings.sound_volume = value,
@@ -1991,7 +2014,13 @@ fn setting_value_text(
     };
     let value = spec.clamp(setting_value(settings, index));
     match index {
-        0 => format!("{value:.0} {}", strings.text_speed_unit),
+        0 => {
+            if text_speed_is_instant(settings) {
+                strings.instant.clone()
+            } else {
+                format!("{value:.0} {}", strings.text_speed_unit)
+            }
+        }
         2 => format!(
             "{} {}",
             format_decimal(value, &strings.decimal_separator),
@@ -2457,11 +2486,11 @@ impl Dialogue {
         self.page = page;
     }
 
-    fn tick(&mut self, dt: f32, chars_per_second: f32) -> u32 {
+    fn tick(&mut self, dt: f32, chars_per_second: f32, instant: bool) -> u32 {
         let before = self.typing.revealed.floor() as u32;
         let limit = self.page_end();
         self.typing
-            .tick_limited(dt, chars_per_second, false, false, limit);
+            .tick_limited(dt, chars_per_second, false, instant, limit);
         self.typing.revealed.floor() as u32 - before
     }
 
@@ -6335,9 +6364,14 @@ mod tests {
         };
         adjust_setting(&mut settings, 0, -1);
         assert_eq!(settings.text_speed, 10.0);
-        settings.text_speed = 200.0;
+        settings.text_speed = 195.0;
         adjust_setting(&mut settings, 0, 1);
-        assert_eq!(settings.text_speed, 200.0);
+        assert_eq!(
+            settings.text_speed,
+            Settings::TEXT_SPEED_MAX,
+            "slider top is Instant"
+        );
+        assert!(text_speed_is_instant(&settings));
     }
 
     #[test]
@@ -6916,5 +6950,41 @@ mod tests {
             "legacy PNG thumbnail decodes"
         );
         assert!(decode_thumbnail_rgba(b"not an image").is_none());
+    }
+    #[test]
+    fn instant_text_speed_shows_label_and_reveals_without_pauses() {
+        let mut settings = Settings::default();
+        set_setting(&mut settings, 0, 200.0);
+        assert!(text_speed_is_instant(&settings));
+        assert_eq!(
+            setting_value(&settings, 0),
+            200.0,
+            "knob sits at slider top"
+        );
+        let mut strings = vn_core::theme::SettingsStrings::default();
+        assert_eq!(setting_value_text(&settings, 0, &strings), "Instant");
+        strings.instant = "Мгновенно".into();
+        assert_eq!(setting_value_text(&settings, 0, &strings), "Мгновенно");
+        // One step below the top still uses normal timed reveal + pauses.
+        settings.text_speed = 195.0;
+        assert!(!text_speed_is_instant(&settings));
+        let controls = vn_core::rich::parse("Start{w=2.0}END").controls;
+        let total = "Start{w=2.0}END"
+            .chars()
+            .filter(|c| {
+                *c != '{' && *c != '}' && !c.is_ascii_alphabetic()
+                    || matches!(*c, 'S' | 't' | 'a' | 'r' | 'E' | 'N' | 'D')
+            })
+            .count();
+        let mut instant = crate::rich_layout::Typing::new(8, &controls);
+        instant.tick_limited(0.0, 195.0, false, true, 8);
+        assert_eq!(
+            instant.revealed, 8.0,
+            "max speed shows whole page on first frame"
+        );
+        let mut timed = crate::rich_layout::Typing::new(8, &controls);
+        timed.tick_limited(0.01, 195.0, false, false, 8);
+        assert!(timed.revealed < 8.0, "one step below max still pauses");
+        let _ = total;
     }
 }

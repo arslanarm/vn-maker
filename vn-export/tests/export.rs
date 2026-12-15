@@ -2089,3 +2089,37 @@ fn raw_gif_hint_reports_real_frame_count() {
     assert_eq!(hint.params.get("frames").map(String::as_str), Some("3"));
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn builtin_font_italic_warns_faux_italic() {
+    let dir = temp_dir("builtin-faux");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    rich_font_project(
+        &project,
+        r#"{"type":"line","id":"l","text":"{i}Hello{/i}"}"#,
+        "{}",
+        &[],
+    );
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        report.warnings.iter().any(|w| {
+            w.kind == IssueKind::FontFallback
+                && w.params.get("reason").map(String::as_str) == Some("faux")
+                && w.params.get("style").map(String::as_str) == Some("italic")
+                && w.params.get("value").map(String::as_str) == Some("built-in dialogue")
+                && w.message.contains("faux italic")
+        }),
+        "{:?}",
+        report.warnings
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
