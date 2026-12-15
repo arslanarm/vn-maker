@@ -592,10 +592,14 @@ async fn run_loaded(
         }
         let quick_shown =
             !ui.ui_hidden && quick_bar_shown(&theme, &ui.story_screen, hotspots_active);
+        let preview_game = matches!(
+            preview_screen,
+            Some((crate::preview::PreviewScreen::Game, _))
+        );
         let drawer_active = theme.quick_bar.mode == QuickMode::Drawer
             && ui.menu.is_none()
             && quick_shown
-            && !crate::preview::still();
+            && (!crate::preview::still() || preview_game);
         if drawer_active {
             ui.drawer.tick(
                 dt as f64 * 1000.0,
