@@ -7,6 +7,8 @@ import { AssetPicker } from "../components/AssetPicker";
 import { FontsEditor } from "../components/FontsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
+import { ScreenPreview } from "./ScreenPreview";
+import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
@@ -36,6 +38,9 @@ export function ThemeScreen() {
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
+  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content">("design");
+  const [previewScreen, setPreviewScreen] = useState<PreviewScreenId>("title");
+  const [gameState, setGameState] = useState<PreviewGameState>("normal");
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
   );
@@ -80,10 +85,29 @@ export function ThemeScreen() {
   const query = search.trim().toLowerCase();
   const ctx: RenderContext = { theme, assets, change, reset };
 
+  if (workspaceMode === "content") {
+    return (
+      <div className="theme-layout">
+        <section className="panel theme-forms">
+          <div className="view-toggle" style={{ marginBottom: 8 }}>
+            <button onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
+            <button className="active" onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+          </div>
+          <h2>{t("shell.tab.theme")}</h2>
+          <p>{t("preview.contentSoon")}</p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="theme-layout">
       <section className="panel theme-forms">
         <div className="row spread">
+          <div className="view-toggle" style={{ marginBottom: 8 }}>
+            <button className={workspaceMode === "design" ? "active" : ""} onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
+            <button className={String(workspaceMode) === "content" ? "active" : ""} onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+          </div>
           <h2>{t("theme.title")}</h2>
           <button
             className="small"
@@ -138,10 +162,10 @@ export function ThemeScreen() {
                 setOpenSections((current) =>
                   current[group.id] === isOpen ? current : { ...current, [group.id]: isOpen },
                 );
-                if (isOpen) setPreviewMode(group.id);
+                if (isOpen) { setPreviewMode(group.id); setPreviewScreen(screenForGroup(group.id)); }
               }}
             >
-              <summary onClick={() => setPreviewMode(group.id)}>{t(group.titleKey as Parameters<typeof t>[0])}</summary>
+              <summary onClick={() => { setPreviewMode(group.id); setPreviewScreen(screenForGroup(group.id)); }}>{t(group.titleKey as Parameters<typeof t>[0])}</summary>
               <div className="theme-section-body">
                 {group.id === "fonts" ? (
                   <FontsEditor
@@ -185,10 +209,12 @@ export function ThemeScreen() {
           );
         })}
       </section>
-      <ThemePreview
+      <ScreenPreview
         theme={previewTheme}
-        title={snapshot?.project.meta.title ?? t("theme.yourNovel")}
-        mode={previewMode}
+        screen={previewScreen}
+        gameState={gameState}
+        onScreen={setPreviewScreen}
+        onGameState={setGameState}
       />
     </div>
   );

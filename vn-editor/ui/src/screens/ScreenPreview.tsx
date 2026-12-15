@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from "react";
+import type { Theme } from "../api/types";
+import { t } from "../i18n";
+import { useEditor } from "../store";
+import {
+  PREVIEW_GAME_STATES,
+  PREVIEW_SCREENS,
+  previewQuery,
+  type PreviewGameState,
+  type PreviewScreenId,
+} from "./preview-intent";
+
+let screenGeneration = 0;
+function nextGeneration(): string {
+  screenGeneration += 1;
+  return `s${Date.now()}-${screenGeneration}`;
+}
+
+export function ScreenPreview({
+  theme,
+  screen,
+  gameState,
+  onScreen,
+  onGameState,
+}: {
+  theme: Theme;
+  screen: PreviewScreenId;
+  gameState: PreviewGameState;
+  onScreen: (screen: PreviewScreenId) => void;
+  onGameState: (state: PreviewGameState) => void;
+}) {
+  const snapshot = useEditor((state) => state.snapshot);
+  const api = useEditor((state) => state.api);
+  const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const startScene = (snapshot?.project as unknown as { start_scene?: string })?.start_scene ?? "";
+  const projectJson = JSON.stringify(snapshot?.project ?? null);
+  const themeJson = JSON.stringify(theme);
+
+  useEffect(() => {
+    if (!snapshot || !startScene) return;
+    const seq = generation.current + 1;
+    generation.current = seq;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const info = await api.previewStill({
+            scene: startScene,
+            play: false,
+            project_json: projectJson,
+            theme_json: themeJson,
+            generation: nextGeneration(),
+          });
+          if (cancelled || generation.current !== seq) return;
+          const sep = info.url.includes("?") ? "&" : "?";
+          setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0`);
+          setError(null);
+        } catch (err) {
+          if (!cancelled) setError(String(err));
+        }
+      })();
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [api, gameState, projectJson, screen, snapshot, startScene, themeJson]);
+
+  const width = size === "1280x720" ? 1280 : 1920;
+  const height = size === "1280x720" ? 720 : 1080;
+  return (
+    <section className="panel theme-preview" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+        <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
+          {PREVIEW_SCREENS.map((id) => (
+            <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>
+          ))}
+        </select>
+        {screen === "game" && (
+          <select aria-label={t("preview.state")} value={gameState} onChange={(e) => onGameState(e.target.value as PreviewGameState)}>
+            {PREVIEW_GAME_STATES.map((id) => (
+              <option key={id} value={id}>{t(("preview.state." + id) as Parameters<typeof t>[0])}</option>
+            ))}
+          </select>
+        )}
+      </div>
+      <div className="row" style={{ gap: 6 }}>
+        <button className={size === "1280x720" ? "small active" : "small"} onClick={() => setSize("1280x720")}>1280×720</button>
+        <button className={size === "1920x1080" ? "small active" : "small"} onClick={() => setSize("1920x1080")}>1920×1080</button>
+      </div>
+      {error && <div className="notice error">{error}</div>}
+      <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
+        {url && (
+          <iframe
+            title="player-preview"
+            src={url}
+            data-preview-screen={screen}
+            data-preview-state={screen === "game" ? gameState : ""}
+            data-preview-size={size}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
+          />
+        )}
+      </div>
+      <div className="muted" style={{ fontSize: 11 }}>{width}×{height}</div>
+    </section>
+  );
+}
