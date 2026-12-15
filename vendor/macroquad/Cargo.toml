@@ -44,157 +44,43 @@ log-rs = ["log"]
 name = "macroquad"
 path = "src/lib.rs"
 
-[[example]]
-name = "3d"
-path = "examples/3d.rs"
 
-[[example]]
-name = "arkanoid"
-path = "examples/arkanoid.rs"
 
-[[example]]
-name = "asteroids"
-path = "examples/asteroids.rs"
 
-[[example]]
-name = "audio"
-path = "examples/audio.rs"
 
-[[example]]
-name = "basic_shapes"
-path = "examples/basic_shapes.rs"
 
-[[example]]
-name = "camera"
-path = "examples/camera.rs"
 
-[[example]]
-name = "camera_transformations"
-path = "examples/camera_transformations.rs"
 
-[[example]]
-name = "custom_material"
-path = "examples/custom_material.rs"
 
-[[example]]
-name = "default_font"
-path = "examples/default_font.rs"
 
-[[example]]
-name = "events"
-path = "examples/events.rs"
 
-[[example]]
-name = "exit_dialog"
-path = "examples/exit_dialog.rs"
 
-[[example]]
-name = "first_person"
-path = "examples/first_person.rs"
 
-[[example]]
-name = "input_keys"
-path = "examples/input_keys.rs"
 
-[[example]]
-name = "input_touch"
-path = "examples/input_touch.rs"
 
-[[example]]
-name = "letterbox"
-path = "examples/letterbox.rs"
 
-[[example]]
-name = "life"
-path = "examples/life.rs"
 
-[[example]]
-name = "logs"
-path = "examples/logs.rs"
 
-[[example]]
-name = "particles_example"
-path = "examples/particles_example.rs"
 
-[[example]]
-name = "particles_single_emitter"
-path = "examples/particles_single_emitter.rs"
 
-[[example]]
-name = "platformer"
-path = "examples/platformer.rs"
 
-[[example]]
-name = "post_processing"
-path = "examples/post_processing.rs"
 
-[[example]]
-name = "raw_miniquad"
-path = "examples/raw_miniquad.rs"
 
-[[example]]
-name = "rustaceanmark"
-path = "examples/rustaceanmark.rs"
 
-[[example]]
-name = "screen_texture"
-path = "examples/screen_texture.rs"
 
-[[example]]
-name = "shadertoy"
-path = "examples/shadertoy.rs"
 
-[[example]]
-name = "snake"
-path = "examples/snake.rs"
 
-[[example]]
-name = "text"
-path = "examples/text.rs"
 
-[[example]]
-name = "text_measures"
-path = "examples/text_measures.rs"
 
-[[example]]
-name = "text_wrap"
-path = "examples/text_wrap.rs"
 
-[[example]]
-name = "texture"
-path = "examples/texture.rs"
 
-[[example]]
-name = "tree"
-path = "examples/tree.rs"
 
-[[example]]
-name = "ui"
-path = "examples/ui.rs"
 
-[[example]]
-name = "ui_skins"
-path = "examples/ui_skins.rs"
 
-[[example]]
-name = "window_conf"
-path = "examples/window_conf.rs"
 
-[[test]]
-name = "back_to_the_future"
-path = "tests/back_to_the_future.rs"
 
-[[test]]
-name = "back_to_the_future_coroutines"
-path = "tests/back_to_the_future_coroutines.rs"
 
-[[test]]
-name = "coroutine_pause"
-path = "tests/coroutine_pause.rs"
 
-[[test]]
-name = "coroutine_values"
-path = "tests/coroutine_values.rs"
 
 [dependencies.backtrace]
 version = "0.3.60"

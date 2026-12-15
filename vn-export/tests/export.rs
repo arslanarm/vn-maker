@@ -636,9 +636,10 @@ fn custom_theme_font_is_subset_and_licensed() {
     let bundle = vn_core::bundle::Bundle::open(bundle_bytes).unwrap();
     let subset = bundle
         .asset("assets/fonts/MyFont.otf")
-        .expect("custom font");
+        .expect("custom font")
+        .unwrap();
     assert!(subset.len() < font.len());
-    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let font_ref = read_fonts::FontRef::new(&subset).unwrap();
     let cmap = read_fonts::TableProvider::cmap(&font_ref).unwrap();
     for character in "ZZZ hello".chars() {
         assert!(
@@ -990,8 +991,8 @@ fn ui_font_subset_includes_title_text() {
         vn_core::bundle::Bundle::open(&find_entry(&entries, "龍-linux/game.vnb").2).unwrap();
     // Default title is the project title; it must be in the UI subset even though
     // the dialogue text does not contain it.
-    let subset = bundle.asset("assets/fonts/Ui.otf").unwrap();
-    let font_ref = read_fonts::FontRef::new(subset).unwrap();
+    let subset = bundle.asset("assets/fonts/Ui.otf").unwrap().unwrap();
+    let font_ref = read_fonts::FontRef::new(&subset).unwrap();
     let cmap = read_fonts::TableProvider::cmap(&font_ref).unwrap();
     assert!(cmap.map_codepoint('龍').is_some());
 
@@ -1311,8 +1312,8 @@ fn export_packs_gif_apng_webp_and_sequence_atlases() {
                 .all(|f| f.w == 4 && f.h == 4 && f.delay_ms == 80),
             "{name}"
         );
-        let atlas = bundle.asset(&entry.atlas).unwrap();
-        let page = image::load_from_memory(atlas).unwrap().to_rgba8();
+        let atlas = bundle.asset(&entry.atlas).unwrap().unwrap();
+        let page = image::load_from_memory(&atlas).unwrap().to_rgba8();
         // 2 px extrude duplicates the edge pixel left/top of the frame rect.
         let f0 = entry.frames[0];
         assert_eq!(
@@ -1324,10 +1325,10 @@ fn export_packs_gif_apng_webp_and_sequence_atlases() {
             page.get_pixel(f0.x + f0.w - 1, f0.y + f0.h - 1)
         );
         assert!(
-            bundle.asset(name).is_none(),
+            bundle.asset(name).unwrap().is_none(),
             "source must be pruned: {name}"
         );
-        assert!(bundle.asset("assets/images/x.anim.json").is_none());
+        assert!(bundle.asset("assets/images/x.anim.json").unwrap().is_none());
     }
 
     // Generated PNG sequence, fps timing and scale 0.5.
@@ -1367,8 +1368,8 @@ fn export_packs_gif_apng_webp_and_sequence_atlases() {
     assert_eq!(entry.logical_size, [4, 4]);
     assert_eq!((entry.frames[0].w, entry.frames[0].h), (2, 2));
     assert_eq!(entry.frames[0].delay_ms, 100);
-    assert!(bundle.asset("assets/images/f1.png").is_none());
-    assert!(bundle.asset("assets/images/f2.png").is_none());
+    assert!(bundle.asset("assets/images/f1.png").unwrap().is_none());
+    assert!(bundle.asset("assets/images/f2.png").unwrap().is_none());
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -1404,10 +1405,10 @@ fn export_prunes_sources_unless_referenced_statically_and_emits_raw_gif_hint() {
     .unwrap();
     let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
     assert!(
-        bundle.asset("assets/images/src.gif").is_some(),
+        bundle.asset("assets/images/src.gif").unwrap().is_some(),
         "static use keeps source"
     );
-    assert!(bundle.asset("assets/images/x.anim.json").is_none());
+    assert!(bundle.asset("assets/images/x.anim.json").unwrap().is_none());
     std::fs::remove_dir_all(dir).ok();
 
     // Raw animated GIF with no sidecar: export succeeds with an AnimatedGifRaw warning.
@@ -1572,7 +1573,7 @@ fn export_dedupes_identical_sequence_frames_and_warns_above_128() {
         .frames
         .iter()
         .all(|f| f.x == entry.frames[0].x && f.y == entry.frames[0].y));
-    let atlas = image::load_from_memory(bundle.asset(&entry.atlas).unwrap()).unwrap();
+    let atlas = image::load_from_memory(&bundle.asset(&entry.atlas).unwrap().unwrap()).unwrap();
     assert!(
         atlas.width() <= 16 && atlas.height() <= 16,
         "deduped atlas stays tiny"
@@ -2336,8 +2337,8 @@ fn examples_demo_exports_as_is_and_player_sees_all_screens() {
     let mut expected = expected.clone();
     expected.jukebox.tracks[1].asset = "assets/audio/chime.ogg".into();
     assert_eq!(bundle.screens(), Some(&expected));
-    assert!(bundle.asset("assets/audio/chime.ogg").is_some());
-    assert!(bundle.asset("assets/audio/chime.mp3").is_none());
+    assert!(bundle.asset("assets/audio/chime.ogg").unwrap().is_some());
+    assert!(bundle.asset("assets/audio/chime.mp3").unwrap().is_none());
     std::fs::remove_dir_all(&dir).ok();
 }
 

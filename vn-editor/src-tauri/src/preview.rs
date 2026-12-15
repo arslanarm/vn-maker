@@ -421,7 +421,10 @@ mod tests {
         let packed = vn_core::bundle::Bundle::open(&still_bundle).unwrap();
         assert_eq!(packed.project().meta.title, "Memory");
         assert_eq!(packed.project().scenes["s"].title, "MemoryScene");
-        assert_eq!(packed.asset("assets/a.bin"), Some(&b"asset"[..]));
+        assert_eq!(
+            packed.asset("assets/a.bin").unwrap(),
+            Some(b"asset".to_vec())
+        );
         // Project files and the full preview cache are untouched.
         assert_eq!(
             std::fs::read(project.join("project.json")).unwrap(),
