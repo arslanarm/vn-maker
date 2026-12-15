@@ -3863,6 +3863,115 @@ fn draw_rich_glyph(
     }
 }
 
+fn glyph_role(
+    glyph: &crate::rich_layout::StyledGlyph,
+    default: vn_core::theme::FontRole,
+) -> vn_core::theme::FontRole {
+    match glyph.font.as_deref() {
+        Some("name") => vn_core::theme::FontRole::Name,
+        Some("ui") => vn_core::theme::FontRole::Ui,
+        _ => default,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_draw_italic_run(
+    glyphs: &[crate::rich_layout::StyledGlyph],
+    start: usize,
+    base_size: f32,
+    base_color: Color,
+    default_role: vn_core::theme::FontRole,
+    fonts: &FontRoles,
+    x: f32,
+    baseline_y: f32,
+    revealed: usize,
+) -> Option<(usize, f32)> {
+    let first = glyphs.get(start)?;
+    if first.shake.is_some() || first.wave.is_some() {
+        return None;
+    }
+    let role = glyph_role(first, default_role);
+    let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, first.bold, first.italic);
+    if !faux_italic {
+        return None;
+    }
+    let mut end = start + 1;
+    while end < glyphs.len() {
+        let next = &glyphs[end];
+        if next.shake.is_some()
+            || next.wave.is_some()
+            || next.bold != first.bold
+            || next.italic != first.italic
+            || next.color != first.color
+            || next.size_percent != first.size_percent
+            || next.font != first.font
+        {
+            break;
+        }
+        end += 1;
+    }
+    let mut run = String::new();
+    for glyph in &glyphs[start..end] {
+        run.push(glyph.ch);
+    }
+    let size = base_size * (first.size_percent as f32 / 100.0);
+    let color = first
+        .color
+        .as_deref()
+        .map(theme_color)
+        .unwrap_or(base_color);
+    let revealed_count = glyphs[start..end]
+        .iter()
+        .take_while(|g| g.char_index < revealed)
+        .count();
+    let font_key = format!("{font:p}");
+    if !crate::italic::draw_italic_run(
+        &run,
+        font,
+        &font_key,
+        size,
+        color,
+        x,
+        baseline_y,
+        revealed_count,
+        faux_bold,
+    ) {
+        return None;
+    }
+    let mut advance = 0.0;
+    for glyph in &glyphs[start..end] {
+        let gsize = base_size * (glyph.size_percent as f32 / 100.0);
+        let gcolor = glyph
+            .color
+            .as_deref()
+            .map(theme_color)
+            .unwrap_or(base_color);
+        let mut buf = [0u8; 4];
+        let text = glyph.ch.encode_utf8(&mut buf);
+        let w = measure_text(text, Some(font), gsize.round().max(1.0) as u16, 1.0).width;
+        if glyph.char_index < revealed && glyph.underline {
+            draw_rectangle(
+                x + advance,
+                baseline_y + gsize * 0.12,
+                w,
+                (gsize * 0.06).max(1.0),
+                gcolor,
+            );
+        }
+        if glyph.char_index < revealed && glyph.strike {
+            draw_rectangle(
+                x + advance,
+                baseline_y - gsize * 0.32,
+                w,
+                (gsize * 0.06).max(1.0),
+                gcolor,
+            );
+        }
+        advance += w;
+    }
+    Some((end, advance))
+}
+
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -3944,9 +4053,26 @@ fn draw_dialogue(
     if let Some(lines) = dialogue.pages.get(dialogue.page) {
         for line in lines {
             let mut x = geometry.inner_x;
-            for glyph in &line.glyphs {
+            let mut gi = 0usize;
+            while gi < line.glyphs.len() {
+                let glyph = &line.glyphs[gi];
                 if glyph.char_index >= revealed {
                     break;
+                }
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &line.glyphs,
+                    gi,
+                    text_size as f32,
+                    base_color,
+                    vn_core::theme::FontRole::Dialogue,
+                    fonts,
+                    x,
+                    text_y,
+                    revealed,
+                ) {
+                    x += advance;
+                    gi = next;
+                    continue;
                 }
                 let size = text_size as f32 * (glyph.size_percent as f32 / 100.0);
                 let role = match glyph.font.as_deref() {
@@ -4008,6 +4134,7 @@ fn draw_dialogue(
                     );
                 }
                 x += advance;
+                gi += 1;
             }
             text_y += geometry.line_height;
             line_index += 1;
@@ -4105,7 +4232,24 @@ fn draw_choice(
         let mut y = rect.y + (rect.h - total_h) / 2.0 + size;
         for line in &laid.lines {
             let mut x = rect.x + (rect.w - line.width) / 2.0;
-            for glyph in &line.glyphs {
+            let mut gi = 0usize;
+            while gi < line.glyphs.len() {
+                let glyph = &line.glyphs[gi];
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &line.glyphs,
+                    gi,
+                    size,
+                    color,
+                    default_role,
+                    fonts,
+                    x,
+                    y,
+                    usize::MAX,
+                ) {
+                    x += advance;
+                    gi = next;
+                    continue;
+                }
                 let gsize = size * glyph.size_percent as f32 / 100.0;
                 let gcolor = glyph.color.as_deref().map(theme_color).unwrap_or(color);
                 let (gfont, faux_bold, faux_italic) =
@@ -4145,6 +4289,7 @@ fn draw_choice(
                     );
                 }
                 x += advance;
+                gi += 1;
             }
             y += line_h;
         }
@@ -4259,9 +4404,26 @@ fn draw_caption(
     for line in lines {
         let revealed = dialogue.typing.revealed.floor() as usize;
         let mut x = anchor_x - line.width / 2.0;
-        for glyph in &line.glyphs {
+        let mut gi = 0usize;
+        while gi < line.glyphs.len() {
+            let glyph = &line.glyphs[gi];
             if glyph.char_index >= revealed {
                 break;
+            }
+            if let Some((next, advance)) = try_draw_italic_run(
+                &line.glyphs,
+                gi,
+                dialogue.text_size as f32,
+                base_color,
+                role,
+                fonts,
+                x,
+                y,
+                revealed,
+            ) {
+                x += advance;
+                gi = next;
+                continue;
             }
             let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
             let color = glyph
@@ -4293,6 +4455,7 @@ fn draw_caption(
                 draw_rectangle(x, y - size * 0.32, advance, (size * 0.06).max(1.0), color);
             }
             x += advance;
+            gi += 1;
         }
         y += line_h;
     }
