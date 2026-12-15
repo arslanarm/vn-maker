@@ -8,6 +8,7 @@ import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
+import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES } from "../scene/preview-swap";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -58,6 +59,8 @@ export function StepPreview({
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [hotspotViewIndex, setHotspotViewIndex] = useState(0);
+  const swapSupported = useRef(false);
+  const swapCapabilities = useRef<{ max: number } | null>(null);
   const hotspotEdit = useHotspotEdit();
   const frameA = useRef<HTMLIFrameElement>(null);
   const frameB = useRef<HTMLIFrameElement>(null);
@@ -92,6 +95,7 @@ export function StepPreview({
   }
 
   function onSlotLoad(slot: SlotId) {
+    if (slot !== visibleSlotRef.current) swapSupported.current = false;
     const previous = visibleSlotRef.current;
     const url = slotUrlsRef.current[slot];
     if (slot !== previous) {
@@ -103,6 +107,7 @@ export function StepPreview({
       if (gen) void api.previewStillCleanup({ keep: [gen] });
     }
     sendStateTo(slot);
+    frameFor(slot)?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
   }
 
   useEffect(() => {
@@ -125,9 +130,19 @@ export function StepPreview({
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frameFor(visibleSlotRef.current)?.contentWindow) return;
       const data = event.data as {
-        type?: string; direction?: string;
+        type?: string; direction?: string; message?: string;
+        swap_project?: boolean; max_swap_bytes?: number;
       } | null;
       if (!data) return;
+      if (data.type === "vn-preview-capabilities") {
+        swapSupported.current = Boolean(data.swap_project);
+        swapCapabilities.current = { max: Number(data.max_swap_bytes ?? PREVIEW_SWAP_LIMIT_BYTES) };
+        return;
+      }
+      if (data.type === "vn-preview-error" && data.message) {
+        setError(data.message);
+        return;
+      }
       if (data.type === "hotspot_nav" && step?.type === "hotspots") {
         const hs = step as unknown as { views?: Array<{ id: string; nav?: { left?: string | null; right?: string | null; up?: string | null; down?: string | null } }> };
         if (!hs.views?.length) return;
@@ -290,7 +305,21 @@ export function StepPreview({
           contentKey.current = key;
           let nextUrl = currentUrl;
           let preloadSlot: SlotId | null = null;
-          if (contentChanged) {
+          const limit = swapCapabilities.current?.max ?? PREVIEW_SWAP_LIMIT_BYTES;
+          const hotSwap = contentChanged && canHotSwap({
+            supported: swapSupported.current,
+            currentUrl: currentUrl ?? "",
+            projectJson,
+            themeJson,
+            limit,
+          });
+          if (contentChanged && hotSwap) {
+            // Player re-parses the snapshot in place: no reload, no new slot.
+            frameFor(displayed)?.contentWindow?.postMessage(
+              { type: "swap_project", project_json: projectJson, theme_json: themeJson },
+              "*",
+            );
+          } else if (contentChanged) {
             const info = await api.previewStill({
               scene: scene.id,
               step_id: step?.id,

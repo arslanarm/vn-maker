@@ -5,6 +5,31 @@
 //! of this (`requested` is `None`, `report_end` is a no-op), and exported web
 //! games without a query string behave exactly as before.
 
+/// A queued `swap_project` request (project/theme snapshots; assets stay in the
+/// prepared bundle directory). Limited to 8 MB by the JS bridge and parser.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SwapRequest {
+    pub project_json: String,
+    #[serde(default)]
+    pub theme_json: Option<String>,
+}
+
+pub const SWAP_LIMIT_BYTES: usize = 8 * 1024 * 1024;
+
+/// Parse a swap payload, rejecting oversized payloads with a readable error.
+pub fn parse_swap_request(text: &str) -> Result<SwapRequest, String> {
+    if text.len() > SWAP_LIMIT_BYTES {
+        return Err("Preview swap rejected: payload is larger than 8 MB; reloading.".into());
+    }
+    let request: SwapRequest = serde_json::from_str(text)
+        .map_err(|error| format!("Preview swap payload is invalid: {error}"))?;
+    let total = request.project_json.len() + request.theme_json.as_deref().unwrap_or("").len();
+    if total > SWAP_LIMIT_BYTES {
+        return Err("Preview swap rejected: payload is larger than 8 MB; reloading.".into());
+    }
+    Ok(request)
+}
+
 /// A parsed `?scene=`/`?step=` request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreviewStart {
@@ -132,6 +157,28 @@ pub fn take_request() -> Option<PreviewStart> {
     }
 }
 
+/// Pop one queued `swap_project` request (web preview only).
+pub fn take_swap_request() -> Result<Option<SwapRequest>, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_swap_len() };
+        if len <= 0 {
+            return Ok(None);
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_swap_read(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return Err("Preview swap payload could not be read.".into());
+        }
+        buf.truncate(written as usize);
+        return parse_swap_request(&String::from_utf8_lossy(&buf)).map(Some);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Ok(None)
+    }
+}
+
 /// Whether the preview may load and play sounds. Native builds and exported
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
@@ -218,6 +265,8 @@ mod ffi {
         pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
         pub fn vn_preview_request_len() -> i32;
         pub fn vn_preview_request_read(out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_swap_len() -> i32;
+        pub fn vn_preview_swap_read(out_ptr: *mut u8, out_cap: u32) -> i32;
     }
 }
 
@@ -301,5 +350,17 @@ mod tests {
             (Some("hallway".into()), Some("s1".into()))
         );
         assert_eq!(merge_start(None, None), (None, None));
+    }
+    #[test]
+    fn swap_request_parses_and_rejects_oversized_payloads() {
+        let parsed = parse_swap_request(r#"{"project_json":"{}","theme_json":"null"}"#).unwrap();
+        assert_eq!(parsed.project_json, "{}");
+        assert_eq!(parsed.theme_json.as_deref(), Some("null"));
+        assert!(parse_swap_request("{bad").is_err());
+        let huge = format!(
+            r#"{{"project_json":"{}"}}"#,
+            "x".repeat(SWAP_LIMIT_BYTES + 1)
+        );
+        assert!(parse_swap_request(&huge).unwrap_err().contains("8 MB"));
     }
 }

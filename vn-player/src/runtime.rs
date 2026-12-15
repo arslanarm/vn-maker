@@ -107,7 +107,8 @@ async fn run_loaded(
         }
     };
 
-    let fonts = match load_font_roles(&bundle) {
+    let bundle: &'static Bundle = Box::leak(Box::new(bundle));
+    let fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
@@ -116,7 +117,7 @@ async fn run_loaded(
         }
     };
 
-    let project = bundle.project();
+    let mut project: &'static vn_core::Project = Box::leak(Box::new(bundle.project().clone()));
     let store = Store::for_project(
         bundle
             .manifest()
@@ -131,7 +132,7 @@ async fn run_loaded(
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
-    let theme = bundle.theme().cloned().unwrap_or_default();
+    let mut theme = bundle.theme().cloned().unwrap_or_default();
 
     let started = match &start_scene {
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
@@ -247,15 +248,16 @@ async fn run_loaded(
             }
         }
 
+        apply_swap_request(
+            &bundle,
+            &mut project,
+            &mut theme,
+            &mut story,
+            &mut layout,
+            &mut ui,
+        );
         if crate::preview::still() {
-            apply_still_request(
-                bundle.project(),
-                &mut story,
-                &mut ui,
-                &fonts,
-                &theme,
-                &layout,
-            );
+            apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
         }
         let mut consume_advance = false;
         if camera_waiting() {
@@ -2131,6 +2133,80 @@ fn still_story_at<'a>(
         .with_transition_defaults(&theme.transitions);
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
     Ok((story, screen))
+}
+
+/// Apply a queued `swap_project` request: parse + validate project/theme,
+/// recreate Story through `with_transition_defaults`, keep the texture cache
+/// (`ui.textures` untouched) and keep the last good frame on any error.
+fn apply_swap_request(
+    bundle: &Bundle,
+    project: &mut &'static vn_core::Project,
+    theme: &mut Theme,
+    story: &mut Story<'static>,
+    layout: &mut UiLayout,
+    ui: &mut Ui,
+) -> bool {
+    let request = match crate::preview::take_swap_request() {
+        Ok(Some(request)) => request,
+        Ok(None) => return false,
+        Err(error) => {
+            crate::preview::report_error(&error);
+            return false;
+        }
+    };
+    let new_project: vn_core::Project = match serde_json::from_str(&request.project_json) {
+        Ok(project) => project,
+        Err(error) => {
+            crate::preview::report_error(&format!(
+                "Preview swap failed: invalid project snapshot: {error}"
+            ));
+            return false;
+        }
+    };
+    let theme_text = request.theme_json.as_deref().unwrap_or("null").trim();
+    let new_theme = if theme_text.is_empty() || theme_text == "null" {
+        Theme::default()
+    } else {
+        match Theme::from_json(theme_text) {
+            Ok(theme) => theme,
+            Err(error) => {
+                crate::preview::report_error(&format!(
+                    "Preview swap failed: invalid theme snapshot: {error}"
+                ));
+                return false;
+            }
+        }
+    };
+    let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
+    if let Some(issue) = vn_core::validate(&new_project, &assets)
+        .into_iter()
+        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+    {
+        crate::preview::report_error(&format!("Preview swap failed: {}", issue.message));
+        return false;
+    }
+    if let Some(issue) = vn_core::theme::validate(&new_theme, &assets)
+        .into_iter()
+        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+    {
+        crate::preview::report_error(&format!("Preview swap failed: {}", issue.message));
+        return false;
+    }
+    let leaked = Box::leak(Box::new(new_project));
+    let next_story = match Story::new(leaked) {
+        Ok(story) => story.with_transition_defaults(&new_theme.transitions),
+        Err(error) => {
+            crate::preview::report_error(&format!("Preview swap failed: {error}"));
+            return false;
+        }
+    };
+    *project = leaked;
+    *theme = new_theme;
+    *story = next_story;
+    *layout = UiLayout::new(theme, screen_width(), screen_height());
+    ui.menu = None;
+    ui.auto_wait = 0.0;
+    true
 }
 
 /// Consume a queued still-frame request in preview (no page reload).

@@ -507,9 +507,53 @@
           if (layer) layer.classList.remove("show-all");
         }
       });
+      let lastGoodProject = null;
+      let lastGoodTheme = null;
+      function postCapabilities() {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024 }, "*");
+          }
+        } catch (e) {}
+      }
+      function handleSwap(data) {
+        const projectText = typeof data.project_json === "string" ? data.project_json : "";
+        const themeText = typeof data.theme_json === "string" ? data.theme_json : "null";
+        const bytes = new TextEncoder().encode(projectText).length + new TextEncoder().encode(themeText).length;
+        if (bytes > 8 * 1024 * 1024) {
+          notifyError("Preview swap rejected: payload is larger than 8 MB; reloading.");
+          return false;
+        }
+        let project;
+        let theme;
+        try {
+          project = JSON.parse(projectText);
+          theme = JSON.parse(themeText || "null");
+          if (!project || typeof project !== "object" || !project.meta || !project.scenes || typeof project.scenes !== "object") {
+            throw new Error("project snapshot is missing meta/scenes");
+          }
+          if (!project.scenes[project.meta.start_scene]) {
+            throw new Error("start scene `" + project.meta.start_scene + "` is missing");
+          }
+          if (theme !== null && (typeof theme !== "object" || Array.isArray(theme))) {
+            throw new Error("theme snapshot must be an object or null");
+          }
+        } catch (error) {
+          notifyError("Preview swap failed: " + (error && error.message ? error.message : String(error)));
+          return false;
+        }
+        lastGoodProject = project;
+        lastGoodTheme = theme;
+        if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
+        return true;
+      }
       window.addEventListener("message", function (event) {
         const data = event.data || {};
-        if (data.type === "show_state") {
+        if (data.type === "preview_capabilities_request") {
+          postCapabilities();
+        } else if (data.type === "swap_project") {
+          handleSwap(data);
+        } else if (data.type === "show_state") {
           if (data.scene) currentSceneId = data.scene;
           if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         } else if (data.type === "play_state") {
@@ -519,6 +563,7 @@
           setTimeout(() => renderState(data.state), 120);
         }
       });
+      postCapabilities();
     </script>
   </body>
 </html>
