@@ -1041,6 +1041,14 @@ fn story_input(
                 return quick_action_intent(button.action);
             }
         }
+        // A press that armed a quick button is consumed even before release,
+        // otherwise the story would advance underneath the held button.
+        if quick_press_absorbed(
+            is_mouse_button_pressed(MouseButton::Left),
+            hovered(&rects).is_some(),
+        ) {
+            return Intent::None;
+        }
     }
 
     let confirm = is_mouse_button_pressed(MouseButton::Left)
@@ -6536,7 +6544,7 @@ fn draw_slot_grid_cards(
         let enabled = !load || slot.is_some();
         let rect = rects[local];
         let active = index == selected && enabled;
-        if enabled && button_is_pressed(index) {
+        if enabled && button_is_pressed(local) {
             draw_state_style(
                 rect,
                 &theme.menus.button.pressed,
@@ -6732,7 +6740,9 @@ fn draw_slots_overlay(
         };
         let Some(slot) = slot else {
             if let Some((label, _)) = items.get(index) {
-                let state = if index == selected {
+                let state = if button_is_pressed(local) {
+                    ButtonState::Pressed
+                } else if index == selected {
                     ButtonState::Hover
                 } else {
                     ButtonState::Normal
@@ -6752,17 +6762,17 @@ fn draw_slots_overlay(
             }
             continue;
         };
-        let state = if button_is_pressed(index) {
+        let state = if button_is_pressed(local) {
             ButtonState::Pressed
         } else if index == selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
         };
-        let style = if state == ButtonState::Hover {
-            &theme.menus.button.hover
-        } else {
-            &theme.menus.button.normal
+        let style = match state {
+            ButtonState::Pressed => &theme.menus.button.pressed,
+            ButtonState::Hover => &theme.menus.button.hover,
+            ButtonState::Normal => &theme.menus.button.normal,
         };
         draw_state_style(*rect, style, 1.0, layout, bundle, textures);
         let mut pad = layout.w(12.0);
@@ -7936,6 +7946,10 @@ fn pressed_in(section: u8, index: usize) -> bool {
 
 fn button_is_pressed(index: usize) -> bool {
     pressed_in(BTN_MAIN, index)
+}
+
+fn quick_press_absorbed(mouse_pressed: bool, over_quick_bar: bool) -> bool {
+    mouse_pressed && over_quick_bar
 }
 
 /// Press starts on a button; activation happens only when the mouse is
@@ -9621,5 +9635,12 @@ mod tests {
         assert_eq!(selected_choice(&choices, Some("sans")), Some("sans"));
         assert_eq!(selected_choice(&choices, Some("removed")), None);
         assert_eq!(selected_choice(&choices, None), None);
+    }
+    #[test]
+    fn quick_bar_press_is_absorbed_and_does_not_advance() {
+        assert!(quick_press_absorbed(true, true));
+        assert!(!quick_press_absorbed(true, false));
+        assert!(!quick_press_absorbed(false, true));
+        assert!(!quick_press_absorbed(false, false));
     }
 }
