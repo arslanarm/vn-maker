@@ -169,11 +169,6 @@ async fn run_loaded(
         Some(crate::preview::ScreenIntent::Show { screen, state, .. }) => Some((screen, state)),
         _ => None,
     };
-    if let Some((crate::preview::PreviewScreen::Game, Some(state))) = preview_screen {
-        if let Some(warning) = crate::preview::unsupported_state_warning(state) {
-            eprintln!("{warning}");
-        }
-    }
     let store = if preview_screen.is_some() {
         Store::preview()
     } else {
@@ -198,6 +193,25 @@ async fn run_loaded(
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
+
+    let game_preview_setup = match preview_screen {
+        Some((crate::preview::PreviewScreen::Game, state)) => {
+            let state = crate::preview_states::PreviewGameState::from(
+                state.unwrap_or(crate::preview::PreviewState::Normal),
+            );
+            match crate::preview_states::setup_for_state(project, state) {
+                Ok(setup) => Some(setup),
+                Err(message) => {
+                    error_screen(&message).await;
+                    return;
+                }
+            }
+        }
+        _ => None,
+    };
+    if let Some(setup) = &game_preview_setup {
+        persistent.settings.skip_unread = setup.skip_unread;
+    }
 
     let start_scene = match preview_screen {
         Some((crate::preview::PreviewScreen::Game, _)) => {
@@ -230,11 +244,10 @@ async fn run_loaded(
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
     ui.has_quick_save = match preview_screen {
-        Some((
-            crate::preview::PreviewScreen::Game,
-            Some(crate::preview::PreviewState::NoQuicksave),
-        )) => false,
-        Some((crate::preview::PreviewScreen::Game, _)) => true,
+        Some((crate::preview::PreviewScreen::Game, _)) => game_preview_setup
+            .as_ref()
+            .map(|setup| setup.quick_save_exists)
+            .unwrap_or(true),
         _ => store.load_quick().is_some(),
     };
     ui.has_any_save = matches!(
@@ -246,7 +259,19 @@ async fn run_loaded(
     } else {
         AnimPhase::Running
     });
-    if start_scene.is_some() && crate::preview::still() {
+    if let Some(setup) = game_preview_setup.as_ref() {
+        match story_from_preview_setup(project, setup, &fonts, &theme, &layout) {
+            Ok((next, screen)) => {
+                story = next;
+                ui.story_screen = screen;
+            }
+            Err(error) => {
+                error_screen(&error).await;
+                return;
+            }
+        }
+        camera_snap(story.visual().camera);
+    } else if start_scene.is_some() && crate::preview::still() {
         match still_story_at(
             project,
             start_scene.as_deref().unwrap_or_default(),
@@ -391,6 +416,8 @@ async fn run_loaded(
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     let mut backdrop_state = crate::blur::BackdropState::default();
+    let debug_enabled = crate::preview::debug_enabled();
+    let mut debug_last = String::new();
     let mut loader_ready_sent = false;
     loop {
         drop(ui.retired_menus.flush_next_frame());
@@ -724,6 +751,25 @@ async fn run_loaded(
         );
         if take_auto_save_wrote() {
             ui.has_any_save = true;
+        }
+        if debug_enabled {
+            let label =
+                debug_selected_label(ui.menu.as_ref(), &ui.story_screen, &theme, bundle.screens());
+            let debug_state = crate::preview::DebugState {
+                screen: debug_screen_name(ui.menu.as_ref(), &ui.story_screen).to_string(),
+                scene: Some(story.current_scene().to_string()),
+                step: Some(story.state().step),
+                label,
+                hidden: ui.ui_hidden,
+                drawer: ui.drawer.open,
+                playing: debug_playing(ui.menu.as_ref()),
+            };
+            if let Some(payload) = crate::preview::debug_state_payload(true, &debug_state) {
+                if payload != debug_last {
+                    crate::preview::emit_debug_state(&payload);
+                    debug_last = payload;
+                }
+            }
         }
         let mut draw_quick_ctx = quick_context(
             &ui.story_screen,
@@ -4403,6 +4449,38 @@ fn still_story_at<'a>(
     Ok((story, screen))
 }
 
+/// Build the frozen story + screen for an in-game preview state from the pure
+/// `preview_states` setup (first line, first choice, end, or backlog/skip
+/// variants) without touching storage.
+fn story_from_preview_setup<'a>(
+    project: &'a vn_core::Project,
+    setup: &crate::preview_states::PreviewStorySetup,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<(Story<'a>, StoryScreen), String> {
+    use crate::preview_states::PreviewFrame;
+    let story = Story::from_state(project, setup.state.clone())
+        .map_err(|error| error.to_string())?
+        .with_transition_defaults(&theme.transitions);
+    let screen = match &setup.frame {
+        PreviewFrame::Line(line) => {
+            let mut screen = make_still_screen(Some((**line).clone()), None, fonts, theme, layout);
+            if let StoryScreen::Line(dialogue) = &mut screen {
+                dialogue.was_seen = setup.line_seen;
+            }
+            screen
+        }
+        PreviewFrame::Choice(options) => {
+            make_still_screen(None, Some(options.clone()), fonts, theme, layout)
+        }
+        PreviewFrame::End { stuck } => StoryScreen::End {
+            stuck: stuck.clone(),
+        },
+    };
+    Ok((story, screen))
+}
+
 /// Apply a queued `swap_project` request: parse + validate project/theme,
 /// recreate Story through `with_transition_defaults`, keep the texture cache
 /// (`ui.textures` untouched) and keep the last good frame on any error.
@@ -5141,12 +5219,12 @@ fn draw_all(
     }
     let title_only = matches!(menu, Some(Menu::Title { .. } | Menu::Splash { .. }));
     let over_game = menu.is_some_and(Menu::over_game);
-    let mut blurred_drawn = false;
+    let mut backdrop_drawn = false;
     if over_game && backdrop_mode == crate::blur::BackdropMode::Blur && !backdrop_state.failed() {
         if backdrop_action == crate::blur::BackdropAction::Capture {
             let sw_u = sw.round().max(2.0) as u32;
             let sh_u = sh.round().max(2.0) as u32;
-            let cap = capture_blurred_game_frame(
+            match capture_blurred_game_frame(
                 story,
                 story_screen,
                 fonts,
@@ -5160,23 +5238,44 @@ fn draw_all(
                 sw,
                 sh,
                 theme.menus.chrome.backdrop.game_frame_blur,
-            );
-            let drew = cap && crate::blur::backdrop_draw(sw_u, sh_u);
-            if drew {
-                blurred_drawn = true;
-            } else {
-                warn_backdrop_blur_fallback();
-                backdrop_state.capture_failed();
+            ) {
+                BackdropAttempt::NotRendered => {
+                    debug_assert_eq!(
+                        crate::blur::backdrop_fallback(false),
+                        crate::blur::BackdropFallback::DrawLiveWorld
+                    );
+                    warn_backdrop_blur_fallback();
+                    backdrop_state.capture_failed();
+                }
+                BackdropAttempt::Blurred => {
+                    if crate::blur::backdrop_draw(sw_u, sh_u) {
+                        backdrop_drawn = true;
+                    } else {
+                        warn_backdrop_blur_fallback();
+                        backdrop_state.capture_failed();
+                    }
+                }
+                BackdropAttempt::Unblurred(frame) => {
+                    match crate::blur::backdrop_fallback(true) {
+                        crate::blur::BackdropFallback::ReuseRenderedSource => {
+                            frame.draw_unblurred(sw_u, sh_u);
+                            backdrop_drawn = true;
+                        }
+                        crate::blur::BackdropFallback::DrawLiveWorld => frame.release(),
+                    }
+                    warn_backdrop_blur_fallback();
+                    backdrop_state.capture_failed();
+                }
             }
         } else if crate::blur::backdrop_draw(sw.round().max(2.0) as u32, sh.round().max(2.0) as u32)
         {
-            blurred_drawn = true;
+            backdrop_drawn = true;
         } else {
             warn_backdrop_blur_fallback();
             backdrop_state.capture_failed();
         }
     }
-    if !title_only && !blurred_drawn {
+    if !title_only && !backdrop_drawn {
         draw_world(
             story,
             story_screen,
@@ -5192,7 +5291,7 @@ fn draw_all(
             sw,
             sh,
         );
-    } else if blurred_drawn {
+    } else if backdrop_drawn {
         anim_end_frame();
     }
     if layout.area.x > 0.0 || layout.area.y > 0.0 {
@@ -6274,6 +6373,10 @@ fn bg_transition_kind() -> Option<vn_core::model::TransitionKind> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.kind))
 }
 
+fn bg_transition_phase() -> Option<vn_core::model::TransitionPhase> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.phase))
+}
+
 fn bg_transition_direction() -> Option<vn_core::model::TransitionDirection> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.direction))
 }
@@ -6431,6 +6534,10 @@ fn scene_transition_backdrop() -> (String, f32) {
 
 fn scene_transition_kind() -> Option<vn_core::model::TransitionKind> {
     SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.kind))
+}
+
+fn scene_transition_phase() -> Option<vn_core::model::TransitionPhase> {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.phase))
 }
 
 fn scene_transition_direction() -> Option<vn_core::model::TransitionDirection> {
@@ -7051,9 +7158,39 @@ fn draw_world_content(
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     let mut bg_composited = false;
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
-        // Outgoing side: static image, or a frozen frame for an animated old background.
+        use crate::player_transitions::{transition_source, FrameSource, TransitionSide};
+        let bg_kind = bg_transition_kind();
+        let kind_now = bg_kind.unwrap_or(vn_core::model::TransitionKind::None);
+        let phase_now = bg_transition_phase().unwrap_or(vn_core::model::TransitionPhase::OutIn);
+        let still = crate::preview::still();
+        let reduce_motion = persistent.settings.reduce_motion;
+        let old_source = transition_source(
+            kind_now,
+            phase_now,
+            TransitionSide::Outgoing,
+            false,
+            still,
+            reduce_motion,
+        );
+        let new_source = transition_source(
+            kind_now,
+            phase_now,
+            TransitionSide::Incoming,
+            false,
+            still,
+            reduce_motion,
+        );
+        // Outgoing side: static image, or the transition_source frame choice
+        // (frozen at the captured frame for an active animated old background).
         let old_anim = if textures.animation(bundle, from).is_some() {
-            frozen_animation_frame(bundle, textures, from, bg_transition_from_frame())
+            match old_source {
+                FrameSource::Frozen => {
+                    frozen_animation_frame(bundle, textures, from, bg_transition_from_frame())
+                }
+                FrameSource::Live => {
+                    animation_frame(bundle, textures, "bg_from", from, still, reduce_motion)
+                }
+            }
         } else {
             None
         };
@@ -7084,7 +7221,17 @@ fn draw_world_content(
             None
         };
         // Incoming side: live each frame for animations so the clock keeps running.
-        let new_draw = if let Some((tex, def, frame)) = &bg_anim {
+        let new_anim = match new_source {
+            FrameSource::Live => bg_anim.clone(),
+            FrameSource::Frozen => visual
+                .background
+                .as_deref()
+                .filter(|asset| textures.animation(bundle, asset).is_some())
+                .and_then(|asset| {
+                    frozen_animation_frame(bundle, textures, asset, bg_last_frame(asset))
+                }),
+        };
+        let new_draw = if let Some((tex, def, frame)) = &new_anim {
             let f = &def.frames[*frame];
             Some((
                 tex.clone(),
@@ -7105,7 +7252,6 @@ fn draw_world_content(
         if let (Some((old_tex, old_rect, old_w, old_h)), Some((new_tex, new_rect, new_w, new_h))) =
             (old_draw, new_draw)
         {
-            let bg_kind = bg_transition_kind();
             let (old_alpha, new_alpha) = bg_kind
                 .map(|kind| crate::player_transitions::bg_frame_alphas(kind, c))
                 .unwrap_or((c.old_alpha, c.new_alpha));
@@ -7373,6 +7519,16 @@ fn draw_story_ui(
     }
 }
 
+enum BackdropAttempt {
+    /// No render targets/shader: nothing was drawn into a capture target.
+    NotRendered,
+    /// The game frame was captured and the blurred target is held.
+    Blurred,
+    /// The game frame was captured but the blur pass failed; the rendered
+    /// source can be reused once instead of drawing the world twice.
+    Unblurred(crate::blur::BackdropFallbackFrame),
+}
+
 /// Render the current game frame (world + story UI) into a reduced-resolution
 /// pooled render target and blur it once into the held menu backdrop target.
 #[allow(clippy::too_many_arguments)]
@@ -7390,11 +7546,11 @@ fn capture_blurred_game_frame(
     sw: f32,
     sh: f32,
     radius: f64,
-) -> bool {
+) -> BackdropAttempt {
     let sw_u = sw.round().max(2.0) as u32;
     let sh_u = sh.round().max(2.0) as u32;
     let Some(cap) = crate::blur::backdrop_begin(sw_u, sh_u) else {
-        return false;
+        return BackdropAttempt::NotRendered;
     };
     let hotspot_keep = crate::hotspots::hotspots_active(story)
         && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep;
@@ -7446,7 +7602,10 @@ fn capture_blurred_game_frame(
         );
     }
     set_default_camera();
-    cap.finish(radius)
+    match cap.finish(radius) {
+        crate::blur::BackdropOutcome::Blurred => BackdropAttempt::Blurred,
+        crate::blur::BackdropOutcome::Unblurred(frame) => BackdropAttempt::Unblurred(frame),
+    }
 }
 
 fn draw_world(
@@ -7481,16 +7640,39 @@ fn draw_world(
 
     if scene_transition_active() {
         if ensure_scene_rts(sw_u, sh_u) {
+            use crate::player_transitions::{transition_source, FrameSource, TransitionSide};
+            let kind = scene_transition_kind().unwrap_or(vn_core::model::TransitionKind::None);
+            let phase = scene_transition_phase().unwrap_or(vn_core::model::TransitionPhase::OutIn);
+            let still = crate::preview::still();
+            let reduce_motion = persistent.settings.reduce_motion;
+            let outgoing_source = transition_source(
+                kind,
+                phase,
+                TransitionSide::Outgoing,
+                false,
+                still,
+                reduce_motion,
+            );
+            let incoming_source = transition_source(
+                kind,
+                phase,
+                TransitionSide::Incoming,
+                false,
+                still,
+                reduce_motion,
+            );
             let outgoing_done =
                 SCENE_RTS.with(|c| c.borrow().as_ref().is_some_and(|r| r.outgoing_done));
             if !outgoing_done {
-                let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
-                let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
-                if let (Some(snap), Some(rt)) = (snap, rt) {
-                    render_world_snapshot(
-                        &snap, &rt, fonts, bundle, textures, theme, layout, persistent, skip_mode,
-                        sw, sh,
-                    );
+                if outgoing_source == FrameSource::Frozen {
+                    let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
+                    let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
+                    if let (Some(snap), Some(rt)) = (snap, rt) {
+                        render_world_snapshot(
+                            &snap, &rt, fonts, bundle, textures, theme, layout, persistent,
+                            skip_mode, sw, sh,
+                        );
+                    }
                 }
                 SCENE_RTS.with(|c| {
                     if let Some(r) = c.borrow_mut().as_mut() {
@@ -7518,7 +7700,7 @@ fn draw_world(
                     None,
                     (0.0, 0.0),
                     None,
-                    true,
+                    incoming_source == FrameSource::Live,
                     Some(&current_rt),
                 );
                 save_last_snapshot(story.visual(), &effects_current());
@@ -10544,6 +10726,36 @@ fn toggle_row_hint(theme: &Theme, index: usize, fullscreen_enabled: bool) -> Opt
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ToggleHintLayout {
+    x: f32,
+    max_width: f32,
+}
+
+/// Place the disabled-toggle hint in the free space between the row label and
+/// the switch, right-aligned to the switch. The hint is clipped with an
+/// ellipsis to `max_width`; `None` means there is no room between them.
+fn toggle_hint_layout(
+    label_x: f32,
+    label_width: f32,
+    switch_x: f32,
+    hint_width: f32,
+    label_gap: f32,
+    switch_gap: f32,
+) -> Option<ToggleHintLayout> {
+    let free_start = label_x + label_width + label_gap;
+    let free_end = switch_x - switch_gap;
+    let available = free_end - free_start;
+    if available <= 0.0 {
+        return None;
+    }
+    let drawn_width = hint_width.min(available);
+    Some(ToggleHintLayout {
+        x: free_end - drawn_width,
+        max_width: available,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_settings(
     settings: &Settings,
@@ -10776,18 +10988,28 @@ fn draw_settings(
                         toggle_row_hint(theme, index, crate::options::fullscreen_enabled())
                     {
                         let hint_size = row_geom.value_size.saturating_sub(3).max(10);
-                        let text_w = measure_text(&hint, Some(label_font), hint_size, 1.0).width;
-                        draw_text_ex(
-                            &hint,
-                            switch.x - layout.w(12.0) - text_w,
-                            row_geom.label_baseline,
-                            TextParams {
-                                font: Some(label_font),
-                                font_size: hint_size,
-                                color: with_opacity(label_color, 0.85),
-                                ..Default::default()
-                            },
-                        );
+                        let hint_width =
+                            measure_text(&hint, Some(label_font), hint_size, 1.0).width;
+                        let label_width =
+                            measure_text(&label, Some(label_font), row_geom.label_size, 1.0).width;
+                        let gap = layout.w(12.0);
+                        if let Some(hint_layout) =
+                            toggle_hint_layout(label_x, label_width, switch.x, hint_width, gap, gap)
+                        {
+                            let drawn =
+                                clip_to_width(&hint, label_font, hint_size, hint_layout.max_width);
+                            draw_text_ex(
+                                &drawn,
+                                hint_layout.x,
+                                row_geom.label_baseline,
+                                TextParams {
+                                    font: Some(label_font),
+                                    font_size: hint_size,
+                                    color: with_opacity(label_color, 0.85),
+                                    ..Default::default()
+                                },
+                            );
+                        }
                     }
                     if let Some(tex) = if on {
                         checkbox.on_image.as_deref()
@@ -10963,6 +11185,65 @@ fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
             h: area.h,
         })
         .collect()
+}
+
+fn debug_screen_name(menu: Option<&Menu>, screen: &StoryScreen) -> &'static str {
+    match menu {
+        Some(Menu::Splash { .. }) => "splash",
+        Some(Menu::Title { .. }) => "title",
+        Some(Menu::Pause { .. }) => "pause",
+        Some(Menu::Help { .. }) => "help",
+        Some(Menu::Credits { .. }) => "credits",
+        Some(Menu::Extras { .. }) => "extras",
+        Some(Menu::Save { .. }) => "save",
+        Some(Menu::Load { .. }) => "load",
+        Some(Menu::Backlog { .. }) => "backlog",
+        Some(Menu::Settings { .. }) => "settings",
+        None => match screen {
+            StoryScreen::Blank => "blank",
+            StoryScreen::Line(_) => "story",
+            StoryScreen::Choice { .. } => "choice",
+            StoryScreen::End { .. } => "end",
+        },
+    }
+}
+
+fn debug_selected_label(
+    menu: Option<&Menu>,
+    screen: &StoryScreen,
+    theme: &Theme,
+    screens: Option<&vn_core::screens::Screens>,
+) -> Option<String> {
+    match (menu, screen) {
+        (
+            Some(Menu::Title {
+                selected,
+                has_continue,
+                has_load,
+            }),
+            _,
+        ) => title_actions(theme, *has_continue, *has_load, screens)
+            .get(*selected)
+            .map(|(_, label)| label.clone()),
+        (Some(Menu::Pause { selected }), _) => pause_actions(theme, screens)
+            .get(*selected)
+            .map(|(_, label)| label.clone()),
+        (Some(Menu::Settings { selected, .. }), _) => {
+            Some(if *selected == crate::options::BACK_INDEX {
+                theme.strings.menu.back.clone()
+            } else {
+                setting_label(theme, *selected)
+            })
+        }
+        (None, StoryScreen::Choice { options, selected }) => {
+            options.get(*selected).map(|option| option.text.clone())
+        }
+        _ => None,
+    }
+}
+
+fn debug_playing(menu: Option<&Menu>) -> bool {
+    matches!(menu, Some(Menu::Extras { jukebox, .. }) if jukebox.playing)
 }
 
 fn quick_context(
@@ -12801,6 +13082,30 @@ mod tests {
         assert_eq!(
             toggle_row_hint(&theme, 11, false).as_deref(),
             Some("Browser F11")
+        );
+    }
+
+    #[test]
+    fn toggle_hint_layout_reserves_space_between_long_label_and_narrow_switch() {
+        // Plenty of room: hint keeps its natural width, right-aligned to switch.
+        let wide = toggle_hint_layout(70.0, 100.0, 600.0, 150.0, 12.0, 12.0).unwrap();
+        assert_eq!(wide.max_width, 406.0);
+        assert_eq!(wide.x, 438.0);
+        assert_eq!(wide.x + 150.0, 600.0 - 12.0);
+        // Long label + narrow row: available width shrinks, hint starts after label.
+        let narrow = toggle_hint_layout(70.0, 300.0, 400.0, 150.0, 12.0, 12.0).unwrap();
+        assert_eq!(narrow.max_width, 6.0);
+        assert_eq!(narrow.x, 382.0);
+        assert!(narrow.x >= 70.0 + 300.0 + 12.0);
+        assert!(narrow.x + narrow.max_width <= 400.0 - 12.0);
+        // No room at all: the hint is omitted instead of overlapping the label.
+        assert_eq!(
+            toggle_hint_layout(70.0, 320.0, 400.0, 150.0, 12.0, 12.0),
+            None
+        );
+        assert_eq!(
+            toggle_hint_layout(70.0, 400.0, 400.0, 150.0, 12.0, 12.0),
+            None
         );
     }
 
@@ -15021,6 +15326,24 @@ mod tests {
         assert!(
             help_pause.iter().position(|a| *a == PauseAction::Help)
                 < help_pause.iter().position(|a| *a == PauseAction::Settings)
+        );
+        // Both Extras and Help present: Extras before Help before Settings.
+        let extras_and_help = Screens::from_json(
+            r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"Enter","action":"Advance"}]}],"credits":[{"id":"c","title":"Credits","sections":[{"heading":"H","body":"B"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pause_actions_only(Some(&extras_and_help)),
+            vec![
+                PauseAction::Resume,
+                PauseAction::Save,
+                PauseAction::Load,
+                PauseAction::Backlog,
+                PauseAction::Extras,
+                PauseAction::Help,
+                PauseAction::Settings,
+                PauseAction::Title
+            ]
         );
     }
 

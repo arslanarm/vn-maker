@@ -101,7 +101,7 @@ def main() -> int:
     tree_args = [
         "cargo", "tree", "-p", package,
         "--target", "all", "-e", "normal,build", "--prefix", "none",
-        "--format", "{p}|{l}",
+        "--color", "never", "--format", "{p}|{l}",
     ]
     if features:
         tree_args += ["--features", features]
@@ -113,7 +113,6 @@ def main() -> int:
 
     packages = []
     for line in tree.splitlines():
-        line = re.sub(r"\x1b\[[0-9;]*m", "", line)
         if "|" not in line or line.startswith("["):
             continue
         package_part, license_part = line.rsplit("|", 1)

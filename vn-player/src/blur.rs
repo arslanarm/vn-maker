@@ -98,6 +98,20 @@ mod tests {
     }
 
     #[test]
+    fn backdrop_fallback_reuses_a_rendered_source_once() {
+        assert_eq!(
+            backdrop_fallback(false),
+            BackdropFallback::DrawLiveWorld,
+            "failure before the world was rendered draws the live world"
+        );
+        assert_eq!(
+            backdrop_fallback(true),
+            BackdropFallback::ReuseRenderedSource,
+            "failure after rendering reuses the source instead of drawing twice"
+        );
+    }
+
+    #[test]
     fn backdrop_radius_is_capped_at_max_radius() {
         assert_eq!(clamp_backdrop_radius(0.0), 0.0);
         assert_eq!(clamp_backdrop_radius(12.0), 12.0);
@@ -277,6 +291,25 @@ pub fn clamp_backdrop_radius(radius: f64) -> f64 {
         radius.clamp(0.0, MAX_RADIUS)
     } else {
         0.0
+    }
+}
+
+/// What to draw when the blur backdrop pass cannot be used for the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackdropFallback {
+    /// Nothing was rendered yet: draw the ordinary live game world once.
+    DrawLiveWorld,
+    /// The source frame was already rendered before the blur pass failed:
+    /// reuse it instead of rendering/advancing the world a second time.
+    ReuseRenderedSource,
+}
+
+/// Pure fallback decision for a failed backdrop capture/blur pass.
+pub fn backdrop_fallback(source_rendered: bool) -> BackdropFallback {
+    if source_rendered {
+        BackdropFallback::ReuseRenderedSource
+    } else {
+        BackdropFallback::DrawLiveWorld
     }
 }
 
@@ -706,17 +739,55 @@ void main() {
         dest: RenderTarget,
     }
 
+    /// A rendered capture whose blur pass failed: the caller can draw this
+    /// source frame directly instead of rendering the world a second time.
+    pub struct BackdropFallbackFrame {
+        w: u32,
+        h: u32,
+        source: RenderTarget,
+    }
+
+    impl BackdropFallbackFrame {
+        /// Draw the already-rendered source frame full-screen (flipped like
+        /// the held blur target) and return the RT to the pool.
+        pub fn draw_unblurred(self, sw: u32, sh: u32) {
+            set_default_camera();
+            draw_texture_ex(
+                &self.source.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sw.max(2) as f32, sh.max(2) as f32)),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+            self.release();
+        }
+
+        pub fn release(self) {
+            release_rt(self.w, self.h, self.source);
+        }
+    }
+
+    pub enum BackdropOutcome {
+        Blurred,
+        Unblurred(BackdropFallbackFrame),
+    }
+
     impl BackdropCapture {
         pub fn source(&self) -> &RenderTarget {
             &self.source
         }
 
         /// Blur the rendered source (horizontal + vertical pass) into a pooled
-        /// render target held for the rest of the menu session. The source and
-        /// intermediate targets are returned to the pool (deleted, if unused,
-        /// at the next frame start) and the previous held target, if any, is
-        /// released to the pool.
-        pub fn finish(self, radius: f64) -> bool {
+        /// render target held for the rest of the menu session. The intermediate
+        /// targets are returned to the pool (deleted, if unused, at the next
+        /// frame start) and the previous held target, if any, is released to
+        /// the pool. If the blur pass itself fails after the source was
+        /// rendered, the source is returned unblurred for one reuse frame.
+        pub fn finish(self, radius: f64) -> BackdropOutcome {
             let BackdropCapture {
                 w,
                 h,
@@ -772,17 +843,17 @@ void main() {
                 true
             });
             release_rt(w, h, temp);
-            release_rt(w, h, source);
             if !ok {
                 release_rt(w, h, dest);
-                return false;
+                return BackdropOutcome::Unblurred(BackdropFallbackFrame { w, h, source });
             }
+            release_rt(w, h, source);
             HELD_BACKDROP.with(|cell| {
                 if let Some((pw, ph, previous)) = cell.borrow_mut().replace((w, h, dest)) {
                     release_rt(pw, ph, previous);
                 }
             });
-            true
+            BackdropOutcome::Blurred
         }
     }
 
@@ -908,7 +979,7 @@ void main() {
 pub use gpu::{
     acquire_rt, backdrop_begin, backdrop_draw, backdrop_release, begin as gpu_begin,
     copy_opaque as gpu_copy_opaque, finish as gpu_finish, release_rt, release_rt_keep,
-    trim_rt_pool, BackdropCapture,
+    trim_rt_pool, BackdropCapture, BackdropFallbackFrame, BackdropOutcome,
 };
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):

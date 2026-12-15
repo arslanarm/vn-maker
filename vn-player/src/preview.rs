@@ -34,6 +34,79 @@ pub fn parse_swap_request(text: &str) -> Result<SwapRequest, String> {
 /// (bounds the preview-only project storage).
 pub const MAX_SWAPS_PER_PREVIEW: usize = 24;
 
+/// Test-only state probe payload (`?debug_state=1` in an exported game).
+/// Extra fields such as hidden/drawer/playing let smoke tests wait on real
+/// runtime state instead of fixed timeouts or pixels.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct DebugState {
+    pub screen: String,
+    pub scene: Option<String>,
+    pub step: Option<usize>,
+    pub label: Option<String>,
+    pub hidden: bool,
+    pub drawer: bool,
+    pub playing: bool,
+}
+
+/// Build the debug-state payload. `None` when the page did not opt in with
+/// `?debug_state=1`, so normal games and the editor preview emit nothing.
+pub fn debug_state_payload(enabled: bool, state: &DebugState) -> Option<String> {
+    if !enabled {
+        return None;
+    }
+    serde_json::to_string(state).ok()
+}
+
+/// Whether the URL query explicitly enables the debug state probe.
+pub fn debug_state_requested(query: &str) -> bool {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    query.split('&').any(|pair| {
+        let Some((key, value)) = pair.split_once('=') else {
+            return false;
+        };
+        key == "debug_state" && (value == "1" || value.eq_ignore_ascii_case("true"))
+    })
+}
+
+/// True when the web page URL has `?debug_state=1`; always false natively.
+pub fn debug_enabled() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return false;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return false;
+        }
+        buf.truncate(written as usize);
+        debug_state_requested(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+/// Push one state-probe payload to the web page (no-op natively / when the
+/// page did not opt in; the JS bridge also guards on `?debug_state=1`).
+pub fn emit_debug_state(payload: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if debug_enabled() {
+            unsafe {
+                ffi::vn_preview_debug_state(payload.as_ptr(), payload.len() as u32);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = payload;
+    }
+}
+
 /// Parse + validate a swap request against the loaded bundle assets. Returns
 /// owned project/theme only on success; callers keep old state on `Err`.
 pub fn validate_swap(
@@ -110,28 +183,9 @@ pub fn game_preview_drawer_open(
     screen == Some(PreviewScreen::Game) && mode == vn_core::theme::QuickMode::Drawer
 }
 
-/// States the runtime preview can apply today. The other query states are
-/// accepted by the parser but the runtime warns instead of pretending.
-pub fn state_supported(state: PreviewState) -> bool {
-    matches!(state, PreviewState::Normal | PreviewState::NoQuicksave)
-}
-
-/// Plain warning for a parsed but not-yet-implemented game preview state.
-pub fn unsupported_state_warning(state: PreviewState) -> Option<String> {
-    if state_supported(state) {
-        return None;
-    }
-    let name = match state {
-        PreviewState::Normal => "normal",
-        PreviewState::Choice => "choice",
-        PreviewState::End => "end",
-        PreviewState::NoQuicksave => "no_quicksave",
-        PreviewState::EmptyBacklog => "empty_backlog",
-        PreviewState::NothingToSkip => "nothing_to_skip",
-    };
-    Some(format!(
-        "Preview state `{name}` is not supported yet; showing normal."
-    ))
+/// All six in-game preview states are implemented by `preview_states`.
+pub fn state_supported(_state: PreviewState) -> bool {
+    true
 }
 
 impl PreviewScreen {
@@ -521,6 +575,7 @@ mod ffi {
         pub fn vn_preview_request_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_swap_len() -> i32;
         pub fn vn_preview_swap_read(out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_debug_state(state_ptr: *const u8, state_len: u32);
     }
 }
 
@@ -605,6 +660,56 @@ mod tests {
         );
         assert_eq!(merge_start(None, None), (None, None));
     }
+    #[test]
+    fn debug_state_payload_is_opt_in_and_builds_json_fields() {
+        let state = DebugState {
+            screen: "story".into(),
+            scene: Some("rooftop".into()),
+            step: Some(4),
+            label: Some("Say \"hello\"".into()),
+            hidden: false,
+            drawer: true,
+            playing: false,
+        };
+        assert_eq!(debug_state_payload(false, &state), None);
+        let json: serde_json::Value =
+            serde_json::from_str(&debug_state_payload(true, &state).unwrap()).unwrap();
+        assert_eq!(json["screen"], "story");
+        assert_eq!(json["scene"], "rooftop");
+        assert_eq!(json["step"], 4);
+        assert_eq!(json["label"], "Say \"hello\"");
+        assert_eq!(json["hidden"], false);
+        assert_eq!(json["drawer"], true);
+        assert_eq!(json["playing"], false);
+        let menu = DebugState {
+            screen: "title".into(),
+            scene: None,
+            step: None,
+            label: Some("New Game".into()),
+            hidden: false,
+            drawer: false,
+            playing: false,
+        };
+        let json: serde_json::Value =
+            serde_json::from_str(&debug_state_payload(true, &menu).unwrap()).unwrap();
+        assert_eq!(json["scene"], serde_json::Value::Null);
+        assert_eq!(json["step"], serde_json::Value::Null);
+        assert_eq!(json["label"], "New Game");
+    }
+
+    #[test]
+    fn debug_state_is_off_without_the_query_flag() {
+        assert!(!debug_state_requested(""));
+        assert!(!debug_state_requested("?scene=rooftop&debug_state=0"));
+        assert!(!debug_state_requested("?debug_state=0&scene=s"));
+        assert!(!debug_state_requested("?scene=s&debug=1"));
+        assert!(!debug_state_requested("?debug_state="));
+        assert!(debug_state_requested("?debug_state=1"));
+        assert!(debug_state_requested("scene=s&debug_state=1&audio=0"));
+        assert!(debug_state_requested("?debug_state=true"));
+        assert!(!debug_enabled(), "native builds never emit debug state");
+    }
+
     #[test]
     fn swap_request_parses_and_rejects_oversized_payloads() {
         let parsed = parse_swap_request(r#"{"project_json":"{}","theme_json":"null"}"#).unwrap();
@@ -730,20 +835,38 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_game_state_warns_instead_of_silently_falling_back() {
-        assert!(state_supported(PreviewState::Normal));
-        assert!(state_supported(PreviewState::NoQuicksave));
-        assert!(unsupported_state_warning(PreviewState::Normal).is_none());
+    fn every_game_preview_state_is_supported_and_parsed() {
         for state in [
+            PreviewState::Normal,
             PreviewState::Choice,
             PreviewState::End,
+            PreviewState::NoQuicksave,
             PreviewState::EmptyBacklog,
             PreviewState::NothingToSkip,
         ] {
-            assert!(!state_supported(state));
-            assert!(unsupported_state_warning(state)
-                .unwrap()
-                .contains("not supported yet"));
+            assert!(state_supported(state));
+            let id = match state {
+                PreviewState::Normal => "normal",
+                PreviewState::Choice => "choice",
+                PreviewState::End => "end",
+                PreviewState::NoQuicksave => "no_quicksave",
+                PreviewState::EmptyBacklog => "empty_backlog",
+                PreviewState::NothingToSkip => "nothing_to_skip",
+            };
+            let Some(ScreenIntent::Show {
+                state: parsed,
+                warning,
+                screen,
+                ..
+            }) = parse_screen_intent(&format!("?screen=game&state={id}"))
+            else {
+                panic!("expected game intent for {id}");
+            };
+            assert_eq!(screen, PreviewScreen::Game);
+            assert_eq!(parsed, Some(state));
+            assert!(warning.is_none());
+            let converted: crate::preview_states::PreviewGameState = state.into();
+            assert_eq!(converted.id(), id);
         }
     }
 

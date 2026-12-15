@@ -57,6 +57,9 @@ jobs:
   web:
     name: Web template + export E2E
     runs-on: ubuntu-22.04
+    env:
+      # Isolated CI runner: fixed port for the Playwright web-player smoke.
+      SWARM_PORT_BASE: "4180"
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -74,6 +77,32 @@ jobs:
         run: scripts/fetch-font.sh
       - name: Build template and run export E2E
         run: scripts/e2e-export.sh web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vn-editor/ui/package-lock.json
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('vn-editor/ui/package-lock.json') }}
+      - name: Install dependencies and Chromium
+        run: |
+          cd vn-editor/ui
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run web player smoke
+        run: node scripts/smoke-web-player.mjs
+      - name: Upload web smoke failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-smoke-failure
+          path: |
+            dist/smoke-web/failure.log
+            dist/smoke-web/failure-*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: templates-web

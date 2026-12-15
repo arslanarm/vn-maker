@@ -1,4 +1,7 @@
 import type { AssetEntry } from "../api/types";
+import type { Issue } from "../gen/Issue";
+import { MAX_PLAYER_FONT_CHOICES, addPlayerFontChoice, resetPlayerFontChoices } from "../theme/designMapping";
+import { ThemeIssues } from "./ThemeIssues";
 import { t } from "../i18n";
 import { themeWord } from "../theme/labels";
 
@@ -83,10 +86,12 @@ function updateHolder<T extends Record<string, any>>(holder: T, key: string, val
 export function FontsEditor({
   fonts,
   assets,
+  issues = [],
   onChange,
 }: {
   fonts: Record<string, any>;
   assets: AssetEntry[];
+  issues?: Issue[];
   onChange: (next: Record<string, any>) => void;
 }) {
   const fontAssets = assets.filter((asset) => asset.kind === "font");
@@ -172,7 +177,23 @@ export function FontsEditor({
         );
       })}
       <div className="theme-subgroup" data-theme-path="fonts.player_choices">
-        <span className="theme-subtitle">{t("theme.playerChoices")}</span>
+        <div className="row spread">
+          <span className="theme-subtitle">
+            {t("theme.playerChoices")} <span className="badge">{choices.length}/{MAX_PLAYER_FONT_CHOICES}</span>
+          </span>
+          {choices.length > 0 && (
+            <button
+              type="button"
+              className="small"
+              data-design-action="reset-player-choices"
+              onClick={() => onChange(resetPlayerFontChoices(fonts))}
+            >
+              {t("design.fonts.resetChoices")}
+            </button>
+          )}
+        </div>
+        <p className="muted">{t("design.fonts.hint")}</p>
+        <ThemeIssues issues={issues} field="fonts.player_choices" />
         {choices.map((choice, index) => {
           const update = (patch: Record<string, any>) =>
             updateChoice(index, { ...choice, ...patch });
@@ -265,6 +286,7 @@ export function FontsEditor({
                   })}
                 </div>
               </div>
+              <ThemeIssues issues={issues} field={`fonts.player_choices[${index}]`} />
               {faceBase && (["bold", "italic", "bold_italic"] as const).map((faceKey) => (
                 <FaceEditor
                   key={faceKey}
@@ -283,18 +305,8 @@ export function FontsEditor({
         <button
           type="button"
           className="small"
-          onClick={() => {
-            let n = 1;
-            while (choices.some((choice) => choice.id === `choice_${n}`)) n += 1;
-            setChoices([
-              ...choices,
-              {
-                id: `choice_${n}`,
-                label: `Choice ${n}`,
-                roles: ["dialogue", "name"],
-              },
-            ]);
-          }}
+          disabled={choices.length >= MAX_PLAYER_FONT_CHOICES}
+          onClick={() => onChange(addPlayerFontChoice(fonts))}
         >
           {t("theme.addPlayerChoice")}
         </button>
