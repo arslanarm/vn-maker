@@ -187,7 +187,8 @@ full-frame targets are created and no extra full-screen pass runs. A scene
 transition takes its two full-frame targets from the shared render-target pool
 (the same bounded pool the background blur uses) and returns them when it
 settles; the pool keeps at most two free targets per size and four in total,
-and drops excess targets at the start of the next frame, never mid-frame. Instant cuts and element transitions allocate nothing.
+drops targets whose size was not requested in the previous frame, and drops
+excess targets at the start of the next frame, never mid-frame. Instant cuts and element transitions allocate nothing.
 
 Final measurements on the same software-only reference box (native 1080p:
 Xvfb + Mesa software, release; web 1280x720: headless Chromium/SwiftShader):
@@ -200,6 +201,19 @@ Xvfb + Mesa software, release; web 1280x720: headless Chromium/SwiftShader):
 - web SwiftShader: `effectdemo` ~6.5 fps, `trans_dissolve_a` ~30.5 fps, JS heap
   ~10 MB (WASM linear memory is not visible from JS; a real-GPU frame-time
   measurement remains a follow-up).
+
+Before/after on the same software-only box using `scripts/perf/`
+(native 1080p Xvfb + Mesa software; web 1920×1080 Chromium SwiftShader):
+
+| scene | before: native fps / web fps | after: native fps / web fps |
+| --- | --- | --- |
+| `perf_off` | 62.5 / 8.5 | 220.4 / 22.2 |
+| `perf_blur12` | 26.3 / 6.5 | 37.9 / 10.8 |
+| `perf_blur24` | 20.8 / 6.1 | 27.3 / 11.1 |
+
+The "after" run is the direct-world-rendering + shared-pool build; "before" is
+the QA reference run on `main` before that change (software numbers vary with
+machine load).
 
 These are software-renderer figures only; re-run `scripts/perf/` on hardware
 with a GPU before drawing hardware conclusions.

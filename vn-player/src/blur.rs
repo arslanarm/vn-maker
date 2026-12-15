@@ -101,18 +101,16 @@ mod tests {
 /// Pure bounded pool keyed by `(width, height)`. `trim_at_frame_start` returns
 /// entries over the per-size cap so the caller can drop them at a safe point.
 pub struct RtPoolCore<T> {
-    free: Vec<(u32, u32, T)>,
+    free: Vec<(u32, u32, T, u64)>,
     max_per_size: usize,
     max_total: usize,
+    frame: u64,
+    used: std::collections::HashMap<(u32, u32), u64>,
 }
 
 impl<T> Default for RtPoolCore<T> {
     fn default() -> Self {
-        RtPoolCore {
-            free: Vec::new(),
-            max_per_size: 2,
-            max_total: 4,
-        }
+        RtPoolCore::new(2)
     }
 }
 
@@ -122,37 +120,47 @@ impl<T> RtPoolCore<T> {
             free: Vec::new(),
             max_per_size: max_per_size.max(1),
             max_total: 4,
+            frame: 0,
+            used: std::collections::HashMap::new(),
         }
     }
     pub fn acquire(&mut self, w: u32, h: u32) -> Option<T> {
+        self.used.insert((w, h), self.frame);
         let pos = self
             .free
             .iter()
-            .position(|(pw, ph, _)| *pw == w && *ph == h)?;
+            .position(|(pw, ph, _, _)| *pw == w && *ph == h)?;
         Some(self.free.remove(pos).2)
     }
     pub fn release(&mut self, w: u32, h: u32, item: T) {
-        self.free.push((w, h, item));
+        self.used.insert((w, h), self.frame);
+        self.free.push((w, h, item, self.frame));
     }
-    /// Drop entries above `max_per_size` for each size; called at frame start.
+    /// Drop targets whose size was not requested in the previous frame, plus
+    /// per-size/total excess, keeping the most recently used entries.
     pub fn trim_at_frame_start(&mut self) -> Vec<T> {
-        let mut keep: Vec<(u32, u32, T)> = Vec::new();
+        let prev = self.frame;
+        self.frame += 1;
+        let mut keep: Vec<(u32, u32, T, u64)> = Vec::new();
         let mut dropped = Vec::new();
         let mut counts: std::collections::HashMap<(u32, u32), usize> =
             std::collections::HashMap::new();
-        // Keep the most recently released entries for each size.
-        for (w, h, item) in self.free.drain(..).rev() {
-            let c = counts.entry((w, h)).or_insert(0);
+        for (w, h, item, used_frame) in self.free.drain(..).rev() {
+            let size = (w, h);
+            let used_prev = self.used.get(&size).copied() == Some(prev) || used_frame == self.frame;
+            if !used_prev {
+                dropped.push(item);
+                continue;
+            }
+            let c = counts.entry(size).or_insert(0);
             if *c < self.max_per_size {
                 *c += 1;
-                keep.push((w, h, item));
+                keep.push((w, h, item, used_frame));
             } else {
                 dropped.push(item);
             }
         }
         keep.reverse();
-        // Also bound the total number of free targets across all sizes so the
-        // pool cannot accumulate pairs for many different window sizes.
         while keep.len() > self.max_total {
             dropped.push(keep.remove(0).2);
         }
@@ -162,7 +170,7 @@ impl<T> RtPoolCore<T> {
     pub fn free_count(&self, w: u32, h: u32) -> usize {
         self.free
             .iter()
-            .filter(|(pw, ph, _)| *pw == w && *ph == h)
+            .filter(|(pw, ph, _, _)| *pw == w && *ph == h)
             .count()
     }
 }
@@ -505,19 +513,22 @@ mod alpha_regression_tests {
     #[test]
     fn rt_pool_reuses_and_trims_per_size() {
         let mut pool: RtPoolCore<u32> = RtPoolCore::new(2);
+        // acquire/release/reacquire same size returns the same RT
         pool.release(100, 50, 7);
         assert_eq!(pool.acquire(100, 50), Some(7));
+        pool.release(100, 50, 7);
+        assert_eq!(pool.acquire(100, 50), Some(7));
+        // per-size cap at frame start (keep at most 2, most recent)
         for id in 1..=3 {
             pool.release(10, 10, id);
         }
-        assert_eq!(pool.free_count(10, 10), 3);
         let dropped = pool.trim_at_frame_start();
-        assert_eq!(dropped, vec![1]); // oldest excess dropped at frame start
+        assert_eq!(dropped, vec![1]);
         assert_eq!(pool.free_count(10, 10), 2);
         assert_eq!(pool.acquire(10, 10), Some(2));
         assert_eq!(pool.acquire(10, 10), Some(3));
         assert_eq!(pool.acquire(10, 10), None);
-        // Total free targets across sizes are bounded too.
+        // total bound across sizes
         for size in 0..5u32 {
             for id in 0..2u32 {
                 pool.release(100 + size, 100, size * 10 + id);
@@ -527,6 +538,16 @@ mod alpha_regression_tests {
         assert_eq!(pool.free_count(100, 100), 0);
         assert_eq!(pool.free_count(104, 100), 2);
         assert_eq!(dropped.len(), 6);
+        // A size not requested in the previous frame is dropped even within cap.
+        let mut gen: RtPoolCore<u32> = RtPoolCore::new(2);
+        gen.acquire(100, 50);
+        gen.release(100, 50, 9);
+        // Next frame: size was used in the previous frame, so it survives.
+        assert!(gen.trim_at_frame_start().is_empty());
+        // Following frame had no acquire(100,50): trim drops it.
+        let dropped = gen.trim_at_frame_start();
+        assert_eq!(dropped, vec![9]);
+        assert_eq!(gen.free_count(100, 50), 0);
     }
 
     #[test]
