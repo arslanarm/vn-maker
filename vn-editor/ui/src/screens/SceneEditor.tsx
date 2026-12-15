@@ -33,6 +33,7 @@ import { useEditor } from "../store";
 import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { TransitionPatchEditor } from "../components/TransitionPatchEditor";
+import { ConditionsEditor, ValueField, VariableSelect, findVariable } from "../components/ConditionsEditor";
 import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
@@ -345,9 +346,6 @@ export function SceneEditor() {
   );
 }
 
-function variableKindLabel(kind: VariableKind): string {
-  return t(kind === "bool" ? "project.kind.bool" : kind === "int" ? "project.kind.int" : "project.kind.text");
-}
 
 function SortableStep({
   step,
@@ -1854,136 +1852,6 @@ function InsertHideFields({
   );
 }
 
-function findVariable(variables: Variable[], id: string): Variable | undefined {
-  return variables.find((variable) => variable.id === id);
-}
-
-function VariableSelect({
-  variables,
-  value,
-  field,
-  onChange,
-}: {
-  variables: Variable[];
-  value: string;
-  field?: string;
-  onChange: (value: string) => void;
-}) {
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<VariableKind>("bool");
-  const [error, setError] = useState<string | null>(null);
-
-  function create() {
-    setError(null);
-    const variable: Variable = {
-      id: name,
-      kind,
-      default: kind === "bool" ? false : kind === "int" ? 0 : "",
-    };
-    if (!useEditor.getState().addVariable(variable)) {
-      setError(t("scene.uniqueName"));
-      return;
-    }
-    onChange(variable.id);
-    setName("");
-    setCreating(false);
-  }
-
-  return (
-    <div className="variable-select">
-      <select
-        data-issue-field={field}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {variables.length === 0 && <option value="">{t("scene.noVariables")}</option>}
-        {variables.map((variable) => (
-          <option key={variable.id} value={variable.id}>
-            {variable.id} ({variableKindLabel(variable.kind)})
-          </option>
-        ))}
-      </select>
-      <button type="button" className="small" onClick={() => setCreating((open) => !open)}>
-        {t("scene.new")}
-      </button>
-      {creating && (
-        <div className="variable-create">
-          <input
-            placeholder={t("scene.variablePlaceholder")}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            aria-label={t("scene.newVariableName")}
-          />
-          <select value={kind} onChange={(event) => setKind(event.target.value as VariableKind)} aria-label={t("scene.newVariableType")}>
-            <option value="bool">{t("project.kind.bool")}</option>
-            <option value="int">{t("project.kind.int")}</option>
-            <option value="text">{t("project.kind.text")}</option>
-          </select>
-          <button type="button" className="small" onClick={create}>
-            {t("scene.addButton")}
-          </button>
-          {error && <span className="error-text">{error}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ValueField({
-  variables,
-  variable,
-  value,
-  field,
-  onChange,
-}: {
-  variables: Variable[];
-  variable: string;
-  value: Value;
-  field?: string;
-  onChange: (value: Value) => void;
-}) {
-  const kind = findVariable(variables, variable)?.kind ?? "text";
-  if (kind === "bool") {
-    return (
-      <label>
-        {t("scene.value")}
-        <select
-          data-issue-field={field}
-          value={String(value)}
-          onChange={(event) => onChange(event.target.value === "true")}
-        >
-          <option value="true">{t("project.yes")}</option>
-          <option value="false">{t("project.no")}</option>
-        </select>
-      </label>
-    );
-  }
-  if (kind === "int") {
-    return (
-      <label>
-        {t("scene.value")}
-        <input
-          data-issue-field={field}
-          type="number"
-          value={Number(value)}
-          onChange={(event) => onChange(coerceValue("int", event.target.value))}
-        />
-      </label>
-    );
-  }
-  return (
-    <label>
-      {t("scene.value")}
-      <input
-        data-issue-field={field}
-        value={String(value)}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
-  );
-}
-
 function CharacterField({
   value,
   characters,
@@ -2663,76 +2531,6 @@ function BranchEditor({
   );
 }
 
-function ConditionsEditor({
-  variables,
-  condition,
-  onChange,
-}: {
-  variables: Variable[];
-  condition: Condition;
-  onChange: (condition: Condition) => void;
-}) {
-  const update = (index: number, comparison: Comparison) => {
-    onChange({
-      all: condition.all.map((current, currentIndex) =>
-        currentIndex === index ? comparison : current,
-      ),
-    });
-  };
-  return (
-    <div className="nested">
-      <span className="muted">{t("scene.allTrue")}</span>
-      {condition.all.map((comparison, index) => (
-        <div className="condition-row" key={index}>
-          <VariableSelect
-            variables={variables}
-            value={comparison.variable}
-            onChange={(variable) =>
-              update(index, {
-                ...comparison,
-                variable,
-                value: defaultFor(findVariable(variables, variable)),
-              })
-            }
-          />
-          <select
-            value={comparison.op}
-            onChange={(event) =>
-              update(index, { ...comparison, op: event.target.value as CompareOp })
-            }
-          >
-            {COMPARE_OPS.map((item) => (
-              <option key={item.op} value={item.op}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          <ValueField
-            variables={variables}
-            variable={comparison.variable}
-            value={comparison.value}
-            onChange={(value) => update(index, { ...comparison, value })}
-          />
-          <button
-            className="icon danger"
-            title={t("scene.removeCondition")}
-            onClick={() =>
-              onChange({ all: condition.all.filter((_, i) => i !== index) })
-            }
-          >
-            ×
-          </button>
-        </div>
-      ))}
-      <button
-        className="small"
-        onClick={() => onChange({ all: [...condition.all, defaultComparison(variables)] })}
-      >
-        {t("scene.addCondition")}
-      </button>
-    </div>
-  );
-}
 
 function EffectsEditor({
   variables,

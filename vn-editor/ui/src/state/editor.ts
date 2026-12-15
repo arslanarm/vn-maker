@@ -34,7 +34,15 @@ import {
   updateScene,
 } from "../scene/model";
 import type { StepType } from "../scene/model";
-import { cloneScreens, patchScreensData } from "../project/screens";
+import { cloneScreens, emptyScreens, patchScreensData } from "../project/screens";
+import * as screensEdit from "../project/screensEdit";
+import type { CreditBlock } from "../gen/CreditBlock";
+import type { CreditSection } from "../gen/CreditSection";
+import type { HelpRow } from "../gen/HelpRow";
+import type { HelpSection } from "../gen/HelpSection";
+import type { JukeboxTrack } from "../gen/JukeboxTrack";
+import type { Achievement } from "../gen/Achievement";
+import type { SplashEntry } from "../gen/SplashEntry";
 
 export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
@@ -60,6 +68,8 @@ export interface EditorState {
   graphFocus: { sceneId: string; seq: number } | null;
   requestedStep: { sceneId: string; step: number } | null;
   requestedField: string | null;
+  /// Field path in screens.json requested by a Problems click (Content form).
+  requestedScreensField: string | null;
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
@@ -84,6 +94,7 @@ export interface EditorState {
   focusIssue(issue: Issue): void;
   clearRequestedStep(): void;
   clearRequestedField(): void;
+  clearRequestedScreensField(): void;
   setRuntimeIssues(issues: Issue[]): void;
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
@@ -92,6 +103,36 @@ export interface EditorState {
   setScreens(screens: Screens | null): void;
   patchScreens(patch: Partial<Screens> | ((screens: Screens) => Screens)): void;
   updateScreens(screens: Screens | null): void;
+  addSplashEntry(): void;
+  updateSplashEntry(index: number, patch: Partial<SplashEntry>): void;
+  removeSplashEntry(index: number): void;
+  moveSplashEntry(from: number, to: number): void;
+  addHelpSection(): void;
+  updateHelpSection(index: number, patch: Partial<HelpSection>): void;
+  removeHelpSection(index: number): void;
+  moveHelpSection(from: number, to: number): void;
+  addHelpRow(sectionIndex: number): void;
+  updateHelpRow(sectionIndex: number, rowIndex: number, patch: Partial<HelpRow>): void;
+  removeHelpRow(sectionIndex: number, rowIndex: number): void;
+  moveHelpRow(sectionIndex: number, from: number, to: number): void;
+  addCreditPage(): void;
+  updateCreditPage(index: number, patch: Partial<CreditSection>): void;
+  removeCreditPage(index: number): void;
+  moveCreditPage(from: number, to: number): void;
+  addCreditBlock(pageIndex: number): void;
+  updateCreditBlock(pageIndex: number, blockIndex: number, patch: Partial<CreditBlock>): void;
+  removeCreditBlock(pageIndex: number, blockIndex: number): void;
+  moveCreditBlock(pageIndex: number, from: number, to: number): void;
+  addJukeboxTrack(): void;
+  updateJukeboxTrack(index: number, patch: Partial<JukeboxTrack>): void;
+  removeJukeboxTrack(index: number): void;
+  moveJukeboxTrack(from: number, to: number): void;
+  addAchievement(): void;
+  updateAchievement(index: number, patch: Partial<Achievement>): void;
+  removeAchievement(index: number): void;
+  moveAchievement(from: number, to: number): void;
+  renameAchievement(index: number, id: string): boolean;
+  moveExtrasOrder(from: number, to: number): void;
   validateNow(): Promise<void>;
   addScene(): string;
   deleteScene(sceneId: string): void;
@@ -147,6 +188,7 @@ export function createEditorStore(api: EditorApi) {
     graphFocus: null,
     requestedStep: null,
     requestedField: null,
+    requestedScreensField: null,
     runtimeIssues: [],
     preview: null,
     previewEnded: false,
@@ -283,6 +325,104 @@ export function createEditorStore(api: EditorApi) {
     },
     updateScreens(screens) {
       get().setScreens(screens);
+    },
+    addSplashEntry() {
+      get().setScreens(screensEdit.addSplashEntry(get().snapshot?.screens ?? emptyScreens()));
+    },
+    updateSplashEntry(index, patch) {
+      get().setScreens(screensEdit.updateSplashEntry(get().snapshot?.screens ?? emptyScreens(), index, patch));
+    },
+    removeSplashEntry(index) {
+      get().setScreens(screensEdit.removeSplashEntry(get().snapshot?.screens ?? emptyScreens(), index));
+    },
+    moveSplashEntry(from, to) {
+      get().setScreens(screensEdit.moveSplashEntry(get().snapshot?.screens ?? emptyScreens(), from, to));
+    },
+    addHelpSection() {
+      get().setScreens(screensEdit.addHelpSection(get().snapshot?.screens ?? emptyScreens()));
+    },
+    updateHelpSection(index, patch) {
+      get().setScreens(screensEdit.updateHelpSection(get().snapshot?.screens ?? emptyScreens(), index, patch));
+    },
+    removeHelpSection(index) {
+      get().setScreens(screensEdit.removeHelpSection(get().snapshot?.screens ?? emptyScreens(), index));
+    },
+    moveHelpSection(from, to) {
+      get().setScreens(screensEdit.moveHelpSection(get().snapshot?.screens ?? emptyScreens(), from, to));
+    },
+    addHelpRow(sectionIndex) {
+      get().setScreens(screensEdit.addHelpRow(get().snapshot?.screens ?? emptyScreens(), sectionIndex));
+    },
+    updateHelpRow(sectionIndex, rowIndex, patch) {
+      get().setScreens(screensEdit.updateHelpRow(get().snapshot?.screens ?? emptyScreens(), sectionIndex, rowIndex, patch));
+    },
+    removeHelpRow(sectionIndex, rowIndex) {
+      get().setScreens(screensEdit.removeHelpRow(get().snapshot?.screens ?? emptyScreens(), sectionIndex, rowIndex));
+    },
+    moveHelpRow(sectionIndex, from, to) {
+      get().setScreens(screensEdit.moveHelpRow(get().snapshot?.screens ?? emptyScreens(), sectionIndex, from, to));
+    },
+    addCreditPage() {
+      get().setScreens(screensEdit.addCreditPage(get().snapshot?.screens ?? emptyScreens()));
+    },
+    updateCreditPage(index, patch) {
+      get().setScreens(screensEdit.updateCreditPage(get().snapshot?.screens ?? emptyScreens(), index, patch));
+    },
+    removeCreditPage(index) {
+      get().setScreens(screensEdit.removeCreditPage(get().snapshot?.screens ?? emptyScreens(), index));
+    },
+    moveCreditPage(from, to) {
+      get().setScreens(screensEdit.moveCreditPage(get().snapshot?.screens ?? emptyScreens(), from, to));
+    },
+    addCreditBlock(pageIndex) {
+      get().setScreens(screensEdit.addCreditBlock(get().snapshot?.screens ?? emptyScreens(), pageIndex));
+    },
+    updateCreditBlock(pageIndex, blockIndex, patch) {
+      get().setScreens(screensEdit.updateCreditBlock(get().snapshot?.screens ?? emptyScreens(), pageIndex, blockIndex, patch));
+    },
+    removeCreditBlock(pageIndex, blockIndex) {
+      get().setScreens(screensEdit.removeCreditBlock(get().snapshot?.screens ?? emptyScreens(), pageIndex, blockIndex));
+    },
+    moveCreditBlock(pageIndex, from, to) {
+      get().setScreens(screensEdit.moveCreditBlock(get().snapshot?.screens ?? emptyScreens(), pageIndex, from, to));
+    },
+    addJukeboxTrack() {
+      get().setScreens(screensEdit.addJukeboxTrack(get().snapshot?.screens ?? emptyScreens()));
+    },
+    updateJukeboxTrack(index, patch) {
+      get().setScreens(screensEdit.updateJukeboxTrack(get().snapshot?.screens ?? emptyScreens(), index, patch));
+    },
+    removeJukeboxTrack(index) {
+      get().setScreens(screensEdit.removeJukeboxTrack(get().snapshot?.screens ?? emptyScreens(), index));
+    },
+    moveJukeboxTrack(from, to) {
+      get().setScreens(screensEdit.moveJukeboxTrack(get().snapshot?.screens ?? emptyScreens(), from, to));
+    },
+    addAchievement() {
+      get().setScreens(screensEdit.addAchievement(get().snapshot?.screens ?? emptyScreens()));
+    },
+    updateAchievement(index, patch) {
+      get().setScreens(screensEdit.updateAchievement(get().snapshot?.screens ?? emptyScreens(), index, patch));
+    },
+    removeAchievement(index) {
+      get().setScreens(screensEdit.removeAchievement(get().snapshot?.screens ?? emptyScreens(), index));
+    },
+    moveAchievement(from, to) {
+      get().setScreens(screensEdit.moveAchievement(get().snapshot?.screens ?? emptyScreens(), from, to));
+    },
+    renameAchievement(index, id) {
+      const current = get().snapshot?.screens ?? emptyScreens();
+      const result = screensEdit.renameAchievement(current, index, id);
+      if (result.error) {
+        set({ error: t(`screens.idError.${result.error}` as Parameters<typeof t>[0]), notice: null });
+        return false;
+      }
+      set({ error: null, notice: null });
+      get().setScreens(result.screens);
+      return true;
+    },
+    moveExtrasOrder(from, to) {
+      get().setScreens(screensEdit.moveExtrasOrder(get().snapshot?.screens ?? emptyScreens(), from, to));
     },
     async validateNow() {
       const { snapshot, api } = get();
@@ -579,8 +719,10 @@ export function createEditorStore(api: EditorApi) {
     },
     focusIssue(issue) {
       if (issue.kind.startsWith("screens_")) {
-        // TODO(screens-content): focus the Content form once the Screens
-        // workspace lands; for now clicking a screens issue is a no-op.
+        set({
+          tab: "theme",
+          requestedScreensField: issue.field || null,
+        });
         return;
       }
       if (issue.kind.startsWith("theme_")) {
@@ -605,6 +747,9 @@ export function createEditorStore(api: EditorApi) {
     },
     clearRequestedField() {
       set({ requestedField: null });
+    },
+    clearRequestedScreensField() {
+      set({ requestedScreensField: null });
     },
     setRuntimeIssues(issues) {
       set({ runtimeIssues: issues });

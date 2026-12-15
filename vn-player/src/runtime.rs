@@ -93,6 +93,13 @@ extern "C" {
 /// Load `game.vnb` (downloaded by `vn_bundle.js`) and run the game (web build).
 #[cfg(target_arch = "wasm32")]
 pub async fn run_web(start_scene: Option<String>) {
+    if let Some(crate::preview::ScreenIntent::Error(message)) =
+        crate::preview::requested_screen_intent()
+    {
+        crate::preview::report_error(&message);
+        error_screen(&message).await;
+        return;
+    }
     let (start_scene, start_step) =
         crate::preview::merge_start(start_scene, crate::preview::requested());
     match take_web_bundle() {
@@ -158,14 +165,27 @@ async fn run_loaded(
     };
 
     let mut project: &'static vn_core::Project = Box::leak(Box::new(bundle.project().clone()));
-    let store = Store::for_project(
-        bundle
-            .manifest()
-            .game_id
-            .as_deref()
-            .or(project.meta.game_id.as_deref()),
-        &project.meta.title,
-    );
+    let preview_screen = match crate::preview::requested_screen_intent() {
+        Some(crate::preview::ScreenIntent::Show { screen, state, .. }) => Some((screen, state)),
+        _ => None,
+    };
+    if let Some((crate::preview::PreviewScreen::Game, Some(state))) = preview_screen {
+        if let Some(warning) = crate::preview::unsupported_state_warning(state) {
+            eprintln!("{warning}");
+        }
+    }
+    let store = if preview_screen.is_some() {
+        Store::preview()
+    } else {
+        Store::for_project(
+            bundle
+                .manifest()
+                .game_id
+                .as_deref()
+                .or(project.meta.game_id.as_deref()),
+            &project.meta.title,
+        )
+    };
     let mut persistent = store.load_persistent();
     persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
@@ -179,6 +199,19 @@ async fn run_loaded(
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
 
+    let start_scene = match preview_screen {
+        Some((crate::preview::PreviewScreen::Game, _)) => {
+            start_scene.or_else(|| Some(project.meta.start_scene.clone()))
+        }
+        Some(_) => None,
+        None => start_scene,
+    };
+    let start_step = match preview_screen {
+        Some((crate::preview::PreviewScreen::Game, _)) if start_step.is_none() => start_scene
+            .as_deref()
+            .and_then(|scene| crate::preview::first_narrative_step_id(project, scene)),
+        _ => start_step,
+    };
     let started = match &start_scene {
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
         None => Story::new(project)
@@ -196,8 +229,18 @@ async fn run_loaded(
 
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
-    ui.has_quick_save = store.load_quick().is_some();
-    ui.has_any_save = store.latest_slot().is_some();
+    ui.has_quick_save = match preview_screen {
+        Some((
+            crate::preview::PreviewScreen::Game,
+            Some(crate::preview::PreviewState::NoQuicksave),
+        )) => false,
+        Some((crate::preview::PreviewScreen::Game, _)) => true,
+        _ => store.load_quick().is_some(),
+    };
+    ui.has_any_save = matches!(
+        preview_screen,
+        Some((crate::preview::PreviewScreen::Game, _))
+    ) || store.latest_slot().is_some();
     anim_reset(if crate::preview::still() {
         AnimPhase::Still
     } else {
@@ -237,23 +280,113 @@ async fn run_loaded(
         );
     } else {
         start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
-        let initial = bundle
-            .screens()
-            .and_then(|screens| {
-                screens_ui::should_show_splash(Some(screens), false, true)
-                    .then(|| screens_ui::splash_start(screens))
-                    .flatten()
-            })
-            .map(|state| Menu::Splash {
-                index: state.index,
-                elapsed_ms: state.elapsed_ms,
-            })
-            .unwrap_or_else(|| open_title(&store));
+        let initial = match preview_screen {
+            Some((crate::preview::PreviewScreen::Title, _)) => Menu::Title {
+                selected: 0,
+                has_continue: true,
+                has_load: true,
+            },
+            Some((crate::preview::PreviewScreen::Settings, _)) => Menu::Settings {
+                selected: 0,
+                back: Back::Title,
+                drag: None,
+            },
+            Some((crate::preview::PreviewScreen::Help, _)) => Menu::Help {
+                tab: 0,
+                back: Back::Title,
+            },
+            Some((crate::preview::PreviewScreen::Extras, _)) => {
+                let durations = bundle
+                    .screens()
+                    .map(|screens| jukebox_durations(screens, bundle))
+                    .unwrap_or_default();
+                Menu::Extras {
+                    tab: 0,
+                    page: 0,
+                    selected: 0,
+                    credits_scroll: 0,
+                    jukebox: JukeboxState::new(),
+                    durations,
+                    back: Back::Title,
+                }
+            }
+            Some((
+                crate::preview::PreviewScreen::Save | crate::preview::PreviewScreen::Load,
+                _,
+            )) => {
+                let is_save = matches!(
+                    preview_screen,
+                    Some((crate::preview::PreviewScreen::Save, _))
+                );
+                let count = manual_slot_count(&theme);
+                let sample = |index: usize| SaveSlot {
+                    format_version: vn_core::save::SAVE_FORMAT_VERSION,
+                    story_state: story.state().clone(),
+                    scene_title: "Sample scene".into(),
+                    line_preview: Some("A sample preview line.".into()),
+                    timestamp: 1_700_000_000 - index as i64 * 3600,
+                    thumbnail: None,
+                };
+                let slots: Vec<Option<SaveSlot>> = (0..count)
+                    .map(|index| (index == 0 || index == 2 || index == 5).then(|| sample(index)))
+                    .collect();
+                let thumbs: Vec<Option<Texture2D>> = (0..count).map(|_| None).collect();
+                if is_save {
+                    Menu::Save {
+                        selected: 0,
+                        slots,
+                        thumbs,
+                        scroll: 0,
+                        page: default_save_page(&theme),
+                        auto_slot: Some(sample(0)),
+                        quick_slot: Some(sample(1)),
+                        auto_thumb: None,
+                        quick_thumb: None,
+                        back: Back::Title,
+                    }
+                } else {
+                    Menu::Load {
+                        selected: 0,
+                        slots,
+                        thumbs,
+                        scroll: 0,
+                        page: default_save_page(&theme),
+                        auto_slot: Some(sample(0)),
+                        quick_slot: Some(sample(1)),
+                        auto_thumb: None,
+                        quick_thumb: None,
+                        back: Back::Title,
+                    }
+                }
+            }
+            Some((crate::preview::PreviewScreen::Splash, _)) => bundle
+                .screens()
+                .and_then(screens_ui::splash_start)
+                .map(|state| Menu::Splash {
+                    index: state.index,
+                    elapsed_ms: state.elapsed_ms,
+                })
+                .unwrap_or_else(|| open_title(&store)),
+            _ => bundle
+                .screens()
+                .and_then(|screens| {
+                    screens_ui::should_show_splash(Some(screens), false, true)
+                        .then(|| screens_ui::splash_start(screens))
+                        .flatten()
+                })
+                .map(|state| Menu::Splash {
+                    index: state.index,
+                    elapsed_ms: state.elapsed_ms,
+                })
+                .unwrap_or_else(|| open_title(&store)),
+        };
         ui.menu = Some(initial);
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
     let mut swap_count = 0usize;
+    let mut preview_ready_sent = false;
+    let mut preview_drawer_opened = false;
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
@@ -422,6 +555,21 @@ async fn run_loaded(
             quick_ctx.mode = StoryMode::Choice;
         }
         let quick_enabled = quick_button_enabled(&theme, quick_ctx);
+        if !preview_drawer_opened
+            && matches!(
+                preview_screen,
+                Some((crate::preview::PreviewScreen::Game, _))
+            )
+        {
+            preview_drawer_opened = true;
+            if theme.quick_bar.mode == QuickMode::Drawer && ui.menu.is_none() {
+                if let Some(first) = quick_enabled.iter().position(|enabled| *enabled) {
+                    ui.drawer.open = true;
+                    ui.drawer.anim = 1.0;
+                    ui.drawer.focus = Some(first);
+                }
+            }
+        }
         if ui.menu.is_some() {
             ui.ui_hidden = false;
         }
@@ -449,7 +597,11 @@ async fn run_loaded(
         let drawer_active = theme.quick_bar.mode == QuickMode::Drawer
             && ui.menu.is_none()
             && quick_shown
-            && !crate::preview::still();
+            && (!crate::preview::still()
+                || crate::preview::game_preview_drawer_open(
+                    theme.quick_bar.mode,
+                    preview_screen.map(|(screen, _)| screen),
+                ));
         if drawer_active {
             ui.drawer.tick(
                 dt as f64 * 1000.0,
@@ -792,6 +944,12 @@ async fn run_loaded(
             }
         }
 
+        if !preview_ready_sent {
+            if let Some((screen, _)) = preview_screen {
+                crate::preview::report_ready(screen.id());
+                preview_ready_sent = true;
+            }
+        }
         next_frame().await;
         if !loader_ready_sent {
             loader_ready_sent = true;

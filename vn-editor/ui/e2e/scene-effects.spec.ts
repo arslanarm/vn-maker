@@ -75,7 +75,7 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
 test("theme tab edits font faces and insert styles", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
 
   // Font role: choose a font, then add a bold face with a licence.
   const dialogue = page.locator('[data-theme-path="fonts.dialogue"]');

@@ -166,6 +166,7 @@ pub fn auto_thumbnail_storage_key(game_id: &str) -> String {
 #[derive(Clone, Debug)]
 pub struct Store {
     game_id: String,
+    preview: bool,
     #[cfg(not(target_arch = "wasm32"))]
     dir: std::path::PathBuf,
     #[cfg(test)]
@@ -189,6 +190,21 @@ impl Store {
             #[cfg(not(target_arch = "wasm32"))]
             dir: native_base_dir().join(&game_id),
             game_id,
+            preview: false,
+            #[cfg(test)]
+            fail_thumbnail_writes: false,
+            #[cfg(test)]
+            fail_auto_writes: false,
+        }
+    }
+
+    /// In-memory preview store: never reads or writes real game storage.
+    pub fn preview() -> Self {
+        Store {
+            game_id: "__preview__".into(),
+            preview: true,
+            #[cfg(not(target_arch = "wasm32"))]
+            dir: std::path::PathBuf::new(),
             #[cfg(test)]
             fail_thumbnail_writes: false,
             #[cfg(test)]
@@ -201,6 +217,7 @@ impl Store {
     pub fn at(dir: impl Into<std::path::PathBuf>, game_id: impl Into<String>) -> Self {
         Store {
             game_id: game_id.into(),
+            preview: false,
             dir: dir.into(),
             #[cfg(test)]
             fail_thumbnail_writes: false,
@@ -395,6 +412,9 @@ impl Store {
         web_key: &str,
         bytes: &[u8],
     ) -> Result<(), StoreError> {
+        if self.preview {
+            return Ok(());
+        }
         #[cfg(test)]
         if self.fail_thumbnail_writes {
             return Err(StoreError::Write {
@@ -419,6 +439,9 @@ impl Store {
         legacy_native: Option<&str>,
         web_key: &str,
     ) -> Option<Vec<u8>> {
+        if self.preview {
+            return None;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = web_key;
@@ -440,6 +463,9 @@ impl Store {
     }
 
     fn clear_thumbnail_at(&self, native_name: &str, legacy_native: Option<&str>, web_key: &str) {
+        if self.preview {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = web_key;
@@ -587,6 +613,9 @@ impl Store {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn read(&self, name: &str) -> Option<String> {
+        if self.preview {
+            return None;
+        }
         std::fs::read_to_string(self.dir.join(name)).ok()
     }
 
@@ -597,6 +626,9 @@ impl Store {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn write_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
+        if self.preview {
+            return Ok(());
+        }
         std::fs::create_dir_all(&self.dir).map_err(|error| StoreError::Write {
             message: format!("cannot create save folder: {error}"),
         })?;
@@ -607,11 +639,17 @@ impl Store {
 
     #[cfg(target_arch = "wasm32")]
     fn read(&self, key: &str) -> Option<String> {
+        if self.preview {
+            return None;
+        }
         web_storage::get(key)
     }
 
     #[cfg(target_arch = "wasm32")]
     fn write(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        if self.preview {
+            return Ok(());
+        }
         web_storage::set(key, value)
     }
 }
@@ -1216,5 +1254,21 @@ mod project_id_tests {
                 "`{bad}` must not become a save namespace"
             );
         }
+    }
+
+    #[test]
+    fn preview_store_never_reads_or_writes_game_storage() {
+        let store = Store::preview();
+        assert_eq!(store.game_id(), "__preview__");
+        let mut p = Persistent::default();
+        p.settings.text_scale = 1.5;
+        store.save_persistent(&p).unwrap();
+        assert_eq!(store.load_persistent(), Persistent::default());
+        assert!(store.load_quick().is_none());
+        assert!(store.save_quick_thumbnail(&[1, 2, 3]).is_ok());
+        assert!(store.load_quick_thumbnail().is_none());
+        store.clear_quick_thumbnail();
+        store.clear_thumbnail(1);
+        store.clear_auto_thumbnail();
     }
 }

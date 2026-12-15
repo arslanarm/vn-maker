@@ -115,7 +115,7 @@ test("rendering audio fields and the Theme tab never asks for asset previews", a
   await expect(page.locator(".asset-audio-list")).toBeVisible();
   await page.getByRole("dialog", { name: "Choose audio" }).getByLabel("Close").click();
 
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
 
   const calls = await page.evaluate(
