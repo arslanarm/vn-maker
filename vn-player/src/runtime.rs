@@ -5623,7 +5623,7 @@ fn draw_title(
         logo_bottom
             + area.h
                 * (if theme.title.logo_reflection.enabled {
-                    0.015
+                    0.055
                 } else {
                     0.06
                 })
