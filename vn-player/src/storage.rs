@@ -463,6 +463,9 @@ impl Store {
     }
 
     fn clear_thumbnail_at(&self, native_name: &str, legacy_native: Option<&str>, web_key: &str) {
+        if self.preview {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = web_key;
@@ -1264,5 +1267,8 @@ mod project_id_tests {
         assert!(store.load_quick().is_none());
         assert!(store.save_quick_thumbnail(&[1, 2, 3]).is_ok());
         assert!(store.load_quick_thumbnail().is_none());
+        store.clear_quick_thumbnail();
+        store.clear_thumbnail(1);
+        store.clear_auto_thumbnail();
     }
 }

@@ -5,9 +5,12 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
-  const storageBefore = await page.evaluate(() => Object.keys(localStorage).sort());
+  const storageBefore = await page.evaluate(() =>
+    Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
+  );
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("src", /screen=title/);
+  await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
   await page.getByLabel("Screen", { exact: true }).selectOption("settings");
   await expect(frame).toHaveAttribute("src", /screen=settings/);
@@ -26,7 +29,9 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await expect(frame).not.toHaveAttribute("src", before ?? "");
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
 
-  const storageAfter = await page.evaluate(() => Object.keys(localStorage).sort());
+  const storageAfter = await page.evaluate(() =>
+    Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
+  );
   expect(storageAfter).toEqual(storageBefore);
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByText("Content editing is coming next.")).toBeVisible();

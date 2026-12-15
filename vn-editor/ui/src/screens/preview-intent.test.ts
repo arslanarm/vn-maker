@@ -20,3 +20,25 @@ import { SUPPORTED_GAME_STATES } from "./preview-intent";
 it("offers only runtime-supported game states in the editor selector", () => {
   expect(SUPPORTED_GAME_STATES).toEqual(["normal", "no_quicksave"]);
 });
+
+import { debouncePreview } from "./preview-intent";
+import { vi } from "vitest";
+it("debounces rapid theme edits into one preview load and reloads after 300 ms", () => {
+  vi.useFakeTimers();
+  const run = vi.fn();
+  const debouncer = debouncePreview<number>(300, run);
+  debouncer.schedule(1);
+  vi.advanceTimersByTime(100);
+  debouncer.schedule(2);
+  vi.advanceTimersByTime(100);
+  debouncer.schedule(3);
+  vi.advanceTimersByTime(299);
+  expect(run).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run).toHaveBeenCalledWith(3);
+  debouncer.schedule(4);
+  vi.advanceTimersByTime(300);
+  expect(run).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});

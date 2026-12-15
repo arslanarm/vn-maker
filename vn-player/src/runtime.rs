@@ -173,13 +173,12 @@ async fn run_loaded(
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
 
-    let start_scene = if matches!(
-        preview_screen,
-        Some((crate::preview::PreviewScreen::Game, _))
-    ) {
-        start_scene.or_else(|| Some(project.meta.start_scene.clone()))
-    } else {
-        start_scene
+    let start_scene = match preview_screen {
+        Some((crate::preview::PreviewScreen::Game, _)) => {
+            start_scene.or_else(|| Some(project.meta.start_scene.clone()))
+        }
+        Some(_) => None,
+        None => start_scene,
     };
     let started = match &start_scene {
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),

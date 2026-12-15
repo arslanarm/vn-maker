@@ -29,3 +29,25 @@ export function screenForGroup(group: ThemeGroupId): PreviewScreenId {
 export function previewQuery(screen: PreviewScreenId, state: PreviewGameState): string {
   return screen === "game" ? `screen=game&state=${state}` : `screen=${screen}`;
 }
+
+export interface PreviewDebouncer<T> {
+  schedule(value: T): void;
+  cancel(): void;
+}
+
+export function debouncePreview<T>(delay: number, run: (value: T) => void): PreviewDebouncer<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    schedule(value) {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        run(value);
+      }, delay);
+    },
+    cancel() {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}

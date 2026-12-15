@@ -6,6 +6,7 @@ import {
   PREVIEW_GAME_STATES,
   SUPPORTED_GAME_STATES,
   PREVIEW_SCREENS,
+  debouncePreview,
   previewQuery,
   type PreviewGameState,
   type PreviewScreenId,
@@ -35,6 +36,7 @@ export function ScreenPreview({
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const generation = useRef(0);
   const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
@@ -45,7 +47,7 @@ export function ScreenPreview({
     const seq = generation.current + 1;
     generation.current = seq;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
+    const debouncer = debouncePreview<null>(300, () => {
       void (async () => {
         try {
           const info = await api.previewStill({
@@ -57,18 +59,29 @@ export function ScreenPreview({
           });
           if (cancelled || generation.current !== seq) return;
           const sep = info.url.includes("?") ? "&" : "?";
+          setReady(false);
           setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0`);
           setError(null);
         } catch (err) {
           if (!cancelled) setError(String(err));
         }
       })();
-    }, 300);
+    });
+    debouncer.schedule(null);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      debouncer.cancel();
     };
   }, [api, gameState, projectJson, screen, snapshot, startScene, themeJson]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; screen?: string } | null;
+      if (data?.type === "vn-preview-ready") setReady(data.screen === screen);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [screen]);
 
   const width = size === "1280x720" ? 1280 : 1920;
   const height = size === "1280x720" ? 720 : 1080;
@@ -100,6 +113,7 @@ export function ScreenPreview({
             src={url}
             data-preview-screen={screen}
             data-preview-state={screen === "game" ? gameState : ""}
+            data-preview-ready={ready ? "1" : "0"}
             data-preview-size={size}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
