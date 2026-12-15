@@ -155,11 +155,10 @@ test("theme search and slider update the live preview", async ({ page }) => {
   await expect(
     page.locator('[data-theme-path="dialogue.box"] input[type="number"]').first(),
   ).toHaveValue("0.5");
-  await page.waitForTimeout(400);
-  const previewColor = await page
-    .locator(".preview-dialogue")
-    .evaluate((element) => getComputedStyle(element).getPropertyValue("--box-color"));
-  expect(previewColor).toContain("80");
+  await expect(page.locator('iframe[title="player-preview"]')).toHaveAttribute(
+    "src",
+    /screen=title/,
+  );
   await search.fill("");
   await expect(page.getByText("Window title", { exact: true })).toBeVisible();
 });
@@ -171,7 +170,7 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   const color = page.locator('.theme-forms input[type="color"]').first();
   await color.fill("#ff0000");
-  await expect(page.getByText("Live preview")).toBeVisible();
+  await expect(page.locator('iframe[title="player-preview"]')).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 

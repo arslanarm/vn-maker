@@ -196,3 +196,8 @@ Help):
 - Title and splash screens have no game frame behind them and are unaffected.
 - `examples/demo/theme-adv.json` enables a modest blur (12) + dim (0.25); the
   main demo `theme.json` keeps both at 0.
+
+
+## Editor Screens workspace (Design)
+
+The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (coming next). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots.
