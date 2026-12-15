@@ -386,6 +386,53 @@ impl<K: Eq + Clone> ItalicCache<K> {
     }
 }
 
+/// UV range of the typewriter-revealed prefix inside an upright rendered run.
+/// `advances` are per-glyph pixel advances; returns `(u0, u1)` in 0..=1 at an
+/// exact glyph boundary (no fractional glyph popping).
+pub fn revealed_prefix_uv(advances: &[f32], revealed_glyphs: usize) -> (f32, f32) {
+    let total: f32 = advances.iter().copied().filter(|v| *v > 0.0).sum();
+    if total <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let prefix: f32 = advances
+        .iter()
+        .take(revealed_glyphs.min(advances.len()))
+        .copied()
+        .filter(|v| *v > 0.0)
+        .sum();
+    (0.0, (prefix / total).clamp(0.0, 1.0))
+}
+
+/// Map the revealed prefix of a run into render-target UV coordinates,
+/// including the horizontal padding used when rendering the upright RT.
+/// Returns `(u0, u1, draw_width_px)`.
+pub fn italic_prefix_uv(
+    advances: &[f32],
+    revealed_glyphs: usize,
+    rt_width: f32,
+    pad: f32,
+) -> (f32, f32, f32) {
+    if rt_width <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let prefix: f32 = advances
+        .iter()
+        .take(revealed_glyphs.min(advances.len()))
+        .copied()
+        .filter(|v| *v > 0.0)
+        .sum();
+    let u0 = (pad / rt_width).clamp(0.0, 1.0);
+    let u1 = ((pad + prefix) / rt_width).clamp(0.0, 1.0);
+    (u0, u1.max(u0), prefix.max(0.0))
+}
+
+/// Horizontal shear offset for faux italic at a given y. The pivot is the
+/// text baseline: `y == baseline` has zero offset, above shifts right, below
+/// shifts left, so italic runs align with their layout origin.
+pub fn italic_shear_offset(y: f32, baseline: f32, skew: f32) -> f32 {
+    skew * (baseline - y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,5 +596,38 @@ mod tests {
         assert_eq!(cache.insert("c".into()), Some("b".into()));
         cache.clear();
         assert!(cache.is_empty());
+    }
+    #[test]
+    fn prefix_uv_range_is_exact_at_glyph_boundaries() {
+        let advances = [10.0, 20.0, 30.0, 40.0];
+        assert_eq!(revealed_prefix_uv(&advances, 0), (0.0, 0.0));
+        assert_eq!(revealed_prefix_uv(&advances, 1), (0.0, 0.1));
+        assert_eq!(revealed_prefix_uv(&advances, 2), (0.0, 0.3));
+        assert_eq!(revealed_prefix_uv(&advances, 99), (0.0, 1.0));
+        assert_eq!(revealed_prefix_uv(&[], 1), (0.0, 0.0));
+    }
+    #[test]
+    fn italic_prefix_uv_maps_pad_into_rt_coordinates() {
+        // RT width = PAD(4) + text(100) + PAD(4) = 108.
+        let advances = [25.0, 25.0, 50.0];
+        assert_eq!(
+            italic_prefix_uv(&advances, 0, 108.0, 4.0),
+            (4.0 / 108.0, 4.0 / 108.0, 0.0)
+        );
+        let (u0, u1, w) = italic_prefix_uv(&advances, 1, 108.0, 4.0);
+        assert!((u0 - 4.0 / 108.0).abs() < 1e-6);
+        assert!((u1 - 29.0 / 108.0).abs() < 1e-6, "u1={u1}");
+        assert_eq!(w, 25.0);
+        let (_, u1, w) = italic_prefix_uv(&advances, 3, 108.0, 4.0);
+        assert!((u1 - 104.0 / 108.0).abs() < 1e-6);
+        assert_eq!(w, 100.0);
+    }
+    #[test]
+    fn italic_shear_has_zero_offset_at_baseline() {
+        assert_eq!(italic_shear_offset(40.0, 40.0, 0.24), 0.0);
+        assert!(italic_shear_offset(20.0, 40.0, 0.24) > 0.0);
+        assert!(italic_shear_offset(60.0, 40.0, 0.24) < 0.0);
+        assert!((italic_shear_offset(20.0, 40.0, 0.24) - 4.8).abs() < 1e-6);
+        assert!((italic_shear_offset(60.0, 40.0, 0.24) + 4.8).abs() < 1e-6);
     }
 }
