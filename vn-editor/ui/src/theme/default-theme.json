@@ -1001,6 +1001,7 @@
       "auto_delay_unit": "s",
       "decimal_separator": ".",
       "fullscreen": "Fullscreen",
+      "fullscreen_web_hint": "Use F11 / browser fullscreen",
       "skip_after_choices": "Skip after choices",
       "reduce_motion": "Reduce motion",
       "text_scale": "Text scale",
