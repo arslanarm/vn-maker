@@ -10,6 +10,9 @@ use std::collections::HashMap;
 #[path = "rollback.rs"]
 mod rollback;
 
+#[path = "hotspots_ui.rs"]
+mod hotspots_ui;
+
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
@@ -302,6 +305,8 @@ async fn run_loaded(
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             menu_input(menu, story.backlog().len(), &theme, &layout)
+        } else if story.current_hotspots().is_some() {
+            hotspots_ui::input(&mut story, &theme, &layout)
         } else {
             story_input(
                 &mut ui.story_screen,
@@ -784,6 +789,7 @@ enum Intent {
     QuickSave,
     QuickLoad,
     CloseMenu,
+    HotspotAct(usize),
 }
 
 fn open_title(store: &Store) -> Menu {
@@ -1479,6 +1485,24 @@ fn apply<'a>(
 ) {
     match intent {
         Intent::None => {}
+        Intent::HotspotAct(index) => {
+            if let Err(error) = story.choose_hotspot(index) {
+                ui.say(error.to_string());
+                return;
+            }
+            ui.story_screen = StoryScreen::Blank;
+            pump(
+                story,
+                bundle,
+                &mut ui.story_screen,
+                audio,
+                persistent,
+                &mut ui.dirty_persistent,
+                fonts,
+                theme,
+                layout,
+            );
+        }
         Intent::Rollback => {
             rollback::step(false, story, ui, audio, persistent, fonts, theme, layout);
         }
@@ -3595,6 +3619,7 @@ fn draw_world(
         get_frame_time() as f64 * 1000.0,
         effects_instant_flag(),
     );
+    hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
 
     match screen {
         StoryScreen::Line(dialogue) => {

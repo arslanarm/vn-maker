@@ -1,0 +1,561 @@
+//! Runtime glue for the hotspots/investigation screen. Modal state lives here;
+//! geometry/timers come from `crate::hotspots`.
+
+use super::*;
+use crate::hotspots::{self, HintTimer, Rect, ScreenShape, ViewDirection};
+use vn_core::story::HotspotViewInfo;
+
+thread_local! {
+    static STATE: RefCell<HotspotUi> = RefCell::new(HotspotUi::default());
+}
+
+#[derive(Default)]
+struct HotspotUi {
+    fingerprint: String,
+    focus: Option<usize>,
+    hovered: Option<usize>,
+    hint: HintTimer,
+    hide_markers: bool,
+    fresh: bool,
+}
+
+fn fingerprint(story: &Story) -> String {
+    let pending = story.state().pending_hotspots.as_ref();
+    match pending {
+        Some(p) => format!(
+            "{}:{}:{:?}:{:?}",
+            p.scene, p.step, p.current_view, p.step_id
+        ),
+        None => String::new(),
+    }
+}
+
+/// Modal input for a pending hotspots step. Direct view switches are applied
+/// here; activating a hotspot returns an Intent handled by the runtime pump.
+pub(super) fn input(story: &mut Story, theme: &Theme, layout: &UiLayout) -> Intent {
+    let Some(list) = story.current_hotspots() else {
+        return Intent::None;
+    };
+    let fp = fingerprint(story);
+    STATE.with(|cell| {
+        let mut st = cell.borrow_mut();
+        if st.fingerprint != fp {
+            st.fingerprint = fp;
+            st.focus = None;
+            st.hovered = None;
+            st.fresh = true;
+        }
+    });
+    if list.is_empty() {
+        return Intent::None;
+    }
+    let (mx, my) = mouse_position();
+    let hovered = STATE.with(|cell| {
+        let mut combined = shapes(story, theme, layout, &list);
+        combined.extend(target_shapes(story, theme, layout, &list));
+        hotspots::pick(&combined, &[], mx as f64, my as f64)
+            .and_then(|id| list.iter().position(|h| h.id == id))
+    });
+    STATE.with(|cell| {
+        let mut st = cell.borrow_mut();
+        st.hovered = hovered;
+        if let Some(i) = hovered {
+            st.focus = Some(i);
+        }
+        st.hint.tick(get_frame_time() as f64);
+        if is_key_pressed(KeyCode::H) {
+            st.hide_markers = !st.hide_markers;
+        }
+    });
+    // View switching (Left/Right cycle; Up/Down may follow nav links).
+    if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Right) {
+        let views = views_of(story);
+        if views.len() > 1 {
+            let cur = current_view_index(story, &views);
+            let dir = if is_key_pressed(KeyCode::Left) {
+                ViewDirection::Prev
+            } else {
+                ViewDirection::Next
+            };
+            if let Some(next) = hotspots::cycle_view(cur, views.len(), dir) {
+                let _ = story.switch_view(&views[next]);
+                camera_snap(story.visual().camera);
+                return Intent::None;
+            }
+        }
+    }
+    if is_key_pressed(KeyCode::Tab) {
+        let delta = if is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift) {
+            -1
+        } else {
+            1
+        };
+        STATE.with(|cell| {
+            let mut st = cell.borrow_mut();
+            st.focus = hotspots::cycle_focus(st.focus, list.len(), delta);
+        });
+    }
+    if is_key_pressed(KeyCode::Down) {
+        STATE.with(|cell| {
+            let mut st = cell.borrow_mut();
+            st.focus = hotspots::cycle_focus(st.focus, list.len(), 1);
+        });
+    }
+    if is_key_pressed(KeyCode::Up) {
+        STATE.with(|cell| {
+            let mut st = cell.borrow_mut();
+            st.focus = hotspots::cycle_focus(st.focus, list.len(), -1);
+        });
+    }
+    // Hint button.
+    let hint_rect = hint_button_rect(theme, layout);
+    let clicked_hint = clicked_rect(hint_rect);
+    let want_hint =
+        clicked_hint || is_key_pressed(KeyCode::F1) || quick_hint_clicked(theme, layout);
+    if want_hint {
+        trigger_hint(story, theme);
+    }
+    // Activate hovered/focused hotspot.
+    let activate = is_key_pressed(KeyCode::Enter)
+        || is_key_pressed(KeyCode::KpEnter)
+        || is_key_pressed(KeyCode::Space)
+        || is_mouse_button_pressed(MouseButton::Left);
+    if activate {
+        let index = if is_mouse_button_pressed(MouseButton::Left) && !clicked_hint {
+            hovered
+        } else {
+            STATE.with(|cell| cell.borrow().focus)
+        };
+        if let Some(i) = index {
+            if i < list.len() {
+                return Intent::HotspotAct(i);
+            }
+        }
+    }
+    Intent::None
+}
+
+fn quick_hint_clicked(theme: &Theme, layout: &UiLayout) -> bool {
+    let buttons = quick_buttons(theme);
+    let rects = quick_menu_rects(theme, layout);
+    if let Some(i) = clicked(&rects) {
+        if let Some(b) = buttons.get(i) {
+            return b.action == QuickAction::Hint;
+        }
+    }
+    false
+}
+
+fn trigger_hint(story: &mut Story, theme: &Theme) {
+    let Some(key) = story.hint_target() else {
+        return;
+    };
+    let current = story
+        .state()
+        .pending_hotspots
+        .as_ref()
+        .and_then(|p| p.current_view.clone());
+    if key.view_id.is_some() && key.view_id != current {
+        if let Some(view) = key.view_id.clone() {
+            let _ = story.switch_view(&view);
+            camera_snap(story.visual().camera);
+        }
+    }
+    STATE.with(|cell| {
+        cell.borrow_mut().hint.trigger(
+            key,
+            theme.hotspots.hint_seconds,
+            theme.hotspots.hint_cooldown_seconds,
+        );
+    });
+}
+
+fn clicked_rect(rect: Rect) -> bool {
+    if !is_mouse_button_pressed(MouseButton::Left) {
+        return false;
+    }
+    let (mx, my) = mouse_position();
+    rect.contains(mx as f64, my as f64)
+}
+
+fn hint_button_rect(theme: &Theme, layout: &UiLayout) -> Rect {
+    let h = &theme.hotspots.hint_button;
+    let size = layout.w(h.size) as f64;
+    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
+    Rect {
+        x: h.position.x * sw - size / 2.0,
+        y: h.position.y * sh - size / 2.0,
+        w: size,
+        h: size,
+    }
+}
+
+fn views_of(story: &Story) -> Vec<String> {
+    let Some(p) = story.state().pending_hotspots.as_ref() else {
+        return Vec::new();
+    };
+    let Some(scene) = story.project().scene(&p.scene) else {
+        return Vec::new();
+    };
+    match scene.steps.get(p.step) {
+        Some(vn_core::Step::Hotspots { views, .. }) => views.iter().map(|v| v.id.clone()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn current_view_index(story: &Story, views: &[String]) -> usize {
+    let cur = story
+        .state()
+        .pending_hotspots
+        .as_ref()
+        .and_then(|p| p.current_view.as_deref());
+    views
+        .iter()
+        .position(|v| Some(v.as_str()) == cur)
+        .unwrap_or(0)
+}
+
+fn shapes(
+    story: &Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    list: &[HotspotViewInfo],
+) -> Vec<(String, ScreenShape)> {
+    let _ = theme;
+    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
+    let (tex_w, tex_h) = background_dims(story, layout);
+    let cam = story.visual().camera;
+    let mut out = Vec::new();
+    for h in list {
+        if let Some(area) = &h.area {
+            let shape = hotspots::area_to_screen(area, cam, tex_w, tex_h, sw, sh);
+            out.push((h.id.clone(), shape));
+        }
+    }
+    out
+}
+
+fn target_shapes(
+    story: &Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    list: &[HotspotViewInfo],
+) -> Vec<(String, ScreenShape)> {
+    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
+    let mut out = Vec::new();
+    for h in list {
+        let Some(target) = &h.target else {
+            continue;
+        };
+        let rect = match target {
+            vn_core::model::HotspotTarget::Sprite { character } => {
+                sprite_rect(story, theme, layout, character)
+            }
+            vn_core::model::HotspotTarget::Insert { insert } => {
+                insert_rect(story, theme, layout, insert)
+            }
+        };
+        if let Some(r) = rect {
+            let _ = (sw, sh);
+            out.push((h.id.clone(), ScreenShape::Rect(r)));
+        }
+    }
+    out
+}
+
+fn background_dims(story: &Story, layout: &UiLayout) -> (f64, f64) {
+    let _ = story;
+    (layout.window_w as f64, layout.window_h as f64)
+}
+
+fn sprite_rect(story: &Story, theme: &Theme, layout: &UiLayout, character: &str) -> Option<Rect> {
+    let sprite = story.visual().sprites.get(character)?;
+    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
+    let height = sh as f32 * 0.8;
+    let width = height * 0.5;
+    let x = match sprite.position {
+        Position::Preset(PositionPreset::Left) => (sw as f32) * 0.18 - width / 2.0,
+        Position::Preset(PositionPreset::Center) => (sw as f32) * 0.5 - width / 2.0,
+        Position::Preset(PositionPreset::Right) => (sw as f32) * 0.82 - width / 2.0,
+        Position::Free { x } => (sw as f32) * x as f32 - width / 2.0,
+    };
+    let y = (sh as f32) * 0.92 - height;
+    let _ = theme;
+    Some(Rect {
+        x: x as f64,
+        y: y as f64,
+        w: width as f64,
+        h: height as f64,
+    })
+}
+
+fn insert_rect(story: &Story, theme: &Theme, layout: &UiLayout, id: &str) -> Option<Rect> {
+    let state = story.visual().inserts.get(id)?;
+    let _ = theme;
+    let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
+    let w = state.width * sw as f64;
+    let h = state.height.map(|h| h * sh as f64).unwrap_or(w * 0.5);
+    Some(Rect {
+        x: state.position.x * sw as f64 - w / 2.0,
+        y: state.position.y * sh as f64 - h / 2.0,
+        w,
+        h,
+    })
+}
+
+/// Draw markers/hint/progress/nav/tooltip over the world for a pending step.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw(
+    story: &Story,
+    theme: &Theme,
+    layout: &UiLayout,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    sw: f32,
+    sh: f32,
+) {
+    let Some(list) = story.current_hotspots() else {
+        return;
+    };
+    if list.is_empty() {
+        return;
+    }
+    let (show_all, hide, hovered, focus, hint_target) = STATE.with(|cell| {
+        let mut st = cell.borrow_mut();
+        let fp = fingerprint(story);
+        if st.fingerprint != fp {
+            st.fingerprint = fp;
+            st.focus = None;
+            st.hovered = None;
+            st.fresh = true;
+        }
+        (
+            is_key_down(KeyCode::Space),
+            st.hide_markers && !st.fresh,
+            st.hovered,
+            st.focus,
+            st.hint.target().cloned(),
+        )
+    });
+    STATE.with(|cell| cell.borrow_mut().fresh = false);
+    if hide {
+        return;
+    }
+    let shapes = shapes(story, theme, layout, &list);
+    let targets = target_shapes(story, theme, layout, &list);
+    let styles = &theme.hotspots;
+    for (i, h) in list.iter().enumerate() {
+        let is_hover = hovered == Some(i);
+        let is_focus = focus == Some(i);
+        let is_hint = hint_target.as_ref().is_some_and(|k| {
+            k.hotspot_id == h.id && (k.view_id == h.view_id || k.view_id.is_none())
+        });
+        let visible_marker = show_all || is_hover || is_focus || is_hint;
+        if !visible_marker {
+            continue;
+        }
+        let shape = shapes
+            .iter()
+            .find(|(id, _)| id == &h.id)
+            .map(|(_, s)| s.clone())
+            .or_else(|| {
+                targets
+                    .iter()
+                    .find(|(id, _)| id == &h.id)
+                    .map(|(_, s)| s.clone())
+            });
+        let Some(shape) = shape else { continue };
+        let style = if is_hint {
+            &styles.focus
+        } else if is_hover || is_focus {
+            &styles.focus
+        } else {
+            &styles.highlight
+        };
+        let fill = style
+            .fill
+            .as_deref()
+            .or(styles.outline.fill.as_deref())
+            .map(theme_color);
+        let outline = style
+            .outline
+            .as_deref()
+            .map(theme_color)
+            .unwrap_or_else(|| theme_color(&styles.outline.color));
+        draw_shape(&shape, fill, style.opacity, outline, styles.outline.width);
+        if is_hover {
+            if let Some(img) = h.hover_image.as_deref().or(styles.hover_image.as_deref()) {
+                if let (Some(tex), ScreenShape::Rect(r)) = (textures.get(bundle, img), &shape) {
+                    draw_texture_ex(
+                        &tex,
+                        r.x as f32,
+                        r.y as f32,
+                        Color::new(1.0, 1.0, 1.0, style.opacity as f32),
+                        DrawTextureParams {
+                            dest_size: Some(vec2(r.w as f32, r.h as f32)),
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+            if let Some(text) = h.tooltip.as_deref() {
+                let (mx, my) = mouse_position();
+                draw_tooltip(text, mx, my, theme, layout, fonts);
+            }
+        }
+    }
+    // Hint button fallback text.
+    let hr = hint_button_rect(theme, layout);
+    let hint = &styles.hint_button;
+    let enabled = STATE.with(|c| c.borrow().hint.can_trigger());
+    let bg = style_or(&hint.style);
+    let (alpha, color) = if enabled {
+        (1.0, theme_color(&bg))
+    } else {
+        (0.5, theme_color(&bg))
+    };
+    draw_rectangle(
+        hr.x as f32,
+        hr.y as f32,
+        hr.w as f32,
+        hr.h as f32,
+        with_opacity(color, alpha * hint.opacity),
+    );
+    let fs = (hr.h * 0.5) as u16;
+    let dims = measure_text(&hint.fallback, Some(&fonts.ui), fs, 1.0);
+    draw_text_ex(
+        &hint.fallback,
+        (hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0),
+        (hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0),
+        TextParams {
+            font: Some(&fonts.ui),
+            font_size: fs,
+            color: WHITE,
+            ..Default::default()
+        },
+    );
+    // Progress only for all_required.
+    if let (true, Some((done, total))) = (styles.progress.show, story.hotspot_progress()) {
+        let text = hotspots::progress_text(&styles.progress.format, done, total);
+        let size = layout.font_size(styles.progress.style.size);
+        let p = styles.progress.position;
+        let x = p.x * sw as f64;
+        let y = p.y * sh as f64;
+        draw_text_ex(
+            &text,
+            x as f32,
+            y as f32,
+            TextParams {
+                font: Some(&fonts.ui),
+                font_size: size,
+                color: theme_color(&styles.progress.style.color),
+                ..Default::default()
+            },
+        );
+    }
+    // View nav arrows (simple chevrons when no image).
+    let views = views_of(story);
+    if views.len() > 1 {
+        for (dir, label) in [(ViewDirection::Prev, "<"), (ViewDirection::Next, ">")] {
+            let frac = match dir {
+                ViewDirection::Prev => 0.04,
+                ViewDirection::Next => 0.96,
+            };
+            let size = layout.w(56.0);
+            let x = frac * sw - size / 2.0;
+            let y = sh * 0.5 - size / 2.0;
+            draw_text_ex(
+                label,
+                x + size * 0.3,
+                y + size * 0.7,
+                TextParams {
+                    font: Some(&fonts.ui),
+                    font_size: (size * 0.7) as u16,
+                    color: WHITE,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}
+
+fn style_or(style: &vn_core::theme::ButtonStyle) -> String {
+    style.normal.color.clone()
+}
+
+fn draw_shape(shape: &ScreenShape, fill: Option<Color>, opacity: f64, outline: Color, width: f64) {
+    match shape {
+        ScreenShape::Rect(r) => {
+            if let Some(c) = fill {
+                draw_rectangle(
+                    r.x as f32,
+                    r.y as f32,
+                    r.w as f32,
+                    r.h as f32,
+                    with_opacity(c, opacity),
+                );
+            }
+            draw_rectangle_lines(
+                r.x as f32,
+                r.y as f32,
+                r.w as f32,
+                r.h as f32,
+                width as f32,
+                outline,
+            );
+        }
+        ScreenShape::Polygon(points) => {
+            if let Some(c) = fill {
+                if points.len() >= 3 {
+                    let (x0, y0) = points[0];
+                    for w in points.windows(2) {
+                        draw_triangle(
+                            vec2(x0 as f32, y0 as f32),
+                            vec2(w[0].0 as f32, w[0].1 as f32),
+                            vec2(w[1].0 as f32, w[1].1 as f32),
+                            with_opacity(c, opacity),
+                        );
+                    }
+                }
+            }
+            for i in 0..points.len() {
+                let a = points[i];
+                let b = points[(i + 1) % points.len()];
+                draw_line(
+                    a.0 as f32,
+                    a.1 as f32,
+                    b.0 as f32,
+                    b.1 as f32,
+                    width as f32,
+                    outline,
+                );
+            }
+        }
+    }
+}
+
+fn draw_tooltip(text: &str, x: f32, y: f32, theme: &Theme, layout: &UiLayout, fonts: &FontRoles) {
+    let ts = &theme.hotspots.tooltip;
+    let size = layout.font_size(ts.style.size);
+    let dims = measure_text(text, Some(&fonts.ui), size, 1.0);
+    let pad = 8.0;
+    let w = dims.width + pad * 2.0;
+    let h = dims.height + pad * 2.0;
+    let bx = (x + 14.0).min(layout.window_w as f32 - w);
+    let by = (y + 18.0).min(layout.window_h as f32 - h);
+    if let Some(bg) = ts.background.as_deref() {
+        draw_rectangle(bx, by, w, h, with_opacity(theme_color(bg), ts.opacity));
+    }
+    draw_text_ex(
+        text,
+        bx + pad,
+        by + pad + dims.height,
+        TextParams {
+            font: Some(&fonts.ui),
+            font_size: size,
+            color: theme_color(&ts.style.color),
+            ..Default::default()
+        },
+    );
+}
