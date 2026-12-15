@@ -242,7 +242,7 @@
           "volume.mute_all"
         ],
         "tab": "sound",
-        "title_key": "options.group.volume"
+        "title_key": "options.group.effects_voice"
       }
     ],
     "tabs": {
@@ -444,6 +444,7 @@
       "fullscreen": "Полный экран",
       "group_accessibility": "Доступность",
       "group_display": "Отображение",
+      "group_effects_voice": "Эффекты и голос",
       "group_text": "Текст",
       "group_volume": "Громкость",
       "instant": "Мгновенно",

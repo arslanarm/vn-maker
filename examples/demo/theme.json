@@ -210,7 +210,8 @@
       "group_display": "Отображение",
       "group_text": "Текст",
       "group_accessibility": "Доступность",
-      "group_volume": "Громкость"
+      "group_volume": "Громкость",
+      "group_effects_voice": "Эффекты и голос"
     },
     "toasts": {
       "quick_saved": "Быстро сохранено",
@@ -506,7 +507,7 @@
       {
         "id": "sound-b",
         "tab": "sound",
-        "title_key": "options.group.volume",
+        "title_key": "options.group.effects_voice",
         "column": 1,
         "items": [
           "volume.sound",

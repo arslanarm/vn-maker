@@ -256,6 +256,9 @@ pub fn tab_label(theme: &Theme, key: &str) -> String {
         "options.group.text" => s.group_text.clone(),
         "options.group.accessibility" => s.group_accessibility.clone(),
         "options.group.volume" => s.group_volume.clone(),
+        "options.group.effects_voice" | "options.tab.effects_voice" => {
+            s.group_effects_voice.clone()
+        }
         other => other.rsplit('.').next().unwrap_or(other).to_string(),
     }
 }
@@ -366,7 +369,7 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
                     };
                     let compact = row.h < layout.h(56.0);
                     let label_size = if compact {
-                        layout.font_size(20.0).min((row.h * 0.42).max(9.0) as u16)
+                        layout.font_size(18.0).min((row.h * 0.40).max(9.0) as u16)
                     } else {
                         layout.font_size(20.0)
                     };
@@ -375,11 +378,11 @@ pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> 
                     } else {
                         layout.font_size(18.0)
                     };
-                    let pad_top = if compact { row.h * 0.12 } else { layout.h(5.0) };
                     rows.push(RowGeometry {
                         setting: def,
                         rect: row,
-                        label_baseline: row.y + pad_top + label_size as f32 * 0.8,
+                        // Visually centred vertically (matches checkbox/value row).
+                        label_baseline: row.y + row.h * 0.5 + label_size as f32 * 0.3,
                         label_size,
                         value_size,
                         column,
@@ -643,5 +646,37 @@ mod tests {
         assert!(!away.armed);
         let cancel = crate::ui_blocks::step_button_pointer(true, true, false, false, true, false);
         assert!(!cancel.activate, "released after leaving does not activate");
+    }
+
+    #[test]
+    fn labels_are_vertically_centred_and_clear_slider_track_and_knob() {
+        use vn_core::theme::SliderStyle;
+        let theme = theme_with(None);
+        let style = SliderStyle::default();
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            let lay = layout(w, h);
+            let (tabs, _, _) = resolve_layout(&theme);
+            for tab in 0..tabs.len() {
+                let g = options_geometry(&theme, &lay, tab);
+                for grp in &g.groups {
+                    for r in &grp.rows {
+                        let label_top = r.label_baseline - r.label_size as f32 * 0.8;
+                        let label_bottom = r.label_baseline + r.label_size as f32 * 0.2;
+                        assert!(label_top >= r.rect.y && label_bottom <= r.rect.y + r.rect.h);
+                        let center = r.rect.y + r.rect.h * 0.5;
+                        assert!(
+                            (r.label_baseline - r.label_size as f32 * 0.3 - center).abs() < 0.01,
+                            "label should be vertically centred"
+                        );
+                        if r.setting.kind == SettingKind::Slider {
+                            let sl = crate::ui_blocks::slider_geometry(r.rect, &style, 0.0, &lay);
+                            assert!(label_bottom <= sl.track.y, "label overlaps track");
+                            assert!(label_bottom <= sl.knob.y, "label overlaps knob");
+                            assert!(sl.track.y + sl.track.h <= r.rect.y + r.rect.h + 1e-3);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
