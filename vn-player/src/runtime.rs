@@ -7498,15 +7498,6 @@ fn draw_text_spec(
     );
 }
 
-fn tab_label(key: &str) -> String {
-    let last = key.rsplit('.').next().unwrap_or(key);
-    let mut chars = last.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
-}
-
 fn chrome_label(theme: &Theme, key: &str) -> String {
     match key {
         "menu.tab" => theme.strings.menu.back.chars().take(6).collect(),
@@ -8411,27 +8402,6 @@ fn draw_slots_overlay(
 // Settings sliders
 // ---------------------------------------------------------------------------
 
-fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
-    let strings = &theme.strings;
-    [
-        strings.settings.text_speed.clone(),
-        strings.settings.auto_advance.clone(),
-        strings.settings.auto_delay.clone(),
-        strings.settings.skip_unread.clone(),
-        strings.settings.music_volume.clone(),
-        strings.settings.sound_volume.clone(),
-        strings.settings.master_volume.clone(),
-        strings.settings.voice_volume.clone(),
-        strings.settings.mute_all.clone(),
-        strings.settings.reduce_motion.clone(),
-        strings.settings.typeface.clone(),
-        strings.settings.fullscreen.clone(),
-        strings.settings.skip_after_choices.clone(),
-        strings.settings.text_scale.clone(),
-        strings.menu.back.clone(),
-    ]
-}
-
 fn settings_geometry(theme: &Theme, layout: &UiLayout) -> crate::ui_blocks::SettingsGeometry {
     crate::ui_blocks::settings_geometry(
         layout.area,
@@ -8475,19 +8445,6 @@ fn settings_tab_index(count: usize) -> usize {
 }
 
 /// Horizontal slider track inside each settings row.
-fn settings_track_rects(theme: &Theme, layout: &UiLayout, rows: &[Rect]) -> Vec<Rect> {
-    rows.iter()
-        .map(|row| {
-            let g = crate::ui_blocks::slider_geometry(
-                area_of_rect(*row),
-                &theme.menus.slider,
-                0.0,
-                layout,
-            );
-            to_mq_rect(g.track)
-        })
-        .collect()
-}
 
 #[allow(clippy::too_many_arguments)]
 fn setting_label(theme: &Theme, index: usize) -> String {
