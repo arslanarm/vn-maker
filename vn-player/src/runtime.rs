@@ -5155,7 +5155,9 @@ fn draw_choice(
     let rects = choice_rects(theme, layout, options.len());
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
-        let state = if index == selected {
+        let state = if button_is_pressed(index) {
+            ButtonState::Pressed
+        } else if index == selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -5647,7 +5649,9 @@ fn draw_title(
                 *rect,
                 label,
                 &theme.title.button,
-                if index == selected {
+                if button_is_pressed(index) {
+                    ButtonState::Pressed
+                } else if index == selected {
                     ButtonState::Hover
                 } else {
                     ButtonState::Normal
@@ -5830,13 +5834,16 @@ fn draw_list_item(
     label: &str,
     enabled: bool,
     selected: bool,
+    pressed: bool,
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let state = if selected && enabled {
+    let state = if pressed && enabled {
+        ButtonState::Pressed
+    } else if selected && enabled {
         ButtonState::Hover
     } else {
         ButtonState::Normal
@@ -5894,6 +5901,7 @@ fn draw_item_list(
             label,
             *enabled,
             index == selected && *enabled,
+            button_is_pressed(index),
             theme,
             fonts,
             layout,
@@ -6573,7 +6581,9 @@ fn draw_slots_overlay(
             }
             continue;
         };
-        let state = if index == selected {
+        let state = if button_is_pressed(index) {
+            ButtonState::Pressed
+        } else if index == selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -6841,7 +6851,9 @@ fn draw_settings(
         let label = &labels[index];
         let row = rows[index];
         let is_selected = index == selected;
-        let state = if is_selected {
+        let state = if button_is_pressed(index) {
+            ButtonState::Pressed
+        } else if is_selected {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -7189,7 +7201,7 @@ fn draw_quick_menu(
         let hovered_now = mouse_position_opt()
             .map(|(x, y)| point_in_rect(x, y, rect))
             .unwrap_or(false);
-        let state = if active {
+        let state = if button_is_pressed(index) || active {
             ButtonState::Pressed
         } else if hovered_now {
             ButtonState::Hover
