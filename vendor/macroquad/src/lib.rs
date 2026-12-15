@@ -35,6 +35,7 @@
 //!     }
 //! }
 //!```
+#![allow(warnings)]
 
 use miniquad::*;
 
