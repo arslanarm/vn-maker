@@ -531,8 +531,8 @@ pub(super) fn draw(
     let dims = measure_text(&hint.fallback, Some(&fonts.ui), fs, 1.0);
     draw_text_ex(
         &hint.fallback,
-        (hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0),
-        (hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0),
+        hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0,
+        hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0,
         TextParams {
             font: Some(&fonts.ui),
             font_size: fs,
