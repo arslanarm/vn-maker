@@ -683,6 +683,9 @@ pub fn preview_start(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     start_scene: String,
+    project_json: String,
+    theme_json: Option<String>,
+    screens_json: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
     let templates = crate::templates::for_app_or_error(&app)
@@ -699,28 +702,11 @@ pub fn preview_start(
         });
         let _ = app.emit("preview://warning", PreviewWarningPayload { message });
     }
-    let (project, theme, screens) = {
-        let active = state.active.lock().unwrap();
-        let Some(active) = active.as_ref() else {
-            return Err(CommandError::new("not_found", "No project is open."));
-        };
-        (
-            active.project.clone(),
-            active.theme.clone(),
-            active.screens.clone(),
-        )
-    };
-    let theme_json = theme
-        .as_ref()
-        .map(|theme| theme.to_json())
-        .transpose()
-        .map_err(|error| CommandError::new("validation", error.to_string()))?;
-    let screens_json = screens
-        .as_ref()
-        .filter(|screens| !screens.is_empty())
-        .map(|screens| screens.to_json())
-        .transpose()
-        .map_err(|error| CommandError::new("validation", error.to_string()))?;
+    // Pack the editor's current (possibly unsaved) snapshot, exactly like the
+    // Screens preview: nothing is written to the project folder.
+    let project: Project = serde_json::from_str(&project_json).map_err(|error| {
+        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+    })?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
