@@ -4228,6 +4228,13 @@ impl<'a> Validator<'a> {
         for (field, value) in fields {
             self.string_limit(&format!("strings.{field}"), value, 200);
         }
+        if !strings.toasts.achievement.contains("{title}") {
+            self.error(
+                IssueKind::ThemeValue,
+                "strings.toasts.achievement",
+                "toasts.achievement must contain the {title} placeholder.".into(),
+            );
+        }
     }
 
     fn string_limit(&mut self, field: &str, value: &str, max: usize) {

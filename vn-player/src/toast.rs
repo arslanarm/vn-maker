@@ -5,8 +5,9 @@ use std::collections::VecDeque;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToastItem {
-    pub title: String,
+    pub text: String,
     pub icon: Option<String>,
+    pub shortenable: bool,
 }
 
 #[derive(Default)]
@@ -21,8 +22,12 @@ impl ToastQueue {
         Self::default()
     }
 
-    pub fn push(&mut self, title: String, icon: Option<String>) {
-        self.pending.push_back(ToastItem { title, icon });
+    pub fn push(&mut self, text: String, icon: Option<String>, shortenable: bool) {
+        self.pending.push_back(ToastItem {
+            text,
+            icon,
+            shortenable,
+        });
     }
 
     pub fn current(&self) -> Option<&ToastItem> {
@@ -57,7 +62,7 @@ impl ToastQueue {
                 self.deadline = now + seconds.max(0.0);
             }
         }
-        if shorten && self.current.is_some() {
+        if shorten && self.current.as_ref().is_some_and(|item| item.shortenable) {
             let remaining = self.deadline - now;
             if remaining > short {
                 self.deadline = now + short.max(0.0);
@@ -73,47 +78,71 @@ mod tests {
     #[test]
     fn two_unlocks_show_two_toasts_in_order() {
         let mut q = ToastQueue::new();
-        q.push("met".into(), None);
-        q.push("five".into(), Some("icon.png".into()));
+        q.push("Achievement unlocked: met".into(), None, true);
+        q.push(
+            "Achievement unlocked: five".into(),
+            Some("icon.png".into()),
+            true,
+        );
         q.tick(0.0, 3.0, 1.0, false);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("met"));
+        assert_eq!(
+            q.current().map(|t| t.text.as_str()),
+            Some("Achievement unlocked: met")
+        );
         q.tick(1.0, 3.0, 1.0, false);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("met"));
+        assert_eq!(
+            q.current().map(|t| t.text.as_str()),
+            Some("Achievement unlocked: met")
+        );
         q.tick(3.0, 3.0, 1.0, false);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("five"));
+        assert_eq!(
+            q.current().map(|t| t.text.as_str()),
+            Some("Achievement unlocked: five")
+        );
         assert_eq!(
             q.current().and_then(|t| t.icon.as_deref()),
             Some("icon.png")
         );
         q.tick(5.0, 3.0, 1.0, false);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("five"));
+        assert_eq!(
+            q.current().map(|t| t.text.as_str()),
+            Some("Achievement unlocked: five")
+        );
         q.tick(6.0, 3.0, 1.0, false);
         assert!(q.current().is_none());
     }
 
     #[test]
-    fn skip_or_ctrl_shortens_but_does_not_suppress() {
+    fn skip_or_ctrl_shortens_unlock_but_does_not_suppress() {
         let mut q = ToastQueue::new();
-        q.push("met".into(), None);
-        q.push("five".into(), None);
+        q.push("met".into(), None, true);
+        q.push("five".into(), None, true);
         q.tick(0.0, 3.0, 1.0, true);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("met"));
+        assert_eq!(q.current().map(|t| t.text.as_str()), Some("met"));
         assert!((q.remaining(0.0) - 1.0).abs() < 1e-9, "shortened to 1s");
         q.tick(1.0, 3.0, 1.0, true);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("five"));
+        assert_eq!(q.current().map(|t| t.text.as_str()), Some("five"));
         q.tick(2.0, 3.0, 1.0, true);
         assert!(q.current().is_none());
     }
 
     #[test]
-    fn regular_say_does_not_clear_achievement_queue() {
+    fn normal_toast_arriving_behind_achievement_is_shown_after_queue() {
         let mut q = ToastQueue::new();
-        q.push("first".into(), None);
+        q.push("Achievement unlocked: first".into(), None, true);
+        // Quick saved arrives while the achievement toast is showing.
+        q.push("Quick saved".into(), None, false);
         q.tick(0.0, 3.0, 1.0, false);
-        // Regular toast is a separate field in Ui; pushing another achievement
-        // stays queued behind the current one.
-        q.push("second".into(), None);
-        assert_eq!(q.current().map(|t| t.title.as_str()), Some("first"));
-        assert_eq!(q.pending.len(), 1);
+        assert_eq!(
+            q.current().map(|t| t.text.as_str()),
+            Some("Achievement unlocked: first")
+        );
+        q.tick(3.0, 3.0, 1.0, false);
+        assert_eq!(q.current().map(|t| t.text.as_str()), Some("Quick saved"));
+        assert!(!q.current().unwrap().shortenable);
+        q.tick(5.0, 3.0, 1.0, false);
+        assert_eq!(q.current().map(|t| t.text.as_str()), Some("Quick saved"));
+        q.tick(6.0, 3.0, 1.0, false);
+        assert!(q.current().is_none());
     }
 }

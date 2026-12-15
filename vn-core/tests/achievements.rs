@@ -121,3 +121,26 @@ fn playing_through_sets_variable_unlocks_once_and_save_load_keeps_global_unlock(
     assert!(newly_unlocked(&s, fresh.state(), &unlocked).is_empty());
     assert_eq!(resumed.advance(), vn_core::Event::End);
 }
+
+#[test]
+fn achievement_toast_string_requires_title_placeholder() {
+    let theme = vn_core::theme::Theme {
+        strings: vn_core::theme::Strings {
+            toasts: vn_core::theme::ToastStrings {
+                achievement: "Achievement unlocked".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let assets = vn_core::AssetIndex::default();
+    let issues = vn_core::theme::validate(&theme, &assets);
+    assert!(issues.iter().any(|i| {
+        i.field == "strings.toasts.achievement" && i.severity == vn_core::Severity::Error
+    }));
+    let ok = vn_core::theme::Theme::default();
+    assert!(!vn_core::theme::validate(&ok, &assets)
+        .iter()
+        .any(|i| i.field == "strings.toasts.achievement"));
+}
