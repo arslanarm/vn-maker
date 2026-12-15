@@ -2390,7 +2390,20 @@ fn pump(
     let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
 
     loop {
-        match story.advance() {
+        let was_examining = story.state().examine.is_some();
+        let event = story.advance();
+        if was_examining && story.state().examine.is_none() {
+            let cam = story.visual().camera;
+            match crate::hotspots::examine_camera_action(
+                theme.hotspots.examine_camera_return_transition,
+            ) {
+                crate::hotspots::ExamineCameraAction::Snap => camera_snap(cam),
+                crate::hotspots::ExamineCameraAction::Slide => {
+                    camera_animate(cam.zoom, cam.x, cam.y, 300, Easing::EaseInOut, false)
+                }
+            }
+        }
+        match event {
             Event::Background { transition, .. } => {
                 let has_bg_transition = transition.kind != vn_core::model::TransitionKind::None
                     && transition.duration_ms > 0.0;

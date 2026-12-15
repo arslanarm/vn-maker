@@ -232,6 +232,20 @@ impl HintTimer {
     }
 }
 
+/// Camera action after an inline examine ends (pure decision for tests).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExamineCameraAction {
+    Snap,
+    Slide,
+}
+
+pub fn examine_camera_action(ret: vn_core::theme::ExamineCameraReturn) -> ExamineCameraAction {
+    match ret {
+        vn_core::theme::ExamineCameraReturn::None => ExamineCameraAction::Snap,
+        vn_core::theme::ExamineCameraReturn::Slide => ExamineCameraAction::Slide,
+    }
+}
+
 /// All-required progress label (`{done}`/`{total}`), shown only by callers for
 /// `all_required` steps.
 pub fn progress_text(format: &str, done: usize, total: usize) -> String {
@@ -407,6 +421,19 @@ mod tests {
         assert_eq!(
             progress_text("Found {done} of {total}", 0, 3),
             "Found 0 of 3"
+        );
+    }
+
+    #[test]
+    fn examine_camera_return_maps_theme_to_snap_or_slide() {
+        use vn_core::theme::ExamineCameraReturn;
+        assert_eq!(
+            examine_camera_action(ExamineCameraReturn::None),
+            ExamineCameraAction::Snap
+        );
+        assert_eq!(
+            examine_camera_action(ExamineCameraReturn::Slide),
+            ExamineCameraAction::Slide
         );
     }
 }
