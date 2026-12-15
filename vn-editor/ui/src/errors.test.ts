@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorMessage, previewErrorInfo } from "./errors";
 import { setCurrentLocale } from "./i18n";
 
@@ -14,16 +14,26 @@ describe("errorMessage", () => {
     expect(errorMessage({ error: "wrapped failure" })).toBe("wrapped failure");
   });
 
-  it("never stringifies an unknown object to [object Object]", () => {
-    expect(errorMessage({ code: "io", details: { path: "/tmp/x" } })).toContain(
-      '"code":"io"',
-    );
-    expect(errorMessage({})).toBe("Something went wrong.");
-    const cyclic: Record<string, unknown> = {};
-    cyclic.self = cyclic;
-    expect(errorMessage(cyclic)).toBe("Something went wrong.");
-    expect(errorMessage(42)).toBe("42");
-    expect(errorMessage(null)).toBe("null");
+  it("never shows JSON or [object Object] for unknown objects", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const coded = { code: "io", details: { path: "/tmp/x" } };
+      expect(errorMessage(coded)).toBe("Something went wrong (code: io).");
+      expect(logged).toHaveBeenCalledWith(coded);
+      expect(errorMessage({})).toBe("Something went wrong.");
+      const cyclic: Record<string, unknown> = {};
+      cyclic.self = cyclic;
+      expect(errorMessage(cyclic)).toBe("Something went wrong.");
+      expect(logged).toHaveBeenLastCalledWith(cyclic);
+      expect(errorMessage([1, 2])).toBe("Something went wrong.");
+      expect(errorMessage(42)).toBe("42");
+      expect(errorMessage(null)).toBe("null");
+      setCurrentLocale("ru");
+      expect(errorMessage({ code: "io" })).toBe("Что-то пошло не так (код: io).");
+      expect(errorMessage({})).toBe("Что-то пошло не так.");
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

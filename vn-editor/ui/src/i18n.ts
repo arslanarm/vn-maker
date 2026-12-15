@@ -683,6 +683,7 @@ export const en = {
 
   "error.validator": "The validator returned an error.",
   "error.unknown": "Something went wrong.",
+  "error.unknownCode": "Something went wrong (code: {code}).",
   "error.openFirst": "Open a project first.",
   "error.mockBrowserFiles": "The mock imports browser files only.",
   "error.notFontOrLicence": "{name} is not a font or licence file.",
@@ -1777,6 +1778,7 @@ export const ru: Record<MessageKey, string> = {
 
   "error.validator": "Валидатор вернул ошибку.",
   "error.unknown": "Что-то пошло не так.",
+  "error.unknownCode": "Что-то пошло не так (код: {code}).",
   "error.openFirst": "Сначала откройте проект.",
   "error.mockBrowserFiles": "Демо-редактор импортирует только файлы из браузера.",
   "error.notFontOrLicence": "{name} — не файл шрифта или лицензии.",

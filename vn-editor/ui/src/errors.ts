@@ -20,15 +20,21 @@ export function errorMessage(error: unknown): string {
     if (typeof record.error === "string" && record.error.trim() !== "") {
       return record.error;
     }
-    try {
-      const json = JSON.stringify(record);
-      if (json && json !== "{}") return json;
-    } catch {
-      /* fall through */
-    }
+    // Unknown command errors stay out of the artist's way: log the full
+    // object for diagnostics and show a plain translated message.
+    console.error(error);
+    const code = typeof record.code === "string" && record.code.trim() !== ""
+      ? record.code.trim()
+      : null;
+    return code
+      ? t("error.unknownCode", { code })
+      : t("error.unknown");
   }
   if (error === null) return "null";
-  if (typeof error === "object") return t("error.unknown");
+  if (typeof error === "object") {
+    console.error(error);
+    return t("error.unknown");
+  }
   return String(error);
 }
 
