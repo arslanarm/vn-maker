@@ -32,6 +32,8 @@ pub mod inserts;
 pub mod player_transitions;
 pub mod rich_layout;
 #[cfg(feature = "runtime")]
+pub mod talk;
+#[cfg(feature = "runtime")]
 pub mod thumbnail;
 
 #[cfg(not(target_arch = "wasm32"))]
