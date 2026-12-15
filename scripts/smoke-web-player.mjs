@@ -6,7 +6,8 @@
 //   - demo: the normal theme;
 //   - demo-adv: theme-adv.json copied over theme.json (ADV + drawer).
 // Unpacks them to dist/smoke-web/ and serves them on 127.0.0.1 at SWARM_PORT_BASE
-// (or 4173 when unset). The script drives the real wasm player and waits on the
+// (or an OS-assigned free port when unset). The script drives the real wasm player
+// and waits on the
 // `?debug_state=1` state probe (window.__VN_DEBUG_STATE__), never fixed sleeps.
 //
 // Run from the repo root:  SWARM_PORT_BASE=22400 node scripts/smoke-web-player.mjs
@@ -22,7 +23,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORK = path.join(ROOT, "dist", "smoke-web");
 const TEMPLATES = path.join(ROOT, "dist", "templates");
 const TEMPLATE = path.join(TEMPLATES, "web");
-const PORT = Number(process.env.SWARM_PORT_BASE || "4173");
+const REQUESTED_PORT = process.env.SWARM_PORT_BASE ? Number(process.env.SWARM_PORT_BASE) : 0;
+if (!Number.isInteger(REQUESTED_PORT) || REQUESTED_PORT < 0 || REQUESTED_PORT > 65535) {
+  throw new Error("SWARM_PORT_BASE must be a port number between 0 and 65535");
+}
+let PORT = REQUESTED_PORT;
 const require = createRequire(import.meta.url);
 let chromium;
 try {
@@ -58,7 +63,7 @@ function prepare() {
     const zipName = fs.readdirSync(out).find((name) => name.endsWith("-web.zip"));
     if (!zipName) throw new Error("vn-export-cli produced no -web.zip");
     fs.mkdirSync(outDir, { recursive: true });
-    execFileSync("python3", ["-m", "zipfile", "-e", path.join(out, zipName), outDir], {
+    execFileSync("python3", ["-I", "-m", "zipfile", "-e", path.join(out, zipName), outDir], {
       stdio: "inherit",
     });
   };
@@ -370,6 +375,8 @@ async function runAdv(browser, consoleErrors) {
 async function main() {
   prepare();
   const server = await serve(WORK);
+  PORT = server.address().port;
+  if (REQUESTED_PORT === 0) console.log(`using free port ${PORT}`);
   const browser = await chromium.launch({
     args: [
       "--use-gl=angle",

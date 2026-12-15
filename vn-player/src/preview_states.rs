@@ -16,6 +16,20 @@ pub enum PreviewGameState {
     NothingToSkip,
 }
 
+impl From<crate::preview::PreviewState> for PreviewGameState {
+    fn from(state: crate::preview::PreviewState) -> Self {
+        use crate::preview::PreviewState as S;
+        match state {
+            S::Normal => Self::Normal,
+            S::Choice => Self::Choice,
+            S::End => Self::End,
+            S::NoQuicksave => Self::NoQuicksave,
+            S::EmptyBacklog => Self::EmptyBacklog,
+            S::NothingToSkip => Self::NothingToSkip,
+        }
+    }
+}
+
 impl PreviewGameState {
     pub const ALL: [PreviewGameState; 6] = [
         PreviewGameState::Normal,

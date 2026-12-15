@@ -5,9 +5,8 @@ export type PreviewGameState = "normal" | "choice" | "end" | "no_quicksave" | "e
 
 export const PREVIEW_SCREENS: PreviewScreenId[] = ["title", "settings", "save", "load", "extras", "help", "splash", "game"];
 export const PREVIEW_GAME_STATES: PreviewGameState[] = ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip"];
-// Runtime preview currently reaches normal and no_quicksave; the other states
-// are still accepted by the player query parser but fall back to normal.
-export const SUPPORTED_GAME_STATES: PreviewGameState[] = ["normal", "no_quicksave"];
+// All six in-game preview states are implemented by the player runtime.
+export const SUPPORTED_GAME_STATES: PreviewGameState[] = PREVIEW_GAME_STATES;
 
 export function screenForGroup(group: ThemeGroupId): PreviewScreenId {
   switch (group) {
