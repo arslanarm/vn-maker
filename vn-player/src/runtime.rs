@@ -3222,6 +3222,10 @@ thread_local! {
 }
 
 fn world_begin(sw: u32, sh: u32) -> Option<(RenderTarget, Option<RenderTarget>)> {
+    let disabled = std::env::var_os("VN_NO_TRANSITION_RT").is_some();
+    if !crate::player_transitions::world_rt_available(sw as f32, sh as f32, disabled) {
+        return None;
+    }
     WORLD_RTS.with(|cell| {
         let mut borrow = cell.borrow_mut();
         let needs_new = borrow.as_ref().is_none_or(|w| w.w != sw || w.h != sh);
@@ -3569,6 +3573,11 @@ fn draw_world(
     let sw_u = sw.round().max(1.0) as u32;
     let sh_u = sh.round().max(1.0) as u32;
     let world_frame = world_begin(sw_u, sh_u);
+    if world_frame.is_none() {
+        // No RT available: transitions fall back to instant settled state.
+        scene_transition_finish();
+        bg_transition_finish();
+    }
     if let Some((cur, _)) = &world_frame {
         world_camera(cur, sw, sh);
     }
@@ -3742,8 +3751,10 @@ fn draw_world(
 
     let scene_comp =
         scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
-    set_default_camera();
-    clear_background(Color::from_rgba(8, 10, 16, 255));
+    if world_frame.is_some() {
+        set_default_camera();
+        clear_background(Color::from_rgba(8, 10, 16, 255));
+    }
     if let Some((cur, prev)) = &world_frame {
         if let (Some(c), Some(prev)) = (&scene_comp, prev) {
             draw_world_texture(

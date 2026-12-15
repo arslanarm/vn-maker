@@ -151,6 +151,11 @@ pub fn resolve_transition(
     vn_core::transitions::resolve(&[patch], Some(theme_default))
 }
 
+/// Whether transition RTs can be allocated for this frame.
+pub fn world_rt_available(width: f32, height: f32, disabled_by_env: bool) -> bool {
+    !disabled_by_env && width.is_finite() && height.is_finite() && width >= 2.0 && height >= 2.0
+}
+
 /// Pure ping-pong plan for the two world render targets. During a transition
 /// the outgoing slot is frozen so frame N>1 still reads the old scene.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -356,6 +361,14 @@ mod tests {
         );
         assert_eq!(z.new_alpha, 1.0);
         assert!((z.new_scale - 1.04).abs() < 1e-5);
+    }
+
+    #[test]
+    fn rt_fallback_decision() {
+        assert!(world_rt_available(1280.0, 720.0, false));
+        assert!(!world_rt_available(1280.0, 720.0, true));
+        assert!(!world_rt_available(1.0, 720.0, false));
+        assert!(!world_rt_available(f32::NAN, 720.0, false));
     }
 
     #[test]
