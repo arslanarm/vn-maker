@@ -134,7 +134,7 @@ export function buttonRootsFromFields(fields: string[], theme: Record<string, un
 
 /** Create Option<ButtonStyle> hover/disabled as a full copy of the button's style. */
 export function customizeOptionalStyle(theme: Record<string, any>, parent: string, state: "hover" | "disabled"): Record<string, any> {
-  const source = parent === "hotspots.hint_button" ? getIn(theme, `${parent}.style`) : getIn(theme, `${parent}.style`);
+  const source = getIn(theme, `${parent}.style`);
   return setIn(theme, `${parent}.${state}`, structuredClone(source ?? getIn(theme, "menus.button")));
 }
 
