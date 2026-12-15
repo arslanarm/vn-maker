@@ -93,8 +93,9 @@ pub fn composite(
                 }
             }
             TransitionPhase::In => {
-                out.old_alpha = 1.0;
-                out.new_alpha = t as f32;
+                out.old_alpha = 0.0;
+                out.new_alpha = 1.0;
+                out.backdrop_alpha = (1.0 - t) as f32;
             }
         },
         TransitionKind::Dissolve | TransitionKind::FadeZoom => {
@@ -127,15 +128,22 @@ pub fn composite(
             out.wipe = t as f32;
         }
         TransitionKind::Zoom => {
-            let sf = scale_from.clamp(0.1, 4.0);
+            let sf =
+                if (scale_from - 1.0).abs() < 1e-6 && direction == Some(TransitionDirection::Out) {
+                    1.08
+                } else {
+                    scale_from.clamp(0.1, 4.0)
+                };
             out.old_alpha = 1.0;
-            out.new_alpha = t as f32;
+            out.new_alpha = 1.0;
             out.new_scale = (sf + (1.0 - sf) * t) as f32;
         }
     }
     out
 }
 
+/// Resolve a step/event transition patch against its theme default using the
+/// core field-wise resolver (explicit > theme default).
 pub fn resolve_transition(
     patch: Option<&Transition>,
     theme_default: &Transition,
@@ -286,6 +294,24 @@ mod tests {
         assert!((z.new_scale - 0.9).abs() < 1e-5);
         let n = composite(TransitionKind::None, TransitionPhase::In, 0.0, None, 1.0);
         assert_eq!((n.old_alpha, n.new_alpha), (0.0, 1.0));
+    }
+
+    #[test]
+    fn legacy_fade_in_uses_color_not_crossfade() {
+        for t in [0.0, 0.5, 1.0] {
+            let c = composite(TransitionKind::Fade, TransitionPhase::In, t, None, 1.0);
+            assert_eq!((c.old_alpha, c.new_alpha), (0.0, 1.0));
+            assert!((c.backdrop_alpha - (1.0 - t) as f32).abs() < 1e-5);
+        }
+        let z = composite(
+            TransitionKind::Zoom,
+            TransitionPhase::In,
+            0.5,
+            Some(TransitionDirection::Out),
+            1.0,
+        );
+        assert_eq!(z.new_alpha, 1.0);
+        assert!((z.new_scale - 1.04).abs() < 1e-5);
     }
 
     #[test]

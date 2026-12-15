@@ -815,6 +815,8 @@ fn story_input(
                 || is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::KpEnter);
             if confirm && scene_transition_click_consumes().is_some() {
+                camera_finish();
+                effects_finish_if_active();
                 return Intent::None;
             }
             if scene_transition_active() {
@@ -3163,6 +3165,10 @@ fn scene_transition_kind() -> Option<vn_core::model::TransitionKind> {
     SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.kind))
 }
 
+fn scene_transition_direction() -> Option<vn_core::model::TransitionDirection> {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().and_then(|p| p.transition.direction))
+}
+
 fn scene_transition_finish() {
     SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
 }
@@ -3172,8 +3178,10 @@ struct WorldRts {
     h: u32,
     a: RenderTarget,
     b: RenderTarget,
-    front_a: bool,
+    last_a: bool,
     has_prev: bool,
+    frozen: bool,
+    frozen_cur_a: bool,
 }
 
 thread_local! {
@@ -3190,18 +3198,44 @@ fn world_begin(sw: u32, sh: u32) -> Option<(RenderTarget, Option<RenderTarget>)>
                 h: sh,
                 a: render_target(sw, sh),
                 b: render_target(sw, sh),
-                front_a: true,
+                last_a: true,
                 has_prev: false,
+                frozen: false,
+                frozen_cur_a: false,
             });
         }
         let w = borrow.as_mut().unwrap();
+        if scene_transition_active() {
+            if !w.frozen && w.has_prev {
+                w.frozen = true;
+                w.frozen_cur_a = !w.last_a;
+                w.last_a = w.frozen_cur_a;
+            } else if !w.frozen {
+                w.frozen = true;
+                w.frozen_cur_a = !w.last_a;
+                w.last_a = w.frozen_cur_a;
+            }
+            let cur = if w.frozen_cur_a {
+                w.a.clone()
+            } else {
+                w.b.clone()
+            };
+            let old = if w.frozen_cur_a {
+                w.b.clone()
+            } else {
+                w.a.clone()
+            };
+            return Some((cur, Some(old)));
+        }
+        w.frozen = false;
         let prev = if w.has_prev {
-            Some(if w.front_a { w.a.clone() } else { w.b.clone() })
+            Some(if w.last_a { w.a.clone() } else { w.b.clone() })
         } else {
             None
         };
-        let current = if w.front_a { w.b.clone() } else { w.a.clone() };
-        w.front_a = !w.front_a;
+        let cur_is_a = !w.last_a;
+        let current = if cur_is_a { w.a.clone() } else { w.b.clone() };
+        w.last_a = cur_is_a;
         w.has_prev = true;
         Some((current, prev))
     })
@@ -3221,14 +3255,15 @@ fn draw_world_texture(
     offset: (f32, f32),
     scale: f32,
     wipe: Option<f32>,
+    wipe_dir: Option<vn_core::model::TransitionDirection>,
 ) {
     if alpha <= 0.001 {
         return;
     }
     let w = sw * scale;
     let h = sh * scale;
-    let x = sw * 0.5 - w * 0.5 + offset.0 * sw;
-    let y = sh * 0.5 - h * 0.5 + offset.1 * sh;
+    let mut x = sw * 0.5 - w * 0.5 + offset.0 * sw;
+    let mut y = sh * 0.5 - h * 0.5 + offset.1 * sh;
     let mut tint = WHITE;
     tint.a = alpha;
     let mut params = DrawTextureParams {
@@ -3236,11 +3271,30 @@ fn draw_world_texture(
         ..Default::default()
     };
     if let Some(fraction) = wipe {
+        use vn_core::model::TransitionDirection as D;
         let f = fraction.clamp(0.0, 1.0);
         let tex_w = texture.width();
         let tex_h = texture.height();
-        params.source = Some(Rect::new(0.0, 0.0, tex_w * f, tex_h));
-        params.dest_size = Some(vec2(w * f, h));
+        match wipe_dir.unwrap_or(D::Left) {
+            D::Right => {
+                params.source = Some(Rect::new(tex_w * (1.0 - f), 0.0, tex_w * f, tex_h));
+                x = (sw - w) * 0.5 + offset.0 * sw + w * (1.0 - f);
+                params.dest_size = Some(vec2(w * f, h));
+            }
+            D::Down => {
+                params.source = Some(Rect::new(0.0, 0.0, tex_w, tex_h * f));
+                params.dest_size = Some(vec2(w, h * f));
+            }
+            D::Up => {
+                params.source = Some(Rect::new(0.0, tex_h * (1.0 - f), tex_w, tex_h * f));
+                y = (sh - h) * 0.5 + offset.1 * sh + h * (1.0 - f);
+                params.dest_size = Some(vec2(w, h * f));
+            }
+            _ => {
+                params.source = Some(Rect::new(0.0, 0.0, tex_w * f, tex_h));
+                params.dest_size = Some(vec2(w * f, h));
+            }
+        }
     }
     draw_texture_ex(texture, x, y, tint, params);
 }
@@ -3587,6 +3641,14 @@ fn draw_world(
         (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     let mut bg_composited = false;
+    if let (Some(c), Some(_)) = (&bg_comp, bg_from.as_deref()) {
+        if c.backdrop_alpha > 0.001 {
+            let (color_hex, _) = scene_transition_backdrop();
+            let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+            color.a = c.backdrop_alpha;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
+        }
+    }
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
         if bg_anim.is_none() {
             if let (Some(old_tex), Some(new_tex)) =
@@ -3691,6 +3753,7 @@ fn draw_world(
                 c.old_offset,
                 c.old_scale,
                 None,
+                None,
             );
             let wipe = if scene_transition_kind() == Some(vn_core::model::TransitionKind::Wipe) {
                 Some(c.wipe)
@@ -3705,6 +3768,7 @@ fn draw_world(
                 c.new_offset,
                 c.new_scale,
                 wipe,
+                scene_transition_direction(),
             );
             if c.backdrop_alpha > 0.001 {
                 let (color_hex, _) = scene_transition_backdrop();
@@ -3714,7 +3778,7 @@ fn draw_world(
                 draw_rectangle(0.0, 0.0, sw, sh, color);
             }
         } else {
-            draw_world_texture(&cur.texture, sw, sh, 1.0, (0.0, 0.0), 1.0, None);
+            draw_world_texture(&cur.texture, sw, sh, 1.0, (0.0, 0.0), 1.0, None, None);
         }
     }
 
