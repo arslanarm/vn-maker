@@ -645,11 +645,14 @@ export function createEditorStore(api: EditorApi) {
     async startPreview() {
       const { snapshot, sceneId } = get();
       if (!snapshot) return;
-      const saved = await get().saveIfDirty();
-      if (!saved) return;
       const scene = sceneId ?? snapshot.project.meta.start_scene;
       try {
-        const info = await get().api.previewStart({ start_scene: scene });
+        const info = await get().api.previewStart({
+          start_scene: scene,
+          project_json: JSON.stringify(snapshot.project),
+          theme_json: JSON.stringify(snapshot.theme),
+          screens_json: JSON.stringify(snapshot.screens),
+        });
         if (info.mock) {
           set({
             preview: info,

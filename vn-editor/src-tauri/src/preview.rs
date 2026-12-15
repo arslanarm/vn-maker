@@ -555,6 +555,90 @@ mod tests {
     }
 
     #[test]
+    fn preview_start_overrides_use_unsaved_scene_theme_and_screens_without_writing_disk() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "vn-preview-start-snapshot-{}-{unique}",
+            std::process::id()
+        ));
+        let project_root = dir.join("project");
+        let templates = dir.join("templates");
+        let cache = dir.join("preview");
+        std::fs::create_dir_all(project_root.join("scenes")).unwrap();
+        std::fs::create_dir_all(templates.join("web")).unwrap();
+        let disk_project = r#"{"format_version":7,"title":"Disk title","start_scene":"s"}"#;
+        let disk_scene = r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[{"type":"line","id":"l1","text":"Disk line"}],"exit":{"type":"end"}}"#;
+        let disk_theme = vn_core::theme::Theme::default().to_json().unwrap();
+        let disk_screens = r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Disk help"}]}]}"#;
+        std::fs::write(project_root.join("project.json"), disk_project).unwrap();
+        std::fs::write(project_root.join("scenes/s.json"), disk_scene).unwrap();
+        std::fs::write(project_root.join("theme.json"), &disk_theme).unwrap();
+        std::fs::write(project_root.join("screens.json"), disk_screens).unwrap();
+        for name in [
+            "vn-player.wasm",
+            "mq_js_bundle.js",
+            "vn_localstorage.js",
+            "vn_screenshot.js",
+            "vn_preview.js",
+            "vn_loader.js",
+            "vn_bundle.js",
+        ] {
+            std::fs::write(templates.join("web").join(name), b"stub").unwrap();
+        }
+        std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
+
+        let unsaved_project_json =
+            r#"{"format_version":7,"title":"Unsaved title","start_scene":"s"}"#;
+        let unsaved_scene = r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[{"type":"line","id":"l1","text":"Unsaved line"}],"exit":{"type":"end"}}"#;
+        let project = vn_core::files::from_files([
+            ("project.json", unsaved_project_json),
+            ("scenes/s.json", unsaved_scene),
+        ])
+        .unwrap();
+        let mut theme = vn_core::theme::Theme::default();
+        theme.screen.base_width = 1024;
+        let theme_json = theme.to_json().unwrap();
+        let screens_json = r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Unsaved help"}]}]}"#;
+        let overrides =
+            snapshot_overrides(&project, Some(&theme_json), Some(screens_json)).unwrap();
+        prepare_from_snapshot(&project_root, &templates, &cache, &overrides).unwrap();
+        let packed = std::fs::read(cache.join("game.vnb")).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
+        assert_eq!(bundle.project().meta.title, "Unsaved title");
+        let scene = bundle.project().scene("s").unwrap();
+        match &scene.steps[0] {
+            vn_core::model::Step::Line { text, .. } => assert_eq!(text, "Unsaved line"),
+            other => panic!("unexpected step: {other:?}"),
+        }
+        assert_eq!(bundle.theme().unwrap().screen.base_width, 1024);
+        assert_eq!(
+            bundle.screens().unwrap().help[0].rows[0].action,
+            "Unsaved help"
+        );
+        // Nothing was written to the project folder.
+        assert_eq!(
+            std::fs::read_to_string(project_root.join("project.json")).unwrap(),
+            disk_project
+        );
+        assert_eq!(
+            std::fs::read_to_string(project_root.join("scenes/s.json")).unwrap(),
+            disk_scene
+        );
+        assert_eq!(
+            std::fs::read_to_string(project_root.join("theme.json")).unwrap(),
+            disk_theme
+        );
+        assert_eq!(
+            std::fs::read_to_string(project_root.join("screens.json")).unwrap(),
+            disk_screens
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn still_url_encodes_scene_and_step_and_drops_still_for_play() {
         let still = still_url("gen1", "scene/one", Some("step two"), false, 42);
         assert!(still.contains("scene=scene%2Fone"), "{still}");

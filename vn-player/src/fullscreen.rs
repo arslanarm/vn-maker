@@ -38,10 +38,11 @@ pub fn fullscreen_key_intent(
     f11: bool,
     alt_pressed: bool,
     alt_held: bool,
+    alt_released: bool,
     enter: bool,
 ) -> FullscreenKeyIntent {
     let _ = screen;
-    let alt = alt_pressed || alt_held;
+    let alt = alt_pressed || alt_held || alt_released;
     match platform {
         FullscreenPlatform::Native => {
             if f11 {
@@ -116,6 +117,7 @@ mod tests {
                 false,
                 false,
                 false,
+                false,
             );
             assert_eq!(
                 intent,
@@ -131,8 +133,15 @@ mod tests {
     #[test]
     fn native_alt_enter_toggles_and_swallows_confirm_on_every_screen() {
         for screen in SCREENS {
-            let intent =
-                fullscreen_key_intent(FullscreenPlatform::Native, screen, false, false, true, true);
+            let intent = fullscreen_key_intent(
+                FullscreenPlatform::Native,
+                screen,
+                false,
+                false,
+                true,
+                false,
+                true,
+            );
             assert_eq!(
                 intent,
                 FullscreenKeyIntent {
@@ -154,6 +163,7 @@ mod tests {
                     false,
                     false,
                     false,
+                    false,
                     true
                 ),
                 FullscreenKeyIntent::default(),
@@ -166,6 +176,7 @@ mod tests {
                     false,
                     false,
                     true,
+                    false,
                     false
                 ),
                 FullscreenKeyIntent::default(),
@@ -175,6 +186,7 @@ mod tests {
                 fullscreen_key_intent(
                     FullscreenPlatform::Native,
                     screen,
+                    false,
                     false,
                     false,
                     false,
@@ -189,12 +201,28 @@ mod tests {
     fn web_ignores_fullscreen_keys_and_alt_enter_without_swallowing_plain_enter() {
         for screen in SCREENS {
             assert_eq!(
-                fullscreen_key_intent(FullscreenPlatform::Web, screen, true, false, false, false),
+                fullscreen_key_intent(
+                    FullscreenPlatform::Web,
+                    screen,
+                    true,
+                    false,
+                    false,
+                    false,
+                    false
+                ),
                 FullscreenKeyIntent::default(),
                 "web F11 stays browser-owned on {screen:?}"
             );
             assert_eq!(
-                fullscreen_key_intent(FullscreenPlatform::Web, screen, false, false, true, true),
+                fullscreen_key_intent(
+                    FullscreenPlatform::Web,
+                    screen,
+                    false,
+                    false,
+                    true,
+                    false,
+                    true
+                ),
                 FullscreenKeyIntent {
                     toggle: false,
                     swallow_confirm: true
@@ -202,7 +230,15 @@ mod tests {
                 "web Alt+Enter is ignored (no toggle, no confirm) on {screen:?}"
             );
             assert_eq!(
-                fullscreen_key_intent(FullscreenPlatform::Web, screen, false, false, false, true),
+                fullscreen_key_intent(
+                    FullscreenPlatform::Web,
+                    screen,
+                    false,
+                    false,
+                    false,
+                    false,
+                    true
+                ),
                 FullscreenKeyIntent::default(),
                 "web plain Enter still confirms on {screen:?}"
             );
@@ -213,7 +249,15 @@ mod tests {
     fn native_fast_alt_enter_tap_toggles_and_swallows_confirm_on_every_screen() {
         for screen in SCREENS {
             assert_eq!(
-                fullscreen_key_intent(FullscreenPlatform::Native, screen, false, true, false, true),
+                fullscreen_key_intent(
+                    FullscreenPlatform::Native,
+                    screen,
+                    false,
+                    true,
+                    false,
+                    false,
+                    true
+                ),
                 FullscreenKeyIntent {
                     toggle: true,
                     swallow_confirm: true
@@ -227,12 +271,58 @@ mod tests {
     fn web_fast_alt_enter_tap_swallows_confirm_without_toggling() {
         for screen in SCREENS {
             assert_eq!(
-                fullscreen_key_intent(FullscreenPlatform::Web, screen, false, true, false, true),
+                fullscreen_key_intent(
+                    FullscreenPlatform::Web,
+                    screen,
+                    false,
+                    true,
+                    false,
+                    false,
+                    true
+                ),
                 FullscreenKeyIntent {
                     toggle: false,
                     swallow_confirm: true
                 },
                 "web fast Alt+Enter on {screen:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn alt_pressed_previous_frame_and_released_with_enter_still_counts() {
+        for screen in SCREENS {
+            assert_eq!(
+                fullscreen_key_intent(
+                    FullscreenPlatform::Native,
+                    screen,
+                    false,
+                    false,
+                    false,
+                    true,
+                    true
+                ),
+                FullscreenKeyIntent {
+                    toggle: true,
+                    swallow_confirm: true
+                },
+                "split-frame Alt+Enter on {screen:?}"
+            );
+            assert_eq!(
+                fullscreen_key_intent(
+                    FullscreenPlatform::Web,
+                    screen,
+                    false,
+                    false,
+                    false,
+                    true,
+                    true
+                ),
+                FullscreenKeyIntent {
+                    toggle: false,
+                    swallow_confirm: true
+                },
+                "web split-frame Alt+Enter on {screen:?}"
             );
         }
     }
@@ -248,6 +338,7 @@ mod tests {
                         false,
                         true,
                         held,
+                        false,
                         false
                     ),
                     FullscreenKeyIntent::default(),
