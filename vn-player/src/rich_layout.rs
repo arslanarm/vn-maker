@@ -191,7 +191,6 @@ pub fn paginate(lines: Vec<LaidLine>, max_lines: usize) -> Vec<Vec<LaidLine>> {
 /// typewriter has revealed it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RevealAnchor {
-    pub page: usize,
     pub revealed: f32,
     pub page_start: usize,
     pub page_end: usize,
@@ -210,11 +209,13 @@ pub struct PagedLayout {
 /// Paginate laid lines and carry the reveal position across a reflow.
 ///
 /// Page boundaries depend on the font metrics, so keeping the absolute
-/// character index would land mid-page after the metrics change (the first
-/// words of the page are skipped and the page no longer starts at its first
-/// line). Instead keep the page number (clamped to the new page count) and, if
-/// that page was fully revealed, reveal the whole new page; a partially typed
-/// page keeps the same fraction of its page revealed.
+/// character index of a fully revealed page would land mid-page after the
+/// metrics change (the first words of the page are skipped). Anchor on the
+/// first character of the page the reader is on (`page_start`) instead: pick
+/// the new page containing it, so no unread text can be skipped even when the
+/// page count shrinks. A fully shown old page reveals the whole new page; a
+/// partially typed one keeps its absolute reveal index clamped to the new
+/// page.
 pub fn paginate_preserving(
     lines: Vec<LaidLine>,
     max_lines: usize,
@@ -244,21 +245,17 @@ pub fn paginate_preserving(
     let (page, revealed) = match previous {
         None => (0, 0),
         Some(prev) => {
-            let page = prev.page.min(pages.len().saturating_sub(1));
+            let last = pages.len().saturating_sub(1);
+            let page = (0..pages.len())
+                .find(|&index| prev.page_start < ends[index] || index == last)
+                .unwrap_or(last);
             let start = starts[page];
             let end = ends[page];
             let complete = prev.revealed >= prev.page_end as f32 - 0.001;
             let revealed = if complete {
                 end
             } else {
-                let span = prev.page_end.saturating_sub(prev.page_start) as f32;
-                let fraction = if span > 0.0 {
-                    ((prev.revealed - prev.page_start as f32) / span).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let offset = ((end.saturating_sub(start)) as f32 * fraction).floor() as usize;
-                (start + offset).min(end)
+                (prev.revealed as usize).clamp(start, end)
             };
             (page, revealed)
         }
@@ -755,7 +752,6 @@ mod tests {
         let laid = face_layout(text, face, width);
         let total = laid.plain_text.chars().count();
         let anchor = previous.map(|p| RevealAnchor {
-            page: p.page,
             revealed: p.revealed as f32,
             page_start: p.starts[p.page],
             page_end: p.ends[p.page],
@@ -834,5 +830,123 @@ mod tests {
         assert_eq!(noto.starts, direct.starts);
         assert_eq!(noto.ends, direct.ends);
         assert_eq!(noto.revealed, direct.ends[0]);
+    }
+    fn fake_glyph(ch: char, char_index: usize) -> StyledGlyph {
+        StyledGlyph {
+            ch,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            color: None,
+            size_percent: 100.0,
+            font: None,
+            shake: None,
+            wave: None,
+            char_index,
+        }
+    }
+
+    /// Build lines for explicit page ranges `[(start, end); pages]`, two lines
+    /// per page; the returned layout yields `starts == page starts`.
+    fn fake_pages(ranges: &[(usize, usize)]) -> Vec<LaidLine> {
+        let mut lines = Vec::new();
+        for &(start, end) in ranges {
+            let mid = start + (end - start) / 2;
+            for (a, b) in [(start, mid), (mid, end)] {
+                if b > a {
+                    let glyphs = (a..b).map(|i| fake_glyph('a', i)).collect::<Vec<_>>();
+                    let width = glyphs.len() as f32;
+                    lines.push(LaidLine { glyphs, width });
+                }
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn reflow_to_fewer_pages_does_not_skip_the_readers_page_start() {
+        let old = fake_pages(&[(0, 268), (268, 536), (536, 706)]);
+        let baseline = paginate_preserving(old, 2, 706, None);
+        assert_eq!(baseline.starts, vec![0, 268, 536]);
+        assert_eq!(baseline.ends, vec![268, 536, 706]);
+        let new_lines = fake_pages(&[(0, 400), (400, 706)]);
+        let prev = RevealAnchor {
+            revealed: 536.0,
+            page_start: 268,
+            page_end: 536,
+        };
+        let paged = paginate_preserving(new_lines, 2, 706, Some(prev));
+        assert_eq!(paged.pages.len(), 2);
+        assert_eq!(paged.starts[paged.page], 0);
+        assert!(paged.starts[paged.page] <= prev.page_start);
+        // The old page stretched over two new pages: the new page is shown
+        // completely, and the remainder is still reachable on the next click.
+        assert_eq!(paged.revealed, paged.ends[paged.page]);
+        assert!(paged.revealed >= prev.page_start);
+    }
+
+    #[test]
+    fn reflow_to_more_pages_repeats_instead_of_losing_unread_text() {
+        let old = fake_pages(&[(0, 400), (400, 706)]);
+        let baseline = paginate_preserving(old, 2, 706, None);
+        assert_eq!(baseline.starts, vec![0, 400]);
+        assert_eq!(baseline.ends, vec![400, 706]);
+        let new_lines = fake_pages(&[(0, 268), (268, 536), (536, 706)]);
+        let prev = RevealAnchor {
+            revealed: 706.0,
+            page_start: 400,
+            page_end: 706,
+        };
+        let paged = paginate_preserving(new_lines, 2, 706, Some(prev));
+        assert_eq!(paged.pages.len(), 3);
+        assert_eq!(paged.page, 1);
+        assert!(paged.starts[paged.page] <= prev.page_start);
+        assert_eq!(paged.starts[paged.page], 268);
+        assert_eq!(paged.revealed, paged.ends[paged.page]);
+        assert_eq!(paged.revealed, 536);
+    }
+
+    #[test]
+    fn complete_page_after_last_page_reflow_stays_fully_shown() {
+        let old = fake_pages(&[(0, 268), (268, 536), (536, 706)]);
+        assert_eq!(paginate_preserving(old, 2, 706, None).pages.len(), 3);
+        let new_lines = fake_pages(&[(0, 400), (400, 706)]);
+        let prev = RevealAnchor {
+            revealed: 706.0,
+            page_start: 536,
+            page_end: 706,
+        };
+        let paged = paginate_preserving(new_lines, 2, 706, Some(prev));
+        assert_eq!(paged.page, 1);
+        assert!(paged.starts[paged.page] <= prev.page_start);
+        assert_eq!(paged.revealed, paged.ends[paged.page]);
+        assert_eq!(paged.revealed, 706);
+    }
+
+    #[test]
+    fn partial_reveal_keeps_its_absolute_index_clamped_to_the_new_page() {
+        let old = fake_pages(&[(0, 400), (400, 706)]);
+        assert_eq!(paginate_preserving(old, 2, 706, None).starts, vec![0, 400]);
+        let new_lines = fake_pages(&[(0, 268), (268, 536), (536, 706)]);
+        let prev = RevealAnchor {
+            revealed: 500.0,
+            page_start: 400,
+            page_end: 706,
+        };
+        let paged = paginate_preserving(new_lines, 2, 706, Some(prev));
+        assert_eq!(paged.page, 1);
+        assert_eq!(paged.starts[paged.page], 268);
+        assert_eq!(paged.revealed, 500);
+        assert!(paged.revealed >= prev.page_start);
+        assert!(paged.revealed < paged.ends[paged.page]);
+        // A partial reveal past the end of the new page clamps to its end,
+        // never below its start.
+        let small = fake_pages(&[(0, 268), (268, 450), (450, 706)]);
+        let paged = paginate_preserving(small, 2, 706, Some(prev));
+        assert_eq!(paged.page, 1);
+        assert_eq!(paged.starts[paged.page], 268);
+        assert_eq!(paged.revealed, 450);
+        assert!(paged.revealed >= paged.starts[paged.page]);
     }
 }

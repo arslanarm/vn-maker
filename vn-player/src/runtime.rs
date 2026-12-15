@@ -4150,7 +4150,6 @@ impl Dialogue {
         } else {
             let page = self.page.min(self.pages.len() - 1);
             Some(crate::rich_layout::RevealAnchor {
-                page,
                 revealed: self.typing.revealed,
                 page_start: self.starts.get(page).copied().unwrap_or(0),
                 page_end: self.ends.get(page).copied().unwrap_or(total),
