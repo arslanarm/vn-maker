@@ -10,7 +10,8 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList } from "./DesignBlocks";
+import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalStateStyles } from "./DesignBlocks";
+import { buttonRootsFromFields } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -39,15 +40,6 @@ function decorationRoot(group: ThemeGroupId): string | null {
   return null;
 }
 
-function buttonRootsFromFields(fields: string[]): string[] {
-  const roots = new Set<string>();
-  for (const path of fields) {
-    const match = path.match(/^(.*)\.(normal|variant|disabled)$/);
-    if (match) roots.add(match[1]);
-  }
-  return [...roots];
-}
-
 function isButtonEditorPath(path: string, roots: string[]): boolean {
   return roots.some((root) => {
     if (!path.startsWith(root + ".")) return false;
@@ -56,9 +48,9 @@ function isButtonEditorPath(path: string, roots: string[]): boolean {
   });
 }
 
-function fieldsForGroup(fields: string[], group: ThemeGroupId): string[] {
+function fieldsForGroup(fields: string[], group: ThemeGroupId, theme: Record<string, any>): string[] {
   const root = decorationRoot(group);
-  const buttonRoots = buttonRootsFromFields(fields);
+  const buttonRoots = buttonRootsFromFields(fields, theme);
   return fields.filter((path) => {
     if (root && (path === root || path.startsWith(root + "."))) return false;
     if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
@@ -250,7 +242,7 @@ export function ThemeScreen() {
                         !field.startsWith("options."),
                     ) && (
                       <GroupFields
-                        paths={fieldsForGroup(fields, group.id).filter(
+                        paths={fieldsForGroup(fields, group.id, theme).filter(
                           (field) =>
                             !field.startsWith("inserts.") &&
                             field !== "options" &&
@@ -283,10 +275,22 @@ export function ThemeScreen() {
                 ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
-                    <GroupFields paths={fieldsForGroup(fields, group.id)} ctx={ctx} />
+                    <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
                   </>
                 ) : (
-                  <GroupFields paths={fieldsForGroup(fields, group.id)} ctx={ctx} />
+                  <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
+                )}
+                {group.id === "controls" && (
+                  <OptionalStateStyles parent="options.tabs" theme={theme} onChange={change} />
+                )}
+                {group.id === "menus" && (
+                  <>
+                    <OptionalStateStyles parent="extras.tabs" theme={theme} onChange={change} />
+                    <OptionalStateStyles parent="help.tabs" theme={theme} onChange={change} />
+                  </>
+                )}
+                {group.id === "hotspots_captions" && (
+                  <OptionalStateStyles parent="hotspots.hint_button" theme={theme} onChange={change} />
                 )}
                 {group.id === "controls" && (
                   <>
@@ -294,7 +298,7 @@ export function ThemeScreen() {
                     <ArtExtras kind="checkbox" value={(theme.menus?.checkbox as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.checkbox", next)} />
                   </>
                 )}
-                {buttonRootsFromFields(fields).map((root) =>
+                {buttonRootsFromFields(fields, theme).map((root) =>
                   getPath(theme, root) ? (
                     <ButtonStyleEditor
                       key={root}

@@ -88,3 +88,32 @@ export function canonicalButton(button: Record<string, unknown>): Record<string,
   const { disabled: _omitted, ...rest } = button;
   return rest;
 }
+
+
+export function isButtonStyle(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    v.normal !== null && typeof v.normal === "object" &&
+    v.hover !== null && typeof v.hover === "object" &&
+    v.pressed !== null && typeof v.pressed === "object" &&
+    typeof v.variant === "string"
+  );
+}
+
+/** ButtonStyle roots discovered by their full shape (normal+hover+pressed+variant). */
+export function buttonRootsFromFields(fields: string[], theme: Record<string, unknown>): string[] {
+  const roots = new Set<string>();
+  for (const path of fields) {
+    const match = path.match(/^(.*)\.variant$/);
+    if (!match) continue;
+    const root = match[1];
+    let value: unknown = theme;
+    for (const key of root.split(".")) {
+      if (value === null || typeof value !== "object") { value = undefined; break; }
+      value = (value as Record<string, unknown>)[key];
+    }
+    if (isButtonStyle(value)) roots.add(root);
+  }
+  return [...roots];
+}

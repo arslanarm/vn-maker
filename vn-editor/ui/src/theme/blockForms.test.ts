@@ -38,3 +38,25 @@ describe("design block form mappings", () => {
     expect(canonicalButton({ normal, disabled: { color: "#fff", opacity: 0.4 } }).disabled).toBeDefined();
   });
 });
+
+import { buttonRootsFromFields } from "./blockForms";
+import { DEFAULT_THEME } from "./defaults";
+it("discovers ButtonStyle roots by full shape, not QuickItemStyle.variant", () => {
+  const theme = structuredClone(DEFAULT_THEME) as any;
+  theme.menus.tabs = { style: structuredClone(theme.menus.button), hover: structuredClone(theme.menus.button) };
+  theme.save_slots.pages.page_arrows = structuredClone(theme.menus.button);
+  theme.extras.jukebox.transport_style = structuredClone(theme.menus.button);
+  theme.hotspots.hint_button = { ...(theme.hotspots.hint_button ?? {}), style: structuredClone(theme.menus.button), hover: structuredClone(theme.menus.button) };
+  const fields = [
+    "quick_bar.drawer.item.variant", "quick_bar.drawer.item.gap",
+    "menus.tabs.style.normal.color", "menus.tabs.style.variant", "menus.tabs.hover.variant",
+    "save_slots.pages.page_arrows.variant", "extras.jukebox.transport_style.variant",
+    "hotspots.hint_button.style.variant", "hotspots.hint_button.hover.variant",
+  ];
+  const roots = buttonRootsFromFields(fields, theme);
+  expect(roots).not.toContain("quick_bar.drawer.item");
+  expect(roots).toEqual(expect.arrayContaining([
+    "menus.tabs.style", "menus.tabs.hover", "save_slots.pages.page_arrows",
+    "extras.jukebox.transport_style", "hotspots.hint_button.style", "hotspots.hint_button.hover",
+  ]));
+});

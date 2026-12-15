@@ -30,6 +30,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
   });
+  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("missing-deco.png");
   const reported = await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string; field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState().snapshot.issues.filter((i) => i.kind === "theme_missing_asset"));
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
 
@@ -69,5 +70,10 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(page.locator('[data-theme-path="dialogue.mode"] select')).toHaveValue("adv");
   await expect(page.locator('[data-theme-path="quick_bar.mode"] select')).toHaveValue("drawer");
   await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] [data-decoration-index="0"]')).toBeVisible();
+  await page.evaluate(async () => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
+    await store.getState().validateNow();
+  });
+  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("missing-deco.png");
 
 });

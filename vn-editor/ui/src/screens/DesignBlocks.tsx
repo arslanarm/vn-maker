@@ -3,6 +3,7 @@ import type { Issue } from "../gen/Issue";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { addDecoration, buttonStateView, canonicalButton, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, type ButtonState, type DecorationValue } from "../theme/blockForms";
 import { useState } from "react";
+import { getPath, setPath } from "../theme/defaults";
 
 export function DecorationList({
   path,
@@ -254,6 +255,39 @@ export function ArtExtras({
           </div>
         </label>
       ))}
+    </div>
+  );
+}
+
+
+/** Add/remove optional ButtonStyle hover/disabled slots (TabBarSpec, HintButton). */
+export function OptionalStateStyles({
+  parent,
+  theme,
+  onChange,
+}: {
+  parent: string;
+  theme: Record<string, any>;
+  onChange: (path: string, value: unknown) => void;
+}) {
+  if (getPath(theme, parent) == null) return null;
+  const base = structuredClone(getPath(theme, "menus.button") ?? {});
+  return (
+    <div className="row" data-design-block="optional-state-styles" data-parent={parent}>
+      {(["hover", "disabled"] as const).map((state) => {
+        const present = getPath(theme, `${parent}.${state}`) != null;
+        const name = t((`design.state.${state}`) as Parameters<typeof t>[0]);
+        return (
+          <button
+            key={state}
+            type="button"
+            className="small"
+            onClick={() => onChange(`${parent}.${state}`, present ? null : structuredClone(base))}
+          >
+            {present ? t("design.removeOptional", { name }) : t("design.addOptional", { name })}
+          </button>
+        );
+      })}
     </div>
   );
 }
