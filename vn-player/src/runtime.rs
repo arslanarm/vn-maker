@@ -1018,6 +1018,13 @@ fn story_input(
                 scene_transition_finish();
                 return Intent::OpenPause;
             }
+            let (_, wheel) = mouse_wheel();
+            if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
+                return Intent::Rollback;
+            }
+            if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
+                return Intent::RollbackForward;
+            }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
@@ -1052,6 +1059,13 @@ fn story_input(
                 bg_transition_finish();
                 return Intent::OpenPause;
             }
+            let (_, wheel) = mouse_wheel();
+            if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
+                return Intent::Rollback;
+            }
+            if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
+                return Intent::RollbackForward;
+            }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
@@ -1081,6 +1095,13 @@ fn story_input(
             if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
                 element_transitions_finish();
                 return Intent::OpenPause;
+            }
+            let (_, wheel) = mouse_wheel();
+            if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
+                return Intent::Rollback;
+            }
+            if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
+                return Intent::RollbackForward;
             }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
@@ -1147,7 +1168,9 @@ fn story_input(
         StoryScreen::Line(dialogue) => {
             if dialogue.caption {
                 if is_key_pressed(KeyCode::H) {
-                    dialogue.caption_hidden = true;
+                    dialogue.caption_hidden = crate::player_transitions::caption_visibility_after_h(
+                        dialogue.caption_hidden,
+                    );
                     return Intent::None;
                 }
                 if dialogue.caption_hidden && confirm {
@@ -5033,6 +5056,7 @@ struct BgTransition {
     direction: Option<vn_core::model::TransitionDirection>,
     scale_from: f64,
     skippable: bool,
+    color: String,
 }
 
 thread_local! {
@@ -5062,6 +5086,7 @@ fn bg_transition_start(
                 direction: transition.direction,
                 scale_from: transition.scale_from,
                 skippable: transition.skippable,
+                color: transition.color.clone(),
             })
         } else {
             None
@@ -5118,6 +5143,15 @@ fn bg_transition_kind() -> Option<vn_core::model::TransitionKind> {
 
 fn bg_transition_direction() -> Option<vn_core::model::TransitionDirection> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.direction))
+}
+
+fn bg_transition_color() -> String {
+    BG_TRANSITION.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|t| t.color.clone())
+            .unwrap_or_else(|| "#000000".into())
+    })
 }
 
 fn bg_transition_active() -> bool {
@@ -5884,7 +5918,7 @@ fn draw_world_content(
     let mut bg_composited = false;
     if let (Some(c), Some(_)) = (&bg_comp, bg_from.as_deref()) {
         if c.backdrop_alpha > 0.001 {
-            let (color_hex, _) = scene_transition_backdrop();
+            let color_hex = bg_transition_color();
             let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
             color.a = c.backdrop_alpha;
             draw_rectangle(0.0, 0.0, sw, sh, color);

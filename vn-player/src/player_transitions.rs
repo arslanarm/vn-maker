@@ -209,6 +209,11 @@ pub fn pump_action(
     }
 }
 
+/// H toggles caption visibility: hidden captions are restored by the same key.
+pub fn caption_visibility_after_h(hidden: bool) -> bool {
+    !hidden
+}
+
 /// A click finishes blocking skippable work; non-skippable work ignores clicks.
 pub fn click_finishes(skippable: bool) -> bool {
     skippable
@@ -504,6 +509,8 @@ mod tests {
     fn click_finishes_rule() {
         assert!(click_finishes(true));
         assert!(!click_finishes(false));
+        assert!(caption_visibility_after_h(false));
+        assert!(!caption_visibility_after_h(true));
     }
 
     #[test]
