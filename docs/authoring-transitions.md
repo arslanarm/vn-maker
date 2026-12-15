@@ -180,6 +180,30 @@ and to keep `reduce_motion`-friendly transitions short. Re-run `scripts/perf/` o
 with a GPU for hardware figures; software numbers should never be used to size
 GPU budgets.
 
+### Direct world rendering and the shared RT pool
+
+Outside a scene transition the world is drawn straight to the screen; no
+full-frame targets are created and no extra full-screen pass runs. A scene
+transition takes its two full-frame targets from the shared render-target pool
+(the same bounded pool the background blur uses) and returns them when it
+settles; excess free targets are dropped at the start of the next frame, never
+mid-frame. Instant cuts and element transitions allocate nothing.
+
+Final measurements on the same software-only reference box (native 1080p:
+Xvfb + Mesa software, release; web 1280x720: headless Chromium/SwiftShader):
+
+- native `effectdemo` (blur 12, no transition): frame time ~13.5 ms, VmRSS
+  172,336 kB idle / 172,340 kB after 10 s static;
+- native `trans_a` (scan transition then static screen): VmRSS 151,556 kB
+  during the transition → 173,712 kB after 10 s static (about +1.4 MB over the
+  no-transition baseline; the 16.6 MB transition pair is not retained);
+- web SwiftShader: `effectdemo` ~6.5 fps, `trans_dissolve_a` ~30.5 fps, JS heap
+  ~10 MB (WASM linear memory is not visible from JS; a real-GPU frame-time
+  measurement remains a follow-up).
+
+These are software-renderer figures only; re-run `scripts/perf/` on hardware
+with a GPU before drawing hardware conclusions.
+
 ## Known issues (being fixed)
 
 - Background fade ignores its custom colour (and the theme fade colour) and renders black; scene fade colour works.
