@@ -12,6 +12,8 @@ mod rollback;
 
 #[path = "hotspots_ui.rs"]
 mod hotspots_ui;
+#[path = "screens_ui.rs"]
+mod screens_ui;
 
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
@@ -197,8 +199,20 @@ async fn run_loaded(
             &layout,
         );
     } else {
-        ui.menu = Some(open_title(&store));
         start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
+        let initial = bundle
+            .screens()
+            .and_then(|screens| {
+                screens_ui::should_show_splash(Some(screens), false, true)
+                    .then(|| screens_ui::splash_start(screens))
+                    .flatten()
+            })
+            .map(|state| Menu::Splash {
+                index: state.index,
+                elapsed_ms: state.elapsed_ms,
+            })
+            .unwrap_or_else(|| open_title(&store));
+        ui.menu = Some(initial);
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
@@ -326,7 +340,15 @@ async fn run_loaded(
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             hotspots_ui::reset_cursor();
-            menu_input(menu, story.backlog().len(), &theme, &layout)
+            menu_input(
+                menu,
+                story.backlog().len(),
+                &theme,
+                &layout,
+                &fonts,
+                bundle.screens(),
+                dt as f64 * 1000.0,
+            )
         } else if crate::hotspots::hotspots_active(&story) {
             hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
@@ -348,7 +370,7 @@ async fn run_loaded(
             || is_key_pressed(KeyCode::Space)
             || is_key_pressed(KeyCode::Enter)
             || is_key_pressed(KeyCode::KpEnter);
-        let hover = hover_target(&ui, &theme, &layout);
+        let hover = hover_target(&ui, &theme, &layout, bundle.screens());
         let (sound, next_hover) =
             next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
         if let Some(path) = sound {
@@ -873,6 +895,10 @@ enum StoryScreen {
 
 /// A menu drawn over the game (or the title screen when there is no game yet).
 enum Menu {
+    Splash {
+        index: usize,
+        elapsed_ms: f64,
+    },
     Title {
         selected: usize,
         has_continue: bool,
@@ -880,6 +906,21 @@ enum Menu {
     },
     Pause {
         selected: usize,
+    },
+    Help {
+        tab: usize,
+        back: Back,
+    },
+    Credits {
+        scroll: usize,
+        back: Back,
+    },
+    Extras {
+        tab: usize,
+        page: usize,
+        selected: usize,
+        credits_scroll: usize,
+        back: Back,
     },
     Save {
         selected: usize,
@@ -963,6 +1004,9 @@ enum Intent {
     OpenLoad(Back),
     OpenBacklog(Back),
     OpenSettings(Back),
+    OpenHelp(Back),
+    OpenCredits(Back),
+    OpenExtras(Back),
     Resume,
     GoTitle,
     Quit,
@@ -1214,7 +1258,16 @@ fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
     ctrl_held && (skip_unread || was_seen)
 }
 
-fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLayout) -> Intent {
+#[allow(clippy::too_many_arguments)]
+fn menu_input(
+    menu: &mut Menu,
+    backlog_len: usize,
+    theme: &Theme,
+    layout: &UiLayout,
+    fonts: &FontRoles,
+    screens: Option<&vn_core::screens::Screens>,
+    dt_ms: f64,
+) -> Intent {
     let back_pressed = is_key_pressed(KeyCode::Escape)
         || is_mouse_button_pressed(MouseButton::Right)
         || chrome_close_clicked(theme, layout);
@@ -1228,7 +1281,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if back_pressed {
                 return Intent::None;
             }
-            let actions = title_actions(theme, *has_continue, *has_load);
+            let actions = title_actions(theme, *has_continue, *has_load, screens);
             if actions.is_empty() {
                 return Intent::None;
             }
@@ -1256,9 +1309,9 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 Some(TitleAction::Continue) => Intent::Continue,
                 Some(TitleAction::Load) => Intent::OpenLoad(Back::Title),
                 Some(TitleAction::Settings) => Intent::OpenSettings(Back::Title),
-                Some(TitleAction::Extras | TitleAction::Help | TitleAction::Credits) => {
-                    Intent::None
-                }
+                Some(TitleAction::Extras) => Intent::OpenExtras(Back::Title),
+                Some(TitleAction::Help) => Intent::OpenHelp(Back::Title),
+                Some(TitleAction::Credits) => Intent::OpenCredits(Back::Title),
                 Some(TitleAction::Quit) => Intent::Quit,
                 None => Intent::None,
             }
@@ -1267,15 +1320,59 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if back_pressed {
                 return Intent::Resume;
             }
-            match list_input(selected, &pause_items(theme), layout) {
-                Intent::Choose(0) => Intent::Resume,
-                Intent::Choose(1) => Intent::OpenSave(Back::Pause),
-                Intent::Choose(2) => Intent::OpenLoad(Back::Pause),
-                Intent::Choose(3) => Intent::OpenBacklog(Back::Pause),
-                Intent::Choose(4) => Intent::OpenSettings(Back::Pause),
-                Intent::Choose(5) => Intent::GoTitle,
+            let actions = pause_actions(theme, screens);
+            match list_input(selected, &pause_items(theme, screens), layout) {
+                Intent::Choose(i) => match actions.get(i).map(|(action, _)| *action) {
+                    Some(PauseAction::Resume) => Intent::Resume,
+                    Some(PauseAction::Save) => Intent::OpenSave(Back::Pause),
+                    Some(PauseAction::Load) => Intent::OpenLoad(Back::Pause),
+                    Some(PauseAction::Backlog) => Intent::OpenBacklog(Back::Pause),
+                    Some(PauseAction::Extras) => Intent::OpenExtras(Back::Pause),
+                    Some(PauseAction::Settings) => Intent::OpenSettings(Back::Pause),
+                    Some(PauseAction::Title) => Intent::GoTitle,
+                    None => Intent::None,
+                },
                 _ => Intent::None,
             }
+        }
+        Menu::Splash { index, elapsed_ms } => {
+            if back_pressed {
+                return Intent::GoTitle;
+            }
+            screens_ui::splash_input(index, elapsed_ms, dt_ms, screens)
+        }
+        Menu::Help { tab, .. } => {
+            if back_pressed {
+                return Intent::CloseMenu;
+            }
+            screens_ui::help_input(tab, screens, theme, layout, fonts)
+        }
+        Menu::Credits { scroll, .. } => {
+            if back_pressed {
+                return Intent::CloseMenu;
+            }
+            screens_ui::credits_input(scroll, screens, theme, layout, fonts)
+        }
+        Menu::Extras {
+            tab,
+            page,
+            selected,
+            credits_scroll,
+            ..
+        } => {
+            if back_pressed {
+                return Intent::CloseMenu;
+            }
+            screens_ui::extras_input(
+                tab,
+                page,
+                selected,
+                credits_scroll,
+                screens,
+                theme,
+                layout,
+                fonts,
+            )
         }
         Menu::Save {
             selected,
@@ -1477,7 +1574,12 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
 }
 
 /// The visible title-screen actions in theme order, with resolved labels.
-fn title_actions(theme: &Theme, has_continue: bool, has_load: bool) -> Vec<(TitleAction, String)> {
+fn title_actions(
+    theme: &Theme,
+    has_continue: bool,
+    has_load: bool,
+    screens: Option<&vn_core::screens::Screens>,
+) -> Vec<(TitleAction, String)> {
     let mut actions = Vec::new();
     for button in &theme.title.buttons {
         if !button.show {
@@ -1487,7 +1589,9 @@ fn title_actions(theme: &Theme, has_continue: bool, has_load: bool) -> Vec<(Titl
             TitleAction::Continue if !has_continue => continue,
             TitleAction::Load if !has_load => continue,
             TitleAction::Quit if cfg!(target_arch = "wasm32") => continue,
-            TitleAction::Extras | TitleAction::Help | TitleAction::Credits => continue,
+            TitleAction::Extras if !screens_ui::extras_available(screens) => continue,
+            TitleAction::Help if !screens_ui::help_available(screens) => continue,
+            TitleAction::Credits if !screens_ui::credits_available(screens) => continue,
             _ => {}
         }
         let label = button.label.clone().unwrap_or_else(|| {
@@ -1562,19 +1666,41 @@ fn start_title_music(theme: &Theme, audio: &mut Audio, volume: f32) {
     }
 }
 
-fn pause_items(theme: &Theme) -> Vec<(String, bool)> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PauseAction {
+    Resume,
+    Save,
+    Load,
+    Backlog,
+    Extras,
+    Settings,
+    Title,
+}
+
+fn pause_actions(
+    theme: &Theme,
+    screens: Option<&vn_core::screens::Screens>,
+) -> Vec<(PauseAction, String)> {
     let strings = &theme.strings.menu;
-    [
-        &strings.resume,
-        &strings.save,
-        &strings.load,
-        &strings.backlog,
-        &strings.settings,
-        &strings.title,
-    ]
-    .into_iter()
-    .map(|item| (item.clone(), true))
-    .collect()
+    let mut out = vec![
+        (PauseAction::Resume, strings.resume.clone()),
+        (PauseAction::Save, strings.save.clone()),
+        (PauseAction::Load, strings.load.clone()),
+        (PauseAction::Backlog, strings.backlog.clone()),
+    ];
+    if screens_ui::extras_available(screens) {
+        out.push((PauseAction::Extras, strings.extras.clone()));
+    }
+    out.push((PauseAction::Settings, strings.settings.clone()));
+    out.push((PauseAction::Title, strings.title.clone()));
+    out
+}
+
+fn pause_items(theme: &Theme, screens: Option<&vn_core::screens::Screens>) -> Vec<(String, bool)> {
+    pause_actions(theme, screens)
+        .into_iter()
+        .map(|(_, label)| (label, true))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1657,6 +1783,13 @@ fn take_aux_thumbnails() -> Vec<AuxThumbTarget> {
 
 fn aux_thumbnails_pending() -> bool {
     AUX_THUMB_QUEUE.with(|cell| !cell.borrow().is_empty())
+}
+
+/// Loading a save (F9 / Load / Continue) clears any pending auto/quick
+/// thumbnail capture so the next frame never captures the loaded state.
+fn clear_aux_thumbnails() {
+    AUX_THUMB_QUEUE.with(|cell| cell.borrow_mut().clear());
+    QUICK_SAVED_TOAST_PENDING.with(|cell| cell.set(false));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2594,6 +2727,24 @@ fn apply<'a>(
                 }),
             );
         }
+        Intent::OpenHelp(back) => {
+            set_menu(ui, Some(Menu::Help { tab: 0, back }));
+        }
+        Intent::OpenCredits(back) => {
+            set_menu(ui, Some(Menu::Credits { scroll: 0, back }));
+        }
+        Intent::OpenExtras(back) => {
+            set_menu(
+                ui,
+                Some(Menu::Extras {
+                    tab: 0,
+                    page: 0,
+                    selected: 0,
+                    credits_scroll: 0,
+                    back,
+                }),
+            );
+        }
         Intent::Resume => set_menu(ui, None),
         Intent::GoTitle => {
             if let Err(error) = store.save_persistent(persistent) {
@@ -2823,7 +2974,10 @@ fn apply<'a>(
                 Some(Menu::Save { back, .. })
                 | Some(Menu::Load { back, .. })
                 | Some(Menu::Backlog { back, .. })
-                | Some(Menu::Settings { back, .. }) => Some(*back),
+                | Some(Menu::Settings { back, .. })
+                | Some(Menu::Help { back, .. })
+                | Some(Menu::Credits { back, .. })
+                | Some(Menu::Extras { back, .. }) => Some(*back),
                 _ => None,
             };
             let next_menu = match ui.menu.take() {
@@ -2831,7 +2985,10 @@ fn apply<'a>(
                     old @ (Menu::Save { .. }
                     | Menu::Load { .. }
                     | Menu::Backlog { .. }
-                    | Menu::Settings { .. }),
+                    | Menu::Settings { .. }
+                    | Menu::Help { .. }
+                    | Menu::Credits { .. }
+                    | Menu::Extras { .. }),
                 ) => {
                     let dest = close_from.map(close_destination);
                     ui.retired_menus.retire(old);
@@ -2861,6 +3018,7 @@ fn load_slot<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) {
+    clear_aux_thumbnails();
     match Story::from_save(bundle.project(), slot)
         .map(|story| story.with_transition_defaults(&theme.transitions))
     {
@@ -4093,8 +4251,9 @@ fn draw_all(
     let menu = if hide_menu { None } else { menu };
     if let Some(menu) = menu {
         prewarm_slot_pages_text(menu, fonts, theme, layout);
+        screens_ui::prewarm_menu_text(menu, bundle.screens(), fonts, theme, layout);
     }
-    let title_only = matches!(menu, Some(Menu::Title { .. }));
+    let title_only = matches!(menu, Some(Menu::Title { .. } | Menu::Splash { .. }));
     if !title_only {
         draw_world(
             story,
@@ -4121,7 +4280,7 @@ fn draw_all(
         }) => draw_title(
             &story.project().meta.title,
             *selected,
-            &title_actions(theme, *has_continue, *has_load),
+            &title_actions(theme, *has_continue, *has_load, bundle.screens()),
             fonts,
             theme,
             layout,
@@ -4130,10 +4289,66 @@ fn draw_all(
             sw,
             sh,
         ),
+        Some(Menu::Splash { index, elapsed_ms }) => {
+            let entry = bundle
+                .screens()
+                .and_then(|screens| screens.splash.get(*index));
+            screens_ui::draw_splash(
+                entry,
+                *elapsed_ms,
+                theme,
+                fonts,
+                layout,
+                persistent.settings.reduce_motion,
+            );
+        }
+        Some(Menu::Help { tab, .. }) => screens_ui::draw_help(
+            bundle.screens(),
+            *tab,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+        Some(Menu::Credits { scroll, .. }) => screens_ui::draw_credits(
+            bundle.screens(),
+            *scroll,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+        ),
+        Some(Menu::Extras {
+            tab,
+            page,
+            selected,
+            credits_scroll,
+            ..
+        }) => screens_ui::draw_extras(
+            bundle.screens(),
+            *tab,
+            *page,
+            *selected,
+            *credits_scroll,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+            &persistent.achievements,
+            sw,
+            sh,
+        ),
         Some(Menu::Pause { selected }) => draw_menu_overlay(
             &theme.strings.headings.pause,
             *selected,
-            &pause_items(theme),
+            &pause_items(theme, bundle.screens()),
             None,
             theme,
             fonts,
@@ -9600,7 +9815,10 @@ fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str
             | Intent::Continue
             | Intent::Quit
             | Intent::OpenLoad(_)
-            | Intent::OpenSettings(_) => theme.title.button.sounds.click.as_deref(),
+            | Intent::OpenSettings(_)
+            | Intent::OpenHelp(_)
+            | Intent::OpenCredits(_)
+            | Intent::OpenExtras(_) => theme.title.button.sounds.click.as_deref(),
             _ => None,
         },
         Some(_) => match intent {
@@ -9629,7 +9847,12 @@ fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str
     }
 }
 
-fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)> {
+fn hover_target(
+    ui: &Ui,
+    theme: &Theme,
+    layout: &UiLayout,
+    screens: Option<&vn_core::screens::Screens>,
+) -> Option<(u8, usize)> {
     if let Some(menu) = &ui.menu {
         return match menu {
             Menu::Title {
@@ -9637,12 +9860,12 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                 has_load,
                 ..
             } => {
-                let count = title_actions(theme, *has_continue, *has_load).len();
+                let count = title_actions(theme, *has_continue, *has_load, screens).len();
                 let rects = title_rects(theme, layout, count);
                 hovered(&rects).map(|index| (SOUND_TITLE, index))
             }
             Menu::Pause { .. } => {
-                let rects = menu_rects(layout, pause_items(theme).len());
+                let rects = menu_rects(layout, pause_items(theme, screens).len());
                 hovered(&rects).map(|index| (SOUND_MENUS, index))
             }
             Menu::Save {
@@ -9707,6 +9930,10 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                     })
                     .map(|index| (SOUND_MENUS, index + *scroll))
             }
+            Menu::Splash { .. }
+            | Menu::Help { .. }
+            | Menu::Credits { .. }
+            | Menu::Extras { .. } => None,
             Menu::Backlog { .. } => None,
             Menu::Settings { .. } => {
                 let rects = settings_rects(theme, layout);
@@ -11117,10 +11344,10 @@ mod tests {
                 show: false,
             },
         ];
-        let actions = title_actions(&theme, false, false);
+        let actions = title_actions(&theme, false, false, None);
         assert_eq!(actions.len(), 1);
         assert_eq!(actions[0], (TitleAction::NewGame, "Start".to_string()));
-        let with_saves = title_actions(&theme, true, true);
+        let with_saves = title_actions(&theme, true, true, None);
         assert_eq!(
             with_saves
                 .iter()
@@ -11354,7 +11581,7 @@ mod tests {
                 show: true,
             },
         ];
-        let actions = title_actions(&theme, false, false);
+        let actions = title_actions(&theme, false, false, None);
         assert_eq!(actions.len(), 1);
         assert_eq!(actions[0].0, TitleAction::NewGame);
 
@@ -12726,6 +12953,153 @@ mod tests {
         );
         store.set_fail_auto_writes(false);
         std::fs::remove_dir_all(&dir).ok();
+    }
+    #[test]
+    fn help_extras_and_credits_title_actions_follow_screens_content() {
+        use vn_core::screens::Screens;
+        let mut theme = Theme::default();
+        theme.title.buttons = [
+            TitleAction::NewGame,
+            TitleAction::Extras,
+            TitleAction::Help,
+            TitleAction::Credits,
+        ]
+        .into_iter()
+        .map(|action| vn_core::theme::TitleButton {
+            action,
+            label: None,
+            show: true,
+        })
+        .collect();
+        let actions_for = |screens: Option<&Screens>| {
+            title_actions(&theme, false, false, screens)
+                .into_iter()
+                .map(|(action, _)| action)
+                .collect::<Vec<_>>()
+        };
+        // No screens.json / empty content: Extras, Help and Credits hidden.
+        assert_eq!(actions_for(None), vec![TitleAction::NewGame]);
+        let empty = Screens::default();
+        assert_eq!(actions_for(Some(&empty)), vec![TitleAction::NewGame]);
+        // Content makes the matching actions visible.
+        let help_only = Screens::from_json(
+            r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"Enter","action":"Advance"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            actions_for(Some(&help_only)),
+            vec![TitleAction::NewGame, TitleAction::Help]
+        );
+        let credits_and_achievements = Screens::from_json(
+            r#"{"screens_version":1,"credits":[{"id":"c","title":"Credits","sections":[{"heading":"H","body":"B"}]}],"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            actions_for(Some(&credits_and_achievements)),
+            vec![
+                TitleAction::NewGame,
+                TitleAction::Extras,
+                TitleAction::Credits
+            ]
+        );
+        // Pause menu exposes Extras only when an Extras collection exists.
+        let pause_labels = |screens: Option<&Screens>| pause_actions(&theme, screens);
+        assert!(!pause_labels(Some(&help_only))
+            .iter()
+            .any(|(action, _)| *action == PauseAction::Extras));
+        assert!(pause_labels(Some(&credits_and_achievements))
+            .iter()
+            .any(|(action, _)| *action == PauseAction::Extras));
+    }
+
+    #[test]
+    fn load_clears_pending_aux_thumbnail_capture() {
+        let _ = take_aux_thumbnails();
+        QUICK_SAVED_TOAST_PENDING.with(|cell| cell.set(false));
+        queue_aux_thumbnail(AuxThumbTarget::Auto);
+        queue_aux_thumbnail(AuxThumbTarget::Quick);
+        QUICK_SAVED_TOAST_PENDING.with(|cell| cell.set(true));
+        assert!(aux_thumbnails_pending());
+        // What load_slot calls for F9 / Load / Continue.
+        clear_aux_thumbnails();
+        assert!(!aux_thumbnails_pending());
+        assert!(take_aux_thumbnails().is_empty());
+        assert!(!QUICK_SAVED_TOAST_PENDING.with(|cell| cell.get()));
+    }
+
+    #[test]
+    fn bundle_with_screens_json_feeds_splash_help_credits_and_extras() {
+        use std::collections::BTreeMap;
+        assert_eq!(crate::SUPPORTED_SCREENS_VERSION, 0, "export stays gated");
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            format!(
+                r#"{{"format_version":{},"title":"Screens","start_scene":"s","variables":[{{"id":"met_anna","kind":"bool","default":false}}]}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        files.insert(
+            "scenes/s.json".into(),
+            r#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"id":"l","type":"line","text":"hi"}],"exit":{"type":"end"}}"#.into(),
+        );
+        files.insert(
+            "screens.json".into(),
+            r#"{"screens_version":1,
+                "splash":[{"id":"s1","text":"Welcome","duration_ms":500}],
+                "help":[{"id":"keys","title":"Keys","rows":[{"keys":"Enter","action":"Advance"}]},
+                        {"id":"tips","title":"Tips","rows":[{"keys":"H","action":"Hide"}]}],
+                "credits":[{"id":"c","title":"Credits","sections":[{"heading":"Story","body":"By us"}]}],
+                "extras_order":["credits","achievements"],
+                "achievements":[
+                  {"id":"a","title":"Alpha","description":"First","condition":{"all":[{"variable":"met_anna","op":"eq","value":true}]}},
+                  {"id":"b","title":"Beta","description":"Second","condition":{"all":[{"variable":"met_anna","op":"eq","value":true}]}},
+                  {"id":"c","title":"Secret","description":"Hidden","hidden":true,"condition":{"all":[{"variable":"met_anna","op":"eq","value":true}]}}
+                ]}"#.into(),
+        );
+        let mut bytes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (k, v) in files {
+            bytes.insert(k, v.into_bytes());
+        }
+        let packed = vn_export::pack_project(bytes).expect("packs with screens.json");
+        let bundle = Bundle::open(&packed).expect("bundle opens with screens.json");
+        let screens = bundle.screens().expect("screens parsed from bundle");
+        assert!(screens.splash.len() == 1);
+        assert!(screens_ui::splash_start(screens).is_some());
+        assert_eq!(
+            screens_ui::help_tab_labels(&screens.help),
+            vec!["Keys", "Tips"]
+        );
+        assert_eq!(
+            screens_ui::extras_collections(screens),
+            vec![
+                screens_ui::ExtraCollection::Credits,
+                screens_ui::ExtraCollection::Achievements
+            ]
+        );
+        let mut unlocked = std::collections::BTreeSet::new();
+        unlocked.insert("a".to_string());
+        assert!(matches!(
+            screens_ui::achievement_card_view(
+                &screens.achievements[0],
+                &unlocked,
+                &bundle
+                    .theme()
+                    .cloned()
+                    .unwrap_or_default()
+                    .extras
+                    .achievements
+                    .locked_text
+            ),
+            screens_ui::AchievementCardView::Unlocked { .. }
+        ));
+        assert_eq!(
+            screens_ui::achievement_card_view(&screens.achievements[2], &unlocked, "???"),
+            screens_ui::AchievementCardView::LockedHidden {
+                title: "???".into()
+            }
+        );
+        assert_eq!(screens_ui::credits_available(Some(screens)), true);
     }
 
     #[test]

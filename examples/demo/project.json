@@ -8,6 +8,11 @@
       "id": "met_anna",
       "kind": "bool",
       "default": false
+    },
+    {
+      "id": "hall_visited",
+      "kind": "bool",
+      "default": false
     }
   ]
 }
