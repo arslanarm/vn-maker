@@ -1019,11 +1019,17 @@ fn story_input(
                 return Intent::OpenPause;
             }
             let (_, wheel) = mouse_wheel();
-            if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
-                return Intent::Rollback;
-            }
-            if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
-                return Intent::RollbackForward;
+            if let Some(nav) = crate::player_transitions::transition_nav_action(
+                is_key_pressed(KeyCode::PageUp),
+                wheel,
+                is_key_pressed(KeyCode::PageDown),
+            ) {
+                return match nav {
+                    crate::player_transitions::TransitionNav::Rollback => Intent::Rollback,
+                    crate::player_transitions::TransitionNav::RollbackForward => {
+                        Intent::RollbackForward
+                    }
+                };
             }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
@@ -1060,11 +1066,17 @@ fn story_input(
                 return Intent::OpenPause;
             }
             let (_, wheel) = mouse_wheel();
-            if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
-                return Intent::Rollback;
-            }
-            if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
-                return Intent::RollbackForward;
+            if let Some(nav) = crate::player_transitions::transition_nav_action(
+                is_key_pressed(KeyCode::PageUp),
+                wheel,
+                is_key_pressed(KeyCode::PageDown),
+            ) {
+                return match nav {
+                    crate::player_transitions::TransitionNav::Rollback => Intent::Rollback,
+                    crate::player_transitions::TransitionNav::RollbackForward => {
+                        Intent::RollbackForward
+                    }
+                };
             }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
@@ -1097,11 +1109,17 @@ fn story_input(
                 return Intent::OpenPause;
             }
             let (_, wheel) = mouse_wheel();
-            if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
-                return Intent::Rollback;
-            }
-            if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
-                return Intent::RollbackForward;
+            if let Some(nav) = crate::player_transitions::transition_nav_action(
+                is_key_pressed(KeyCode::PageUp),
+                wheel,
+                is_key_pressed(KeyCode::PageDown),
+            ) {
+                return match nav {
+                    crate::player_transitions::TransitionNav::Rollback => Intent::Rollback,
+                    crate::player_transitions::TransitionNav::RollbackForward => {
+                        Intent::RollbackForward
+                    }
+                };
             }
             let confirm = is_mouse_button_pressed(MouseButton::Left)
                 || is_key_pressed(KeyCode::Space)
