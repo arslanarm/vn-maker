@@ -456,8 +456,12 @@ async fn run_loaded(
             ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, shorten);
         }
 
-        let aux_capture_ready =
-            aux_thumbnails_pending() && !scene_transition_active() && !bg_transition_active();
+        let aux_decision = aux_thumbnail_capture_decision(
+            aux_thumbnails_pending(),
+            scene_transition_active() || bg_transition_active(),
+            SKIP_ACTIVE.with(|c| c.get()),
+        );
+        let aux_capture_ready = aux_decision.capture;
         let capture_now = ui.capture_game_frame || aux_capture_ready;
         let toast_now = ui.toasts.current().map(|t| {
             (
@@ -497,10 +501,15 @@ async fn run_loaded(
                 ui.capture_game_frame = false;
             }
             if aux_capture_ready {
+                let mut error_shown = false;
                 for target in take_aux_thumbnails() {
                     if let Err(error) = store_aux_thumbnail(target, thumbnail.as_deref(), &store) {
                         ui.say(error.to_string());
+                        error_shown = true;
                     }
+                }
+                if QUICK_SAVED_TOAST_PENDING.with(|cell| cell.replace(false)) && !error_shown {
+                    ui.say(theme.strings.toasts.quick_saved.clone());
                 }
             }
         }
@@ -1644,6 +1653,33 @@ fn aux_thumbnails_pending() -> bool {
     AUX_THUMB_QUEUE.with(|cell| !cell.borrow().is_empty())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AuxCaptureDecision {
+    /// Capture the deferred auto/quick thumbnail on this frame.
+    capture: bool,
+    /// On a capture frame the menu and toasts are hidden (like manual saves).
+    hide_ui: bool,
+}
+
+/// Pure decision: capture a pending aux thumbnail only when no scene/background
+/// transition is running and skip is not active; the capture frame hides UI.
+fn aux_thumbnail_capture_decision(
+    pending: bool,
+    transition_active: bool,
+    skip_active: bool,
+) -> AuxCaptureDecision {
+    let capture = pending && !transition_active && !skip_active;
+    AuxCaptureDecision {
+        capture,
+        hide_ui: capture,
+    }
+}
+
+thread_local! {
+    static QUICK_SAVED_TOAST_PENDING: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
 /// Store (or clear on failure/None) one deferred aux thumbnail. On error the
 /// stale thumbnail is cleared and the error is returned for the toast.
 fn store_aux_thumbnail(
@@ -2743,8 +2779,11 @@ fn apply<'a>(
                 Ok(()) => {
                     if theme.save_slots.thumbnail != Thumbnail::Off {
                         queue_aux_thumbnail(AuxThumbTarget::Quick);
+                        // Show "Quick saved" after the hidden-UI capture frame.
+                        QUICK_SAVED_TOAST_PENDING.with(|cell| cell.set(true));
+                    } else {
+                        ui.say(theme.strings.toasts.quick_saved.clone());
                     }
-                    ui.say(theme.strings.toasts.quick_saved.clone())
                 }
                 Err(error) => ui.say(error.to_string()),
             }
@@ -11967,6 +12006,33 @@ mod tests {
             &theme,
             6
         ));
+    }
+
+    #[test]
+    fn aux_thumbnail_capture_decision_respects_transition_skip_pending_and_hides_ui() {
+        // Pending + no transition + not skipping: capture once and hide UI.
+        let due = aux_thumbnail_capture_decision(true, false, false);
+        assert!(due.capture);
+        assert!(due.hide_ui, "capture frame hides menu/toasts");
+        // Active scene/bg transition blocks the capture (pending stays queued).
+        let waiting = aux_thumbnail_capture_decision(true, true, false);
+        assert!(!waiting.capture);
+        assert!(!waiting.hide_ui);
+        // Skip (Ctrl/Skip toggle) blocks the capture until skip stops.
+        let skipping = aux_thumbnail_capture_decision(true, false, true);
+        assert!(!skipping.capture);
+        assert!(!skipping.hide_ui);
+        // No pending work: no capture.
+        let idle = aux_thumbnail_capture_decision(false, false, false);
+        assert!(!idle.capture);
+        assert!(!idle.hide_ui);
+        // Repeated scene-change saves dedupe to one pending Auto target: last
+        // state wins, captured once when skip stops.
+        let _ = take_aux_thumbnails();
+        queue_aux_thumbnail(AuxThumbTarget::Auto);
+        queue_aux_thumbnail(AuxThumbTarget::Auto);
+        assert_eq!(take_aux_thumbnails(), vec![AuxThumbTarget::Auto]);
+        assert!(!aux_thumbnails_pending());
     }
 
     #[test]
