@@ -149,10 +149,12 @@ cargo run -p vn-player --features runtime --release -- /tmp/demo-adv.vnb --start
   queued after the capture, so it never appears in the image. On failure a
   toast shows the error. Strings: `strings.toasts.screenshot_saved`,
   `screenshot_downloaded`, `screenshot_failed` (the last contains `{error}`).
-- **H** hides the in-game UI (dialogue/choices/quick bar/drawer handle/continue
-  indicator/captions). Any key or click restores it and is consumed (it never
-  advances the story); **S** while hidden captures a UI-free screenshot and
-  keeps the UI hidden. Hotspots keep their own H marker toggle.
+- **H** hides the in-game UI: box/ADV text, captions, choices, quick bar/drawer
+  handle, continue indicator, hotspot markers/hint/arrows and toasts. The same
+  global hide state covers dialogue, hotspots and ADV. Any other key or click
+  restores it and is consumed (it never advances the story or activates a
+  hotspot); **S** while hidden captures a UI-free screenshot and keeps the UI
+  hidden.
 - **Tab** toggles Skip (same as the quick-menu Skip button, same availability
   rule and SKIP badge). It does nothing in menus, on the hotspots screen (Tab
   moves focus there), or when Skip is unavailable (choices/end/unskippable
