@@ -180,25 +180,6 @@ and to keep `reduce_motion`-friendly transitions short. Re-run `scripts/perf/` o
 with a GPU for hardware figures; software numbers should never be used to size
 GPU budgets.
 
-A follow-up optimisation renders the world directly outside transitions and
-takes scene-transition render targets from the shared render-target pool
-(no full-frame targets are kept after a transition settles). On the same
-software-GL setup (native 1080p Xvfb + Mesa software, so still **not** GPU
-numbers) it measured:
-
-- native 1080p, `effectdemo` (no transition): frame 13.8–14.3 ms / VmRSS
-  179 064 kB before → 13.5 ms / 172 468 kB after; during/after a static scene
-  172 636 / 172 640 kB;
-- native 1080p, `trans_a` (a scene transition, then 4 s static): VmRSS
-  170 324 kB during → 173 688 kB after, i.e. the two 1080p transition targets
-  (≈16.6 MB) are no longer retained after the transition;
-- web/Chromium SwiftShader at 1280×720: `effectdemo` 6.5 fps and
-  `trans_dissolve_a` 30.5 fps, JS heap ≈10 MB (WebGL software; WASM linear
-  memory is not visible from JS, and a GPU measurement is still a follow-up).
-
-These numbers are a qualitative software-renderer reference only; re-measure
-on a real GPU before drawing hardware conclusions.
-
 ## Known issues (being fixed)
 
 - Background fade ignores its custom colour (and the theme fade colour) and renders black; scene fade colour works.
