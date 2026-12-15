@@ -87,6 +87,148 @@ mod tests {
     }
 
     #[test]
+    fn backdrop_decision_blur_dim_none() {
+        assert_eq!(backdrop_mode(12.0, 0.0), BackdropMode::Blur);
+        assert_eq!(backdrop_mode(0.0, 0.4), BackdropMode::DimOnly);
+        assert_eq!(backdrop_mode(0.0, 0.0), BackdropMode::None);
+        assert_eq!(backdrop_mode(12.0, 0.4), BackdropMode::Blur);
+        // Tiny values are below the visible threshold.
+        assert_eq!(backdrop_mode(0.001, 0.001), BackdropMode::None);
+        assert_eq!(backdrop_mode(f64::NAN, f64::NAN), BackdropMode::None);
+    }
+
+    #[test]
+    fn backdrop_radius_is_capped_at_max_radius() {
+        assert_eq!(clamp_backdrop_radius(0.0), 0.0);
+        assert_eq!(clamp_backdrop_radius(12.0), 12.0);
+        assert_eq!(clamp_backdrop_radius(999.0), MAX_RADIUS);
+        assert_eq!(clamp_backdrop_radius(-5.0), 0.0);
+        assert_eq!(clamp_backdrop_radius(f64::INFINITY), 0.0);
+        let settings = BlurSettings {
+            blur: 500.0,
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!(settings.blur, MAX_RADIUS);
+        assert!(backdrop_mode(500.0, 0.0) == BackdropMode::Blur);
+    }
+
+    #[test]
+    fn backdrop_captures_once_per_menu_open_and_releases_on_close() {
+        let mut state = BackdropState::default();
+        assert_eq!(
+            state.update(false, BackdropMode::Blur),
+            BackdropAction::None
+        );
+        // Opening a menu over the game captures once.
+        assert_eq!(
+            state.update(true, BackdropMode::Blur),
+            BackdropAction::Capture
+        );
+        assert_eq!(state.captures(), 1);
+        assert!(state.blur_active());
+        // Staying open (including switching pause -> settings -> backlog) reuses it.
+        for _ in 0..20 {
+            assert_eq!(state.update(true, BackdropMode::Blur), BackdropAction::None);
+        }
+        assert_eq!(state.captures(), 1);
+        // Closing releases; the next open captures again.
+        assert_eq!(
+            state.update(false, BackdropMode::Blur),
+            BackdropAction::Release
+        );
+        assert!(!state.blur_active());
+        assert_eq!(
+            state.update(true, BackdropMode::Blur),
+            BackdropAction::Capture
+        );
+        assert_eq!(state.captures(), 2);
+        // Dim-only and none never capture.
+        assert_eq!(
+            state.update(true, BackdropMode::DimOnly),
+            BackdropAction::Release
+        );
+        assert_eq!(
+            state.update(false, BackdropMode::DimOnly),
+            BackdropAction::None
+        );
+        let mut dim = BackdropState::default();
+        assert_eq!(
+            dim.update(true, BackdropMode::DimOnly),
+            BackdropAction::None
+        );
+        assert_eq!(dim.update(true, BackdropMode::None), BackdropAction::None);
+        assert_eq!(dim.captures(), 0);
+    }
+
+    #[test]
+    fn backdrop_failure_falls_back_until_menu_closes() {
+        let mut state = BackdropState::default();
+        assert_eq!(
+            state.update(true, BackdropMode::Blur),
+            BackdropAction::Capture
+        );
+        state.capture_failed();
+        assert!(state.failed());
+        assert!(!state.blur_active());
+        // No retry / second warning while the same menu stays open.
+        for _ in 0..5 {
+            assert_eq!(state.update(true, BackdropMode::Blur), BackdropAction::None);
+        }
+        assert_eq!(state.captures(), 1);
+        // Closing resets the failure for a later menu.
+        assert_eq!(
+            state.update(false, BackdropMode::Blur),
+            BackdropAction::None
+        );
+        assert_eq!(
+            state.update(true, BackdropMode::Blur),
+            BackdropAction::Capture
+        );
+        assert_eq!(state.captures(), 2);
+    }
+
+    #[test]
+    fn backdrop_pool_target_is_released_on_close_and_trimmed_later() {
+        let mut pool: RtPoolCore<u32> = RtPoolCore::new(2);
+        let mut state = BackdropState::default();
+        // Open: acquire one pooled target and hold it.
+        assert_eq!(
+            state.update(true, BackdropMode::Blur),
+            BackdropAction::Capture
+        );
+        let rt = pool.acquire(640, 360).unwrap_or(1);
+        assert!(state.blur_active());
+        // Close: return it to the free list; it survives this frame's trim.
+        assert_eq!(
+            state.update(false, BackdropMode::Blur),
+            BackdropAction::Release
+        );
+        pool.release(640, 360, rt);
+        assert_eq!(pool.free_count(640, 360), 1);
+        // The next frame start keeps recently released targets until unused.
+        let _ = pool.trim_at_frame_start();
+        let dropped_after_next = pool.trim_at_frame_start();
+        assert_eq!(dropped_after_next, vec![1]);
+        assert_eq!(pool.free_count(640, 360), 0);
+        // A new menu open can reuse a still-free target.
+        let mut pool2: RtPoolCore<u32> = RtPoolCore::new(2);
+        pool2.release(640, 360, 42);
+        let mut state2 = BackdropState::default();
+        assert_eq!(
+            state2.update(true, BackdropMode::Blur),
+            BackdropAction::Capture
+        );
+        assert_eq!(pool2.acquire(640, 360), Some(42));
+        assert_eq!(
+            state2.update(false, BackdropMode::Blur),
+            BackdropAction::Release
+        );
+        pool2.release(640, 360, 42);
+        assert_eq!(pool2.free_count(640, 360), 1);
+    }
+
+    #[test]
     fn gaussian_weights_normalize_and_symmetric() {
         let k = gaussian_kernel(8.0);
         assert_eq!(k.len(), 17);
@@ -95,6 +237,113 @@ mod tests {
         for i in 0..k.len() {
             assert!((k[i] - k[k.len() - 1 - i]).abs() < 1e-6);
         }
+    }
+}
+
+/// How the game frame behind an open menu is treated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackdropMode {
+    /// No blur and no extra dim (unchanged look).
+    None,
+    /// `game_frame_dim` only, no capture or render target needed.
+    DimOnly,
+    /// Capture the game frame once and blur it behind the menu.
+    Blur,
+}
+
+/// Decision for `menus.chrome.backdrop`: blur wins when a usable radius is set,
+/// otherwise a positive dim still dims the frame, otherwise nothing is added.
+pub fn backdrop_mode(blur: f64, dim: f64) -> BackdropMode {
+    let radius = clamp_backdrop_radius(blur);
+    let dim = if dim.is_finite() {
+        dim.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if radius > 0.01 {
+        BackdropMode::Blur
+    } else if dim > 0.01 {
+        BackdropMode::DimOnly
+    } else {
+        BackdropMode::None
+    }
+}
+
+/// Cap the backdrop blur radius at [`MAX_RADIUS`] logical pixels (24 px; the
+/// shader has a 49-tap kernel, so larger values are clamped rather than
+/// producing an unbounded sample loop).
+pub fn clamp_backdrop_radius(radius: f64) -> f64 {
+    if radius.is_finite() {
+        radius.clamp(0.0, MAX_RADIUS)
+    } else {
+        0.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackdropAction {
+    None,
+    Capture,
+    Release,
+}
+
+/// Pure lifecycle of the menu-backdrop blur: capture the game frame once when a
+/// menu over the game opens (blur mode), reuse it while the menu stays open
+/// (even across sub-menus), and release the render target when the menu closes.
+/// A failed capture falls back to dim for the rest of that menu session.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BackdropState {
+    menu_open: bool,
+    blur_active: bool,
+    blur_failed: bool,
+    captures: u32,
+}
+
+impl BackdropState {
+    pub fn update(&mut self, menu_open: bool, mode: BackdropMode) -> BackdropAction {
+        let was_open = self.menu_open;
+        let was_active = self.blur_active;
+        self.menu_open = menu_open;
+        let want_blur = menu_open && mode == BackdropMode::Blur;
+        if !want_blur {
+            if was_active {
+                self.blur_active = false;
+                self.blur_failed = false;
+                return BackdropAction::Release;
+            }
+            if !menu_open {
+                self.blur_failed = false;
+            }
+            return BackdropAction::None;
+        }
+        if !was_open {
+            self.blur_failed = false;
+        }
+        if self.blur_active || self.blur_failed {
+            return BackdropAction::None;
+        }
+        self.blur_active = true;
+        self.captures += 1;
+        BackdropAction::Capture
+    }
+
+    /// The GPU capture could not create/use its render targets: dim this menu
+    /// session instead of retrying (and warning) every frame.
+    pub fn capture_failed(&mut self) {
+        self.blur_active = false;
+        self.blur_failed = true;
+    }
+
+    pub fn captures(&self) -> u32 {
+        self.captures
+    }
+
+    pub fn blur_active(&self) -> bool {
+        self.blur_active
+    }
+
+    pub fn failed(&self) -> bool {
+        self.blur_failed
     }
 }
 
@@ -438,6 +687,128 @@ void main() {
         });
     }
 
+    thread_local! {
+        /// The held, already-blurred game frame texture from the shared pool
+        /// while a menu with a blur backdrop is open.
+        static HELD_BACKDROP: RefCell<Option<(u32, u32, RenderTarget)>> =
+            const { RefCell::new(None) };
+    }
+
+    /// Acquire the reduced-resolution source render target for one backdrop
+    /// capture. The caller renders the frozen game frame into it, then hands it
+    /// to [`backdrop_blur_from`].
+    pub fn backdrop_source(sw: u32, sh: u32) -> Option<RenderTarget> {
+        if sw < 2 || sh < 2 {
+            return None;
+        }
+        let (w, h) = reduced_size(sw, sh);
+        acquire_rt(w, h)
+    }
+
+    /// Blur a rendered backdrop source (horizontal + vertical pass) into a
+    /// pooled render target held for the rest of the menu session. The source
+    /// and intermediate targets are returned to the pool (deleted, if unused,
+    /// at the next frame start) and the previous held target, if any, is
+    /// released to the pool.
+    pub fn backdrop_blur_from(source: RenderTarget, sw: u32, sh: u32, radius: f64) -> bool {
+        let (w, h) = reduced_size(sw.max(2), sh.max(2));
+        if !ensure(sw.max(2), sh.max(2)) {
+            release_rt(w, h, source);
+            return false;
+        }
+        let Some(temp) = acquire_rt(w, h) else {
+            release_rt(w, h, source);
+            return false;
+        };
+        let Some(dest) = acquire_rt(w, h) else {
+            release_rt(w, h, temp);
+            release_rt(w, h, source);
+            return false;
+        };
+        let ok = GPU.with(|cell| {
+            let borrow = cell.borrow();
+            let Some(g) = borrow.as_ref() else {
+                return false;
+            };
+            let steps = (super::clamp_backdrop_radius(radius) * 0.5) as f32;
+            gl_use_material(&g.material);
+            g.material
+                .set_uniform("texel_size", vec2(1.0 / w as f32, 1.0 / h as f32));
+            g.material.set_uniform("radius", steps);
+            g.material.set_uniform("desaturate", 0.0_f32);
+            g.material.set_uniform("tint", vec3(0.0, 0.0, 0.0));
+            g.material.set_uniform("tint_strength", 0.0_f32);
+            g.material.set_uniform("dim", 0.0_f32);
+            g.material.set_uniform("copy_flip", 0.0_f32);
+            // Horizontal pass: source -> temp.
+            set_camera_for(temp.clone(), w as f32, h as f32);
+            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+            g.material.set_uniform("direction", vec2(1.0, 0.0));
+            draw_texture_ex(
+                &source.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w as f32, h as f32)),
+                    ..Default::default()
+                },
+            );
+            // Vertical pass: temp -> dest.
+            set_camera_for(dest.clone(), w as f32, h as f32);
+            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+            g.material.set_uniform("direction", vec2(0.0, 1.0));
+            draw_texture_ex(
+                &temp.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w as f32, h as f32)),
+                    ..Default::default()
+                },
+            );
+            gl_use_default_material();
+            set_default_camera();
+            true
+        });
+        release_rt(w, h, temp);
+        release_rt(w, h, source);
+        if !ok {
+            release_rt(w, h, dest);
+            return false;
+        }
+        HELD_BACKDROP.with(|cell| {
+            if let Some((pw, ph, previous)) = cell.borrow_mut().replace((w, h, dest)) {
+                release_rt(pw, ph, previous);
+            }
+        });
+        true
+    }
+
+    /// Draw the held blurred backdrop full-screen (rescaled, so a window
+    /// resize while the menu is open needs no new capture or RT drop).
+    pub fn backdrop_draw(sw: u32, sh: u32) -> bool {
+        HELD_BACKDROP.with(|cell| {
+            let borrow = cell.borrow();
+            let Some((_w, _h, rt)) = borrow.as_ref() else {
+                return false;
+            };
+            copy_opaque(&rt.texture, sw.max(2), sh.max(2), true);
+            true
+        })
+    }
+
+    /// Release the held backdrop render target back to the pool. It is only
+    /// destroyed at a later frame start if unused, never while queued.
+    pub fn backdrop_release() {
+        HELD_BACKDROP.with(|cell| {
+            if let Some((w, h, rt)) = cell.borrow_mut().take() {
+                release_rt(w, h, rt);
+            }
+        });
+    }
+
     /// Draw a texture full-screen with alpha forced to 1.0 (ignores RT alpha),
     /// optionally flipping Y (render targets are bottom-up in macroquad).
     pub fn copy_opaque(texture: &Texture2D, sw: u32, sh: u32, flip_y: bool) {
@@ -490,8 +861,9 @@ void main() {
 
 #[cfg(feature = "runtime")]
 pub use gpu::{
-    acquire_rt, begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish,
-    release_rt, release_rt_keep, trim_rt_pool,
+    acquire_rt, backdrop_blur_from, backdrop_draw, backdrop_release, backdrop_source,
+    begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish, release_rt,
+    release_rt_keep, trim_rt_pool,
 };
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):

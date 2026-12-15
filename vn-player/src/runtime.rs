@@ -231,6 +231,7 @@ async fn run_loaded(
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
+    let mut backdrop_state = crate::blur::BackdropState::default();
     loop {
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
@@ -638,6 +639,23 @@ async fn run_loaded(
             (fade_now, None, None)
         };
         ui.screenshot_flow.begin_capture();
+        let backdrop_mode = crate::blur::backdrop_mode(
+            theme.menus.chrome.backdrop.game_frame_blur,
+            theme.menus.chrome.backdrop.game_frame_dim,
+        );
+        let backdrop_menu_open = ui.menu.as_ref().is_some_and(Menu::over_game);
+        // A thumbnail-capture frame hides the menu and draws a clean game
+        // frame; keep the held backdrop untouched and capture on the next
+        // visible menu frame instead.
+        let backdrop_action = if capture_now && backdrop_menu_open {
+            crate::blur::BackdropAction::None
+        } else {
+            let action = backdrop_state.update(backdrop_menu_open, backdrop_mode);
+            if action == crate::blur::BackdropAction::Release {
+                crate::blur::backdrop_release();
+            }
+            action
+        };
         draw_all(
             &story,
             &ui.story_screen,
@@ -658,6 +676,9 @@ async fn run_loaded(
             capture_now,
             sw,
             sh,
+            backdrop_mode,
+            backdrop_action,
+            &mut backdrop_state,
         );
         if capture_now {
             let thumbnail = capture_thumbnail(theme.save_slots.thumbnail);
@@ -1186,6 +1207,23 @@ enum Menu {
         /// Slider being dragged with the mouse, if any.
         drag: Option<usize>,
     },
+}
+
+impl Menu {
+    /// True when the menu is drawn over a frozen game frame (not over the
+    /// title/splash, which have no game frame behind them).
+    fn over_game(&self) -> bool {
+        match self {
+            Menu::Title { .. } | Menu::Splash { .. } => false,
+            Menu::Pause { .. } | Menu::Backlog { .. } => true,
+            Menu::Help { back, .. }
+            | Menu::Credits { back, .. }
+            | Menu::Extras { back, .. }
+            | Menu::Save { back, .. }
+            | Menu::Load { back, .. }
+            | Menu::Settings { back, .. } => !matches!(back, Back::Title),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -4779,14 +4817,53 @@ fn draw_all(
     hide_menu: bool,
     sw: f32,
     sh: f32,
+    backdrop_mode: crate::blur::BackdropMode,
+    backdrop_action: crate::blur::BackdropAction,
+    backdrop_state: &mut crate::blur::BackdropState,
 ) {
+    crate::blur::trim_rt_pool();
     let menu = if hide_menu { None } else { menu };
     if let Some(menu) = menu {
         prewarm_slot_pages_text(menu, fonts, theme, layout);
         screens_ui::prewarm_menu_text(menu, bundle.screens(), fonts, theme, layout);
     }
     let title_only = matches!(menu, Some(Menu::Title { .. } | Menu::Splash { .. }));
-    if !title_only {
+    let over_game = menu.is_some_and(Menu::over_game);
+    let mut blurred_drawn = false;
+    if over_game && backdrop_mode == crate::blur::BackdropMode::Blur && !backdrop_state.failed() {
+        if backdrop_action == crate::blur::BackdropAction::Capture {
+            let sw_u = sw.round().max(2.0) as u32;
+            let sh_u = sh.round().max(2.0) as u32;
+            let cap = capture_blurred_game_frame(
+                story,
+                story_screen,
+                fonts,
+                bundle,
+                textures,
+                theme,
+                layout,
+                persistent,
+                skip_mode,
+                sw,
+                sh,
+                theme.menus.chrome.backdrop.game_frame_blur,
+            );
+            let drew = cap && crate::blur::backdrop_draw(sw_u, sh_u);
+            if drew {
+                blurred_drawn = true;
+            } else {
+                warn_backdrop_blur_fallback();
+                backdrop_state.capture_failed();
+            }
+        } else if crate::blur::backdrop_draw(sw.round().max(2.0) as u32, sh.round().max(2.0) as u32)
+        {
+            blurred_drawn = true;
+        } else {
+            warn_backdrop_blur_fallback();
+            backdrop_state.capture_failed();
+        }
+    }
+    if !title_only && !blurred_drawn {
         draw_world(
             story,
             story_screen,
@@ -6978,6 +7055,81 @@ fn draw_story_ui(
     }
 }
 
+/// Render the current game frame (world + story UI) into a reduced-resolution
+/// pooled render target and blur it once into the held menu backdrop target.
+#[allow(clippy::too_many_arguments)]
+fn capture_blurred_game_frame(
+    story: &Story,
+    screen: &StoryScreen,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    theme: &Theme,
+    layout: &UiLayout,
+    persistent: &Persistent,
+    skip_mode: bool,
+    sw: f32,
+    sh: f32,
+    radius: f64,
+) -> bool {
+    let sw_u = sw.round().max(2.0) as u32;
+    let sh_u = sh.round().max(2.0) as u32;
+    let Some(src) = crate::blur::backdrop_source(sw_u, sh_u) else {
+        return false;
+    };
+    let hotspot_keep = crate::hotspots::hotspots_active(story)
+        && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep;
+    let last_hotspot_line = if hotspot_keep {
+        story.backlog().last().cloned()
+    } else {
+        None
+    };
+    let ui_hidden = crate::player_transitions::transition_hides_story_ui(
+        scene_transition_active(),
+        bg_transition_active(),
+    );
+    world_camera(&src, sw, sh);
+    draw_world_content(
+        story.visual(),
+        screen,
+        Some(story),
+        fonts,
+        bundle,
+        textures,
+        theme,
+        layout,
+        persistent,
+        skip_mode,
+        sw,
+        sh,
+        None,
+        (0.0, 0.0),
+        None,
+        true,
+        Some(&src),
+    );
+    save_last_snapshot(story.visual(), &effects_current());
+    if !ui_hidden {
+        draw_story_ui(
+            screen,
+            hotspot_keep,
+            last_hotspot_line.as_ref(),
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            sw,
+            sh,
+            persistent.settings.reduce_motion,
+            persistent.settings.text_scale as f64,
+        );
+    }
+    anim_end_frame();
+    set_default_camera();
+    crate::blur::backdrop_blur_from(src, sw_u, sh_u, radius)
+}
+
 fn draw_world(
     story: &Story,
     screen: &StoryScreen,
@@ -6992,7 +7144,6 @@ fn draw_world(
     sw: f32,
     sh: f32,
 ) {
-    crate::blur::trim_rt_pool();
     let sw_u = sw.round().max(1.0) as u32;
     let sh_u = sh.round().max(1.0) as u32;
     let hotspot_keep = crate::hotspots::hotspots_active(story)
@@ -7645,6 +7796,15 @@ fn draw_letterbox(theme: &Theme, layout: &UiLayout, sw: f32, sh: f32) {
     if area.x > 0.0 {
         draw_rectangle(0.0, 0.0, area.x, sh, color);
         draw_rectangle(area.x + area.w, 0.0, sw - area.x - area.w, sh, color);
+    }
+}
+
+static BACKDROP_BLUR_WARNED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn warn_backdrop_blur_fallback() {
+    if !BACKDROP_BLUR_WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("menu backdrop blur: render target unavailable, falling back to game_frame_dim");
     }
 }
 
