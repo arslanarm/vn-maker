@@ -209,7 +209,8 @@
       "empty_slot": "— пусто —",
       "extras": "Экстра",
       "help": "Справка",
-      "credits": "Титры"
+      "credits": "Титры",
+      "achievements": "Достижения"
     },
     "quick": {
       "backlog": "История",

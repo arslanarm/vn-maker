@@ -279,7 +279,7 @@ pub(super) fn extras_available(screens: Option<&Screens>) -> bool {
 
 pub(super) fn extra_label(kind: ExtraCollection, theme: &Theme) -> String {
     match kind {
-        ExtraCollection::Achievements => "Achievements".into(),
+        ExtraCollection::Achievements => theme.strings.menu.achievements.clone(),
         ExtraCollection::Credits => theme.strings.menu.credits.clone(),
     }
 }
