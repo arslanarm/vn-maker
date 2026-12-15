@@ -8,6 +8,10 @@ import type { Step } from "../gen/Step";
 import { useEditor } from "../store";
 import type { EditorApi } from "../api/types";
 
+vi.mock("../rich/rich-text", () => ({
+  parseRichText: vi.fn(async () => ({ runs: [], controls: [], plain_text: "", tags: [], diagnostics: [] })),
+}));
+
 vi.mock("../scene/visual-state", () => ({
   visualStateAt: vi.fn(async (_project: unknown, scene: string, stepIndex: number) => ({
     scene,
@@ -23,10 +27,6 @@ vi.mock("../scene/visual-state", () => ({
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { StepPreview } from "./StepPreview";
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 const scene: Scene = {
   id: "s",
@@ -54,6 +54,7 @@ describe("StepPreview", () => {
   let previewStillCleanup: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -70,11 +71,14 @@ describe("StepPreview", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   async function waitDebounce() {
     await act(async () => {
-      await sleep(190);
+      await vi.advanceTimersByTimeAsync(200);
+      await Promise.resolve();
+      await Promise.resolve();
     });
   }
 
@@ -89,7 +93,7 @@ describe("StepPreview", () => {
     const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => undefined);
     await act(async () => {
       frame.dispatchEvent(new Event("load"));
-      await sleep(0);
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     // Selecting another step: no previewStill call, only show_state.
@@ -124,7 +128,7 @@ describe("StepPreview", () => {
     expect(first).toBeTruthy();
     await act(async () => {
       first.dispatchEvent(new Event("load"));
-      await sleep(0);
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     await act(async () => {
@@ -137,7 +141,7 @@ describe("StepPreview", () => {
     expect(second).not.toBe(first);
     await act(async () => {
       second.dispatchEvent(new Event("load"));
-      await sleep(0);
+      await vi.advanceTimersByTimeAsync(0);
     });
     // The loaded iframe element is promoted as-is (no new iframe, same src).
     const shown = container.querySelector('iframe[data-testid="preview-frame"]') as HTMLIFrameElement;

@@ -331,6 +331,34 @@ pub fn assets_import(
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
+pub fn animation_import(
+    state: State<'_, AppState>,
+    request: crate::assets::AnimationImportRequest,
+) -> CommandResult<crate::assets::AnimationImportResult> {
+    let (root, _) = active_project(&state)?;
+    crate::assets::import_animation(&root, &request).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn animation_info(
+    state: State<'_, AppState>,
+    asset: String,
+) -> CommandResult<crate::assets::AnimationInfo> {
+    let (root, _) = active_project(&state)?;
+    crate::assets::animation_info(&root, &asset).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn animation_frame(
+    state: State<'_, AppState>,
+    asset: String,
+    frame: Option<u32>,
+) -> CommandResult<Vec<u8>> {
+    let (root, _) = active_project(&state)?;
+    crate::assets::animation_frame_png(&root, &asset, frame).map_err(CommandError::from)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
 pub fn assets_delete(
     state: State<'_, AppState>,
     asset: String,

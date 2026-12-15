@@ -169,6 +169,50 @@ export function StepPreview({
               }),
             );
           }
+          if (infoMock && typeof api.animationInfo === "function") {
+            const paths = new Set<string>();
+            const visual = next.visual;
+            if (visual.background?.endsWith(".anim.json")) paths.add(visual.background);
+            for (const sprite of Object.values(visual.sprites ?? {})) {
+              if (sprite.asset?.endsWith(".anim.json")) paths.add(sprite.asset);
+            }
+            for (const item of Object.values(visual.inserts ?? {})) {
+              if (item.asset?.endsWith(".anim.json")) paths.add(item.asset);
+            }
+            const talkMap: Record<string, Record<string, string>> = {};
+            for (const character of Object.values(project.characters ?? {})) {
+              if (character.talk && Object.keys(character.talk).length) {
+                talkMap[character.id] = { ...character.talk };
+                for (const path of Object.values(character.talk)) {
+                  if (path.endsWith(".anim.json")) paths.add(path);
+                }
+              }
+              for (const path of Object.values(character.expressions ?? {})) {
+                if (path.endsWith(".anim.json")) paths.add(path);
+              }
+            }
+            const animations: NonNullable<VisualStateAt["animations"]> = {};
+            for (const path of paths) {
+              try {
+                const info = await api.animationInfo(path);
+                const urls = (await Promise.all(info.frames.map((frame) => api.assetPreview(frame))))
+                  .filter((url): url is string => Boolean(url));
+                animations[path] = {
+                  frames: urls,
+                  delays_ms: info.delays_ms ?? null,
+                  fps: info.fps ?? (info.source.kind === "sequence" ? info.source.fps : null),
+                  mode: info.mode,
+                  loop_start: info.loop_start,
+                  rest_frame: info.rest_frame ?? null,
+                  frame_count: info.frame_count,
+                };
+              } catch {
+                // Keep the static fallback for this asset.
+              }
+            }
+            enriched.animations = animations;
+            enriched.talkMap = talkMap;
+          }
           const styles = (snapshot?.theme as { captions?: { styles?: Record<string, unknown> } } | null)?.captions?.styles;
           const captionStyle = next.line?.presentation === "caption"
             ? ((styles?.[next.line.caption_style ?? "default"] ?? styles?.default ?? null) as Record<string, unknown> | null)
@@ -281,6 +325,7 @@ export function StepPreview({
   }
 
   const canAnimate = step?.type === "camera" || step?.type === "camera_shake";
+  const canPlayTransition = stepIndex > 0;
   const ratio = useMemo(() => aspectRatio(aspect, projectWidth, projectHeight), [aspect, projectWidth, projectHeight]);
 
   return (
@@ -288,6 +333,26 @@ export function StepPreview({
       <div className="row spread step-preview-head">
         <strong>{t("preview.title")}</strong>
         <div className="row">
+          {visible && canPlayTransition && (
+            <button
+              className="small"
+              onClick={() => {
+                if (infoMock && stateAt) {
+                  const displayed = visibleSlotRef.current;
+                  frameFor(displayed)?.contentWindow?.postMessage(
+                    { type: "play_transition", state: stateAt, from: fromState },
+                    "*",
+                  );
+                } else {
+                  void playMotion();
+                }
+              }}
+              disabled={playing || !stateAt}
+              data-testid="preview-play-transition"
+            >
+              {t("preview.playTransition")}
+            </button>
+          )}
           {visible && canAnimate && (
             <button className="small" onClick={() => void playMotion()} disabled={playing || !stateAt} data-testid="preview-play">
               {t("preview.playAnimation")}

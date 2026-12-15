@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Build the editor mock's wasm validator into vn-editor/ui/src/wasm/ (or $1).
-# Requires: rustup target add wasm32-unknown-unknown; cargo install wasm-bindgen-cli --version 0.2.130
+# Build the editor's generated vn_core wasm + JS/d.ts glue into
+# vn-editor/ui/src/wasm/ (or $1). Generated files are gitignored; this one
+# script is called by check.sh, npm predev/prebuild/prepreview, Playwright,
+# CI and Tauri beforeBuildCommand.
+# Prerequisites: rustup target add wasm32-unknown-unknown
+#                cargo install wasm-bindgen-cli --version 0.2.130
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

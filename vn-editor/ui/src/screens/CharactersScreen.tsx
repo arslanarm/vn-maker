@@ -3,6 +3,8 @@ import { t } from "../i18n";
 import type { Character } from "../gen/Character";
 import type { AssetEntry } from "../api/types";
 import { AssetPicker } from "../components/AssetPicker";
+import { AnimatedImage } from "../components/AnimatedImage";
+import { AnimationImportDialog } from "../components/AnimationImportDialog";
 import { useEditor } from "../store";
 
 function slug(value: string): string {
@@ -35,12 +37,16 @@ function Sprite({ path }: { path: string | undefined }) {
       alive = false;
     };
   }, [api, path]);
+  if (path?.endsWith(".anim.json")) {
+    return <AnimatedImage asset={path} className="sprite-preview" />;
+  }
   return url ? <img className="sprite-preview" src={url} alt="" /> : <div className="sprite-preview" />;
 }
 
 export function CharactersScreen() {
-  const { snapshot, mutateProject } = useEditor();
+  const { snapshot, mutateProject, api } = useEditor();
   const [selected, setSelected] = useState<string | null>(null);
+  const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
 
   if (!snapshot) return null;
   const project = snapshot.project;
@@ -105,7 +111,12 @@ export function CharactersScreen() {
       const entries = Object.entries(character.expressions).map(([name, path]) =>
         name === from ? [to, path] : [name, path],
       );
-      return { ...character, expressions: Object.fromEntries(entries) };
+      const talk = character.talk ? { ...character.talk } : undefined;
+      if (talk && from in talk) {
+        talk[to] = talk[from];
+        delete talk[from];
+      }
+      return { ...character, expressions: Object.fromEntries(entries), talk };
     });
   }
 
@@ -113,8 +124,28 @@ export function CharactersScreen() {
     update(id, (character) => {
       const expressions = { ...character.expressions };
       delete expressions[name];
-      return { ...character, expressions };
+      const talk = character.talk ? { ...character.talk } : undefined;
+      if (talk) delete talk[name];
+      return { ...character, expressions, talk };
     });
+  }
+
+  function setTalk(id: string, expression: string, path: string) {
+    update(id, (character) => {
+      const talk = { ...(character.talk ?? {}) };
+      if (path) talk[expression] = path;
+      else delete talk[expression];
+      return { ...character, talk: Object.keys(talk).length ? talk : undefined };
+    });
+  }
+
+  async function refreshAssetsAndTalk(expression: string, asset: string) {
+    setTalk(current!.id, expression, asset);
+    setTalkImportFor(null);
+    const assets = await api.assetsList();
+    const latest = useEditor.getState().snapshot;
+    if (latest) useEditor.setState({ snapshot: { ...latest, assets } });
+    window.dispatchEvent(new Event("vn-assets-changed"));
   }
 
   return (
@@ -167,6 +198,7 @@ export function CharactersScreen() {
             <div className="character-body">
               <div>
                 <h3>{t("characters.expressions")}</h3>
+                <p className="muted">{t("characters.talkHint")}</p>
                 <table className="expressions">
                   <tbody>
                     {Object.entries(current.expressions).map(([name, path]) => (
@@ -182,6 +214,22 @@ export function CharactersScreen() {
                             onChange={(next) => setExpression(current.id, name, next ?? "")}
                             hideLabel
                           />
+                        </td>
+                        <td>
+                          <select
+                            aria-label={t("characters.talkFor", { name })}
+                            value={current.talk?.[name] ?? ""}
+                            onChange={(event) => setTalk(current.id, name, event.target.value)}
+                          >
+                            <option value="">{t("characters.noTalk")}</option>
+                            {snapshot.assets.filter((asset) => asset.kind === "animation").map((asset) => (
+                              <option key={asset.path} value={asset.path}>{asset.path.split("/").pop()}</option>
+                            ))}
+                          </select>
+                          <button className="small" onClick={() => setTalkImportFor(name)}>{t("characters.newTalk")}</button>
+                          {current.talk?.[name] && (
+                            <AnimatedImage asset={current.talk[name]} className="talk-preview" />
+                          )}
                         </td>
                         <td><button className="small danger" onClick={() => removeExpression(current.id, name)}>{t("characters.removeExpression")}</button></td>
                       </tr>
@@ -206,6 +254,13 @@ export function CharactersScreen() {
                 <Sprite path={Object.values(current.expressions)[0]} />
               </div>
             </div>
+            {talkImportFor && current && (
+              <AnimationImportDialog
+                suggestLoop
+                onClose={() => setTalkImportFor(null)}
+                onImported={(result) => void refreshAssetsAndTalk(talkImportFor, result.asset)}
+              />
+            )}
           </>
         )}
       </section>

@@ -41,8 +41,8 @@ cargo test -p vn-core --features ts
 echo "==> generated TS bindings are committed and current"
 git diff --exit-code -- vn-editor/ui/src/gen
 
-echo "==> editor wasm validator is committed and current"
-scripts/check-wasm.sh
+echo "==> build editor vn_core wasm (gitignored)"
+scripts/build-core-wasm.sh
 
 echo "==> tracked e2e/scripts files have no absolute home paths"
 scripts/check-absolute-paths.sh

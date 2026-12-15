@@ -20,6 +20,10 @@ pub struct AssetEntry {
     /// Modification time in milliseconds since the Unix epoch, when available.
     #[serde(default)]
     pub modified_ms: Option<u64>,
+    /// True for source files/frames owned by an `.anim.json` animation group
+    /// (hidden from image pickers; still visible in the Assets screen).
+    #[serde(default)]
+    pub animation_source: bool,
 }
 
 /// Result of one save.
@@ -123,6 +127,32 @@ pub fn list_assets(root: &Path) -> Result<Vec<AssetEntry>, String> {
     let mut out = Vec::new();
     collect_assets(&assets, &assets, &mut out)?;
     out.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut owned_sources = Vec::new();
+    for asset in &out {
+        if asset.path.ends_with(".anim.json") {
+            if let Ok(text) = std::fs::read_to_string(root.join(&asset.path)) {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+                    if let Some(source) = value.get("source") {
+                        if let Some(path) = source.get("path").and_then(|v| v.as_str()) {
+                            owned_sources.push(path.to_string());
+                        }
+                        if let Some(frames) = source.get("frames").and_then(|v| v.as_array()) {
+                            for frame in frames {
+                                if let Some(path) = frame.as_str() {
+                                    owned_sources.push(path.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for asset in &mut out {
+        if owned_sources.contains(&asset.path) {
+            asset.animation_source = true;
+        }
+    }
     Ok(out)
 }
 
@@ -156,6 +186,7 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut Vec<AssetEntry>) -> Result<
                 path: relative,
                 bytes,
                 modified_ms,
+                animation_source: false,
             });
         }
     }

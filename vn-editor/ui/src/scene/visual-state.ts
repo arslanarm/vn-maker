@@ -34,6 +34,16 @@ export interface VisualStateAt {
   } | null;
   captionStyle?: Record<string, unknown> | null;
   insertStyles?: Record<string, unknown> | null;
+  animations?: Record<string, {
+    frames: string[];
+    delays_ms?: number[] | null;
+    fps?: number | null;
+    mode: "loop" | "once" | "ping_pong";
+    loop_start: number;
+    rest_frame?: number | null;
+    frame_count: number;
+  }>;
+  talkMap?: Record<string, Record<string, string>>;
   choice: { text: string; target: string; runs?: import("../rich/rich-text").RichRun[] }[];
   assumed: string[];
   finished: boolean;
