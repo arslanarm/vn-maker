@@ -9,7 +9,7 @@ export interface GraphNode {
   data: { title: string; start: boolean; errors: number; warnings: number };
 }
 
-export type GraphEdgeKind = "goto" | "choice" | "case" | "default" | "jump";
+export type GraphEdgeKind = "goto" | "choice" | "case" | "default" | "jump" | "hotspot";
 
 export interface EdgeTransitionInfo {
   explicit: unknown;
@@ -83,6 +83,27 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           conditional: condition !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, step.to, step.transition)),
         });
+      }
+      if (step.type === "hotspots") {
+        const groups: { view?: string; prefix: string; hotspots: any[] }[] = step.views?.length
+          ? step.views.map((view, vi) => ({ view: view.id, prefix: `v${vi}`, hotspots: view.hotspots }))
+          : [{ prefix: "flat", hotspots: step.hotspots ?? [] }];
+        for (const group of groups) {
+          group.hotspots.forEach((hotspot, hotspotIndex) => {
+            if (!hotspot.then || typeof hotspot.then !== "object" || !("goto" in hotspot.then)) return;
+            const target = hotspot.then.goto;
+            const condition = formatCondition(hotspot.condition ?? null);
+            edges.push({
+              id: `${scene.id}:hotspot:${step.id || index}:${group.prefix}:${hotspot.id || hotspotIndex}`,
+              source: scene.id,
+              target,
+              label: hotspot.tooltip || hotspot.id || "hotspot",
+              kind: "hotspot",
+              conditional: condition !== "",
+              transition: edgeTransition(project, scene, target, null),
+            });
+          });
+        }
       }
       if (step.type === "choice") {
         step.options.forEach((option, optionIndex) => {

@@ -30,6 +30,10 @@
       #still-stage .still-speaker { font-weight: 700; margin-right: 10px; }
       #still-stage .still-choices { position: absolute; left: 20%; right: 20%; top: 45%; display: grid; gap: 8px; }
       #still-stage .still-choices div { background: #141a28; border: 2px solid #50648c; padding: 8px; text-align: center; }
+      #still-stage .still-hotspots { position: absolute; inset: 0; pointer-events: none; }
+      #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
+      #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
+      #still-stage .still-hotspot.visited { opacity: .45; border-style: solid; }
     </style>
   </head>
   <body>
@@ -50,6 +54,7 @@
         <div class="still-bg-tint" id="still-bg-tint"></div>
         <div id="still-sprites"></div>
         <div class="still-inserts" id="still-inserts"></div>
+        <div id="still-hotspots" class="still-hotspots"></div>
         <div id="still-choices" class="still-choices"></div>
         <div class="still-line" id="still-line"></div>
       </div>
@@ -99,6 +104,7 @@
       const sprites = document.getElementById("still-sprites");
       const bgTint = document.getElementById("still-bg-tint");
       const inserts = document.getElementById("still-inserts");
+      const hotspotsLayer = document.getElementById("still-hotspots");
       const line = document.getElementById("still-line");
       const choices = document.getElementById("still-choices");
       let currentState = null;
@@ -334,6 +340,39 @@
               el.appendChild(img);
             }
             inserts.appendChild(el);
+          }
+        }
+        if (hotspotsLayer) {
+          hotspotsLayer.innerHTML = "";
+          for (const hotspot of state.hotspots || []) {
+            if (!hotspot.area) continue;
+            const el = document.createElement("button");
+            el.type = "button";
+            el.className = "still-hotspot";
+            el.dataset.hotspot = hotspot.id;
+            el.title = hotspot.tooltip || hotspot.id;
+            el.setAttribute("aria-label", hotspot.tooltip || hotspot.id);
+            el.style.cursor = hotspot.cursor || "pointer";
+            if (hotspot.area.kind === "rect") {
+              el.style.left = hotspot.area.x * 100 + "%";
+              el.style.top = hotspot.area.y * 100 + "%";
+              el.style.width = hotspot.area.w * 100 + "%";
+              el.style.height = hotspot.area.h * 100 + "%";
+            } else if (Array.isArray(hotspot.area.points)) {
+              const xs = hotspot.area.points.map((p) => Number(p.x) * 100);
+              const ys = hotspot.area.points.map((p) => Number(p.y) * 100);
+              const left = Math.min(...xs), top = Math.min(...ys);
+              el.style.left = left + "%";
+              el.style.top = top + "%";
+              el.style.width = Math.max(1, Math.max(...xs) - left) + "%";
+              el.style.height = Math.max(1, Math.max(...ys) - top) + "%";
+              el.style.clipPath = "polygon(" + hotspot.area.points.map((p) => `${(Number(p.x) * 100 - left) / Math.max(1, Math.max(...xs) - left) * 100}% ${(Number(p.y) * 100 - top) / Math.max(1, Math.max(...ys) - top) * 100}%`).join(", ") + ")";
+            }
+            el.onclick = () => {
+              el.classList.toggle("visited");
+              if (hotspot.once) el.hidden = true;
+            };
+            hotspotsLayer.appendChild(el);
           }
         }
         if (state.line) {

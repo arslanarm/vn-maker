@@ -662,7 +662,7 @@ function TypewriterEditor({
 }
 
 const TITLE_ACTIONS = ["new_game", "continue", "load", "settings", "quit"];
-const QUICK_ACTIONS = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"];
+const QUICK_ACTIONS = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings", "show_hotspots", "hint"];
 
 function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: RenderContext }) {
   const actions = path.startsWith("title.") ? TITLE_ACTIONS : QUICK_ACTIONS;
