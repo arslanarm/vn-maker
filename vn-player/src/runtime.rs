@@ -189,6 +189,7 @@ async fn run_loaded(
             &bundle,
             &mut ui.story_screen,
             &mut audio,
+            &store,
             &mut persistent,
             &mut ui.dirty_persistent,
             &fonts,
@@ -307,6 +308,7 @@ async fn run_loaded(
                 &bundle,
                 &mut ui.story_screen,
                 &mut audio,
+                &store,
                 &mut persistent,
                 &mut ui.dirty_persistent,
                 &fonts,
@@ -372,6 +374,9 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if let Some(error) = take_auto_save_error() {
+            ui.say(error);
+        }
         if player_font_changed(&mut last_player_font, &persistent.settings) {
             fonts.apply_choice(last_player_font.as_deref());
             crate::italic::clear_italic_cache();
@@ -852,6 +857,9 @@ enum Menu {
         slots: Vec<Option<SaveSlot>>,
         thumbs: Vec<Option<Texture2D>>,
         scroll: usize,
+        page: usize,
+        auto_slot: Option<SaveSlot>,
+        quick_slot: Option<SaveSlot>,
         back: Back,
     },
     Load {
@@ -859,6 +867,9 @@ enum Menu {
         slots: Vec<Option<SaveSlot>>,
         thumbs: Vec<Option<Texture2D>>,
         scroll: usize,
+        page: usize,
+        auto_slot: Option<SaveSlot>,
+        quick_slot: Option<SaveSlot>,
         back: Back,
     },
     Backlog {
@@ -871,6 +882,13 @@ enum Menu {
         /// Slider being dragged with the mouse, if any.
         drag: Option<usize>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SavePage {
+    Auto,
+    Quick,
+    Manual(u32),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -916,6 +934,7 @@ enum Intent {
     GoTitle,
     Quit,
     PickSlot(usize),
+    PickPageSlot(SavePage, usize),
     AdjustSetting(usize, i32),
     SetSetting(usize, f32),
     ToggleSetting(usize),
@@ -1222,10 +1241,25 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             slots,
             thumbs: _,
             scroll,
+            page,
+            auto_slot,
+            quick_slot,
             back: _,
         } => {
             if back_pressed {
                 return Intent::CloseMenu;
+            }
+            if theme.save_slots.pages.enabled {
+                return slot_pages_input(
+                    page,
+                    selected,
+                    slots,
+                    auto_slot.as_ref(),
+                    quick_slot.as_ref(),
+                    false,
+                    theme,
+                    layout,
+                );
             }
             match slot_menu_input(selected, scroll, slots, false, theme, layout) {
                 Intent::Choose(i) => Intent::PickSlot(i + 1),
@@ -1237,10 +1271,25 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             slots,
             thumbs: _,
             scroll,
+            page,
+            auto_slot,
+            quick_slot,
             back: _,
         } => {
             if back_pressed {
                 return Intent::CloseMenu;
+            }
+            if theme.save_slots.pages.enabled {
+                return slot_pages_input(
+                    page,
+                    selected,
+                    slots,
+                    auto_slot.as_ref(),
+                    quick_slot.as_ref(),
+                    true,
+                    theme,
+                    layout,
+                );
             }
             match slot_menu_input(selected, scroll, slots, true, theme, layout) {
                 Intent::Choose(i) if slots.get(i).is_some_and(Option::is_some) => {
@@ -1485,6 +1534,208 @@ fn pause_items(theme: &Theme) -> Vec<(String, bool)> {
     .collect()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AutoSaveTrigger {
+    SceneChange,
+    Choice,
+}
+
+thread_local! {
+    static AUTO_SAVE_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Whether an auto-save is due at this point: on a scene-change event and
+/// after a choice (never in preview still frames).
+fn auto_save_due(trigger: AutoSaveTrigger, event: Option<&Event>) -> bool {
+    if crate::preview::still() {
+        return false;
+    }
+    match trigger {
+        AutoSaveTrigger::SceneChange => {
+            event.is_some_and(|event| matches!(event, Event::SceneChange { .. }))
+        }
+        AutoSaveTrigger::Choice => true,
+    }
+}
+
+/// Auto-save the current story state into the separate auto key (never touches
+/// manual or quick slots). Failures (e.g. web quota) are remembered so the
+/// main loop can show the existing error toast; returns whether a save ran.
+fn run_auto_save(
+    trigger: AutoSaveTrigger,
+    event: Option<&Event>,
+    story: &Story,
+    store: &Store,
+) -> bool {
+    if !auto_save_due(trigger, event) {
+        return false;
+    }
+    let slot = story.to_save(storage::now_seconds());
+    match store.save_auto(&slot) {
+        Ok(()) => true,
+        Err(error) => {
+            AUTO_SAVE_ERROR.with(|cell| *cell.borrow_mut() = Some(error.to_string()));
+            false
+        }
+    }
+}
+
+fn take_auto_save_error() -> Option<String> {
+    AUTO_SAVE_ERROR.with(|cell| cell.borrow_mut().take())
+}
+
+/// Pages in the save/load screen: A (auto), Q (quick) and 1..manual_pages,
+/// ordered by `save_slots.pages.include`.
+fn save_pages(theme: &Theme) -> Vec<SavePage> {
+    let pages = &theme.save_slots.pages;
+    if !pages.enabled {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut seen_auto = false;
+    let mut seen_quick = false;
+    let mut seen_manual = false;
+    for kind in &pages.include {
+        match kind.as_str() {
+            "auto" if !seen_auto => {
+                seen_auto = true;
+                out.push(SavePage::Auto);
+            }
+            "quick" if !seen_quick => {
+                seen_quick = true;
+                out.push(SavePage::Quick);
+            }
+            "manual" if !seen_manual => {
+                seen_manual = true;
+                let count = pages.manual_pages.clamp(1, 10);
+                for page in 1..=count {
+                    out.push(SavePage::Manual(page));
+                }
+            }
+            _ => {}
+        }
+    }
+    if out.is_empty() {
+        out.push(SavePage::Auto);
+        out.push(SavePage::Quick);
+        let count = pages.manual_pages.clamp(1, 10);
+        for page in 1..=count {
+            out.push(SavePage::Manual(page));
+        }
+    }
+    out
+}
+
+/// Slots per manual page: `columns × rows` from the theme save grid.
+fn save_per_page(theme: &Theme) -> usize {
+    theme.save_slots.columns.clamp(1, 3) as usize * theme.save_slots.rows.clamp(1, 6) as usize
+}
+
+/// Size of the manual slot vector used by the save/load menu.
+fn manual_slot_count(theme: &Theme) -> usize {
+    if theme.save_slots.pages.enabled {
+        (save_per_page(theme) * theme.save_slots.pages.manual_pages.clamp(1, 10) as usize)
+            .min(storage::MAX_MANUAL_SLOTS)
+    } else {
+        SLOT_COUNT
+    }
+}
+
+fn page_slot_count(theme: &Theme, page: SavePage) -> usize {
+    match page {
+        SavePage::Auto | SavePage::Quick => 1,
+        SavePage::Manual(_) => save_per_page(theme),
+    }
+}
+
+/// Fixed manual slot number (1..=60) for a manual page/local cell, or None if
+/// the page overflows the 60-slot cap.
+fn page_slot_number(theme: &Theme, page: SavePage, local: usize) -> Option<usize> {
+    match page {
+        SavePage::Manual(manual_page) => {
+            storage::manual_slot_index(manual_page as usize, local + 1, save_per_page(theme))
+        }
+        SavePage::Auto | SavePage::Quick => None,
+    }
+}
+
+fn page_slot_at<'a>(
+    page: SavePage,
+    local: usize,
+    slots: &'a [Option<SaveSlot>],
+    auto_slot: Option<&'a SaveSlot>,
+    quick_slot: Option<&'a SaveSlot>,
+    theme: &Theme,
+) -> Option<&'a SaveSlot> {
+    match page {
+        SavePage::Auto => auto_slot,
+        SavePage::Quick => quick_slot,
+        SavePage::Manual(_) => {
+            let number = page_slot_number(theme, page, local)?;
+            slots.get(number - 1).and_then(Option::as_ref)
+        }
+    }
+}
+
+fn page_slot_thumb<'a>(
+    page: SavePage,
+    local: usize,
+    thumbs: &'a [Option<Texture2D>],
+    theme: &Theme,
+) -> Option<&'a Texture2D> {
+    let number = page_slot_number(theme, page, local)?;
+    thumbs.get(number - 1).and_then(Option::as_ref)
+}
+
+/// Whether saving is allowed on a page: A (auto) is load-only.
+fn page_save_allowed(page: SavePage) -> bool {
+    !matches!(page, SavePage::Auto)
+}
+
+/// Whether a page cell can be activated: A is load-only (saving refused), and
+/// Load requires an existing save in that cell.
+fn page_slot_enabled(
+    load: bool,
+    page: SavePage,
+    present: bool,
+    theme: &Theme,
+    local: usize,
+) -> bool {
+    let valid = match page {
+        SavePage::Auto | SavePage::Quick => true,
+        SavePage::Manual(_) => page_slot_number(theme, page, local).is_some(),
+    };
+    if !valid {
+        return false;
+    }
+    if load {
+        present
+    } else {
+        page_save_allowed(page)
+    }
+}
+
+fn default_save_page(theme: &Theme) -> usize {
+    let pages = save_pages(theme);
+    pages
+        .iter()
+        .position(|page| matches!(page, SavePage::Manual(1)))
+        .or_else(|| {
+            pages
+                .iter()
+                .position(|page| matches!(page, SavePage::Quick))
+        })
+        .unwrap_or(0)
+}
+
+fn save_page_label(page: SavePage) -> String {
+    match page {
+        SavePage::Auto => "A".into(),
+        SavePage::Quick => "Q".into(),
+        SavePage::Manual(number) => number.to_string(),
+    }
+}
+
 fn slot_items(slots: &[Option<SaveSlot>], load: bool, theme: &Theme) -> Vec<(String, bool)> {
     slots
         .iter()
@@ -1684,6 +1935,163 @@ fn slot_grid_input(
     Intent::None
 }
 
+#[allow(clippy::too_many_arguments)]
+fn slot_pages_input(
+    page: &mut usize,
+    selected: &mut usize,
+    slots: &[Option<SaveSlot>],
+    auto_slot: Option<&SaveSlot>,
+    quick_slot: Option<&SaveSlot>,
+    load: bool,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Intent {
+    let pages = save_pages(theme);
+    if pages.is_empty() {
+        return Intent::None;
+    }
+    *page = (*page).min(pages.len() - 1);
+    let page_kind = pages[*page];
+    let slot_count = page_slot_count(theme, page_kind);
+    let geom = crate::ui_blocks::save_pages_geometry(
+        layout.area,
+        layout,
+        theme.save_slots.columns,
+        theme.save_slots.rows,
+        &theme.save_slots.grid,
+        pages.len(),
+        slot_count,
+    );
+
+    let mut target_page = *page as isize;
+    if is_key_pressed(KeyCode::PageUp) {
+        target_page -= 1;
+    }
+    if is_key_pressed(KeyCode::PageDown) {
+        target_page += 1;
+    }
+    let (_, wheel) = mouse_wheel();
+    if wheel.abs() > 0.0 {
+        target_page -= wheel.signum() as isize;
+    }
+    let target_page = target_page.rem_euclid(pages.len() as isize) as usize;
+    if target_page != *page {
+        *page = target_page;
+        *selected = 0;
+        return Intent::None;
+    }
+
+    let (mx, my) = mouse_position();
+    let hit = crate::ui_blocks::save_pages_hit(&geom, mx, my);
+    if let Some(crate::ui_blocks::SavePageHit::Card(local)) = hit {
+        if local < slot_count {
+            *selected = local;
+        }
+    }
+    if is_mouse_button_pressed(MouseButton::Left) {
+        match hit {
+            Some(crate::ui_blocks::SavePageHit::PrevArrow) => {
+                *page = (*page + pages.len() - 1) % pages.len();
+                *selected = 0;
+                return Intent::None;
+            }
+            Some(crate::ui_blocks::SavePageHit::NextArrow) => {
+                *page = (*page + 1) % pages.len();
+                *selected = 0;
+                return Intent::None;
+            }
+            Some(crate::ui_blocks::SavePageHit::Tab(tab))
+                if theme.save_slots.pages.show_page_labels && tab < pages.len() =>
+            {
+                *page = tab;
+                *selected = 0;
+                return Intent::None;
+            }
+            Some(crate::ui_blocks::SavePageHit::Card(local)) => {
+                if local < slot_count {
+                    let present =
+                        page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme)
+                            .is_some();
+                    if page_slot_enabled(load, page_kind, present, theme, local) {
+                        return Intent::PickPageSlot(page_kind, local);
+                    }
+                }
+                return Intent::None;
+            }
+            _ => {}
+        }
+    }
+
+    let columns = theme.save_slots.columns.clamp(1, 3) as usize;
+    let count = geom.cards.len();
+    if count > 0 {
+        let current = (*selected).min(count - 1);
+        let mut next = current;
+        if is_key_pressed(KeyCode::Left) && current % columns > 0 {
+            next = current - 1;
+        }
+        if is_key_pressed(KeyCode::Right) && current % columns + 1 < columns && current + 1 < count
+        {
+            next = current + 1;
+        }
+        if is_key_pressed(KeyCode::Up) && current >= columns {
+            next = current - columns;
+        }
+        if is_key_pressed(KeyCode::Down) && current + columns < count {
+            next = current + columns;
+        }
+        *selected = next;
+        let confirm = is_key_pressed(KeyCode::Space)
+            || is_key_pressed(KeyCode::Enter)
+            || is_key_pressed(KeyCode::KpEnter);
+        if confirm {
+            let present =
+                page_slot_at(page_kind, current, slots, auto_slot, quick_slot, theme).is_some();
+            if page_slot_enabled(load, page_kind, present, theme, current) {
+                return Intent::PickPageSlot(page_kind, current);
+            }
+        }
+    }
+    Intent::None
+}
+
+fn page_hover_target(
+    page: usize,
+    slots: &[Option<SaveSlot>],
+    auto_slot: Option<&SaveSlot>,
+    quick_slot: Option<&SaveSlot>,
+    load: bool,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Option<usize> {
+    let pages = save_pages(theme);
+    if pages.is_empty() {
+        return None;
+    }
+    let page_kind = pages[page.min(pages.len() - 1)];
+    let slot_count = page_slot_count(theme, page_kind);
+    let geom = crate::ui_blocks::save_pages_geometry(
+        layout.area,
+        layout,
+        theme.save_slots.columns,
+        theme.save_slots.rows,
+        &theme.save_slots.grid,
+        pages.len(),
+        slot_count,
+    );
+    let (mx, my) = mouse_position();
+    match crate::ui_blocks::save_pages_hit(&geom, mx, my)? {
+        crate::ui_blocks::SavePageHit::Card(local) => {
+            let present =
+                page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme).is_some();
+            page_slot_enabled(load, page_kind, present, theme, local).then_some(local)
+        }
+        crate::ui_blocks::SavePageHit::PrevArrow => Some(1000),
+        crate::ui_blocks::SavePageHit::NextArrow => Some(1001),
+        crate::ui_blocks::SavePageHit::Tab(tab) => Some(2000 + tab),
+    }
+}
+
 fn slot_columns(theme: &Theme) -> usize {
     theme.save_slots.columns.clamp(1, 3) as usize
 }
@@ -1739,6 +2147,57 @@ fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect
     .collect()
 }
 
+fn write_manual_save(
+    story: &Story,
+    store: &Store,
+    theme: &Theme,
+    index: usize,
+    thumbnail: Option<&[u8]>,
+) -> Result<storage::SlotSaveOutcome, storage::StoreError> {
+    let slot = story.to_save(storage::now_seconds());
+    let thumbnail = if theme.save_slots.thumbnail == Thumbnail::Off {
+        None
+    } else {
+        thumbnail
+    };
+    store.save_slot_with_thumbnail(index, &slot, thumbnail)
+}
+
+fn refresh_slot_menu(ui: &mut Ui, store: &Store, theme: &Theme) {
+    let count = manual_slot_count(theme);
+    let slots = read_slots(store, count);
+    let thumbs = load_thumbs(store, theme, count);
+    let auto_slot = store.load_auto();
+    let quick_slot = store.load_quick();
+    match &mut ui.menu {
+        Some(Menu::Save {
+            slots: current,
+            thumbs: current_thumbs,
+            auto_slot: current_auto,
+            quick_slot: current_quick,
+            ..
+        }) => {
+            *current = slots;
+            *current_thumbs = thumbs;
+            *current_auto = auto_slot;
+            *current_quick = quick_slot;
+        }
+        Some(Menu::Load {
+            slots: current,
+            thumbs: current_thumbs,
+            auto_slot: current_auto,
+            quick_slot: current_quick,
+            ..
+        }) => {
+            *current = slots;
+            *current_thumbs = thumbs;
+            *current_auto = auto_slot;
+            *current_quick = quick_slot;
+        }
+        _ => {}
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Applying intents
 // ---------------------------------------------------------------------------
@@ -1769,6 +2228,7 @@ fn apply<'a>(
                 bundle,
                 &mut ui.story_screen,
                 audio,
+                store,
                 persistent,
                 &mut ui.dirty_persistent,
                 fonts,
@@ -1794,6 +2254,7 @@ fn apply<'a>(
                         bundle,
                         &mut ui.story_screen,
                         audio,
+                        store,
                         persistent,
                         &mut ui.dirty_persistent,
                         fonts,
@@ -1816,6 +2277,7 @@ fn apply<'a>(
                     bundle,
                     &mut ui.story_screen,
                     audio,
+                    store,
                     persistent,
                     &mut ui.dirty_persistent,
                     fonts,
@@ -1838,12 +2300,14 @@ fn apply<'a>(
                         bundle,
                         &mut ui.story_screen,
                         audio,
+                        store,
                         persistent,
                         &mut ui.dirty_persistent,
                         fonts,
                         theme,
                         layout,
                     );
+                    let _ = run_auto_save(AutoSaveTrigger::Choice, None, story, store);
                 }
             }
         }
@@ -1866,6 +2330,7 @@ fn apply<'a>(
                     bundle,
                     &mut ui.story_screen,
                     audio,
+                    store,
                     persistent,
                     &mut ui.dirty_persistent,
                     fonts,
@@ -1878,7 +2343,7 @@ fn apply<'a>(
         Intent::Continue => {
             if let Some((_, slot)) = store.latest_slot() {
                 load_slot(
-                    story, bundle, ui, audio, persistent, &slot, fonts, theme, layout,
+                    story, bundle, ui, audio, store, persistent, &slot, fonts, theme, layout,
                 );
             } else {
                 ui.say(theme.strings.toasts.no_saved_game.clone());
@@ -1894,24 +2359,32 @@ fn apply<'a>(
             if theme.save_slots.thumbnail != Thumbnail::Off {
                 ui.capture_game_frame = true;
             }
-            let slots = read_slots(store);
-            let thumbs = load_thumbs(store, theme);
+            let count = manual_slot_count(theme);
+            let slots = read_slots(store, count);
+            let thumbs = load_thumbs(store, theme, count);
             ui.menu = Some(Menu::Save {
                 selected: 0,
                 slots,
                 thumbs,
                 scroll: 0,
+                page: default_save_page(theme),
+                auto_slot: store.load_auto(),
+                quick_slot: store.load_quick(),
                 back,
             });
         }
         Intent::OpenLoad(back) => {
-            let slots = read_slots(store);
-            let thumbs = load_thumbs(store, theme);
+            let count = manual_slot_count(theme);
+            let slots = read_slots(store, count);
+            let thumbs = load_thumbs(store, theme, count);
             ui.menu = Some(Menu::Load {
                 selected: 0,
                 slots,
                 thumbs,
                 scroll: 0,
+                page: default_save_page(theme),
+                auto_slot: store.load_auto(),
+                quick_slot: store.load_quick(),
                 back,
             });
         }
@@ -1946,49 +2419,42 @@ fn apply<'a>(
         Intent::PickSlot(index) => {
             let is_save = matches!(ui.menu, Some(Menu::Save { .. }));
             if is_save {
-                let slot = story.to_save(storage::now_seconds());
-                match store.save_slot(index, &slot) {
-                    Ok(()) => {
-                        if theme.save_slots.thumbnail == Thumbnail::Off {
-                            store.clear_thumbnail(index);
-                        } else {
-                            match ui.game_thumbnail.clone() {
-                                Some(png) => {
-                                    if let Err(error) = store.save_thumbnail(index, &png) {
-                                        ui.say(error.to_string());
-                                    }
-                                }
-                                None => store.clear_thumbnail(index),
-                            }
+                let thumbnail = ui.game_thumbnail.clone();
+                let saved =
+                    match write_manual_save(story, store, theme, index, thumbnail.as_deref()) {
+                        Ok(storage::SlotSaveOutcome::Saved) => {
+                            ui.say(
+                                theme
+                                    .strings
+                                    .toasts
+                                    .saved_slot
+                                    .replace("{slot}", &index.to_string()),
+                            );
+                            true
                         }
-                        ui.say(
-                            theme
-                                .strings
-                                .toasts
-                                .saved_slot
-                                .replace("{slot}", &index.to_string()),
-                        );
-                        let slots = read_slots(store);
-                        let thumbs = load_thumbs(store, theme);
-                        if let Some(Menu::Save {
-                            selected,
-                            slots: current,
-                            thumbs: current_thumbs,
-                            scroll,
-                            ..
-                        }) = &mut ui.menu
-                        {
-                            *current = slots;
-                            *current_thumbs = thumbs;
-                            *selected = (index - 1).min(SLOT_COUNT - 1);
-                            *scroll = 0;
+                        Ok(storage::SlotSaveOutcome::SavedWithoutThumbnail(error)) => {
+                            ui.say(error.to_string());
+                            true
                         }
+                        Err(error) => {
+                            ui.say(error.to_string());
+                            false
+                        }
+                    };
+                if saved {
+                    refresh_slot_menu(ui, store, theme);
+                    let count = manual_slot_count(theme);
+                    if let Some(Menu::Save {
+                        selected, scroll, ..
+                    }) = &mut ui.menu
+                    {
+                        *selected = (index - 1).min(count.saturating_sub(1));
+                        *scroll = 0;
                     }
-                    Err(error) => ui.say(error.to_string()),
                 }
             } else if let Some(slot) = store.load_slot(index) {
                 load_slot(
-                    story, bundle, ui, audio, persistent, &slot, fonts, theme, layout,
+                    story, bundle, ui, audio, store, persistent, &slot, fonts, theme, layout,
                 );
             } else {
                 ui.say(
@@ -1998,6 +2464,104 @@ fn apply<'a>(
                         .empty_slot
                         .replace("{slot}", &index.to_string()),
                 );
+            }
+        }
+        Intent::PickPageSlot(page, local) => {
+            let is_save = matches!(ui.menu, Some(Menu::Save { .. }));
+            match page {
+                SavePage::Auto => {
+                    if is_save {
+                        // Auto page is load-only; saving to A is refused.
+                        debug_assert!(!page_save_allowed(page));
+                        return;
+                    }
+                    if let Some(slot) = store.load_auto() {
+                        load_slot(
+                            story, bundle, ui, audio, store, persistent, &slot, fonts, theme,
+                            layout,
+                        );
+                    } else {
+                        ui.say(theme.strings.toasts.empty_slot.replace("{slot}", "A"));
+                    }
+                }
+                SavePage::Quick => {
+                    if is_save {
+                        let slot = story.to_save(storage::now_seconds());
+                        match store.save_quick(&slot) {
+                            Ok(()) => {
+                                ui.say(theme.strings.toasts.saved_slot.replace("{slot}", "Q"));
+                                refresh_slot_menu(ui, store, theme);
+                            }
+                            Err(error) => ui.say(error.to_string()),
+                        }
+                    } else if let Some(slot) = store.load_quick() {
+                        load_slot(
+                            story, bundle, ui, audio, store, persistent, &slot, fonts, theme,
+                            layout,
+                        );
+                        ui.say(theme.strings.toasts.loaded_quick_save.clone());
+                    } else {
+                        ui.say(theme.strings.toasts.empty_slot.replace("{slot}", "Q"));
+                    }
+                }
+                SavePage::Manual(_) => {
+                    let Some(index) = page_slot_number(theme, page, local) else {
+                        return;
+                    };
+                    if is_save {
+                        let thumbnail = ui.game_thumbnail.clone();
+                        let saved = match write_manual_save(
+                            story,
+                            store,
+                            theme,
+                            index,
+                            thumbnail.as_deref(),
+                        ) {
+                            Ok(storage::SlotSaveOutcome::Saved) => {
+                                ui.say(
+                                    theme
+                                        .strings
+                                        .toasts
+                                        .saved_slot
+                                        .replace("{slot}", &index.to_string()),
+                                );
+                                true
+                            }
+                            Ok(storage::SlotSaveOutcome::SavedWithoutThumbnail(error)) => {
+                                ui.say(error.to_string());
+                                true
+                            }
+                            Err(error) => {
+                                ui.say(error.to_string());
+                                false
+                            }
+                        };
+                        if saved {
+                            refresh_slot_menu(ui, store, theme);
+                            let count = page_slot_count(theme, page);
+                            if let Some(Menu::Save {
+                                selected, scroll, ..
+                            }) = &mut ui.menu
+                            {
+                                *selected = local.min(count.saturating_sub(1));
+                                *scroll = 0;
+                            }
+                        }
+                    } else if let Some(slot) = store.load_slot(index) {
+                        load_slot(
+                            story, bundle, ui, audio, store, persistent, &slot, fonts, theme,
+                            layout,
+                        );
+                    } else {
+                        ui.say(
+                            theme
+                                .strings
+                                .toasts
+                                .empty_slot
+                                .replace("{slot}", &index.to_string()),
+                        );
+                    }
+                }
             }
         }
         Intent::AdjustSetting(index, direction) => {
@@ -2040,7 +2604,7 @@ fn apply<'a>(
         Intent::QuickLoad => match store.load_quick() {
             Some(slot) => {
                 load_slot(
-                    story, bundle, ui, audio, persistent, &slot, fonts, theme, layout,
+                    story, bundle, ui, audio, store, persistent, &slot, fonts, theme, layout,
                 );
                 ui.say(theme.strings.toasts.loaded_quick_save.clone());
             }
@@ -2077,6 +2641,7 @@ fn load_slot<'a>(
     bundle: &'a Bundle,
     ui: &mut Ui,
     audio: &mut Audio,
+    store: &Store,
     persistent: &mut Persistent,
     slot: &SaveSlot,
     fonts: &FontRoles,
@@ -2126,6 +2691,7 @@ fn load_slot<'a>(
                     bundle,
                     &mut ui.story_screen,
                     audio,
+                    store,
                     persistent,
                     &mut ui.dirty_persistent,
                     fonts,
@@ -2149,11 +2715,11 @@ fn decode_thumbnail(bytes: &[u8]) -> Option<Texture2D> {
     Some(Texture2D::from_rgba8(width as u16, height as u16, &rgba))
 }
 
-fn load_thumbs(store: &Store, theme: &Theme) -> Vec<Option<Texture2D>> {
+fn load_thumbs(store: &Store, theme: &Theme, count: usize) -> Vec<Option<Texture2D>> {
     if theme.save_slots.thumbnail == Thumbnail::Off {
-        return (0..SLOT_COUNT).map(|_| None).collect();
+        return (0..count).map(|_| None).collect();
     }
-    (1..=SLOT_COUNT)
+    (1..=count)
         .map(|index| {
             store
                 .load_thumbnail(index)
@@ -2174,12 +2740,12 @@ fn flip_vertical(bytes: &[u8], width: usize, height: usize) -> Vec<u8> {
     out
 }
 
-/// Grab the current framebuffer and encode a small/large PNG thumbnail.
+/// Grab the current framebuffer and encode a small/large capped JPEG thumbnail.
 fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
-    let width = match size {
+    let large = match size {
         Thumbnail::Off => return None,
-        Thumbnail::Small => 160,
-        Thumbnail::Large => 320,
+        Thumbnail::Small => false,
+        Thumbnail::Large => true,
     };
     let screen = get_screen_data();
     let source_w = screen.width as u32;
@@ -2189,16 +2755,11 @@ fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     }
     let flipped = flip_vertical(&screen.bytes, source_w as usize, source_h as usize);
     let rgba = image::RgbaImage::from_raw(source_w, source_h, flipped)?;
-    let height = ((width as u64 * source_h as u64 / source_w as u64) as u32).max(1);
-    let resized =
-        image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Triangle);
-    crate::thumbnail::fit_for_size(&resized, matches!(size, Thumbnail::Large))
+    crate::thumbnail::encode_frame_for_size(&rgba, large)
 }
 
-fn read_slots(store: &Store) -> Vec<Option<SaveSlot>> {
-    (1..=SLOT_COUNT)
-        .map(|index| store.load_slot(index))
-        .collect()
+fn read_slots(store: &Store, count: usize) -> Vec<Option<SaveSlot>> {
+    (1..=count).map(|index| store.load_slot(index)).collect()
 }
 
 /// How one settings slider maps pixels to values. Pure maths so the mapping is
@@ -2671,6 +3232,7 @@ fn pump(
     _bundle: &Bundle,
     screen: &mut StoryScreen,
     audio: &mut Audio,
+    store: &Store,
     persistent: &mut Persistent,
     dirty: &mut bool,
     fonts: &FontRoles,
@@ -2686,6 +3248,7 @@ fn pump(
     loop {
         let was_examining = story.state().examine.is_some();
         let event = story.advance();
+        let _ = run_auto_save(AutoSaveTrigger::SceneChange, Some(&event), story, store);
         if was_examining && story.state().examine.is_none() {
             let cam = story.visual().camera;
             match crate::hotspots::examine_camera_action(
@@ -3231,13 +3794,19 @@ fn draw_all(
             slots,
             thumbs,
             scroll,
+            page,
+            auto_slot,
+            quick_slot,
             ..
         }) => draw_slots_overlay(
             &theme.strings.headings.save_game,
             *selected,
             *scroll,
+            *page,
             slots,
             thumbs,
+            auto_slot.as_ref(),
+            quick_slot.as_ref(),
             false,
             Some(&theme.strings.hints.save),
             theme,
@@ -3254,13 +3823,19 @@ fn draw_all(
             slots,
             thumbs,
             scroll,
+            page,
+            auto_slot,
+            quick_slot,
             ..
         }) => draw_slots_overlay(
             &theme.strings.headings.load_game,
             *selected,
             *scroll,
+            *page,
             slots,
             thumbs,
+            auto_slot.as_ref(),
+            quick_slot.as_ref(),
             true,
             Some(&theme.strings.hints.load),
             theme,
@@ -7151,6 +7726,136 @@ fn slot_row_roles(theme: &Theme) -> (vn_core::theme::FontRole, vn_core::theme::F
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_save_card(
+    rect: Rect,
+    title: String,
+    slot: Option<&SaveSlot>,
+    thumb: Option<&Texture2D>,
+    enabled: bool,
+    active: bool,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let card = &theme.save_slots.card;
+    let title_font = style_font(fonts, card.title_style.font, vn_core::theme::FontRole::Ui);
+    let preview_font = style_font(fonts, card.preview_style.font, vn_core::theme::FontRole::Ui);
+    let time_font = style_font(fonts, card.time_style.font, vn_core::theme::FontRole::Ui);
+    let title_size = layout.font_size(card.title_style.size);
+    let preview_size = layout.font_size(card.preview_style.size);
+    let time_size = layout.font_size(card.time_style.size);
+    let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
+    if active {
+        draw_state_style(
+            rect,
+            &theme.menus.button.hover,
+            1.0,
+            layout,
+            bundle,
+            textures,
+        );
+    } else {
+        let opacity = if enabled {
+            card.opacity
+        } else {
+            card.opacity * 0.4
+        };
+        draw_panel(
+            area_of_rect(rect),
+            &card.background,
+            opacity,
+            card.image.as_deref(),
+            &card.slice,
+            &card.border,
+            bundle,
+            textures,
+            layout,
+        );
+    }
+    let parts = crate::ui_blocks::card_layout(area_of_rect(rect), card, layout);
+    if show_thumbs {
+        if let Some(texture) = thumb {
+            let fit = match card.thumb.fit {
+                vn_core::theme::ThumbFit::Cover => {
+                    (parts.thumb.w / texture.width()).max(parts.thumb.h / texture.height())
+                }
+                _ => (parts.thumb.w / texture.width()).min(parts.thumb.h / texture.height()),
+            };
+            let w = texture.width() * fit;
+            let h = texture.height() * fit;
+            draw_texture_ex(
+                texture,
+                parts.thumb.x + (parts.thumb.w - w) * 0.5,
+                parts.thumb.y + (parts.thumb.h - h) * 0.5,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w, h)),
+                    ..Default::default()
+                },
+            );
+        }
+        if let Some(frame) = card.thumb.frame_image.as_deref() {
+            if let Some(frame_texture) = textures.get(bundle, frame) {
+                let slice = card.thumb.frame_slice.clone().unwrap_or_default();
+                draw_nine_slice(
+                    &frame_texture,
+                    parts.thumb,
+                    &slice,
+                    layout.font_scale,
+                    WHITE,
+                );
+            }
+        }
+    }
+    let dim = if enabled { 1.0 } else { 0.4 };
+    draw_text_ex(
+        &title,
+        parts.title.x,
+        parts.title.y + title_size as f32,
+        TextParams {
+            font: Some(title_font),
+            font_size: title_size,
+            color: with_opacity(theme_color(&card.title_style.color), dim),
+            ..Default::default()
+        },
+    );
+    if let Some(slot) = slot {
+        let preview_source = clip(
+            &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
+            80,
+        );
+        let preview = clip_to_width(&preview_source, preview_font, preview_size, parts.preview.w);
+        if !preview.is_empty() {
+            draw_text_ex(
+                &preview,
+                parts.preview.x,
+                parts.preview.y + preview_size as f32,
+                TextParams {
+                    font: Some(preview_font),
+                    font_size: preview_size,
+                    color: with_opacity(theme_color(&card.preview_style.color), 0.9),
+                    ..Default::default()
+                },
+            );
+        }
+        let time = storage::format_timestamp(slot.timestamp);
+        draw_text_ex(
+            &time,
+            parts.time.x,
+            parts.time.y + time_size as f32,
+            TextParams {
+                font: Some(time_font),
+                font_size: time_size,
+                color: with_opacity(theme_color(&card.time_style.color), 0.8),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_slot_grid_cards(
     selected: usize,
     scroll: usize,
@@ -7179,139 +7884,148 @@ fn draw_slot_grid_cards(
         return;
     }
     let rects = slot_grid_rects(theme, layout, visible);
-    let card = &theme.save_slots.card;
-    let title_font = style_font(fonts, card.title_style.font, vn_core::theme::FontRole::Ui);
-    let preview_font = style_font(fonts, card.preview_style.font, vn_core::theme::FontRole::Ui);
-    let time_font = style_font(fonts, card.time_style.font, vn_core::theme::FontRole::Ui);
-    let title_size = layout.font_size(card.title_style.size);
-    let preview_size = layout.font_size(card.preview_style.size);
-    let time_size = layout.font_size(card.time_style.size);
-    let show_thumbs = theme.save_slots.thumbnail != Thumbnail::Off;
     for local in 0..visible {
         let index = scroll + local;
         let slot = slots.get(index).and_then(Option::as_ref);
         let enabled = !load || slot.is_some();
         let rect = rects[local];
         let active = index == selected && enabled;
-        if active {
-            draw_state_style(
-                rect,
-                &theme.menus.button.hover,
-                1.0,
-                layout,
-                bundle,
-                textures,
-            );
-        } else {
-            let opacity = if enabled {
-                card.opacity
-            } else {
-                card.opacity * 0.4
-            };
-            draw_panel(
-                area_of_rect(rect),
-                &card.background,
-                opacity,
-                card.image.as_deref(),
-                &card.slice,
-                &card.border,
-                bundle,
-                textures,
-                layout,
-            );
-        }
-        let parts = crate::ui_blocks::card_layout(area_of_rect(rect), card, layout);
-        if show_thumbs {
-            if let Some(Some(texture)) = thumbs.get(index) {
-                let fit = match card.thumb.fit {
-                    vn_core::theme::ThumbFit::Cover => {
-                        (parts.thumb.w / texture.width()).max(parts.thumb.h / texture.height())
-                    }
-                    _ => (parts.thumb.w / texture.width()).min(parts.thumb.h / texture.height()),
-                };
-                let w = texture.width() * fit;
-                let h = texture.height() * fit;
-                draw_texture_ex(
-                    texture,
-                    parts.thumb.x + (parts.thumb.w - w) * 0.5,
-                    parts.thumb.y + (parts.thumb.h - h) * 0.5,
-                    WHITE,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(w, h)),
-                        ..Default::default()
-                    },
-                );
-            }
-            if let Some(frame) = card.thumb.frame_image.as_deref() {
-                if let Some(frame_texture) = textures.get(bundle, frame) {
-                    let slice = card.thumb.frame_slice.clone().unwrap_or_default();
-                    draw_nine_slice(
-                        &frame_texture,
-                        parts.thumb,
-                        &slice,
-                        layout.font_scale,
-                        WHITE,
-                    );
-                }
-            }
-        }
-        let dim = if enabled { 1.0 } else { 0.4 };
         let title = slot
             .map(|slot| format!("{}. {}", index + 1, clip(&slot.scene_title, 28)))
             .unwrap_or_else(|| format!("{}. {}", index + 1, theme.strings.menu.empty_slot));
-        draw_text_ex(
-            &title,
-            parts.title.x,
-            parts.title.y + title_size as f32,
-            TextParams {
-                font: Some(title_font),
-                font_size: title_size,
-                color: with_opacity(theme_color(&card.title_style.color), dim),
-                ..Default::default()
-            },
+        let thumb = thumbs.get(index).and_then(Option::as_ref);
+        draw_save_card(
+            rect, title, slot, thumb, enabled, active, theme, fonts, layout, bundle, textures,
         );
-        if let Some(slot) = slot {
-            let preview_source = clip(
-                &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
-                80,
-            );
-            let preview =
-                clip_to_width(&preview_source, preview_font, preview_size, parts.preview.w);
-            if !preview.is_empty() {
-                draw_text_ex(
-                    &preview,
-                    parts.preview.x,
-                    parts.preview.y + preview_size as f32,
-                    TextParams {
-                        font: Some(preview_font),
-                        font_size: preview_size,
-                        color: with_opacity(theme_color(&card.preview_style.color), 0.9),
-                        ..Default::default()
-                    },
-                );
-            }
-            let time = storage::format_timestamp(slot.timestamp);
-            draw_text_ex(
-                &time,
-                parts.time.x,
-                parts.time.y + time_size as f32,
-                TextParams {
-                    font: Some(time_font),
-                    font_size: time_size,
-                    color: with_opacity(theme_color(&card.time_style.color), 0.8),
-                    ..Default::default()
-                },
-            );
-        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn draw_save_pages_body(
+    selected: usize,
+    page: usize,
+    slots: &[Option<SaveSlot>],
+    thumbs: &[Option<Texture2D>],
+    auto_slot: Option<&SaveSlot>,
+    quick_slot: Option<&SaveSlot>,
+    load: bool,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let pages = save_pages(theme);
+    if pages.is_empty() {
+        return;
+    }
+    let page_index = page.min(pages.len() - 1);
+    let page_kind = pages[page_index];
+    let slot_count = page_slot_count(theme, page_kind);
+    let geom = crate::ui_blocks::save_pages_geometry(
+        layout.area,
+        layout,
+        theme.save_slots.columns,
+        theme.save_slots.rows,
+        &theme.save_slots.grid,
+        pages.len(),
+        slot_count,
+    );
+    let arrow_style = &theme.save_slots.pages.page_arrows;
+    let (mx, my) = mouse_position();
+    let hover = crate::ui_blocks::save_pages_hit(&geom, mx, my);
+    let prev_state = if matches!(hover, Some(crate::ui_blocks::SavePageHit::PrevArrow)) {
+        ButtonState::Hover
+    } else {
+        ButtonState::Normal
+    };
+    let next_state = if matches!(hover, Some(crate::ui_blocks::SavePageHit::NextArrow)) {
+        ButtonState::Hover
+    } else {
+        ButtonState::Normal
+    };
+    draw_button(
+        to_mq_rect(geom.prev_arrow),
+        "<",
+        arrow_style,
+        prev_state,
+        true,
+        fonts,
+        vn_core::theme::FontRole::Ui,
+        layout,
+        bundle,
+        textures,
+    );
+    draw_button(
+        to_mq_rect(geom.next_arrow),
+        ">",
+        arrow_style,
+        next_state,
+        true,
+        fonts,
+        vn_core::theme::FontRole::Ui,
+        layout,
+        bundle,
+        textures,
+    );
+    if theme.save_slots.pages.show_page_labels {
+        for (i, tab) in geom.tabs.iter().enumerate() {
+            let state = if i == page_index
+                || matches!(hover, Some(crate::ui_blocks::SavePageHit::Tab(t)) if t == i)
+            {
+                ButtonState::Hover
+            } else {
+                ButtonState::Normal
+            };
+            draw_button(
+                to_mq_rect(*tab),
+                &save_page_label(pages[i]),
+                arrow_style,
+                state,
+                true,
+                fonts,
+                vn_core::theme::FontRole::Ui,
+                layout,
+                bundle,
+                textures,
+            );
+        }
+    }
+    for (local, card_area) in geom.cards.iter().enumerate() {
+        let slot = page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme);
+        let thumb = page_slot_thumb(page_kind, local, thumbs, theme);
+        let present = slot.is_some();
+        let enabled = page_slot_enabled(load, page_kind, present, theme, local);
+        let active = local == selected.min(geom.cards.len().saturating_sub(1)) && enabled;
+        let title = slot
+            .map(|slot| clip(&slot.scene_title, 28))
+            .unwrap_or_else(|| theme.strings.menu.empty_slot.clone());
+        draw_save_card(
+            to_mq_rect(*card_area),
+            title,
+            slot,
+            thumb,
+            enabled,
+            active,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_slots_overlay(
     heading: &str,
     selected: usize,
     scroll: usize,
+    page: usize,
     slots: &[Option<SaveSlot>],
     thumbs: &[Option<Texture2D>],
+    auto_slot: Option<&SaveSlot>,
+    quick_slot: Option<&SaveSlot>,
     load: bool,
     hint: Option<&str>,
     theme: &Theme,
@@ -7348,6 +8062,23 @@ fn draw_slots_overlay(
         layout.area.y + layout.area.h * 0.1,
     );
 
+    if theme.save_slots.pages.enabled {
+        draw_save_pages_body(
+            selected, page, slots, thumbs, auto_slot, quick_slot, load, theme, fonts, layout,
+            bundle, textures,
+        );
+        if let Some(hint) = hint {
+            draw_menu_text(
+                hint,
+                &theme.menus.hint,
+                fonts,
+                layout,
+                layout.area.y + layout.area.h - layout.h(24.0),
+            );
+        }
+        draw_menu_chrome_front(theme, fonts, layout, bundle, textures);
+        return;
+    }
     if theme.save_slots.layout == SaveLayout::Grid {
         draw_slot_grid_cards(
             selected, scroll, slots, thumbs, load, theme, fonts, layout, bundle, textures,
@@ -8206,7 +8937,26 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                 let rects = menu_rects(layout, pause_items(theme).len());
                 hovered(&rects).map(|index| (SOUND_MENUS, index))
             }
-            Menu::Save { slots, scroll, .. } => {
+            Menu::Save {
+                slots,
+                scroll,
+                page,
+                auto_slot,
+                quick_slot,
+                ..
+            } => {
+                if theme.save_slots.pages.enabled {
+                    return page_hover_target(
+                        *page,
+                        slots,
+                        auto_slot.as_ref(),
+                        quick_slot.as_ref(),
+                        false,
+                        theme,
+                        layout,
+                    )
+                    .map(|index| (SOUND_MENUS, index));
+                }
                 let items = slot_items(slots, false, theme);
                 let visible = list_visible_count(layout).min(items.len());
                 let rects = menu_rects(layout, visible);
@@ -8218,7 +8968,26 @@ fn hover_target(ui: &Ui, theme: &Theme, layout: &UiLayout) -> Option<(u8, usize)
                     })
                     .map(|index| (SOUND_MENUS, index + *scroll))
             }
-            Menu::Load { slots, scroll, .. } => {
+            Menu::Load {
+                slots,
+                scroll,
+                page,
+                auto_slot,
+                quick_slot,
+                ..
+            } => {
+                if theme.save_slots.pages.enabled {
+                    return page_hover_target(
+                        *page,
+                        slots,
+                        auto_slot.as_ref(),
+                        quick_slot.as_ref(),
+                        true,
+                        theme,
+                        layout,
+                    )
+                    .map(|index| (SOUND_MENUS, index));
+                }
                 let items = slot_items(slots, true, theme);
                 let visible = list_visible_count(layout).min(items.len());
                 let rects = menu_rects(layout, visible);
@@ -10785,5 +11554,234 @@ mod tests {
         assert_eq!(selected_choice(&choices, Some("sans")), Some("sans"));
         assert_eq!(selected_choice(&choices, Some("removed")), None);
         assert_eq!(selected_choice(&choices, None), None);
+    }
+    #[test]
+    fn save_pages_mapping_for_2x3x10_and_3x3_layouts() {
+        use vn_core::theme::Theme;
+        let mut theme = Theme::default();
+        theme.save_slots.pages.enabled = true;
+        theme.save_slots.columns = 2;
+        theme.save_slots.rows = 3;
+        theme.save_slots.pages.manual_pages = 10;
+        let pages = save_pages(&theme);
+        assert_eq!(pages.len(), 12);
+        assert_eq!(pages[0], SavePage::Auto);
+        assert_eq!(pages[1], SavePage::Quick);
+        assert_eq!(pages[2], SavePage::Manual(1));
+        assert_eq!(pages[11], SavePage::Manual(10));
+        assert_eq!(save_per_page(&theme), 6);
+        assert_eq!(manual_slot_count(&theme), 60);
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(1), 0), Some(1));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(1), 5), Some(6));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(2), 0), Some(7));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(10), 5), Some(60));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(1), 6), None);
+        assert_eq!(storage::slot_page_index(7, 6), Some((2, 1)));
+        assert_eq!(storage::slot_page_index(60, 6), Some((10, 6)));
+
+        // 3×3 grid: 9 per page; a 3×3×10 layout clamps the manual slots at 60.
+        theme.save_slots.columns = 3;
+        theme.save_slots.rows = 3;
+        assert_eq!(save_per_page(&theme), 9);
+        assert_eq!(manual_slot_count(&theme), 60);
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(1), 8), Some(9));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(2), 0), Some(10));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(7), 0), Some(55));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(7), 5), Some(60));
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(7), 6), None);
+        theme.save_slots.pages.manual_pages = 6;
+        assert_eq!(manual_slot_count(&theme), 54);
+        assert_eq!(page_slot_number(&theme, SavePage::Manual(6), 8), Some(54));
+
+        // include order is honoured and pages disabled yields no page list.
+        theme.save_slots.pages.include = vec!["manual".into(), "quick".into(), "auto".into()];
+        let ordered = save_pages(&theme);
+        assert_eq!(ordered.first(), Some(&SavePage::Manual(1)));
+        assert_eq!(ordered.last(), Some(&SavePage::Auto));
+        assert_eq!(default_save_page(&theme), 0);
+        theme.save_slots.pages.enabled = false;
+        assert!(save_pages(&theme).is_empty());
+        assert_eq!(manual_slot_count(&theme), SLOT_COUNT);
+        assert_eq!(default_save_page(&theme), 0);
+    }
+
+    #[test]
+    fn page_a_refuses_save_and_is_load_only_when_present() {
+        use vn_core::theme::Theme;
+        let mut theme = Theme::default();
+        theme.save_slots.pages.enabled = true;
+        theme.save_slots.columns = 2;
+        theme.save_slots.rows = 3;
+        assert!(!page_save_allowed(SavePage::Auto));
+        assert!(page_save_allowed(SavePage::Quick));
+        assert!(page_save_allowed(SavePage::Manual(1)));
+        assert!(!page_slot_enabled(false, SavePage::Auto, true, &theme, 0));
+        assert!(page_slot_enabled(true, SavePage::Auto, true, &theme, 0));
+        assert!(!page_slot_enabled(true, SavePage::Auto, false, &theme, 0));
+        assert!(page_slot_enabled(false, SavePage::Quick, false, &theme, 0));
+        assert!(!page_slot_enabled(true, SavePage::Quick, false, &theme, 0));
+        assert!(page_slot_enabled(
+            true,
+            SavePage::Manual(1),
+            true,
+            &theme,
+            0
+        ));
+        assert!(!page_slot_enabled(
+            true,
+            SavePage::Manual(1),
+            false,
+            &theme,
+            0
+        ));
+        // Out-of-range manual cells (above 60 slots) are never enabled.
+        assert!(!page_slot_enabled(
+            false,
+            SavePage::Manual(10),
+            false,
+            &theme,
+            6
+        ));
+    }
+
+    #[test]
+    fn auto_save_writes_on_scene_change_and_after_choice_without_touching_manual_quick() {
+        use std::collections::BTreeMap;
+        use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
+        use vn_core::story::{Event, StoryState};
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            format!(
+                r#"{{"format_version":{},"title":"Auto","start_scene":"s1"}}"#,
+                vn_core::FORMAT_VERSION
+            ),
+        );
+        files.insert(
+            "scenes/s1.json".to_string(),
+            r#"{"id":"s1","title":"Scene One","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"id":"l1","type":"line","text":"one"},
+                {"id":"c1","type":"choice","options":[{"label":"Stay","then":"continue"}]},
+                {"id":"l2","type":"line","text":"after choice"},
+                {"id":"j1","type":"jump","to":"s2"}
+            ],"exit":{"type":"end"}}"#
+                .into(),
+        );
+        files.insert(
+            "scenes/s2.json".to_string(),
+            r#"{"id":"s2","title":"Scene Two","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"id":"l3","type":"line","text":"two"}
+            ],"exit":{"type":"end"}}"#
+                .into(),
+        );
+        let project = vn_core::Project::from_files(files).unwrap();
+        let mut story = Story::new(&project).unwrap();
+
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("vn-auto-save-{}-{nanos}", std::process::id()));
+        let mut store = Store::at(&dir, "auto-test");
+        let mk = |preview: &str, timestamp: i64| SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: StoryState {
+                scene: "s1".into(),
+                step: 0,
+                step_id: None,
+                variables: Default::default(),
+                visual: Default::default(),
+                backlog: Vec::new(),
+                pending: None,
+                pending_hotspots: None,
+                examine: None,
+                visited_hotspots: Default::default(),
+                finished: false,
+                stuck: None,
+            },
+            scene_title: "Manual".into(),
+            line_preview: Some(preview.into()),
+            timestamp,
+            thumbnail: None,
+        };
+        store.save_slot(1, &mk("manual", 10)).unwrap();
+        store.save_quick(&mk("quick", 20)).unwrap();
+
+        // Line events never trigger the scene-change hook.
+        let line_event = story.advance();
+        assert!(matches!(line_event, Event::Line { .. }));
+        assert!(!auto_save_due(
+            AutoSaveTrigger::SceneChange,
+            Some(&line_event)
+        ));
+        assert!(!run_auto_save(
+            AutoSaveTrigger::SceneChange,
+            Some(&line_event),
+            &story,
+            &store
+        ));
+        assert!(store.load_auto().is_none());
+
+        // Choice: the choice branch of apply runs the Choice trigger.
+        let choice_event = story.advance();
+        assert!(matches!(choice_event, Event::Choice { .. }));
+        assert!(!auto_save_due(
+            AutoSaveTrigger::SceneChange,
+            Some(&choice_event)
+        ));
+        story.choose(0).unwrap();
+        assert!(auto_save_due(AutoSaveTrigger::Choice, None));
+        assert!(run_auto_save(AutoSaveTrigger::Choice, None, &story, &store));
+        let after_choice = store.load_auto().expect("auto-save after choice");
+        assert_eq!(after_choice.scene_title, "Scene One");
+
+        // Scene change: the pump event loop runs the SceneChange trigger.
+        assert!(matches!(story.advance(), Event::Line { .. }));
+        let scene_event = story.advance();
+        assert!(matches!(scene_event, Event::SceneChange { .. }));
+        assert!(auto_save_due(
+            AutoSaveTrigger::SceneChange,
+            Some(&scene_event)
+        ));
+        assert!(run_auto_save(
+            AutoSaveTrigger::SceneChange,
+            Some(&scene_event),
+            &story,
+            &store
+        ));
+        let after_scene = store.load_auto().expect("auto-save after scene change");
+        assert_eq!(after_scene.scene_title, "Scene Two");
+        assert_eq!(after_scene.story_state.scene, "s2");
+
+        // Manual and quick saves are untouched by auto-save.
+        assert_eq!(
+            store.load_slot(1).unwrap().line_preview.as_deref(),
+            Some("manual")
+        );
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick")
+        );
+        assert_eq!(store.list_slots().len(), 1);
+        // Auto is the latest save for Continue.
+        assert_eq!(store.latest_slot().unwrap().1.story_state.scene, "s2");
+
+        // Auto-save failure (web quota) is kept for the main-loop error toast.
+        store.set_fail_auto_writes(true);
+        assert!(!run_auto_save(
+            AutoSaveTrigger::Choice,
+            None,
+            &story,
+            &store
+        ));
+        let error = take_auto_save_error().expect("auto-save error reported");
+        assert!(error.contains("storage is full"), "{error}");
+        assert!(take_auto_save_error().is_none(), "error reported once");
+        assert_eq!(
+            store.load_auto().unwrap().story_state.scene,
+            "s2",
+            "failed auto-save leaves the previous auto slot"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
