@@ -441,5 +441,79 @@
       "path": "assets/fonts/LiberationSerif-Regular.ttf",
       "license": "assets/fonts/LiberationSerif-LICENSE.txt"
     }
+  },
+  "options": {
+    "tabs": {
+      "items": [
+        {
+          "id": "display",
+          "label_key": "options.tab.display"
+        },
+        {
+          "id": "text",
+          "label_key": "options.tab.text"
+        },
+        {
+          "id": "sound",
+          "label_key": "options.tab.sound"
+        }
+      ]
+    },
+    "groups": [
+      {
+        "id": "display",
+        "tab": "display",
+        "title_key": "options.group.display",
+        "column": 0,
+        "items": [
+          "display.fullscreen",
+          "skip.unread",
+          "skip.after_choices"
+        ]
+      },
+      {
+        "id": "display-access",
+        "tab": "display",
+        "title_key": "options.group.accessibility",
+        "column": 1,
+        "items": [
+          "accessibility.reduce_motion"
+        ]
+      },
+      {
+        "id": "text",
+        "tab": "text",
+        "title_key": "options.group.text",
+        "column": 0,
+        "items": [
+          "text.typeface",
+          "text.speed",
+          "text.auto_advance",
+          "text.auto_delay",
+          "accessibility.text_scale"
+        ]
+      },
+      {
+        "id": "sound",
+        "tab": "sound",
+        "title_key": "options.group.volume",
+        "column": 0,
+        "items": [
+          "volume.master",
+          "volume.music"
+        ]
+      },
+      {
+        "id": "sound-b",
+        "tab": "sound",
+        "title_key": "options.group.volume",
+        "column": 1,
+        "items": [
+          "volume.sound",
+          "volume.voice",
+          "volume.mute_all"
+        ]
+      }
+    ]
   }
 }

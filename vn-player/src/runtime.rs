@@ -1321,6 +1321,11 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 }
             }
             let rows = crate::options::focus_rows(&geom);
+            if !rows.contains(selected) {
+                if let Some(first) = rows.first() {
+                    *selected = *first;
+                }
+            }
             if is_key_pressed(KeyCode::Down) {
                 if !rows.is_empty() {
                     let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
