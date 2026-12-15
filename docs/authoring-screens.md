@@ -38,7 +38,9 @@ Extras has three fixed collections: `jukebox`, `achievements`, `credits`.
 errors. Empty collections are hidden, and non-empty collections omitted from
 `extras_order` are appended in the default order
 (`jukebox`, `achievements`, `credits`). If all collections are empty the Extras
-action is hidden.
+action is hidden. If `screens.json` would contain only `extras_order` (all
+collections empty), it is not saved; the order is kept only while some
+collection has content.
 
 ## Jukebox tracks and unlocks
 
@@ -250,7 +252,7 @@ content and is not translated by the editor.
 
 ## Editor Screens workspace (Design)
 
-The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms below). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots.
+The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms below). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots. All previews and **Play from here** pack the editor's current, possibly unsaved project, theme and `screens.json`; nothing is written to the project folder automatically.
 
 ## Design forms (Screens workspace)
 

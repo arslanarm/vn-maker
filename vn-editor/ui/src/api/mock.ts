@@ -707,7 +707,15 @@ export const mockApi: EditorApi = {
     /* no filesystem/cache in the browser mock */
   },
   async previewStart(req) {
-    if (!snapshot || !snapshot.project.scenes[req.start_scene]) {
+    let project = snapshot?.project;
+    if (req.project_json) {
+      try {
+        project = JSON.parse(req.project_json) as Project;
+      } catch {
+        fail("validation", "invalid project snapshot");
+      }
+    }
+    if (!project || !project.scenes[req.start_scene]) {
       fail(
         "validation",
         `Cannot start preview: scene "${req.start_scene}" was not found in the project.`,
