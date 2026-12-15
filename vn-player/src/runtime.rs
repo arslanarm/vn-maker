@@ -443,10 +443,28 @@ async fn run_loaded(
                 ui.toast_icon = None;
             }
         }
+        {
+            let shorten = ui.skip_mode
+                || is_key_down(KeyCode::LeftControl)
+                || is_key_down(KeyCode::RightControl);
+            ui.achievement_toasts
+                .tick(get_time(), TOAST_SECONDS, 1.0, shorten);
+        }
 
         let capture_now = ui.capture_game_frame;
+        let achievement_now = ui.achievement_toasts.current().map(|t| {
+            (
+                (
+                    t.title.clone(),
+                    get_time() + ui.achievement_toasts.remaining(get_time()),
+                ),
+                t.icon.as_deref(),
+            )
+        });
         let (draw_fade, draw_toast, draw_toast_icon) = if capture_now {
             (None, None, None)
+        } else if let Some((toast, icon)) = achievement_now.as_ref() {
+            (fade_now, Some(toast), *icon)
         } else {
             (fade_now, ui.toast.as_ref(), ui.toast_icon.as_deref())
         };
@@ -678,6 +696,7 @@ struct Ui {
     last_hover: Option<(u8, usize)>,
     toast: Option<(String, f64)>,
     toast_icon: Option<String>,
+    achievement_toasts: crate::toast::ToastQueue,
     last_width: f32,
     last_height: f32,
     auto_wait: f64,
@@ -712,6 +731,7 @@ impl Ui {
             last_hover: None,
             toast: None,
             toast_icon: None,
+            achievement_toasts: crate::toast::ToastQueue::new(),
             last_width: width,
             last_height: screen_height(),
             auto_wait: 0.0,
@@ -729,8 +749,7 @@ impl Ui {
     }
 
     fn say_achievement(&mut self, title: String, icon: Option<String>) {
-        self.toast = Some((title, get_time() + TOAST_SECONDS));
-        self.toast_icon = icon;
+        self.achievement_toasts.push(title, icon);
     }
 }
 
@@ -7806,6 +7825,7 @@ mod tests {
             last_hover: None,
             toast: None,
             toast_icon: None,
+            achievement_toasts: crate::toast::ToastQueue::new(),
             last_width: 1024.0,
             last_height: 720.0,
             auto_wait: 0.0,

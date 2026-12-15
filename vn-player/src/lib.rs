@@ -23,6 +23,8 @@ pub fn display_text(text: &str) -> String {
 pub mod headless;
 pub mod preview;
 pub mod storage;
+#[cfg(feature = "runtime")]
+pub mod toast;
 
 #[cfg(feature = "runtime")]
 mod animation;
