@@ -11,6 +11,9 @@ pub const SUPPORTED_ANIMATIONS_VERSION: u32 = 1;
 /// Raised to 1 by the runtime task that starts showing screens.
 pub const SUPPORTED_SCREENS_VERSION: u32 = 0;
 
+/// Narrow per-feature gate for achievements (part of screens v1).
+pub const SUPPORTED_ACHIEVEMENTS_VERSION: u32 = 1;
+
 /// Highest hotspots/investigation step version this player can execute.
 /// Raised to 1 together with the hotspots screen.
 pub const SUPPORTED_HOTSPOTS_VERSION: u32 = 1;

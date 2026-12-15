@@ -327,10 +327,12 @@ async fn run_loaded(
         } else if camera_waiting() && !ui.skip_mode {
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
+            hotspots_ui::reset_cursor();
             menu_input(menu, story.backlog().len(), &theme, &layout)
         } else if crate::hotspots::hotspots_active(&story) {
             hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
+            hotspots_ui::reset_cursor();
             story_input(
                 &mut ui.story_screen,
                 &persistent.settings,
@@ -376,6 +378,17 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if let Some(screens) = bundle.screens() {
+            let newly =
+                vn_core::screens::newly_unlocked(screens, story.state(), &persistent.achievements);
+            for id in newly {
+                persistent.achievements.insert(id.clone());
+                ui.dirty_persistent = true;
+                if let Some(achievement) = screens.achievements.iter().find(|a| a.id == id) {
+                    ui.say_achievement(achievement.title.clone(), achievement.icon.clone());
+                }
+            }
+        }
         if ui.dirty_persistent {
             if let Err(error) = store.save_persistent(&persistent) {
                 ui.say(error.to_string());
@@ -428,14 +441,33 @@ async fn run_loaded(
         if let Some((_, until)) = &ui.toast {
             if *until < get_time() {
                 ui.toast = None;
+                ui.toast_icon = None;
             }
+        }
+        {
+            let shorten = ui.skip_mode
+                || is_key_down(KeyCode::LeftControl)
+                || is_key_down(KeyCode::RightControl);
+            ui.achievement_toasts
+                .tick(get_time(), TOAST_SECONDS, 1.0, shorten);
         }
 
         let capture_now = ui.capture_game_frame;
-        let (draw_fade, draw_toast) = if capture_now {
-            (None, None)
+        let achievement_now = ui.achievement_toasts.current().map(|t| {
+            (
+                (
+                    t.title.clone(),
+                    get_time() + ui.achievement_toasts.remaining(get_time()),
+                ),
+                t.icon.as_deref(),
+            )
+        });
+        let (draw_fade, draw_toast, draw_toast_icon) = if capture_now {
+            (None, None, None)
+        } else if let Some((toast, icon)) = achievement_now.as_ref() {
+            (fade_now, Some(toast), *icon)
         } else {
-            (fade_now, ui.toast.as_ref())
+            (fade_now, ui.toast.as_ref(), ui.toast_icon.as_deref())
         };
         draw_all(
             &story,
@@ -444,6 +476,7 @@ async fn run_loaded(
             &persistent,
             ui.skip_mode,
             draw_toast,
+            draw_toast_icon,
             &fonts,
             &bundle,
             &mut ui.textures,
@@ -663,6 +696,8 @@ struct Ui {
     /// Last hovered (section, index) for hover sounds.
     last_hover: Option<(u8, usize)>,
     toast: Option<(String, f64)>,
+    toast_icon: Option<String>,
+    achievement_toasts: crate::toast::ToastQueue,
     last_width: f32,
     last_height: f32,
     auto_wait: f64,
@@ -696,6 +731,8 @@ impl Ui {
             textures: Textures::new(),
             last_hover: None,
             toast: None,
+            toast_icon: None,
+            achievement_toasts: crate::toast::ToastQueue::new(),
             last_width: width,
             last_height: screen_height(),
             auto_wait: 0.0,
@@ -709,6 +746,11 @@ impl Ui {
 
     fn say(&mut self, message: impl Into<String>) {
         self.toast = Some((message.into(), get_time() + TOAST_SECONDS));
+        self.toast_icon = None;
+    }
+
+    fn say_achievement(&mut self, title: String, icon: Option<String>) {
+        self.achievement_toasts.push(title, icon);
     }
 }
 
@@ -2893,6 +2935,7 @@ fn draw_all(
     persistent: &Persistent,
     skip_mode: bool,
     toast: Option<&(String, f64)>,
+    toast_icon: Option<&str>,
     fonts: &FontRoles,
     bundle: &Bundle,
     textures: &mut Textures,
@@ -3045,8 +3088,18 @@ fn draw_all(
         }
     }
 
-    if let Some((message, _)) = toast {
-        draw_toast(message, &fonts.ui, sw, sh);
+    if let Some((message, until)) = toast {
+        draw_toast(
+            message,
+            toast_icon,
+            &fonts.ui,
+            bundle,
+            textures,
+            sw,
+            sh,
+            persistent.settings.reduce_motion,
+            until - get_time(),
+        );
     }
     if let Some((alpha, color)) = fade {
         draw_rectangle(0.0, 0.0, sw, sh, with_opacity(color, alpha as f64));
@@ -3614,6 +3667,8 @@ fn effects_current() -> vn_core::model::SceneEffects {
 
 struct BgTransition {
     from: String,
+    /// Frame of the old animated background captured when the transition started.
+    from_frame: Option<usize>,
     elapsed_ms: f64,
     duration_ms: f64,
     kind: vn_core::model::TransitionKind,
@@ -3637,10 +3692,12 @@ fn bg_transition_start(
     let active = !instant
         && transition.kind != vn_core::model::TransitionKind::None
         && transition.duration_ms > 0.0;
+    let from_frame = from.as_deref().and_then(bg_last_frame);
     BG_TRANSITION.with(|cell| {
         *cell.borrow_mut() = if active {
             from.map(|from| BgTransition {
                 from,
+                from_frame,
                 elapsed_ms: 0.0,
                 duration_ms: transition.duration_ms,
                 kind: transition.kind,
@@ -3654,6 +3711,18 @@ fn bg_transition_start(
             None
         };
     });
+}
+
+fn bg_last_frame(asset: &str) -> Option<usize> {
+    ANIM_PLAYBACK.with(|cell| {
+        let map = cell.borrow();
+        let (path, playback, _) = map.get("bg")?;
+        (path == asset).then_some(playback.frame)
+    })
+}
+
+fn bg_transition_from_frame() -> Option<usize> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.from_frame))
 }
 
 fn bg_transition_reset() {
@@ -3703,9 +3772,12 @@ fn bg_transition_finish() {
     BG_TRANSITION.with(|cell| *cell.borrow_mut() = None);
 }
 
+/// Draw one frame rect from `texture` (a static image or an animation atlas
+/// frame) through the cover/camera/transition composite pipeline.
 #[allow(clippy::too_many_arguments)]
-fn draw_cover_composited(
+fn draw_cover_frame_composited(
     texture: &Texture2D,
+    frame: Rect,
     sw: f32,
     sh: f32,
     world_w: f32,
@@ -3729,30 +3801,30 @@ fn draw_cover_composited(
     let mut tint = WHITE;
     tint.a = alpha;
     let mut dest_size = vec2(world_w * zoom, world_h * zoom);
-    let mut source = None;
+    let mut source = Some(frame);
     let mut dx = x;
     let mut dy = y;
     if let Some((f, dir)) = wipe {
         use vn_core::model::TransitionDirection as D;
-        let w = texture.width();
-        let h = texture.height();
+        let w = frame.w;
+        let h = frame.h;
         match dir.unwrap_or(D::Left) {
             D::Right => {
-                source = Some(Rect::new(w * (1.0 - f), 0.0, w * f, h));
+                source = Some(Rect::new(frame.x + w * (1.0 - f), frame.y, w * f, h));
                 dx = x + dest_size.x * (1.0 - f);
                 dest_size.x *= f;
             }
             D::Down => {
-                source = Some(Rect::new(0.0, 0.0, w, h * f));
+                source = Some(Rect::new(frame.x, frame.y, w, h * f));
                 dest_size.y *= f;
             }
             D::Up => {
-                source = Some(Rect::new(0.0, h * (1.0 - f), w, h * f));
+                source = Some(Rect::new(frame.x, frame.y + h * (1.0 - f), w, h * f));
                 dy = y + dest_size.y * (1.0 - f);
                 dest_size.y *= f;
             }
             _ => {
-                source = Some(Rect::new(0.0, 0.0, w * f, h));
+                source = Some(Rect::new(frame.x, frame.y, w * f, h));
                 dest_size.x *= f;
             }
         }
@@ -4171,6 +4243,19 @@ fn animation_frame(
     Some((texture, def, frame))
 }
 
+/// A non-advancing frame of an animation, used for the outgoing/frozen side.
+fn frozen_animation_frame(
+    bundle: &Bundle,
+    textures: &mut Textures,
+    asset: &str,
+    frame: Option<usize>,
+) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
+    let def = textures.animation(bundle, asset)?;
+    let index = frame.unwrap_or(0).min(def.frames.len().saturating_sub(1));
+    let texture = textures.ensure_atlas(bundle, &def.atlas)?;
+    Some((texture, def, index))
+}
+
 fn preload_scene_animations(
     bundle: &Bundle,
     project: &vn_core::Project,
@@ -4382,55 +4467,99 @@ fn draw_world(
         }
     }
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
-        if bg_anim.is_none() {
-            if let (Some(old_tex), Some(new_tex)) =
-                (textures.get(bundle, from), background.as_ref())
-            {
-                let old_world = match textures.get(bundle, from) {
-                    Some(t) => {
-                        let scale = (sw / t.width()).max(sh / t.height());
-                        (t.width() * scale, t.height() * scale)
-                    }
-                    None => (sw, sh),
-                };
-                draw_cover_composited(
-                    &old_tex,
-                    sw,
-                    sh,
-                    old_world.0,
-                    old_world.1,
-                    camera,
-                    shake_x,
-                    shake_y,
-                    c.old_alpha,
-                    c.old_offset,
-                    c.old_scale,
-                    None,
-                );
-                let bg_wipe = bg_transition_kind()
-                    .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
-                    .map(|f| {
-                        (
-                            f,
-                            scene_transition_direction().or(bg_transition_direction()),
-                        )
-                    });
-                draw_cover_composited(
-                    new_tex,
-                    sw,
-                    sh,
-                    world_w,
-                    world_h,
-                    camera,
-                    shake_x,
-                    shake_y,
-                    c.new_alpha,
-                    c.new_offset,
-                    c.new_scale,
-                    bg_wipe,
-                );
-                bg_composited = true;
-            }
+        // Outgoing side: static image, or a frozen frame for an animated old background.
+        let old_anim = if textures.animation(bundle, from).is_some() {
+            frozen_animation_frame(bundle, textures, from, bg_transition_from_frame())
+        } else {
+            None
+        };
+        let old_static = if old_anim.is_none() {
+            textures.get(bundle, from)
+        } else {
+            None
+        };
+        let old_draw = if let Some((tex, def, frame)) = &old_anim {
+            let (lw, lh) = def.logical_dimensions();
+            let scale = (sw / lw as f32).max(sh / lh as f32);
+            let f = &def.frames[*frame];
+            Some((
+                tex.clone(),
+                Rect::new(f.x as f32, f.y as f32, f.w as f32, f.h as f32),
+                lw as f32 * scale,
+                lh as f32 * scale,
+            ))
+        } else if let Some(tex) = &old_static {
+            let scale = (sw / tex.width()).max(sh / tex.height());
+            Some((
+                tex.clone(),
+                Rect::new(0.0, 0.0, tex.width(), tex.height()),
+                tex.width() * scale,
+                tex.height() * scale,
+            ))
+        } else {
+            None
+        };
+        // Incoming side: live each frame for animations so the clock keeps running.
+        let new_draw = if let Some((tex, def, frame)) = &bg_anim {
+            let f = &def.frames[*frame];
+            Some((
+                tex.clone(),
+                Rect::new(f.x as f32, f.y as f32, f.w as f32, f.h as f32),
+                world_w,
+                world_h,
+            ))
+        } else if let Some(tex) = &background {
+            Some((
+                tex.clone(),
+                Rect::new(0.0, 0.0, tex.width(), tex.height()),
+                world_w,
+                world_h,
+            ))
+        } else {
+            None
+        };
+        if let (Some((old_tex, old_rect, old_w, old_h)), Some((new_tex, new_rect, new_w, new_h))) =
+            (old_draw, new_draw)
+        {
+            draw_cover_frame_composited(
+                &old_tex,
+                old_rect,
+                sw,
+                sh,
+                old_w,
+                old_h,
+                camera,
+                shake_x,
+                shake_y,
+                c.old_alpha,
+                c.old_offset,
+                c.old_scale,
+                None,
+            );
+            let bg_wipe = bg_transition_kind()
+                .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
+                .map(|f| {
+                    (
+                        f,
+                        scene_transition_direction().or(bg_transition_direction()),
+                    )
+                });
+            draw_cover_frame_composited(
+                &new_tex,
+                new_rect,
+                sw,
+                sh,
+                new_w,
+                new_h,
+                camera,
+                shake_x,
+                shake_y,
+                c.new_alpha,
+                c.new_offset,
+                c.new_scale,
+                bg_wipe,
+            );
+            bg_composited = true;
         }
     }
     if !bg_composited {
@@ -7196,15 +7325,34 @@ fn draw_backlog(
     );
 }
 
-fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
+#[allow(clippy::too_many_arguments)]
+fn draw_toast(
+    message: &str,
+    icon: Option<&str>,
+    font: &Font,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    sw: f32,
+    sh: f32,
+    reduce_motion: bool,
+    remaining: f64,
+) {
     let text = clip(message, 80);
-    let width = measure_text(&text, Some(font), 22, 1.0).width;
+    let text_w = measure_text(&text, Some(font), 22, 1.0).width;
+    let icon_tex = icon.and_then(|path| textures.get(bundle, path));
+    let icon_w = if icon_tex.is_some() { 32.0 + 10.0 } else { 0.0 };
+    let width = text_w + icon_w;
     let pad = 18.0;
     let x = (sw - width) / 2.0 - pad;
     // Above the dialogue box (and above the quick-menu tooltip strip), so the
     // message never covers the line being read.
     let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
-    let y = (box_top - 52.0).max(56.0);
+    let slide = if reduce_motion {
+        0.0
+    } else {
+        ((remaining - (TOAST_SECONDS - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
+    };
+    let y = (box_top - 52.0).max(56.0) + slide;
     draw_rectangle(
         x,
         y - 26.0,
@@ -7212,9 +7360,21 @@ fn draw_toast(message: &str, font: &Font, sw: f32, sh: f32) {
         40.0,
         Color::from_rgba(20, 30, 50, 235),
     );
+    if let Some(tex) = icon_tex {
+        draw_texture_ex(
+            &tex,
+            x + pad,
+            y - 22.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(32.0, 32.0)),
+                ..Default::default()
+            },
+        );
+    }
     draw_text_ex(
         &text,
-        (sw - width) / 2.0,
+        x + pad + icon_w,
         y,
         TextParams {
             font: Some(font),
@@ -8015,6 +8175,8 @@ mod tests {
             textures: Textures::new(),
             last_hover: None,
             toast: None,
+            toast_icon: None,
+            achievement_toasts: crate::toast::ToastQueue::new(),
             last_width: 1024.0,
             last_height: 720.0,
             auto_wait: 0.0,
@@ -8725,5 +8887,125 @@ mod tests {
         assert_eq!(run(false, 50.0, true), 0, "off resumes from new/start");
         assert_eq!(run(false, 50.0, true), 1, "off animates normally");
         assert_eq!(run(true, 50.0, true), first, "on snaps back to rest_frame");
+    }
+    #[test]
+    fn background_transition_keeps_incoming_animation_running_under_fade_and_slide() {
+        use crate::animation::{AnimationDef, InstantPhase, Playback};
+        use crate::player_transitions::{
+            background_pump_action, BackgroundPumpAction, Playback as TransitionPlayback,
+        };
+        use vn_core::model::{Easing, TransitionDirection, TransitionKind, TransitionPhase};
+        let manifest = parse_manifest(include_bytes!(
+            "../tests/fixtures/animations/animations.json"
+        ))
+        .expect("fixture manifest");
+        let def: AnimationDef = manifest
+            .animations
+            .get("assets/images/test.anim.json")
+            .expect("fixture entry")
+            .clone();
+        let asset = "assets/images/test.anim.json";
+        assert_eq!(
+            background_pump_action(false),
+            BackgroundPumpAction::StartTransition
+        );
+        for kind in [TransitionKind::Fade, TransitionKind::Slide] {
+            let tr = vn_core::transitions::ResolvedTransition {
+                kind,
+                duration_ms: 500.0,
+                easing: Easing::Linear,
+                direction: Some(TransitionDirection::Left),
+                phase: TransitionPhase::OutIn,
+                skippable: true,
+                ..Default::default()
+            };
+            let mut transition = TransitionPlayback::start(tr, false);
+            let mut incoming = Playback::start(&def);
+            let mut last_frame = incoming.frame;
+            let mut saw_advance = false;
+            let mut saw_live_side = false;
+            for _ in 0..4 {
+                transition.tick(100.0, false);
+                assert!(!transition.finished);
+                let composite = transition.composite();
+                if kind == TransitionKind::Fade {
+                    if composite.new_alpha > 0.0 && composite.new_alpha < 1.0 {
+                        saw_live_side = true;
+                    }
+                } else if composite.new_offset != (0.0, 0.0) {
+                    saw_live_side = true;
+                }
+                let tracked = Some((asset, &incoming, false));
+                let (next, _) = crate::animation::step_playback(
+                    tracked,
+                    asset,
+                    &def,
+                    InstantPhase::Running,
+                    false,
+                    false,
+                    100.0,
+                    true,
+                );
+                if next.frame != last_frame {
+                    saw_advance = true;
+                }
+                last_frame = next.frame;
+                incoming = next;
+            }
+            assert!(saw_live_side);
+            assert!(
+                saw_advance,
+                "incoming animated background frame must advance during {kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn scene_transition_keeps_incoming_sprite_slot_live_and_advancing() {
+        use crate::animation::{InstantPhase, Playback};
+        let manifest = parse_manifest(include_bytes!(
+            "../tests/fixtures/animations/animations.json"
+        ))
+        .expect("fixture manifest");
+        let def = manifest
+            .animations
+            .get("assets/images/test.anim.json")
+            .expect("fixture entry")
+            .clone();
+        let mut plan = crate::player_transitions::WorldPlan::default();
+        let (live_a, _) = plan.begin(false);
+        let (cur_a, old_a) = plan.begin(true);
+        assert_ne!(cur_a, old_a.expect("outgoing slot"));
+        let (cur_a2, old_a2) = plan.begin(true);
+        assert_eq!(
+            cur_a, cur_a2,
+            "incoming slot stays live across transition frames"
+        );
+        assert_eq!(old_a, old_a2, "outgoing capture stays frozen");
+        assert_ne!(live_a, cur_a);
+        let mut playback = Playback::start(&def);
+        let mut saw_advance = false;
+        for _ in 0..4 {
+            let ticked = playback.clone();
+            let tracked = Some(("assets/images/test.anim.json", &ticked, false));
+            let (next, _) = crate::animation::step_playback(
+                tracked,
+                "assets/images/test.anim.json",
+                &def,
+                InstantPhase::Running,
+                false,
+                false,
+                100.0,
+                true,
+            );
+            if next.frame != playback.frame {
+                saw_advance = true;
+            }
+            playback = next;
+        }
+        assert!(
+            saw_advance,
+            "incoming sprite animation advances during scene transition"
+        );
     }
 }

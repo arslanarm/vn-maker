@@ -59,7 +59,24 @@ miniquad_add_plugin({
     importObject.env.vn_now_ms = function () {
       return Date.now();
     };
+
+    importObject.env.vn_touch_active = function () {
+      return Date.now() - (window.__vnLastTouch || 0) < 200 ? 1 : 0;
+    };
   },
   name: "vn_save",
   version: 1,
 });
+
+// Track recent touch input so the player applies spec touch tap semantics
+// (single tap activates the topmost hotspot) instead of hover state.
+window.__vnLastTouch = 0;
+for (const type of ["touchstart", "touchend", "touchcancel"]) {
+  window.addEventListener(
+    type,
+    () => {
+      window.__vnLastTouch = Date.now();
+    },
+    { capture: true, passive: true }
+  );
+}

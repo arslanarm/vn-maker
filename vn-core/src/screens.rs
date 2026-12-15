@@ -310,6 +310,25 @@ pub const SCREENS_REASONS: &[&str] = &[
 ];
 
 /// Validate `screens.json` against project variables and project assets.
+/// Achievement ids whose conditions hold in `state` and which are not in
+/// `unlocked` yet. Already-unlocked ids are never re-evaluated; hidden only
+/// affects the gallery presentation, not unlocking.
+pub fn newly_unlocked(
+    screens: &Screens,
+    state: &crate::story::StoryState,
+    unlocked: &BTreeSet<String>,
+) -> Vec<String> {
+    screens
+        .achievements
+        .iter()
+        .filter(|achievement| !unlocked.contains(&achievement.id))
+        .filter(|achievement| {
+            crate::story::evaluate_condition(&state.variables, &achievement.condition)
+        })
+        .map(|achievement| achievement.id.clone())
+        .collect()
+}
+
 pub fn validate(screens: &Screens, project: &Project, assets: &AssetIndex) -> Vec<Issue> {
     let mut issues = Vec::new();
     if screens.screens_version != SCREENS_VERSION {
