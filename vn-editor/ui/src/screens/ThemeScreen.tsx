@@ -39,38 +39,30 @@ function decorationRoot(group: ThemeGroupId): string | null {
   return null;
 }
 
-function buttonRootsForGroup(group: ThemeGroupId): string[] {
-  if (group === "title") return ["title.button"];
-  if (group === "menus") return [
-    "menus.button",
-    "menus.chrome.side_tab.style",
-    "menus.chrome.close_button.style",
-    "extras.tabs.style",
-    "extras.jukebox.transport_style",
-    "help.tabs.style",
-  ];
-  if (group === "quick_bar") return ["quick_bar.button", "quick_bar.drawer.handle.style"];
-  if (group === "choices") return ["choices.button"];
-  if (group === "controls") return ["options.tabs.style"];
-  if (group === "saves") return ["save_slots.pages.page_arrows"];
-  if (group === "hotspots_captions") return ["hotspots.hint_button.style"];
-  return [];
+function buttonRootsFromFields(fields: string[]): string[] {
+  const roots = new Set<string>();
+  for (const path of fields) {
+    const match = path.match(/^(.*)\.(normal|variant|disabled)$/);
+    if (match) roots.add(match[1]);
+  }
+  return [...roots];
 }
 
-function isButtonEditorPath(path: string, group: ThemeGroupId): boolean {
-  return buttonRootsForGroup(group).some((root) => {
-    if (path === root || path === root + ".variant" || path === root + ".underline" ||
-        path.startsWith(root + ".underline.")) return true;
-    return ["normal", "hover", "pressed", "disabled"].some((state) => path === `${root}.${state}` || path.startsWith(`${root}.${state}.`));
+function isButtonEditorPath(path: string, roots: string[]): boolean {
+  return roots.some((root) => {
+    if (!path.startsWith(root + ".")) return false;
+    const rest = path.slice(root.length + 1);
+    return !rest.startsWith("text.") && !rest.startsWith("sounds.") && rest !== "text" && rest !== "sounds";
   });
 }
 
 function fieldsForGroup(fields: string[], group: ThemeGroupId): string[] {
   const root = decorationRoot(group);
+  const buttonRoots = buttonRootsFromFields(fields);
   return fields.filter((path) => {
     if (root && (path === root || path.startsWith(root + "."))) return false;
     if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
-    return !isButtonEditorPath(path, group);
+    return !isButtonEditorPath(path, buttonRoots);
   });
 }
 
@@ -302,7 +294,7 @@ export function ThemeScreen() {
                     <ArtExtras kind="checkbox" value={(theme.menus?.checkbox as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.checkbox", next)} />
                   </>
                 )}
-                {buttonRootsForGroup(group.id).map((root) =>
+                {buttonRootsFromFields(fields).map((root) =>
                   getPath(theme, root) ? (
                     <ButtonStyleEditor
                       key={root}
