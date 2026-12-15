@@ -12,6 +12,7 @@ export type ThemeGroupId =
   | "saves"
   | "transitions"
   | "fonts"
+  | "hotspots_captions"
   | "sounds"
   | "texts";
 
@@ -27,6 +28,7 @@ export const THEME_GROUPS: { id: ThemeGroupId; titleKey: string }[] = [
   { id: "saves", titleKey: "theme.group.saves" },
   { id: "transitions", titleKey: "theme.group.transitions" },
   { id: "fonts", titleKey: "theme.group.fonts" },
+  { id: "hotspots_captions", titleKey: "theme.group.hotspots_captions" },
   { id: "sounds", titleKey: "theme.group.sounds" },
   { id: "texts", titleKey: "theme.group.texts" },
 ];
@@ -80,8 +82,6 @@ export function groupForPath(path: string): ThemeGroupId | null {
     path.startsWith("extras.") ||
     path.startsWith("help.") ||
     path.startsWith("splash.") ||
-    path.startsWith("hotspots.") ||
-    path.startsWith("captions.") ||
     path === "title.buttons"
   ) {
     return "menus";
@@ -98,6 +98,7 @@ export function groupForPath(path: string): ThemeGroupId | null {
     return "dialogue";
   }
   if (path.startsWith("fonts.")) return "fonts";
+  if (path.startsWith("hotspots.") || path.startsWith("captions.")) return "hotspots_captions";
   if (path.startsWith("save_slots.")) return "saves";
   if (path.startsWith("transitions.")) return "transitions";
   if (path.startsWith("strings.")) return "texts";

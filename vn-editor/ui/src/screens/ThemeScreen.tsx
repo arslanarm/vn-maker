@@ -165,7 +165,7 @@ export function ThemeScreen() {
                       />
                     )}
                   </>
-                ) : group.id === "menus" ? (
+                ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
                     <GroupFields paths={fields} ctx={ctx} />
@@ -574,27 +574,45 @@ function HotspotThemeExtras({
   const hotspots = (theme.hotspots ?? {}) as Record<string, any>;
   const captions = (theme.captions ?? {}) as { styles?: Record<string, any> };
   const styles = captions.styles ?? {};
+  const styleIds = Object.keys(styles);
+  const [selectedStyle, setSelectedStyle] = useState(styleIds.includes("default") ? "default" : styleIds[0] ?? "default");
+  const activeId = styleIds.includes(selectedStyle) ? selectedStyle : styleIds[0] ?? "default";
+  const activeStyle = styles[activeId] ?? null;
   const examineReturn = hotspots.examine_camera_return_transition ?? "none";
+  function setStyles(nextStyles: Record<string, any>) {
+    onChange("captions", { ...(theme.captions ?? {}), styles: nextStyles });
+  }
+  function updateStyle(nextStyle: Record<string, any>) {
+    setStyles({ ...styles, [activeId]: nextStyle });
+  }
   function addCaptionStyle() {
     if (styles.default) return;
-    onChange("captions", {
-      ...(theme.captions ?? {}),
-      styles: {
-        ...styles,
-        default: {
-          font: "dialogue",
-          size: 32,
-          color: "#ffffff",
-          letter_spacing: 0,
-          line_spacing: 0,
-          position: { x: 0.5, y: 0.5 },
-          max_width: 0.8,
-          max_height: 0.4,
-          align: "center",
-          frame: { image: null, mode: "nine_slice", slice: { left: 24, right: 24, top: 24, bottom: 24, scale: 1 }, padding: { left: 48, top: 28, right: 48, bottom: 28 }, opacity: 1, color: "#000000" },
-        },
+    // Mirrors core CaptionStyle::default(): no frame until explicitly added.
+    setStyles({
+      ...styles,
+      default: {
+        font: "dialogue",
+        size: 32,
+        color: "#ffffff",
+        letter_spacing: 0,
+        line_spacing: 0,
+        position: { x: 0.5, y: 0.5 },
+        max_width: 0.8,
+        max_height: 0.4,
+        align: "center",
       },
     });
+    setSelectedStyle("default");
+  }
+  function defaultFrame(): Record<string, any> {
+    return {
+      image: null,
+      mode: "nine_slice",
+      slice: { left: 24, right: 24, top: 24, bottom: 24, scale: 1 },
+      padding: { left: 48, top: 28, right: 48, bottom: 28 },
+      opacity: 0,
+      color: null,
+    };
   }
   return (
     <div className="theme-group" data-testid="hotspot-theme-extras">
@@ -625,41 +643,108 @@ function HotspotThemeExtras({
           </select>
         </div>
       </label>
+      <span className="theme-subtitle">{t("hotspots.navArrows")}</span>
+      <div className="row">
+        {(["left", "right", "up", "down"] as const).map((side) => {
+          const arrows = (hotspots.nav_arrows ?? {}) as Record<string, any>;
+          const present = arrows[side] != null;
+          return (
+            <button
+              key={side}
+              type="button"
+              className="small"
+              aria-label={t("hotspots.navArrowToggle", { side })}
+              onClick={() => {
+                const next = { ...arrows };
+                if (present) delete next[side];
+                else next[side] = { position: { x: side === "left" ? 0.06 : side === "right" ? 0.94 : 0.5, y: side === "up" ? 0.08 : side === "down" ? 0.92 : 0.5 }, size: 48, opacity: 1, visible: "auto", image: null };
+                onChange("hotspots", { ...(theme.hotspots ?? {}), nav_arrows: next });
+              }}
+            >
+              {present ? "✓ " : "+ "}{side}
+            </button>
+          );
+        })}
+      </div>
       <span className="theme-subtitle">{t("hotspots.captionStyles")}</span>
-      {!styles.default && (
-        <button type="button" className="small" onClick={addCaptionStyle}>{t("hotspots.addCaptionStyle")}</button>
-      )}
-      {styles.default && (
-        <div className="theme-subgroup" data-theme-path="captions.styles.default">
-          <AssetPicker
-            label={t("hotspots.captionFrameImage")}
-            kind="image"
-            assets={assets}
-            value={styles.default.frame?.image ?? null}
-            field="captions.styles.default.frame.image"
-            allowEmpty
-            onChange={(image) => onChange("captions", {
-              ...(theme.captions ?? {}),
-              styles: { ...styles, default: { ...styles.default, frame: { ...(styles.default.frame ?? {}), image: image ?? null } } },
-            })}
-          />
-          <label className="theme-field">
-            <span>{t("hotspots.captionFrameMode")}</span>
-            <div className="theme-control">
-              <select
-                aria-label={t("hotspots.captionFrameMode")}
-                value={styles.default.frame?.mode ?? "nine_slice"}
-                onChange={(event) => onChange("captions", {
-                  ...(theme.captions ?? {}),
-                  styles: { ...styles, default: { ...styles.default, frame: { ...(styles.default.frame ?? {}), mode: event.target.value } } },
-                })}
-              >
-                <option value="nine_slice">nine_slice</option>
-                <option value="fit">fit</option>
-                <option value="stretch">stretch</option>
-              </select>
-            </div>
-          </label>
+      <div className="row">
+        <label className="theme-field">
+          <span>{t("hotspots.captionStyle")}</span>
+          <div className="theme-control">
+            <select
+              aria-label={t("hotspots.captionStyle")}
+              value={activeId}
+              disabled={styleIds.length === 0}
+              onChange={(event) => setSelectedStyle(event.target.value)}
+            >
+              {styleIds.length === 0 && <option value="default">{t("common.none")}</option>}
+              {styleIds.map((id) => <option key={id} value={id}>{id}</option>)}
+            </select>
+          </div>
+        </label>
+        {!styles.default && (
+          <button type="button" className="small" onClick={addCaptionStyle}>{t("hotspots.addCaptionStyle")}</button>
+        )}
+      </div>
+      {activeStyle && (
+        <div className="theme-subgroup" data-theme-path={`captions.styles.${activeId}`}>
+          {!activeStyle.frame ? (
+            <button
+              type="button"
+              className="small"
+              onClick={() => updateStyle({ ...activeStyle, frame: defaultFrame() })}
+            >
+              {t("hotspots.addCaptionFrame")}
+            </button>
+          ) : (
+            <>
+              <AssetPicker
+                label={t("hotspots.captionFrameImage")}
+                kind="image"
+                assets={assets}
+                value={activeStyle.frame.image ?? null}
+                field={`captions.styles.${activeId}.frame.image`}
+                allowEmpty
+                onChange={(image) => {
+                  if (image) {
+                    updateStyle({ ...activeStyle, frame: { ...(activeStyle.frame ?? defaultFrame()), image } });
+                  } else {
+                    const next = { ...activeStyle };
+                    delete next.frame;
+                    updateStyle(next);
+                  }
+                }}
+              />
+              <label className="theme-field">
+                <span>{t("hotspots.captionFrameMode")}</span>
+                <div className="theme-control">
+                  <select
+                    aria-label={t("hotspots.captionFrameMode")}
+                    value={activeStyle.frame.mode ?? "nine_slice"}
+                    onChange={(event) => updateStyle({
+                      ...activeStyle,
+                      frame: { ...activeStyle.frame, mode: event.target.value },
+                    })}
+                  >
+                    <option value="nine_slice">nine_slice</option>
+                    <option value="fit">fit</option>
+                    <option value="stretch">stretch</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      const next = { ...activeStyle };
+                      delete next.frame;
+                      updateStyle(next);
+                    }}
+                  >
+                    {t("common.remove")}
+                  </button>
+                </div>
+              </label>
+            </>
+          )}
         </div>
       )}
     </div>
