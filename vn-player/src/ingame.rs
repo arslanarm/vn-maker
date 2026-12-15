@@ -223,6 +223,76 @@ impl DrawerState {
     }
 }
 
+/// Where a Tab key press goes: menus consume it themselves (never Skip),
+/// hotspots use it for focus, and an in-game line toggles Skip only when the
+/// shared availability rule allows Skip right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabRoute {
+    ToggleSkip,
+    FocusHotspots,
+    None,
+}
+
+pub fn tab_route(menu_open: bool, hotspots_active: bool, context: QuickContext) -> TabRoute {
+    if menu_open {
+        TabRoute::None
+    } else if hotspots_active {
+        TabRoute::FocusHotspots
+    } else if quick_action_available(QuickAction::Skip, context) {
+        TabRoute::ToggleSkip
+    } else {
+        TabRoute::None
+    }
+}
+
+/// One frame of Hide-UI (H) input: H hides the in-game UI; while hidden any
+/// key/click restores it (consumed, never advancing the story), except S which
+/// captures a UI-free screenshot and keeps the hidden state. `can_toggle_hide`
+/// is false in menus/hotspots so H there keeps its existing behaviour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HideUiStep {
+    pub hidden: bool,
+    pub screenshot: bool,
+    pub consume: bool,
+}
+
+pub fn hide_ui_step(
+    hidden: bool,
+    can_toggle_hide: bool,
+    h_pressed: bool,
+    s_pressed: bool,
+    any_input: bool,
+) -> HideUiStep {
+    if hidden {
+        if s_pressed {
+            HideUiStep {
+                hidden: true,
+                screenshot: true,
+                consume: true,
+            }
+        } else if any_input {
+            HideUiStep {
+                hidden: false,
+                screenshot: false,
+                consume: true,
+            }
+        } else {
+            HideUiStep {
+                hidden: true,
+                screenshot: false,
+                consume: true,
+            }
+        }
+    } else {
+        let h = can_toggle_hide && h_pressed;
+        HideUiStep {
+            hidden: h,
+            screenshot: s_pressed,
+            consume: h,
+        }
+    }
+}
+
 /// ADV quotes wrap only spoken lines (speaker present); narration and captions
 /// stay unquoted, and box mode never adds quotes.
 pub fn adv_display_text(
@@ -485,5 +555,77 @@ mod tests {
         assert!((a - b).abs() > 0.05, "pulse changes alpha over time");
         assert_eq!(adv_indicator_alpha(0.1, true, true), 1.0);
         assert_eq!(adv_indicator_alpha(0.7, true, true), 1.0);
+    }
+
+    #[test]
+    fn tab_routing_story_skip_hotspots_focus_menu_and_unavailable_noop() {
+        let story = QuickContext {
+            mode: StoryMode::Line,
+            quick_save_exists: false,
+            any_save_exists: false,
+            backlog_len: 1,
+            line_skippable: true,
+        };
+        assert_eq!(tab_route(false, false, story), TabRoute::ToggleSkip);
+        assert_eq!(tab_route(false, true, story), TabRoute::FocusHotspots);
+        assert_eq!(tab_route(true, false, story), TabRoute::None);
+        assert_eq!(tab_route(true, true, story), TabRoute::None);
+        let unread_unskippable = QuickContext {
+            line_skippable: false,
+            ..story
+        };
+        assert_eq!(
+            tab_route(false, false, unread_unskippable),
+            TabRoute::None,
+            "unavailable Skip ignores Tab"
+        );
+        assert_eq!(
+            tab_route(
+                false,
+                false,
+                QuickContext {
+                    mode: StoryMode::Choice,
+                    ..story
+                }
+            ),
+            TabRoute::None
+        );
+        assert_eq!(
+            tab_route(
+                false,
+                false,
+                QuickContext {
+                    mode: StoryMode::End,
+                    ..story
+                }
+            ),
+            TabRoute::None
+        );
+    }
+
+    #[test]
+    fn hide_ui_toggles_restores_on_any_input_and_keeps_hidden_for_screenshot() {
+        // H hides only when in-game (menus/hotspots leave H to their own code).
+        let hidden = hide_ui_step(false, true, true, false, true);
+        assert!(hidden.hidden && hidden.consume && !hidden.screenshot);
+        assert!(!hide_ui_step(false, false, true, false, true).hidden);
+        // While hidden, any key/click restores and is consumed.
+        for (any_input, s) in [(true, false), (true, true)] {
+            let step = hide_ui_step(true, true, false, s, any_input);
+            assert!(step.consume);
+            if s {
+                assert!(
+                    step.hidden && step.screenshot,
+                    "S captures without restoring"
+                );
+            } else {
+                assert!(!step.hidden && !step.screenshot, "other input restores UI");
+            }
+        }
+        let idle = hide_ui_step(true, true, false, false, false);
+        assert!(idle.hidden && idle.consume && !idle.screenshot);
+        // S while visible requests a screenshot without consuming other input.
+        let visible_s = hide_ui_step(false, true, false, true, true);
+        assert!(!visible_s.hidden && visible_s.screenshot && !visible_s.consume);
     }
 }

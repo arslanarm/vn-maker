@@ -7,6 +7,7 @@ Files:
 | `index.html` | canvas + script tags, calls `load("vn-player.wasm")` |
 | `mq_js_bundle.js` | miniquad/macroquad JS glue (WebGL, audio, sapp_jsutils, quad-net) |
 | `vn_localstorage.js` | ~30-line raw-pointer localStorage bridge (`vn_local_get` / `vn_local_set`) |
+| `vn_screenshot.js` | screenshot download bridge (`vn_screenshot_download`: Blob + `<a download>`) |
 | `vn_preview.js` | editor preview bridge: reads `?scene=`/`?step=` and posts stuck/end messages |
 
 The player fetches `game.vnb` (a packed bundle, see `spec/bundle-format`) from

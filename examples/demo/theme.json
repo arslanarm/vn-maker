@@ -261,7 +261,10 @@
       "no_saved_game": "Сохранений пока нет",
       "saved_slot": "Сохранено в слот {slot}",
       "empty_slot": "Слот {slot} пуст",
-      "achievement": "Достижение получено: {title}"
+      "achievement": "Достижение получено: {title}",
+      "screenshot_saved": "Скриншот сохранён",
+      "screenshot_downloaded": "Скриншот загружен",
+      "screenshot_failed": "Не удалось сделать скриншот: {error}"
     },
     "title": {
       "subtitle": "Демо VN-Maker"

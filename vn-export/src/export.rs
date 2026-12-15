@@ -765,6 +765,7 @@ fn export_web_zip(
         "index.html",
         "mq_js_bundle.js",
         "vn_localstorage.js",
+        "vn_screenshot.js",
         "vn_preview.js",
         "vn-player.wasm",
     ] {
@@ -1220,6 +1221,9 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
         &strings.toasts.no_saved_game,
         &strings.toasts.saved_slot,
         &strings.toasts.empty_slot,
+        &strings.toasts.screenshot_saved,
+        &strings.toasts.screenshot_downloaded,
+        &strings.toasts.screenshot_failed,
     ] {
         add(&mut out, menu_role, text);
     }

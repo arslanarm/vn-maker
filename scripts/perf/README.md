@@ -25,7 +25,7 @@ target/debug/examples/pack scripts/perf/fixture dist/perf/game.vnb
 
 mkdir -p dist/perf/web
 cp dist/templates/web/index.html dist/templates/web/mq_js_bundle.js \
-   dist/templates/web/vn_localstorage.js dist/templates/web/vn_preview.js \
+   dist/templates/web/vn_localstorage.js dist/templates/web/vn_screenshot.js dist/templates/web/vn_preview.js \
    dist/templates/web/vn-player.wasm dist/perf/web/
 cp dist/perf/game.vnb dist/perf/web/game.vnb
 ```

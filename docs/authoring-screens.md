@@ -134,3 +134,23 @@ cp /tmp/demo-adv/theme-adv.json /tmp/demo-adv/theme.json
 cargo run -p vn-export --example pack -- /tmp/demo-adv /tmp/demo-adv.vnb
 cargo run -p vn-player --features runtime --release -- /tmp/demo-adv.vnb --start-scene rooftop
 ```
+
+
+## In-game keys: Screenshot, Skip and Hide UI
+
+- **S** captures the current frame (in-game or in any menu, including during a
+  transition, without settling it) as a PNG. Native saves it under the game's
+  user data directory in `screenshots/screenshot-YYYYMMDD-HHMMSS-mmm.png`
+  (same data-dir rules as saves); web downloads it through
+  `vn_screenshot.js`. The "Screenshot saved"/"Screenshot downloaded" toast is
+  queued after the capture, so it never appears in the image. On failure a
+  toast shows the error. Strings: `strings.toasts.screenshot_saved`,
+  `screenshot_downloaded`, `screenshot_failed` (the last contains `{error}`).
+- **H** hides the in-game UI (dialogue/choices/quick bar/drawer handle/continue
+  indicator/captions). Any key or click restores it and is consumed (it never
+  advances the story); **S** while hidden captures a UI-free screenshot and
+  keeps the UI hidden. Hotspots keep their own H marker toggle.
+- **Tab** toggles Skip (same as the quick-menu Skip button, same availability
+  rule and SKIP badge). It does nothing in menus, on the hotspots screen (Tab
+  moves focus there), or when Skip is unavailable (choices/end/unskippable
+  line).
