@@ -49,7 +49,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 8;
+const SETTINGS_COUNT: usize = 11;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -195,7 +195,7 @@ async fn run_loaded(
         );
     } else {
         ui.menu = Some(open_title(&store));
-        start_title_music(&theme, &mut audio, persistent.settings.music_volume);
+        start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
@@ -256,7 +256,7 @@ async fn run_loaded(
                     text_speed_is_instant(&persistent.settings),
                 );
                 if let Some(sound) = &theme.dialogue.typewriter_sound {
-                    let volume = (persistent.settings.sound_volume as f64 * sound.volume) as f32;
+                    let volume = (voice_gain(&persistent.settings) as f64 * sound.volume) as f32;
                     if dialogue.wants_typewriter_click(
                         new_chars,
                         sound.every_chars,
@@ -353,7 +353,7 @@ async fn run_loaded(
         let (sound, next_hover) =
             next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
         if let Some(path) = sound {
-            audio.play_effect(path, persistent.settings.sound_volume);
+            audio.play_effect(path, sound_gain(&persistent.settings));
         }
         ui.last_hover = next_hover;
 
@@ -362,7 +362,7 @@ async fn run_loaded(
             || is_mouse_button_pressed(MouseButton::Right)
             || get_last_key_pressed().is_some()
         {
-            audio.unlock(persistent.settings.music_volume);
+            audio.unlock(music_gain(&persistent.settings));
         }
 
         apply(
@@ -1776,7 +1776,7 @@ fn apply<'a>(
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
-            start_title_music(theme, audio, persistent.settings.music_volume);
+            start_title_music(theme, audio, music_gain(&persistent.settings));
             ui.story_screen = StoryScreen::Blank;
             ui.menu = Some(open_title(store));
         }
@@ -1843,14 +1843,14 @@ fn apply<'a>(
         }
         Intent::AdjustSetting(index, direction) => {
             adjust_setting(&mut persistent.settings, index, direction);
-            audio.set_music_volume(persistent.settings.music_volume);
+            audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
         }
         Intent::SetSetting(index, value) => {
             set_setting(&mut persistent.settings, index, value);
-            audio.set_music_volume(persistent.settings.music_volume);
+            audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
@@ -1938,7 +1938,7 @@ fn load_slot<'a>(
                 audio.set_music(
                     Some(&music.asset),
                     music.looping,
-                    persistent.settings.music_volume,
+                    music_gain(&persistent.settings),
                 );
             } else {
                 audio.stop_music();
@@ -2093,6 +2093,30 @@ impl SliderSpec {
 }
 
 /// The slider specification for a settings row, or `None` for toggles/Back.
+fn music_gain(settings: &Settings) -> f32 {
+    crate::audio::effective_volume(
+        settings.master_volume,
+        settings.music_volume,
+        settings.mute_all,
+    )
+}
+
+fn sound_gain(settings: &Settings) -> f32 {
+    crate::audio::effective_volume(
+        settings.master_volume,
+        settings.sound_volume,
+        settings.mute_all,
+    )
+}
+
+fn voice_gain(settings: &Settings) -> f32 {
+    crate::audio::effective_volume(
+        settings.master_volume,
+        settings.voice_volume,
+        settings.mute_all,
+    )
+}
+
 fn setting_spec(index: usize) -> Option<SliderSpec> {
     let spec = match index {
         0 => SliderSpec {
@@ -2105,7 +2129,7 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
             max: 10.0,
             step: 0.25,
         },
-        4 | 5 => SliderSpec {
+        4 | 5 | 6 | 7 => SliderSpec {
             min: 0.0,
             max: 1.0,
             step: 0.05,
@@ -2147,6 +2171,8 @@ fn setting_value(settings: &Settings, index: usize) -> f32 {
         2 => settings.auto_delay,
         4 => settings.music_volume,
         5 => settings.sound_volume,
+        6 => settings.master_volume,
+        7 => settings.voice_volume,
         _ => 0.0,
     }
 }
@@ -2170,6 +2196,8 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
         2 => settings.auto_delay = value,
         4 => settings.music_volume = value,
         5 => settings.sound_volume = value,
+        6 => settings.master_volume = value,
+        7 => settings.voice_volume = value,
         _ => {}
     }
 }
@@ -2228,7 +2256,7 @@ fn setting_value_text(
             format_decimal(value, &strings.decimal_separator),
             strings.auto_delay_unit
         ),
-        4 | 5 => format!("{:.0}%", value * 100.0),
+        4 | 5 | 6 | 7 => format!("{:.0}%", value * 100.0),
         _ => String::new(),
     }
 }
@@ -2237,7 +2265,8 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
     match index {
         1 => settings.auto_advance = !settings.auto_advance,
         3 => settings.skip_unread = !settings.skip_unread,
-        6 => settings.reduce_motion = !settings.reduce_motion,
+        8 => settings.mute_all = !settings.mute_all,
+        9 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
     }
 }
@@ -2422,8 +2451,8 @@ fn pump(
     theme: &Theme,
     layout: &UiLayout,
 ) {
-    let music_volume = persistent.settings.music_volume;
-    let sound_volume = persistent.settings.sound_volume;
+    let music_volume = music_gain(&persistent.settings);
+    let sound_volume = sound_gain(&persistent.settings);
     let theme_defaults = vn_core::transitions::TransitionDefaults::from_theme(&theme.transitions);
     let insert_show_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.show));
     let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
@@ -6208,6 +6237,9 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
         strings.settings.skip_unread.clone(),
         strings.settings.music_volume.clone(),
         strings.settings.sound_volume.clone(),
+        strings.settings.master_volume.clone(),
+        strings.settings.voice_volume.clone(),
+        strings.settings.mute_all.clone(),
         strings.settings.reduce_motion.clone(),
         strings.menu.back.clone(),
     ]
@@ -6216,9 +6248,16 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
 fn settings_rects(layout: &UiLayout) -> Vec<Rect> {
     let area = layout.area;
     let w = (area.w * 0.72).min(layout.w(820.0));
-    let h = layout.h(SETTINGS_ROW_H as f64);
-    let gap = layout.h(SETTINGS_GAP as f64);
-    let total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
+    let mut h = layout.h(SETTINGS_ROW_H as f64);
+    let mut gap = layout.h(SETTINGS_GAP as f64);
+    let mut total = SETTINGS_COUNT as f32 * h + (SETTINGS_COUNT.saturating_sub(1)) as f32 * gap;
+    // Keep all rows inside the fit canvas when more settings are added.
+    if total > area.h {
+        let scale = area.h / total;
+        h *= scale;
+        gap *= scale;
+        total = area.h;
+    }
     let x = area.x + (area.w - w) * 0.5;
     let mut y = area.y + (area.h - total) * 0.5;
     let mut rects = Vec::with_capacity(SETTINGS_COUNT);
@@ -6399,7 +6438,8 @@ fn draw_settings(
                 let on = match index {
                     1 => settings.auto_advance,
                     3 => settings.skip_unread,
-                    6 => settings.reduce_motion,
+                    8 => settings.mute_all,
+                    9 => settings.reduce_motion,
                     _ => false,
                 };
                 let switch = Rect {
@@ -7619,8 +7659,35 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
-        toggle_setting(&mut settings, 6);
+        toggle_setting(&mut settings, 8);
+        assert!(settings.mute_all);
+        toggle_setting(&mut settings, 9);
         assert!(settings.reduce_motion);
+        adjust_setting(&mut settings, 6, -1);
+        assert!((settings.master_volume - 0.95).abs() < 1e-6);
+        adjust_setting(&mut settings, 7, -1);
+        assert!((settings.voice_volume - 0.95).abs() < 1e-6);
+        let strings = vn_core::theme::SettingsStrings::default();
+        assert_eq!(setting_value_text(&settings, 6, &strings), "95%");
+        assert_eq!(setting_value_text(&settings, 7, &strings), "95%");
+    }
+
+    #[test]
+    fn audio_bus_gains_use_master_bus_and_mute_all() {
+        let mut settings = Settings {
+            master_volume: 0.5,
+            music_volume: 0.8,
+            sound_volume: 0.6,
+            voice_volume: 0.4,
+            ..Default::default()
+        };
+        assert!((music_gain(&settings) - 0.4).abs() < 1e-6);
+        assert!((sound_gain(&settings) - 0.3).abs() < 1e-6);
+        assert!((voice_gain(&settings) - 0.2).abs() < 1e-6);
+        settings.mute_all = true;
+        assert_eq!(music_gain(&settings), 0.0);
+        assert_eq!(sound_gain(&settings), 0.0);
+        assert_eq!(voice_gain(&settings), 0.0);
     }
 
     #[test]
