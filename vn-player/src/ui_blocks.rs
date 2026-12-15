@@ -231,10 +231,18 @@ pub fn close_button_rect(layout: &UiLayout, close: &CloseButton, width: f32) -> 
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowLabelGeometry {
+    pub baseline: f32,
+    pub label_size: u16,
+    pub value_size: u16,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsGeometry {
     pub heading: Area,
     pub rows: Vec<Area>,
+    pub labels: Vec<RowLabelGeometry>,
     pub hint: Area,
 }
 
@@ -285,9 +293,36 @@ pub fn settings_geometry(
         rows.push(Area { x, y, w, h });
         y += h + gap;
     }
+    let labels = rows
+        .iter()
+        .map(|row| {
+            let compact = row.h < layout.h(56.0);
+            let label_size = if compact {
+                layout.font_size(22.0).min((row.h * 0.40).max(10.0) as u16)
+            } else {
+                layout.font_size(22.0)
+            };
+            let value_size = if compact {
+                layout.font_size(20.0).min((row.h * 0.34).max(9.0) as u16)
+            } else {
+                layout.font_size(20.0)
+            };
+            let pad_top = if compact {
+                (row.h * 0.12).max(2.0)
+            } else {
+                layout.h(6.0)
+            };
+            RowLabelGeometry {
+                baseline: row.y + pad_top + label_size as f32 * 0.8,
+                label_size,
+                value_size,
+            }
+        })
+        .collect();
     SettingsGeometry {
         heading,
         rows,
+        labels,
         hint,
     }
 }
@@ -308,11 +343,22 @@ pub fn slider_geometry(
 ) -> SliderGeometry {
     let f = fraction.clamp(0.0, 1.0) as f32;
     let pad = layout.w(18.0 + style.padding);
+    let compact = row.h < layout.h(56.0);
+    let track_h = if compact {
+        layout.h(style.track_height).min((row.h * 0.14).max(2.0))
+    } else {
+        layout.h(style.track_height).max(1.0)
+    };
+    let bottom = if compact {
+        row.h * 0.16
+    } else {
+        layout.h(20.0 + style.padding)
+    };
     let track = Area {
         x: row.x + pad,
-        y: row.y + row.h - layout.h(20.0 + style.padding),
+        y: row.y + row.h - bottom - track_h,
         w: (row.w - pad * 2.0).max(1.0),
-        h: layout.h(style.track_height).max(1.0),
+        h: track_h,
     };
     let fill = Area {
         x: track.x,
@@ -320,7 +366,10 @@ pub fn slider_geometry(
         w: track.w * f,
         h: track.h,
     };
-    let knob_size = layout.w((style.knob_size + style.padding * 2.0).max(1.0));
+    let mut knob_size = layout.w((style.knob_size + style.padding * 2.0).max(1.0));
+    if compact {
+        knob_size = knob_size.min((row.h * 0.34).max(4.0));
+    }
     let knob_center = (track.x + track.w * f, track.y + track.h * 0.5);
     let knob = Area {
         x: knob_center.0 - knob_size * 0.5,
@@ -742,5 +791,52 @@ mod tests {
         let s = step_button_pointer(false, true, true, true, false, false);
         assert_eq!(s.visual, ButtonVisualState::Disabled);
         assert!(!s.armed && !s.activate);
+    }
+
+    #[test]
+    fn settings_labels_tracks_knobs_and_rows_never_overlap() {
+        use vn_core::theme::SliderStyle;
+        let lay = layout(1280.0, 720.0, Scaling::Stretch);
+        let g = settings_geometry(
+            Area {
+                x: 0.0,
+                y: 0.0,
+                w: 1280.0,
+                h: 720.0,
+            },
+            34.0,
+            64.0,
+            10.0,
+            12,
+            18.0,
+            112.0,
+            &lay,
+        );
+        assert_eq!(g.rows.len(), 12);
+        let style = SliderStyle::default();
+        for (i, (row, label)) in g.rows.iter().zip(&g.labels).enumerate() {
+            let top = label.baseline - label.label_size as f32 * 0.8;
+            let bottom = label.baseline + label.label_size as f32 * 0.2;
+            assert!(top >= row.y, "label {i} above row: {top} < {}", row.y);
+            let sl = slider_geometry(*row, &style, 0.0, &lay);
+            assert!(
+                bottom <= sl.track.y,
+                "label {i} overlaps track: {bottom} > {}",
+                sl.track.y
+            );
+            assert!(
+                sl.knob.y >= bottom,
+                "label {i} overlaps knob: {} < {bottom}",
+                sl.knob.y
+            );
+            assert!(
+                sl.track.y + sl.track.h <= row.y + row.h + 1e-3,
+                "track {i} outside row"
+            );
+            assert!(
+                sl.knob.y + sl.knob.h <= row.y + row.h + 1e-3,
+                "knob {i} outside row"
+            );
+        }
     }
 }

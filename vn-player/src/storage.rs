@@ -763,6 +763,10 @@ mod tests {
 
         persistent.settings.text_speed = 123.0;
         persistent.settings.auto_advance = true;
+        persistent.settings.master_volume = 0.7;
+        persistent.settings.voice_volume = 0.6;
+        persistent.settings.mute_all = true;
+        persistent.settings.player_font = Some("reader".into());
         persistent.mark_seen(vn_core::story::LineKey::new("s", 2));
         persistent.achievements.insert("reached_door".into());
         store.save_persistent(&persistent).unwrap();
@@ -770,6 +774,10 @@ mod tests {
         let loaded = store.load_persistent();
         assert_eq!(loaded.settings.text_speed, 123.0);
         assert!(loaded.settings.auto_advance);
+        assert_eq!(loaded.settings.master_volume, 0.7);
+        assert_eq!(loaded.settings.voice_volume, 0.6);
+        assert!(loaded.settings.mute_all);
+        assert_eq!(loaded.settings.player_font.as_deref(), Some("reader"));
         assert!(loaded.is_seen(&vn_core::story::LineKey::new("s", 2)));
         assert!(loaded.achievements.contains("reached_door"));
 

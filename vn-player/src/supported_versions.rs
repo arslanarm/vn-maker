@@ -14,6 +14,9 @@ pub const SUPPORTED_SCREENS_VERSION: u32 = 0;
 /// Narrow per-feature gate for achievements (part of screens v1).
 pub const SUPPORTED_ACHIEVEMENTS_VERSION: u32 = 1;
 
+/// Narrow per-feature gate for theme `fonts.player_choices` with custom fonts.
+pub const SUPPORTED_PLAYER_FONTS_VERSION: u32 = 1;
+
 /// Highest hotspots/investigation step version this player can execute.
 /// Raised to 1 together with the hotspots screen.
 pub const SUPPORTED_HOTSPOTS_VERSION: u32 = 1;
