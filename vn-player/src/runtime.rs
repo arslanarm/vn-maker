@@ -6706,8 +6706,8 @@ fn settings_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
             .as_ref()
             .is_some_and(|o| !o.tabs.items.is_empty());
     let mut y = if custom {
-        let top = area.y + area.h * 0.17;
-        let available = area.h * 0.82 - layout.h(44.0);
+        let top = area.y + area.h * 0.20;
+        let available = area.h * 0.80 - layout.h(44.0);
         top + ((available - total) * 0.5).max(0.0)
     } else {
         area.y + (area.h - total) * 0.5
