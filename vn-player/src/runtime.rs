@@ -1128,7 +1128,7 @@ fn story_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + options.len() - 1) % options.len();
             }
-            let rects = choice_rects(theme, layout, options.len());
+            let rects = choice_rects(theme, &layout.scaled(settings.text_scale), options.len());
             if let Some(index) = hovered(&rects) {
                 *selected = index;
             }
@@ -3353,8 +3353,17 @@ fn draw_all(
             sh,
         ),
         Some(Menu::Backlog { scroll, .. }) => {
+            let story_layout = layout.scaled(persistent.settings.text_scale);
             draw_backlog(
-                story, *scroll, fonts, theme, layout, bundle, textures, sw, sh,
+                story,
+                *scroll,
+                fonts,
+                theme,
+                &story_layout,
+                bundle,
+                textures,
+                sw,
+                sh,
             );
         }
         Some(Menu::Settings { selected, drag, .. }) => {
@@ -5172,18 +5181,36 @@ fn draw_world(
         bg_transition_active(),
     );
     if !transitions_active {
+        let story_layout = layout.scaled(persistent.settings.text_scale);
         match screen {
             StoryScreen::Line(dialogue) => {
                 if dialogue.caption {
                     if !dialogue.caption_hidden {
-                        draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
+                        draw_caption(
+                            dialogue,
+                            fonts,
+                            theme,
+                            &story_layout,
+                            bundle,
+                            textures,
+                            sw,
+                            sh,
+                        );
                     }
                 } else {
-                    draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
+                    draw_dialogue(dialogue, fonts, theme, &story_layout, bundle, textures)
                 }
             }
             StoryScreen::Choice { options, selected } => draw_choice(
-                options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+                options,
+                *selected,
+                fonts,
+                theme,
+                &story_layout,
+                bundle,
+                textures,
+                sw,
+                sh,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
             StoryScreen::Blank => {
@@ -5191,17 +5218,20 @@ fn draw_world(
                     && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
                 {
                     if let Some(line) = story.backlog().last().cloned() {
-                        let geometry =
-                            DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                        let geometry = DialogueGeometry::new(
+                            theme,
+                            &story_layout,
+                            line.speaker_name.is_some(),
+                        );
                         let mut dialogue = Dialogue::from_backlog(
                             line,
                             fonts,
                             geometry.inner_w,
                             geometry.max_lines,
-                            layout.font_size(theme.dialogue.text.size),
+                            story_layout.font_size(theme.dialogue.text.size),
                         );
                         dialogue.reveal_all();
-                        draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+                        draw_dialogue(&dialogue, fonts, theme, &story_layout, bundle, textures);
                     }
                 }
             }
