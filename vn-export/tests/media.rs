@@ -94,27 +94,26 @@ fn mp3_is_transcoded_to_a_decodable_ogg_and_paths_are_rewritten() {
         Step::Sound { asset, .. } if asset == "assets/audio/mono_mpeg1_44100.ogg"
     ));
 
-    // ...and the OGG decodes fully, matching the fixture's 28 MP3 frames
-    // (28 * 1152 / 44100 = 0.731 s; frame duration includes encoder padding).
+    // ...and the OGG decodes fully at the real clip length (~0.69 s, gapless
+    // LAME delay/padding and the metadata frame trimmed).
     let (channels, rate, seconds) = ogg_stats(&ogg);
     assert_eq!(channels, 1);
     assert_eq!(rate, 44_100);
     assert!(
-        (seconds - 28.0 * 1152.0 / 44_100.0).abs() <= 0.05,
-        "decoded {seconds:.3}s, expected 0.731s ±0.05s"
+        (seconds - 0.6875).abs() <= 0.02,
+        "decoded {seconds:.3}s, expected 0.688s ±0.02s"
     );
 }
 
 #[test]
 fn real_cc0_stereo_and_mpeg2_mp3_fixtures_transcode_with_channel_rate_and_duration() {
     // All three fixtures come from the real CC0 recording "Completion Sound"
-    // (source and licence in fixtures/ASSETS.md). The expected duration is
-    // the MP3 frame duration (frames * samples_per_frame / rate), which
-    // includes encoder delay/padding; puremp3 transcodes every decoded frame.
+    // (source and licence in fixtures/ASSETS.md): 0.6875 s after gapless
+    // trimming (LAME delay/padding and the Xing/Info metadata frame removed).
     let cases = [
-        ("stereo_mpeg1_44100.mp3", 44_100, 33_408.0 / 44_100.0),
-        ("mpeg2_stereo_22050.mp3", 22_050, 16_704.0 / 22_050.0),
-        ("mpeg25_stereo_11025.mp3", 11_025, 9_216.0 / 11_025.0),
+        ("stereo_mpeg1_44100.mp3", 44_100, 0.6875),
+        ("mpeg2_stereo_22050.mp3", 22_050, 0.6875),
+        ("mpeg25_stereo_11025.mp3", 11_025, 0.6875),
     ];
     for (fixture_name, expected_rate, expected_seconds) in cases {
         let mp3 = std::fs::read(fixture(fixture_name)).unwrap();
@@ -143,10 +142,30 @@ fn real_cc0_stereo_and_mpeg2_mp3_fixtures_transcode_with_channel_rate_and_durati
         assert_eq!(channels, 2, "{fixture_name}: stereo preserved");
         assert_eq!(rate, expected_rate, "{fixture_name}: sample rate preserved");
         assert!(
-            (seconds - expected_seconds).abs() <= 0.05,
-            "{fixture_name}: decoded {seconds:.3}s, expected {expected_seconds:.3}s ±0.05s"
+            (seconds - expected_seconds).abs() <= 0.02,
+            "{fixture_name}: decoded {seconds:.3}s, expected {expected_seconds:.3}s ±0.02s"
         );
     }
+}
+
+#[test]
+fn untagged_mp3_still_converts_with_the_529_sample_fallback_delay() {
+    // Corrupt the Info magic so the fixture behaves like an MP3 without a
+    // LAME/Xing tag: the first frame is then decoded as audio (29 frames) and
+    // only the standard 529-sample decoder delay is trimmed from the start.
+    let mut mp3 = std::fs::read(fixture("stereo_mpeg1_44100.mp3")).unwrap();
+    mp3[36..40].copy_from_slice(b"JUNK");
+    let mut files = tiny_project(Some("assets/audio/untagged.mp3"), "Hello");
+    files.insert("assets/audio/untagged.mp3".into(), mp3);
+    let bundle = Bundle::open(&pack_project(files).unwrap()).unwrap();
+    let ogg = bundle.asset("assets/audio/untagged.ogg").unwrap().unwrap();
+    let (channels, rate, seconds) = ogg_stats(&ogg);
+    assert_eq!((channels, rate), (2, 44_100));
+    let expected = (29.0 * 1152.0 - 529.0) / 44_100.0;
+    assert!(
+        (seconds - expected).abs() <= 0.02,
+        "decoded {seconds:.3}s, expected {expected:.3}s ±0.02s"
+    );
 }
 
 #[test]
@@ -174,8 +193,8 @@ fn mp3_with_id3_tags_transcodes_in_debug_and_release() {
         assert_eq!(channels, 1, "{name}");
         assert_eq!(rate, 44_100, "{name}");
         assert!(
-            (seconds - 28.0 * 1152.0 / 44_100.0).abs() <= 0.05,
-            "{name}: decoded {seconds:.3}s, expected 0.731s ±0.05s"
+            (seconds - 0.6875).abs() <= 0.02,
+            "{name}: decoded {seconds:.3}s, expected 0.688s ±0.02s"
         );
     }
 }

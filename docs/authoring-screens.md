@@ -54,7 +54,11 @@ action is hidden.
 ```
 
 - `asset` must be an audio file present in the project (`ogg`/`wav` on native;
-  export converts `mp3` to `ogg`).
+  export converts `mp3` to `ogg`). MP3→OGG conversion trims the LAME/Xing (Info)
+  encoder delay and padding (or the standard 529-sample decoder delay when a
+  file has no tag), so looping MP3s do not get an audible seam. OGG is still
+  recommended for seamless loops because it is played directly without
+  transcoding; MP3 works too after conversion.
 - `loop` sets the loop toggle's initial state when the track starts.
 - `requires_achievement` is `null` or an achievement id from `achievements`.
   A locked track shows the theme's `extras.achievements.locked_text` (default
