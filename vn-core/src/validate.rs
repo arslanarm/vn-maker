@@ -1447,9 +1447,6 @@ impl<'a> Validator<'a> {
                 &params,
             );
         }
-        if context == crate::transitions::TransitionContext::Show {
-            self.check_show_scale_to_warning(scene, step, field, transition);
-        }
     }
 
     /// Show transitions always settle at scale 1.0; an explicit `scale_to`
@@ -1506,13 +1503,9 @@ impl<'a> Validator<'a> {
                 ..
             } => {
                 if let Some(t) = transition {
-                    self.check_transition(
-                        scene,
-                        Some(index),
-                        &field("transition"),
-                        t,
-                        TransitionContext::Show,
-                    );
+                    let field = field("transition");
+                    self.check_transition(scene, Some(index), &field, t, TransitionContext::Show);
+                    self.check_show_scale_to_warning(scene, Some(index), &field, t);
                 }
                 if let Some(t) = move_transition {
                     self.check_transition(
@@ -1606,13 +1599,9 @@ impl<'a> Validator<'a> {
         use crate::model::{HotspotArea, HotspotComplete, HotspotTarget, HotspotThen, Step as S};
         let element = crate::transitions::TransitionContext::Show;
         if let Some(t) = appear_transition {
-            self.check_transition(
-                scene,
-                Some(step_index),
-                &format!("{base}.appear_transition"),
-                t,
-                element,
-            );
+            let field = format!("{base}.appear_transition");
+            self.check_transition(scene, Some(step_index), &field, t, element);
+            self.check_show_scale_to_warning(scene, Some(step_index), &field, t);
         }
         if let Some(t) = hover_transition {
             self.check_transition(

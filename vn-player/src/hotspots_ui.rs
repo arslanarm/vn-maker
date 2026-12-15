@@ -17,6 +17,59 @@ struct HoverAnim {
     on: bool,
 }
 
+#[derive(Clone)]
+enum HoverStep {
+    Keep,
+    Set(HoverAnim),
+    Remove,
+}
+
+/// Next hover animation for a hotspot when its hovered/focused/hint flag
+/// changes. Pure: the draw loop ticks the returned animation. Hover is not a
+/// show: while on it holds the hover transition's `scale_to`; on leave the
+/// scale returns to 1.0.
+fn next_hover_anim(
+    existing: Option<&HoverAnim>,
+    on: bool,
+    tr: &vn_core::transitions::ResolvedTransition,
+    instant: bool,
+) -> HoverStep {
+    use crate::element_transitions::{
+        hover_in_from, hover_in_target, hover_out_target, ElementContext, ElementTransition,
+    };
+    match existing {
+        Some(anim) if anim.on == on => HoverStep::Keep,
+        Some(anim) => {
+            let current = anim.trans.current;
+            let to = if on {
+                hover_in_target(tr)
+            } else {
+                hover_out_target(tr, current)
+            };
+            let trans =
+                ElementTransition::start(tr.clone(), ElementContext::Insert, current, to, instant);
+            if trans.finished && !on {
+                HoverStep::Remove
+            } else {
+                HoverStep::Set(HoverAnim { trans, on })
+            }
+        }
+        None => {
+            if !on {
+                return HoverStep::Keep;
+            }
+            let trans = ElementTransition::start(
+                tr.clone(),
+                ElementContext::Insert,
+                hover_in_from(tr),
+                hover_in_target(tr),
+                instant,
+            );
+            HoverStep::Set(HoverAnim { trans, on: true })
+        }
+    }
+}
+
 #[derive(Default)]
 struct HotspotUi {
     fingerprint: String,
@@ -846,54 +899,23 @@ pub(super) fn draw(
         })
         .collect();
     let (appear_frame, hover_frames) = STATE.with(|cell| {
-        use crate::element_transitions::{
-            hide_target, show_from, show_target, ElementContext, ElementFrame, ElementTransition,
-        };
+        use crate::element_transitions::ElementFrame;
         let mut st = cell.borrow_mut();
         if let Some(a) = &mut st.appear {
             a.tick(dt_ms, instant);
         }
         for (id, on) in &on_flags {
-            match st.hover.get(id).cloned() {
-                Some(anim) if anim.on == *on => {}
-                Some(anim) => {
-                    let current = anim.trans.current;
-                    let (from, to) = if *on {
-                        (current, show_target(&hover_tr))
-                    } else {
-                        (current, hide_target(&hover_tr, current))
-                    };
-                    let tr = ElementTransition::start(
-                        hover_tr.clone(),
-                        ElementContext::Insert,
-                        from,
-                        to,
-                        instant,
-                    );
-                    if tr.finished && !*on {
-                        st.hover.remove(id);
-                    } else {
-                        st.hover
-                            .insert(id.clone(), HoverAnim { trans: tr, on: *on });
-                    }
+            let step = {
+                let existing = st.hover.get(id);
+                next_hover_anim(existing, *on, &hover_tr, instant)
+            };
+            match step {
+                HoverStep::Keep => {}
+                HoverStep::Set(anim) => {
+                    st.hover.insert(id.clone(), anim);
                 }
-                None => {
-                    if *on {
-                        let tr = ElementTransition::start(
-                            hover_tr.clone(),
-                            ElementContext::Insert,
-                            show_from(&hover_tr),
-                            show_target(&hover_tr),
-                            instant,
-                        );
-                        st.hover.insert(
-                            id.clone(),
-                            HoverAnim {
-                                trans: tr,
-                                on: true,
-                            },
-                        );
-                    }
+                HoverStep::Remove => {
+                    st.hover.remove(id);
                 }
             }
         }
@@ -1246,4 +1268,58 @@ fn draw_tooltip(text: &str, x: f32, y: f32, theme: &Theme, layout: &UiLayout, fo
             ..Default::default()
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vn_core::model::{Easing, TransitionKind};
+    use vn_core::transitions::ResolvedTransition;
+
+    #[test]
+    fn hotspot_hover_holds_scale_and_unhover_returns_to_one() {
+        let mut zoom = ResolvedTransition {
+            kind: TransitionKind::Zoom,
+            duration_ms: 100.0,
+            easing: Easing::Linear,
+            scale_from: 0.8,
+            scale_to: 1.15,
+            scale_from_explicit: true,
+            scale_to_explicit: true,
+            ..Default::default()
+        };
+        let mut anim = match next_hover_anim(None, true, &zoom, false) {
+            HoverStep::Set(a) => a,
+            _ => panic!("hover on starts an animation"),
+        };
+        anim.trans.tick(100.0, false);
+        assert!((anim.trans.frame().scale - 1.15).abs() < 1e-4);
+        // Staying hovered keeps (holds) the animation/scale.
+        assert!(matches!(
+            next_hover_anim(Some(&anim), true, &zoom, false),
+            HoverStep::Keep
+        ));
+        let mut out = match next_hover_anim(Some(&anim), false, &zoom, false) {
+            HoverStep::Set(a) => a,
+            _ => panic!("unhover starts an animation"),
+        };
+        assert!(!out.on);
+        out.trans.tick(50.0, false);
+        let mid = out.trans.frame().scale;
+        assert!(mid > 1.0 && mid < 1.15, "smooth return: {mid}");
+        out.trans.tick(50.0, false);
+        assert!((out.trans.frame().scale - 1.0).abs() < 1e-4);
+        // Default hover zoom ends at scale 1.0 as well.
+        zoom.scale_to = 1.0;
+        zoom.scale_to_explicit = false;
+        let anim = match next_hover_anim(None, true, &zoom, false) {
+            HoverStep::Set(a) => a,
+            _ => panic!("hover on"),
+        };
+        assert!((anim.trans.frame().scale - 0.8).abs() < 1e-4);
+        assert_eq!(
+            crate::element_transitions::hover_in_target(&zoom).scale,
+            1.0
+        );
+    }
 }

@@ -114,6 +114,29 @@ pub fn show_target(_tr: &ResolvedTransition) -> ElementState {
     ElementState::default()
 }
 
+/// Start state for a fresh hotspot hover-in transition.
+pub fn hover_in_from(tr: &ResolvedTransition) -> ElementState {
+    show_from(tr)
+}
+
+/// Target state while a hotspot is hovered/focused. Hover is temporary, not
+/// a show: zoom/fade_zoom holds its explicit/resolved `scale_to` while on.
+pub fn hover_in_target(tr: &ResolvedTransition) -> ElementState {
+    let mut state = ElementState::default();
+    if matches!(tr.kind, TransitionKind::Zoom | TransitionKind::FadeZoom) {
+        state.scale = tr.scale_to as f32;
+    }
+    state
+}
+
+/// Target state when the cursor leaves a hotspot: the highlight fades/slides
+/// out and the scale smoothly returns to 1.0.
+pub fn hover_out_target(tr: &ResolvedTransition, current: ElementState) -> ElementState {
+    let mut state = hide_target(tr, current);
+    state.scale = 1.0;
+    state
+}
+
 /// Target state for a fresh hide / hover-out transition, starting at
 /// `current`. Direction is the side the element exits toward.
 pub fn hide_target(tr: &ResolvedTransition, current: ElementState) -> ElementState {
@@ -501,6 +524,42 @@ mod tests {
             true,
         );
         assert!(t.finished);
+    }
+
+    #[test]
+    fn hotspot_hover_holds_scale_then_returns_to_one() {
+        let mut zoom = tr(TransitionKind::Zoom, 100.0);
+        zoom.scale_from = 0.8;
+        zoom.scale_to = 1.15;
+        zoom.scale_from_explicit = true;
+        zoom.scale_to_explicit = true;
+        let mut on = ElementTransition::start(
+            zoom.clone(),
+            ElementContext::Insert,
+            hover_in_from(&zoom),
+            hover_in_target(&zoom),
+            false,
+        );
+        on.tick(100.0, false);
+        assert!((on.frame().scale - 1.15).abs() < 1e-4, "holds hover scale");
+        let out_target = hover_out_target(&zoom, on.current);
+        assert_eq!(out_target.scale, 1.0);
+        let mut off = ElementTransition::start(
+            zoom.clone(),
+            ElementContext::Insert,
+            on.current,
+            out_target,
+            false,
+        );
+        off.tick(50.0, false);
+        let mid = off.frame().scale;
+        assert!(mid > 1.0 && mid < 1.15, "returns smoothly: {mid}");
+        off.tick(50.0, false);
+        assert!((off.frame().scale - 1.0).abs() < 1e-4);
+        // Default hover zoom (scale_to 1.0) also ends at 1.0.
+        let plain = tr(TransitionKind::FadeZoom, 100.0);
+        assert_eq!(hover_in_target(&plain).scale, 1.0);
+        assert_eq!(hover_in_from(&plain).alpha, 0.0);
     }
 
     #[test]

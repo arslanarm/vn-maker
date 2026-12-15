@@ -3641,6 +3641,23 @@ impl<'a> Validator<'a> {
             true,
         );
         self.transition("transitions.show", &transitions.show, &elements, false);
+        if matches!(
+            transitions.show.kind,
+            TransitionKind::Zoom | TransitionKind::FadeZoom
+        ) {
+            if let Some(to) = transitions.show.scale_to {
+                if (to - 1.0).abs() > 1e-9 {
+                    self.issue_value(
+                        Severity::Warning,
+                        IssueKind::TransitionInvalid,
+                        "transitions.show",
+                        Some(&to.to_string()),
+                        "scale_to is ignored for show transitions; shown elements settle at scale 1.0."
+                            .into(),
+                    );
+                }
+            }
+        }
         self.transition("transitions.hide", &transitions.hide, &elements, false);
         self.transition(
             "transitions.move",

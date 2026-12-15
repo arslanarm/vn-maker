@@ -415,7 +415,9 @@ fn show_scale_to_warns_while_hide_scale_to_stays_exact() {
             {"type":"hide","id":"h","character":"anna",
              "transition":{"kind":"zoom","duration_ms":300,"scale_to":0.5}},
             {"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center",
-             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.0}}
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.0}},
+            {"type":"insert_show","id":"i","insert":"mug","asset":"assets/images/bg.png",
+             "transition":{"kind":"zoom","duration_ms":300,"scale_to":1.4}}
         ],"exit":{"type":"end"}}"#
             .into(),
     );
@@ -449,5 +451,39 @@ fn show_scale_to_warns_while_hide_scale_to_stays_exact() {
             .iter()
             .any(|i| i.field == "steps[2].transition" && i.kind == IssueKind::TransitionInvalid),
         "show scale_to 1.0 is the default and must not warn"
+    );
+    let insert_warning = issues
+        .iter()
+        .find(|i| {
+            i.step == Some(3)
+                && i.severity == Severity::Warning
+                && i.params.get("reason").map(String::as_str) == Some("show_scale_to")
+        })
+        .expect("insert_show scale_to warning");
+    assert!(insert_warning
+        .message
+        .contains("scale_to is ignored for show"));
+}
+
+#[test]
+fn theme_show_scale_to_warns_while_hide_is_exact() {
+    use vn_core::validate::Severity;
+    let mut theme = vn_core::theme::Theme::default();
+    theme.transitions.show.kind = vn_core::theme::TransitionKind::Zoom;
+    theme.transitions.show.duration_ms = 300.0;
+    theme.transitions.show.scale_to = Some(1.2);
+    theme.transitions.hide.kind = vn_core::theme::TransitionKind::Zoom;
+    theme.transitions.hide.duration_ms = 300.0;
+    theme.transitions.hide.scale_to = Some(0.5);
+    let issues = vn_core::theme::validate(&theme, &AssetIndex::new());
+    let warning = issues
+        .iter()
+        .find(|i| i.field == "transitions.show" && i.severity == Severity::Warning)
+        .expect("theme show scale_to warning");
+    assert_eq!(warning.kind, IssueKind::TransitionInvalid);
+    assert!(warning.message.contains("scale_to is ignored for show"));
+    assert!(
+        !issues.iter().any(|i| i.field == "transitions.hide"),
+        "hide scale_to is exact and must not warn"
     );
 }
