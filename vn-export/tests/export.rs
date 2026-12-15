@@ -2279,3 +2279,34 @@ fn player_fonts_gate_requires_a_choice_with_a_custom_font() {
     .unwrap();
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn examples_demo_exports_as_is_without_screens_gate() {
+    let dir = temp_dir("demo-export");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let demo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+    let report = export(
+        &demo,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("examples/demo stays exportable (achievements-only screens.json)");
+    assert!(report.bundle_size > 0);
+    // The live demo carries only achievements; full screens live in a separate fixture file.
+    let live = std::fs::read_to_string(demo.join("screens.json")).unwrap();
+    let screens = vn_core::screens::Screens::from_json(&live).unwrap();
+    assert!(screens.splash.is_empty());
+    assert!(screens.help.is_empty());
+    assert!(screens.credits.is_empty());
+    assert!(screens.extras_order.is_none());
+    assert!(!screens.achievements.is_empty());
+    let full = std::fs::read_to_string(demo.join("screens.full.json")).unwrap();
+    let full_screens = vn_core::screens::Screens::from_json(&full).unwrap();
+    assert!(!full_screens.splash.is_empty());
+    assert_eq!(full_screens.help.len(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+}
