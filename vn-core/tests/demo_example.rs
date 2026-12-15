@@ -55,7 +55,9 @@ fn demo_loads_and_round_trips() {
     let project_only: BTreeMap<_, _> = on_disk
         .iter()
         .filter(|(path, _)| {
-            path.as_str() != THEME_FILE && path.as_str() != vn_core::screens::SCREENS_FILE
+            path.as_str() != THEME_FILE
+                && path.as_str() != vn_core::screens::SCREENS_FILE
+                && path.as_str() != "screens.full.json"
         })
         .map(|(path, text)| (path.clone(), text.clone()))
         .collect();
