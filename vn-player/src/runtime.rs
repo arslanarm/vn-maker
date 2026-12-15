@@ -305,6 +305,7 @@ async fn run_loaded(
             && !camera_waiting()
             && !scene_transition_active()
             && !bg_transition_active()
+            && sprite_blocking_skippable().is_none()
         {
             set_pump_stalled(false);
             pump(
@@ -896,6 +897,34 @@ fn story_input(
                 && bg_transition_skippable().is_some_and(crate::player_transitions::click_finishes)
             {
                 bg_transition_finish();
+                camera_finish();
+                effects_finish_if_active();
+            }
+            return Intent::None;
+        }
+    }
+    if let Some(skippable) = sprite_blocking_skippable() {
+        if effects_instant_flag() {
+            sprite_transitions_finish();
+        } else {
+            if is_key_pressed(KeyCode::F5) {
+                sprite_transitions_finish();
+                return Intent::QuickSave;
+            }
+            if is_key_pressed(KeyCode::F9) {
+                sprite_transitions_finish();
+                return Intent::QuickLoad;
+            }
+            if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+                sprite_transitions_finish();
+                return Intent::OpenPause;
+            }
+            let confirm = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if confirm && crate::player_transitions::click_finishes(skippable) {
+                sprite_transitions_finish();
                 camera_finish();
                 effects_finish_if_active();
             }
@@ -2462,6 +2491,11 @@ fn pump(
                     &expression_transition,
                     effects_instant_flag(),
                 );
+                if sprite_blocking_skippable().is_some() {
+                    *screen = StoryScreen::Blank;
+                    set_pump_stalled(true);
+                    return;
+                }
             }
             Event::Hide {
                 character,
@@ -3041,6 +3075,33 @@ thread_local! {
 fn sprite_anims_reset() {
     SPRITE_ANIMS.with(|c| c.borrow_mut().clear());
     LAST_SPRITES.with(|c| c.borrow_mut().clear());
+}
+
+fn sprite_blocking_skippable() -> Option<bool> {
+    SPRITE_ANIMS.with(|cell| {
+        let map = cell.borrow();
+        let mut any = false;
+        let mut all_skippable = true;
+        for a in map.values() {
+            if a.trans.is_blocking() {
+                any = true;
+                all_skippable &= a.trans.transition.skippable;
+            }
+        }
+        if any {
+            Some(all_skippable)
+        } else {
+            None
+        }
+    })
+}
+
+fn sprite_transitions_finish() {
+    SPRITE_ANIMS.with(|cell| {
+        for a in cell.borrow_mut().values_mut() {
+            a.trans.finish();
+        }
+    });
 }
 
 fn sprite_anims_tick(dt_ms: f64, instant: bool) {
