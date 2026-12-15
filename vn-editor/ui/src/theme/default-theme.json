@@ -1023,7 +1023,10 @@
       "no_saved_game": "No saved game yet",
       "saved_slot": "Saved to slot {slot}",
       "empty_slot": "Slot {slot} is empty",
-      "achievement": "Achievement unlocked: {title}"
+      "achievement": "Achievement unlocked: {title}",
+      "screenshot_saved": "Screenshot saved",
+      "screenshot_downloaded": "Screenshot downloaded",
+      "screenshot_failed": "Screenshot failed: {error}"
     },
     "title": {
       "subtitle": "VN-Maker"

@@ -49,7 +49,7 @@ template_problem() {
     [ -f "dist/templates/$target/template.json" ] || { echo "template.json is missing"; return 1; }
     case "$target" in
         web)
-            for file in index.html mq_js_bundle.js vn_localstorage.js vn_preview.js; do
+            for file in index.html mq_js_bundle.js vn_localstorage.js vn_screenshot.js vn_preview.js; do
                 [ -f "dist/templates/web/$file" ] || { echo "web file $file is missing"; return 1; }
             done
             ;;
@@ -247,7 +247,7 @@ title = json.load(open(project_json, encoding="utf-8"))["title"]
 with zipfile.ZipFile(archive) as z:
     names = set(z.namelist())
     for required in ["index.html", "mq_js_bundle.js", "vn_localstorage.js",
-                     "vn_preview.js", "vn-player.wasm", "game.vnb",
+                     "vn_screenshot.js", "vn_preview.js", "vn-player.wasm", "game.vnb",
                      "licenses/OFL-player-font.txt",
                      "licenses/OFL-game-font.txt", "licenses/THIRD_PARTY.txt"]:
         assert required in names, f"web zip missing {required}"

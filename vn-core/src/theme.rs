@@ -2751,6 +2751,11 @@ pub struct ToastStrings {
     pub saved_slot: String,
     pub empty_slot: String,
     pub achievement: String,
+    /// Toast after a screenshot was captured and saved/downloaded.
+    pub screenshot_saved: String,
+    pub screenshot_downloaded: String,
+    /// Toast with the error when a screenshot could not be saved/downloaded.
+    pub screenshot_failed: String,
 }
 
 impl Default for ToastStrings {
@@ -2763,6 +2768,9 @@ impl Default for ToastStrings {
             saved_slot: "Saved to slot {slot}".into(),
             empty_slot: "Slot {slot} is empty".into(),
             achievement: "Achievement unlocked: {title}".into(),
+            screenshot_saved: "Screenshot saved".into(),
+            screenshot_downloaded: "Screenshot downloaded".into(),
+            screenshot_failed: "Screenshot failed: {error}".into(),
         }
     }
 }
@@ -4260,6 +4268,15 @@ impl<'a> Validator<'a> {
             ("toasts.saved_slot", &strings.toasts.saved_slot),
             ("toasts.empty_slot", &strings.toasts.empty_slot),
             ("toasts.achievement", &strings.toasts.achievement),
+            ("toasts.screenshot_saved", &strings.toasts.screenshot_saved),
+            (
+                "toasts.screenshot_downloaded",
+                &strings.toasts.screenshot_downloaded,
+            ),
+            (
+                "toasts.screenshot_failed",
+                &strings.toasts.screenshot_failed,
+            ),
             ("title.subtitle", &strings.title.subtitle),
             ("hints.backlog", &strings.hints.backlog),
             ("hints.save", &strings.hints.save),
@@ -4313,6 +4330,13 @@ impl<'a> Validator<'a> {
                 IssueKind::ThemeValue,
                 "strings.toasts.achievement",
                 "toasts.achievement must contain the {title} placeholder.".into(),
+            );
+        }
+        if !strings.toasts.screenshot_failed.contains("{error}") {
+            self.error(
+                IssueKind::ThemeValue,
+                "strings.toasts.screenshot_failed",
+                "toasts.screenshot_failed must contain the {error} placeholder.".into(),
             );
         }
     }

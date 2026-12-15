@@ -8,9 +8,10 @@ use std::sync::Mutex;
 
 static PREPARE_LOCK: Mutex<()> = Mutex::new(());
 
-const TEMPLATE_FILES: [&str; 4] = [
+const TEMPLATE_FILES: [&str; 5] = [
     "mq_js_bundle.js",
     "vn_localstorage.js",
+    "vn_screenshot.js",
     "vn-player.wasm",
     "vn_preview.js",
 ];
@@ -336,6 +337,7 @@ mod tests {
             "vn-player.wasm",
             "mq_js_bundle.js",
             "vn_localstorage.js",
+            "vn_screenshot.js",
             "vn_preview.js",
         ] {
             std::fs::write(web.join(name), b"stub").unwrap();
@@ -390,7 +392,12 @@ mod tests {
         .unwrap();
         std::fs::write(project.join("assets/a.bin"), b"asset").unwrap();
         std::fs::write(templates.join("web/vn-player.wasm"), b"stub").unwrap();
-        for name in ["mq_js_bundle.js", "vn_localstorage.js", "vn_preview.js"] {
+        for name in [
+            "mq_js_bundle.js",
+            "vn_localstorage.js",
+            "vn_screenshot.js",
+            "vn_preview.js",
+        ] {
             std::fs::write(templates.join("web").join(name), b"stub").unwrap();
         }
         std::fs::write(templates.join("web/index.html"), "<title>x</title>").unwrap();
@@ -474,6 +481,7 @@ mod tests {
             "vn-player.wasm",
             "mq_js_bundle.js",
             "vn_localstorage.js",
+            "vn_screenshot.js",
             "vn_preview.js",
         ] {
             std::fs::write(templates.join("web").join(name), b"stub").unwrap();
