@@ -92,7 +92,10 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
 
 - `name_style` / `text_style`: font role, colour, size and line spacing
   (`text_scale` multiplies the ADV font size; text wraps to `text_width` at
-  `position` and paginates inside the gradient band, never clipping).
+  `position` and paginates inside the gradient band, never clipping). In box
+  mode `text_scale` scales only the dialogue text, not the speaker name/plate;
+  text wraps inside the box and each page keeps at least two lines at every
+  allowed scale (the default size slider 1.0/1.25/1.5).
 - `show_name`: draw the speaker name (character `name_color` when set, else
   `name_style.color`) using the `fonts.name` role.
 - `quote_open` / `quote_close` (default `«` / `»`): wrapped around spoken lines

@@ -3885,8 +3885,8 @@ fn dialogue_metrics(
             (geometry.inner_w, geometry.max_lines, geometry.text_size)
         }
         DialogueMode::Box => {
+            let geometry = DialogueGeometry::with_text_scale(theme, layout, speaker, text_scale);
             let scaled = layout.scaled(text_scale as f32);
-            let geometry = DialogueGeometry::new(theme, &scaled, speaker);
             (
                 geometry.inner_w,
                 geometry.max_lines,
@@ -8029,8 +8029,8 @@ fn draw_dialogue(
         return;
     }
     let scaled_layout = layout.scaled(text_scale as f32);
-    let layout = &scaled_layout;
-    let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
+    let geometry =
+        DialogueGeometry::with_text_scale(theme, layout, dialogue.has_speaker(), text_scale);
     let dialog = &theme.dialogue;
     let box_style = &dialog.r#box;
     draw_panel(
@@ -8047,7 +8047,7 @@ fn draw_dialogue(
 
     let name_style = &dialog.name;
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
-    let text_size = layout.font_size(dialog.text.size);
+    let text_size = scaled_layout.font_size(dialog.text.size);
     let name_size = layout.font_size(name_style.text.size);
     let mut text_y = geometry.inner_y
         + if dialogue.has_speaker() {
