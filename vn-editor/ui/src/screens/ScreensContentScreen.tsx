@@ -12,6 +12,7 @@ import {
   addHelpRow,
   addHelpSection,
   addJukeboxTrack,
+  achievementReferenceCount,
   addSplashEntry,
   effectiveExtrasOrder,
   idError,
@@ -42,7 +43,7 @@ import { invalidatePreview, previewFor } from "../assets/preview";
 import { AssetPicker } from "../components/AssetPicker";
 import { ConditionsEditor } from "../components/ConditionsEditor";
 import { issueText } from "../problems/translate";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 import { useEditor } from "../store";
 
 function focusBase(field: string): string {
@@ -881,12 +882,28 @@ export function ScreensContentScreen() {
                   <button
                     type="button"
                     className="small danger"
-                    onClick={() => store.removeAchievement(index)}
+                    onClick={() => {
+                      const references = achievementReferenceCount(current, achievement.id);
+                      if (
+                        references > 0 &&
+                        !window.confirm(
+                          `${tp("screens.deleteAchievementRefs", references)} ${t("screens.deleteAchievementConfirm")}`,
+                        )
+                      ) {
+                        return;
+                      }
+                      store.removeAchievement(index);
+                    }}
                   >
                     {t("screens.remove")}
                   </button>
                 </div>
               </div>
+              {achievementReferenceCount(current, achievement.id) > 0 && (
+                <p className="muted screens-ref-hint">
+                  {tp("screens.deleteAchievementRefs", achievementReferenceCount(current, achievement.id))}
+                </p>
+              )}
               <div className="screens-grid">
                 <AchievementIdField
                   screen={current}
