@@ -44,4 +44,8 @@ test("invalid swap keeps the last good frame and reports an error", async ({ pag
   await expect(page.getByTestId("preview-error")).toContainText(/Preview swap failed/i, { timeout: 5000 });
   // The previous good line is still rendered (no blank frame, no reload).
   await expect(player.locator("#still-line")).toContainText("Nice");
+  // A following edit clears the stale error and updates the frame.
+  await page.getByLabel("Text").fill("Recovered after error");
+  await expect(page.getByTestId("preview-error")).toHaveCount(0, { timeout: 5000 });
+  await expect(player.locator("#still-line")).toContainText("Recovered after error");
 });

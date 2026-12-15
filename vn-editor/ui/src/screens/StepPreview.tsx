@@ -103,6 +103,7 @@ export function StepPreview({
     if (slot !== previous) {
       visibleSlotRef.current = slot;
       setVisibleSlot(slot);
+      setError(null);
       // Drop the old frame (and its generation) once the preloaded one is shown.
       setSlotUrl(previous, "");
       const gen = generationFromUrl(url);

@@ -2149,10 +2149,6 @@ fn apply_swap_request(
     ui: &mut Ui,
     swaps_used: &mut usize,
 ) -> bool {
-    if *swaps_used >= crate::preview::MAX_SWAPS_PER_PREVIEW {
-        crate::preview::report_error("Preview swap limit reached; reloading.");
-        return false;
-    }
     let request = match crate::preview::take_swap_request() {
         Ok(Some(request)) => request,
         Ok(None) => return false,
@@ -2161,6 +2157,11 @@ fn apply_swap_request(
             return false;
         }
     };
+    if *swaps_used >= crate::preview::MAX_SWAPS_PER_PREVIEW {
+        // Only report when a real request arrives; never spam every frame.
+        crate::preview::report_error("Preview swap limit reached; reloading.");
+        return false;
+    }
     let (new_project, new_theme) = match crate::preview::validate_swap(bundle, &request) {
         Ok(value) => value,
         Err(error) => {
