@@ -420,13 +420,16 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
         let mut refs = BTreeSet::new();
         if let Some(sprites) = entries.get(scene_id) {
             for (character, expression) in sprites {
-                if let Some(path) = project
-                    .characters
-                    .get(character)
-                    .and_then(|c| c.expressions.get(expression))
-                {
-                    if animation::is_animation_path(path) {
-                        refs.insert(path.clone());
+                if let Some(ch) = project.characters.get(character) {
+                    if let Some(path) = ch.expressions.get(expression) {
+                        if animation::is_animation_path(path) {
+                            refs.insert(path.clone());
+                        }
+                    }
+                    if let Some(talk) = ch.talk.get(expression) {
+                        if animation::is_animation_path(talk) {
+                            refs.insert(talk.clone());
+                        }
                     }
                 }
             }
@@ -449,6 +452,11 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
                                 refs.insert(path.clone());
                             }
                         }
+                        if let Some(talk) = ch.talk.get(expression) {
+                            if animation::is_animation_path(talk) {
+                                refs.insert(talk.clone());
+                            }
+                        }
                     }
                 }
                 vn_core::Step::InsertShow {
@@ -457,14 +465,20 @@ fn scene_animation_paths(project: &Project) -> BTreeMap<String, BTreeSet<String>
                     expression,
                     ..
                 } => {
-                    let path = if let (Some(c), Some(e)) = (character, expression) {
-                        project
-                            .character(c)
-                            .and_then(|ch| ch.expressions.get(e).cloned())
-                    } else {
-                        asset.clone()
-                    };
-                    if let Some(path) = path {
+                    let mut paths = Vec::new();
+                    if let (Some(c), Some(e)) = (character, expression) {
+                        if let Some(ch) = project.character(c) {
+                            if let Some(path) = ch.expressions.get(e) {
+                                paths.push(path.clone());
+                            }
+                            if let Some(talk) = ch.talk.get(e) {
+                                paths.push(talk.clone());
+                            }
+                        }
+                    } else if let Some(path) = asset {
+                        paths.push(path.clone());
+                    }
+                    for path in paths {
                         if animation::is_animation_path(&path) {
                             refs.insert(path);
                         }
