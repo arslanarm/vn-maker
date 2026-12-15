@@ -317,6 +317,38 @@ void main() {
         });
     }
 
+    thread_local! {
+        static RT_POOL: RefCell<Vec<(u32, u32, RenderTarget)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Acquire a render target of `(w, h)` from the shared pool (or allocate one).
+    pub fn acquire_rt(w: u32, h: u32) -> Option<RenderTarget> {
+        if w < 2 || h < 2 {
+            return None;
+        }
+        RT_POOL.with(|cell| {
+            let mut pool = cell.borrow_mut();
+            if let Some(pos) = pool.iter().position(|(pw, ph, _)| *pw == w && *ph == h) {
+                let (_, _, rt) = pool.remove(pos);
+                return Some(rt);
+            }
+            Some(render_target(w, h))
+        })
+    }
+
+    /// Return a render target to the shared pool for reuse by later transitions/blur.
+    pub fn release_rt(w: u32, h: u32, rt: RenderTarget) {
+        if w < 2 || h < 2 {
+            return;
+        }
+        RT_POOL.with(|cell| {
+            let mut pool = cell.borrow_mut();
+            if pool.len() < 4 {
+                pool.push((w, h, rt));
+            }
+        });
+    }
+
     /// Draw a texture full-screen with alpha forced to 1.0 (ignores RT alpha),
     /// optionally flipping Y (render targets are bottom-up in macroquad).
     pub fn copy_opaque(texture: &Texture2D, sw: u32, sh: u32, flip_y: bool) {
@@ -368,7 +400,10 @@ void main() {
 }
 
 #[cfg(feature = "runtime")]
-pub use gpu::{begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish};
+pub use gpu::{
+    acquire_rt, begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish,
+    release_rt,
+};
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):
 /// the source alpha is applied to the alpha channel too, so compositing a
