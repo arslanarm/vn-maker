@@ -609,20 +609,21 @@
             nothing_to_skip: ["Skip"],
           }[state] || [];
           const itemStyle = (label) =>
-            `padding:5px 9px;margin:3px;border:1px solid #4a5b7a;border-radius:6px;display:inline-block;${disabled.includes(label) ? "opacity:.38;text-decoration:line-through" : ""}`;
+            `padding:2% 3%;margin:1.5%;border:1px solid #4a5b7a;border-radius:5px;display:inline-block;${disabled.includes(label) ? "opacity:.38;text-decoration:line-through" : ""}`;
           const line = state === "choice"
-            ? `<div style="${panel};font-size:22px;text-align:center">Выберите вариант</div><div style="text-align:center"><span style="${btn}">Say hello</span><span style="${btn}">好的 — уйти</span></div>`
+            ? `<div style="font-size:clamp(8px,2vw,18px);text-align:center;margin-bottom:4%">Выберите вариант</div><div style="display:flex;flex-direction:column;gap:3%;width:90%">${["Say hello", "好的 — уйти"].map((label) => `<div style="padding:2% 4%;border:1px solid #6f8fc9;border-radius:5px;background:#1b2740;color:#fff;text-align:center;font-size:clamp(8px,1.8vw,16px)">${label}</div>`).join("")}</div>`
             : state === "end"
-              ? `<div style="font-size:42px;font-weight:700;text-align:center;margin:80px 0 140px;color:#fff">The End</div>`
-              : `<div style="${panel};color:#fff;font-size:20px"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
+              ? `<div style="font-size:clamp(14px,4vw,38px);font-weight:700;text-align:center;color:#fff">The End</div>`
+              : `<div style="width:92%;box-sizing:border-box;background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:6px;padding:3%;color:#fff;font-size:clamp(8px,1.8vw,16px)"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
           const drawerHtml = drawer
-            ? `<div style="position:absolute;right:0;top:0;bottom:0;width:210px;box-sizing:border-box;padding:14px;background:#1b2334;color:#fff;box-shadow:-4px 0 14px rgba(0,0,0,.4)"><b>MENU</b><div style="margin-top:8px">${items.map((item) => `<div style="margin:5px 0;${itemStyle(item)}">${item}</div>`).join("")}</div></div>`
+            ? `<div style="position:absolute;right:0;top:0;bottom:0;width:36%;box-sizing:border-box;padding:2%;background:#1b2334;color:#fff;box-shadow:-3px 0 10px rgba(0,0,0,.4);font-size:clamp(6px,1.5vw,12px)"><b>MENU</b><div style="margin-top:2%">${items.map((item) => `<div style="margin:2% 0;${itemStyle(item)}">${item}</div>`).join("")}</div></div>`
             : "";
           const barHtml = drawer
             ? ""
-            : `<div style="position:absolute;left:0;right:0;bottom:0;padding:8px;text-align:center;background:rgba(10,14,26,.78);color:#e7eefc;font:13px system-ui">${items.map((item) => `<span style="display:inline-block;${itemStyle(item)}">${item}</span>`).join("")}</div>`;
+            : `<div style="position:absolute;left:0;right:0;bottom:0;padding:1%;text-align:center;background:rgba(10,14,26,.78);color:#e7eefc;font-size:clamp(6px,1.4vw,12px)">${items.map((item) => `<span style="${itemStyle(item)}">${item}</span>`).join("")}</div>`;
           const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
-          html = `<div style="position:absolute;inset:0;background:${background}"></div>${line}${drawerHtml}${barHtml}`;
+          const contentRight = drawer ? "38%" : "0";
+          html = `<div style="position:absolute;inset:0;background:${background}"></div><div style="position:absolute;left:0;top:0;bottom:${drawer ? "0" : "16%"};right:${contentRight};display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3%">${line}</div>${drawerHtml}${barHtml}`;
         } else {
           html = `<div style="${box};padding-top:220px"><h2>Unknown screen</h2></div>`;
         }
