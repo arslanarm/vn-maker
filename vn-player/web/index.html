@@ -5,6 +5,13 @@
     <link rel="icon" href="data:," />
     <title>VN-Maker</title>
     <style>
+      :root {
+        --vn-loader-bg: #000000;
+        --vn-loader-text: #ffffff;
+        --vn-loader-accent: #ffffff;
+        --vn-loader-button-text: #000000;
+        --vn-loader-image: none;
+      }
       html,
       body,
       canvas {
@@ -16,10 +23,123 @@
         position: absolute;
         background: black;
       }
+      #vn-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--vn-loader-bg);
+        color: var(--vn-loader-text);
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        box-sizing: border-box;
+      }
+      #vn-loading[hidden] {
+        display: none;
+      }
+      #vn-loading-bg {
+        position: absolute;
+        inset: 0;
+        background-image: var(--vn-loader-image);
+        background-size: cover;
+        background-position: center;
+        pointer-events: none;
+      }
+      #vn-loading-panel {
+        position: relative;
+        z-index: 1;
+        width: min(80vw, 560px);
+        padding: 24px 28px;
+        text-align: center;
+        box-sizing: border-box;
+        border-radius: 12px;
+        background: rgba(0, 0, 0, 0.35);
+      }
+      #vn-loading-title {
+        margin: 0 0 20px;
+        font-size: clamp(24px, 5vw, 44px);
+        font-weight: 600;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+      }
+      .vn-loading-bar {
+        position: relative;
+        height: 12px;
+        overflow: hidden;
+        border-radius: 6px;
+        background: rgba(128, 128, 128, 0.35);
+      }
+      #vn-loading-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 6px;
+        background: var(--vn-loader-accent);
+        transition: width 0.12s linear;
+      }
+      .vn-loading-bar.vn-indeterminate #vn-loading-fill {
+        width: 35%;
+        animation: vn-indeterminate 1.4s ease-in-out infinite;
+      }
+      @keyframes vn-indeterminate {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(300%);
+        }
+      }
+      #vn-loading-status,
+      #vn-loading-error {
+        margin: 14px 0 0;
+        font-size: 15px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+      #vn-loading-reload {
+        margin-top: 18px;
+        padding: 10px 26px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--vn-loader-accent);
+        color: var(--vn-loader-button-text);
+        border: 2px solid var(--vn-loader-button-text);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #vn-loading-reload[hidden],
+      #vn-loading-status[hidden],
+      #vn-loading-error[hidden] {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #vn-loading-fill,
+        .vn-loading-bar.vn-indeterminate #vn-loading-fill {
+          transition: none;
+          animation: none;
+        }
+        .vn-loading-bar.vn-indeterminate #vn-loading-fill {
+          width: 100%;
+          opacity: 0.5;
+        }
+      }
     </style>
   </head>
   <body>
     <canvas id="glcanvas" tabindex="1"></canvas>
+    <div id="vn-loading" role="status" aria-live="polite">
+      <div id="vn-loading-bg" aria-hidden="true"></div>
+      <div id="vn-loading-panel">
+        <h1 id="vn-loading-title">VN-Maker</h1>
+        <div id="vn-loading-bar" class="vn-loading-bar">
+          <div id="vn-loading-fill"></div>
+        </div>
+        <p id="vn-loading-status">Loading…</p>
+        <p id="vn-loading-error" hidden></p>
+        <button id="vn-loading-reload" type="button" hidden>Reload</button>
+      </div>
+    </div>
     <!-- miniquad/macroquad runtime: WebGL, audio.js, sapp_jsutils, quad-net. -->
     <script src="mq_js_bundle.js"></script>
     <!-- Tiny localStorage bridge (vn_local_get / vn_local_set imports). -->
@@ -28,6 +148,9 @@
     <script src="vn_screenshot.js"></script>
     <!-- Editor preview bridge (?scene= and stuck/end postMessage). -->
     <script src="vn_preview.js"></script>
+    <!-- Loading overlay formatting + streaming game.vnb download/hand-off. -->
+    <script src="vn_loader.js"></script>
+    <script src="vn_bundle.js"></script>
     <script>
       // Keep Tab/Shift+Tab in the game canvas (focus navigation for hotspots).
       window.addEventListener(
@@ -37,8 +160,78 @@
         },
         true
       );
-      // The player fetches `game.vnb` itself once it starts.
-      load("vn-player.wasm");
+      (function () {
+        var overlay = document.getElementById("vn-loading");
+        var bar = document.getElementById("vn-loading-bar");
+        var fill = document.getElementById("vn-loading-fill");
+        var status = document.getElementById("vn-loading-status");
+        var errorText = document.getElementById("vn-loading-error");
+        var reload = document.getElementById("vn-loading-reload");
+        var phase = "bundle";
+
+        function showProgress(loaded, total) {
+          var progress = VnLoader.formatProgress(loaded, total);
+          bar.classList.toggle("vn-indeterminate", progress.indeterminate);
+          fill.style.width = progress.indeterminate ? "" : progress.percent + "%";
+          status.textContent = VnLoader.phaseLabel(phase) + " · " + progress.text;
+        }
+
+        function showError(error) {
+          var message = error && error.message ? error.message : String(error);
+          bar.hidden = true;
+          status.hidden = true;
+          errorText.hidden = false;
+          errorText.textContent = "Could not load the game. " + message;
+          reload.hidden = false;
+        }
+
+        reload.addEventListener("click", function () {
+          window.location.reload();
+        });
+
+        window.vnLoaderOnReady = function () {
+          phase = "ready";
+          overlay.hidden = true;
+        };
+
+        window.vnLoaderShowError = function (message) {
+          showError(new Error(String(message)));
+        };
+
+        window.addEventListener("error", function (event) {
+          if (overlay.hidden) return;
+          var error = event.error || new Error(event.message || "Unexpected error");
+          showError(error);
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          if (overlay.hidden) return;
+          var reason = event.reason;
+          showError(reason instanceof Error ? reason : new Error(String(reason || "Unexpected error")));
+        });
+
+        showProgress(0, 0);
+        phase = "bundle";
+        vnBundleFetch({
+          onProgress: function (loaded, total) {
+            showProgress(loaded, total);
+          },
+        })
+          .then(function () {
+            phase = "wasm";
+            showProgress(0, 0);
+            load("vn-player.wasm", {
+              onProgress: function (loaded, total) {
+                showProgress(loaded, total);
+              },
+              onError: function (error) {
+                showError(error);
+              },
+            });
+          })
+          .catch(function (error) {
+            showError(error);
+          });
+      })();
     </script>
   </body>
 </html>

@@ -19,6 +19,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 echo "==> web bundle has no blocking alert()"
 scripts/check-web-alerts.sh
 
+echo "==> web loading overlay formatting tests"
+node --test vn-player/web/vn_loader.test.mjs
+
 echo "==> cargo test (workspace)"
 cargo test --workspace
 

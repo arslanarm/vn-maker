@@ -249,23 +249,7 @@ fn window_settings(
     use vn_core::bundle::Bundle;
 
     match Bundle::open_shared(std::sync::Arc::clone(bundle_bytes)) {
-        Ok(bundle) => {
-            let theme_title = bundle
-                .theme()
-                .and_then(|theme| theme.screen.window_title.as_deref())
-                .map(str::trim)
-                .filter(|title| !title.is_empty());
-            let project_title = bundle.project().meta.title.trim();
-            let title = theme_title
-                .or(if project_title.is_empty() {
-                    None
-                } else {
-                    Some(project_title)
-                })
-                .unwrap_or("VN-Maker")
-                .to_string();
-            (title, window_icon(&bundle))
-        }
+        Ok(bundle) => (vn_player::window_title(&bundle), window_icon(&bundle)),
         Err(_) => (vn_player::window_title_from_bundle(bundle_bytes), None),
     }
 }

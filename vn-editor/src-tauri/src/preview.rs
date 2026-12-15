@@ -8,12 +8,14 @@ use std::sync::Mutex;
 
 static PREPARE_LOCK: Mutex<()> = Mutex::new(());
 
-const TEMPLATE_FILES: [&str; 5] = [
+const TEMPLATE_FILES: [&str; 7] = [
     "mq_js_bundle.js",
     "vn_localstorage.js",
     "vn_screenshot.js",
     "vn-player.wasm",
     "vn_preview.js",
+    "vn_loader.js",
+    "vn_bundle.js",
 ];
 
 /// Pack the project and prepare `<cache>/preview` for the custom scheme.
@@ -339,6 +341,8 @@ mod tests {
             "vn_localstorage.js",
             "vn_screenshot.js",
             "vn_preview.js",
+            "vn_loader.js",
+            "vn_bundle.js",
         ] {
             std::fs::write(web.join(name), b"stub").unwrap();
         }
@@ -397,6 +401,8 @@ mod tests {
             "vn_localstorage.js",
             "vn_screenshot.js",
             "vn_preview.js",
+            "vn_loader.js",
+            "vn_bundle.js",
         ] {
             std::fs::write(templates.join("web").join(name), b"stub").unwrap();
         }
@@ -486,6 +492,8 @@ mod tests {
             "vn_localstorage.js",
             "vn_screenshot.js",
             "vn_preview.js",
+            "vn_loader.js",
+            "vn_bundle.js",
         ] {
             std::fs::write(templates.join("web").join(name), b"stub").unwrap();
         }
