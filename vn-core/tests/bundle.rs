@@ -106,6 +106,43 @@ fn pack_demo_round_trips_project_and_assets() {
 }
 
 #[test]
+fn reading_every_entry_shares_the_central_directory() {
+    let mut files = demo_files();
+    for index in 0..5000u32 {
+        let payload = [
+            0x89,
+            b'P',
+            b'N',
+            b'G',
+            (index & 0xff) as u8,
+            (index >> 8) as u8,
+        ];
+        files.insert(
+            format!("assets/images/small_{index:04}.png"),
+            payload.to_vec(),
+        );
+    }
+    let bytes = pack(&files).unwrap();
+    let bundle = Bundle::open(&bytes).unwrap();
+    let paths: Vec<String> = bundle.paths().map(str::to_string).collect();
+    assert!(paths.len() >= 5000);
+    let started = std::time::Instant::now();
+    for path in &paths {
+        assert_eq!(
+            bundle.read(path).unwrap().as_deref(),
+            Some(files[path].as_slice()),
+            "entry {path}"
+        );
+    }
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "reading {} entries took {elapsed:?}; the central directory must not be re-parsed per read",
+        paths.len()
+    );
+}
+
+#[test]
 fn manifest_game_id_must_match_the_project_when_both_are_present() {
     let files = demo_files();
 

@@ -18,7 +18,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -439,16 +440,30 @@ pub fn write_archive(
     Ok(cursor.into_inner())
 }
 
-/// An opened bundle: parsed project plus the raw archive bytes and an index
-/// of its payload entries. Entries are decompressed lazily on [`Bundle::read`]
-/// / [`Bundle::asset`] demand; only small repeatedly-read documents are cached.
+/// Shared raw bundle bytes. Wrapping `Arc<Vec<u8>>` lets `open_owned` and
+/// `open_shared` keep the original allocation by reference count instead of
+/// copying the whole bundle.
+#[derive(Clone, Debug)]
+struct BundleBytes(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for BundleBytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_slice()
+    }
+}
+
+/// An opened bundle: parsed project plus the shared parsed zip archive and a
+/// small index of its payload entries. Entries are decompressed lazily on
+/// [`Bundle::read`] / [`Bundle::asset`] demand; only small repeatedly-read
+/// documents are cached. Cloning the archive shares its central directory and
+/// bytes, so a read does not re-parse the directory.
 #[derive(Debug)]
 pub struct Bundle {
     manifest: BundleManifest,
     project: Project,
     theme: Option<Theme>,
     screens: Option<crate::screens::Screens>,
-    bytes: Vec<u8>,
+    archive: zip::ZipArchive<Cursor<BundleBytes>>,
     entries: BTreeMap<String, PackedEntry>,
     /// Small documents kept decompressed: `project.json`, `characters/*.json`,
     /// `scenes/*.json`, `theme.json`, `screens.json`, `animations.json`.
@@ -503,18 +518,24 @@ pub fn read_manifest(bytes: &[u8]) -> Result<BundleManifest, BundleError> {
 impl Bundle {
     /// Open and verify a bundle from its bytes. Works on wasm: no threads, no fs.
     pub fn open(bytes: &[u8]) -> Result<Bundle, BundleError> {
-        Self::open_inner(bytes.to_vec())
+        Self::open_inner(Arc::new(bytes.to_vec()))
     }
 
     /// Like [`Bundle::open`], taking ownership of the raw bytes so the fetched
     /// bundle is not copied in memory (used by the player).
     pub fn open_owned(bytes: Vec<u8>) -> Result<Bundle, BundleError> {
+        Self::open_inner(Arc::new(bytes))
+    }
+
+    /// Like [`Bundle::open_owned`], for callers that need to share the raw
+    /// bytes before opening (native window title/icon + runtime).
+    pub fn open_shared(bytes: Arc<Vec<u8>>) -> Result<Bundle, BundleError> {
         Self::open_inner(bytes)
     }
 
-    fn open_inner(bytes: Vec<u8>) -> Result<Bundle, BundleError> {
-        let mut archive =
-            zip::ZipArchive::new(Cursor::new(bytes.as_slice())).map_err(archive_error)?;
+    fn open_inner(bytes: Arc<Vec<u8>>) -> Result<Bundle, BundleError> {
+        let mut archive = zip::ZipArchive::new(Cursor::new(BundleBytes(Arc::clone(&bytes))))
+            .map_err(archive_error)?;
         let mut manifest_index = None;
         let mut archive_index: BTreeMap<String, usize> = BTreeMap::new();
         for index in 0..archive.len() {
@@ -676,7 +697,7 @@ impl Bundle {
             project,
             theme,
             screens,
-            bytes,
+            archive,
             entries,
             cached,
         })
@@ -735,8 +756,7 @@ impl Bundle {
                 limit,
             });
         }
-        let mut archive =
-            zip::ZipArchive::new(Cursor::new(self.bytes.as_slice())).map_err(archive_error)?;
+        let mut archive = self.archive.clone();
         read_verified(&mut archive, entry, path, limit).map(Some)
     }
 
@@ -791,8 +811,8 @@ fn is_project_file(path: &str) -> bool {
             && path.ends_with(".json"))
 }
 
-fn read_verified(
-    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+fn read_verified<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
     entry: &PackedEntry,
     path: &str,
     limit: u64,

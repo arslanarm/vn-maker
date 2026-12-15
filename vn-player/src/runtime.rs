@@ -60,7 +60,7 @@ const SETTINGS_GAP: f32 = 10.0;
 const SETTINGS_COUNT: usize = crate::options::SETTINGS_COUNT;
 
 /// Load a bundle from bytes and run the game until the window closes.
-pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
+pub async fn run_native(bundle_bytes: std::sync::Arc<Vec<u8>>, start_scene: Option<String>) {
     run_loaded(bundle_bytes, start_scene, None).await;
 }
 
@@ -70,7 +70,7 @@ pub async fn run_web(start_scene: Option<String>) {
     let (start_scene, start_step) =
         crate::preview::merge_start(start_scene, crate::preview::requested());
     match macroquad::file::load_file("game.vnb").await {
-        Ok(bytes) => run_loaded(bytes, start_scene, start_step).await,
+        Ok(bytes) => run_loaded(std::sync::Arc::new(bytes), start_scene, start_step).await,
         Err(error) => {
             eprintln!("could not fetch game.vnb: {error}");
             error_screen(&format!("Could not load game.vnb: {error}")).await;
@@ -108,11 +108,11 @@ fn start_story_at<'a>(
 }
 
 async fn run_loaded(
-    bundle_bytes: Vec<u8>,
+    bundle_bytes: std::sync::Arc<Vec<u8>>,
     start_scene: Option<String>,
     start_step: Option<String>,
 ) {
-    let bundle = match Bundle::open_owned(bundle_bytes) {
+    let bundle = match Bundle::open_shared(bundle_bytes) {
         Ok(bundle) => bundle,
         Err(error) => {
             eprintln!("could not open game bundle: {error}");

@@ -32,7 +32,7 @@ fn main() {
         }
 
         let bytes = match load_bundle_native(args.bundle.as_deref()) {
-            Ok(bytes) => bytes,
+            Ok(bytes) => std::sync::Arc::new(bytes),
             Err(message) => {
                 eprintln!("error: {message}");
                 std::process::exit(1);
@@ -194,7 +194,7 @@ fn run_headless(args: &Args) -> Result<i32, String> {
     let path = resolve_bundle_path(args.bundle.as_deref());
     let bytes = std::fs::read(&path)
         .map_err(|error| format!("cannot read game bundle `{}`: {error}", path.display()))?;
-    let bundle = Bundle::open(&bytes)
+    let bundle = Bundle::open_owned(bytes)
         .map_err(|error| format!("cannot open game bundle `{}`: {error}", path.display()))?;
 
     let report = run(&bundle, args.start_scene.as_deref(), &args.choices)?;
@@ -243,17 +243,35 @@ fn window_conf(
 
 /// The theme's window icon, decoded for the three miniquad icon sizes.
 #[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
-fn window_settings(bundle_bytes: &[u8]) -> (String, Option<macroquad::miniquad::conf::Icon>) {
-    let title = vn_player::window_title_from_bundle(bundle_bytes);
-    let icon = window_icon(bundle_bytes);
-    (title, icon)
+fn window_settings(
+    bundle_bytes: &std::sync::Arc<Vec<u8>>,
+) -> (String, Option<macroquad::miniquad::conf::Icon>) {
+    use vn_core::bundle::Bundle;
+
+    match Bundle::open_shared(std::sync::Arc::clone(bundle_bytes)) {
+        Ok(bundle) => {
+            let theme_title = bundle
+                .theme()
+                .and_then(|theme| theme.screen.window_title.as_deref())
+                .map(str::trim)
+                .filter(|title| !title.is_empty());
+            let project_title = bundle.project().meta.title.trim();
+            let title = theme_title
+                .or(if project_title.is_empty() {
+                    None
+                } else {
+                    Some(project_title)
+                })
+                .unwrap_or("VN-Maker")
+                .to_string();
+            (title, window_icon(&bundle))
+        }
+        Err(_) => (vn_player::window_title_from_bundle(bundle_bytes), None),
+    }
 }
 
 #[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
-fn window_icon(bundle_bytes: &[u8]) -> Option<macroquad::miniquad::conf::Icon> {
-    use vn_core::bundle::Bundle;
-
-    let bundle = Bundle::open(bundle_bytes).ok()?;
+fn window_icon(bundle: &vn_core::bundle::Bundle) -> Option<macroquad::miniquad::conf::Icon> {
     let path = bundle.theme()?.screen.icon.as_deref()?;
     let bytes = bundle.asset(path).ok().flatten()?;
     let image = image::load_from_memory(&bytes).ok()?;
