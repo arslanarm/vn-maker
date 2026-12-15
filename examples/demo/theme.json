@@ -150,7 +150,49 @@
         "hover": null,
         "click": "assets/audio/ui_click.ogg"
       }
-    }
+    },
+    "buttons": [
+      {
+        "action": "new_game",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "continue",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "load",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "extras",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "help",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "credits",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "settings",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "quit",
+        "label": null,
+        "show": true
+      }
+    ]
   },
   "strings": {
     "menu": {
@@ -164,7 +206,10 @@
       "backlog": "История",
       "title": "В меню",
       "back": "Назад",
-      "empty_slot": "— пусто —"
+      "empty_slot": "— пусто —",
+      "extras": "Экстра",
+      "help": "Справка",
+      "credits": "Титры"
     },
     "quick": {
       "backlog": "История",
@@ -460,6 +505,174 @@
         "color": "#8a5a6a",
         "width": 2.0
       }
+    }
+  },
+  "splash": {
+    "background": {
+      "color": "#120e18"
+    },
+    "text": {
+      "font": "ui",
+      "size": 36.0,
+      "color": "#fbe8d0",
+      "align": "center",
+      "line_spacing": 10.0
+    },
+    "position": {
+      "x": 0.5,
+      "y": 0.5
+    }
+  },
+  "help": {
+    "tabs": {
+      "orientation": "horizontal",
+      "gap": 18.0,
+      "style": {
+        "variant": "text",
+        "underline": {
+          "color": "#ffcf8a",
+          "width": 2.0
+        },
+        "text": {
+          "font": "ui",
+          "size": 24.0,
+          "color": "#fbe8d0"
+        },
+        "normal": {
+          "color": "#2a1420",
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": null,
+            "width": 0.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": null,
+            "width": 0.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": null,
+            "width": 0.0
+          }
+        }
+      }
+    },
+    "row": {
+      "key_style": {
+        "font": "ui",
+        "size": 20.0,
+        "color": "#ffcf8a"
+      },
+      "action_style": {
+        "font": "ui",
+        "size": 20.0,
+        "color": "#fbe8d0"
+      },
+      "gap": 14.0,
+      "rule": {
+        "color": "#8a5a6a",
+        "width": 1.0
+      }
+    }
+  },
+  "extras": {
+    "tabs": {
+      "orientation": "vertical",
+      "gap": 14.0,
+      "style": {
+        "variant": "text",
+        "underline": {
+          "color": "#ffcf8a",
+          "width": 2.0
+        },
+        "text": {
+          "font": "ui",
+          "size": 24.0,
+          "color": "#fbe8d0"
+        },
+        "normal": {
+          "color": "#2a1420",
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": null,
+            "width": 0.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": null,
+            "width": 0.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "image": null,
+          "border": {
+            "color": null,
+            "width": 0.0
+          }
+        }
+      }
+    },
+    "divider": {
+      "width": 2.0,
+      "opacity": 0.7
+    },
+    "achievements": {
+      "grid": {
+        "columns": 2,
+        "rows": 2,
+        "gap_x": 14.0,
+        "gap_y": 14.0,
+        "align": "center"
+      },
+      "locked_text": "???",
+      "card": {
+        "background": "#2a1420",
+        "opacity": 0.94,
+        "border": {
+          "color": "#8a5a6a",
+          "width": 2.0
+        },
+        "title_style": {
+          "font": "ui",
+          "size": 20.0,
+          "color": "#fbe8d0"
+        },
+        "preview_style": {
+          "font": "ui",
+          "size": 15.0,
+          "color": "#e8c8d4"
+        }
+      }
+    },
+    "credits": {
+      "heading_style": {
+        "font": "ui",
+        "size": 32.0,
+        "color": "#ffcf8a"
+      },
+      "body_style": {
+        "font": "ui",
+        "size": 21.0,
+        "color": "#fbe8d0"
+      },
+      "scroll_speed": 40.0
     }
   }
 }

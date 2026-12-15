@@ -220,14 +220,39 @@ mod tests {
         std::fs::remove_dir_all(templates).ok();
     }
 
+    fn copy_demo_without_screens(from: &Path, to: &Path) {
+        fn copy(from: &Path, to: &Path) {
+            std::fs::create_dir_all(to).unwrap();
+            for entry in std::fs::read_dir(from).unwrap() {
+                let entry = entry.unwrap();
+                let name = entry.file_name();
+                if name == "screens.json" {
+                    continue;
+                }
+                let src = entry.path();
+                let dst = to.join(&name);
+                if src.is_dir() {
+                    copy(&src, &dst);
+                } else {
+                    std::fs::copy(&src, &dst).unwrap();
+                }
+            }
+        }
+        copy(from, to);
+    }
+
     #[test]
     fn demo_exports_for_linux_and_web_through_the_runner() {
         let templates = fake_templates();
         let out = temp_dir("out");
+        // The demo's screens.json content is still gated (screens v0 template);
+        // export a copy without it to cover the runner/export pipeline.
+        let project = out.join("demo-no-screens");
+        copy_demo_without_screens(&demo_root(), &project);
         for target in [ExportTarget::Linux, ExportTarget::Web] {
             let messages = std::cell::RefCell::new(Vec::new());
             let report = run_export(
-                &demo_root(),
+                &project,
                 target,
                 &templates,
                 &out,

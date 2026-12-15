@@ -54,7 +54,9 @@ fn demo_loads_and_round_trips() {
     // `theme.json` is a separate document (not part of `Project`), checked below.
     let project_only: BTreeMap<_, _> = on_disk
         .iter()
-        .filter(|(path, _)| path.as_str() != THEME_FILE)
+        .filter(|(path, _)| {
+            path.as_str() != THEME_FILE && path.as_str() != vn_core::screens::SCREENS_FILE
+        })
         .map(|(path, text)| (path.clone(), text.clone()))
         .collect();
     let files = project.to_files().unwrap();
