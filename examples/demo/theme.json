@@ -174,7 +174,8 @@
       "load": "Загрузить",
       "quicksave": "Б.сохр.",
       "quickload": "Б.загр.",
-      "settings": "Настройки"
+      "settings": "Настройки",
+      "back": "Назад"
     },
     "headings": {
       "pause": "Пауза",
