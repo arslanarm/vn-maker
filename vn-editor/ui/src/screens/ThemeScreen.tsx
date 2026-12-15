@@ -10,6 +10,8 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
+import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalStateStyles } from "./DesignBlocks";
+import { buttonRootsFromFields } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -31,6 +33,30 @@ function isAudioPath(path: string): boolean {
   );
 }
 
+
+function decorationRoot(group: ThemeGroupId): string | null {
+  if (group === "title") return "title.decorations";
+  if (group === "menus") return "menus.chrome.decorations";
+  return null;
+}
+
+function isButtonEditorPath(path: string, roots: string[]): boolean {
+  return roots.some((root) => {
+    if (!path.startsWith(root + ".")) return false;
+    const rest = path.slice(root.length + 1);
+    return !rest.startsWith("text.") && !rest.startsWith("sounds.") && rest !== "text" && rest !== "sounds";
+  });
+}
+
+function fieldsForGroup(fields: string[], group: ThemeGroupId, theme: Record<string, any>): string[] {
+  const root = decorationRoot(group);
+  const buttonRoots = buttonRootsFromFields(fields, theme);
+  return fields.filter((path) => {
+    if (root && (path === root || path.startsWith(root + "."))) return false;
+    if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
+    return !isButtonEditorPath(path, buttonRoots);
+  });
+}
 
 export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
@@ -74,6 +100,11 @@ export function ThemeScreen() {
       updateTheme(next);
       return next;
     });
+  }
+
+  function replaceTheme(next: Theme) {
+    setTheme(next);
+    updateTheme(next);
   }
 
   function reset(path: string) {
@@ -216,7 +247,7 @@ export function ThemeScreen() {
                         !field.startsWith("options."),
                     ) && (
                       <GroupFields
-                        paths={fields.filter(
+                        paths={fieldsForGroup(fields, group.id, theme).filter(
                           (field) =>
                             !field.startsWith("inserts.") &&
                             field !== "options" &&
@@ -249,10 +280,46 @@ export function ThemeScreen() {
                 ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
-                    <GroupFields paths={fields} ctx={ctx} />
+                    <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
                   </>
                 ) : (
-                  <GroupFields paths={fields} ctx={ctx} />
+                  <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
+                )}
+                {group.id === "hotspots_captions" && (
+                  <OptionalStateStyles parent="hotspots.hint_button" theme={theme} onTheme={replaceTheme} />
+                )}
+                {group.id === "controls" && (
+                  <>
+                    <ArtExtras kind="slider" value={(theme.menus?.slider as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.slider", next)} />
+                    <ArtExtras kind="checkbox" value={(theme.menus?.checkbox as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.checkbox", next)} />
+                  </>
+                )}
+                {buttonRootsFromFields(fields, theme).map((root) =>
+                  getPath(theme, root) ? (
+                    <ButtonStyleEditor
+                      key={root}
+                      path={root}
+                      button={getPath(theme, root) as Record<string, any>}
+                      issues={issues}
+                      onChange={(next) => change(root, next)}
+                      onReset={() => reset(root)}
+                    />
+                  ) : null,
+                )}
+                {decorationRoot(group.id) && (
+                  <DecorationList
+                    path={decorationRoot(group.id)!}
+                    items={(getPath(theme, decorationRoot(group.id)!) as any[] | undefined) ?? []}
+                    issues={issues}
+                    onChange={(next) => change(decorationRoot(group.id)!, next)}
+                    onReset={() => reset(decorationRoot(group.id)!)}
+                  />
+                )}
+                {group.id === "menus" && (
+                  <ChromeOptionButtons
+                    chrome={(theme.menus?.chrome as Record<string, any> | undefined) ?? {}}
+                    onChange={(next) => change("menus.chrome", next)}
+                  />
                 )}
                 <button
                   type="button"
@@ -618,6 +685,9 @@ const ENUMS: Record<string, string[]> = {
 };
 
 function enumOptions(path: string): string[] | undefined {
+  if (path.endsWith(".variant")) return ["box", "text", "image"];
+  if (path === "dialogue.mode") return ["box", "adv"];
+  if (path === "quick_bar.mode") return ["inline", "drawer", "hidden"];
   if (path === "save_slots.layout") return ["list", "grid"];
   const key = path.split(".").pop() ?? "";
   return ENUMS[key];

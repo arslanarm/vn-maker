@@ -256,7 +256,7 @@ content and is not translated by the editor.
 
 ## Editor Screens workspace (Design)
 
-The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms below). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots. All previews and **Play from here** pack the editor's current, possibly unsaved project, theme and `screens.json`; nothing is written to the project folder automatically.
+The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms above). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots. All previews and **Play from here** pack the editor's current, possibly unsaved project, theme and `screens.json`; nothing is written to the project folder automatically.
 
 ## Design forms (Screens workspace)
 
@@ -285,3 +285,27 @@ the rest of the theme:
 
 Each block has a reset action (options to the default layout, save slots and
 player choices to their defaults); the section reset also clears these blocks.
+
+### Design forms: chrome, buttons, art, title extras, ADV and drawer
+
+- **Menu chrome** (`menus.chrome`): decorations (add/remove/reorder; image or
+  flat colour, anchor, position, size, opacity, layer back/front, optional
+  9-slice), optional watermark, side tab and close button (add/remove; their
+  fields then stay editable), and backdrop blur/dim.
+- **Button styles** (title, menus, quick bar, drawer handle, side tab, close
+  button, choices): `variant` box/text/image, underline, and a state switcher
+  normal/hover/pressed/disabled. An unset disabled state is shown as dimmed
+  normal; saving omits a disabled state equal to that implicit value.
+- **Slider and checkbox art** (`menus.slider`, `menus.checkbox`): optional
+  knob/track/fill/off/on images; empty means the colour fallbacks are used.
+- **Title extras** (`title.logo_reflection`, `title.version_label`,
+  `title.decorations`): reflection, version label and title decorations
+  (same decoration editor as menu chrome).
+- **In-game** (`dialogue.mode` box/adv, `quick_bar.mode` inline/drawer/hidden):
+  ADV name/text/gradient/quotes/width/position/continue indicator, and drawer
+  side/width/frame + 9-slice/handle/item style/`open_ms`. For `screen=game` a
+  drawer theme renders the drawer open in the preview; normal games are
+  unchanged.
+
+All fields are translated (en/ru) and update the real player preview through
+the debounced preview path.
