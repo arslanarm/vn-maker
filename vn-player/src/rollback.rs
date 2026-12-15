@@ -173,6 +173,7 @@ mod tests {
             has_any_save: false,
             ui_hidden: false,
             screenshot_flow: crate::screenshot::ScreenshotFlow::default(),
+            windowed_size: None,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
@@ -233,6 +234,7 @@ mod tests {
             has_any_save: false,
             ui_hidden: false,
             screenshot_flow: crate::screenshot::ScreenshotFlow::default(),
+            windowed_size: None,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };

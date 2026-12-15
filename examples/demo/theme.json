@@ -276,7 +276,9 @@
       "achievement": "Достижение получено: {title}",
       "screenshot_saved": "Скриншот сохранён",
       "screenshot_downloaded": "Скриншот загружен",
-      "screenshot_failed": "Не удалось сделать скриншот: {error}"
+      "screenshot_failed": "Не удалось сделать скриншот: {error}",
+      "fullscreen": "Полный экран",
+      "windowed": "Оконный режим"
     },
     "title": {
       "subtitle": "Демо VN-Maker"
