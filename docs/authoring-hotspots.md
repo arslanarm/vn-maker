@@ -303,10 +303,4 @@ A tutorial screen is just ordinary steps with the right theme styles:
 
 ## Known issues (being fixed)
 
-- A step-level view transition override is ignored; the theme's view transition is used instead.
-- A non-skippable view transition can be cut short by a click/Enter/Space instead of waiting for it to finish.
-- Esc/right-click and F5/F9 (and rollback) do not work while a view transition is running.
-- H hides markers and tooltips in hotspots but leaves the quick bar visible.
-- Keyboard focus shows the focus ring without a tooltip, and a hotspot's hover image appears only on mouse hover.
 - H does not bring a hidden caption back; clicking/Space/Enter does.
-- The hint "?" button is shown even when there are no required targets left to hint at.
