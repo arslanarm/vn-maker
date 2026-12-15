@@ -232,6 +232,12 @@ impl HintTimer {
     }
 }
 
+/// True when the hotspots screen owns input/drawing: a pending hotspots step
+/// without an active inline examine (examine lines are normal dialogue).
+pub fn hotspots_active(story: &vn_core::Story<'_>) -> bool {
+    story.current_hotspots().is_some() && story.state().examine.is_none()
+}
+
 /// Camera action after an inline examine ends (pure decision for tests).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExamineCameraAction {

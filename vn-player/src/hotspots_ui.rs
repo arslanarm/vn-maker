@@ -69,6 +69,9 @@ pub(super) fn input(
     bundle: &Bundle,
     textures: &mut Textures,
 ) -> Intent {
+    if !hotspots::hotspots_active(story) {
+        return Intent::None;
+    }
     let Some(list) = story.current_hotspots() else {
         return Intent::None;
     };
@@ -566,6 +569,9 @@ pub(super) fn draw(
     sw: f32,
     sh: f32,
 ) {
+    if !hotspots::hotspots_active(story) {
+        return;
+    }
     let Some(list) = story.current_hotspots() else {
         return;
     };

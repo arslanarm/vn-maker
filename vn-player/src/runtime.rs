@@ -205,6 +205,13 @@ async fn run_loaded(
     let mut last_bg = story.visual().background.clone();
     loop {
         let dt = get_frame_time();
+        SKIP_ACTIVE.with(|c| {
+            c.set(
+                ui.skip_mode
+                    || is_key_down(KeyCode::LeftControl)
+                    || is_key_down(KeyCode::RightControl),
+            )
+        });
         let sw = screen_width();
         let sh = screen_height();
         let fx_instant = crate::effects::instant_for(
@@ -320,7 +327,7 @@ async fn run_loaded(
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             menu_input(menu, story.backlog().len(), &theme, &layout)
-        } else if story.current_hotspots().is_some() {
+        } else if crate::hotspots::hotspots_active(&story) {
             hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
             story_input(
@@ -2399,7 +2406,14 @@ fn pump(
             ) {
                 crate::hotspots::ExamineCameraAction::Snap => camera_snap(cam),
                 crate::hotspots::ExamineCameraAction::Slide => {
-                    camera_animate(cam.zoom, cam.x, cam.y, 300, Easing::EaseInOut, false)
+                    let instant = persistent.settings.reduce_motion
+                        || SKIP_ACTIVE.with(|c| c.get())
+                        || crate::preview::still();
+                    if instant {
+                        camera_snap(cam);
+                    } else {
+                        camera_animate(cam.zoom, cam.x, cam.y, 300, Easing::EaseInOut, false)
+                    }
                 }
             }
         }
@@ -2951,7 +2965,7 @@ fn draw_all(
                     caption_hidden: false,
                     ..
                 })
-            ) || story.current_hotspots().is_some()
+            ) || crate::hotspots::hotspots_active(&story)
             {
                 draw_quick_menu(
                     &persistent.settings,
@@ -3756,6 +3770,7 @@ fn camera_view() -> (CameraState, f64, f64) {
 }
 
 thread_local! {
+    static SKIP_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TALK: RefCell<crate::talk::Talk> = RefCell::new(crate::talk::Talk::new());
     static ANIM_PHASE: RefCell<AnimPhase> = const { RefCell::new(AnimPhase::Running) };
     static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback)>> = RefCell::new(HashMap::new());
@@ -4216,7 +4231,7 @@ fn draw_world(
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
             StoryScreen::Blank => {
-                if story.current_hotspots().is_some()
+                if crate::hotspots::hotspots_active(&story)
                     && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
                 {
                     if let Some(line) = story.backlog().last().cloned() {
