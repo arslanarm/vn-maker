@@ -126,6 +126,8 @@ export function HotspotEditOverlay({
   function startMove(index: number, event: React.PointerEvent) {
     event.stopPropagation();
     event.preventDefault();
+    suppressClick.current = true;
+    if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
     const area = shapeArea(index);
     if (!area) return;
     if (area.kind === "rect") {
@@ -142,6 +144,7 @@ export function HotspotEditOverlay({
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
+        window.setTimeout(() => { suppressClick.current = false; }, 0);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
@@ -161,6 +164,7 @@ export function HotspotEditOverlay({
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
+        window.setTimeout(() => { suppressClick.current = false; }, 0);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
@@ -170,6 +174,8 @@ export function HotspotEditOverlay({
   function startResize(index: number, handle: number, event: React.PointerEvent) {
     event.stopPropagation();
     event.preventDefault();
+    suppressClick.current = true;
+    if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
     const area = shapeArea(index);
     if (!area || area.kind !== "rect") return;
     const corners: [number, number][] = [

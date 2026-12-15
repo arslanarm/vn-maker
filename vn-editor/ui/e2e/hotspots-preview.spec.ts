@@ -132,6 +132,22 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
   })).toBe(before - 1);
+  // Drag the polygon via the move handle: shape moves, point count unchanged.
+  const moveHandle = overlay.getByTestId("hotspot-move-handle");
+  const mb = await moveHandle.boundingBox();
+  const beforeMove = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  });
+  await page.mouse.move(mb!.x + mb!.width / 2, mb!.y + mb!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(mb!.x + mb!.width / 2 + 20, mb!.y + mb!.height / 2 + 15, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(260);
+  await expect.poll(async () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  })).toBe(beforeMove);
   await page.waitForTimeout(250);
   await page.mouse.dblclick(sb.x + sb.width * 0.15, sb.y + sb.height * 0.85);
   await expect(overlay).toHaveAttribute("data-tool", "select");
