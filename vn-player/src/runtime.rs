@@ -456,7 +456,9 @@ async fn run_loaded(
             ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, shorten);
         }
 
-        let capture_now = ui.capture_game_frame;
+        let aux_capture_ready =
+            aux_thumbnails_pending() && !scene_transition_active() && !bg_transition_active();
+        let capture_now = ui.capture_game_frame || aux_capture_ready;
         let toast_now = ui.toasts.current().map(|t| {
             (
                 (t.text.clone(), get_time() + ui.toasts.remaining(get_time())),
@@ -489,8 +491,18 @@ async fn run_loaded(
             sh,
         );
         if capture_now {
-            ui.game_thumbnail = capture_thumbnail(theme.save_slots.thumbnail);
-            ui.capture_game_frame = false;
+            let thumbnail = capture_thumbnail(theme.save_slots.thumbnail);
+            if ui.capture_game_frame {
+                ui.game_thumbnail = thumbnail.clone();
+                ui.capture_game_frame = false;
+            }
+            if aux_capture_ready {
+                for target in take_aux_thumbnails() {
+                    if let Err(error) = store_aux_thumbnail(target, thumbnail.as_deref(), &store) {
+                        ui.say(error.to_string());
+                    }
+                }
+            }
         }
 
         next_frame().await;
@@ -1582,16 +1594,17 @@ fn run_auto_save(
     event: Option<&Event>,
     story: &Story,
     store: &Store,
-    thumbnail: Option<&[u8]>,
+    want_thumbnail: bool,
 ) -> bool {
     if !auto_save_due(trigger, event) {
         return false;
     }
     let slot = story.to_save(storage::now_seconds());
-    match store.save_auto_with_thumbnail(&slot, thumbnail) {
-        Ok(storage::SlotSaveOutcome::Saved) => true,
-        Ok(storage::SlotSaveOutcome::SavedWithoutThumbnail(error)) => {
-            AUTO_SAVE_ERROR.with(|cell| *cell.borrow_mut() = Some(error.to_string()));
+    match store.save_auto(&slot) {
+        Ok(()) => {
+            if want_thumbnail {
+                queue_aux_thumbnail(AuxThumbTarget::Auto);
+            }
             true
         }
         Err(error) => {
@@ -1601,11 +1614,62 @@ fn run_auto_save(
     }
 }
 
-fn auto_save_thumbnail(theme: &Theme) -> Option<Vec<u8>> {
-    if theme.save_slots.thumbnail == Thumbnail::Off {
-        return None;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AuxThumbTarget {
+    Auto,
+    Quick,
+}
+
+thread_local! {
+    static AUX_THUMB_QUEUE: RefCell<Vec<AuxThumbTarget>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Queue a deferred thumbnail capture for an auto/quick slot. The frame is
+/// captured after the next draw with menus/toasts hidden (same safe path as
+/// manual saves), never during input/update or after swap.
+fn queue_aux_thumbnail(target: AuxThumbTarget) {
+    AUX_THUMB_QUEUE.with(|cell| {
+        let mut queue = cell.borrow_mut();
+        if !queue.contains(&target) {
+            queue.push(target);
+        }
+    });
+}
+
+fn take_aux_thumbnails() -> Vec<AuxThumbTarget> {
+    AUX_THUMB_QUEUE.with(|cell| std::mem::take(&mut *cell.borrow_mut()))
+}
+
+fn aux_thumbnails_pending() -> bool {
+    AUX_THUMB_QUEUE.with(|cell| !cell.borrow().is_empty())
+}
+
+/// Store (or clear on failure/None) one deferred aux thumbnail. On error the
+/// stale thumbnail is cleared and the error is returned for the toast.
+fn store_aux_thumbnail(
+    target: AuxThumbTarget,
+    thumbnail: Option<&[u8]>,
+    store: &Store,
+) -> Result<(), storage::StoreError> {
+    let result = match (target, thumbnail) {
+        (AuxThumbTarget::Auto, Some(bytes)) => store.save_auto_thumbnail(bytes),
+        (AuxThumbTarget::Auto, None) => {
+            store.clear_auto_thumbnail();
+            Ok(())
+        }
+        (AuxThumbTarget::Quick, Some(bytes)) => store.save_quick_thumbnail(bytes),
+        (AuxThumbTarget::Quick, None) => {
+            store.clear_quick_thumbnail();
+            Ok(())
+        }
+    };
+    if result.is_err() {
+        match target {
+            AuxThumbTarget::Auto => store.clear_auto_thumbnail(),
+            AuxThumbTarget::Quick => store.clear_quick_thumbnail(),
+        }
     }
-    capture_thumbnail(theme.save_slots.thumbnail)
+    result
 }
 
 fn take_auto_save_error() -> Option<String> {
@@ -2355,13 +2419,13 @@ fn apply<'a>(
                         layout,
                     );
                     if auto_save_due(AutoSaveTrigger::Choice, None) {
-                        let thumbnail = auto_save_thumbnail(theme);
+                        let want_thumbnail = theme.save_slots.thumbnail != Thumbnail::Off;
                         let _ = run_auto_save(
                             AutoSaveTrigger::Choice,
                             None,
                             story,
                             store,
-                            thumbnail.as_deref(),
+                            want_thumbnail,
                         );
                     }
                 }
@@ -2434,9 +2498,6 @@ fn apply<'a>(
             set_menu(ui, menu);
         }
         Intent::OpenLoad(back) => {
-            if theme.save_slots.thumbnail != Thumbnail::Off {
-                ui.capture_game_frame = true;
-            }
             let count = manual_slot_count(theme);
             let slots = read_slots(store, count);
             let thumbs = load_thumbs(store, theme, count);
@@ -2678,17 +2739,12 @@ fn apply<'a>(
         Intent::ToggleSkip => ui.skip_mode = !ui.skip_mode,
         Intent::QuickSave => {
             let slot = story.to_save(storage::now_seconds());
-            let thumbnail = if theme.save_slots.thumbnail == Thumbnail::Off {
-                None
-            } else {
-                capture_thumbnail(theme.save_slots.thumbnail)
-            };
-            match store.save_quick_with_thumbnail(&slot, thumbnail.as_deref()) {
-                Ok(storage::SlotSaveOutcome::Saved) => {
+            match store.save_quick(&slot) {
+                Ok(()) => {
+                    if theme.save_slots.thumbnail != Thumbnail::Off {
+                        queue_aux_thumbnail(AuxThumbTarget::Quick);
+                    }
                     ui.say(theme.strings.toasts.quick_saved.clone())
-                }
-                Ok(storage::SlotSaveOutcome::SavedWithoutThumbnail(error)) => {
-                    ui.say(error.to_string())
                 }
                 Err(error) => ui.say(error.to_string()),
             }
@@ -3359,13 +3415,13 @@ fn pump(
         let was_examining = story.state().examine.is_some();
         let event = story.advance();
         if auto_save_due(AutoSaveTrigger::SceneChange, Some(&event)) {
-            let thumbnail = auto_save_thumbnail(theme);
+            let want_thumbnail = theme.save_slots.thumbnail != Thumbnail::Off;
             let _ = run_auto_save(
                 AutoSaveTrigger::SceneChange,
                 Some(&event),
                 story,
                 store,
-                thumbnail.as_deref(),
+                want_thumbnail,
             );
         }
         if was_examining && story.state().examine.is_none() {
@@ -11950,12 +12006,16 @@ mod tests {
         });
         let thumb = crate::thumbnail::encode_frame_for_size(&frame, true).expect("thumb");
         assert!(thumb.len() <= crate::thumbnail::LARGE_CAP_BYTES);
+        // F5-style two-phase save: slot first, deferred frame capture queued.
+        store.save_quick(&mk("quick", 10)).unwrap();
+        queue_aux_thumbnail(AuxThumbTarget::Quick);
+        assert!(aux_thumbnails_pending());
         assert_eq!(
-            store
-                .save_quick_with_thumbnail(&mk("quick", 10), Some(&thumb))
-                .unwrap(),
-            storage::SlotSaveOutcome::Saved
+            take_aux_thumbnails(),
+            vec![AuxThumbTarget::Quick],
+            "quick save queues its thumbnail capture"
         );
+        store_aux_thumbnail(AuxThumbTarget::Quick, Some(&thumb), &store).unwrap();
         let stored = store.load_quick_thumbnail().expect("quick thumbnail");
         assert_eq!(&stored[..2], &[0xFF, 0xD8], "JPEG thumbnail");
         assert!(stored.len() <= crate::thumbnail::LARGE_CAP_BYTES);
@@ -11975,14 +12035,11 @@ mod tests {
         assert!(store.load_quick_thumbnail().is_none());
 
         // Quota failure keeps the quick slot, drops the thumbnail.
+        store.save_quick(&mk("quick2", 30)).unwrap();
         store.set_fail_thumbnail_writes(true);
-        let outcome = store
-            .save_quick_with_thumbnail(&mk("quick2", 30), Some(&thumb))
-            .unwrap();
-        assert!(matches!(
-            outcome,
-            storage::SlotSaveOutcome::SavedWithoutThumbnail(_)
-        ));
+        let error = store_aux_thumbnail(AuxThumbTarget::Quick, Some(&thumb), &store)
+            .expect_err("quota failure");
+        assert!(error.to_string().contains("storage is full"), "{error}");
         assert_eq!(
             store.load_quick().unwrap().line_preview.as_deref(),
             Some("quick2")
@@ -12067,7 +12124,7 @@ mod tests {
             Some(&line_event),
             &story,
             &store,
-            None
+            false
         ));
         assert!(store.load_auto().is_none());
 
@@ -12092,10 +12149,16 @@ mod tests {
             None,
             &story,
             &store,
-            Some(&thumb)
+            true
         ));
         let after_choice = store.load_auto().expect("auto-save after choice");
         assert_eq!(after_choice.scene_title, "Scene One");
+        assert_eq!(
+            take_aux_thumbnails(),
+            vec![AuxThumbTarget::Auto],
+            "auto-save queues its thumbnail capture"
+        );
+        store_aux_thumbnail(AuxThumbTarget::Auto, Some(&thumb), &store).unwrap();
         let stored_thumb = store.load_auto_thumbnail().expect("auto thumbnail saved");
         assert_eq!(&stored_thumb[..2], &[0xFF, 0xD8], "JPEG thumbnail");
         assert!(stored_thumb.len() <= crate::thumbnail::SMALL_CAP_BYTES);
@@ -12114,8 +12177,9 @@ mod tests {
             Some(&scene_event),
             &story,
             &store,
-            Some(&thumb)
+            true
         ));
+        assert_eq!(take_aux_thumbnails(), vec![AuxThumbTarget::Auto]);
         let after_scene = store.load_auto().expect("auto-save after scene change");
         assert_eq!(after_scene.scene_title, "Scene Two");
         assert_eq!(after_scene.story_state.scene, "s2");
@@ -12135,17 +12199,18 @@ mod tests {
 
         // Thumbnail quota failure keeps the auto slot, drops the thumbnail and
         // records the error for the main-loop toast.
-        store.set_fail_thumbnail_writes(true);
         assert!(run_auto_save(
             AutoSaveTrigger::Choice,
             None,
             &story,
             &store,
-            Some(&thumb)
+            true
         ));
-        let error = take_auto_save_error().expect("auto-save thumbnail error reported");
-        assert!(error.contains("storage is full"), "{error}");
-        assert!(take_auto_save_error().is_none(), "error reported once");
+        assert_eq!(take_aux_thumbnails(), vec![AuxThumbTarget::Auto]);
+        store.set_fail_thumbnail_writes(true);
+        let error = store_aux_thumbnail(AuxThumbTarget::Auto, Some(&thumb), &store)
+            .expect_err("quota failure");
+        assert!(error.to_string().contains("storage is full"), "{error}");
         assert_eq!(
             store.load_auto().unwrap().story_state.scene,
             "s2",
@@ -12164,8 +12229,12 @@ mod tests {
             None,
             &story,
             &store,
-            Some(&thumb)
+            true
         ));
+        assert!(
+            take_aux_thumbnails().is_empty(),
+            "no capture queued on save failure"
+        );
         let error = take_auto_save_error().expect("auto-save error reported");
         assert!(error.contains("storage is full"), "{error}");
         assert!(take_auto_save_error().is_none(), "error reported once");
