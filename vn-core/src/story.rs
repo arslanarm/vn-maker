@@ -359,14 +359,15 @@ pub struct MusicState {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct VisualState {
     pub background: Option<String>,
-    /// Shown sprites, keyed by character id.
-    pub sprites: BTreeMap<String, SpriteState>,
+    /// Shown sprites, keyed by character id. Private so mutations stay in sync
+    /// with `sprite_order`.
+    sprites: BTreeMap<String, SpriteState>,
     /// Character ids in draw order, **back to front** (last = on top). A `show`
     /// of an already shown character moves it to the top; `hide` removes it.
     /// Kept alongside the map so saves restore the stacking. Old saves without
     /// this field load with an empty list and fall back to id order.
     #[serde(default)]
-    pub sprite_order: Vec<String>,
+    sprite_order: Vec<String>,
     pub music: Option<MusicState>,
     /// Persistent scene camera; old saves without it load at the default.
     #[serde(default)]
@@ -387,18 +388,100 @@ pub struct VisualState {
 }
 
 impl VisualState {
-    /// Show/move a sprite: it goes on top of every other sprite.
+    /// Show/replace a sprite: it goes on top of every other sprite.
     pub fn show_sprite(&mut self, character: impl Into<String>, sprite: SpriteState) {
         let character = character.into();
+        self.sprites.insert(character.clone(), sprite);
+        self.normalize_sprite_order();
         self.sprite_order.retain(|id| id != &character);
-        self.sprite_order.push(character.clone());
-        self.sprites.insert(character, sprite);
+        self.sprite_order.push(character);
+    }
+
+    /// Replace an already shown sprite in place, keeping its draw-order slot.
+    /// Returns `false` when the character is not shown.
+    pub fn replace_sprite(&mut self, character: &str, sprite: SpriteState) -> bool {
+        self.normalize_sprite_order();
+        let Some(slot) = self.sprites.get_mut(character) else {
+            return false;
+        };
+        *slot = sprite;
+        true
     }
 
     /// Remove a sprite and its place in the draw order.
     pub fn hide_sprite(&mut self, character: &str) {
         self.sprites.remove(character);
+        self.normalize_sprite_order();
+    }
+
+    /// Move a shown sprite within the draw order (`0` = back, end = front).
+    /// Returns `false` when the character is not shown.
+    pub fn move_sprite_to(&mut self, character: &str, index: usize) -> bool {
+        self.normalize_sprite_order();
+        if !self.sprites.contains_key(character) {
+            return false;
+        }
         self.sprite_order.retain(|id| id != character);
+        let index = index.min(self.sprite_order.len());
+        self.sprite_order.insert(index, character.to_string());
+        true
+    }
+
+    /// Change a shown sprite's expression (and resolved asset) in place.
+    pub fn set_sprite_expression(
+        &mut self,
+        character: &str,
+        expression: impl Into<String>,
+        asset: Option<String>,
+    ) -> bool {
+        self.normalize_sprite_order();
+        let Some(sprite) = self.sprites.get_mut(character) else {
+            return false;
+        };
+        sprite.expression = expression.into();
+        sprite.asset = asset;
+        true
+    }
+
+    /// Move a shown sprite to a new position in place.
+    pub fn set_sprite_position(&mut self, character: &str, position: Position) -> bool {
+        self.normalize_sprite_order();
+        let Some(sprite) = self.sprites.get_mut(character) else {
+            return false;
+        };
+        sprite.position = position;
+        true
+    }
+
+    /// Update a shown sprite's resolved asset in place.
+    pub fn set_sprite_asset(&mut self, character: &str, asset: Option<String>) -> bool {
+        self.normalize_sprite_order();
+        let Some(sprite) = self.sprites.get_mut(character) else {
+            return false;
+        };
+        sprite.asset = asset;
+        true
+    }
+
+    /// Remove every sprite (and the draw order).
+    pub fn clear_sprites(&mut self) {
+        self.sprites.clear();
+        self.sprite_order.clear();
+    }
+
+    /// Read one shown sprite by character id.
+    pub fn sprite(&self, character: &str) -> Option<&SpriteState> {
+        self.sprites.get(character)
+    }
+
+    /// Whether a character currently has a shown sprite.
+    pub fn has_sprite(&self, character: &str) -> bool {
+        self.sprites.contains_key(character)
+    }
+
+    /// Number of shown sprites.
+    pub fn sprite_count(&self) -> usize {
+        self.sprites.len()
     }
 
     /// Sprites in draw order (back to front). Any sprite missing from
@@ -2368,6 +2451,77 @@ mod tests {
             .map(|(id, _)| *id)
             .collect();
         assert_eq!(ids, ["anna"]);
+    }
+
+    #[test]
+    fn sprite_mutations_keep_map_and_draw_order_consistent() {
+        let sprite = |expression: &str, x: f64| SpriteState {
+            expression: expression.into(),
+            position: Position::Free { x },
+            asset: None,
+        };
+        let ids = |visual: &VisualState| -> Vec<String> {
+            visual
+                .sprites_in_draw_order()
+                .into_iter()
+                .map(|(id, _)| id.to_string())
+                .collect()
+        };
+        let assert_consistent = |visual: &VisualState| {
+            assert_eq!(visual.sprite_order.len(), visual.sprites.len());
+            let mut seen = BTreeSet::new();
+            for id in &visual.sprite_order {
+                assert!(visual.sprites.contains_key(id), "order has ghost `{id}`");
+                assert!(seen.insert(id.clone()), "duplicate `{id}` in order");
+            }
+            let draw_ids: Vec<&str> = visual
+                .sprites_in_draw_order()
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            let order_ids: Vec<&str> = visual.sprite_order.iter().map(String::as_str).collect();
+            assert_eq!(draw_ids, order_ids);
+        };
+
+        // Hide then show keeps a single entry and no duplicate order id.
+        let mut visual = VisualState::default();
+        visual.show_sprite("anna", sprite("neutral", 0.5));
+        visual.hide_sprite("anna");
+        visual.hide_sprite("anna");
+        visual.show_sprite("anna", sprite("smile", 0.6));
+        assert_eq!(visual.sprite_count(), 1);
+        assert_eq!(ids(&visual), ["anna"]);
+        assert_eq!(visual.sprite("anna").unwrap().expression, "smile");
+        assert!(visual.has_sprite("anna"));
+        assert_consistent(&visual);
+
+        // Replace keeps the z-position (anna stays below mira).
+        visual.show_sprite("mira", sprite("neutral", 0.8));
+        assert!(visual.replace_sprite("anna", sprite("happy", 0.5)));
+        assert_eq!(ids(&visual), ["anna", "mira"]);
+        assert_eq!(visual.sprite("anna").unwrap().expression, "happy");
+        assert!(!visual.replace_sprite("ghost", sprite("neutral", 0.1)));
+        assert_eq!(visual.sprite_count(), 2);
+        assert_consistent(&visual);
+
+        // Move, expression/position updates and clear stay consistent.
+        assert!(visual.move_sprite_to("anna", usize::MAX));
+        assert_eq!(ids(&visual), ["mira", "anna"]);
+        assert!(visual.move_sprite_to("mira", 0));
+        assert_eq!(ids(&visual), ["mira", "anna"]);
+        assert!(!visual.move_sprite_to("ghost", 0));
+        assert!(visual.set_sprite_expression("anna", "sad", Some("assets/anna_sad.png".into())));
+        assert!(visual.set_sprite_position("anna", Position::Free { x: 0.25 }));
+        let anna = visual.sprite("anna").unwrap();
+        assert_eq!(anna.expression, "sad");
+        assert_eq!(anna.asset.as_deref(), Some("assets/anna_sad.png"));
+        assert_eq!(anna.position, Position::Free { x: 0.25 });
+        assert_eq!(ids(&visual), ["mira", "anna"]);
+        assert_consistent(&visual);
+        visual.clear_sprites();
+        assert_eq!(visual.sprite_count(), 0);
+        assert!(ids(&visual).is_empty());
+        assert_consistent(&visual);
     }
 
     #[test]

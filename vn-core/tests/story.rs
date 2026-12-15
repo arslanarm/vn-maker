@@ -160,7 +160,7 @@ fn walks_start_to_choice_and_applies_silent_steps() {
 
     // Visual state is derivable at this point.
     assert_eq!(story.visual().background.as_deref(), Some("bg.png"));
-    assert!(story.visual().sprites.is_empty(), "anna was hidden");
+    assert_eq!(story.visual().sprite_count(), 0, "anna was hidden");
     let music = story.visual().music.as_ref().unwrap();
     assert_eq!(music.asset, "theme.ogg");
     assert!(music.looping);
@@ -334,7 +334,7 @@ fn state_can_be_saved_and_resumed() {
     let mut resumed = Story::from_state(&project, saved).unwrap();
     let visual: VisualState = resumed.visual().clone();
     assert_eq!(visual.background.as_deref(), Some("bg.png"));
-    assert!(visual.sprites.contains_key("anna"));
+    assert!(visual.has_sprite("anna"));
 
     // Resume continues with the next line, not from the start.
     assert!(matches!(resumed.advance(), Event::Line { ref text, .. } if text == "Hello"));
