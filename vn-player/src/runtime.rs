@@ -217,6 +217,7 @@ async fn run_loaded(
         if (sw - ui.last_width).abs() > 1.0 || (sh - ui.last_height).abs() > 1.0 {
             ui.last_width = sw;
             ui.last_height = sh;
+            crate::italic::clear_italic_cache();
             layout = UiLayout::new(&theme, sw, sh);
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
                 let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
