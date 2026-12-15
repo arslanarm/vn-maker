@@ -1,5 +1,6 @@
 import { t } from "../i18n";
-import { addDecoration, moveDecoration, removeDecoration, type DecorationValue } from "../theme/blockForms";
+import { addDecoration, buttonStateView, canonicalButton, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, type ButtonState, type DecorationValue } from "../theme/blockForms";
+import { useState } from "react";
 
 export function DecorationList({
   path,
@@ -129,6 +130,90 @@ export function ChromeOptionButtons({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+
+const STATE_KEYS: Record<ButtonState, string> = {
+  normal: "design.state.normal",
+  hover: "design.state.hover",
+  pressed: "design.state.pressed",
+  disabled: "design.state.disabled",
+};
+
+export function ButtonStyleEditor({
+  path,
+  button,
+  onChange,
+  onReset,
+}: {
+  path: string;
+  button: Record<string, any>;
+  onChange: (next: Record<string, any>) => void;
+  onReset: () => void;
+}) {
+  const [state, setState] = useState<ButtonState>("normal");
+  const view = buttonStateView(button, state);
+  const style = view.style as Record<string, any>;
+  const patch = (changes: Record<string, unknown>) => onChange(setButtonState(button, state, changes));
+  return (
+    <div className="theme-subgroup" data-design-block="button-style" data-theme-path={path}>
+      <div className="row spread">
+        <strong>{path}</strong>
+        <div className="row">
+          <select aria-label={t("design.buttonVariant")} value={String(button.variant ?? "box")} onChange={(e) => onChange({ ...button, variant: e.target.value })}>
+            {["box", "text", "image"].map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+          <button type="button" className="small" onClick={onReset}>{t("common.resetSection")}</button>
+        </div>
+      </div>
+      <label className="theme-field">
+        <span>{t("design.underline")}</span>
+        <div className="row">
+          <input type="color" value={button.underline?.color ?? "#ffffff"} onChange={(e) => onChange({ ...button, underline: { ...(button.underline ?? {}), color: e.target.value } })} />
+          <input type="number" min={0} step={0.5} value={Number(button.underline?.width ?? 2)} onChange={(e) => onChange({ ...button, underline: { ...(button.underline ?? {}), width: Number(e.target.value) } })} />
+        </div>
+      </label>
+      <div className="row" role="tablist" aria-label={t("design.buttonState")}>
+        {BUTTON_STATES.map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={state === id} className={state === id ? "small active" : "small"} onClick={() => setState(id)}>
+            {t(STATE_KEYS[id] as Parameters<typeof t>[0])}
+          </button>
+        ))}
+      </div>
+      {view.implicitDisabled && <p className="muted" data-implicit-disabled="1">{t("design.implicitDisabled")}</p>}
+      <label className="theme-field">
+        <span>{t("design.dColor")}</span>
+        <input type="color" value={style.color ?? "#141a28"} onChange={(e) => patch({ color: e.target.value })} />
+      </label>
+      <label className="theme-field">
+        <span>{t("theme.opacity")}</span>
+        <input type="number" min={0} max={1} step={0.01} value={Number(style.opacity ?? 1)} onChange={(e) => patch({ opacity: Number(e.target.value) })} />
+      </label>
+      <label className="theme-field">
+        <span>{t("design.dImage")}</span>
+        <input value={style.image ?? ""} placeholder="assets/images/..." onChange={(e) => patch({ image: e.target.value || null })} />
+      </label>
+      <label className="theme-field">
+        <span>{t("design.border")}</span>
+        <div className="row">
+          <input type="color" value={style.border?.color ?? "#000000"} onChange={(e) => patch({ border: { ...(style.border ?? {}), color: e.target.value } })} />
+          <input type="number" min={0} step={0.5} value={Number(style.border?.width ?? 0)} onChange={(e) => patch({ border: { ...(style.border ?? {}), width: Number(e.target.value) } })} />
+        </div>
+      </label>
+      <label className="theme-field">
+        <span>{t("design.dSlice")}</span>
+        <div className="theme-composite-row">
+          {(["left", "right", "top", "bottom", "scale"] as const).map((side) => (
+            <label key={side} className="theme-axis">
+              <span>{side}</span>
+              <input type="number" min={side === "scale" ? 1 : 0} value={Number(style.slice?.[side] ?? (side === "scale" ? 1 : 0))} onChange={(e) => patch({ slice: { ...(style.slice ?? { left: 0, right: 0, top: 0, bottom: 0, scale: 1 }), [side]: Math.max(side === "scale" ? 1 : 0, Math.round(Number(e.target.value))) } })} />
+            </label>
+          ))}
+        </div>
+      </label>
+      <button type="button" className="small" onClick={() => onChange(canonicalButton(button))}>{t("design.canonicalize")}</button>
     </div>
   );
 }

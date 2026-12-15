@@ -8,7 +8,7 @@ import { FontsEditor } from "../components/FontsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { ChromeOptionButtons, DecorationList } from "./DesignBlocks";
+import { ButtonStyleEditor, ChromeOptionButtons, DecorationList } from "./DesignBlocks";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -37,10 +37,28 @@ function decorationRoot(group: ThemeGroupId): string | null {
   return null;
 }
 
+function buttonRootsForGroup(group: ThemeGroupId): string[] {
+  if (group === "title") return ["title.button"];
+  if (group === "menus") return ["menus.button", "menus.chrome.side_tab.style", "menus.chrome.close_button.style"];
+  if (group === "quick_bar") return ["quick_bar.button", "quick_bar.drawer.handle.style"];
+  if (group === "choices") return ["choices.button"];
+  return [];
+}
+
+function isButtonEditorPath(path: string, group: ThemeGroupId): boolean {
+  return buttonRootsForGroup(group).some((root) => {
+    if (path === root || path === root + ".variant" || path === root + ".underline" ||
+        path.startsWith(root + ".underline.")) return true;
+    return ["normal", "hover", "pressed", "disabled"].some((state) => path === `${root}.${state}` || path.startsWith(`${root}.${state}.`));
+  });
+}
+
 function fieldsForGroup(fields: string[], group: ThemeGroupId): string[] {
   const root = decorationRoot(group);
-  if (!root) return fields;
-  return fields.filter((path) => path !== root && !path.startsWith(root + "."));
+  return fields.filter((path) => {
+    if (root && (path === root || path.startsWith(root + "."))) return false;
+    return !isButtonEditorPath(path, group);
+  });
 }
 
 export function ThemeScreen() {
@@ -213,6 +231,17 @@ export function ThemeScreen() {
                   </>
                 ) : (
                   <GroupFields paths={fieldsForGroup(fields, group.id)} ctx={ctx} />
+                )}
+                {buttonRootsForGroup(group.id).map((root) =>
+                  getPath(theme, root) ? (
+                    <ButtonStyleEditor
+                      key={root}
+                      path={root}
+                      button={getPath(theme, root) as Record<string, any>}
+                      onChange={(next) => change(root, next)}
+                      onReset={() => reset(root)}
+                    />
+                  ) : null,
                 )}
                 {decorationRoot(group.id) && (
                   <DecorationList
