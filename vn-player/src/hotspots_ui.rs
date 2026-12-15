@@ -7,6 +7,8 @@ use vn_core::story::HotspotViewInfo;
 
 thread_local! {
     static STATE: RefCell<HotspotUi> = RefCell::new(HotspotUi::default());
+    static LAST_CURSOR: RefCell<Option<macroquad::miniquad::CursorIcon>> =
+        const { RefCell::new(None) };
 }
 
 #[derive(Default)]
@@ -166,14 +168,6 @@ pub(super) fn input(
                 .and_then(|id| list.iter().position(|h| h.id == id));
             let outcome = STATE.with(|cell| cell.borrow_mut().tap.tap(hit));
             match outcome {
-                TapOutcome::Hover(i) => {
-                    STATE.with(|cell| {
-                        let mut st = cell.borrow_mut();
-                        st.hovered = Some(i);
-                        st.focus = Some(i);
-                    });
-                    return Intent::None;
-                }
                 TapOutcome::Activate(i) => return Intent::HotspotAct(i),
                 TapOutcome::None => return Intent::None,
             }
@@ -446,11 +440,21 @@ fn apply_cursor(
     } else {
         macroquad::miniquad::CursorIcon::Default
     };
-    macroquad::miniquad::window::set_mouse_cursor(icon);
+    set_cursor_icon(icon);
+}
+
+fn set_cursor_icon(icon: macroquad::miniquad::CursorIcon) {
+    LAST_CURSOR.with(|cell| {
+        let mut last = cell.borrow_mut();
+        if *last != Some(icon) {
+            *last = Some(icon);
+            macroquad::miniquad::window::set_mouse_cursor(icon);
+        }
+    });
 }
 
 pub(super) fn reset_cursor() {
-    macroquad::miniquad::window::set_mouse_cursor(macroquad::miniquad::CursorIcon::Default);
+    set_cursor_icon(macroquad::miniquad::CursorIcon::Default);
 }
 
 fn clicked_hint_rect(theme: &Theme, layout: &UiLayout, x: f64, y: f64) -> bool {
