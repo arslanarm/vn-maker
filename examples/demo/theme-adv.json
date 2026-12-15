@@ -317,6 +317,12 @@
     }
   },
   "menus": {
+    "chrome": {
+      "backdrop": {
+        "game_frame_blur": 12.0,
+        "game_frame_dim": 0.25
+      }
+    },
     "button": {
       "normal": {
         "color": "#3a1e2a",
