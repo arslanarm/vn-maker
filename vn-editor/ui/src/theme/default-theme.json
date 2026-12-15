@@ -1027,7 +1027,9 @@
       "achievement": "Achievement unlocked: {title}",
       "screenshot_saved": "Screenshot saved",
       "screenshot_downloaded": "Screenshot downloaded",
-      "screenshot_failed": "Screenshot failed: {error}"
+      "screenshot_failed": "Screenshot failed: {error}",
+      "fullscreen": "Fullscreen",
+      "windowed": "Windowed"
     },
     "title": {
       "subtitle": "VN-Maker"

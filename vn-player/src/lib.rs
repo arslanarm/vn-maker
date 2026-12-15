@@ -35,6 +35,7 @@ pub mod audio;
 pub mod blur;
 pub mod effects;
 pub mod element_transitions;
+pub mod fullscreen;
 #[cfg(feature = "runtime")]
 pub mod hotspots;
 pub mod inserts;
