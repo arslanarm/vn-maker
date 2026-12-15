@@ -24,7 +24,8 @@ use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
 use vn_core::theme::{
-    LayoutDirection, QuickAction, QuickButton, SaveLayout, Theme, Thumbnail, TitleAction,
+    DialogueMode, LayoutDirection, QuickAction, QuickButton, QuickMode, SaveLayout, Theme,
+    Thumbnail, TitleAction,
 };
 use vn_core::{Position, PositionPreset};
 
@@ -34,8 +35,11 @@ use crate::animation::{
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
+use crate::ingame::{self, DrawerState, QuickContext, StoryMode};
 use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
-use crate::layout::{Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT};
+use crate::layout::{
+    AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
+};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
 use vn_core::story::CameraState;
@@ -162,6 +166,8 @@ async fn run_loaded(
 
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
+    ui.has_quick_save = store.load_quick().is_some();
+    ui.has_any_save = store.latest_slot().is_some();
     anim_reset(if crate::preview::still() {
         AnimPhase::Still
     } else {
@@ -250,7 +256,13 @@ async fn run_loaded(
             ui.last_height = sh;
             crate::italic::clear_italic_cache();
             layout = UiLayout::new(&theme, sw, sh);
-            relayout_dialogue_line(&mut ui.story_screen, &fonts, &theme, &layout);
+            relayout_dialogue_line(
+                &mut ui.story_screen,
+                &fonts,
+                &theme,
+                &layout,
+                persistent.settings.text_scale as f64,
+            );
         }
 
         // Reveal text and click the typewriter sound (the input layer only
@@ -284,6 +296,13 @@ async fn run_loaded(
         if (persistent.settings.text_scale - last_text_scale).abs() > f32::EPSILON {
             last_text_scale = persistent.settings.text_scale;
             crate::italic::clear_italic_cache();
+            relayout_dialogue_line(
+                &mut ui.story_screen,
+                &fonts,
+                &theme,
+                &layout,
+                persistent.settings.text_scale as f64,
+            );
         }
         if crate::preview::still() {
             apply_swap_request(
@@ -333,6 +352,36 @@ async fn run_loaded(
                 &layout,
             );
         }
+        let hotspots_active = crate::hotspots::hotspots_active(&story);
+        let mut quick_ctx = quick_context(
+            &ui.story_screen,
+            &persistent.settings,
+            story.backlog().len(),
+            ui.has_quick_save,
+            ui.has_any_save,
+        );
+        if hotspots_active && matches!(ui.story_screen, StoryScreen::Blank) {
+            // A pending hotspot investigation is a resumable in-game screen:
+            // save/load work, auto/skip stay disabled (Choice rules).
+            quick_ctx.mode = StoryMode::Choice;
+        }
+        let quick_enabled = quick_button_enabled(&theme, quick_ctx);
+        let quick_shown = quick_bar_shown(&theme, &ui.story_screen, hotspots_active);
+        let drawer_active = theme.quick_bar.mode == QuickMode::Drawer
+            && ui.menu.is_none()
+            && quick_shown
+            && !crate::preview::still();
+        if drawer_active {
+            ui.drawer.tick(
+                dt as f64 * 1000.0,
+                theme.quick_bar.drawer.open_ms,
+                persistent.settings.reduce_motion,
+            );
+            ui.drawer.reconcile_focus(&quick_enabled);
+        } else if ui.drawer.open || ui.drawer.anim > 0.0 || ui.drawer.focus.is_some() {
+            ui.drawer.reset();
+        }
+
         let intent = if crate::preview::still() {
             Intent::None
         } else if consume_advance {
@@ -352,19 +401,47 @@ async fn run_loaded(
                 &persistent.settings,
                 &persistent.achievements,
             )
-        } else if crate::hotspots::hotspots_active(&story) {
-            hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
-        } else {
-            hotspots_ui::reset_cursor();
-            story_input(
-                &mut ui.story_screen,
-                &persistent.settings,
+        } else if hotspots_active {
+            let drawer_result = drawer_input(
+                &mut ui.drawer,
+                &ui.story_screen,
                 &theme,
                 &layout,
-                dt,
-                &mut ui.auto_wait,
-                &mut ui.skip_mode,
-            )
+                &quick_enabled,
+                true,
+            );
+            if drawer_result.consumed {
+                hotspots_ui::reset_cursor();
+                drawer_result.intent
+            } else {
+                hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
+            }
+        } else {
+            let drawer_result = drawer_input(
+                &mut ui.drawer,
+                &ui.story_screen,
+                &theme,
+                &layout,
+                &quick_enabled,
+                false,
+            );
+            if drawer_result.consumed {
+                hotspots_ui::reset_cursor();
+                drawer_result.intent
+            } else {
+                hotspots_ui::reset_cursor();
+                story_input(
+                    &mut ui.story_screen,
+                    &persistent.settings,
+                    &theme,
+                    &layout,
+                    dt,
+                    &mut ui.auto_wait,
+                    &mut ui.skip_mode,
+                    ui.drawer.open,
+                    &quick_enabled,
+                )
+            }
         };
 
         // Themed hover/click sounds for the current screen: at most one per
@@ -373,7 +450,14 @@ async fn run_loaded(
             || is_key_pressed(KeyCode::Space)
             || is_key_pressed(KeyCode::Enter)
             || is_key_pressed(KeyCode::KpEnter);
-        let hover = hover_target(&ui, &theme, &layout, bundle.screens());
+        let hover = hover_target(
+            &ui,
+            &theme,
+            &layout,
+            bundle.screens(),
+            &quick_enabled,
+            quick_shown,
+        );
         let (sound, next_hover) =
             next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
         if let Some(path) = sound {
@@ -401,13 +485,34 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if take_auto_save_wrote() {
+            ui.has_any_save = true;
+        }
+        let mut draw_quick_ctx = quick_context(
+            &ui.story_screen,
+            &persistent.settings,
+            story.backlog().len(),
+            ui.has_quick_save,
+            ui.has_any_save,
+        );
+        if crate::hotspots::hotspots_active(&story) && matches!(ui.story_screen, StoryScreen::Blank)
+        {
+            draw_quick_ctx.mode = StoryMode::Choice;
+        }
+        let draw_quick_enabled = quick_button_enabled(&theme, draw_quick_ctx);
         if let Some(error) = take_auto_save_error() {
             ui.say(error);
         }
         if player_font_changed(&mut last_player_font, &persistent.settings) {
             fonts.apply_choice(last_player_font.as_deref());
             crate::italic::clear_italic_cache();
-            relayout_dialogue_line(&mut ui.story_screen, &fonts, &theme, &layout);
+            relayout_dialogue_line(
+                &mut ui.story_screen,
+                &fonts,
+                &theme,
+                &layout,
+                persistent.settings.text_scale as f64,
+            );
         }
         if let Some(screens) = bundle.screens() {
             let newly =
@@ -507,6 +612,8 @@ async fn run_loaded(
             ui.menu.as_ref(),
             &persistent,
             ui.skip_mode,
+            &ui.drawer,
+            &draw_quick_enabled,
             draw_toast,
             draw_toast_icon,
             &fonts,
@@ -832,6 +939,10 @@ struct Ui {
     fade: Option<Fade>,
     game_thumbnail: Option<Vec<u8>>,
     capture_game_frame: bool,
+    /// Drawer quick-bar state and cached save-presence flags for availability.
+    drawer: DrawerState,
+    has_quick_save: bool,
+    has_any_save: bool,
     /// Retired menus/textures are dropped one frame later, after the frame
     /// that queued their draw calls has been presented.
     retired_menus: crate::ui_blocks::DeferredDrop<Menu>,
@@ -868,6 +979,9 @@ impl Ui {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
+            drawer: DrawerState::new(),
+            has_quick_save: false,
+            has_any_save: false,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
@@ -1047,6 +1161,7 @@ fn open_title(store: &Store) -> Menu {
 // Input
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 fn story_input(
     screen: &mut StoryScreen,
     settings: &Settings,
@@ -1055,6 +1170,8 @@ fn story_input(
     dt: f32,
     auto_wait: &mut f64,
     skip_mode: &mut bool,
+    drawer_open: bool,
+    quick_enabled: &[bool],
 ) -> Intent {
     if scene_transition_active() {
         if effects_instant_flag() {
@@ -1171,18 +1288,18 @@ fn story_input(
         }
     }
 
-    // The quick menu sits inside the dialogue box; a click there must act on the
-    // button and never also advance the text.
-    if matches!(screen, StoryScreen::Line(_)) {
+    // The inline quick bar sits inside the dialogue box; a click on an enabled
+    // button acts on release and never advances the text. Disabled buttons
+    // ignore hover/press/click/sounds, but presses on the strip are still
+    // absorbed so the story does not advance underneath them.
+    if matches!(screen, StoryScreen::Line(_)) && theme.quick_bar.mode == QuickMode::Inline {
         let buttons = quick_buttons(theme);
         let rects = quick_menu_rects(theme, layout);
-        if let Some(index) = clicked(&rects) {
+        if let Some(index) = clicked_enabled_section(&rects, quick_enabled, BTN_MAIN) {
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
             }
         }
-        // A press that armed a quick button is consumed even before release,
-        // otherwise the story would advance underneath the held button.
         if quick_press_absorbed(
             is_mouse_button_pressed(MouseButton::Left),
             hovered(&rects).is_some(),
@@ -1209,20 +1326,27 @@ fn story_input(
                     return Intent::None;
                 }
             }
-            let skipping = should_skip(ctrl || *skip_mode, settings.skip_unread, dialogue.was_seen);
+            let skipping = ingame::skip_should_advance(
+                drawer_open,
+                ctrl || *skip_mode,
+                settings.skip_unread,
+                dialogue.was_seen,
+            );
             if skipping {
                 return Intent::Advance;
             }
-            if confirm {
+            if ingame::click_should_advance(drawer_open, confirm) {
                 return Intent::Advance;
             }
-            if settings.auto_advance && dialogue.page_fully_revealed() {
-                *auto_wait += dt as f64;
-                if *auto_wait >= settings.auto_delay as f64 {
-                    return Intent::Advance;
-                }
-            } else {
-                *auto_wait = 0.0;
+            if ingame::auto_should_advance(
+                drawer_open,
+                settings.auto_advance,
+                dialogue.page_fully_revealed(),
+                auto_wait,
+                dt as f64,
+                settings.auto_delay,
+            ) {
+                return Intent::Advance;
             }
             Intent::None
         }
@@ -1264,6 +1388,7 @@ fn story_input(
 
 /// Ctrl-skip fast-forwards only lines the player has read already, unless the
 /// settings opt into skipping unread lines too.
+#[cfg(test)]
 fn should_skip(ctrl_held: bool, skip_unread: bool, was_seen: bool) -> bool {
     ctrl_held && (skip_unread || was_seen)
 }
@@ -1746,6 +1871,11 @@ enum AutoSaveTrigger {
 
 thread_local! {
     static AUTO_SAVE_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+    static AUTO_SAVE_WROTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn take_auto_save_wrote() -> bool {
+    AUTO_SAVE_WROTE.with(|cell| cell.replace(false))
 }
 
 /// Whether an auto-save is due at this point: on a scene-change event and
@@ -1781,6 +1911,7 @@ fn run_auto_save(
             if want_thumbnail {
                 queue_aux_thumbnail(AuxThumbTarget::Auto);
             }
+            AUTO_SAVE_WROTE.with(|cell| cell.set(true));
             true
         }
         Err(error) => {
@@ -2666,6 +2797,7 @@ fn apply<'a>(
                 ui.capture_game_frame = false;
                 ui.story_screen = StoryScreen::Blank;
                 ui.menu = None;
+                ui.drawer.reset();
                 ui.auto_wait = 0.0;
                 set_pump_stalled(false);
                 anim_reset(AnimPhase::Running);
@@ -2865,6 +2997,7 @@ fn apply<'a>(
                         }
                     };
                 if saved {
+                    ui.has_any_save = true;
                     refresh_slot_menu(ui, store, theme);
                     let count = manual_slot_count(theme);
                     if let Some(Menu::Save {
@@ -2917,10 +3050,14 @@ fn apply<'a>(
                         };
                         match store.save_quick_with_thumbnail(&slot, thumbnail.as_deref()) {
                             Ok(storage::SlotSaveOutcome::Saved) => {
+                                ui.has_quick_save = true;
+                                ui.has_any_save = true;
                                 ui.say(theme.strings.toasts.saved_slot.replace("{slot}", "Q"));
                                 refresh_slot_menu(ui, store, theme);
                             }
                             Ok(storage::SlotSaveOutcome::SavedWithoutThumbnail(error)) => {
+                                ui.has_quick_save = true;
+                                ui.has_any_save = true;
                                 ui.say(error.to_string());
                                 refresh_slot_menu(ui, store, theme);
                             }
@@ -2969,6 +3106,7 @@ fn apply<'a>(
                             }
                         };
                         if saved {
+                            ui.has_any_save = true;
                             refresh_slot_menu(ui, store, theme);
                             let count = page_slot_count(theme, page);
                             if let Some(Menu::Save {
@@ -3030,6 +3168,8 @@ fn apply<'a>(
             let slot = story.to_save(storage::now_seconds());
             match store.save_quick(&slot) {
                 Ok(()) => {
+                    ui.has_quick_save = true;
+                    ui.has_any_save = true;
                     if theme.save_slots.thumbnail != Thumbnail::Off {
                         queue_aux_thumbnail(AuxThumbTarget::Quick);
                         // Show "Quick saved" after the hidden-UI capture frame.
@@ -3116,6 +3256,7 @@ fn load_slot<'a>(
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             set_menu(ui, None);
+            ui.drawer.reset();
             ui.game_thumbnail = None;
             ui.capture_game_frame = false;
             ui.auto_wait = 0.0;
@@ -3129,13 +3270,24 @@ fn load_slot<'a>(
                 audio.stop_music();
             }
             if let Some(line) = story.visual().current_line.clone() {
-                let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                let caption = line.presentation == vn_core::model::LinePresentation::Caption;
+                let speaker_present = line.speaker_name.is_some();
+                let display = ingame::adv_display_text(
+                    &line.text,
+                    speaker_present,
+                    caption,
+                    theme.dialogue.mode,
+                    &theme.dialogue.adv,
+                );
+                let (max_width, max_lines, text_size) = line_metrics(
+                    theme,
+                    layout,
+                    speaker_present,
+                    caption,
+                    persistent.settings.text_scale as f64,
+                );
                 ui.story_screen = StoryScreen::Line(Dialogue::from_backlog(
-                    line,
-                    fonts,
-                    geometry.inner_w,
-                    geometry.max_lines,
-                    layout.font_size(theme.dialogue.text.size),
+                    line, display, fonts, max_width, max_lines, text_size,
                 ));
             } else {
                 ui.story_screen = StoryScreen::Blank;
@@ -3474,22 +3626,70 @@ fn selected_choice<'a, V>(
     id.filter(|id| choices.contains_key(*id))
 }
 
+/// Text width, pagination capacity and base text size for one dialogue line
+/// in the active mode (box keeps its existing geometry; ADV uses the gradient
+/// band, width/position and text_scale-aware font size).
+fn dialogue_metrics(
+    theme: &Theme,
+    layout: &UiLayout,
+    speaker: bool,
+    text_scale: f64,
+) -> (f32, usize, u16) {
+    match theme.dialogue.mode {
+        DialogueMode::Adv => {
+            let geometry = AdvGeometry::new(theme, layout, speaker, text_scale);
+            (geometry.inner_w, geometry.max_lines, geometry.text_size)
+        }
+        DialogueMode::Box => {
+            let geometry = DialogueGeometry::new(theme, layout, speaker);
+            (
+                geometry.inner_w,
+                geometry.max_lines,
+                layout.font_size(theme.dialogue.text.size),
+            )
+        }
+    }
+}
+
+/// Captions keep their own style/box layout; normal lines use the active
+/// dialogue mode.
+fn line_metrics(
+    theme: &Theme,
+    layout: &UiLayout,
+    speaker: bool,
+    caption: bool,
+    text_scale: f64,
+) -> (f32, usize, u16) {
+    if caption {
+        let geometry = DialogueGeometry::new(theme, layout, speaker);
+        (
+            geometry.inner_w,
+            geometry.max_lines,
+            layout.font_size(theme.dialogue.text.size),
+        )
+    } else {
+        dialogue_metrics(theme, layout, speaker, text_scale)
+    }
+}
+
 /// Re-lay out and re-paginate the currently shown line; shared by the window
-/// resize path and player typeface changes.
+/// resize path, text_scale changes and player typeface changes.
 fn relayout_dialogue_line(
     screen: &mut StoryScreen,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
+    text_scale: f64,
 ) {
     if let StoryScreen::Line(dialogue) = screen {
-        let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
-        dialogue.relayout(
-            fonts,
-            geometry.inner_w,
-            geometry.max_lines,
-            layout.font_size(theme.dialogue.text.size),
+        let (max_width, max_lines, text_size) = line_metrics(
+            theme,
+            layout,
+            dialogue.has_speaker(),
+            dialogue.caption,
+            text_scale,
         );
+        dialogue.relayout(fonts, max_width, max_lines, text_size);
     }
 }
 
@@ -3538,17 +3738,27 @@ fn make_still_screen(
         };
     }
     if let Some(line) = line {
-        let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+        let caption = line.presentation == vn_core::model::LinePresentation::Caption;
+        let speaker_present = line.speaker_name.is_some();
+        let display = ingame::adv_display_text(
+            &line.text,
+            speaker_present,
+            caption,
+            theme.dialogue.mode,
+            &theme.dialogue.adv,
+        );
+        let (max_width, max_lines, text_size) =
+            line_metrics(theme, layout, speaker_present, caption, 1.0);
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             line.name_color.as_deref().and_then(parse_hex_color),
-            line.text,
+            display,
             fonts,
-            geometry.inner_w,
-            geometry.max_lines,
-            layout.font_size(theme.dialogue.text.size),
+            max_width,
+            max_lines,
+            text_size,
         );
-        dialogue.caption = line.presentation == vn_core::model::LinePresentation::Caption;
+        dialogue.caption = caption;
         dialogue.caption_style = line.caption_style.clone();
         dialogue.reveal_all();
         return StoryScreen::Line(dialogue);
@@ -3926,8 +4136,8 @@ fn pump(
                 if !was_seen {
                     *dirty = true;
                 }
-                let geometry = DialogueGeometry::new(theme, layout, speaker_name.is_some());
                 let caption = presentation == vn_core::model::LinePresentation::Caption;
+                let speaker_present = speaker_name.is_some();
                 let (text_size, max_width, max_lines) = if caption {
                     let style = caption_style
                         .as_deref()
@@ -3943,16 +4153,25 @@ fn pump(
                         .max(1.0) as usize;
                     (size, width, lines)
                 } else {
-                    (
-                        layout.font_size(theme.dialogue.text.size),
-                        geometry.inner_w,
-                        geometry.max_lines,
-                    )
+                    let (width, lines, size) = dialogue_metrics(
+                        theme,
+                        layout,
+                        speaker_present,
+                        persistent.settings.text_scale as f64,
+                    );
+                    (size, width, lines)
                 };
+                let display = ingame::adv_display_text(
+                    &text,
+                    speaker_present,
+                    caption,
+                    theme.dialogue.mode,
+                    &theme.dialogue.adv,
+                );
                 let mut dialogue = Dialogue::new(
                     speaker_name,
                     name_color.as_deref().and_then(parse_hex_color),
-                    text,
+                    display,
                     fonts,
                     max_width,
                     max_lines,
@@ -4040,6 +4259,7 @@ impl Dialogue {
 
     fn from_backlog(
         line: BacklogLine,
+        display_text: String,
         fonts: &FontRoles,
         max_width: f32,
         max_lines: usize,
@@ -4049,7 +4269,7 @@ impl Dialogue {
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             name_color,
-            line.text,
+            display_text,
             fonts,
             max_width,
             max_lines,
@@ -4318,6 +4538,8 @@ fn draw_all(
     menu: Option<&Menu>,
     persistent: &Persistent,
     skip_mode: bool,
+    drawer: &DrawerState,
+    quick_enabled: &[bool],
     toast: Option<&(String, f64)>,
     toast_icon: Option<&str>,
     fonts: &FontRoles,
@@ -4532,27 +4754,22 @@ fn draw_all(
             );
         }
         None => {
-            if matches!(
+            let hotspots_active = crate::hotspots::hotspots_active(story);
+            draw_ingame_quick_bar(
                 story_screen,
-                StoryScreen::Line(Dialogue {
-                    caption: false,
-                    caption_hidden: false,
-                    ..
-                })
-            ) || crate::hotspots::hotspots_active(&story)
-            {
-                draw_quick_menu(
-                    &persistent.settings,
-                    skip_mode,
-                    fonts,
-                    theme,
-                    layout,
-                    bundle,
-                    textures,
-                    sw,
-                    sh,
-                );
-            }
+                hotspots_active,
+                drawer,
+                quick_enabled,
+                &persistent.settings,
+                skip_mode,
+                fonts,
+                theme,
+                layout,
+                bundle,
+                textures,
+                sw,
+                sh,
+            );
             draw_status_indicators(&persistent.settings, skip_mode, &fonts.ui, theme, sw);
         }
     }
@@ -6434,6 +6651,8 @@ fn draw_story_ui(
     textures: &mut Textures,
     sw: f32,
     sh: f32,
+    reduce_motion: bool,
+    text_scale: f64,
 ) {
     let transitions_active = crate::player_transitions::transition_hides_story_ui(
         scene_transition_active(),
@@ -6447,7 +6666,16 @@ fn draw_story_ui(
                         draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
                     }
                 } else {
-                    draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
+                    draw_dialogue(
+                        dialogue,
+                        fonts,
+                        theme,
+                        layout,
+                        bundle,
+                        textures,
+                        reduce_motion,
+                        text_scale,
+                    )
                 }
             }
             StoryScreen::Choice { options, selected } => draw_choice(
@@ -6458,17 +6686,32 @@ fn draw_story_ui(
                 if hotspot_keep && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
                 {
                     if let Some(line) = last_hotspot_line.cloned() {
-                        let geometry =
-                            DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                        let caption =
+                            line.presentation == vn_core::model::LinePresentation::Caption;
+                        let speaker_present = line.speaker_name.is_some();
+                        let display = ingame::adv_display_text(
+                            &line.text,
+                            speaker_present,
+                            caption,
+                            theme.dialogue.mode,
+                            &theme.dialogue.adv,
+                        );
+                        let (max_width, max_lines, text_size) =
+                            line_metrics(theme, layout, speaker_present, caption, text_scale);
                         let mut dialogue = Dialogue::from_backlog(
-                            line,
-                            fonts,
-                            geometry.inner_w,
-                            geometry.max_lines,
-                            layout.font_size(theme.dialogue.text.size),
+                            line, display, fonts, max_width, max_lines, text_size,
                         );
                         dialogue.reveal_all();
-                        draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+                        draw_dialogue(
+                            &dialogue,
+                            fonts,
+                            theme,
+                            layout,
+                            bundle,
+                            textures,
+                            reduce_motion,
+                            text_scale,
+                        );
                     }
                 }
             }
@@ -6603,6 +6846,8 @@ fn draw_world(
                     textures,
                     sw,
                     sh,
+                    persistent.settings.reduce_motion,
+                    persistent.settings.text_scale as f64,
                 );
             }
             anim_end_frame();
@@ -6645,6 +6890,8 @@ fn draw_world(
             textures,
             sw,
             sh,
+            persistent.settings.reduce_motion,
+            persistent.settings.text_scale as f64,
         );
     }
     anim_end_frame();
@@ -7295,6 +7542,208 @@ fn try_draw_italic_run(
     Some((end, advance))
 }
 
+fn draw_adv_gradient(theme: &Theme, layout: &UiLayout) {
+    let gradient = &theme.dialogue.adv.gradient;
+    let area = layout.area;
+    let height = layout.h(gradient.height).clamp(0.0, area.h.max(0.0));
+    if height <= 0.0 {
+        return;
+    }
+    let top = gradient.top_opacity.clamp(0.0, 1.0) as f32;
+    let bottom = gradient.bottom_opacity.clamp(0.0, 1.0) as f32;
+    if top <= 0.0 && bottom <= 0.0 {
+        return;
+    }
+    let color = theme_color(&gradient.color);
+    let bands = 128;
+    let y = area.y + area.h - height;
+    for band in 0..bands {
+        let t0 = band as f32 / bands as f32;
+        let t1 = (band + 1) as f32 / bands as f32;
+        let alpha = top + (bottom - top) * (t0 + t1) * 0.5;
+        draw_rectangle(
+            area.x,
+            y + height * t0,
+            area.w,
+            height * (t1 - t0) + 0.5,
+            with_opacity(color, alpha as f64),
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_adv_dialogue(
+    dialogue: &Dialogue,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    reduce_motion: bool,
+    text_scale: f64,
+) {
+    let adv = &theme.dialogue.adv;
+    draw_adv_gradient(theme, layout);
+    let geometry = AdvGeometry::new(theme, layout, dialogue.has_speaker(), text_scale);
+    let lines = dialogue
+        .pages
+        .get(dialogue.page)
+        .map_or(0, |page| page.len());
+    let block = geometry.block_for_lines(lines);
+    let name_font = style_font(fonts, adv.name_style.font, vn_core::theme::FontRole::Name);
+    if adv.show_name {
+        if let Some(speaker) = &dialogue.speaker {
+            let color = dialogue
+                .name_color
+                .unwrap_or_else(|| theme_color(&adv.name_style.color));
+            draw_text_ex(
+                speaker,
+                block.x,
+                block.y + geometry.name_size as f32,
+                TextParams {
+                    font: Some(name_font),
+                    font_size: geometry.name_size,
+                    color,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    let default_role = adv
+        .text_style
+        .font
+        .unwrap_or(vn_core::theme::FontRole::Dialogue);
+    let base_color = theme_color(&adv.text_style.color);
+    let text_size = geometry.text_size;
+    let mut text_y = geometry.first_text_baseline(block);
+    let mut line_index = 0usize;
+    let revealed = dialogue.typing.revealed.floor() as usize;
+    if let Some(lines) = dialogue.pages.get(dialogue.page) {
+        for line in lines {
+            let mut x = block.x;
+            let mut gi = 0usize;
+            while gi < line.glyphs.len() {
+                let glyph = &line.glyphs[gi];
+                if glyph.char_index >= revealed {
+                    break;
+                }
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &line.glyphs,
+                    gi,
+                    text_size as f32,
+                    base_color,
+                    default_role,
+                    fonts,
+                    x,
+                    text_y,
+                    revealed,
+                ) {
+                    x += advance;
+                    gi = next;
+                    continue;
+                }
+                let size = text_size as f32 * (glyph.size_percent as f32 / 100.0);
+                let role = match glyph.font.as_deref() {
+                    Some("name") => vn_core::theme::FontRole::Name,
+                    Some("ui") => vn_core::theme::FontRole::Ui,
+                    _ => default_role,
+                };
+                let (font, faux_bold, faux_italic) =
+                    fonts.resolve_rich(role, glyph.bold, glyph.italic);
+                let color = glyph
+                    .color
+                    .as_deref()
+                    .map(theme_color)
+                    .unwrap_or(base_color);
+                let mut buf = [0u8; 4];
+                let text: &str = glyph.ch.encode_utf8(&mut buf);
+                let (dx, dy) = if crate::preview::still() {
+                    (0.0, 0.0)
+                } else {
+                    crate::rich_layout::motion_offset(
+                        glyph.char_index + 1,
+                        line_index as u64 + 1,
+                        get_time(),
+                        glyph.shake,
+                        glyph.wave,
+                    )
+                };
+                draw_rich_glyph(
+                    text,
+                    font,
+                    size,
+                    color,
+                    x + dx,
+                    text_y + dy,
+                    faux_bold,
+                    faux_italic,
+                    glyph.shake,
+                    glyph.wave,
+                    1,
+                );
+                let advance =
+                    measure_text(text, Some(font), size.round().max(1.0) as u16, 1.0).width;
+                if glyph.underline {
+                    draw_rectangle(
+                        x,
+                        text_y + dy + size * 0.12,
+                        advance,
+                        (size * 0.06).max(1.0),
+                        color,
+                    );
+                }
+                if glyph.strike {
+                    draw_rectangle(
+                        x,
+                        text_y + dy - size * 0.32,
+                        advance,
+                        (size * 0.06).max(1.0),
+                        color,
+                    );
+                }
+                x += advance;
+                gi += 1;
+            }
+            text_y += geometry.line_height;
+            line_index += 1;
+        }
+    }
+    if dialogue.page_fully_revealed() {
+        let indicator = &adv.continue_indicator;
+        let rect = geometry.indicator_rect;
+        let alpha = ingame::adv_indicator_alpha(get_time(), indicator.pulse, reduce_motion);
+        if let Some(image) = &indicator.image {
+            if let Some(texture) = textures.get(bundle, image) {
+                draw_texture_ex(
+                    &texture,
+                    rect.x,
+                    rect.y,
+                    Color::new(1.0, 1.0, 1.0, alpha),
+                    DrawTextureParams {
+                        dest_size: Some(vec2(rect.w, rect.h)),
+                        ..Default::default()
+                    },
+                );
+            }
+        } else if !indicator.glyph.is_empty() {
+            let font = style_font(fonts, indicator.font, vn_core::theme::FontRole::Dialogue);
+            let size = layout.font_size(indicator.size.max(1.0));
+            let width = measure_text(&indicator.glyph, Some(font), size, 1.0).width;
+            draw_text_ex(
+                &indicator.glyph,
+                rect.x + (rect.w - width) * 0.5,
+                rect.y + rect.h * 0.78,
+                TextParams {
+                    font: Some(font),
+                    font_size: size,
+                    color: with_opacity(theme_color(&indicator.color), alpha as f64),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}
+
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -7302,7 +7751,22 @@ fn draw_dialogue(
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
+    reduce_motion: bool,
+    text_scale: f64,
 ) {
+    if theme.dialogue.mode == DialogueMode::Adv {
+        draw_adv_dialogue(
+            dialogue,
+            fonts,
+            theme,
+            layout,
+            bundle,
+            textures,
+            reduce_motion,
+            text_scale,
+        );
+        return;
+    }
     let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
     let dialog = &theme.dialogue;
     let box_style = &dialog.r#box;
@@ -9764,8 +10228,180 @@ fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
         .collect()
 }
 
+fn quick_context(
+    screen: &StoryScreen,
+    settings: &Settings,
+    backlog_len: usize,
+    has_quick_save: bool,
+    has_any_save: bool,
+) -> QuickContext {
+    let (mode, line_skippable) = match screen {
+        StoryScreen::Line(dialogue) => (StoryMode::Line, dialogue.was_seen || settings.skip_unread),
+        StoryScreen::Choice { .. } => (StoryMode::Choice, false),
+        StoryScreen::End { .. } => (StoryMode::End, false),
+        StoryScreen::Blank => (StoryMode::Blank, false),
+    };
+    QuickContext {
+        mode,
+        quick_save_exists: has_quick_save,
+        any_save_exists: has_any_save,
+        backlog_len,
+        line_skippable,
+    }
+}
+
+fn quick_button_enabled(theme: &Theme, context: QuickContext) -> Vec<bool> {
+    let buttons = quick_buttons(theme);
+    buttons
+        .iter()
+        .map(|button| ingame::quick_action_available(button.action, context))
+        .collect()
+}
+
+/// Whether the active quick-bar mode draws anything for this screen.
+fn quick_bar_shown(theme: &Theme, screen: &StoryScreen, hotspots_active: bool) -> bool {
+    if !theme.quick_bar.enabled || quick_buttons(theme).is_empty() {
+        return false;
+    }
+    let line_ok =
+        hotspots_active || matches!(screen, StoryScreen::Line(Dialogue { caption: false, .. }));
+    match theme.quick_bar.mode {
+        QuickMode::Inline => line_ok,
+        QuickMode::Drawer => {
+            line_ok || matches!(screen, StoryScreen::Choice { .. } | StoryScreen::End { .. })
+        }
+        QuickMode::Hidden => false,
+    }
+}
+
+fn quick_key_label(theme: &Theme, key: &str) -> String {
+    let quick = &theme.strings.quick;
+    match key {
+        "quick.back" => quick.back.clone(),
+        "quick.backlog" => quick.backlog.clone(),
+        "quick.skip" => quick.skip.clone(),
+        "quick.auto" => quick.auto.clone(),
+        "quick.save" => quick.save.clone(),
+        "quick.load" => quick.load.clone(),
+        "quick.quicksave" => quick.quicksave.clone(),
+        "quick.quickload" => quick.quickload.clone(),
+        "quick.settings" => quick.settings.clone(),
+        "quick.show_hotspots" => quick.show_hotspots.clone(),
+        "quick.hint" => quick.hint.clone(),
+        "quick.menu" => quick.menu.clone(),
+        other => other.to_string(),
+    }
+}
+
+struct DrawerInputResult {
+    consumed: bool,
+    intent: Intent,
+}
+
+/// Input for the drawer quick bar. It mutates `DrawerState` directly and
+/// returns `consumed = true` whenever the drawer (open or while pressing its
+/// handle) owns the pointer/keyboard, so story/hotspot input never advances.
+fn drawer_input(
+    drawer: &mut DrawerState,
+    screen: &StoryScreen,
+    theme: &Theme,
+    layout: &UiLayout,
+    enabled: &[bool],
+    hotspots_active: bool,
+) -> DrawerInputResult {
+    let none = |consumed: bool| DrawerInputResult {
+        consumed,
+        intent: Intent::None,
+    };
+    if theme.quick_bar.mode != QuickMode::Drawer || !quick_bar_shown(theme, screen, hotspots_active)
+    {
+        return none(false);
+    }
+    let buttons = quick_buttons(theme);
+    let geometry =
+        crate::layout::quick_drawer_geometry(theme, layout, buttons.len(), drawer.fraction());
+    let handle_rect = [to_mq_rect(geometry.handle)];
+    let (mx, my) = mouse_position();
+    let handle_hover = crate::layout::drawer_handle_hit(&geometry, mx, my);
+
+    if is_key_pressed(KeyCode::Q) {
+        drawer.toggle(enabled);
+        return none(true);
+    }
+
+    if drawer.open {
+        drawer.reconcile_focus(enabled);
+        if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+            drawer.close();
+            return none(true);
+        }
+        if is_key_pressed(KeyCode::Down) {
+            drawer.move_focus(enabled, true);
+            return none(true);
+        }
+        if is_key_pressed(KeyCode::Up) {
+            drawer.move_focus(enabled, false);
+            return none(true);
+        }
+        if clicked_section(&handle_rect, BTN_DRAWER_HANDLE).is_some() {
+            drawer.close();
+            return none(true);
+        }
+        let item_rects: Vec<Rect> = geometry.items.iter().map(|a| to_mq_rect(*a)).collect();
+        if let Some(index) = clicked_enabled_section(&item_rects, enabled, BTN_DRAWER_ITEMS) {
+            if let Some(button) = buttons.get(index) {
+                let intent = quick_action_intent(button.action);
+                drawer.close();
+                return DrawerInputResult {
+                    consumed: true,
+                    intent,
+                };
+            }
+        }
+        let confirm = is_key_pressed(KeyCode::Enter)
+            || is_key_pressed(KeyCode::KpEnter)
+            || is_key_pressed(KeyCode::Space);
+        if confirm {
+            if let Some(index) = drawer.focus {
+                if enabled.get(index).copied().unwrap_or(false) {
+                    if let Some(button) = buttons.get(index) {
+                        let intent = quick_action_intent(button.action);
+                        drawer.close();
+                        return DrawerInputResult {
+                            consumed: true,
+                            intent,
+                        };
+                    }
+                }
+            }
+        }
+        // While open every click is consumed; an outside left press closes the
+        // drawer without reaching the story underneath.
+        if is_mouse_button_pressed(MouseButton::Left) {
+            let inside_panel = point_in_rect(mx, my, to_mq_rect(geometry.panel));
+            if !inside_panel && !handle_hover {
+                drawer.close();
+            }
+            return none(true);
+        }
+        return none(true);
+    }
+
+    // Closed drawer: the handle toggles on release; a press on it is absorbed
+    // so it never advances the story.
+    if clicked_section(&handle_rect, BTN_DRAWER_HANDLE).is_some() {
+        drawer.toggle(enabled);
+        return none(true);
+    }
+    if is_mouse_button_pressed(MouseButton::Left) && handle_hover {
+        return none(true);
+    }
+    none(false)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_quick_menu(
+    enabled: &[bool],
     settings: &Settings,
     skip_mode: bool,
     fonts: &FontRoles,
@@ -9782,6 +10418,7 @@ fn draw_quick_menu(
         let Some(rect) = rects.get(index).copied() else {
             break;
         };
+        let is_enabled = enabled.get(index).copied().unwrap_or(true);
         let label = quick_action_label(theme, button);
         let active = match button.action {
             QuickAction::Skip => skip_mode,
@@ -9791,9 +10428,9 @@ fn draw_quick_menu(
         let hovered_now = mouse_position_opt()
             .map(|(x, y)| point_in_rect(x, y, rect))
             .unwrap_or(false);
-        let state = if button_is_pressed(index) || active {
+        let state = if is_enabled && (button_is_pressed(index) || active) {
             ButtonState::Pressed
-        } else if hovered_now {
+        } else if is_enabled && hovered_now {
             ButtonState::Hover
         } else {
             ButtonState::Normal
@@ -9803,7 +10440,7 @@ fn draw_quick_menu(
             label,
             &theme.quick_bar.button,
             state,
-            true,
+            is_enabled,
             fonts,
             vn_core::theme::FontRole::Ui,
             layout,
@@ -9812,8 +10449,8 @@ fn draw_quick_menu(
         );
     }
 
-    // Hotkey tooltip on hover.
-    if let Some(index) = hovered(&rects) {
+    // Hotkey tooltip on hover (disabled items ignore hover/sounds).
+    if let Some(index) = hovered_enabled(&rects, enabled) {
         if let Some(button) = buttons.get(index) {
             let tip = quick_tooltip(button.action);
             let font = style_font(
@@ -9845,10 +10482,251 @@ fn draw_quick_menu(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn draw_drawer_item(
+    rect: Rect,
+    label: &str,
+    style: &vn_core::theme::ButtonStyle,
+    state: ButtonState,
+    enabled: bool,
+    align: vn_core::theme::Align,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    use crate::ui_blocks::{button_state_style, button_visual_state, ButtonVisualState};
+    let visual = button_visual_state(
+        enabled,
+        matches!(state, ButtonState::Hover),
+        matches!(state, ButtonState::Pressed),
+    );
+    let visual_style = button_state_style(style, visual);
+    if style.variant != vn_core::theme::ButtonVariant::Text {
+        draw_state_style(rect, visual_style, 1.0, layout, bundle, textures);
+    }
+    let font = style_font(fonts, style.text.font, vn_core::theme::FontRole::Ui);
+    let font_size = layout.font_size(style.text.size);
+    let width = measure_text(label, Some(font), font_size, 1.0).width;
+    let inset = layout.w(8.0);
+    let text_x = match align {
+        vn_core::theme::Align::Left => rect.x + inset,
+        vn_core::theme::Align::Center => rect.x + (rect.w - width) * 0.5,
+        vn_core::theme::Align::Right => rect.x + rect.w - inset - width,
+    };
+    let text_y = rect.y + rect.h * 0.5 + font_size as f32 / 3.0;
+    let text_alpha = if visual == ButtonVisualState::Disabled {
+        style.disabled.opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    draw_text_ex(
+        label,
+        text_x,
+        text_y,
+        TextParams {
+            font: Some(font),
+            font_size,
+            color: with_opacity(theme_color(&style.text.color), text_alpha as f64),
+            ..Default::default()
+        },
+    );
+    if style.variant == vn_core::theme::ButtonVariant::Text
+        && enabled
+        && matches!(
+            visual,
+            ButtonVisualState::Hover | ButtonVisualState::Pressed
+        )
+    {
+        let underline_y = text_y + layout.h(4.0).max(2.0);
+        draw_rectangle(
+            text_x,
+            underline_y,
+            width,
+            layout.h(style.underline.width).max(1.0),
+            theme_color(&style.underline.color),
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_drawer_handle(
+    rect: Rect,
+    label: &str,
+    style: &vn_core::theme::ButtonStyle,
+    state: ButtonState,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    use crate::ui_blocks::{button_state_style, button_visual_state};
+    let visual = button_visual_state(
+        true,
+        matches!(state, ButtonState::Hover),
+        matches!(state, ButtonState::Pressed),
+    );
+    let visual_style = button_state_style(style, visual);
+    if style.variant != vn_core::theme::ButtonVariant::Text {
+        draw_state_style(rect, visual_style, 1.0, layout, bundle, textures);
+    }
+    let font = style_font(fonts, style.text.font, vn_core::theme::FontRole::Ui);
+    let chars: Vec<char> = label.chars().filter(|ch| !ch.is_whitespace()).collect();
+    if chars.is_empty() {
+        return;
+    }
+    let mut size = layout.font_size(style.text.size);
+    let line_factor = 1.08;
+    while size > 6 && chars.len() as f32 * size as f32 * line_factor > rect.h {
+        size -= 1;
+    }
+    let line_h = size as f32 * line_factor;
+    let total = chars.len() as f32 * line_h;
+    let top = rect.y + (rect.h - total) * 0.5;
+    let color = theme_color(&style.text.color);
+    for (index, ch) in chars.iter().enumerate() {
+        let mut buf = [0u8; 4];
+        let text: &str = ch.encode_utf8(&mut buf);
+        let w = measure_text(text, Some(font), size, 1.0).width;
+        draw_text_ex(
+            text,
+            rect.x + (rect.w - w) * 0.5,
+            top + index as f32 * line_h + size as f32,
+            TextParams {
+                font: Some(font),
+                font_size: size,
+                color,
+                ..Default::default()
+            },
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_drawer_quick_bar(
+    drawer: &DrawerState,
+    enabled: &[bool],
+    settings: &Settings,
+    skip_mode: bool,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let buttons = quick_buttons(theme);
+    let geometry =
+        crate::layout::quick_drawer_geometry(theme, layout, buttons.len(), drawer.fraction());
+    let (mx, my) = mouse_position_opt().unwrap_or((f32::NAN, f32::NAN));
+    let handle_rect = to_mq_rect(geometry.handle);
+    let handle_hover = point_in_rect(mx, my, handle_rect);
+    let handle_state = if pressed_in(BTN_DRAWER_HANDLE, 0) {
+        ButtonState::Pressed
+    } else if drawer.open || handle_hover {
+        ButtonState::Hover
+    } else {
+        ButtonState::Normal
+    };
+    let label = quick_key_label(theme, &theme.quick_bar.drawer.handle.label_key);
+    draw_drawer_handle(
+        handle_rect,
+        &label,
+        &theme.quick_bar.drawer.handle.style,
+        handle_state,
+        fonts,
+        layout,
+        bundle,
+        textures,
+    );
+    if drawer.fraction() <= 0.001 && !drawer.open {
+        return;
+    }
+    let frame = &theme.quick_bar.drawer.frame;
+    draw_panel(
+        geometry.panel,
+        &frame.background,
+        frame.opacity,
+        frame.image.as_deref(),
+        &frame.slice,
+        &frame.border,
+        bundle,
+        textures,
+        layout,
+    );
+    let mut item_style = theme.quick_bar.button.clone();
+    item_style.variant = theme.quick_bar.drawer.item.variant;
+    let align = theme.quick_bar.drawer.item.align;
+    for (index, button) in buttons.iter().enumerate() {
+        let Some(area) = geometry.items.get(index).copied() else {
+            break;
+        };
+        let rect = to_mq_rect(area);
+        let is_enabled = enabled.get(index).copied().unwrap_or(true);
+        let active = match button.action {
+            QuickAction::Skip => skip_mode,
+            QuickAction::Auto => settings.auto_advance,
+            _ => false,
+        };
+        let hovered_now = mx.is_finite() && my.is_finite() && point_in_rect(mx, my, rect);
+        let focused = drawer.open && drawer.focus == Some(index);
+        let state = if is_enabled && (pressed_in(BTN_DRAWER_ITEMS, index) || active) {
+            ButtonState::Pressed
+        } else if is_enabled && (hovered_now || focused) {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        };
+        draw_drawer_item(
+            rect,
+            quick_action_label(theme, button),
+            &item_style,
+            state,
+            is_enabled,
+            align,
+            fonts,
+            layout,
+            bundle,
+            textures,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_ingame_quick_bar(
+    screen: &StoryScreen,
+    hotspots_active: bool,
+    drawer: &DrawerState,
+    enabled: &[bool],
+    settings: &Settings,
+    skip_mode: bool,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    sw: f32,
+    sh: f32,
+) {
+    if !quick_bar_shown(theme, screen, hotspots_active) {
+        return;
+    }
+    match theme.quick_bar.mode {
+        QuickMode::Inline => draw_quick_menu(
+            enabled, settings, skip_mode, fonts, theme, layout, bundle, textures, sw, sh,
+        ),
+        QuickMode::Drawer => draw_drawer_quick_bar(
+            drawer, enabled, settings, skip_mode, fonts, theme, layout, bundle, textures,
+        ),
+        QuickMode::Hidden => {}
+    }
+}
+
 const SOUND_TITLE: u8 = 1;
 const SOUND_MENUS: u8 = 2;
 const SOUND_QUICK: u8 = 3;
 const SOUND_CHOICES: u8 = 4;
+const SOUND_DRAWER_HANDLE: u8 = 5;
+const SOUND_DRAWER_ITEM: u8 = 6;
 
 fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
     let sounds = match section {
@@ -9856,6 +10734,8 @@ fn hover_sound(theme: &Theme, section: u8) -> Option<&str> {
         SOUND_MENUS => &theme.menus.button.sounds,
         SOUND_QUICK => &theme.quick_bar.button.sounds,
         SOUND_CHOICES => &theme.choices.button.sounds,
+        SOUND_DRAWER_HANDLE => &theme.quick_bar.drawer.handle.style.sounds,
+        SOUND_DRAWER_ITEM => &theme.quick_bar.button.sounds,
         _ => return None,
     };
     sounds.hover.as_deref()
@@ -9918,17 +10798,19 @@ fn click_sound<'a>(intent: &Intent, ui: &Ui, theme: &'a Theme) -> Option<&'a str
             StoryScreen::Choice { .. } if matches!(intent, Intent::Choose(_)) => {
                 theme.choices.button.sounds.click.as_deref()
             }
-            StoryScreen::Line(_) => match intent {
-                Intent::OpenBacklog(_)
-                | Intent::OpenSave(_)
-                | Intent::OpenLoad(_)
-                | Intent::OpenSettings(_)
-                | Intent::ToggleSkip
-                | Intent::ToggleSetting(_)
-                | Intent::QuickSave
-                | Intent::QuickLoad => theme.quick_bar.button.sounds.click.as_deref(),
-                _ => None,
-            },
+            StoryScreen::Line(_) | StoryScreen::Choice { .. } | StoryScreen::End { .. } => {
+                match intent {
+                    Intent::OpenBacklog(_)
+                    | Intent::OpenSave(_)
+                    | Intent::OpenLoad(_)
+                    | Intent::OpenSettings(_)
+                    | Intent::ToggleSkip
+                    | Intent::ToggleSetting(_)
+                    | Intent::QuickSave
+                    | Intent::QuickLoad => theme.quick_bar.button.sounds.click.as_deref(),
+                    _ => None,
+                }
+            }
             _ => None,
         },
     }
@@ -9939,6 +10821,8 @@ fn hover_target(
     theme: &Theme,
     layout: &UiLayout,
     screens: Option<&vn_core::screens::Screens>,
+    quick_enabled: &[bool],
+    quick_shown: bool,
 ) -> Option<(u8, usize)> {
     if let Some(menu) = &ui.menu {
         return match menu {
@@ -10028,14 +10912,47 @@ fn hover_target(
             }
         };
     }
+    if quick_shown {
+        match theme.quick_bar.mode {
+            QuickMode::Drawer => {
+                let buttons = quick_buttons(theme);
+                let geometry = crate::layout::quick_drawer_geometry(
+                    theme,
+                    layout,
+                    buttons.len(),
+                    ui.drawer.fraction(),
+                );
+                if ui.drawer.open {
+                    if let Some(index) = hovered_enabled(
+                        &geometry
+                            .items
+                            .iter()
+                            .map(|area| to_mq_rect(*area))
+                            .collect::<Vec<_>>(),
+                        quick_enabled,
+                    ) {
+                        return Some((SOUND_DRAWER_ITEM, index));
+                    }
+                }
+                if let Some((x, y)) = mouse_position_opt() {
+                    if crate::layout::drawer_handle_hit(&geometry, x, y) {
+                        return Some((SOUND_DRAWER_HANDLE, 0));
+                    }
+                }
+            }
+            QuickMode::Inline if matches!(ui.story_screen, StoryScreen::Line(_)) => {
+                let rects = quick_menu_rects(theme, layout);
+                if let Some(index) = hovered_enabled(&rects, quick_enabled) {
+                    return Some((SOUND_QUICK, index));
+                }
+            }
+            _ => {}
+        }
+    }
     match &ui.story_screen {
         StoryScreen::Choice { options, .. } => {
             let rects = choice_rects(theme, layout, options.len());
             hovered(&rects).map(|index| (SOUND_CHOICES, index))
-        }
-        StoryScreen::Line(_) => {
-            let rects = quick_menu_rects(theme, layout);
-            hovered(&rects).map(|index| (SOUND_QUICK, index))
         }
         _ => None,
     }
@@ -10360,6 +11277,8 @@ const BTN_MAIN: u8 = 0;
 const BTN_TABS: u8 = 1;
 const BTN_CLOSE: u8 = 2;
 const BTN_PAGES: u8 = 3;
+const BTN_DRAWER_HANDLE: u8 = 4;
+const BTN_DRAWER_ITEMS: u8 = 5;
 const PAGE_HIT_PREV: usize = 0;
 const PAGE_HIT_NEXT: usize = 1;
 const PAGE_HIT_TAB_BASE: usize = 2;
@@ -10418,6 +11337,44 @@ fn clicked_target(section: u8, hovered_now: Option<usize>) -> Option<usize> {
 
 fn clicked_section(rects: &[Rect], section: u8) -> Option<usize> {
     clicked_target(section, hovered(rects))
+}
+
+fn hovered_enabled(rects: &[Rect], enabled: &[bool]) -> Option<usize> {
+    hovered(rects).filter(|index| enabled.get(*index).copied().unwrap_or(false))
+}
+
+/// Like `clicked_section`, but disabled entries never arm, show pressed, or
+/// activate; moving onto a disabled entry cancels an armed press.
+fn clicked_enabled_section(rects: &[Rect], enabled: &[bool], section: u8) -> Option<usize> {
+    let hovered_now = hovered(rects);
+    let hovered_enabled = hovered_now.filter(|index| enabled.get(*index).copied().unwrap_or(false));
+    let owns_target =
+        PRESSED_BUTTON.with(|cell| matches!(cell.get(), Some((owner, _)) if owner == section));
+    if hovered_now.is_none() && !owns_target {
+        return None;
+    }
+    let armed_before = hovered_enabled
+        .is_some_and(|index| PRESSED_BUTTON.with(|cell| cell.get() == Some((section, index))));
+    let step = crate::ui_blocks::step_button_pointer(
+        hovered_enabled.is_some(),
+        hovered_enabled.is_some(),
+        is_mouse_button_down(MouseButton::Left),
+        is_mouse_button_pressed(MouseButton::Left),
+        is_mouse_button_released(MouseButton::Left),
+        armed_before,
+    );
+    PRESSED_BUTTON.with(|cell| {
+        cell.set(if step.armed {
+            hovered_enabled.map(|index| (section, index))
+        } else {
+            None
+        });
+    });
+    if step.activate {
+        hovered_enabled
+    } else {
+        None
+    }
 }
 
 fn clicked(rects: &[Rect]) -> Option<usize> {
@@ -11318,6 +12275,9 @@ mod tests {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
+            drawer: crate::ingame::DrawerState::new(),
+            has_quick_save: false,
+            has_any_save: false,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }

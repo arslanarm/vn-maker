@@ -44,14 +44,23 @@ pub(super) fn step<'a>(
     };
     settle(story, ui, audio, persistent);
     restore_screen(event, story, ui, |line| {
-        let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
-        Dialogue::from_backlog(
-            line,
-            fonts,
-            geometry.inner_w,
-            geometry.max_lines,
-            layout.font_size(theme.dialogue.text.size),
-        )
+        let caption = line.presentation == vn_core::model::LinePresentation::Caption;
+        let speaker_present = line.speaker_name.is_some();
+        let display = ingame::adv_display_text(
+            &line.text,
+            speaker_present,
+            caption,
+            theme.dialogue.mode,
+            &theme.dialogue.adv,
+        );
+        let (max_width, max_lines, text_size) = line_metrics(
+            theme,
+            layout,
+            speaker_present,
+            caption,
+            persistent.settings.text_scale as f64,
+        );
+        Dialogue::from_backlog(line, display, fonts, max_width, max_lines, text_size)
     });
     true
 }
@@ -67,6 +76,7 @@ fn settle<'a>(story: &Story<'a>, ui: &mut Ui, audio: &mut Audio, persistent: &Pe
     set_pump_stalled(false);
     anim_reset(AnimPhase::Settled);
     ui.menu = None;
+    ui.drawer.reset();
     ui.game_thumbnail = None;
     ui.capture_game_frame = false;
     ui.auto_wait = 0.0;
@@ -158,6 +168,9 @@ mod tests {
             }),
             game_thumbnail: Some(vec![1]),
             capture_game_frame: true,
+            drawer: crate::ingame::DrawerState::new(),
+            has_quick_save: false,
+            has_any_save: false,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
@@ -213,6 +226,9 @@ mod tests {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
+            drawer: crate::ingame::DrawerState::new(),
+            has_quick_save: false,
+            has_any_save: false,
             retired_menus: crate::ui_blocks::DeferredDrop::new(),
             retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
