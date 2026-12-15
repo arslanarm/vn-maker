@@ -2573,6 +2573,8 @@ pub struct MenuStrings {
     pub extras: String,
     pub help: String,
     pub credits: String,
+    /// Label for the Achievements tab in the Extras screen.
+    pub achievements: String,
 }
 
 impl Default for MenuStrings {
@@ -2592,6 +2594,7 @@ impl Default for MenuStrings {
             extras: "Extras".into(),
             help: "Help".into(),
             credits: "Credits".into(),
+            achievements: "Achievements".into(),
         }
     }
 }
@@ -4250,6 +4253,7 @@ impl<'a> Validator<'a> {
             ("menu.extras", &strings.menu.extras),
             ("menu.help", &strings.menu.help),
             ("menu.credits", &strings.menu.credits),
+            ("menu.achievements", &strings.menu.achievements),
             ("quick.show_hotspots", &strings.quick.show_hotspots),
             ("quick.hint", &strings.quick.hint),
             ("quick.menu", &strings.quick.menu),

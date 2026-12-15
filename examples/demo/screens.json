@@ -1,0 +1,50 @@
+{
+  "screens_version": 1,
+  "achievements": [
+    {
+      "id": "rooftop_talk",
+      "title": "На крыше",
+      "description": "Поговорите с Анной на крыше.",
+      "hidden": false,
+      "condition": {
+        "all": [
+          {
+            "variable": "met_anna",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hallway_visit",
+      "title": "В коридоре",
+      "description": "Дойдите до школьного коридора.",
+      "hidden": false,
+      "condition": {
+        "all": [
+          {
+            "variable": "hall_visited",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "secret_note",
+      "title": "Тайная записка",
+      "description": "Найдите спрятанную записку.",
+      "hidden": true,
+      "condition": {
+        "all": [
+          {
+            "variable": "hall_visited",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
+    }
+  ]
+}
