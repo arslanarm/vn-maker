@@ -98,6 +98,83 @@ mod tests {
     }
 }
 
+/// Pure bounded pool keyed by `(width, height)`. `trim_at_frame_start` returns
+/// entries over the per-size cap so the caller can drop them at a safe point.
+pub struct RtPoolCore<T> {
+    free: Vec<(u32, u32, T, u64)>,
+    max_per_size: usize,
+    max_total: usize,
+    frame: u64,
+    used: std::collections::HashMap<(u32, u32), u64>,
+}
+
+impl<T> Default for RtPoolCore<T> {
+    fn default() -> Self {
+        RtPoolCore::new(2)
+    }
+}
+
+impl<T> RtPoolCore<T> {
+    pub fn new(max_per_size: usize) -> Self {
+        RtPoolCore {
+            free: Vec::new(),
+            max_per_size: max_per_size.max(1),
+            max_total: 4,
+            frame: 0,
+            used: std::collections::HashMap::new(),
+        }
+    }
+    pub fn acquire(&mut self, w: u32, h: u32) -> Option<T> {
+        self.used.insert((w, h), self.frame);
+        let pos = self
+            .free
+            .iter()
+            .position(|(pw, ph, _, _)| *pw == w && *ph == h)?;
+        Some(self.free.remove(pos).2)
+    }
+    pub fn release(&mut self, w: u32, h: u32, item: T) {
+        self.used.insert((w, h), self.frame);
+        self.free.push((w, h, item, self.frame));
+    }
+    /// Drop targets whose size was not requested in the previous frame, plus
+    /// per-size/total excess, keeping the most recently used entries.
+    pub fn trim_at_frame_start(&mut self) -> Vec<T> {
+        let prev = self.frame;
+        self.frame += 1;
+        let mut keep: Vec<(u32, u32, T, u64)> = Vec::new();
+        let mut dropped = Vec::new();
+        let mut counts: std::collections::HashMap<(u32, u32), usize> =
+            std::collections::HashMap::new();
+        for (w, h, item, used_frame) in self.free.drain(..).rev() {
+            let size = (w, h);
+            let used_prev = self.used.get(&size).copied() == Some(prev) || used_frame == self.frame;
+            if !used_prev {
+                dropped.push(item);
+                continue;
+            }
+            let c = counts.entry(size).or_insert(0);
+            if *c < self.max_per_size {
+                *c += 1;
+                keep.push((w, h, item, used_frame));
+            } else {
+                dropped.push(item);
+            }
+        }
+        keep.reverse();
+        while keep.len() > self.max_total {
+            dropped.push(keep.remove(0).2);
+        }
+        self.free = keep;
+        dropped
+    }
+    pub fn free_count(&self, w: u32, h: u32) -> usize {
+        self.free
+            .iter()
+            .filter(|(pw, ph, _, _)| *pw == w && *ph == h)
+            .count()
+    }
+}
+
 #[cfg(feature = "runtime")]
 mod gpu {
     use super::{reduced_size, BlurSettings, MAX_RADIUS};
@@ -162,12 +239,12 @@ void main() {
         material: Material,
         width: u32,
         height: u32,
-        rt_a: RenderTarget,
-        rt_b: RenderTarget,
     }
 
     thread_local! {
         static GPU: RefCell<Option<Gpu>> = const { RefCell::new(None) };
+        static BLUR_RTS: RefCell<Option<(u32, u32, RenderTarget, RenderTarget)>> =
+            const { RefCell::new(None) };
     }
 
     fn new_gpu(width: u32, height: u32) -> Option<Gpu> {
@@ -198,16 +275,11 @@ void main() {
                 return None;
             }
         };
-        let rt_a = render_target(w, h);
-        let rt_b = render_target(w, h);
-        rt_a.texture.set_filter(FilterMode::Linear);
-        rt_b.texture.set_filter(FilterMode::Linear);
+        let _ = (w, h);
         Some(Gpu {
             material,
             width,
             height,
-            rt_a,
-            rt_b,
         })
     }
 
@@ -235,12 +307,19 @@ void main() {
         if !ensure(sw, sh) {
             return false;
         }
-        GPU.with(|cell| {
-            let borrow = cell.borrow();
-            let g = borrow.as_ref().unwrap();
-            set_camera_for(g.rt_a.clone(), sw as f32, sh as f32);
-            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
-        });
+        let (w, h) = reduced_size(sw, sh);
+        let Some(rt_a) = acquire_rt(w, h) else {
+            return false;
+        };
+        let Some(rt_b) = acquire_rt(w, h) else {
+            release_rt_keep(w, h, rt_a);
+            return false;
+        };
+        rt_a.texture.set_filter(FilterMode::Linear);
+        rt_b.texture.set_filter(FilterMode::Linear);
+        set_camera_for(rt_a.clone(), sw as f32, sh as f32);
+        clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+        BLUR_RTS.with(|cell| *cell.borrow_mut() = Some((w, h, rt_a, rt_b)));
         true
     }
 
@@ -254,12 +333,15 @@ void main() {
         tint: [f32; 3],
         target: Option<&RenderTarget>,
     ) {
+        let Some((w, h, rt_a, rt_b)) = BLUR_RTS.with(|c| c.borrow_mut().take()) else {
+            return;
+        };
         GPU.with(|cell| {
             let borrow = cell.borrow();
-            let Some(g) = borrow.as_ref() else { return };
-            let (w, h) = reduced_size(sw, sh);
-            // Pass 1: horizontal blur rt_a -> rt_b.
-            set_camera_for(g.rt_b.clone(), w as f32, h as f32);
+            let Some(g) = borrow.as_ref() else {
+                return;
+            };
+            set_camera_for(rt_b.clone(), w as f32, h as f32);
             clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
             gl_use_material(&g.material);
             g.material
@@ -274,7 +356,7 @@ void main() {
             g.material.set_uniform("dim", 0.0_f32);
             g.material.set_uniform("copy_flip", 0.0_f32);
             draw_texture_ex(
-                &g.rt_a.texture,
+                &rt_a.texture,
                 0.0,
                 0.0,
                 WHITE,
@@ -283,7 +365,6 @@ void main() {
                     ..Default::default()
                 },
             );
-            // Pass 2: vertical blur rt_b -> screen/RT with colour effects.
             if let Some(rt) = target {
                 set_camera_for(rt.clone(), sw as f32, sh as f32);
             } else {
@@ -304,7 +385,7 @@ void main() {
             g.material.set_uniform("dim", effects.dim as f32);
             g.material.set_uniform("copy_flip", 0.0_f32);
             draw_texture_ex(
-                &g.rt_b.texture,
+                &rt_b.texture,
                 0.0,
                 0.0,
                 WHITE,
@@ -314,6 +395,46 @@ void main() {
                 },
             );
             gl_use_default_material();
+        });
+        release_rt_keep(w, h, rt_a);
+        release_rt_keep(w, h, rt_b);
+    }
+
+    thread_local! {
+        static RT_POOL: RefCell<super::RtPoolCore<RenderTarget>> =
+            RefCell::new(super::RtPoolCore::default());
+    }
+
+    /// Acquire a render target of `(w, h)` from the shared pool (or allocate one).
+    pub fn acquire_rt(w: u32, h: u32) -> Option<RenderTarget> {
+        if w < 2 || h < 2 {
+            return None;
+        }
+        RT_POOL.with(|cell| {
+            cell.borrow_mut()
+                .acquire(w, h)
+                .or_else(|| Some(render_target(w, h)))
+        })
+    }
+
+    /// Return an RT to the shared pool (bounded by size on the next frame start).
+    pub fn release_rt(w: u32, h: u32, rt: RenderTarget) {
+        if w < 2 || h < 2 {
+            return;
+        }
+        RT_POOL.with(|cell| cell.borrow_mut().release(w, h, rt));
+    }
+
+    pub fn release_rt_keep(w: u32, h: u32, rt: RenderTarget) {
+        release_rt(w, h, rt);
+    }
+
+    /// Drop excess free RTs above 2 per size at a safe point (frame start).
+    pub fn trim_rt_pool() {
+        RT_POOL.with(|cell| {
+            let dropped = cell.borrow_mut().trim_at_frame_start();
+            // `dropped` are destroyed here, before any draw calls of the frame.
+            drop(dropped);
         });
     }
 
@@ -368,7 +489,10 @@ void main() {
 }
 
 #[cfg(feature = "runtime")]
-pub use gpu::{begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish};
+pub use gpu::{
+    acquire_rt, begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish,
+    release_rt, release_rt_keep, trim_rt_pool,
+};
 
 /// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):
 /// the source alpha is applied to the alpha channel too, so compositing a
@@ -385,6 +509,46 @@ pub fn opaque_copy_alpha(_texture_alpha: f32) -> f32 {
 #[cfg(test)]
 mod alpha_regression_tests {
     use super::*;
+
+    #[test]
+    fn rt_pool_reuses_and_trims_per_size() {
+        let mut pool: RtPoolCore<u32> = RtPoolCore::new(2);
+        // acquire/release/reacquire same size returns the same RT
+        pool.release(100, 50, 7);
+        assert_eq!(pool.acquire(100, 50), Some(7));
+        pool.release(100, 50, 7);
+        assert_eq!(pool.acquire(100, 50), Some(7));
+        // per-size cap at frame start (keep at most 2, most recent)
+        for id in 1..=3 {
+            pool.release(10, 10, id);
+        }
+        let dropped = pool.trim_at_frame_start();
+        assert_eq!(dropped, vec![1]);
+        assert_eq!(pool.free_count(10, 10), 2);
+        assert_eq!(pool.acquire(10, 10), Some(2));
+        assert_eq!(pool.acquire(10, 10), Some(3));
+        assert_eq!(pool.acquire(10, 10), None);
+        // total bound across sizes
+        for size in 0..5u32 {
+            for id in 0..2u32 {
+                pool.release(100 + size, 100, size * 10 + id);
+            }
+        }
+        let dropped = pool.trim_at_frame_start();
+        assert_eq!(pool.free_count(100, 100), 0);
+        assert_eq!(pool.free_count(104, 100), 2);
+        assert_eq!(dropped.len(), 6);
+        // A size not requested in the previous frame is dropped even within cap.
+        let mut gen: RtPoolCore<u32> = RtPoolCore::new(2);
+        gen.acquire(100, 50);
+        gen.release(100, 50, 9);
+        // Next frame: size was used in the previous frame, so it survives.
+        assert!(gen.trim_at_frame_start().is_empty());
+        // Following frame had no acquire(100,50): trim drops it.
+        let dropped = gen.trim_at_frame_start();
+        assert_eq!(dropped, vec![9]);
+        assert_eq!(gen.free_count(100, 50), 0);
+    }
 
     #[test]
     fn dissolve_rt_alpha_drop_is_neutralized_by_opaque_copy() {
