@@ -12,6 +12,11 @@ pub struct SwapRequest {
     pub project_json: String,
     #[serde(default)]
     pub theme_json: Option<String>,
+    /// Current editor `screens.json` snapshot (`"null"`/empty means no screens
+    /// content). Omitted by old callers, which forces a safe reload when the
+    /// loaded bundle has screens.
+    #[serde(default)]
+    pub screens_json: Option<String>,
 }
 
 pub const SWAP_LIMIT_BYTES: usize = 8 * 1024 * 1024;
@@ -23,7 +28,9 @@ pub fn parse_swap_request(text: &str) -> Result<SwapRequest, String> {
     }
     let request: SwapRequest = serde_json::from_str(text)
         .map_err(|error| format!("Preview swap payload is invalid: {error}"))?;
-    let total = request.project_json.len() + request.theme_json.as_deref().unwrap_or("").len();
+    let total = request.project_json.len()
+        + request.theme_json.as_deref().unwrap_or("").len()
+        + request.screens_json.as_deref().unwrap_or("").len();
     if total > SWAP_LIMIT_BYTES {
         return Err("Preview swap rejected: payload is larger than 8 MB; reloading.".into());
     }
@@ -107,12 +114,56 @@ pub fn emit_debug_state(payload: &str) {
     }
 }
 
+/// Parse + validate the request's `screens_json` snapshot. Empty/`"null"` and
+/// an all-empty `Screens` value normalize to `None` (no screens content).
+pub fn swap_screens(
+    bundle: &vn_core::bundle::Bundle,
+    project: &vn_core::Project,
+    request: &SwapRequest,
+) -> Result<Option<vn_core::screens::Screens>, String> {
+    let text = request.screens_json.as_deref().unwrap_or("null").trim();
+    if text.is_empty() || text == "null" {
+        return Ok(None);
+    }
+    let screens = vn_core::screens::Screens::from_json(text)
+        .map_err(|error| format!("Preview swap failed: invalid screens snapshot: {error}"))?;
+    if screens.is_empty() {
+        return Ok(None);
+    }
+    let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
+    if let Some(issue) = vn_core::screens::validate(&screens, project, &assets)
+        .into_iter()
+        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+    {
+        return Err(format!("Preview swap failed: {}", issue.message));
+    }
+    Ok(Some(screens))
+}
+
+/// True when applying this swap would change the loaded bundle's screens data.
+/// The player cannot swap screens in place safely (menus read `bundle.screens()`
+/// and cache labels/durations), so a changed screens snapshot asks the editor
+/// to reload the bundle instead.
+pub fn swap_changes_screens(
+    bundle: &vn_core::bundle::Bundle,
+    swapped: Option<&vn_core::screens::Screens>,
+) -> bool {
+    swapped != bundle.screens()
+}
+
 /// Parse + validate a swap request against the loaded bundle assets. Returns
-/// owned project/theme only on success; callers keep old state on `Err`.
+/// owned project/theme/screens only on success; callers keep old state on `Err`.
 pub fn validate_swap(
     bundle: &vn_core::bundle::Bundle,
     request: &SwapRequest,
-) -> Result<(vn_core::Project, vn_core::theme::Theme), String> {
+) -> Result<
+    (
+        vn_core::Project,
+        vn_core::theme::Theme,
+        Option<vn_core::screens::Screens>,
+    ),
+    String,
+> {
     let project: vn_core::Project = serde_json::from_str(&request.project_json)
         .map_err(|error| format!("Preview swap failed: invalid project snapshot: {error}"))?;
     let theme_text = request.theme_json.as_deref().unwrap_or("null").trim();
@@ -135,7 +186,8 @@ pub fn validate_swap(
     {
         return Err(format!("Preview swap failed: {}", issue.message));
     }
-    Ok((project, theme))
+    let screens = swap_screens(bundle, &project, request)?;
+    Ok((project, theme, screens))
 }
 
 /// A parsed `?scene=`/`?step=` request.
@@ -747,7 +799,8 @@ mod tests {
             }).to_string(),
             "theme_json": "null"
         }).to_string()).unwrap();
-        let (project, theme) = validate_swap(&bundle, &request).unwrap();
+        let (project, theme, screens) = validate_swap(&bundle, &request).unwrap();
+        assert!(screens.is_none());
         let mut story = vn_core::Story::new(&project)
             .unwrap()
             .with_transition_defaults(&theme.transitions);
@@ -759,6 +812,7 @@ mod tests {
         let bad = SwapRequest {
             project_json: "{broken".into(),
             theme_json: None,
+            screens_json: None,
         };
         assert!(validate_swap(&bundle, &bad).is_err());
         let bad_theme = parse_swap_request(&serde_json::json!({"project_json": request.project_json, "theme_json": "{\"bogus\":1}"}).to_string()).unwrap();
@@ -776,6 +830,85 @@ mod tests {
             error.contains("missing.png") || error.to_lowercase().contains("missing"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn swap_request_carries_screens_and_changed_screens_force_reload() {
+        let bundle = tiny_bundle("Line");
+        let project_json = serde_json::json!({
+            "meta": {"format_version": 6, "title": "T", "start_scene": "s", "variables": []},
+            "characters": {},
+            "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0}, "steps": [{"type": "line", "id": "l1", "text": "Line"}], "exit": {"type": "end"}}}
+        })
+        .to_string();
+        let screens = r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Hide"}]}]}"#;
+        let request = parse_swap_request(
+            &serde_json::json!({
+                "project_json": project_json,
+                "theme_json": "null",
+                "screens_json": screens
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let (_project, _theme, swapped) = validate_swap(&bundle, &request).unwrap();
+        let swapped = swapped.expect("screens snapshot parsed");
+        assert_eq!(swapped.help[0].rows[0].action, "Hide");
+        assert!(swap_changes_screens(&bundle, Some(&swapped)));
+        assert!(!swap_changes_screens(&bundle, None));
+
+        for none_text in [
+            "null",
+            "",
+            r#"{"screens_version":1,"extras_order":["jukebox"]}"#,
+        ] {
+            let none_request = SwapRequest {
+                project_json: request.project_json.clone(),
+                theme_json: None,
+                screens_json: Some(none_text.into()),
+            };
+            let (_, _, none_screens) = validate_swap(&bundle, &none_request).unwrap();
+            assert!(none_screens.is_none(), "{none_text}");
+            assert!(!swap_changes_screens(&bundle, none_screens.as_ref()));
+        }
+        let bad_screens = SwapRequest {
+            project_json: request.project_json.clone(),
+            theme_json: None,
+            screens_json: Some("{broken".into()),
+        };
+        assert!(validate_swap(&bundle, &bad_screens).is_err());
+        let missing_asset = SwapRequest {
+            project_json: request.project_json.clone(),
+            theme_json: None,
+            screens_json: Some(r#"{"screens_version":1,"jukebox":{"tracks":[{"id":"t","title":"T","asset":"assets/audio/missing.ogg"}]}}"#.into()),
+        };
+        assert!(validate_swap(&bundle, &missing_asset).is_err());
+
+        let with_screens = tiny_bundle_with_screens("Line", screens);
+        let (_, _, same) = validate_swap(&with_screens, &request).unwrap();
+        assert!(!swap_changes_screens(&with_screens, same.as_ref()));
+        let changed = SwapRequest {
+            project_json: request.project_json.clone(),
+            theme_json: None,
+            screens_json: Some(r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"H","action":"Edited"}]}]}"#.into()),
+        };
+        let (_, _, edited) = validate_swap(&with_screens, &changed).unwrap();
+        assert!(swap_changes_screens(&with_screens, edited.as_ref()));
+    }
+
+    fn tiny_bundle_with_screens(line: &str, screens: &str) -> vn_core::bundle::Bundle {
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            br#"{"format_version":6,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        let scene = format!(
+            r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{{"type":"line","id":"l1","text":{line:?}}}],"exit":{{"type":"end"}}}}"#
+        );
+        files.insert("scenes/s.json".into(), scene.into_bytes());
+        files.insert("screens.json".into(), screens.as_bytes().to_vec());
+        let bytes = vn_core::bundle::pack(&files).unwrap();
+        vn_core::bundle::Bundle::open(&bytes).unwrap()
     }
 
     #[test]
