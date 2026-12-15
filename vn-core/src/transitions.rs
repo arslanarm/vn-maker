@@ -264,6 +264,10 @@ pub fn resolve(
     }
     if let Some(v) = scale_from {
         out.scale_from = v;
+    } else if matches!(kind, Some(TransitionKind::Zoom | TransitionKind::FadeZoom))
+        && direction == Some(TransitionDirection::Out)
+    {
+        out.scale_from = 1.08;
     }
     if let Some(v) = scale_to {
         out.scale_to = v;

@@ -268,7 +268,11 @@ async fn run_loaded(
                 consume_advance = advance && !skip && !pause;
             }
         }
-        if pump_stalled() && !camera_waiting() {
+        if pump_stalled()
+            && !camera_waiting()
+            && !scene_transition_active()
+            && !bg_transition_active()
+        {
             set_pump_stalled(false);
             pump(
                 &mut story,
@@ -2211,6 +2215,11 @@ fn pump(
             Event::Background { transition, .. } => {
                 let from = CURRENT_BG.with(|cell| cell.borrow().clone());
                 bg_transition_start(from, &transition, effects_instant_flag());
+                if bg_transition_active() {
+                    *screen = StoryScreen::Blank;
+                    set_pump_stalled(true);
+                    return;
+                }
             }
             Event::Show { .. } | Event::Hide { .. } => {}
             Event::SceneEffect {
@@ -2225,6 +2234,11 @@ fn pump(
                 inserts_reset(story.visual());
                 bg_transition_reset();
                 scene_transition_start(transition, effects_instant_flag());
+                if scene_transition_active() {
+                    *screen = StoryScreen::Blank;
+                    set_pump_stalled(true);
+                    return;
+                }
             }
             Event::InsertShow {
                 insert,
