@@ -241,8 +241,15 @@ void main() {
     }
 
     /// Blur the rendered background (horizontal + vertical pass) and composite
-    /// it full-screen with desaturate/tint/dim applied.
-    pub fn finish(sw: u32, sh: u32, effects: &BlurSettings, tint: [f32; 3]) {
+    /// it full-screen with desaturate/tint/dim applied. When `target` is set,
+    /// the vertical pass renders into that render target instead of the screen.
+    pub fn finish(
+        sw: u32,
+        sh: u32,
+        effects: &BlurSettings,
+        tint: [f32; 3],
+        target: Option<&RenderTarget>,
+    ) {
         GPU.with(|cell| {
             let borrow = cell.borrow();
             let Some(g) = borrow.as_ref() else { return };
@@ -271,8 +278,12 @@ void main() {
                     ..Default::default()
                 },
             );
-            // Pass 2: vertical blur rt_b -> screen with colour effects.
-            set_default_camera();
+            // Pass 2: vertical blur rt_b -> screen/RT with colour effects.
+            if let Some(rt) = target {
+                set_camera_for(rt.clone(), sw as f32, sh as f32);
+            } else {
+                set_default_camera();
+            }
             clear_background(Color::from_rgba(8, 10, 16, 255));
             g.material
                 .set_uniform("texel_size", vec2(1.0 / w as f32, 1.0 / h as f32));

@@ -794,6 +794,34 @@ fn story_input(
     auto_wait: &mut f64,
     skip_mode: &mut bool,
 ) -> Intent {
+    if scene_transition_active() {
+        if effects_instant_flag() {
+            scene_transition_finish();
+        } else {
+            if is_key_pressed(KeyCode::F5) {
+                scene_transition_finish();
+                return Intent::QuickSave;
+            }
+            if is_key_pressed(KeyCode::F9) {
+                scene_transition_finish();
+                return Intent::QuickLoad;
+            }
+            if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+                scene_transition_finish();
+                return Intent::OpenPause;
+            }
+            let confirm = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if confirm && scene_transition_click_consumes().is_some() {
+                return Intent::None;
+            }
+            if scene_transition_active() {
+                return Intent::None;
+            }
+        }
+    }
     if is_key_pressed(KeyCode::F5) {
         return Intent::QuickSave;
     }
@@ -1739,6 +1767,7 @@ fn load_slot<'a>(
             inserts_reset(story.visual());
             effects_reset(&story.visual().effects);
             bg_transition_reset();
+            scene_transition_finish();
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
             ui.menu = None;
@@ -2118,6 +2147,7 @@ fn apply_still_request<'a>(
             inserts_reset(story.visual());
             effects_reset(&story.visual().effects);
             bg_transition_reset();
+            scene_transition_finish();
             anim_reset(AnimPhase::Still);
             true
         }
@@ -2160,10 +2190,11 @@ fn pump(
             } => {
                 effects_start(effects, duration_ms, easing, effects_instant_flag());
             }
-            Event::SceneChange { .. } => {
+            Event::SceneChange { transition, .. } => {
                 effects_reset(&vn_core::model::SceneEffects::default());
                 inserts_reset(story.visual());
                 bg_transition_reset();
+                scene_transition_start(transition, effects_instant_flag());
             }
             Event::InsertShow {
                 insert,
@@ -3068,6 +3099,152 @@ fn draw_cover_composited(
     );
 }
 
+thread_local! {
+    static SCENE_TRANSITION: RefCell<Option<crate::player_transitions::Playback>> =
+        const { RefCell::new(None) };
+}
+
+fn scene_transition_start(tr: vn_core::transitions::ResolvedTransition, instant: bool) {
+    if instant || tr.kind == vn_core::model::TransitionKind::None || tr.duration_ms <= 0.0 {
+        SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
+    } else {
+        SCENE_TRANSITION.with(|c| {
+            *c.borrow_mut() = Some(crate::player_transitions::Playback::start(tr, false))
+        });
+    }
+}
+
+fn scene_transition_active() -> bool {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().is_some_and(|p| !p.finished))
+}
+
+fn scene_transition_click_consumes() -> Option<bool> {
+    SCENE_TRANSITION.with(|cell| {
+        let mut b = cell.borrow_mut();
+        let p = b.as_mut()?;
+        if p.finished {
+            return None;
+        }
+        if p.transition.skippable {
+            p.finish();
+            *b = None;
+            Some(true)
+        } else {
+            Some(false)
+        }
+    })
+}
+
+fn scene_transition_tick(
+    dt_ms: f64,
+    instant: bool,
+) -> Option<crate::player_transitions::Composite> {
+    SCENE_TRANSITION.with(|cell| {
+        let mut b = cell.borrow_mut();
+        let p = b.as_mut()?;
+        p.tick(dt_ms, instant);
+        if p.finished {
+            *b = None;
+            None
+        } else {
+            Some(p.composite())
+        }
+    })
+}
+
+fn scene_transition_backdrop() -> (String, f32) {
+    SCENE_TRANSITION.with(|c| match c.borrow().as_ref() {
+        Some(p) => (p.transition.color.clone(), 0.0),
+        None => (String::new(), 0.0),
+    })
+}
+
+fn scene_transition_kind() -> Option<vn_core::model::TransitionKind> {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.kind))
+}
+
+fn scene_transition_finish() {
+    SCENE_TRANSITION.with(|c| *c.borrow_mut() = None);
+}
+
+struct WorldRts {
+    w: u32,
+    h: u32,
+    a: RenderTarget,
+    b: RenderTarget,
+    front_a: bool,
+    has_prev: bool,
+}
+
+thread_local! {
+    static WORLD_RTS: RefCell<Option<WorldRts>> = const { RefCell::new(None) };
+}
+
+fn world_begin(sw: u32, sh: u32) -> Option<(RenderTarget, Option<RenderTarget>)> {
+    WORLD_RTS.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let needs_new = borrow.as_ref().is_none_or(|w| w.w != sw || w.h != sh);
+        if needs_new {
+            *borrow = Some(WorldRts {
+                w: sw,
+                h: sh,
+                a: render_target(sw, sh),
+                b: render_target(sw, sh),
+                front_a: true,
+                has_prev: false,
+            });
+        }
+        let w = borrow.as_mut().unwrap();
+        let prev = if w.has_prev {
+            Some(if w.front_a { w.a.clone() } else { w.b.clone() })
+        } else {
+            None
+        };
+        let current = if w.front_a { w.b.clone() } else { w.a.clone() };
+        w.front_a = !w.front_a;
+        w.has_prev = true;
+        Some((current, prev))
+    })
+}
+
+fn world_camera(rt: &RenderTarget, sw: f32, sh: f32) {
+    let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+    cam.render_target = Some(rt.clone());
+    set_camera(&cam);
+}
+
+fn draw_world_texture(
+    texture: &Texture2D,
+    sw: f32,
+    sh: f32,
+    alpha: f32,
+    offset: (f32, f32),
+    scale: f32,
+    wipe: Option<f32>,
+) {
+    if alpha <= 0.001 {
+        return;
+    }
+    let w = sw * scale;
+    let h = sh * scale;
+    let x = sw * 0.5 - w * 0.5 + offset.0 * sw;
+    let y = sh * 0.5 - h * 0.5 + offset.1 * sh;
+    let mut tint = WHITE;
+    tint.a = alpha;
+    let mut params = DrawTextureParams {
+        dest_size: Some(vec2(w, h)),
+        ..Default::default()
+    };
+    if let Some(fraction) = wipe {
+        let f = fraction.clamp(0.0, 1.0);
+        let tex_w = texture.width();
+        let tex_h = texture.height();
+        params.source = Some(Rect::new(0.0, 0.0, tex_w * f, tex_h));
+        params.dest_size = Some(vec2(w * f, h));
+    }
+    draw_texture_ex(texture, x, y, tint, params);
+}
+
 struct CameraAnim {
     current: CameraState,
     from: CameraState,
@@ -3334,6 +3511,12 @@ fn draw_world(
     sw: f32,
     sh: f32,
 ) {
+    let sw_u = sw.round().max(1.0) as u32;
+    let sh_u = sh.round().max(1.0) as u32;
+    let world_frame = world_begin(sw_u, sh_u);
+    if let Some((cur, _)) = &world_frame {
+        world_camera(cur, sw, sh);
+    }
     clear_background(Color::from_rgba(8, 10, 16, 255));
     let bg_key = story.visual().background.clone();
     CURRENT_BG.with(|cell| *cell.borrow_mut() = bg_key);
@@ -3462,12 +3645,8 @@ fn draw_world(
         }
     }
     if use_gpu {
-        crate::blur::gpu_finish(
-            sw.round().max(1.0) as u32,
-            sh.round().max(1.0) as u32,
-            &blur_settings,
-            tint_rgb,
-        );
+        let target = world_frame.as_ref().map(|(cur, _)| cur);
+        crate::blur::gpu_finish(sw_u, sh_u, &blur_settings, tint_rgb, target);
     } else if effects.dim > 0.0 {
         draw_rectangle(
             0.0,
@@ -3497,6 +3676,47 @@ fn draw_world(
         get_frame_time() as f64 * 1000.0,
         effects_instant_flag(),
     );
+
+    let scene_comp =
+        scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+    set_default_camera();
+    clear_background(Color::from_rgba(8, 10, 16, 255));
+    if let Some((cur, prev)) = &world_frame {
+        if let (Some(c), Some(prev)) = (&scene_comp, prev) {
+            draw_world_texture(
+                &prev.texture,
+                sw,
+                sh,
+                c.old_alpha,
+                c.old_offset,
+                c.old_scale,
+                None,
+            );
+            let wipe = if scene_transition_kind() == Some(vn_core::model::TransitionKind::Wipe) {
+                Some(c.wipe)
+            } else {
+                None
+            };
+            draw_world_texture(
+                &cur.texture,
+                sw,
+                sh,
+                c.new_alpha,
+                c.new_offset,
+                c.new_scale,
+                wipe,
+            );
+            if c.backdrop_alpha > 0.001 {
+                let (color_hex, _) = scene_transition_backdrop();
+                let mut color =
+                    parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+                color.a = c.backdrop_alpha;
+                draw_rectangle(0.0, 0.0, sw, sh, color);
+            }
+        } else {
+            draw_world_texture(&cur.texture, sw, sh, 1.0, (0.0, 0.0), 1.0, None);
+        }
+    }
 
     match screen {
         StoryScreen::Line(dialogue) => {
