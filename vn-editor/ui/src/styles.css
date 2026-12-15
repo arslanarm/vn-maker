@@ -586,3 +586,82 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .screens-extra-row .muted {
   flex: 1;
 }
+
+/* Screens → Design block forms (options layout, save/load pages and cards). */
+.design-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.design-row,
+.design-grid,
+.design-asset-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 10px;
+  align-items: start;
+}
+.design-grid .theme-field,
+.design-row .theme-field,
+.design-asset-row .theme-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.design-list,
+.design-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.design-item {
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.design-setting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(128, 128, 128, 0.25);
+}
+.design-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 6px;
+}
+.design-setting span:first-child {
+  flex: 1;
+}
+.theme-move {
+  display: inline-flex;
+  gap: 4px;
+}
+.theme-issues .theme-issue {
+  margin: 4px 0 0;
+}
+.design-slice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.design-slice .theme-axis {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 68px;
+}
+.design-slice .theme-axis input {
+  width: 100%;
+  box-sizing: border-box;
+}
