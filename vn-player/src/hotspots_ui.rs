@@ -24,6 +24,96 @@ enum HoverStep {
     Remove,
 }
 
+/// Priority for hotspot view transitions: step > theme > built-in slide.
+pub(super) fn resolve_view_transition(
+    step: Option<&vn_core::model::Transition>,
+    theme: &vn_core::model::Transition,
+) -> vn_core::transitions::ResolvedTransition {
+    crate::player_transitions::resolve_transition(step, theme)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ViewTransitionAction {
+    None,
+    Finish,
+    Pause,
+    QuickSave,
+    QuickLoad,
+    Rollback,
+}
+
+/// Input during a view transition: Esc/right-click pauses, F5/F9 and
+/// skippable rollback settle first; non-skippable ignores confirm and rollback.
+pub(super) fn view_transition_action(
+    confirm: bool,
+    escape: bool,
+    right_click: bool,
+    f5: bool,
+    f9: bool,
+    page_up_or_wheel_up: bool,
+    skippable: bool,
+) -> ViewTransitionAction {
+    if escape || right_click {
+        ViewTransitionAction::Pause
+    } else if f5 {
+        ViewTransitionAction::QuickSave
+    } else if f9 {
+        ViewTransitionAction::QuickLoad
+    } else if page_up_or_wheel_up {
+        if skippable {
+            ViewTransitionAction::Rollback
+        } else {
+            ViewTransitionAction::None
+        }
+    } else if confirm && skippable {
+        ViewTransitionAction::Finish
+    } else {
+        ViewTransitionAction::None
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HotspotVisual {
+    pub marker_visible: bool,
+    pub highlighted: bool,
+    pub hover_art: bool,
+    pub tooltip: bool,
+}
+
+/// Focus uses the same art/tooltip as mouse hover.
+pub(super) fn hotspot_visual_state(
+    hovered: bool,
+    focused: bool,
+    hinted: bool,
+    show_all: bool,
+    fading_out: bool,
+) -> HotspotVisual {
+    HotspotVisual {
+        marker_visible: show_all || hovered || focused || hinted || fading_out,
+        highlighted: hovered || focused || hinted || fading_out,
+        hover_art: hovered || focused,
+        tooltip: hovered || focused,
+    }
+}
+
+pub(super) fn hint_control_visible(has_eligible_target: bool) -> bool {
+    has_eligible_target
+}
+
+fn quick_bar_hidden(hotspots_active: bool, hide_markers: bool, fresh: bool) -> bool {
+    hotspots_active && hide_markers && !fresh
+}
+
+/// Runtime draw decision: H on the hotspots screen hides the shared quick bar.
+pub(super) fn quick_bar_visible(story: &Story) -> bool {
+    let active = hotspots::hotspots_active(story);
+    let (hide, fresh) = STATE.with(|cell| {
+        let st = cell.borrow();
+        (st.hide_markers, st.fresh)
+    });
+    !quick_bar_hidden(active, hide, fresh)
+}
+
 /// Next hover animation for a hotspot when its hovered/focused/hint flag
 /// changes. Pure: the draw loop ticks the returned animation. Hover is not a
 /// show: while on it holds the hover transition's `scale_to`; on leave the
@@ -225,13 +315,40 @@ pub(super) fn input(
             || is_key_pressed(KeyCode::Space)
             || is_key_pressed(KeyCode::Enter)
             || is_key_pressed(KeyCode::KpEnter);
-        if confirm {
-            if scene_transition_active() && scene_transition_click_consumes().is_some() {
+        let escape = is_key_pressed(KeyCode::Escape);
+        let right_click = is_mouse_button_pressed(MouseButton::Right);
+        let f5 = is_key_pressed(KeyCode::F5);
+        let f9 = is_key_pressed(KeyCode::F9);
+        let (_, wheel) = mouse_wheel();
+        let page_up = is_key_pressed(KeyCode::PageUp) || wheel > 0.0;
+        if scene_transition_active() {
+            if confirm && scene_transition_click_consumes().is_some() {
                 camera_finish();
                 effects_finish_if_active();
-            } else if bg_transition_active() {
-                bg_transition_finish();
             }
+            return Intent::None;
+        }
+        let skippable =
+            bg_transition_skippable().is_some_and(crate::player_transitions::click_finishes);
+        match view_transition_action(confirm, escape, right_click, f5, f9, page_up, skippable) {
+            ViewTransitionAction::Pause => {
+                bg_transition_finish();
+                return Intent::OpenPause;
+            }
+            ViewTransitionAction::QuickSave => {
+                bg_transition_finish();
+                return Intent::QuickSave;
+            }
+            ViewTransitionAction::QuickLoad => {
+                bg_transition_finish();
+                return Intent::QuickLoad;
+            }
+            ViewTransitionAction::Rollback => {
+                bg_transition_finish();
+                return Intent::Rollback;
+            }
+            ViewTransitionAction::Finish => bg_transition_finish(),
+            ViewTransitionAction::None => {}
         }
         return Intent::None;
     }
@@ -496,13 +613,22 @@ pub(super) fn input(
 }
 
 fn switch_view(story: &mut Story, theme: &Theme, view: &str) {
-    let tv = &theme.hotspots.view_transition;
-    let patch: vn_core::model::Transition =
-        serde_json::from_value(serde_json::to_value(tv).unwrap_or_default()).unwrap_or_default();
-    let resolved = crate::player_transitions::resolve_transition(
-        Some(&patch),
-        &vn_core::model::Transition::default(),
-    );
+    let step_tr = story.state().pending_hotspots.as_ref().and_then(|p| {
+        story
+            .project()
+            .scene(&p.scene)
+            .and_then(|scene| match scene.steps.get(p.step) {
+                Some(vn_core::Step::Hotspots {
+                    view_transition, ..
+                }) => view_transition.clone(),
+                _ => None,
+            })
+    });
+    let theme_tr: vn_core::model::Transition = serde_json::from_value(
+        serde_json::to_value(&theme.hotspots.view_transition).unwrap_or_default(),
+    )
+    .unwrap_or_default();
+    let resolved = resolve_view_transition(step_tr.as_ref(), &theme_tr);
     let instant = effects_instant_flag()
         || crate::preview::still()
         || scene_transition_active()
@@ -996,7 +1122,8 @@ pub(super) fn draw(
             outline,
             styles.outline.width,
         );
-        if is_hover {
+        let visual = hotspot_visual_state(is_hover, is_focus, is_hint, show_all, fading_out);
+        if visual.hover_art {
             if let Some(img) = h.hover_image.as_deref().or(styles.hover_image.as_deref()) {
                 if let (Some(tex), ScreenShape::Rect(r)) = (textures.get(bundle, img), &tshape) {
                     draw_texture_ex(
@@ -1011,42 +1138,58 @@ pub(super) fn draw(
                     );
                 }
             }
-            if let Some(text) = h.tooltip.as_deref() {
-                let (mx, my) = mouse_position();
-                draw_tooltip(text, mx, my, theme, layout, fonts);
+            if visual.tooltip {
+                if let Some(text) = h.tooltip.as_deref() {
+                    let (mx, my) = if is_hover {
+                        mouse_position()
+                    } else {
+                        match &tshape {
+                            ScreenShape::Rect(r) => ((r.x + r.w / 2.0) as f32, (r.y + r.h) as f32),
+                            ScreenShape::Polygon(points) => {
+                                let (sx, sy) = points
+                                    .iter()
+                                    .fold((0.0, 0.0), |acc, p| (acc.0 + p.0, acc.1 + p.1));
+                                let n = points.len().max(1) as f64;
+                                ((sx / n) as f32, (sy / n) as f32)
+                            }
+                        }
+                    };
+                    draw_tooltip(text, mx, my, theme, layout, fonts);
+                }
             }
         }
     }
-    // Hint button fallback text.
-    let hr = hint_button_rect(theme, layout);
-    let hint = &styles.hint_button;
-    let enabled = STATE.with(|c| c.borrow().hint.can_trigger());
-    let bg = style_or(&hint.style);
-    let (alpha, color) = if enabled {
-        (1.0, theme_color(&bg))
-    } else {
-        (0.5, theme_color(&bg))
-    };
-    draw_rectangle(
-        hr.x as f32,
-        hr.y as f32,
-        hr.w as f32,
-        hr.h as f32,
-        with_opacity(color, alpha * hint.opacity),
-    );
-    let fs = (hr.h * 0.5) as u16;
-    let dims = measure_text(&hint.fallback, Some(&fonts.ui), fs, 1.0);
-    draw_text_ex(
-        &hint.fallback,
-        hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0,
-        hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0,
-        TextParams {
-            font: Some(&fonts.ui),
-            font_size: fs,
-            color: WHITE,
-            ..Default::default()
-        },
-    );
+    if hint_control_visible(story.hint_target().is_some()) {
+        let hr = hint_button_rect(theme, layout);
+        let hint = &styles.hint_button;
+        let enabled = STATE.with(|c| c.borrow().hint.can_trigger());
+        let bg = style_or(&hint.style);
+        let (alpha, color) = if enabled {
+            (1.0, theme_color(&bg))
+        } else {
+            (0.5, theme_color(&bg))
+        };
+        draw_rectangle(
+            hr.x as f32,
+            hr.y as f32,
+            hr.w as f32,
+            hr.h as f32,
+            with_opacity(color, alpha * hint.opacity),
+        );
+        let fs = (hr.h * 0.5) as u16;
+        let dims = measure_text(&hint.fallback, Some(&fonts.ui), fs, 1.0);
+        draw_text_ex(
+            &hint.fallback,
+            hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0,
+            hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0,
+            TextParams {
+                font: Some(&fonts.ui),
+                font_size: fs,
+                color: WHITE,
+                ..Default::default()
+            },
+        );
+    }
     // Progress only for all_required.
     if let (true, Some((done, total))) = (styles.progress.show, story.hotspot_progress()) {
         let text = hotspots::progress_text(&styles.progress.format, done, total);
@@ -1321,5 +1464,72 @@ mod tests {
             crate::element_transitions::hover_in_target(&zoom).scale,
             1.0
         );
+    }
+    #[test]
+    fn hotspot_v7_fix_pure_rules() {
+        use vn_core::model::{Transition, TransitionKind, TransitionPhase};
+        let theme_tr = Transition {
+            kind: Some(TransitionKind::Slide),
+            duration_ms: Some(1000.0),
+            ..Default::default()
+        };
+        let step_tr = Transition {
+            kind: Some(TransitionKind::Fade),
+            color: Some("#00ff00".into()),
+            phase: Some(TransitionPhase::In),
+            duration_ms: Some(1500.0),
+            ..Default::default()
+        };
+        let step_res = resolve_view_transition(Some(&step_tr), &theme_tr);
+        assert_eq!(step_res.kind, TransitionKind::Fade);
+        assert_eq!(step_res.duration_ms, 1500.0);
+        let theme_res = resolve_view_transition(None, &theme_tr);
+        assert_eq!(theme_res.kind, TransitionKind::Slide);
+        // Non-skippable ignores confirm; skippable finishes.
+        assert_eq!(
+            view_transition_action(true, false, false, false, false, false, false),
+            ViewTransitionAction::None
+        );
+        assert_eq!(
+            view_transition_action(true, false, false, false, false, false, true),
+            ViewTransitionAction::Finish
+        );
+        // Esc/right-click, F5/F9 and rollback rules.
+        assert_eq!(
+            view_transition_action(false, true, false, false, false, false, false),
+            ViewTransitionAction::Pause
+        );
+        assert_eq!(
+            view_transition_action(false, false, true, false, false, false, false),
+            ViewTransitionAction::Pause
+        );
+        assert_eq!(
+            view_transition_action(false, false, false, true, false, false, false),
+            ViewTransitionAction::QuickSave
+        );
+        assert_eq!(
+            view_transition_action(false, false, false, false, true, false, false),
+            ViewTransitionAction::QuickLoad
+        );
+        assert_eq!(
+            view_transition_action(false, false, false, false, false, true, true),
+            ViewTransitionAction::Rollback
+        );
+        assert_eq!(
+            view_transition_action(false, false, false, false, false, true, false),
+            ViewTransitionAction::None
+        );
+        // H hides the quick bar only on hotspots; focus uses hover art/tooltip.
+        assert!(quick_bar_hidden(true, true, false));
+        assert!(!quick_bar_hidden(false, true, false));
+        assert!(!quick_bar_hidden(true, true, true));
+        let hover = hotspot_visual_state(true, false, false, false, false);
+        let focus = hotspot_visual_state(false, true, false, false, false);
+        assert_eq!(hover.hover_art, focus.hover_art);
+        assert_eq!(hover.tooltip, focus.tooltip);
+        assert!(hover.hover_art && hover.tooltip && focus.tooltip);
+        // Hint is hidden without an eligible required target.
+        assert!(hint_control_visible(true));
+        assert!(!hint_control_visible(false));
     }
 }

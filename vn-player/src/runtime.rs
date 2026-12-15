@@ -3895,7 +3895,8 @@ fn draw_all(
                     caption_hidden: false,
                     ..
                 })
-            ) || crate::hotspots::hotspots_active(&story)
+            ) || (crate::hotspots::hotspots_active(&story)
+                && hotspots_ui::quick_bar_visible(&story))
             {
                 draw_quick_menu(
                     &persistent.settings,
