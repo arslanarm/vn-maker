@@ -264,7 +264,6 @@ mod tests {
                 page: 0,
                 caption: false,
                 caption_style: None,
-                caption_hidden: false,
                 text_size: 24,
                 typed_since_sound: 0,
                 last_sound_at: 0.0,

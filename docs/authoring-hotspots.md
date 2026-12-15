@@ -137,8 +137,9 @@ A step with `views` is a multi-view investigation screen:
 - **Keyboard in multi-view:** Left/Right switch views when linked; Up/Down
   switch when those links exist, otherwise move focus; Tab/Shift+Tab always
   move focus among hotspots in the current view; Enter activates the focused
-  hotspot; Space shows all (it does not activate); H hides markers/quick bar;
-  Esc or right-click pauses. During a view transition Left/Right/Up/Down are
+  hotspot; Space shows all (it does not activate); H hides the in-game UI
+  (markers, tooltips, focus ring, captions and quick bar) — H, any key or a
+  click restores it without activating a hotspot; Esc or right-click pauses. During a view transition Left/Right/Up/Down are
   ignored, click/Enter/Space only finish a skippable transition without
   activating anything, and Esc/pause works. Switching views clears focus.
 - **Save/load and rollback** store the current view, pending hotspots, visited
@@ -235,8 +236,9 @@ padding and may extend beyond it; text stays on top inside the padding. It
 follows the caption position/max size/alignment/text scale and reflows **per
 page** when a long caption paginates. A choice appearing over a caption hides
 the caption and its frame as usual. Captions with a frame also show in still
-previews and the editor preview. H hides captions and the quick bar; pressing H
-again or clicking while hidden brings the caption back without advancing.
+previews and the editor preview. H hides all in-game UI including captions and
+the quick bar; pressing H again or clicking while hidden restores it without
+advancing.
 
 ### Tutorial recipe (no extra features)
 
@@ -263,8 +265,9 @@ A tutorial screen is just ordinary steps with the right theme styles:
   **Show hotspots** toggle to reveal all areas and **Hint** to get a hint.
 - **Keyboard:** Tab/Shift+Tab and arrows move focus in a single view (focus ring
   + tooltip); Enter activates the focused hotspot; Space does **not** activate —
-  hold it to show all hotspots; H hides/shows markers, tooltips, focus ring and
-  the quick bar (hotspots remain clickable); Esc pauses; F5/F9 quick save/load;
+  hold it to show all hotspots; H hides the in-game UI (markers, tooltips,
+  focus ring, captions and quick bar; any key or click restores it and never
+  activates a hotspot while hidden); Esc pauses; F5/F9 quick save/load;
   PageUp/PageDown rollback/redo. While a blocking element/camera transition is
   active the same skippable-click rules as dialogue apply. On the web build the
   browser's Tab default is prevented so focus stays in the game canvas.

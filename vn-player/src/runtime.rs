@@ -378,7 +378,7 @@ async fn run_loaded(
             || is_mouse_button_pressed(MouseButton::Right);
         let hide_step = ingame::hide_ui_step(
             ui.ui_hidden,
-            ui.menu.is_none() && !hotspots_active,
+            ui.menu.is_none(),
             is_key_pressed(KeyCode::H),
             is_key_pressed(KeyCode::S),
             any_input,
@@ -646,7 +646,7 @@ async fn run_loaded(
             ui.skip_mode,
             &ui.drawer,
             &draw_quick_enabled,
-            ui.ui_hidden,
+            ingame::hide_ui_visibility(ui.ui_hidden),
             draw_toast,
             draw_toast_icon,
             &fonts,
@@ -1473,18 +1473,6 @@ fn story_input(
 
     match screen {
         StoryScreen::Line(dialogue) => {
-            if dialogue.caption {
-                if is_key_pressed(KeyCode::H) {
-                    dialogue.caption_hidden = crate::player_transitions::caption_visibility_after_h(
-                        dialogue.caption_hidden,
-                    );
-                    return Intent::None;
-                }
-                if dialogue.caption_hidden && confirm {
-                    dialogue.caption_hidden = false;
-                    return Intent::None;
-                }
-            }
             let skipping = ingame::skip_should_advance(
                 drawer_open,
                 ctrl || *skip_mode,
@@ -4465,7 +4453,6 @@ struct Dialogue {
     page: usize,
     caption: bool,
     caption_style: Option<String>,
-    caption_hidden: bool,
     text_size: u16,
     typed_since_sound: u32,
     last_sound_at: f64,
@@ -4493,7 +4480,6 @@ impl Dialogue {
             page: 0,
             caption: false,
             caption_style: None,
-            caption_hidden: false,
             text_size,
             typed_since_sound: 0,
             last_sound_at: 0.0,
@@ -4767,7 +4753,7 @@ fn draw_all(
     skip_mode: bool,
     drawer: &DrawerState,
     quick_enabled: &[bool],
-    hide_story_ui: bool,
+    hide_ui: ingame::HideUiVisibility,
     toast: Option<&(String, f64)>,
     toast_icon: Option<&str>,
     fonts: &FontRoles,
@@ -4797,7 +4783,8 @@ fn draw_all(
             layout,
             persistent,
             skip_mode,
-            hide_story_ui,
+            !hide_ui.box_and_caption,
+            !hide_ui.hotspots,
             sw,
             sh,
         );
@@ -4992,11 +4979,11 @@ fn draw_all(
             );
         }
         None => {
-            if !hide_story_ui {
+            if hide_ui.quick_bar {
                 let hotspots_active = crate::hotspots::hotspots_active(story);
                 draw_ingame_quick_bar(
                     story_screen,
-                    hotspots_active && hotspots_ui::quick_bar_visible(story),
+                    hotspots_active,
                     drawer,
                     quick_enabled,
                     &persistent.settings,
@@ -5016,7 +5003,7 @@ fn draw_all(
 
     // Hide-UI (H) hides all in-game UI, including notifications; a screenshot
     // captured with H active has no toast either.
-    if !hide_story_ui {
+    if hide_ui.box_and_caption {
         if let Some((message, until)) = toast {
             draw_toast(
                 message,
@@ -6513,6 +6500,7 @@ fn draw_world_content(
     layout: &UiLayout,
     persistent: &Persistent,
     skip_mode: bool,
+    hide_hotspots: bool,
     sw: f32,
     sh: f32,
     camera_override: Option<CameraState>,
@@ -6820,7 +6808,9 @@ fn draw_world_content(
         persistent.settings.reduce_motion,
     );
     if let Some(story) = story {
-        hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
+        if !hide_hotspots {
+            hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
+        }
     }
 }
 
@@ -6884,6 +6874,7 @@ fn render_world_snapshot(
         layout,
         persistent,
         skip_mode,
+        false,
         sw,
         sh,
         Some(snap.camera),
@@ -6921,9 +6912,7 @@ fn draw_story_ui(
         match screen {
             StoryScreen::Line(dialogue) => {
                 if dialogue.caption {
-                    if !dialogue.caption_hidden {
-                        draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
-                    }
+                    draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
                 } else {
                     draw_dialogue(
                         dialogue,
@@ -6989,6 +6978,7 @@ fn draw_world(
     persistent: &Persistent,
     skip_mode: bool,
     hide_story_ui: bool,
+    hide_hotspots: bool,
     sw: f32,
     sh: f32,
 ) {
@@ -7041,6 +7031,7 @@ fn draw_world(
                     layout,
                     persistent,
                     skip_mode,
+                    hide_hotspots,
                     sw,
                     sh,
                     None,
@@ -7130,6 +7121,7 @@ fn draw_world(
         layout,
         persistent,
         skip_mode,
+        hide_hotspots,
         sw,
         sh,
         None,
@@ -13124,7 +13116,6 @@ mod tests {
                 page: 0,
                 caption: false,
                 caption_style: None,
-                caption_hidden: false,
                 text_size: 24,
                 typed_since_sound: 0,
                 last_sound_at: 0.0,
