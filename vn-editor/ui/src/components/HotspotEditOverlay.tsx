@@ -242,7 +242,6 @@ export function HotspotEditOverlay({
     if (tool !== "polygon" || selectedIndex == null) return;
     if (suppressClick.current) { suppressClick.current = false; return; }
     if ((event.target as Element).closest(".hotspot-edit-control, .hotspot-edit-handle")) return;
-    if (event.detail > 1) return;
     if (addTimer.current != null) window.clearTimeout(addTimer.current);
     const point = norm(event.clientX, event.clientY);
     const index = selectedIndex;
@@ -269,6 +268,7 @@ export function HotspotEditOverlay({
       onClick={beginPolygonAdd}
       onDoubleClick={() => {
         if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
+        suppressClick.current = false;
         if (tool === "polygon") setTool("select");
       }}
     >
