@@ -1700,6 +1700,45 @@ fn subset_theme_fonts(
         })?;
         files.insert(path, subset);
     }
+    // Warn when custom player typefaces add more than ~2 MB to the bundle.
+    let mut choice_paths = std::collections::BTreeSet::new();
+    for choice in &theme.fonts.player_choices {
+        if let Some(spec) = font_spec_from_choice(choice) {
+            choice_paths.insert(spec.path);
+            for face in [spec.bold, spec.italic, spec.bold_italic]
+                .into_iter()
+                .flatten()
+            {
+                choice_paths.insert(face.path);
+            }
+        }
+    }
+    let choice_bytes: usize = choice_paths
+        .iter()
+        .filter_map(|path| files.get(path).map(Vec::len))
+        .sum();
+    if choice_bytes > 2 * 1024 * 1024 {
+        warnings.push(Issue {
+            severity: Severity::Warning,
+            kind: IssueKind::ThemeValue,
+            scene: None,
+            step: None,
+            field: "fonts.player_choices".into(),
+            params: [
+                ("field".to_string(), "fonts.player_choices".to_string()),
+                ("value".to_string(), choice_bytes.to_string()),
+                (
+                    "reason".to_string(),
+                    "player_font_size".to_string(),
+                ),
+            ]
+            .into(),
+            message: format!(
+                "Player font choices add {:.1} MB of font data; consider fewer choices or lighter fonts.",
+                choice_bytes as f64 / (1024.0 * 1024.0)
+            ),
+        });
+    }
     Ok(warnings)
 }
 

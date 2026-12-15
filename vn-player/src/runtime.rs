@@ -8850,4 +8850,36 @@ mod tests {
             "incoming sprite animation advances during scene transition"
         );
     }
+
+    #[test]
+    fn player_font_cycle_skips_fontless_choices_and_wraps() {
+        let mut theme = Theme::default();
+        theme.fonts.player_choices = vec![
+            vn_core::theme::PlayerFontChoice {
+                id: "default".into(),
+                label: "Default".into(),
+                ..Default::default()
+            },
+            vn_core::theme::PlayerFontChoice {
+                id: "reader".into(),
+                label: "Reader".into(),
+                path: Some("assets/fonts/reader.ttf".into()),
+                ..Default::default()
+            },
+            vn_core::theme::PlayerFontChoice {
+                id: "serif".into(),
+                label: "Serif".into(),
+                path: Some("assets/fonts/serif.ttf".into()),
+                ..Default::default()
+            },
+        ];
+        let mut settings = Settings::default();
+        assert_eq!(settings.player_font, None);
+        cycle_player_font(&mut settings, &theme);
+        assert_eq!(settings.player_font.as_deref(), Some("reader"));
+        cycle_player_font(&mut settings, &theme);
+        assert_eq!(settings.player_font.as_deref(), Some("serif"));
+        cycle_player_font(&mut settings, &theme);
+        assert_eq!(settings.player_font, None, "wraps back to role fonts");
+    }
 }
