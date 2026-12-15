@@ -112,6 +112,39 @@ describe("editor store", () => {
     expect(store.getState().error).toContain("disk full");
   });
 
+  it("keeps the original project open error text instead of classifying it as preview validation", async () => {
+    const client = api();
+    client.projectOpen = vi.fn(async () => {
+      throw {
+        code: "validation",
+        message: "theme.json: unknown field `foo` at line 3",
+      };
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("/tmp/broken");
+    expect(store.getState().snapshot).toBeNull();
+    expect(store.getState().error).toBe("theme.json: unknown field `foo` at line 3");
+    expect(store.getState().errorProblems).toBe(false);
+    expect(store.getState().errorPreviewSource).toBeNull();
+  });
+
+  it("startPreview validation errors point at Problems and keep their source", async () => {
+    const client = api();
+    client.previewStart = vi.fn(async () => {
+      throw {
+        code: "validation",
+        message: "preview validation failed",
+        issues: [{ severity: "error", kind: "theme_value", field: "title.x", message: "bad" }],
+      };
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    await store.getState().startPreview();
+    expect(store.getState().errorProblems).toBe(true);
+    expect(store.getState().errorPreviewSource).toBe("theme");
+    expect(store.getState().error).toContain("Theme has problems");
+  });
+
   it("shows a preview audio warning as a runtime warning", async () => {
     const store = createEditorStore(api());
     await store.getState().openPath("demo");

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Theme } from "../api/types";
 import { t } from "../i18n";
 import { useEditor } from "../store";
+import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import {
   PREVIEW_GAME_STATES,
   SUPPORTED_GAME_STATES,
@@ -35,7 +36,7 @@ export function ScreenPreview({
   const api = useEditor((state) => state.api);
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [ready, setReady] = useState(false);
   const [mock, setMock] = useState(false);
   const generation = useRef(0);
@@ -67,7 +68,7 @@ export function ScreenPreview({
           setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0`);
           setError(null);
         } catch (err) {
-          if (!cancelled) setError(String(err));
+          if (!cancelled) setError(err);
         }
       })();
     });
@@ -114,7 +115,7 @@ export function ScreenPreview({
           {t("preview.mockBadge")}
         </div>
       )}
-      {error && <div className="notice error">{error}</div>}
+      {error !== null && <PreviewErrorNotice error={error} className="error" testId="screen-preview-error" />}
       <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (
           <iframe

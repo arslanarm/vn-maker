@@ -672,19 +672,39 @@ export const mockApi: EditorApi = {
   },
   async previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; screens_json?: string | null; generation?: string }) {
     const gen = req.generation ? `&gen=${encodeURIComponent(req.generation)}` : "";
-    let project: { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> } | null = null;
-    let theme: { dialogue?: { mode?: string }; quick_bar?: { mode?: string } } | null = null;
+    let project: Project | null = null;
+    let theme: Theme | null = null;
+    let screens: Screens | null = null;
     try {
-      if (req.project_json) project = JSON.parse(req.project_json);
+      if (req.project_json) project = JSON.parse(req.project_json) as Project;
     } catch {
-      project = null;
+      fail("validation", "invalid project snapshot");
+    }
+    if (!project) fail("validation", "invalid project snapshot");
+    try {
+      if (req.theme_json && req.theme_json !== "null") theme = JSON.parse(req.theme_json) as Theme;
+    } catch {
+      fail("validation", "invalid theme snapshot");
     }
     try {
-      if (req.theme_json && req.theme_json !== "null") theme = JSON.parse(req.theme_json);
+      if (req.screens_json && req.screens_json !== "null") screens = JSON.parse(req.screens_json) as Screens;
     } catch {
-      theme = null;
+      fail("validation", "invalid screens snapshot");
     }
-    const scenes = Object.values(project?.scenes ?? {});
+    const report = await validate(project, theme, screens, snapshot?.assets ?? []);
+    const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
+      (issue) => issue.severity === "error",
+    );
+    if (errors.length > 0) {
+      throw {
+        code: "validation",
+        message: "preview validation failed",
+        issues: errors,
+      };
+    }
+    const typedProject = project as unknown as { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> };
+    const typedTheme = theme as unknown as { dialogue?: { mode?: string }; quick_bar?: { mode?: string } } | null;
+    const scenes = Object.values(typedProject.scenes ?? {});
     const hasChoice = scenes.some(
       (scene) =>
         scene.exit?.type === "choice" ||
@@ -693,8 +713,8 @@ export const mockApi: EditorApi = {
     const hasEnd = scenes.some(
       (scene) => scene.exit?.type === "end" || scene.exit?.type === "choice",
     );
-    const adv = theme?.dialogue?.mode === "adv";
-    const drawer = theme?.quick_bar?.mode === "drawer";
+    const adv = typedTheme?.dialogue?.mode === "adv";
+    const drawer = typedTheme?.quick_bar?.mode === "drawer";
     return {
       url:
         `/mock-player/index.html?still=1&audio=0${gen}` +

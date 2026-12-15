@@ -8,6 +8,7 @@ import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
+import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
@@ -56,7 +57,7 @@ export function StepPreview({
   const [fromState, setFromState] = useState<VisualStateAt | null>(null);
   const [slotUrls, setSlotUrls] = useState<Record<SlotId, string>>({ a: "", b: "" });
   const [visibleSlot, setVisibleSlot] = useState<SlotId>("a");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [playing, setPlaying] = useState(false);
   const [hotspotViewIndex, setHotspotViewIndex] = useState(0);
   const swapSupported = useRef(false);
@@ -371,7 +372,7 @@ export function StepPreview({
           if (!preloadSlot) sendStateTo(displayed);
         } catch (cause) {
           if (cancelled || generation.current !== seq) return;
-          setError(cause instanceof Error ? cause.message : String(cause));
+          setError(cause);
         }
       })();
     };
@@ -434,7 +435,7 @@ export function StepPreview({
       }, Math.max(150, duration + 250));
     } catch (cause) {
       setPlaying(false);
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(cause);
     }
   }
 
@@ -498,10 +499,8 @@ export function StepPreview({
               {t("preview.assumed", { assumed: stateAt.assumed.join("; ") })}
             </p>
           ) : null}
-          {error && (
-            <p className="error" role="alert" data-testid="preview-error">
-              {t("preview.error", { message: error })}
-            </p>
+          {error !== null && (
+            <PreviewErrorNotice error={error} testId="preview-error" />
           )}
           <div className="step-preview-stage" style={{ aspectRatio: ratio }}>
             {(["a", "b"] as const).map((slot) =>
