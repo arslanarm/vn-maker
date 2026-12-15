@@ -687,7 +687,36 @@ export const mockApi: EditorApi = {
   },
   async previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; generation?: string }) {
     const gen = req.generation ? `&gen=${encodeURIComponent(req.generation)}` : "";
-    return { url: `/mock-player/index.html?still=1&audio=0${gen}`, mock: true };
+    let project: { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> } | null = null;
+    let theme: { dialogue?: { mode?: string }; quick_bar?: { mode?: string } } | null = null;
+    try {
+      if (req.project_json) project = JSON.parse(req.project_json);
+    } catch {
+      project = null;
+    }
+    try {
+      if (req.theme_json && req.theme_json !== "null") theme = JSON.parse(req.theme_json);
+    } catch {
+      theme = null;
+    }
+    const scenes = Object.values(project?.scenes ?? {});
+    const hasChoice = scenes.some(
+      (scene) =>
+        scene.exit?.type === "choice" ||
+        (scene.steps ?? []).some((step) => step.type === "choice"),
+    );
+    const hasEnd = scenes.some(
+      (scene) => scene.exit?.type === "end" || scene.exit?.type === "choice",
+    );
+    const adv = theme?.dialogue?.mode === "adv";
+    const drawer = theme?.quick_bar?.mode === "drawer";
+    return {
+      url:
+        `/mock-player/index.html?still=1&audio=0${gen}` +
+        `&has_choice=${hasChoice ? 1 : 0}&has_end=${hasEnd ? 1 : 0}` +
+        `&adv=${adv ? 1 : 0}&drawer=${drawer ? 1 : 0}`,
+      mock: true,
+    };
   },
   async previewStillCleanup() {
     /* no filesystem/cache in the browser mock */

@@ -169,11 +169,6 @@ async fn run_loaded(
         Some(crate::preview::ScreenIntent::Show { screen, state, .. }) => Some((screen, state)),
         _ => None,
     };
-    if let Some((crate::preview::PreviewScreen::Game, Some(state))) = preview_screen {
-        if let Some(warning) = crate::preview::unsupported_state_warning(state) {
-            eprintln!("{warning}");
-        }
-    }
     let store = if preview_screen.is_some() {
         Store::preview()
     } else {
@@ -198,6 +193,25 @@ async fn run_loaded(
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
+
+    let game_preview_setup = match preview_screen {
+        Some((crate::preview::PreviewScreen::Game, state)) => {
+            let state = crate::preview_states::PreviewGameState::from(
+                state.unwrap_or(crate::preview::PreviewState::Normal),
+            );
+            match crate::preview_states::setup_for_state(project, state) {
+                Ok(setup) => Some(setup),
+                Err(message) => {
+                    error_screen(&message).await;
+                    return;
+                }
+            }
+        }
+        _ => None,
+    };
+    if let Some(setup) = &game_preview_setup {
+        persistent.settings.skip_unread = setup.skip_unread;
+    }
 
     let start_scene = match preview_screen {
         Some((crate::preview::PreviewScreen::Game, _)) => {
@@ -230,11 +244,10 @@ async fn run_loaded(
     let mut layout = UiLayout::new(&theme, screen_width(), screen_height());
     let mut ui = Ui::new(screen_width());
     ui.has_quick_save = match preview_screen {
-        Some((
-            crate::preview::PreviewScreen::Game,
-            Some(crate::preview::PreviewState::NoQuicksave),
-        )) => false,
-        Some((crate::preview::PreviewScreen::Game, _)) => true,
+        Some((crate::preview::PreviewScreen::Game, _)) => game_preview_setup
+            .as_ref()
+            .map(|setup| setup.quick_save_exists)
+            .unwrap_or(true),
         _ => store.load_quick().is_some(),
     };
     ui.has_any_save = matches!(
@@ -246,7 +259,19 @@ async fn run_loaded(
     } else {
         AnimPhase::Running
     });
-    if start_scene.is_some() && crate::preview::still() {
+    if let Some(setup) = game_preview_setup.as_ref() {
+        match story_from_preview_setup(project, setup, &fonts, &theme, &layout) {
+            Ok((next, screen)) => {
+                story = next;
+                ui.story_screen = screen;
+            }
+            Err(error) => {
+                error_screen(&error).await;
+                return;
+            }
+        }
+        camera_snap(story.visual().camera);
+    } else if start_scene.is_some() && crate::preview::still() {
         match still_story_at(
             project,
             start_scene.as_deref().unwrap_or_default(),
@@ -4421,6 +4446,38 @@ fn still_story_at<'a>(
         .map_err(|error| error.to_string())?
         .with_transition_defaults(&theme.transitions);
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
+    Ok((story, screen))
+}
+
+/// Build the frozen story + screen for an in-game preview state from the pure
+/// `preview_states` setup (first line, first choice, end, or backlog/skip
+/// variants) without touching storage.
+fn story_from_preview_setup<'a>(
+    project: &'a vn_core::Project,
+    setup: &crate::preview_states::PreviewStorySetup,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<(Story<'a>, StoryScreen), String> {
+    use crate::preview_states::PreviewFrame;
+    let story = Story::from_state(project, setup.state.clone())
+        .map_err(|error| error.to_string())?
+        .with_transition_defaults(&theme.transitions);
+    let screen = match &setup.frame {
+        PreviewFrame::Line(line) => {
+            let mut screen = make_still_screen(Some((**line).clone()), None, fonts, theme, layout);
+            if let StoryScreen::Line(dialogue) = &mut screen {
+                dialogue.was_seen = setup.line_seen;
+            }
+            screen
+        }
+        PreviewFrame::Choice(options) => {
+            make_still_screen(None, Some(options.clone()), fonts, theme, layout)
+        }
+        PreviewFrame::End { stuck } => StoryScreen::End {
+            stuck: stuck.clone(),
+        },
+    };
     Ok((story, screen))
 }
 

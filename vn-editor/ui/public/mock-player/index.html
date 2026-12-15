@@ -572,6 +572,10 @@
         const screen = params.get("screen");
         if (!screen) return;
         const state = params.get("state") || "normal";
+        const hasChoice = params.get("has_choice") !== "0";
+        const hasEnd = params.get("has_end") !== "0";
+        const adv = params.get("adv") === "1";
+        const drawer = params.get("drawer") === "1";
         const stage = document.getElementById("still-stage");
         const box = "max-width:900px;margin:auto;padding:24px;color:#e7eefc;font:16px system-ui,sans-serif;text-align:center";
         const btn = "display:inline-block;margin:8px 12px;padding:8px 18px;border:1px solid #6f8fc9;border-radius:8px;background:#1b2740;color:#fff";
@@ -590,9 +594,37 @@
           html = `<div style="${box}"><h2>Help</h2><div style="${panel}"><p><b>Controls</b></p><p>Click or Space — next line</p><p>Esc — menu</p><p>PageUp — rollback</p></div></div>`;
         } else if (screen === "splash") {
           html = `<div style="${box};padding-top:220px"><h1>Studio</h1><p style="color:#9fb4d8">A sample splash screen</p></div>`;
+        } else if (screen === "game" && state === "choice" && !hasChoice) {
+          html = `<div style="${box};padding-top:220px"><h2>This project has no choice to preview</h2></div>`;
+        } else if (screen === "game" && state === "end" && !hasEnd) {
+          html = `<div style="${box};padding-top:220px"><h2>This project has no end to preview</h2></div>`;
+        } else if (screen === "game") {
+          const items = ["Backlog", "Skip", "Auto", "Save", "Load", "Quick save", "Quick load", "Settings"];
+          const disabled = {
+            normal: [],
+            no_quicksave: ["Quick load"],
+            choice: ["Skip", "Auto"],
+            end: ["Skip", "Auto", "Save", "Quick save"],
+            empty_backlog: ["Backlog"],
+            nothing_to_skip: ["Skip"],
+          }[state] || [];
+          const itemStyle = (label) =>
+            `padding:5px 9px;margin:3px;border:1px solid #4a5b7a;border-radius:6px;display:inline-block;${disabled.includes(label) ? "opacity:.38;text-decoration:line-through" : ""}`;
+          const line = state === "choice"
+            ? `<div style="${panel};font-size:22px;text-align:center">Выберите вариант</div><div style="text-align:center"><span style="${btn}">Say hello</span><span style="${btn}">好的 — уйти</span></div>`
+            : state === "end"
+              ? `<div style="font-size:42px;font-weight:700;text-align:center;margin:80px 0 140px;color:#fff">The End</div>`
+              : `<div style="${panel};color:#fff;font-size:20px"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div>`;
+          const drawerHtml = drawer
+            ? `<div style="position:absolute;right:0;top:0;bottom:0;width:210px;box-sizing:border-box;padding:14px;background:#1b2334;color:#fff;box-shadow:-4px 0 14px rgba(0,0,0,.4)"><b>MENU</b><div style="margin-top:8px">${items.map((item) => `<div style="margin:5px 0;${itemStyle(item)}">${item}</div>`).join("")}</div></div>`
+            : "";
+          const barHtml = drawer
+            ? ""
+            : `<div style="position:absolute;left:0;right:0;bottom:0;padding:8px;text-align:center;background:rgba(10,14,26,.78);color:#e7eefc;font:13px system-ui">${items.map((item) => `<span style="display:inline-block;${itemStyle(item)}">${item}</span>`).join("")}</div>`;
+          const background = adv ? "linear-gradient(#111827,#2a1c2c)" : "linear-gradient(#6f9ed8,#cfe4f7)";
+          html = `<div style="position:absolute;inset:0;background:${background}"></div>${line}${drawerHtml}${barHtml}`;
         } else {
-          const quick = state === "no_quicksave" ? "Backlog · Skip · Auto · Save · Load · Settings" : "Backlog · Skip · Auto · Save · Load · Quick save · Quick load · Settings";
-          html = `<div style="position:absolute;inset:0;background:linear-gradient(#6f9ed8,#cfe4f7)"></div><div style="position:absolute;left:6%;right:6%;bottom:5%;padding:18px 22px;background:rgba(8,10,18,.9);border:2px solid #7896d2;border-radius:10px;color:#fff;font:20px/1.4 system-ui"><b>Анна</b><div>Ничего не случилось. Просто тихий вечер на крыше.</div></div><div style="position:absolute;left:0;right:0;bottom:0;padding:8px;text-align:center;background:rgba(10,14,26,.75);color:#e7eefc;font:13px system-ui">${quick}</div>`;
+          html = `<div style="${box};padding-top:220px"><h2>Unknown screen</h2></div>`;
         }
         stage.innerHTML = html;
         stage.style.display = "block";
