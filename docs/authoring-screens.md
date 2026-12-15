@@ -251,3 +251,31 @@ content and is not translated by the editor.
 ## Editor Screens workspace (Design)
 
 The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms below). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots.
+
+## Design forms (Screens workspace)
+
+The Screens workspace has **Design** and **Content** modes. The Design forms for
+these theme blocks live in the Settings, Save slots and Fonts sections and update
+the real player preview (Settings / Load) through the same debounced preview as
+the rest of the theme:
+
+- **Options layout** (`options.tabs`, `options.groups`): tab orientation, style
+  variant, gap, tabs (id + `label_key`, add/remove/reorder) and setting groups
+  (id, tab, column 0/1, `title_key`, ordered built-in settings picked from the
+  14 options — no free text). Validator warnings/errors for omitted settings,
+  duplicate/unknown ids, empty tabs and unknown tabs show inline. "Use default
+  layout" removes the `options` section.
+- **Save / Load** (`save_slots`): pages enabled, manual pages 1..10, page arrow
+  variant, page labels and included page kinds; slots per page columns 1..3 ×
+  rows 1..6; grid columns/rows/gaps/alignment; card background, opacity, border,
+  padding, card image + 9-slice, thumbnail size/fit and frame image + 9-slice.
+  The form shows the manual slot total, the thumbnail limit (large ≤ 16 slots,
+  small/off ≤ 60) and the §5.3 web storage estimate next to the pages controls;
+  validator limit errors appear inline.
+- **Player font choices** (`fonts.player_choices`, at most 3): id, label, font
+  file and licence file pickers, roles and optional bold/italic faces. Licence
+  and font-path issues from the validator appear inline, and the hint mentions
+  the export warning above 2 MB of added font data.
+
+Each block has a reset action (options to the default layout, save slots and
+player choices to their defaults); the section reset also clears these blocks.
