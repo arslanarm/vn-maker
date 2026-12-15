@@ -199,7 +199,18 @@
       "master_volume": "Общая громкость",
       "voice_volume": "Громкость голоса",
       "mute_all": "Заглушить всё",
-      "typeface": "Шрифт"
+      "typeface": "Шрифт",
+      "fullscreen": "Полный экран",
+      "skip_after_choices": "Пропускать после выборов",
+      "reduce_motion": "Уменьшить движение",
+      "text_scale": "Масштаб текста",
+      "options_toggle": "Переключатели",
+      "options_text": "Текст",
+      "options_volume": "Звук",
+      "group_display": "Отображение",
+      "group_text": "Текст",
+      "group_accessibility": "Доступность",
+      "group_volume": "Громкость"
     },
     "toasts": {
       "quick_saved": "Быстро сохранено",
