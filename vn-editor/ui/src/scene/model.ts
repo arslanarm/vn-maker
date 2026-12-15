@@ -46,6 +46,7 @@ export const STEP_TYPES: { type: StepType; label: string }[] = [
   { type: "scene_effect", label: "Scene effect" },
   { type: "insert_show", label: "Show insert" },
   { type: "insert_hide", label: "Hide insert" },
+  { type: "hotspots", label: "Hotspots" },
 ];
 
 export function stepKindKey(type: StepType): MessageKey {
@@ -354,6 +355,12 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
       return `${step.insert || "?"} · ${step.style || "default"}`;
     case "insert_hide":
       return step.insert || "?";
+    case "hotspots": {
+      const count = step.views?.length
+        ? step.views.reduce((total, view) => total + view.hotspots.length, 0)
+        : step.hotspots?.length ?? 0;
+      return `${count} · ${step.complete ?? "manual"}`;
+    }
     case "set":
       {
         const variable = variables.find((item) => item.id === step.variable);
@@ -366,7 +373,7 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
         return `${step.variable || "?"} = ${value}`;
       }
     default:
-      return t(stepKindKey(step.type));
+      return "";
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
 import { t } from "../i18n";
 import { themePathLabel, themeWord } from "../theme/labels";
@@ -165,6 +165,11 @@ export function ThemeScreen() {
                       />
                     )}
                   </>
+                ) : group.id === "hotspots_captions" ? (
+                  <>
+                    <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
+                    <GroupFields paths={fields} ctx={ctx} />
+                  </>
                 ) : (
                   <GroupFields paths={fields} ctx={ctx} />
                 )}
@@ -196,46 +201,82 @@ interface RenderContext {
   reset: (path: string) => void;
 }
 
+const HOTSPOT_SECTIONS: Record<string, string> = {
+  highlight: "hotspots.section.highlight",
+  focus: "hotspots.section.focus",
+  visited: "hotspots.section.visited",
+  tooltip: "hotspots.section.tooltip",
+  dialogue: "hotspots.section.dialogue",
+  progress: "hotspots.section.progress",
+  outline: "hotspots.section.outline",
+  hint_button: "hotspots.section.hintButton",
+  nav_arrows: "hotspots.section.navArrows",
+  appear_transition: "hotspots.section.appearTransition",
+  hover_transition: "hotspots.section.hoverTransition",
+  view_transition: "hotspots.section.viewTransition",
+};
+
+function sectionTitle(path: string): string | null {
+  if (path.startsWith("hotspots.")) {
+    const key = path.slice("hotspots.".length).split(".")[0];
+    const labelKey = HOTSPOT_SECTIONS[key];
+    return labelKey ? t(labelKey as Parameters<typeof t>[0]) : null;
+  }
+  if (path.startsWith("captions.")) return t("hotspots.captionStyles");
+  return null;
+}
+
 function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
   const handled = new Set<string>();
+  let lastSection: string | null = null;
   return (
     <>
       {paths.map((path) => {
         if (handled.has(path)) return null;
         const value = getPath(ctx.theme, path);
+        const section = sectionTitle(path);
+        const heading =
+          section && section !== lastSection ? (
+            <span className="theme-subtitle theme-subsection" data-section-title={section}>{section}</span>
+          ) : null;
+        if (section) lastSection = section;
 
         if (path === "dialogue.typewriter_sound") {
           handled.add(path);
           return (
-            <TypewriterEditor
-              key={path}
-              value={value}
-              assets={ctx.assets}
-              onChange={(next) => ctx.change(path, next)}
-              onReset={() => ctx.reset(path)}
-            />
+            <Fragment key={path}>
+              {heading}
+              <TypewriterEditor
+                value={value}
+                assets={ctx.assets}
+                onChange={(next) => ctx.change(path, next)}
+                onReset={() => ctx.reset(path)}
+              />
+            </Fragment>
           );
         }
         if (path.endsWith(".buttons")) {
           handled.add(path);
-          return <ButtonsEditor key={path} path={path} items={value ?? []} ctx={ctx} />;
+          return <Fragment key={path}>{heading}<ButtonsEditor path={path} items={value ?? []} ctx={ctx} /></Fragment>;
         }
 
         const composite = compositeFor(path, ctx.theme);
         if (composite) {
           composite.paths.forEach((item) => handled.add(item));
-          return <CompositeControl key={path} composite={composite} ctx={ctx} />;
+          return <Fragment key={path}>{heading}<CompositeControl composite={composite} ctx={ctx} /></Fragment>;
         }
 
         handled.add(path);
         return (
-          <Field
-            key={path}
-            path={path}
-            label={themePathLabel(path)}
-            value={value}
-            ctx={ctx}
-          />
+          <Fragment key={path}>
+            {heading}
+            <Field
+              path={path}
+              label={themePathLabel(path)}
+              value={value}
+              ctx={ctx}
+            />
+          </Fragment>
         );
       })}
     </>
@@ -557,6 +598,195 @@ function AssetControl({
   );
 }
 
+function HotspotThemeExtras({
+  theme,
+  assets,
+  onChange,
+}: {
+  theme: Theme;
+  assets: AssetEntry[];
+  onChange: (path: string, value: unknown) => void;
+}) {
+  const hotspots = (theme.hotspots ?? {}) as Record<string, any>;
+  const captions = (theme.captions ?? {}) as { styles?: Record<string, any> };
+  const styles = captions.styles ?? {};
+  const styleIds = Object.keys(styles);
+  const [selectedStyle, setSelectedStyle] = useState(styleIds.includes("default") ? "default" : styleIds[0] ?? "default");
+  const activeId = styleIds.includes(selectedStyle) ? selectedStyle : styleIds[0] ?? "default";
+  const activeStyle = styles[activeId] ?? null;
+  const examineReturn = hotspots.examine_camera_return_transition ?? "none";
+  function setStyles(nextStyles: Record<string, any>) {
+    onChange("captions", { ...(theme.captions ?? {}), styles: nextStyles });
+  }
+  function updateStyle(nextStyle: Record<string, any>) {
+    setStyles({ ...styles, [activeId]: nextStyle });
+  }
+  function addCaptionStyle() {
+    if (styles.default) return;
+    // Mirrors core CaptionStyle::default(): no frame until explicitly added.
+    setStyles({
+      ...styles,
+      default: {
+        font: "dialogue",
+        size: 32,
+        color: "#ffffff",
+        letter_spacing: 0,
+        line_spacing: 0,
+        position: { x: 0.5, y: 0.5 },
+        max_width: 0.8,
+        max_height: 0.4,
+        align: "center",
+      },
+    });
+    setSelectedStyle("default");
+  }
+  function defaultFrame(): Record<string, any> {
+    return {
+      image: null,
+      mode: "nine_slice",
+      slice: { left: 24, right: 24, top: 24, bottom: 24, scale: 1 },
+      padding: { left: 48, top: 28, right: 48, bottom: 28 },
+      opacity: 0,
+      color: null,
+    };
+  }
+  return (
+    <div className="theme-group" data-testid="hotspot-theme-extras">
+      <span className="theme-subtitle">{t("hotspots.themeTitle")}</span>
+      <label className="theme-field" data-theme-path="hotspots.examine_camera_return_transition">
+        <span>{t("hotspots.examineCameraReturn")}</span>
+        <div className="theme-control">
+          <select
+            aria-label={t("hotspots.examineCameraReturn")}
+            value={examineReturn}
+            onChange={(event) => onChange("hotspots.examine_camera_return_transition", event.target.value)}
+          >
+            <option value="none">{t("hotspots.examineReturnNone")}</option>
+            <option value="slide">{t("hotspots.examineReturnSlide")}</option>
+          </select>
+        </div>
+      </label>
+      <label className="theme-field" data-theme-path="hotspots.dialogue">
+        <span>{t("hotspots.dialogueTheme")}</span>
+        <div className="theme-control">
+          <select
+            aria-label={t("hotspots.dialogueTheme")}
+            value={hotspots.dialogue ?? "hidden"}
+            onChange={(event) => onChange("hotspots.dialogue", event.target.value)}
+          >
+            <option value="hidden">{t("hotspots.dialogueHidden")}</option>
+            <option value="keep">{t("hotspots.dialogueKeep")}</option>
+          </select>
+        </div>
+      </label>
+      <span className="theme-subtitle">{t("hotspots.navArrows")}</span>
+      <div className="row">
+        {(["left", "right", "up", "down"] as const).map((side) => {
+          const arrows = (hotspots.nav_arrows ?? {}) as Record<string, any>;
+          const present = arrows[side] != null;
+          return (
+            <button
+              key={side}
+              type="button"
+              className="small"
+              aria-label={t("hotspots.navArrowToggle", { side })}
+              onClick={() => {
+                const next = { ...arrows };
+                if (present) delete next[side];
+                else next[side] = { position: { x: side === "left" ? 0.06 : side === "right" ? 0.94 : 0.5, y: side === "up" ? 0.08 : side === "down" ? 0.92 : 0.5 }, size: 48, opacity: 1, visible: "auto", image: null };
+                onChange("hotspots", { ...(theme.hotspots ?? {}), nav_arrows: next });
+              }}
+            >
+              {present ? "✓ " : "+ "}{side}
+            </button>
+          );
+        })}
+      </div>
+      <span className="theme-subtitle">{t("hotspots.captionStyles")}</span>
+      <div className="row">
+        <label className="theme-field">
+          <span>{t("hotspots.captionStyle")}</span>
+          <div className="theme-control">
+            <select
+              aria-label={t("hotspots.captionStyle")}
+              value={activeId}
+              disabled={styleIds.length === 0}
+              onChange={(event) => setSelectedStyle(event.target.value)}
+            >
+              {styleIds.length === 0 && <option value="default">{t("common.none")}</option>}
+              {styleIds.map((id) => <option key={id} value={id}>{id}</option>)}
+            </select>
+          </div>
+        </label>
+        {!styles.default && (
+          <button type="button" className="small" onClick={addCaptionStyle}>{t("hotspots.addCaptionStyle")}</button>
+        )}
+      </div>
+      {activeStyle && (
+        <div className="theme-subgroup" data-theme-path={`captions.styles.${activeId}`}>
+          {!activeStyle.frame ? (
+            <button
+              type="button"
+              className="small"
+              onClick={() => updateStyle({ ...activeStyle, frame: defaultFrame() })}
+            >
+              {t("hotspots.addCaptionFrame")}
+            </button>
+          ) : (
+            <>
+              <AssetPicker
+                label={t("hotspots.captionFrameImage")}
+                kind="image"
+                assets={assets}
+                value={activeStyle.frame.image ?? null}
+                field={`captions.styles.${activeId}.frame.image`}
+                allowEmpty
+                onChange={(image) => {
+                  if (image) {
+                    updateStyle({ ...activeStyle, frame: { ...(activeStyle.frame ?? defaultFrame()), image } });
+                  } else {
+                    const next = { ...activeStyle };
+                    delete next.frame;
+                    updateStyle(next);
+                  }
+                }}
+              />
+              <label className="theme-field">
+                <span>{t("hotspots.captionFrameMode")}</span>
+                <div className="theme-control">
+                  <select
+                    aria-label={t("hotspots.captionFrameMode")}
+                    value={activeStyle.frame.mode ?? "nine_slice"}
+                    onChange={(event) => updateStyle({
+                      ...activeStyle,
+                      frame: { ...activeStyle.frame, mode: event.target.value },
+                    })}
+                  >
+                    <option value="nine_slice">nine_slice</option>
+                    <option value="fit">fit</option>
+                    <option value="stretch">stretch</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      const next = { ...activeStyle };
+                      delete next.frame;
+                      updateStyle(next);
+                    }}
+                  >
+                    {t("common.remove")}
+                  </button>
+                </div>
+              </label>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TypewriterEditor({
   value,
   assets,
@@ -662,7 +892,7 @@ function TypewriterEditor({
 }
 
 const TITLE_ACTIONS = ["new_game", "continue", "load", "settings", "quit"];
-const QUICK_ACTIONS = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"];
+const QUICK_ACTIONS = ["back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings", "show_hotspots", "hint"];
 
 function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: RenderContext }) {
   const actions = path.startsWith("title.") ? TITLE_ACTIONS : QUICK_ACTIONS;
@@ -742,7 +972,7 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
   const subtitleStyle = theme.title?.subtitle_text ?? {};
   const subtitle = theme.strings?.title?.subtitle ?? "VN-Maker";
   const opacity = Math.round((box.opacity ?? 0.88) * 255).toString(16).padStart(2, "0");
-  const quickLabels = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map(themeWord);
+  const quickLabels = ["back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map(themeWord);
   const showTitle = mode === "title";
   const showChoices = mode === "choices";
   const showMenu = mode === "menus" || mode === "controls" || mode === "saves";

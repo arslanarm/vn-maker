@@ -151,6 +151,12 @@ pub fn resolve_transition(
     vn_core::transitions::resolve(&[patch], Some(theme_default))
 }
 
+/// Story UI (dialogue/choice/end/typewriter) is hidden while any blocking
+/// scene/background transition runs; the story advances only after it ends.
+pub fn transition_hides_story_ui(scene_active: bool, bg_active: bool) -> bool {
+    scene_active || bg_active
+}
+
 /// Whether transition RTs can be allocated for this frame.
 pub fn world_rt_available(width: f32, height: f32, disabled_by_env: bool) -> bool {
     !disabled_by_env && width.is_finite() && height.is_finite() && width >= 2.0 && height >= 2.0
@@ -361,6 +367,14 @@ mod tests {
         );
         assert_eq!(z.new_alpha, 1.0);
         assert!((z.new_scale - 1.04).abs() < 1e-5);
+    }
+
+    #[test]
+    fn pump_stall_hides_ui_and_typewriter_until_transition_ends() {
+        assert!(!transition_hides_story_ui(false, false));
+        assert!(transition_hides_story_ui(true, false));
+        assert!(transition_hides_story_ui(false, true));
+        assert!(transition_hides_story_ui(true, true));
     }
 
     #[test]

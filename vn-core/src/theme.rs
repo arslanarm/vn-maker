@@ -1341,6 +1341,7 @@ pub enum QuickPosition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QuickAction {
+    Back,
     Backlog,
     Skip,
     Auto,
@@ -2565,6 +2566,7 @@ impl Default for MenuStrings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct QuickStrings {
+    pub back: String,
     pub backlog: String,
     pub skip: String,
     pub auto: String,
@@ -2581,6 +2583,7 @@ pub struct QuickStrings {
 impl Default for QuickStrings {
     fn default() -> Self {
         QuickStrings {
+            back: "Back".into(),
             backlog: "Backlog".into(),
             skip: "Skip".into(),
             auto: "Auto".into(),
@@ -2624,6 +2627,8 @@ impl Default for Headings {
 #[serde(default, deny_unknown_fields)]
 pub struct SettingsStrings {
     pub text_speed: String,
+    /// Shown at the top of the text-speed slider (instant reveal).
+    pub instant: String,
     pub auto_advance: String,
     pub auto_delay: String,
     pub skip_unread: String,
@@ -2656,6 +2661,7 @@ impl Default for SettingsStrings {
     fn default() -> Self {
         SettingsStrings {
             text_speed: "Text speed".into(),
+            instant: "Instant".into(),
             auto_advance: "Auto-advance".into(),
             auto_delay: "Auto delay".into(),
             skip_unread: "Skip unread".into(),
@@ -4155,6 +4161,7 @@ impl<'a> Validator<'a> {
             ("headings.backlog", &strings.headings.backlog),
             ("headings.the_end", &strings.headings.the_end),
             ("settings.text_speed", &strings.settings.text_speed),
+            ("settings.instant", &strings.settings.instant),
             ("settings.auto_advance", &strings.settings.auto_advance),
             ("settings.auto_delay", &strings.settings.auto_delay),
             ("settings.skip_unread", &strings.settings.skip_unread),

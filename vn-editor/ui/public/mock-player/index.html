@@ -30,6 +30,20 @@
       #still-stage .still-speaker { font-weight: 700; margin-right: 10px; }
       #still-stage .still-choices { position: absolute; left: 20%; right: 20%; top: 45%; display: grid; gap: 8px; }
       #still-stage .still-choices div { background: #141a28; border: 2px solid #50648c; padding: 8px; text-align: center; }
+      #still-stage .still-hotspots { position: absolute; inset: 0; pointer-events: none; }
+      #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
+      #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
+      #still-stage .still-hotspot.visited { opacity: .45; border-style: solid; }
+      #still-stage .still-hotspots.show-all .still-hotspot { background: rgba(120, 180, 255, .3); border-color: #9fc3ff; }
+      #still-stage .still-hotspot.selected { border-color: #ffd166; }
+      #still-stage .still-hotspot.hint { background: rgba(255, 200, 60, .5); box-shadow: 0 0 0 3px rgba(255, 220, 120, .8); }
+      #still-stage .still-hotspot-point { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #ffd166; border: 1px solid #5a4100; pointer-events: auto; cursor: grab; }
+      #still-stage .still-nav-arrow { position: absolute; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #9fc3ff; background: rgba(20, 30, 50, .8); color: #fff; font-size: 18px; cursor: pointer; pointer-events: auto; z-index: 6; }
+      #still-stage .still-nav-arrow[data-nav="left"] { left: 2%; top: 50%; transform: translateY(-50%); }
+      #still-stage .still-nav-arrow[data-nav="right"] { right: 2%; top: 50%; transform: translateY(-50%); }
+      #still-stage .still-nav-arrow[data-nav="up"] { left: 50%; top: 2%; transform: translateX(-50%); }
+      #still-stage .still-nav-arrow[data-nav="down"] { left: 50%; bottom: 2%; transform: translateX(-50%); }
+      #still-stage .still-hint-btn { position: absolute; right: 2%; top: 2%; width: 28px; height: 28px; border-radius: 50%; pointer-events: auto; z-index: 7; background: #223350; color: #fff; border: 1px solid #9fc3ff; cursor: pointer; }
     </style>
   </head>
   <body>
@@ -50,6 +64,7 @@
         <div class="still-bg-tint" id="still-bg-tint"></div>
         <div id="still-sprites"></div>
         <div class="still-inserts" id="still-inserts"></div>
+        <div id="still-hotspots" class="still-hotspots"></div>
         <div id="still-choices" class="still-choices"></div>
         <div class="still-line" id="still-line"></div>
       </div>
@@ -99,6 +114,7 @@
       const sprites = document.getElementById("still-sprites");
       const bgTint = document.getElementById("still-bg-tint");
       const inserts = document.getElementById("still-inserts");
+      const hotspotsLayer = document.getElementById("still-hotspots");
       const line = document.getElementById("still-line");
       const choices = document.getElementById("still-choices");
       let currentState = null;
@@ -336,6 +352,76 @@
             inserts.appendChild(el);
           }
         }
+        if (hotspotsLayer) {
+          hotspotsLayer.innerHTML = "";
+          hotspotsLayer.classList.toggle("show-all", Boolean(window.__vnShowAll));
+          const list = state.hotspots || [];
+          list.forEach((hotspot) => {
+            if (!hotspot.area) return;
+            const el = document.createElement("button");
+            el.type = "button";
+            el.className = "still-hotspot";
+            el.dataset.hotspot = hotspot.id;
+            el.title = hotspot.tooltip || hotspot.id;
+            el.setAttribute("aria-label", hotspot.tooltip || hotspot.id);
+            el.style.cursor = hotspot.cursor || "pointer";
+            if (hotspot.area.kind === "rect") {
+              el.style.left = hotspot.area.x * 100 + "%";
+              el.style.top = hotspot.area.y * 100 + "%";
+              el.style.width = hotspot.area.w * 100 + "%";
+              el.style.height = hotspot.area.h * 100 + "%";
+            } else if (Array.isArray(hotspot.area.points)) {
+              const xs = hotspot.area.points.map((p) => Number(p.x) * 100);
+              const ys = hotspot.area.points.map((p) => Number(p.y) * 100);
+              const left = Math.min(...xs), top = Math.min(...ys);
+              el.style.left = left + "%";
+              el.style.top = top + "%";
+              el.style.width = Math.max(1, Math.max(...xs) - left) + "%";
+              el.style.height = Math.max(1, Math.max(...ys) - top) + "%";
+              el.style.clipPath = "polygon(" + hotspot.area.points.map((p) => `${(Number(p.x) * 100 - left) / Math.max(1, Math.max(...xs) - left) * 100}% ${(Number(p.y) * 100 - top) / Math.max(1, Math.max(...ys) - top) * 100}%`).join(", ") + ")";
+            }
+            el.onclick = () => {
+              el.classList.toggle("visited");
+              if (hotspot.once) el.hidden = true;
+            };
+            hotspotsLayer.appendChild(el);
+          });
+          const nav = state.hotspotNav || null;
+          if (nav) {
+            const glyphs = { left: "←", right: "→", up: "↑", down: "↓" };
+            for (const side of ["left", "right", "up", "down"]) {
+              if (!nav[side]) continue;
+              const arrow = document.createElement("button");
+              arrow.type = "button";
+              arrow.className = "still-nav-arrow";
+              arrow.dataset.nav = side;
+              arrow.setAttribute("aria-label", "nav " + side + " to " + nav[side]);
+              arrow.textContent = glyphs[side];
+              arrow.onclick = (event) => {
+                event.stopPropagation();
+                window.parent.postMessage({ type: "hotspot_nav", direction: side }, "*");
+              };
+              hotspotsLayer.appendChild(arrow);
+            }
+          }
+          if (list.length > 0) {
+            const hint = document.createElement("button");
+            hint.type = "button";
+            hint.className = "still-hint-btn";
+            hint.textContent = "?";
+            hint.setAttribute("aria-label", "Show hint");
+            hint.onclick = (event) => {
+              event.stopPropagation();
+              const buttons = Array.from(hotspotsLayer.querySelectorAll(".still-hotspot"));
+              let target = buttons.find((btn) => !btn.classList.contains("visited") && !btn.hidden) || buttons[0];
+              if (!target) return;
+              buttons.forEach((btn) => btn.classList.remove("hint"));
+              target.classList.add("hint");
+              setTimeout(() => target.classList.remove("hint"), 1800);
+            };
+            hotspotsLayer.appendChild(hint);
+          }
+        }
         if (state.line) {
           line.hidden = false;
           const caption = state.line.presentation === "caption";
@@ -407,6 +493,20 @@
         requestAnimationFrame(frame);
       }
 
+      window.addEventListener("keydown", function (event) {
+        if (event.code === "Space" && !["INPUT", "TEXTAREA", "SELECT"].includes((event.target || {}).tagName || "")) {
+          window.__vnShowAll = true;
+          const layer = document.getElementById("still-hotspots");
+          if (layer) layer.classList.add("show-all");
+        }
+      });
+      window.addEventListener("keyup", function (event) {
+        if (event.code === "Space") {
+          window.__vnShowAll = false;
+          const layer = document.getElementById("still-hotspots");
+          if (layer) layer.classList.remove("show-all");
+        }
+      });
       window.addEventListener("message", function (event) {
         const data = event.data || {};
         if (data.type === "show_state") {

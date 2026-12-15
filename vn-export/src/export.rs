@@ -1218,11 +1218,12 @@ struct FontChunk {
     text: String,
 }
 
-fn style_label(style: &str) -> &str {
-    if style == "bold_italic" {
-        "bold italic"
-    } else {
-        style
+fn style_label(style: &str) -> &'static str {
+    match style {
+        "bold" => "bold",
+        "italic" => "italic",
+        "bold_italic" => "bold italic",
+        _ => "bold",
     }
 }
 
@@ -1493,6 +1494,7 @@ fn subset_theme_fonts(
     // Per font/face coverage: route each run by {font=...} and bold/italic.
     let mut coverage: BTreeMap<String, (BTreeSet<String>, String)> = BTreeMap::new();
     let mut faux: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut builtin_faux: BTreeSet<(String, String)> = BTreeSet::new();
     for chunk in &chunks {
         if chunk.text.is_empty() {
             continue;
@@ -1504,6 +1506,16 @@ fn subset_theme_fonts(
         let mut targets: Vec<(vn_core::theme::FontSpec, String)> = Vec::new();
         if let Some(spec) = role_spec(requested) {
             targets.push((spec, requested.to_string()));
+        } else if matches!(requested, "dialogue" | "name" | "ui") {
+            let style_key = match (chunk.bold, chunk.italic) {
+                (true, true) => Some("bold_italic"),
+                (true, false) => Some("bold"),
+                (false, true) => Some("italic"),
+                (false, false) => None,
+            };
+            if let Some(style_key) = style_key {
+                builtin_faux.insert((requested.to_string(), style_key.to_string()));
+            }
         }
         if matches!(requested, "dialogue" | "name" | "ui") {
             for choice in &theme.fonts.player_choices {
@@ -1546,6 +1558,26 @@ fn subset_theme_fonts(
     }
 
     let mut warnings = Vec::new();
+    for (role, style) in builtin_faux {
+        let label = style_label(&style);
+        warnings.push(Issue {
+            severity: Severity::Warning,
+            kind: IssueKind::FontFallback,
+            scene: None,
+            step: None,
+            field: "fonts".into(),
+            params: [
+                ("field".to_string(), "fonts".to_string()),
+                ("value".to_string(), role.clone()),
+                ("reason".to_string(), "faux_builtin".to_string()),
+                ("style".to_string(), style),
+            ]
+            .into(),
+            message: format!(
+                "Built-in {role} font has no {label} face; faux {label} will be used."
+            ),
+        });
+    }
     for (path, style) in faux {
         warnings.push(Issue {
             severity: Severity::Warning,

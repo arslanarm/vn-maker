@@ -7,6 +7,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+#[path = "rollback.rs"]
+mod rollback;
+
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
@@ -126,6 +129,7 @@ async fn run_loaded(
         &project.meta.title,
     );
     let mut persistent = store.load_persistent();
+    persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
 
     let sounds = load_audio(&bundle).await;
@@ -225,9 +229,18 @@ async fn run_loaded(
 
         // Reveal text and click the typewriter sound (the input layer only
         // decides whether to advance).
-        if ui.menu.is_none() && !scene_transition_active() && !bg_transition_active() {
+        if ui.menu.is_none()
+            && !crate::player_transitions::transition_hides_story_ui(
+                scene_transition_active(),
+                bg_transition_active(),
+            )
+        {
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
-                let new_chars = dialogue.tick(dt, persistent.settings.text_speed);
+                let new_chars = dialogue.tick(
+                    dt,
+                    persistent.settings.text_speed,
+                    text_speed_is_instant(&persistent.settings),
+                );
                 if let Some(sound) = &theme.dialogue.typewriter_sound {
                     let volume = (persistent.settings.sound_volume as f64 * sound.volume) as f32;
                     if dialogue.wants_typewriter_click(
@@ -754,6 +767,8 @@ fn close_destination(back: Back) -> Destination {
 #[derive(Debug, PartialEq)]
 enum Intent {
     None,
+    Rollback,
+    RollbackForward,
     Advance,
     Choose(usize),
     NewGame,
@@ -777,11 +792,13 @@ enum Intent {
 }
 
 fn open_title(store: &Store) -> Menu {
-    let has_any = !store.list_slots().is_empty();
+    let has_manual = !store.list_slots().is_empty();
+    // Continue uses the same source as latest_slot: manual 1..60 + auto + quick.
+    let has_continue = store.latest_slot().is_some();
     Menu::Title {
         selected: 0,
-        has_continue: has_any,
-        has_load: has_any,
+        has_continue,
+        has_load: has_manual,
     }
 }
 
@@ -866,6 +883,18 @@ fn story_input(
         return Intent::OpenPause;
     }
 
+    // Rollback/rewind in game: PageUp or wheel-up one stop, PageDown or
+    // wheel-down forward through unchanged redo history (else normal click).
+    if !matches!(screen, StoryScreen::Blank) {
+        let (_, wheel) = mouse_wheel();
+        if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
+            return Intent::Rollback;
+        }
+        if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
+            return Intent::RollbackForward;
+        }
+    }
+
     // The quick menu sits inside the dialogue box; a click there must act on the
     // button and never also advance the text.
     if matches!(screen, StoryScreen::Line(_)) {
@@ -875,11 +904,6 @@ fn story_input(
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
             }
-        }
-        // Wheel-up in the game opens the backlog, as VN players expect.
-        let (_, wheel) = mouse_wheel();
-        if wheel > 0.0 {
-            return Intent::OpenBacklog(Back::Game);
         }
     }
 
@@ -1518,6 +1542,33 @@ fn apply<'a>(
 ) {
     match intent {
         Intent::None => {}
+        Intent::Rollback => {
+            rollback::step(false, story, ui, audio, persistent, fonts, theme, layout);
+        }
+        Intent::RollbackForward => {
+            let moved = rollback::step(true, story, ui, audio, persistent, fonts, theme, layout);
+            if !moved {
+                let advance = match &mut ui.story_screen {
+                    StoryScreen::Line(dialogue) => Some(dialogue.advance()),
+                    _ => None,
+                };
+                if advance == Some(true) {
+                    ui.story_screen = StoryScreen::Blank;
+                    ui.auto_wait = 0.0;
+                    pump(
+                        story,
+                        bundle,
+                        &mut ui.story_screen,
+                        audio,
+                        persistent,
+                        &mut ui.dirty_persistent,
+                        fonts,
+                        theme,
+                        layout,
+                    );
+                }
+            }
+        }
         Intent::Advance => {
             let done = match &mut ui.story_screen {
                 StoryScreen::Line(dialogue) => dialogue.advance(),
@@ -1971,7 +2022,7 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
     let spec = match index {
         0 => SliderSpec {
             min: 10.0,
-            max: 200.0,
+            max: 205.0,
             step: 5.0,
         },
         2 => SliderSpec {
@@ -1989,9 +2040,35 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
     Some(spec)
 }
 
+fn text_speed_is_instant(settings: &Settings) -> bool {
+    settings.text_speed >= Settings::TEXT_SPEED_MAX
+}
+
+/// Snap a loaded `text_speed` between the old 200 cps slider maximum and the
+/// Instant sentinel to the nearest actual slider step, so knob and speed agree.
+fn normalize_loaded_text_speed(speed: f32) -> f32 {
+    const OLD_MAX: f32 = 200.0;
+    if speed > OLD_MAX && speed < Settings::TEXT_SPEED_MAX {
+        if speed >= (OLD_MAX + Settings::TEXT_SPEED_MAX) / 2.0 {
+            Settings::TEXT_SPEED_MAX
+        } else {
+            OLD_MAX
+        }
+    } else {
+        speed
+    }
+}
+
 fn setting_value(settings: &Settings, index: usize) -> f32 {
     match index {
-        0 => settings.text_speed,
+        0 => {
+            let spec = setting_spec(0).unwrap();
+            if text_speed_is_instant(settings) {
+                spec.max
+            } else {
+                settings.text_speed.min(200.0)
+            }
+        }
         2 => settings.auto_delay,
         4 => settings.music_volume,
         5 => settings.sound_volume,
@@ -2005,7 +2082,16 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
     };
     let value = spec.quantize(value);
     match index {
-        0 => settings.text_speed = value,
+        0 => {
+            // One step right of the old 200 cps maximum is "Instant"
+            // (persistent >= TEXT_SPEED_MAX); old 200 saves stay 200 cps.
+            let spec = setting_spec(0).unwrap();
+            settings.text_speed = if value >= spec.max {
+                Settings::TEXT_SPEED_MAX
+            } else {
+                value
+            };
+        }
         2 => settings.auto_delay = value,
         4 => settings.music_volume = value,
         5 => settings.sound_volume = value,
@@ -2055,7 +2141,13 @@ fn setting_value_text(
     };
     let value = spec.clamp(setting_value(settings, index));
     match index {
-        0 => format!("{value:.0} {}", strings.text_speed_unit),
+        0 => {
+            if text_speed_is_instant(settings) {
+                strings.instant.clone()
+            } else {
+                format!("{value:.0} {}", strings.text_speed_unit)
+            }
+        }
         2 => format!(
             "{} {}",
             format_decimal(value, &strings.decimal_separator),
@@ -2536,11 +2628,11 @@ impl Dialogue {
         self.page = page;
     }
 
-    fn tick(&mut self, dt: f32, chars_per_second: f32) -> u32 {
+    fn tick(&mut self, dt: f32, chars_per_second: f32, instant: bool) -> u32 {
         let before = self.typing.revealed.floor() as u32;
         let limit = self.page_end();
         self.typing
-            .tick_limited(dt, chars_per_second, false, false, limit);
+            .tick_limited(dt, chars_per_second, false, instant, limit);
         self.typing.revealed.floor() as u32 - before
     }
 
@@ -3040,6 +3132,7 @@ struct BgTransition {
     phase: vn_core::model::TransitionPhase,
     direction: Option<vn_core::model::TransitionDirection>,
     scale_from: f64,
+    skippable: bool,
 }
 
 thread_local! {
@@ -3066,6 +3159,7 @@ fn bg_transition_start(
                 phase: transition.phase,
                 direction: transition.direction,
                 scale_from: transition.scale_from,
+                skippable: transition.skippable,
             })
         } else {
             None
@@ -3214,6 +3308,19 @@ fn scene_transition_kind() -> Option<vn_core::model::TransitionKind> {
 
 fn scene_transition_direction() -> Option<vn_core::model::TransitionDirection> {
     SCENE_TRANSITION.with(|c| c.borrow().as_ref().and_then(|p| p.transition.direction))
+}
+
+fn scene_transition_skippable() -> Option<bool> {
+    SCENE_TRANSITION.with(|c| {
+        c.borrow()
+            .as_ref()
+            .filter(|p| !p.finished)
+            .map(|p| p.transition.skippable)
+    })
+}
+
+fn bg_transition_skippable() -> Option<bool> {
+    BG_TRANSITION.with(|c| c.borrow().as_ref().map(|t| t.skippable))
 }
 
 fn scene_transition_finish() {
@@ -3806,13 +3913,16 @@ fn draw_world(
         }
     }
 
-    let transitions_active = scene_transition_active() || bg_transition_active();
+    let transitions_active = crate::player_transitions::transition_hides_story_ui(
+        scene_transition_active(),
+        bg_transition_active(),
+    );
     if !transitions_active {
         match screen {
             StoryScreen::Line(dialogue) => {
                 if dialogue.caption {
                     if !dialogue.caption_hidden {
-                        draw_caption(dialogue, fonts, theme, layout, sw, sh);
+                        draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
                     }
                 } else {
                     draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
@@ -4461,11 +4571,43 @@ fn draw_choice(
     }
 }
 
+/// Destination of a caption frame image inside the padded caption rect.
+/// Nine-slice and stretch fill the rect; fit contains and centres the image.
+fn caption_frame_rect(
+    rect: Area,
+    tex_w: f32,
+    tex_h: f32,
+    mode: vn_core::theme::CaptionFrameMode,
+) -> Area {
+    match mode {
+        vn_core::theme::CaptionFrameMode::NineSlice | vn_core::theme::CaptionFrameMode::Stretch => {
+            rect
+        }
+        vn_core::theme::CaptionFrameMode::Fit => {
+            if tex_w <= 0.0 || tex_h <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
+                return rect;
+            }
+            let scale = (rect.w / tex_w).min(rect.h / tex_h);
+            let w = tex_w * scale;
+            let h = tex_h * scale;
+            Area {
+                x: rect.x + (rect.w - w) / 2.0,
+                y: rect.y + (rect.h - h) / 2.0,
+                w,
+                h,
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_caption(
     dialogue: &Dialogue,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
     sw: f32,
     sh: f32,
 ) {
@@ -4498,7 +4640,31 @@ fn draw_caption(
             w,
             h,
         };
-        if frame.image.is_none() {
+        if let Some(path) = frame.image.as_deref() {
+            if let Some(texture) = textures.get(bundle, path) {
+                let tint = Color::new(1.0, 1.0, 1.0, frame.opacity.clamp(0.0, 1.0) as f32);
+                match frame.mode {
+                    vn_core::theme::CaptionFrameMode::NineSlice => {
+                        draw_nine_slice(&texture, rect, &frame.slice, layout.font_scale, tint);
+                    }
+                    vn_core::theme::CaptionFrameMode::Fit
+                    | vn_core::theme::CaptionFrameMode::Stretch => {
+                        let dest =
+                            caption_frame_rect(rect, texture.width(), texture.height(), frame.mode);
+                        draw_texture_ex(
+                            &texture,
+                            dest.x,
+                            dest.y,
+                            tint,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(dest.w, dest.h)),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+            }
+        } else {
             let color = frame.color.as_deref().unwrap_or("#000000");
             draw_rectangle(
                 rect.x,
@@ -5667,6 +5833,7 @@ fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
 
 fn quick_action_intent(action: QuickAction) -> Intent {
     match action {
+        QuickAction::Back => Intent::Rollback,
         QuickAction::Backlog => Intent::OpenBacklog(Back::Game),
         QuickAction::Skip => Intent::ToggleSkip,
         QuickAction::Auto => Intent::ToggleSetting(1),
@@ -5685,6 +5852,7 @@ fn quick_action_label<'a>(theme: &'a Theme, button: &'a QuickButton) -> &'a str 
     }
     let strings = &theme.strings.quick;
     match button.action {
+        QuickAction::Back => &strings.back,
         QuickAction::Backlog => &strings.backlog,
         QuickAction::Skip => &strings.skip,
         QuickAction::Auto => &strings.auto,
@@ -5700,7 +5868,8 @@ fn quick_action_label<'a>(theme: &'a Theme, button: &'a QuickButton) -> &'a str 
 
 fn quick_tooltip(action: QuickAction) -> &'static str {
     match action {
-        QuickAction::Backlog => "Backlog (wheel up)",
+        QuickAction::Back => "Back (PageUp)",
+        QuickAction::Backlog => "Backlog",
         QuickAction::Skip => "Skip read text (hold Ctrl)",
         QuickAction::Auto => "Auto-advance",
         QuickAction::Save => "Save game",
@@ -6767,6 +6936,64 @@ mod tests {
     }
 
     #[test]
+    fn caption_frame_modes_place_image_in_caption_rect() {
+        use vn_core::theme::CaptionFrameMode;
+        let rect = Area {
+            x: 10.0,
+            y: 20.0,
+            w: 200.0,
+            h: 100.0,
+        };
+        assert_eq!(
+            caption_frame_rect(rect, 400.0, 100.0, CaptionFrameMode::NineSlice),
+            rect
+        );
+        assert_eq!(
+            caption_frame_rect(rect, 400.0, 100.0, CaptionFrameMode::Stretch),
+            rect
+        );
+        // Wide image contains to the rect width and is vertically centred.
+        let wide = caption_frame_rect(rect, 400.0, 100.0, CaptionFrameMode::Fit);
+        assert_eq!((wide.x, wide.y, wide.w, wide.h), (10.0, 45.0, 200.0, 50.0));
+        // Tall image contains to the rect height and is horizontally centred.
+        let tall = caption_frame_rect(rect, 100.0, 400.0, CaptionFrameMode::Fit);
+        assert_eq!((tall.x, tall.y, tall.w, tall.h), (97.5, 20.0, 25.0, 100.0));
+        // Degenerate textures leave the rect unchanged.
+        assert_eq!(
+            caption_frame_rect(rect, 0.0, 100.0, CaptionFrameMode::Fit),
+            rect
+        );
+    }
+
+    #[test]
+    fn loaded_text_speed_between_200_and_instant_snaps_to_slider_step() {
+        assert_eq!(normalize_loaded_text_speed(100.0), 100.0);
+        assert_eq!(normalize_loaded_text_speed(200.0), 200.0);
+        assert_eq!(normalize_loaded_text_speed(500.0), 200.0);
+        assert_eq!(normalize_loaded_text_speed(599.0), 200.0);
+        assert_eq!(normalize_loaded_text_speed(600.0), Settings::TEXT_SPEED_MAX);
+        assert_eq!(normalize_loaded_text_speed(700.0), Settings::TEXT_SPEED_MAX);
+        assert_eq!(
+            normalize_loaded_text_speed(1000.0),
+            Settings::TEXT_SPEED_MAX
+        );
+        let strings = vn_core::theme::SettingsStrings::default();
+        let snapped_500 = Settings {
+            text_speed: normalize_loaded_text_speed(500.0),
+            ..Default::default()
+        };
+        assert_eq!(setting_value(&snapped_500, 0), 200.0);
+        assert_eq!(setting_value_text(&snapped_500, 0, &strings), "200 chars/s");
+        assert!(!text_speed_is_instant(&snapped_500));
+        let snapped_700 = Settings {
+            text_speed: normalize_loaded_text_speed(700.0),
+            ..Default::default()
+        };
+        assert!(text_speed_is_instant(&snapped_700));
+        assert_eq!(setting_value_text(&snapped_700, 0, &strings), "Instant");
+    }
+
+    #[test]
     fn slider_maps_pixels_to_values_and_clamps() {
         let spec = SliderSpec {
             min: 0.0,
@@ -6786,9 +7013,14 @@ mod tests {
         assert_eq!(spec.value_at_x(900.0, track), 1.0);
         assert!((spec.value_at_x(200.0, track) - 0.5).abs() < 1e-4);
 
-        // The text-speed slider maps its midpoint to 105 cps.
+        // The text-speed slider has normal 10..200 cps plus a separate
+        // Instant step at 205.
         let text = setting_spec(0).expect("text speed is a slider");
-        assert!((text.value_at_fraction(0.5) - 105.0).abs() < 1e-4);
+        assert_eq!(text.max, 205.0);
+        assert_eq!(text.value_at_fraction(1.0), 205.0);
+        assert_eq!(text.value_at_fraction(0.0), 10.0);
+        let old_max_fraction = (200.0 - text.min) / (text.max - text.min);
+        assert_eq!(text.value_at_fraction(old_max_fraction), 200.0);
     }
 
     #[test]
@@ -6811,9 +7043,37 @@ mod tests {
         };
         adjust_setting(&mut settings, 0, -1);
         assert_eq!(settings.text_speed, 10.0);
-        settings.text_speed = 200.0;
+        settings.text_speed = 195.0;
         adjust_setting(&mut settings, 0, 1);
-        assert_eq!(settings.text_speed, 200.0);
+        assert_eq!(settings.text_speed, 200.0, "old max stays 200 cps");
+        assert!(!text_speed_is_instant(&settings));
+        adjust_setting(&mut settings, 0, 1);
+        assert_eq!(
+            settings.text_speed,
+            Settings::TEXT_SPEED_MAX,
+            "one step right of 200 is Instant"
+        );
+        assert!(text_speed_is_instant(&settings));
+
+        // Legacy 200 saves show 200 cps with the knob one step left of the edge.
+        let legacy = Settings {
+            text_speed: 200.0,
+            ..Default::default()
+        };
+        let spec = setting_spec(0).unwrap();
+        let value = setting_value(&legacy, 0);
+        assert_eq!(value, 200.0);
+        assert!(!text_speed_is_instant(&legacy));
+        assert!(spec.fraction_of(value) < 1.0);
+        assert_eq!(
+            spec.nudged(value, 1),
+            spec.max,
+            "next step right is Instant"
+        );
+        let mut upgraded = legacy.clone();
+        set_setting(&mut upgraded, 0, spec.max);
+        assert!(text_speed_is_instant(&upgraded));
+        assert_eq!(setting_value(&upgraded, 0), spec.max);
     }
 
     #[test]
@@ -7392,5 +7652,145 @@ mod tests {
             "legacy PNG thumbnail decodes"
         );
         assert!(decode_thumbnail_rgba(b"not an image").is_none());
+    }
+    #[test]
+    fn title_continue_is_visible_for_auto_or_quick_only_saves() {
+        use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
+        use vn_core::story::StoryState;
+        let mk = |preview: &str, timestamp: i64| SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: StoryState {
+                scene: "s".into(),
+                step: 0,
+                step_id: None,
+                variables: Default::default(),
+                visual: Default::default(),
+                backlog: Vec::new(),
+                pending: None,
+                pending_hotspots: None,
+                examine: None,
+                visited_hotspots: Default::default(),
+                finished: false,
+                stuck: None,
+            },
+            scene_title: "S".into(),
+            line_preview: Some(preview.into()),
+            timestamp,
+            thumbnail: None,
+        };
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-title-continue-{}-{nanos}", std::process::id()));
+        let store = Store::at(&dir, "t");
+        let empty = open_title(&store);
+        assert!(matches!(
+            empty,
+            Menu::Title {
+                has_continue: false,
+                has_load: false,
+                ..
+            }
+        ));
+
+        store.save_auto(&mk("auto", 10)).unwrap();
+        let menu = open_title(&store);
+        assert!(matches!(
+            menu,
+            Menu::Title {
+                has_continue: true,
+                has_load: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("auto")
+        );
+        assert_eq!(store.list_slots().len(), 0);
+
+        std::fs::remove_dir_all(&dir).ok();
+        let store = Store::at(&dir, "t");
+        store.save_quick(&mk("quick", 20)).unwrap();
+        let menu = open_title(&store);
+        assert!(matches!(
+            menu,
+            Menu::Title {
+                has_continue: true,
+                has_load: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("quick")
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn instant_text_speed_shows_label_and_reveals_without_pauses() {
+        let make = |text: &str| {
+            let parsed = vn_core::rich::parse(text);
+            let controls = parsed.controls;
+            let chars = vn_core::rich::plain_text(text).chars().count();
+            Dialogue {
+                speaker: None,
+                name_color: None,
+                raw: text.into(),
+                pages: vec![vec![]],
+                starts: vec![0],
+                ends: vec![chars],
+                typing: crate::rich_layout::Typing::new(chars, &controls),
+                page: 0,
+                caption: false,
+                caption_style: None,
+                caption_hidden: false,
+                text_size: 24,
+                typed_since_sound: 0,
+                last_sound_at: 0.0,
+                was_seen: false,
+            }
+        };
+        let normal_max = Settings {
+            text_speed: 200.0,
+            ..Default::default()
+        };
+        let mut strings = vn_core::theme::SettingsStrings::default();
+        assert!(!text_speed_is_instant(&normal_max));
+        assert_eq!(
+            setting_value_text(&normal_max, 0, &strings),
+            "200 chars/s",
+            "old maximum stays 200 cps, not Instant"
+        );
+        let mut settings = Settings::default();
+        let top = setting_spec(0).unwrap().max;
+        set_setting(&mut settings, 0, top);
+        assert!(text_speed_is_instant(&settings));
+        assert_eq!(setting_value(&settings, 0), top, "knob sits at slider top");
+        assert_eq!(setting_value_text(&settings, 0, &strings), "Instant");
+        strings.instant = "Мгновенно".into();
+        assert_eq!(setting_value_text(&settings, 0, &strings), "Мгновенно");
+
+        let mut instant = make("Start{w=2.0}END");
+        instant.tick(0.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(
+            instant.typing.revealed, 8.0,
+            "max speed shows whole page on first frame via Dialogue::tick"
+        );
+
+        settings.text_speed = 195.0;
+        assert!(!text_speed_is_instant(&settings));
+        let mut timed = make("Start{w=2.0}END");
+        timed.tick(0.2, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "reveal stops at the pause");
+        timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "still paused before w expires");
+        timed.tick(1.1, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 5.0, "pause started and 1.1s elapsed");
+        timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
+        assert_eq!(timed.typing.revealed, 8.0, "finishes after the pause");
     }
 }

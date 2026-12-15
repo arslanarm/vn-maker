@@ -174,7 +174,8 @@
       "load": "Загрузить",
       "quicksave": "Б.сохр.",
       "quickload": "Б.загр.",
-      "settings": "Настройки"
+      "settings": "Настройки",
+      "back": "Назад"
     },
     "headings": {
       "pause": "Пауза",
@@ -193,7 +194,8 @@
       "sound_volume": "Звуки",
       "text_speed_unit": "симв./с",
       "auto_delay_unit": "с",
-      "decimal_separator": ","
+      "decimal_separator": ",",
+      "instant": "Мгновенно"
     },
     "toasts": {
       "quick_saved": "Быстро сохранено",

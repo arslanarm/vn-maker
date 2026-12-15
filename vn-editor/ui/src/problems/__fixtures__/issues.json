@@ -623,6 +623,18 @@
   },
   {
     "severity": "warning",
+    "kind": "font_fallback",
+    "field": "fonts",
+    "message": "Built-in dialogue font has no italic face; faux italic will be used.",
+    "params": {
+      "field": "fonts",
+      "reason": "faux_builtin",
+      "style": "italic",
+      "value": "dialogue"
+    }
+  },
+  {
+    "severity": "warning",
     "kind": "animated_gif_raw",
     "field": "assets/images/raw.gif",
     "message": "`assets/images/raw.gif` is an animated GIF (12 frames) — import it as an animation asset.",
