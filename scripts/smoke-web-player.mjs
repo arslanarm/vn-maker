@@ -1,0 +1,411 @@
+#!/usr/bin/env node
+// Browser smoke test for the exported web player (Playwright Chromium).
+//
+// Exports two real web builds of examples/demo with vn-export-cli + the built
+// web template (dist/templates/web, from scripts/build-player.sh web):
+//   - demo: the normal theme;
+//   - demo-adv: theme-adv.json copied over theme.json (ADV + drawer).
+// Unpacks them to dist/smoke-web/ and serves them on 127.0.0.1 at SWARM_PORT_BASE
+// (or 4173 when unset). The script drives the real wasm player and waits on the
+// `?debug_state=1` state probe (window.__VN_DEBUG_STATE__), never fixed sleeps.
+//
+// Run from the repo root:  SWARM_PORT_BASE=22400 node scripts/smoke-web-player.mjs
+// Playwright is resolved from vn-editor/ui/node_modules (no extra package.json).
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WORK = path.join(ROOT, "dist", "smoke-web");
+const TEMPLATES = path.join(ROOT, "dist", "templates");
+const TEMPLATE = path.join(TEMPLATES, "web");
+const PORT = Number(process.env.SWARM_PORT_BASE || "4173");
+const require = createRequire(import.meta.url);
+let chromium;
+try {
+  ({ chromium } = require(path.join(ROOT, "vn-editor/ui/node_modules/playwright")));
+} catch (error) {
+  console.error("playwright is missing: run `cd vn-editor/ui && npm ci` first");
+  throw error;
+}
+
+function prepare() {
+  if (!fs.existsSync(path.join(TEMPLATE, "vn-player.wasm"))) {
+    throw new Error("missing dist/templates/web/vn-player.wasm — run scripts/build-player.sh web first");
+  }
+  fs.rmSync(WORK, { recursive: true, force: true });
+  execFileSync("cargo", ["build", "-q", "-p", "vn-export", "--bin", "vn-export-cli"], {
+    cwd: ROOT,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  const cli = path.join(ROOT, "target", "debug", "vn-export-cli");
+  const exportWeb = (projectDir, outDir) => {
+    const out = path.join(WORK, "export-out");
+    fs.rmSync(out, { recursive: true, force: true });
+    fs.mkdirSync(out, { recursive: true });
+    execFileSync(
+      cli,
+      [projectDir, "--target", "web", "--templates", TEMPLATES, "--out", out],
+      {
+        cwd: ROOT,
+        env: { ...process.env, VN_EXPORT_ROOT: ROOT },
+        stdio: ["ignore", "ignore", "inherit"],
+      },
+    );
+    const zipName = fs.readdirSync(out).find((name) => name.endsWith("-web.zip"));
+    if (!zipName) throw new Error("vn-export-cli produced no -web.zip");
+    fs.mkdirSync(outDir, { recursive: true });
+    execFileSync("python3", ["-m", "zipfile", "-e", path.join(out, zipName), outDir], {
+      stdio: "inherit",
+    });
+  };
+  exportWeb(path.join(ROOT, "examples", "demo"), path.join(WORK, "demo"));
+
+  const advProject = path.join(WORK, "demo-adv-project");
+  fs.cpSync(path.join(ROOT, "examples", "demo"), advProject, { recursive: true });
+  fs.copyFileSync(
+    path.join(ROOT, "examples", "demo", "theme-adv.json"),
+    path.join(advProject, "theme.json"),
+  );
+  exportWeb(advProject, path.join(WORK, "demo-adv"));
+  fs.rmSync(advProject, { recursive: true, force: true });
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".vnb": "application/octet-stream",
+  ".json": "application/json",
+  ".png": "image/png",
+};
+
+function serve(dir) {
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent((req.url || "/").split("?")[0]);
+    let file = path.resolve(dir, "." + rel);
+    if (!file.startsWith(path.resolve(dir) + path.sep) && file !== path.resolve(dir)) {
+      res.writeHead(404);
+      res.end("not found");
+      return;
+    }
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+      file = path.join(file, "index.html");
+    }
+    if (!fs.existsSync(file)) {
+      res.writeHead(404);
+      res.end("not found");
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": MIME[path.extname(file)] || "application/octet-stream",
+      "cache-control": "no-store",
+    });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, "127.0.0.1", () => resolve(server));
+  });
+}
+
+const failures = [];
+let activePage = null;
+
+async function waitState(page, predicate, description, timeoutMs = 15000) {
+  const started = Date.now();
+  let last = null;
+  while (Date.now() - started < timeoutMs) {
+    last = await page.evaluate(() => window.__VN_DEBUG_STATE__ || null);
+    if (last && predicate(last)) return last;
+    await page.waitForTimeout(40);
+  }
+  throw new Error(`timed out waiting for ${description}; last state=${JSON.stringify(last)}`);
+}
+
+async function frames(page, count = 2) {
+  await page.evaluate(
+    (n) =>
+      new Promise((resolve) => {
+        let left = n;
+        function step() {
+          left -= 1;
+          if (left <= 0) resolve();
+          else requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }),
+    count,
+  );
+}
+
+async function press(page, key) {
+  await page.keyboard.press(key);
+  await frames(page, 2);
+}
+
+async function selectLabel(page, labels, description) {
+  const wanted = (Array.isArray(labels) ? labels : [labels]).map((label) => label.toLowerCase());
+  for (let i = 0; i < 24; i++) {
+    const state = await page.evaluate(() => window.__VN_DEBUG_STATE__ || null);
+    if (state?.label && wanted.some((label) => state.label.toLowerCase() === label || state.label.toLowerCase().startsWith(label))) {
+      return state;
+    }
+    await press(page, "ArrowDown");
+  }
+  throw new Error(`could not select ${description} (${labels.join("/")})`);
+}
+
+async function advanceUntil(page, predicate, description, { useClick = false, max = 40 } = {}) {
+  for (let i = 0; i < max; i++) {
+    const state = await page.evaluate(() => window.__VN_DEBUG_STATE__ || null);
+    if (state && predicate(state)) return state;
+    if (useClick) await page.mouse.click(640, 360);
+    else await press(page, "Space");
+    await frames(page, 2);
+  }
+  throw new Error(`did not reach ${description}`);
+}
+
+function makePage(browser, url, consoleErrors) {
+  const context = browser.newContext({ viewport: { width: 1280, height: 720 } });
+  return context.then(async (ctx) => {
+    const page = await ctx.newPage();
+    page.on("console", (message) => {
+      const text = message.text();
+      if (message.type() === "error" || /glBindTexture/i.test(text)) {
+        consoleErrors.push(`${message.type()}: ${text}`);
+      }
+    });
+    page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
+    await page.goto(url);
+    return { ctx, page };
+  });
+}
+
+async function shotOnFailure(page, name) {
+  try {
+    if (!page) return;
+    const file = path.join(WORK, `failure-${name}.png`);
+    await page.screenshot({ path: file });
+    console.error(`saved failure screenshot: ${file}`);
+  } catch {}
+}
+
+async function runNormal(browser, consoleErrors) {
+  const { ctx, page } = await makePage(
+    browser,
+    `http://127.0.0.1:${PORT}/demo/?debug_state=1`,
+    consoleErrors,
+  );
+  activePage = page;
+  try {
+    await waitState(page, (state) => state.screen === "splash", "splash");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "title", "title");
+    const title = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+    if (!title.label) throw new Error("title has no selected button label");
+    await press(page, "Enter");
+    await waitState(
+      page,
+      (state) => state.screen === "story" && state.scene === "rooftop",
+      "first rooftop line",
+    );
+
+    // Fast Alt+Enter never advances the story on web (3 taps).
+    for (let tap = 0; tap < 3; tap++) {
+      const before = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+      await page.keyboard.press("Alt+Enter");
+      await frames(page, 3);
+      const after = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+      if (after.scene !== before.scene || after.step !== before.step || after.screen !== before.screen) {
+        throw new Error(`fast Alt+Enter advanced the story: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+      }
+    }
+
+    // H twice hides and restores the UI without advancing.
+    const beforeHide = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+    await press(page, "H");
+    await waitState(page, (state) => state.hidden === true, "H hide UI");
+    await press(page, "H");
+    const shown = await waitState(page, (state) => state.hidden === false, "H show UI");
+    if (shown.scene !== beforeHide.scene || shown.step !== beforeHide.step) {
+      throw new Error("H advanced the story");
+    }
+
+    // F5 / F9 quick save and quick load.
+    const saved = await page.evaluate(() => window.__VN_DEBUG_STATE__);
+    await press(page, "F5");
+    const start = Date.now();
+    let quickSaved = false;
+    while (Date.now() - start < 5000) {
+      quickSaved = await page.evaluate(() => Object.keys(localStorage).some((key) => key.endsWith(":quick")));
+      if (quickSaved) break;
+      await frames(page, 1);
+    }
+    if (!quickSaved) throw new Error("F5 did not write a quick save");
+    await advanceUntil(
+      page,
+      (state) =>
+        state.screen === "story" &&
+        (state.scene !== saved.scene || state.step !== saved.step),
+      "story advanced after quick save",
+      { max: 12 },
+    );
+    await press(page, "F9");
+    await waitState(
+      page,
+      (state) =>
+        state.screen === saved.screen &&
+        state.scene === saved.scene &&
+        state.step === saved.step,
+      "quick load restores the saved state",
+    );
+
+    // Esc -> pause -> Settings -> back -> Extras/Jukebox play+stop -> Help -> Resume.
+    await press(page, "Escape");
+    await waitState(page, (state) => state.screen === "pause", "pause menu");
+
+    await selectLabel(page, ["Настройки", "Settings"], "Settings");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "settings", "Settings screen");
+    await press(page, "Escape");
+    await waitState(page, (state) => state.screen === "pause", "pause after Settings");
+
+    await selectLabel(page, ["Экстра", "Extras"], "Extras");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "extras", "Extras screen");
+    await waitState(page, (state) => state.playing === false, "jukebox stopped initially");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.playing === true, "jukebox playing");
+    await press(page, "ArrowRight");
+    await press(page, "ArrowRight");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.playing === false, "jukebox stopped");
+    await press(page, "Escape");
+    await waitState(page, (state) => state.screen === "pause", "pause after Extras");
+
+    await selectLabel(page, ["Справка", "Help"], "Help");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "help", "Help screen");
+    await press(page, "Escape");
+    await waitState(page, (state) => state.screen === "pause", "pause after Help");
+
+    await selectLabel(page, ["Продолжить", "Resume", "Continue"], "Resume");
+    await press(page, "Enter");
+    await waitState(page, (state) => state.screen === "story", "story after Resume");
+
+    // Story path: a few lines -> choice "Say hello" -> talk -> click -> second choice -> End.
+    await advanceUntil(page, (state) => state.screen === "choice" && state.scene === "rooftop", "rooftop choice");
+    await selectLabel(page, ["Say hello"], "Say hello choice");
+    await press(page, "Enter");
+    await waitState(
+      page,
+      (state) => state.screen === "story" && state.scene === "talk",
+      "talk line",
+    );
+    await advanceUntil(
+      page,
+      (state) => state.screen === "choice" && state.scene === "talk",
+      "second choice",
+      { useClick: true },
+    );
+    await selectLabel(page, ["Ask about school"], "Ask about school choice");
+    await press(page, "Enter");
+    await advanceUntil(page, (state) => state.screen === "end", "End screen");
+    await waitState(page, (state) => state.screen === "end", "End state");
+  } catch (error) {
+    await shotOnFailure(page, "normal");
+    throw error;
+  } finally {
+    activePage = null;
+    await ctx.close();
+  }
+}
+
+async function runAdv(browser, consoleErrors) {
+  const { ctx, page } = await makePage(
+    browser,
+    `http://127.0.0.1:${PORT}/demo-adv/?scene=rooftop&debug_state=1`,
+    consoleErrors,
+  );
+  activePage = page;
+  try {
+    await waitState(page, (state) => state.screen === "story", "ADV story");
+    const advLine = await waitState(
+      page,
+      (state) => state.screen === "story" && state.drawer === false,
+      "drawer closed initially",
+    );
+    await press(page, "Q");
+    await waitState(page, (state) => state.drawer === true, "drawer open");
+    // H while the drawer is open hides it; a click only restores the UI.
+    await press(page, "H");
+    await waitState(page, (state) => state.hidden === true, "ADV H hide with drawer");
+    await page.mouse.click(640, 360);
+    const restored = await waitState(page, (state) => state.hidden === false, "ADV click restores UI");
+    if (restored.scene !== advLine.scene || restored.step !== advLine.step) {
+      throw new Error("ADV click while hidden advanced the story");
+    }
+    await press(page, "H");
+    await waitState(page, (state) => state.hidden === true, "ADV H hide");
+    await press(page, "H");
+    await waitState(page, (state) => state.hidden === false, "ADV H show");
+    await press(page, "Q");
+    await waitState(page, (state) => state.drawer === true, "drawer reopen");
+    await press(page, "Q");
+    await waitState(page, (state) => state.drawer === false, "drawer close");
+  } catch (error) {
+    await shotOnFailure(page, "adv");
+    throw error;
+  } finally {
+    activePage = null;
+    await ctx.close();
+  }
+}
+
+async function main() {
+  prepare();
+  const server = await serve(WORK);
+  const browser = await chromium.launch({
+    args: [
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--ignore-gpu-blocklist",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+  const consoleErrors = [];
+  try {
+    await runNormal(browser, consoleErrors);
+    console.log("ok: normal demo path (splash/title/story/choices/end, pause, settings, extras jukebox, help, F5/F9, H, Alt+Enter)");
+    await runAdv(browser, consoleErrors);
+    console.log("ok: ADV drawer path (Q open/close, H)");
+    if (consoleErrors.length > 0) {
+      throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
+    }
+    if (failures.length > 0) throw new Error(failures.join("\n"));
+    console.log("ok: web player smoke passed (0 console errors, no glBindTexture warnings)");
+  } catch (error) {
+    if (activePage) await shotOnFailure(activePage, "run");
+    console.error(`web player smoke failed: ${error.message}`);
+    if (consoleErrors.length > 0) console.error(consoleErrors.join("\n"));
+    fs.writeFileSync(
+      path.join(WORK, "failure.log"),
+      `${error.stack || error.message}\n\nconsole:\n${consoleErrors.join("\n")}\n`,
+    );
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
