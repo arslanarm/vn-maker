@@ -76,6 +76,113 @@ pub struct PreviewStart {
     pub still: bool,
 }
 
+/// Screen shown directly by an editor preview (`?screen=<id>`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewScreen {
+    Title,
+    Settings,
+    Save,
+    Load,
+    Extras,
+    Help,
+    Splash,
+    Game,
+}
+
+/// In-game preview states for the drawer availability rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewState {
+    Normal,
+    Choice,
+    End,
+    NoQuicksave,
+    EmptyBacklog,
+    NothingToSkip,
+}
+
+/// The parsed editor preview intent for a screen preview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScreenIntent {
+    Show {
+        screen: PreviewScreen,
+        state: Option<PreviewState>,
+        audio: bool,
+        still: bool,
+        warning: Option<String>,
+    },
+    Error(String),
+}
+
+/// Parse `?screen=<id>&state=<state>` into a screen preview intent.
+/// `None` when no `screen` key is present (normal game/step preview).
+/// Unknown screen id is a plain error; `state` on a non-game screen (or an
+/// unknown state) is ignored with a warning.
+pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let mut screen = None;
+    let mut state = None;
+    let mut audio = true;
+    let mut still = true;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        let value = percent_decode(value);
+        match key {
+            "screen" if !value.is_empty() => screen = Some(value),
+            "state" if !value.is_empty() => state = Some(value),
+            "audio" => audio = value != "0" && value != "false",
+            "still" => still = value == "1" || value == "true",
+            _ => {}
+        }
+    }
+    let Some(id) = screen else {
+        return None;
+    };
+    let screen = match id.as_str() {
+        "title" => PreviewScreen::Title,
+        "settings" => PreviewScreen::Settings,
+        "save" => PreviewScreen::Save,
+        "load" => PreviewScreen::Load,
+        "extras" => PreviewScreen::Extras,
+        "help" => PreviewScreen::Help,
+        "splash" => PreviewScreen::Splash,
+        "game" => PreviewScreen::Game,
+        other => {
+            return Some(ScreenIntent::Error(format!(
+                "Unknown preview screen `{other}`. Use title, settings, save, load, extras, help, splash or game."
+            )))
+        }
+    };
+    let mut warning = None;
+    let parsed_state = match state.as_deref() {
+        None => None,
+        Some(raw) if screen != PreviewScreen::Game => {
+            warning = Some(format!(
+                "Preview state `{raw}` is only used with screen=game; ignored."
+            ));
+            None
+        }
+        Some("normal") => Some(PreviewState::Normal),
+        Some("choice") => Some(PreviewState::Choice),
+        Some("end") => Some(PreviewState::End),
+        Some("no_quicksave") => Some(PreviewState::NoQuicksave),
+        Some("empty_backlog") => Some(PreviewState::EmptyBacklog),
+        Some("nothing_to_skip") => Some(PreviewState::NothingToSkip),
+        Some(raw) => {
+            warning = Some(format!("Unknown preview state `{raw}`; using normal."));
+            Some(PreviewState::Normal)
+        }
+    };
+    Some(ScreenIntent::Show {
+        screen,
+        state: parsed_state,
+        audio: audio && !still,
+        still,
+        warning,
+    })
+}
+
 /// Parse the URL query string (`?scene=s&step=opt`) into a start request.
 /// Unknown keys are ignored; `step` only makes sense with `scene`.
 pub fn parse_query(query: &str) -> Option<PreviewStart> {
@@ -452,5 +559,61 @@ mod tests {
             error.contains("missing.png") || error.to_lowercase().contains("missing"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn screen_preview_query_maps_ids_and_states() {
+        let Some(ScreenIntent::Show {
+            screen,
+            state,
+            still,
+            ..
+        }) = parse_screen_intent("?screen=settings&audio=0&still=1")
+        else {
+            panic!("expected screen intent");
+        };
+        assert_eq!(screen, PreviewScreen::Settings);
+        assert_eq!(state, None);
+        assert!(still);
+        let Some(ScreenIntent::Show {
+            screen,
+            state,
+            warning,
+            ..
+        }) = parse_screen_intent("?screen=game&state=no_quicksave")
+        else {
+            panic!("expected game intent");
+        };
+        assert_eq!(screen, PreviewScreen::Game);
+        assert_eq!(state, Some(PreviewState::NoQuicksave));
+        assert!(warning.is_none());
+        let Some(ScreenIntent::Show {
+            screen,
+            state,
+            warning,
+            ..
+        }) = parse_screen_intent("?screen=extras&state=normal")
+        else {
+            panic!("expected extras intent");
+        };
+        assert_eq!(screen, PreviewScreen::Extras);
+        assert_eq!(state, None);
+        assert!(warning.is_some());
+        assert!(parse_screen_intent("?scene=rooftop").is_none());
+    }
+
+    #[test]
+    fn unknown_screen_is_a_plain_error_and_bad_state_is_a_warning() {
+        let Some(ScreenIntent::Error(message)) = parse_screen_intent("?screen=jukebox") else {
+            panic!("expected error");
+        };
+        assert!(message.contains("Unknown preview screen `jukebox`"));
+        let Some(ScreenIntent::Show { state, warning, .. }) =
+            parse_screen_intent("?screen=game&state=bogus")
+        else {
+            panic!("expected game intent");
+        };
+        assert_eq!(state, Some(PreviewState::Normal));
+        assert!(warning.is_some());
     }
 }
