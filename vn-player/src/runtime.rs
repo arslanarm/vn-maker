@@ -7052,7 +7052,7 @@ fn draw_settings(
             continue;
         }
         let label_x = row.x + layout.w(18.0);
-        let label_y = row.y + layout.h(28.0);
+        let label_y = row.y + layout.h(28.0).min(row.h * 0.46);
         draw_text_ex(
             label,
             label_x,
