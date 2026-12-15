@@ -5938,15 +5938,6 @@ fn draw_text_spec(
     );
 }
 
-fn chrome_is_custom(theme: &Theme) -> bool {
-    let c = &theme.menus.chrome;
-    c.watermark.is_some()
-        || c.side_tab.is_some()
-        || c.close_button.is_some()
-        || !c.decorations.is_empty()
-        || c.backdrop.game_frame_dim > 0.0
-}
-
 fn tab_label(key: &str) -> String {
     let last = key.rsplit('.').next().unwrap_or(key);
     let mut chars = last.chars();
