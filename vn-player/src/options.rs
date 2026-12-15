@@ -1,7 +1,7 @@
 //! Options screen model: built-in settings, default layout, theme tabs/groups/
 //! columns and one pure geometry function shared by drawing and hit testing.
 
-use vn_core::theme::{OptionGroup, OptionsLayout, TabBarSpec, Theme};
+use vn_core::theme::{OptionGroup, TabBarSpec, Theme};
 
 use crate::layout::{Area, UiLayout};
 
@@ -628,5 +628,19 @@ mod tests {
             .collect();
         assert!(pages[0] < pages[1], "1.25x must paginate more: {pages:?}");
         assert!(pages[1] < pages[2], "1.5x must paginate more: {pages:?}");
+    }
+
+    #[test]
+    fn setting_toggle_activates_on_release_not_press_and_cancels_when_away() {
+        // Shared button automaton used by runtime settings rows.
+        let press = crate::ui_blocks::step_button_pointer(true, true, true, true, false, false);
+        assert!(press.armed);
+        assert!(!press.activate, "press only arms the toggle");
+        let release = crate::ui_blocks::step_button_pointer(true, true, false, false, true, true);
+        assert!(release.activate, "release over the same row activates");
+        let away = crate::ui_blocks::step_button_pointer(true, false, true, false, false, true);
+        assert!(!away.armed);
+        let cancel = crate::ui_blocks::step_button_pointer(true, true, false, false, true, false);
+        assert!(!cancel.activate, "released after leaving does not activate");
     }
 }
