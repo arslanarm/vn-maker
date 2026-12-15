@@ -5,6 +5,10 @@ describe("screens plain-data helpers", () => {
   it("knows when there is no screens content", () => {
     expect(screensHaveContent(null)).toBe(false);
     expect(screensHaveContent(emptyScreens())).toBe(false);
+    expect(screensHaveContent({
+      screens_version: 1,
+      extras_order: ["jukebox", "achievements", "credits"],
+    })).toBe(false);
     expect(screensHaveContent({ screens_version: 1, jukebox: { tracks: [
       { id: "t", title: "T", asset: "assets/audio/theme.ogg" },
     ] } })).toBe(true);

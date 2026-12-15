@@ -59,7 +59,7 @@ fn visual_state_at_replays_to_a_step() {
         Some("hello")
     );
     let last = vn_core::story::visual_state_at(&p, "s", 3).unwrap();
-    assert!(last.visual.sprites.contains_key("anna"));
+    assert!(last.visual.has_sprite("anna"));
     assert_eq!(last.visual.camera.x, 0.4);
 }
 

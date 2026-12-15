@@ -910,7 +910,7 @@ fn sprite_rect(
     textures: &mut Textures,
     character: &str,
 ) -> Option<Rect> {
-    let sprite = story.visual().sprites.get(character)?;
+    let sprite = story.visual().sprite(character)?;
     let (sw, sh, world_w, world_h, camera) = world_view(story, layout, bundle, textures);
     let (tw, th) = sprite
         .asset

@@ -57,6 +57,26 @@ fn story_at_choice(project: &Project) -> Story<'_> {
 }
 
 #[test]
+fn v3_save_fixture_round_trips_byte_identical() {
+    let text = include_str!("fixtures/save-v3.json");
+    let slot = SaveSlot::from_json(text).unwrap();
+    assert_eq!(slot.format_version, 3);
+    assert_eq!(slot.to_json().unwrap(), text);
+
+    // The fixture also loads against the current demo project with its sprites
+    // and draw order intact.
+    let project = demo_project();
+    let resumed = Story::from_save(&project, &slot).unwrap();
+    let ids: Vec<&str> = resumed
+        .visual()
+        .sprites_in_draw_order()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(ids, ["mira", "anna"]);
+}
+
+#[test]
 fn save_json_round_trip_is_byte_identical() {
     let project = demo_project();
     let story = story_at_first_line(&project);
@@ -290,7 +310,7 @@ fn saved_state_carries_resolved_drawing_data() {
     let story = story_at_first_line(&project);
     let slot = story.to_save(0);
 
-    let sprite = slot.story_state.visual.sprites.get("anna").unwrap();
+    let sprite = slot.story_state.visual.sprite("anna").unwrap();
     assert_eq!(
         sprite.asset.as_deref(),
         Some("assets/images/anna_neutral.png")
@@ -310,9 +330,7 @@ fn old_saves_get_resolved_data_backfilled_on_load() {
     let mut slot = story_at_first_line(&project).to_save(0);
 
     // Pretend a save from before resolved data was stored.
-    for sprite in slot.story_state.visual.sprites.values_mut() {
-        sprite.asset = None;
-    }
+    slot.story_state.visual.set_sprite_asset("anna", None);
     for line in &mut slot.story_state.backlog {
         line.speaker_name = None;
         line.name_color = None;
@@ -324,7 +342,7 @@ fn old_saves_get_resolved_data_backfilled_on_load() {
 
     let resumed = Story::from_save(&project, &slot).unwrap();
     assert_eq!(
-        resumed.visual().sprites["anna"].asset.as_deref(),
+        resumed.visual().sprite("anna").unwrap().asset.as_deref(),
         Some("assets/images/anna_neutral.png")
     );
     assert_eq!(
@@ -361,7 +379,7 @@ fn renamed_assets_and_speakers_are_reresolved_on_load() {
 
     let resumed = Story::from_save(&project, &slot).unwrap();
     assert_eq!(
-        resumed.visual().sprites["anna"].asset.as_deref(),
+        resumed.visual().sprite("anna").unwrap().asset.as_deref(),
         Some("assets/images/anna_v2.png")
     );
     let line = resumed.visual().current_line.as_ref().unwrap();
@@ -409,7 +427,7 @@ fn save_without_resolved_fields_still_loads() {
     let loaded = SaveSlot::from_json(&text).unwrap();
     let resumed = Story::from_save(&project, &loaded).unwrap();
     assert_eq!(
-        resumed.visual().sprites["anna"].asset.as_deref(),
+        resumed.visual().sprite("anna").unwrap().asset.as_deref(),
         Some("assets/images/anna_neutral.png")
     );
     assert_eq!(
@@ -468,18 +486,34 @@ fn save_resume_preserves_sprite_draw_order() {
 
     for _ in 0..10 {
         let visual = story.visual();
-        if visual.sprites.len() == 2 && visual.sprite_order.last().is_some_and(|id| id == "anna") {
+        if visual.sprite_count() == 2
+            && visual
+                .sprites_in_draw_order()
+                .last()
+                .is_some_and(|(id, _)| *id == "anna")
+        {
             break;
         }
         story.advance();
     }
-    assert_eq!(
-        story.state().visual.sprite_order,
-        vec!["mira".to_string(), "anna".to_string()]
-    );
+    let story_ids: Vec<String> = story
+        .state()
+        .visual
+        .sprites_in_draw_order()
+        .iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(story_ids, ["mira", "anna"]);
 
     let slot = story.to_save(0);
-    assert_eq!(slot.story_state.visual.sprite_order, vec!["mira", "anna"]);
+    let slot_ids: Vec<String> = slot
+        .story_state
+        .visual
+        .sprites_in_draw_order()
+        .iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(slot_ids, ["mira", "anna"]);
 
     let resumed = Story::from_save(&project, &slot).unwrap();
     let ids: Vec<String> = resumed
@@ -492,19 +526,24 @@ fn save_resume_preserves_sprite_draw_order() {
 }
 
 #[test]
-fn old_save_without_sprite_order_falls_back_to_id_order() {
+fn old_save_without_draw_order_falls_back_to_id_order() {
     let project = demo_project();
     let mut story = story_at_choice(&project);
     story.choose(0).unwrap();
     for _ in 0..10 {
         let visual = story.visual();
-        if visual.sprites.len() == 2 && visual.sprite_order.last().is_some_and(|id| id == "anna") {
+        if visual.sprite_count() == 2
+            && visual
+                .sprites_in_draw_order()
+                .last()
+                .is_some_and(|(id, _)| *id == "anna")
+        {
             break;
         }
         story.advance();
     }
 
-    // Simulate a save written before `sprite_order` existed.
+    // Simulate a save written before the draw-order field existed.
     let slot = story.to_save(0);
     let mut value = serde_json::to_value(&slot).unwrap();
     value["story_state"]["visual"]
@@ -513,7 +552,18 @@ fn old_save_without_sprite_order_falls_back_to_id_order() {
         .remove("sprite_order");
     let text = serde_json::to_string(&value).unwrap();
     let loaded = SaveSlot::from_json(&text).unwrap();
-    assert!(loaded.story_state.visual.sprite_order.is_empty());
+    let raw_ids: Vec<String> = loaded
+        .story_state
+        .visual
+        .sprites_in_draw_order()
+        .iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(
+        raw_ids,
+        ["anna", "mira"],
+        "missing order falls back to id order"
+    );
 
     let resumed = Story::from_save(&project, &loaded).unwrap();
     let ids: Vec<String> = resumed

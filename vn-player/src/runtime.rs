@@ -519,6 +519,7 @@ async fn run_loaded(
             fullscreen_screen_kind(&ui, crate::hotspots::hotspots_active(&story));
         let alt_pressed = is_key_pressed(KeyCode::LeftAlt) || is_key_pressed(KeyCode::RightAlt);
         let alt_held = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
+        let alt_released = is_key_released(KeyCode::LeftAlt) || is_key_released(KeyCode::RightAlt);
         let enter_pressed = is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter);
         let fullscreen_intent = fullscreen::fullscreen_key_intent(
             fullscreen_platform,
@@ -526,6 +527,7 @@ async fn run_loaded(
             is_key_pressed(KeyCode::F11),
             alt_pressed,
             alt_held,
+            alt_released,
             enter_pressed,
         );
         let swallow_confirm = fullscreen_intent.swallow_confirm;
@@ -4506,13 +4508,18 @@ fn apply_swap_request(
         crate::preview::report_error("Preview swap limit reached; reloading.");
         return false;
     }
-    let (new_project, new_theme) = match crate::preview::validate_swap(bundle, &request) {
-        Ok(value) => value,
-        Err(error) => {
-            crate::preview::report_error(&error);
-            return false;
-        }
-    };
+    let (new_project, new_theme, new_screens) =
+        match crate::preview::validate_swap(bundle, &request) {
+            Ok(value) => value,
+            Err(error) => {
+                crate::preview::report_error(&error);
+                return false;
+            }
+        };
+    if crate::preview::swap_changes_screens(bundle, new_screens.as_ref()) {
+        crate::preview::report_error("Preview screens changed; reloading.");
+        return false;
+    }
     let leaked = Box::leak(Box::new(new_project));
     let next_story = match Story::new(leaked) {
         Ok(story) => story.with_transition_defaults(&new_theme.transitions),
@@ -5324,7 +5331,9 @@ fn draw_all(
                 theme,
                 fonts,
                 layout,
-                persistent.settings.reduce_motion,
+                // Still previews show the first splash entry without running
+                // timers, so the fade-in must settle immediately.
+                persistent.settings.reduce_motion || crate::preview::still(),
             );
         }
         Some(Menu::Help { tab, .. }) => screens_ui::draw_help(
@@ -5612,16 +5621,16 @@ fn sprite_anims_reset() {
 /// Seed the last-drawn sprite map from a restored visual state (save load,
 /// rollback, still preview) so the next `show` sees expression/move changes.
 fn sprites_sync(visual: &vn_core::story::VisualState) {
+    let draw_order = visual.sprites_in_draw_order();
     LAST_SPRITES.with(|c| {
         let mut map = c.borrow_mut();
         map.clear();
-        for (id, sprite) in &visual.sprites {
-            map.insert(id.clone(), sprite.clone());
+        for (id, sprite) in &draw_order {
+            map.insert(id.to_string(), (*sprite).clone());
         }
     });
     LAST_ORDER.with(|c| {
-        *c.borrow_mut() = visual
-            .sprites_in_draw_order()
+        *c.borrow_mut() = draw_order
             .into_iter()
             .map(|(id, _)| id.to_string())
             .collect();
@@ -5641,7 +5650,7 @@ fn sprite_render_order(
         if !seen.insert(id.clone()) {
             continue;
         }
-        if visual.sprites.contains_key(id) {
+        if visual.has_sprite(id) {
             out.push((id.clone(), false));
         } else if exiting.contains(id) {
             out.push((id.clone(), true));
@@ -7949,7 +7958,7 @@ fn draw_sprites(
     let exiting_ids: std::collections::BTreeSet<String> = SPRITE_ANIMS.with(|c| {
         c.borrow()
             .iter()
-            .filter(|(id, a)| a.exiting_sprite.is_some() && !visual.sprites.contains_key(*id))
+            .filter(|(id, a)| a.exiting_sprite.is_some() && !visual.has_sprite(id))
             .map(|(id, _)| id.clone())
             .collect()
     });
@@ -7972,7 +7981,7 @@ fn draw_sprites(
             }
             continue;
         }
-        let Some(sprite) = visual.sprites.get(&id) else {
+        let Some(sprite) = visual.sprite(&id) else {
             continue;
         };
         LAST_SPRITES.with(|c| {
@@ -13046,12 +13055,12 @@ mod tests {
         use vn_core::story::{SpriteState, VisualState};
         use vn_core::{Position, PositionPreset};
 
-        // A saved state carries `sprite_order` back-to-front; the player draws
+        // A saved state carries the draw order back-to-front; the player draws
         // exactly that order (Anna shown last is on top).
         let mut visual = VisualState::default();
-        for id in ["anna", "mira"] {
-            visual.sprites.insert(
-                id.to_string(),
+        for id in ["mira", "anna"] {
+            visual.show_sprite(
+                id,
                 SpriteState {
                     expression: "neutral".into(),
                     position: Position::Preset(PositionPreset::Center),
@@ -13059,7 +13068,6 @@ mod tests {
                 },
             );
         }
-        visual.sprite_order = vec!["mira".to_string(), "anna".to_string()];
 
         let order: Vec<&str> = visual
             .sprites_in_draw_order()
@@ -14550,11 +14558,10 @@ mod tests {
         sprite_anims_reset();
         let mut visual = vn_core::story::VisualState::default();
         for id in ["anna", "bob"] {
-            visual.sprites.insert(
-                id.into(),
+            visual.show_sprite(
+                id,
                 visible_sprite("neutral", Position::Preset(PositionPreset::Center)),
             );
-            visual.sprite_order.push(id.into());
         }
         let last: Vec<String> = ["anna", "mira", "bob"]
             .iter()

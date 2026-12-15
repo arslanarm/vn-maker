@@ -435,9 +435,6 @@ pub fn export(
             || !s.help.is_empty()
             || !s.credits.is_empty()
             || !s.jukebox.tracks.is_empty()
-            || s.extras_order
-                .as_ref()
-                .is_some_and(|order| !order.is_empty())
     });
     let screens_version = if screens_has_other {
         vn_core::screens::SCREENS_VERSION

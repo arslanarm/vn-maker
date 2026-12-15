@@ -673,6 +673,9 @@ pub fn preview_start(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     start_scene: String,
+    project_json: String,
+    theme_json: Option<String>,
+    screens_json: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
     let templates = crate::templates::for_app_or_error(&app)
@@ -689,7 +692,18 @@ pub fn preview_start(
         });
         let _ = app.emit("preview://warning", PreviewWarningPayload { message });
     }
-    let prepared = crate::preview::prepare(&root, &templates, &cache)
+    // Pack the editor's current (possibly unsaved) snapshot, exactly like the
+    // Screens preview: nothing is written to the project folder.
+    let project: Project = serde_json::from_str(&project_json).map_err(|error| {
+        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+    })?;
+    let overrides = crate::preview::snapshot_overrides(
+        &project,
+        theme_json.as_deref(),
+        screens_json.as_deref(),
+    )
+    .map_err(|error| CommandError::new("validation", error))?;
+    let prepared = crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
         .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene, audio.available));
     if let Err(error) = prepared {
         if let Some(window) = &existing {
@@ -744,6 +758,7 @@ pub fn preview_still(
     play: Option<bool>,
     project_json: String,
     theme_json: Option<String>,
+    screens_json: Option<String>,
     generation: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let stamp = std::time::SystemTime::now()
@@ -763,19 +778,12 @@ pub fn preview_still(
     let project: vn_core::Project = serde_json::from_str(&project_json).map_err(|error| {
         CommandError::new("validation", format!("invalid project snapshot: {error}"))
     })?;
-    let mut overrides: std::collections::BTreeMap<String, Vec<u8>> =
-        std::collections::BTreeMap::new();
-    let files = project
-        .to_files()
-        .map_err(|error| CommandError::new("validation", error.to_string()))?;
-    for (path, text) in files {
-        overrides.insert(path, text.into_bytes());
-    }
-    if let Some(theme) = theme_json {
-        if !theme.trim().is_empty() && theme.trim() != "null" {
-            overrides.insert(vn_core::theme::THEME_FILE.to_string(), theme.into_bytes());
-        }
-    }
+    let overrides = crate::preview::snapshot_overrides(
+        &project,
+        theme_json.as_deref(),
+        screens_json.as_deref(),
+    )
+    .map_err(|error| CommandError::new("validation", error))?;
     let cache = data_dir().join("preview-still").join(&generation);
     crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
         .map_err(CommandError::from)?;

@@ -1,0 +1,81 @@
+{
+  "format_version": 3,
+  "story_state": {
+    "scene": "talk",
+    "step": 2,
+    "step_id": "s3",
+    "variables": {
+      "hall_visited": false,
+      "met_anna": true
+    },
+    "visual": {
+      "background": "assets/images/bg_rooftop.png",
+      "sprites": {
+        "anna": {
+          "expression": "smile",
+          "position": "left",
+          "asset": "assets/images/anna_smile.png"
+        },
+        "mira": {
+          "expression": "neutral",
+          "position": {
+            "x": 0.23
+          },
+          "asset": "assets/images/mira_neutral.png"
+        }
+      },
+      "sprite_order": [
+        "mira",
+        "anna"
+      ],
+      "music": {
+        "asset": "assets/audio/theme.ogg",
+        "looping": true
+      },
+      "camera": {
+        "zoom": 1.0,
+        "x": 0.5,
+        "y": 0.5
+      },
+      "current_line": null,
+      "effects": {
+        "blur": 0.0,
+        "dim": 0.0,
+        "tint_strength": 0.0,
+        "desaturate": 0.0
+      },
+      "inserts": {},
+      "insert_order": []
+    },
+    "backlog": [
+      {
+        "speaker": "anna",
+        "speaker_name": "Анна",
+        "name_color": "#ff88aa",
+        "text": "Nice view, isn't it?",
+        "key": {
+          "scene": "rooftop",
+          "id": "s4",
+          "step": 3
+        }
+      },
+      {
+        "speaker": "anna",
+        "speaker_name": "Анна",
+        "name_color": "#ff88aa",
+        "text": "Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。",
+        "key": {
+          "scene": "rooftop",
+          "id": "s5",
+          "step": 4
+        }
+      }
+    ],
+    "pending": null,
+    "finished": false,
+    "stuck": null
+  },
+  "scene_title": "Talking with Anna",
+  "line_preview": "Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。",
+  "timestamp": 1700000000
+}

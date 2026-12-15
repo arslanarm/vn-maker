@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EditorApi, ProjectSnapshot, ValidationReport } from "../api/types";
 import { createEditorStore } from "./editor";
+import { DEFAULT_THEME } from "../theme/defaults";
 
 const snapshot: ProjectSnapshot = {
   project: {
@@ -327,6 +328,52 @@ describe("save before export", () => {
     const messages = store.getState().snapshot!.issues.map((item) => item.message);
     expect(messages).toContain("fresh screens issue");
     expect(messages).not.toContain("stale missing jukebox asset");
+  });
+
+  it("Play from here sends unsaved project, theme and screens without saving", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().renameScene("start", "Unsaved scene title");
+    store.getState().updateTheme(DEFAULT_THEME);
+    const screens = {
+      screens_version: 1,
+      help: [{ id: "keys", title: "Keys", rows: [{ keys: "H", action: "Unsaved help" }] }],
+    };
+    store.getState().setScreens(screens);
+    client.previewStart = vi.fn(async () => ({ url: "/mock-player/index.html?scene=start", mock: true }));
+    expect(store.getState().dirty).toBe(true);
+    await store.getState().startPreview();
+    expect(client.projectSave).not.toHaveBeenCalled();
+    expect(store.getState().dirty).toBe(true);
+    expect(client.previewStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start_scene: "start",
+        project_json: JSON.stringify(store.getState().snapshot!.project),
+        theme_json: JSON.stringify(DEFAULT_THEME),
+        screens_json: JSON.stringify(screens),
+      }),
+    );
+    expect(store.getState().preview?.mock).toBe(true);
+  });
+
+  it("patchScreens updates the unsaved snapshot seen by live previews", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().setScreens({
+      screens_version: 1,
+      help: [{ id: "h", title: "Help", rows: [{ keys: "H", action: "Old" }] }],
+    });
+    const before = store.getState().snapshot;
+    store.getState().patchScreens((screens) => ({
+      ...screens,
+      help: [{ id: "h", title: "Help", rows: [{ keys: "H", action: "Edited" }] }],
+    }));
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().snapshot).not.toBe(before);
+    expect(store.getState().getScreens()?.help?.[0].rows?.[0].action).toBe("Edited");
+    expect(client.projectSave).not.toHaveBeenCalled();
   });
 
   it("keeps validation screens issues and opens the Content form on click", async () => {

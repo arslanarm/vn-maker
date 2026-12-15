@@ -149,3 +149,54 @@ test("deleting a referenced achievement clears the jukebox requires_achievement"
   await page.getByRole("button", { name: /Problems/ }).click();
   await expect(page.locator(".problems-tabs").getByRole("button", { name: /^Screens/ })).toContainText("0");
 });
+
+test("emptying every screens collection and saving removes screens.json", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByRole("button", { name: "Content", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => {
+          patchScreens: (patch: (screens: {
+            splash?: unknown[];
+            help?: unknown[];
+            credits?: unknown[];
+            achievements?: unknown[];
+            jukebox?: { tracks?: unknown[] };
+            extras_order?: string[];
+          }) => unknown) => void;
+        };
+      };
+    }).__VN_EDITOR_STORE__;
+    store.getState().patchScreens((screens) => ({
+      ...screens,
+      splash: [],
+      help: [],
+      credits: [],
+      achievements: [],
+      jukebox: { tracks: [] },
+      // extras_order alone is not content and must not keep the file.
+      extras_order: ["jukebox", "achievements", "credits"],
+    }));
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const store = (window as unknown as {
+          __VN_EDITOR_STORE__: { getState: () => { dirty: boolean } };
+        }).__VN_EDITOR_STORE__;
+        return store.getState().dirty;
+      }),
+    )
+    .toBe(false);
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { __VN_MOCK_SAVED_SCREENS__?: () => unknown }).__VN_MOCK_SAVED_SCREENS__?.(),
+    ),
+  ).toBeNull();
+});

@@ -71,12 +71,14 @@ export function StepPreview({
   const stateAtRef = useRef<VisualStateAt | null>(null);
   const generation = useRef(0);
   const contentKey = useRef("");
+  const loadedScreens = useRef("");
   const pointerDown = useRef(false);
 
   const projectWidth = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_width ?? 1280);
   const projectHeight = Number((snapshot?.theme?.screen as Record<string, unknown> | undefined)?.base_height ?? 720);
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(snapshot?.theme ?? null);
+  const screensJson = JSON.stringify(snapshot?.screens ?? null);
 
   function frameFor(slot: SlotId) {
     return slot === "a" ? frameA.current : frameB.current;
@@ -308,16 +310,17 @@ export function StepPreview({
           if (prev?.choice?.length) {
             next.assumed = [...(next.assumed ?? []), t("preview.afterChoice")];
           }
-          const key = `${projectJson}\n${themeJson}`;
+          const key = `${projectJson}\n${themeJson}\n${screensJson}`;
           const displayed = visibleSlotRef.current;
           const currentUrl = slotUrlsRef.current[displayed];
           const contentChanged = key !== contentKey.current || !currentUrl;
           contentKey.current = key;
+          const screensChanged = screensJson !== loadedScreens.current;
           let nextUrl = currentUrl;
           let preloadSlot: SlotId | null = null;
           const assetSignature = previewAssetSignature(snapshot?.assets ?? []);
           const limit = swapCapabilities.current?.max ?? PREVIEW_SWAP_LIMIT_BYTES;
-          const hotSwap = contentChanged && canHotSwap({
+          const hotSwap = contentChanged && !screensChanged && canHotSwap({
             supported: swapSupported.current,
             currentUrl: currentUrl ?? "",
             projectJson,
@@ -327,8 +330,16 @@ export function StepPreview({
           });
           if (contentChanged && hotSwap) {
             // Player re-parses the snapshot in place: no reload, no new slot.
+            // screens_json is carried too; the player rejects a changed screens
+            // snapshot and the editor reloads the iframe (screens data is
+            // immutable in the loaded bundle and menus cache its text).
             frameFor(displayed)?.contentWindow?.postMessage(
-              { type: "swap_project", project_json: projectJson, theme_json: themeJson },
+              {
+                type: "swap_project",
+                project_json: projectJson,
+                theme_json: themeJson,
+                screens_json: screensJson,
+              },
               "*",
             );
           } else if (contentChanged) {
@@ -338,10 +349,12 @@ export function StepPreview({
               play: false,
               project_json: projectJson,
               theme_json: themeJson,
+              screens_json: screensJson,
               generation: nextGeneration(),
             });
             if (cancelled || generation.current !== seq) return;
             loadedAssetSignature.current = assetSignature;
+            loadedScreens.current = screensJson;
             nextUrl = info.url;
             if (!currentUrl) {
               preloadSlot = "a";
@@ -367,7 +380,7 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
+  }, [projectJson, themeJson, screensJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
 
   async function playMotion() {
     if (!step || playing) return;
@@ -396,6 +409,7 @@ export function StepPreview({
         play: true,
         project_json: projectJson,
         theme_json: themeJson,
+        screens_json: screensJson,
         generation: nextGeneration(),
       });
       const targetSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
@@ -408,6 +422,7 @@ export function StepPreview({
             play: false,
             project_json: projectJson,
             theme_json: themeJson,
+            screens_json: screensJson,
             generation: nextGeneration(),
           });
           const returnSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
