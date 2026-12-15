@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { errorMessage } from "./errors";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { errorMessage, previewErrorInfo } from "./errors";
+import { setCurrentLocale } from "./i18n";
+
+afterEach(() => setCurrentLocale("en"));
 
 describe("errorMessage", () => {
   it("reads Error, string and Tauri CommandError forms", () => {
@@ -8,13 +11,133 @@ describe("errorMessage", () => {
     expect(errorMessage({ code: "validation", message: "Scene missing" })).toBe(
       "Scene missing",
     );
+    expect(errorMessage({ error: "wrapped failure" })).toBe("wrapped failure");
   });
 
-  it("falls back to JSON for unknown objects and String for primitives", () => {
-    expect(errorMessage({ code: "io", details: { path: "/tmp/x" } })).toContain(
-      '"code":"io"',
+  it("never shows JSON or [object Object] for unknown objects", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const coded = { code: "io", details: { path: "/tmp/x" } };
+      expect(errorMessage(coded)).toBe("Something went wrong (code: io).");
+      expect(logged).toHaveBeenCalledWith(coded);
+      expect(errorMessage({})).toBe("Something went wrong.");
+      const cyclic: Record<string, unknown> = {};
+      cyclic.self = cyclic;
+      expect(errorMessage(cyclic)).toBe("Something went wrong.");
+      expect(logged).toHaveBeenLastCalledWith(cyclic);
+      expect(errorMessage([1, 2])).toBe("Something went wrong.");
+      expect(errorMessage(42)).toBe("42");
+      expect(errorMessage(null)).toBe("null");
+      setCurrentLocale("ru");
+      expect(errorMessage({ code: "io" })).toBe("Что-то пошло не так (код: io).");
+      expect(errorMessage({})).toBe("Что-то пошло не так.");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+describe("previewErrorInfo", () => {
+  it("extracts plain messages from strings, Error, {message} and {error}", () => {
+    expect(previewErrorInfo("Preview template is missing.")).toEqual({
+      message: "Preview template is missing.",
+      openProblems: false,
+      source: null,
+    });
+    expect(previewErrorInfo(new Error("Cannot open preview")).message).toBe(
+      "Cannot open preview",
     );
-    expect(errorMessage(42)).toBe("42");
-    expect(errorMessage(null)).toBe("null");
+    expect(previewErrorInfo({ message: "disk full" }).message).toBe("disk full");
+    expect(previewErrorInfo({ error: "wrapped" }).message).toBe("wrapped");
+    expect(previewErrorInfo({ error: { message: "nested" } }).message).toBe("nested");
+    expect(previewErrorInfo({ code: "io", message: "write failed" })).toMatchObject({
+      message: "write failed",
+      openProblems: false,
+    });
+  });
+
+  it("turns CommandError validation and pack failures into Problems messages", () => {
+    expect(
+      previewErrorInfo({ code: "validation", message: "invalid project snapshot" }),
+    ).toMatchObject({ message: expect.stringMatching(/Project has problems/), openProblems: true, source: "project" });
+    expect(
+      previewErrorInfo("theme has 1 blocking problem(s): title.decorations[0].position.y must be between 0 and 1 (got -0.3)."),
+    ).toMatchObject({ message: expect.stringMatching(/Theme has problems/), openProblems: true, source: "theme" });
+    expect(
+      previewErrorInfo("project has 2 blocking problem(s): scene x is unreachable"),
+    ).toMatchObject({ message: expect.stringMatching(/Project has problems/), openProblems: true, source: "project" });
+    expect(previewErrorInfo("screens has 1 blocking problem(s): duplicate id")).toMatchObject({
+      message: expect.stringMatching(/Screens have problems/),
+      openProblems: true,
+      source: "screens",
+    });
+    expect(previewErrorInfo("theme.json: unknown field `foo` at line 3")).toEqual({
+      message: "theme.json: unknown field `foo` at line 3",
+      openProblems: false,
+      source: null,
+    });
+    expect(previewErrorInfo("screens.json: unknown field `bar` at line 3")).toEqual({
+      message: "screens.json: unknown field `bar` at line 3",
+      openProblems: false,
+      source: null,
+    });
+  });
+
+  it("classifies structured validator issues for project, theme and screens", () => {
+    const themeIssue = {
+      severity: "error",
+      kind: "theme_value",
+      field: "title.decorations[0].position.y",
+      message: "title.decorations[0].position.y must be between 0 and 1 (got -0.3).",
+    };
+    const object = { code: "validation", message: "preview validation failed", issues: [themeIssue] };
+    expect(previewErrorInfo(object)).toMatchObject({
+      message: "Theme has problems — open Problems to fix them.",
+      openProblems: true,
+      source: "theme",
+    });
+    expect(previewErrorInfo([themeIssue])).toMatchObject({ source: "theme", openProblems: true });
+    expect(JSON.stringify(previewErrorInfo(JSON.stringify(object)))).not.toContain("title.decorations");
+    expect(JSON.stringify(previewErrorInfo(object))).not.toContain("field");
+    expect(
+      previewErrorInfo({
+        issues: [{ severity: "error", kind: "screens_invalid", field: "jukebox", message: "bad track" }],
+      }),
+    ).toMatchObject({ message: expect.stringMatching(/Screens have problems/), source: "screens" });
+    expect(
+      previewErrorInfo({
+        details: {
+          issues: [{ severity: "error", kind: "missing_start_scene", field: "meta.start_scene", message: "missing" }],
+        },
+      }),
+    ).toMatchObject({ message: expect.stringMatching(/Project has problems/), source: "project" });
+  });
+
+  it("translates validation messages to Russian and back", () => {
+    setCurrentLocale("ru");
+    expect(previewErrorInfo({ code: "validation", issues: [{ kind: "theme_value", message: "bad" }] }).message)
+      .toBe("В теме есть проблемы — откройте «Проблемы», чтобы исправить их.");
+    expect(previewErrorInfo("screens has 1 blocking problem(s): broken").message).toBe(
+      "В экранах есть проблемы — откройте «Проблемы», чтобы исправить их.",
+    );
+    setCurrentLocale("en");
+    expect(previewErrorInfo({ code: "validation", message: "bad project" }).message).toBe(
+      "Project has problems — open Problems to fix them.",
+    );
+  });
+
+  it("never returns [object Object] for odd shapes or non-validation errors", () => {
+    for (const input of [{}, [], { message: { nested: true } }, null, undefined, Symbol("x"), () => 1]) {
+      const result = previewErrorInfo(input);
+      expect(result.message).not.toContain("[object Object]");
+      expect(result.message.length).toBeGreaterThan(0);
+    }
+    const swap = previewErrorInfo("Preview swap failed: invalid JSON");
+    expect(swap).toEqual({
+      message: "Preview swap failed: invalid JSON",
+      openProblems: false,
+      source: null,
+    });
+    expect(previewErrorInfo({ code: "validation", message: "invalid preview generation id" }).openProblems).toBe(false);
   });
 });

@@ -34,6 +34,8 @@ export function Shell() {
     dirty,
     saving,
     error,
+    errorProblems,
+    errorPreviewSource,
     notice,
     setTab,
     setSceneView,
@@ -74,6 +76,9 @@ export function Shell() {
   }, [setTab]);
 
   if (!snapshot) return null;
+  const errorText = errorPreviewSource
+    ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
+    : error;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
   const allIssues = [...snapshot.issues, ...runtimeIssues];
@@ -106,12 +111,32 @@ export function Shell() {
         </div>
       </header>
 
-      {(error || notice) && (
-        <div className={error ? "error" : "notice"} role="status">
-          {error ?? notice}{" "}
+      {error ? (
+        <div className="error" role="status">
+          {errorText}
+          {errorProblems && (
+            <>
+              {" "}
+              <a
+                href="#problems"
+                className="link"
+                onClick={(event) => {
+                  event.preventDefault();
+                  setTab("problems");
+                }}
+              >
+                {t("preview.openProblems")}
+              </a>
+            </>
+          )}{" "}
           <button onClick={clearNotices}>{t("common.dismiss")}</button>
         </div>
-      )}
+      ) : notice ? (
+        <div className="notice" role="status">
+          {notice}{" "}
+          <button onClick={clearNotices}>{t("common.dismiss")}</button>
+        </div>
+      ) : null}
 
       <div className="body">
         <nav className="rail">
