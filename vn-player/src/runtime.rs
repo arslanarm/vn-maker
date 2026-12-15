@@ -7621,7 +7621,7 @@ fn draw_adv_gradient(theme: &Theme, layout: &UiLayout) {
             area.x,
             y + height * t0,
             area.w,
-            height * (t1 - t0) + 0.5,
+            height * (t1 - t0),
             with_opacity(color, alpha as f64),
         );
     }
