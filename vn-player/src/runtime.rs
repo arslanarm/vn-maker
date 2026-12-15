@@ -1913,7 +1913,7 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
     let spec = match index {
         0 => SliderSpec {
             min: 10.0,
-            max: 200.0,
+            max: 205.0,
             step: 5.0,
         },
         2 => SliderSpec {
@@ -1942,7 +1942,7 @@ fn setting_value(settings: &Settings, index: usize) -> f32 {
             if text_speed_is_instant(settings) {
                 spec.max
             } else {
-                settings.text_speed
+                settings.text_speed.min(200.0)
             }
         }
         2 => settings.auto_delay,
@@ -1959,7 +1959,8 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
     let value = spec.quantize(value);
     match index {
         0 => {
-            // The top of the slider is "Instant" (persistent >= TEXT_SPEED_MAX).
+            // One step right of the old 200 cps maximum is "Instant"
+            // (persistent >= TEXT_SPEED_MAX); old 200 saves stay 200 cps.
             let spec = setting_spec(0).unwrap();
             settings.text_speed = if value >= spec.max {
                 Settings::TEXT_SPEED_MAX
@@ -6341,9 +6342,14 @@ mod tests {
         assert_eq!(spec.value_at_x(900.0, track), 1.0);
         assert!((spec.value_at_x(200.0, track) - 0.5).abs() < 1e-4);
 
-        // The text-speed slider maps its midpoint to 105 cps.
+        // The text-speed slider has normal 10..200 cps plus a separate
+        // Instant step at 205.
         let text = setting_spec(0).expect("text speed is a slider");
-        assert!((text.value_at_fraction(0.5) - 105.0).abs() < 1e-4);
+        assert_eq!(text.max, 205.0);
+        assert_eq!(text.value_at_fraction(1.0), 205.0);
+        assert_eq!(text.value_at_fraction(0.0), 10.0);
+        let old_max_fraction = (200.0 - text.min) / (text.max - text.min);
+        assert_eq!(text.value_at_fraction(old_max_fraction), 200.0);
     }
 
     #[test]
@@ -6368,12 +6374,35 @@ mod tests {
         assert_eq!(settings.text_speed, 10.0);
         settings.text_speed = 195.0;
         adjust_setting(&mut settings, 0, 1);
+        assert_eq!(settings.text_speed, 200.0, "old max stays 200 cps");
+        assert!(!text_speed_is_instant(&settings));
+        adjust_setting(&mut settings, 0, 1);
         assert_eq!(
             settings.text_speed,
             Settings::TEXT_SPEED_MAX,
-            "slider top is Instant"
+            "one step right of 200 is Instant"
         );
         assert!(text_speed_is_instant(&settings));
+
+        // Legacy 200 saves show 200 cps with the knob one step left of the edge.
+        let legacy = Settings {
+            text_speed: 200.0,
+            ..Default::default()
+        };
+        let spec = setting_spec(0).unwrap();
+        let value = setting_value(&legacy, 0);
+        assert_eq!(value, 200.0);
+        assert!(!text_speed_is_instant(&legacy));
+        assert!(spec.fraction_of(value) < 1.0);
+        assert_eq!(
+            spec.nudged(value, 1),
+            spec.max,
+            "next step right is Instant"
+        );
+        let mut upgraded = legacy.clone();
+        set_setting(&mut upgraded, 0, spec.max);
+        assert!(text_speed_is_instant(&upgraded));
+        assert_eq!(setting_value(&upgraded, 0), spec.max);
     }
 
     #[test]
@@ -7054,15 +7083,22 @@ mod tests {
                 was_seen: false,
             }
         };
-        let mut settings = Settings::default();
-        set_setting(&mut settings, 0, 200.0);
-        assert!(text_speed_is_instant(&settings));
-        assert_eq!(
-            setting_value(&settings, 0),
-            200.0,
-            "knob sits at slider top"
-        );
+        let normal_max = Settings {
+            text_speed: 200.0,
+            ..Default::default()
+        };
         let mut strings = vn_core::theme::SettingsStrings::default();
+        assert!(!text_speed_is_instant(&normal_max));
+        assert_eq!(
+            setting_value_text(&normal_max, 0, &strings),
+            "200 chars/s",
+            "old maximum stays 200 cps, not Instant"
+        );
+        let mut settings = Settings::default();
+        let top = setting_spec(0).unwrap().max;
+        set_setting(&mut settings, 0, top);
+        assert!(text_speed_is_instant(&settings));
+        assert_eq!(setting_value(&settings, 0), top, "knob sits at slider top");
         assert_eq!(setting_value_text(&settings, 0, &strings), "Instant");
         strings.instant = "Мгновенно".into();
         assert_eq!(setting_value_text(&settings, 0, &strings), "Мгновенно");
