@@ -348,11 +348,17 @@ pub fn take_swap_request() -> Result<Option<SwapRequest>, String> {
 /// Whether the preview may load and play sounds. Native builds and exported
 /// games always may; the editor passes `?audio=0` when no GStreamer sink exists.
 pub fn audio_enabled() -> bool {
+    if let Some(ScreenIntent::Show { audio, .. }) = requested_screen_intent() {
+        return audio;
+    }
     requested().map(|start| start.audio).unwrap_or(true)
 }
 
 /// Whether the preview is a still frame (no timers, typewriter or animation).
 pub fn still() -> bool {
+    if let Some(ScreenIntent::Show { still, .. }) = requested_screen_intent() {
+        return still;
+    }
     requested().map(|start| start.still).unwrap_or(false)
 }
 

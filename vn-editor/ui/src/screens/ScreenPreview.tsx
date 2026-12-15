@@ -35,7 +35,7 @@ export function ScreenPreview({
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
-  const startScene = (snapshot?.project as unknown as { start_scene?: string })?.start_scene ?? "";
+  const startScene = (snapshot?.project as unknown as { meta?: { start_scene?: string } })?.meta?.start_scene ?? "";
   const projectJson = JSON.stringify(snapshot?.project ?? null);
   const themeJson = JSON.stringify(theme);
 

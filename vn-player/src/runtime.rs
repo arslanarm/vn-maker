@@ -139,14 +139,22 @@ async fn run_loaded(
     };
 
     let mut project: &'static vn_core::Project = Box::leak(Box::new(bundle.project().clone()));
-    let store = Store::for_project(
-        bundle
-            .manifest()
-            .game_id
-            .as_deref()
-            .or(project.meta.game_id.as_deref()),
-        &project.meta.title,
-    );
+    let preview_screen = match crate::preview::requested_screen_intent() {
+        Some(crate::preview::ScreenIntent::Show { screen, state, .. }) => Some((screen, state)),
+        _ => None,
+    };
+    let store = if preview_screen.is_some() {
+        Store::preview()
+    } else {
+        Store::for_project(
+            bundle
+                .manifest()
+                .game_id
+                .as_deref()
+                .or(project.meta.game_id.as_deref()),
+            &project.meta.title,
+        )
+    };
     let mut persistent = store.load_persistent();
     persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
@@ -160,6 +168,14 @@ async fn run_loaded(
     let mut audio = Audio::new(sounds);
     let mut theme = bundle.theme().cloned().unwrap_or_default();
 
+    let start_scene = if matches!(
+        preview_screen,
+        Some((crate::preview::PreviewScreen::Game, _))
+    ) {
+        start_scene.or_else(|| Some(project.meta.start_scene.clone()))
+    } else {
+        start_scene
+    };
     let started = match &start_scene {
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
         None => Story::new(project)
@@ -218,18 +234,106 @@ async fn run_loaded(
         );
     } else {
         start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
-        let initial = bundle
-            .screens()
-            .and_then(|screens| {
-                screens_ui::should_show_splash(Some(screens), false, true)
-                    .then(|| screens_ui::splash_start(screens))
-                    .flatten()
-            })
-            .map(|state| Menu::Splash {
-                index: state.index,
-                elapsed_ms: state.elapsed_ms,
-            })
-            .unwrap_or_else(|| open_title(&store));
+        let initial = match preview_screen {
+            Some((crate::preview::PreviewScreen::Title, _)) => Menu::Title {
+                selected: 0,
+                has_continue: true,
+                has_load: true,
+            },
+            Some((crate::preview::PreviewScreen::Settings, _)) => Menu::Settings {
+                selected: 0,
+                back: Back::Title,
+                drag: None,
+            },
+            Some((crate::preview::PreviewScreen::Help, _)) => Menu::Help {
+                tab: 0,
+                back: Back::Title,
+            },
+            Some((crate::preview::PreviewScreen::Extras, _)) => {
+                let durations = bundle
+                    .screens()
+                    .map(|screens| jukebox_durations(screens, bundle))
+                    .unwrap_or_default();
+                Menu::Extras {
+                    tab: 0,
+                    page: 0,
+                    selected: 0,
+                    credits_scroll: 0,
+                    jukebox: JukeboxState::new(),
+                    durations,
+                    back: Back::Title,
+                }
+            }
+            Some((
+                crate::preview::PreviewScreen::Save | crate::preview::PreviewScreen::Load,
+                _,
+            )) => {
+                let is_save = matches!(
+                    preview_screen,
+                    Some((crate::preview::PreviewScreen::Save, _))
+                );
+                let count = manual_slot_count(&theme);
+                let sample = |index: usize| SaveSlot {
+                    format_version: vn_core::save::SAVE_FORMAT_VERSION,
+                    story_state: story.state().clone(),
+                    scene_title: "Sample scene".into(),
+                    line_preview: Some("A sample preview line.".into()),
+                    timestamp: 1_700_000_000 - index as i64 * 3600,
+                    thumbnail: None,
+                };
+                let slots: Vec<Option<SaveSlot>> = (0..count)
+                    .map(|index| (index == 0 || index == 2 || index == 5).then(|| sample(index)))
+                    .collect();
+                let thumbs: Vec<Option<Texture2D>> = (0..count).map(|_| None).collect();
+                if is_save {
+                    Menu::Save {
+                        selected: 0,
+                        slots,
+                        thumbs,
+                        scroll: 0,
+                        page: default_save_page(&theme),
+                        auto_slot: Some(sample(0)),
+                        quick_slot: Some(sample(1)),
+                        auto_thumb: None,
+                        quick_thumb: None,
+                        back: Back::Title,
+                    }
+                } else {
+                    Menu::Load {
+                        selected: 0,
+                        slots,
+                        thumbs,
+                        scroll: 0,
+                        page: default_save_page(&theme),
+                        auto_slot: Some(sample(0)),
+                        quick_slot: Some(sample(1)),
+                        auto_thumb: None,
+                        quick_thumb: None,
+                        back: Back::Title,
+                    }
+                }
+            }
+            Some((crate::preview::PreviewScreen::Splash, _)) => bundle
+                .screens()
+                .and_then(screens_ui::splash_start)
+                .map(|state| Menu::Splash {
+                    index: state.index,
+                    elapsed_ms: state.elapsed_ms,
+                })
+                .unwrap_or_else(|| open_title(&store)),
+            _ => bundle
+                .screens()
+                .and_then(|screens| {
+                    screens_ui::should_show_splash(Some(screens), false, true)
+                        .then(|| screens_ui::splash_start(screens))
+                        .flatten()
+                })
+                .map(|state| Menu::Splash {
+                    index: state.index,
+                    elapsed_ms: state.elapsed_ms,
+                })
+                .unwrap_or_else(|| open_title(&store)),
+        };
         ui.menu = Some(initial);
     }
 
