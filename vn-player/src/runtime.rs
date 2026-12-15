@@ -10,6 +10,9 @@ use std::collections::HashMap;
 #[path = "rollback.rs"]
 mod rollback;
 
+#[path = "hotspots_ui.rs"]
+mod hotspots_ui;
+
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
@@ -24,8 +27,8 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::animation::{
-    parse_manifest, AdvanceTracker, AnimationExt, AnimationsManifest, AtlasQueue, LruIndex,
-    Playback, ATLAS_BUDGET_BYTES,
+    parse_manifest, AdvanceTracker, AnimationExt, AnimationsManifest, AtlasQueue, InstantPhase,
+    LruIndex, Playback, ATLAS_BUDGET_BYTES,
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
@@ -202,6 +205,13 @@ async fn run_loaded(
     let mut last_bg = story.visual().background.clone();
     loop {
         let dt = get_frame_time();
+        SKIP_ACTIVE.with(|c| {
+            c.set(
+                ui.skip_mode
+                    || is_key_down(KeyCode::LeftControl)
+                    || is_key_down(KeyCode::RightControl),
+            )
+        });
         let sw = screen_width();
         let sh = screen_height();
         let fx_instant = crate::effects::instant_for(
@@ -317,6 +327,8 @@ async fn run_loaded(
             Intent::None
         } else if let Some(menu) = &mut ui.menu {
             menu_input(menu, story.backlog().len(), &theme, &layout)
+        } else if crate::hotspots::hotspots_active(&story) {
+            hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
         } else {
             story_input(
                 &mut ui.story_screen,
@@ -799,6 +811,7 @@ enum Intent {
     QuickSave,
     QuickLoad,
     CloseMenu,
+    HotspotAct(usize),
 }
 
 fn open_title(store: &Store) -> Menu {
@@ -1558,6 +1571,24 @@ fn apply<'a>(
 ) {
     match intent {
         Intent::None => {}
+        Intent::HotspotAct(index) => {
+            if let Err(error) = story.choose_hotspot(index) {
+                ui.say(error.to_string());
+                return;
+            }
+            ui.story_screen = StoryScreen::Blank;
+            pump(
+                story,
+                bundle,
+                &mut ui.story_screen,
+                audio,
+                persistent,
+                &mut ui.dirty_persistent,
+                fonts,
+                theme,
+                layout,
+            );
+        }
         Intent::Rollback => {
             rollback::step(false, story, ui, audio, persistent, fonts, theme, layout);
         }
@@ -1866,6 +1897,7 @@ fn load_slot<'a>(
             *story = restored;
             camera_snap(story.visual().camera);
             inserts_reset(story.visual());
+            sprite_anims_reset();
             effects_reset(&story.visual().effects);
             bg_transition_reset();
             scene_transition_finish();
@@ -2370,7 +2402,27 @@ fn pump(
     let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
 
     loop {
-        match story.advance() {
+        let was_examining = story.state().examine.is_some();
+        let event = story.advance();
+        if was_examining && story.state().examine.is_none() {
+            let cam = story.visual().camera;
+            match crate::hotspots::examine_camera_action(
+                theme.hotspots.examine_camera_return_transition,
+            ) {
+                crate::hotspots::ExamineCameraAction::Snap => camera_snap(cam),
+                crate::hotspots::ExamineCameraAction::Slide => {
+                    let instant = persistent.settings.reduce_motion
+                        || SKIP_ACTIVE.with(|c| c.get())
+                        || crate::preview::still();
+                    if instant {
+                        camera_snap(cam);
+                    } else {
+                        camera_animate(cam.zoom, cam.x, cam.y, 300, Easing::EaseInOut, false)
+                    }
+                }
+            }
+        }
+        match event {
             Event::Background { transition, .. } => {
                 let has_bg_transition = transition.kind != vn_core::model::TransitionKind::None
                     && transition.duration_ms > 0.0;
@@ -2392,8 +2444,30 @@ fn pump(
                     _ => {}
                 }
             }
-            Event::Show { .. } => {}
-            Event::Hide { character, .. } => {
+            Event::Show {
+                character,
+                expression,
+                position,
+                transition,
+                move_transition,
+                expression_transition,
+                ..
+            } => {
+                sprite_show(
+                    character,
+                    expression,
+                    position,
+                    &transition,
+                    &move_transition,
+                    &expression_transition,
+                    effects_instant_flag(),
+                );
+            }
+            Event::Hide {
+                character,
+                transition,
+            } => {
+                sprite_hide(character.clone(), &transition, effects_instant_flag());
                 TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("sprite:{character}")));
             }
             Event::SceneEffect {
@@ -2406,6 +2480,7 @@ fn pump(
             Event::SceneChange { transition, .. } => {
                 effects_reset(&vn_core::model::SceneEffects::default());
                 inserts_reset(story.visual());
+                sprite_anims_reset();
                 bg_transition_reset();
                 scene_transition_start(transition, effects_instant_flag());
             }
@@ -2461,7 +2536,11 @@ fn pump(
                     effects_instant_flag(),
                 );
             }
-            Event::Hotspots { .. } => {}
+            Event::Hotspots { .. } => {
+                // The hotspots step is pending: stop pumping and let the
+                // hotspots screen module drive input/views.
+                return;
+            }
             Event::Camera {
                 zoom,
                 x,
@@ -2914,7 +2993,8 @@ fn draw_all(
                     caption_hidden: false,
                     ..
                 })
-            ) {
+            ) || crate::hotspots::hotspots_active(&story)
+            {
                 draw_quick_menu(
                     &persistent.settings,
                     skip_mode,
@@ -2943,6 +3023,167 @@ static EFFECTS_INSTANT: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 
 fn effects_instant_flag() -> bool {
     EFFECTS_INSTANT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+struct SpriteAnim {
+    trans: crate::element_transitions::ElementTransition,
+    old_asset: Option<String>,
+    exiting_sprite: Option<vn_core::story::SpriteState>,
+}
+
+thread_local! {
+    static SPRITE_ANIMS: RefCell<std::collections::BTreeMap<String, SpriteAnim>> =
+        RefCell::new(std::collections::BTreeMap::new());
+    static LAST_SPRITES: RefCell<std::collections::BTreeMap<String, vn_core::story::SpriteState>> =
+        RefCell::new(std::collections::BTreeMap::new());
+}
+
+fn sprite_anims_reset() {
+    SPRITE_ANIMS.with(|c| c.borrow_mut().clear());
+    LAST_SPRITES.with(|c| c.borrow_mut().clear());
+}
+
+fn sprite_anims_tick(dt_ms: f64, instant: bool) {
+    SPRITE_ANIMS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        for a in map.values_mut() {
+            a.trans.tick(dt_ms, instant);
+        }
+        map.retain(|_, a| !a.trans.finished);
+    });
+}
+
+fn position_x(position: vn_core::model::Position) -> f32 {
+    use vn_core::model::{Position, PositionPreset};
+    match position {
+        Position::Preset(PositionPreset::Left) => 0.18,
+        Position::Preset(PositionPreset::Center) => 0.5,
+        Position::Preset(PositionPreset::Right) => 0.82,
+        Position::Free { x } => x as f32,
+    }
+}
+
+fn sprite_show(
+    character: String,
+    expression: String,
+    position: vn_core::model::Position,
+    transition: &vn_core::transitions::ResolvedTransition,
+    move_transition: &vn_core::transitions::ResolvedTransition,
+    expression_transition: &vn_core::transitions::ResolvedTransition,
+    instant: bool,
+) {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+    use vn_core::model::TransitionKind;
+    let prev = LAST_SPRITES.with(|c| c.borrow().get(&character).cloned());
+    let (context, tr, old_asset, from, target) = match prev {
+        Some(p) if p.expression != expression => {
+            let from = if let Some(a) =
+                SPRITE_ANIMS.with(|c| c.borrow().get(&character).map(|a| a.trans.current))
+            {
+                a
+            } else {
+                ElementState::default()
+            };
+            (
+                ElementContext::Expression,
+                expression_transition.clone(),
+                p.asset.clone(),
+                from,
+                from,
+            )
+        }
+        Some(p) if p.position != position => {
+            let old_x = position_x(p.position);
+            let new_x = position_x(position);
+            let mut from = SPRITE_ANIMS
+                .with(|c| c.borrow().get(&character).map(|a| a.trans.current))
+                .unwrap_or_default();
+            from.x = old_x - new_x;
+            (
+                ElementContext::Move,
+                move_transition.clone(),
+                None,
+                from,
+                ElementState::default(),
+            )
+        }
+        _ => {
+            let mut from = ElementState::default();
+            if matches!(
+                tr_kind(transition.kind),
+                TransitionKind::Slide | TransitionKind::Push
+            ) {
+                from.x = 1.0;
+            }
+            if matches!(
+                tr_kind(transition.kind),
+                TransitionKind::Fade | TransitionKind::FadeZoom
+            ) {
+                from.alpha = 0.0;
+            }
+            (
+                ElementContext::Show,
+                transition.clone(),
+                None,
+                from,
+                ElementState::default(),
+            )
+        }
+    };
+    let anim = ElementTransition::start(tr, context, from, target, instant);
+    if !anim.finished {
+        SPRITE_ANIMS.with(|c| {
+            c.borrow_mut().insert(
+                character,
+                SpriteAnim {
+                    trans: anim,
+                    old_asset,
+                    exiting_sprite: None,
+                },
+            );
+        });
+    }
+}
+
+fn tr_kind(kind: vn_core::model::TransitionKind) -> vn_core::model::TransitionKind {
+    kind
+}
+
+fn sprite_hide(
+    character: String,
+    transition: &vn_core::transitions::ResolvedTransition,
+    instant: bool,
+) {
+    use crate::element_transitions::{ElementContext, ElementState, ElementTransition};
+    let sprite = LAST_SPRITES.with(|c| c.borrow().get(&character).cloned());
+    let current = SPRITE_ANIMS
+        .with(|c| c.borrow().get(&character).map(|a| a.trans.current))
+        .unwrap_or_default();
+    let target = ElementState {
+        alpha: 0.0,
+        ..current
+    };
+    let anim = ElementTransition::start(
+        transition.clone(),
+        ElementContext::Hide,
+        current,
+        target,
+        instant,
+    );
+    if !anim.finished {
+        if let Some(sprite) = sprite {
+            SPRITE_ANIMS.with(|c| {
+                c.borrow_mut().insert(
+                    character,
+                    SpriteAnim {
+                        trans: anim,
+                        old_asset: None,
+                        exiting_sprite: Some(sprite),
+                    },
+                );
+            });
+        }
+    }
 }
 
 struct InsertAnim {
@@ -3048,6 +3289,7 @@ fn draw_inserts(
     sh: f32,
     dt_ms: f64,
     instant: bool,
+    reduce_motion: bool,
 ) {
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
@@ -3079,14 +3321,31 @@ fn draw_inserts(
                 state.character.as_deref().unwrap_or(""),
                 state.expression.as_deref(),
             );
-            let texture = match &talk {
+            let still = crate::preview::still();
+            let anim = talk.clone().or_else(|| {
+                state.asset.as_deref().and_then(|asset| {
+                    if textures.animation(bundle, asset).is_some() {
+                        animation_frame(
+                            bundle,
+                            textures,
+                            &format!("insert:{}", state.insert),
+                            asset,
+                            still,
+                            reduce_motion,
+                        )
+                    } else {
+                        None
+                    }
+                })
+            });
+            let texture = match &anim {
                 Some((tex, _, _)) => Some(tex.clone()),
                 None => state
                     .asset
                     .as_deref()
                     .and_then(|asset| textures.get(bundle, asset)),
             };
-            if texture.is_none() && talk.is_none() {
+            if texture.is_none() && anim.is_none() {
                 continue;
             }
             let style = theme
@@ -3097,7 +3356,7 @@ fn draw_inserts(
                 .cloned()
                 .unwrap_or_default();
             let base_w = state.width as f32 * sw;
-            let (talk_w, talk_h) = talk
+            let (talk_w, talk_h) = anim
                 .as_ref()
                 .map(|(_, def, _)| {
                     let (w, h) = crate::animation::AnimationExt::logical_dimensions(def);
@@ -3180,7 +3439,7 @@ fn draw_inserts(
                     w: cw,
                     h: ch,
                 };
-                let (tw, th) = if talk.is_some() && talk_w > 0.0 {
+                let (tw, th) = if anim.is_some() && talk_w > 0.0 {
                     (talk_w, talk_h)
                 } else {
                     (tex.width(), tex.height())
@@ -3194,7 +3453,7 @@ fn draw_inserts(
                 };
                 let mut tint = WHITE;
                 tint.a = (style.opacity * alpha) as f32;
-                if let Some((_, def, frame)) = &talk {
+                if let Some((_, def, frame)) = &anim {
                     draw_animation_frame(
                         tex,
                         &def.frames[*frame],
@@ -3718,9 +3977,11 @@ fn camera_view() -> (CameraState, f64, f64) {
 }
 
 thread_local! {
+    static SKIP_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TALK: RefCell<crate::talk::Talk> = RefCell::new(crate::talk::Talk::new());
     static ANIM_PHASE: RefCell<AnimPhase> = const { RefCell::new(AnimPhase::Running) };
-    static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback)>> = RefCell::new(HashMap::new());
+    static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback, bool)>> =
+        RefCell::new(HashMap::new());
 }
 
 fn anim_reset(phase: AnimPhase) {
@@ -3781,30 +4042,35 @@ fn animation_frame(
     instance: &str,
     asset: &str,
     still: bool,
+    reduce_motion: bool,
 ) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
     let def = textures.animation(bundle, asset)?;
     let phase = ANIM_PHASE.with(|cell| *cell.borrow());
     let frame = ANIM_PLAYBACK.with(|cell| -> Option<usize> {
         let mut map = cell.borrow_mut();
-        let reset = match map.get(instance) {
-            Some((path, _)) => path != asset,
-            None => true,
+        let advance = phase == AnimPhase::Running
+            && ANIM_TRACKER.with(|tracker| tracker.borrow_mut().should_advance(instance));
+        let tracked = map
+            .get(instance)
+            .map(|(path, playback, reduced)| (path.as_str(), playback, *reduced));
+        let instant_phase = match phase {
+            AnimPhase::Running => InstantPhase::Running,
+            AnimPhase::Settled => InstantPhase::Settled,
+            AnimPhase::Still => InstantPhase::Still,
         };
-        if reset {
-            let playback = match phase {
-                AnimPhase::Running => Playback::start(&def),
-                AnimPhase::Settled | AnimPhase::Still => Playback::settled(&def),
-            };
-            map.insert(instance.to_string(), (asset.to_string(), playback));
-        }
-        let (_, playback) = map.get_mut(instance)?;
-        if phase == AnimPhase::Running
-            && !still
-            && ANIM_TRACKER.with(|tracker| tracker.borrow_mut().should_advance(instance))
-        {
-            playback.advance(&def, ANIM_DT_MS.with(|dt| dt.get()));
-        }
-        Some(playback.frame.min(def.frames.len() - 1))
+        let (playback, reduced) = crate::animation::step_playback(
+            tracked,
+            asset,
+            &def,
+            instant_phase,
+            still,
+            reduce_motion,
+            ANIM_DT_MS.with(|dt| dt.get()),
+            advance,
+        );
+        let frame = playback.frame.min(def.frames.len() - 1);
+        map.insert(instance.to_string(), (asset.to_string(), playback, reduced));
+        Some(frame)
     })?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
     Some((texture, def, frame))
@@ -3904,6 +4170,7 @@ fn draw_world(
     let bg_key = story.visual().background.clone();
     CURRENT_BG.with(|cell| *cell.borrow_mut() = bg_key);
     let bg_comp = bg_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
+    sprite_anims_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
     let bg_from = bg_transition_from();
     if crate::preview::still() {
         effects_reset(&story.visual().effects);
@@ -3950,7 +4217,14 @@ fn draw_world(
     let still = crate::preview::still();
     let bg_anim = visual.background.as_deref().and_then(|asset| {
         if textures.animation(bundle, asset).is_some() {
-            animation_frame(bundle, textures, "bg", asset, still)
+            animation_frame(
+                bundle,
+                textures,
+                "bg",
+                asset,
+                still,
+                persistent.settings.reduce_motion,
+            )
         } else {
             None
         }
@@ -4099,7 +4373,17 @@ fn draw_world(
         }
     }
     draw_sprites(
-        visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+        visual,
+        sw,
+        sh,
+        world_w,
+        world_h,
+        bundle,
+        textures,
+        camera,
+        shake_x,
+        shake_y,
+        persistent.settings.reduce_motion,
     );
     draw_inserts(
         bundle,
@@ -4110,7 +4394,9 @@ fn draw_world(
         sh,
         get_frame_time() as f64 * 1000.0,
         effects_instant_flag(),
+        persistent.settings.reduce_motion,
     );
+    hotspots_ui::draw(story, theme, layout, fonts, bundle, textures, sw, sh);
 
     let scene_comp =
         scene_transition_tick(get_frame_time() as f64 * 1000.0, effects_instant_flag());
@@ -4176,7 +4462,25 @@ fn draw_world(
                 options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
             ),
             StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
-            StoryScreen::Blank => {}
+            StoryScreen::Blank => {
+                if crate::hotspots::hotspots_active(&story)
+                    && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep
+                {
+                    if let Some(line) = story.backlog().last().cloned() {
+                        let geometry =
+                            DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+                        let mut dialogue = Dialogue::from_backlog(
+                            line,
+                            fonts,
+                            geometry.inner_w,
+                            geometry.max_lines,
+                            layout.font_size(theme.dialogue.text.size),
+                        );
+                        dialogue.reveal_all();
+                        draw_dialogue(&dialogue, fonts, theme, layout, bundle, textures);
+                    }
+                }
+            }
         }
     }
     anim_end_frame();
@@ -4265,17 +4569,30 @@ fn draw_sprites(
     camera: CameraState,
     shake_x: f64,
     shake_y: f64,
+    reduce_motion: bool,
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
     let still = crate::preview::still();
+    let mut seen_ids = std::collections::BTreeSet::new();
     for (id, sprite) in visual.sprites_in_draw_order() {
+        seen_ids.insert(id.to_string());
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(id.to_string(), sprite.clone());
+        });
         let sprite_rep = format!("sprite:{id}");
         let anim = talk_frame_for(bundle, textures, &sprite_rep, id, Some(&sprite.expression))
             .or_else(|| {
                 sprite.asset.as_deref().and_then(|asset| {
                     if textures.animation(bundle, asset).is_some() {
-                        animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
+                        animation_frame(
+                            bundle,
+                            textures,
+                            &format!("sprite:{id}"),
+                            asset,
+                            still,
+                            reduce_motion,
+                        )
                     } else {
                         None
                     }
@@ -4308,10 +4625,54 @@ fn draw_sprites(
                 Color::new(1.0, 1.0, 1.0, 0.98),
             );
         } else {
-            draw_sprite(
-                sprite, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+            let (frame, old_asset) = SPRITE_ANIMS.with(|c| {
+                c.borrow()
+                    .get(id)
+                    .map(|a| (a.trans.frame(), a.old_asset.clone()))
+                    .unwrap_or((
+                        crate::element_transitions::ElementFrame {
+                            x: 0.0,
+                            y: 0.0,
+                            scale: 1.0,
+                            alpha: 1.0,
+                            old_alpha: 0.0,
+                            new_alpha: 1.0,
+                        },
+                        None,
+                    ))
+            });
+            draw_sprite_frame(
+                sprite,
+                frame,
+                old_asset.as_deref(),
+                sw,
+                sh,
+                world_w,
+                world_h,
+                bundle,
+                textures,
+                camera,
+                shake_x,
+                shake_y,
             );
         }
+    }
+    // Exiting sprites (hide transitions) are drawn above the current stack.
+    let exits: Vec<(
+        vn_core::story::SpriteState,
+        crate::element_transitions::ElementFrame,
+    )> = SPRITE_ANIMS.with(|c| {
+        c.borrow()
+            .iter()
+            .filter(|(id, _)| !seen_ids.contains(*id))
+            .filter_map(|(_, a)| a.exiting_sprite.clone().map(|s| (s, a.trans.frame())))
+            .collect()
+    });
+    for (sprite, frame) in exits {
+        draw_sprite_frame(
+            &sprite, frame, None, sw, sh, world_w, world_h, bundle, textures, camera, shake_x,
+            shake_y,
+        );
     }
 }
 
@@ -4328,36 +4689,78 @@ fn draw_sprite(
     shake_x: f64,
     shake_y: f64,
 ) {
+    let frame = crate::element_transitions::ElementFrame {
+        x: 0.0,
+        y: 0.0,
+        scale: 1.0,
+        alpha: 1.0,
+        old_alpha: 0.0,
+        new_alpha: 1.0,
+    };
+    draw_sprite_frame(
+        sprite, frame, None, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_sprite_frame(
+    sprite: &vn_core::story::SpriteState,
+    frame: crate::element_transitions::ElementFrame,
+    old_asset: Option<&str>,
+    sw: f32,
+    sh: f32,
+    world_w: f32,
+    world_h: f32,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    camera: CameraState,
+    shake_x: f64,
+    shake_y: f64,
+) {
     let Some(asset) = &sprite.asset else {
         return;
     };
-    let Some(texture) = textures.get(bundle, asset) else {
-        return;
-    };
     let height = sh * 0.8;
-    let width = height * (texture.width() / texture.height());
     let x = match sprite.position {
-        Position::Preset(PositionPreset::Left) => sw * 0.18 - width / 2.0,
-        Position::Preset(PositionPreset::Center) => sw * 0.5 - width / 2.0,
-        Position::Preset(PositionPreset::Right) => sw * 0.82 - width / 2.0,
-        Position::Free { x } => sw * x as f32 - width / 2.0,
-    };
-    let y = sh * 0.92 - height;
+        Position::Preset(PositionPreset::Left) => sw * 0.18,
+        Position::Preset(PositionPreset::Center) => sw * 0.5,
+        Position::Preset(PositionPreset::Right) => sw * 0.82,
+        Position::Free { x } => sw * x as f32,
+    } + frame.x * sw;
+    let y = sh * 0.92 - height / 2.0 + frame.y * sh;
     let world_x = x as f64 + (world_w - sw) as f64 * 0.5;
     let world_y = y as f64 + (world_h - sh) as f64 * 0.5;
     let zoom = camera.zoom;
-    let screen_x = sw as f64 * 0.5 + (world_x - camera.x * world_w as f64) * zoom;
-    let screen_y = sh as f64 * 0.5 + (world_y - camera.y * world_h as f64) * zoom;
-    draw_texture_ex(
-        &texture,
-        screen_x as f32 + shake_x as f32 * sw,
-        screen_y as f32 + shake_y as f32 * sh,
-        Color::new(1.0, 1.0, 1.0, 0.98),
-        DrawTextureParams {
-            dest_size: Some(vec2(width * zoom as f32, height * zoom as f32)),
-            ..Default::default()
-        },
-    );
+    let cx = sw as f64 * 0.5 + (world_x - camera.x * world_w as f64) * zoom;
+    let cy = sh as f64 * 0.5 + (world_y - camera.y * world_h as f64) * zoom;
+    let draw_tex = |texture: &Texture2D, alpha: f32| {
+        let width = height * (texture.width() / texture.height()) * zoom as f32 * frame.scale;
+        let h = height * zoom as f32 * frame.scale;
+        let mut tint = Color::new(1.0, 1.0, 1.0, 0.98 * alpha.clamp(0.0, 1.0));
+        if alpha <= 0.001 {
+            tint.a = 0.0;
+        }
+        draw_texture_ex(
+            texture,
+            cx as f32 - width / 2.0 + shake_x as f32 * sw,
+            cy as f32 - h / 2.0 + shake_y as f32 * sh,
+            tint,
+            DrawTextureParams {
+                dest_size: Some(vec2(width, h)),
+                ..Default::default()
+            },
+        );
+    };
+    if let Some(old) = old_asset {
+        if frame.old_alpha > 0.001 {
+            if let Some(tex) = textures.get(bundle, old) {
+                draw_tex(&tex, frame.alpha * frame.old_alpha);
+            }
+        }
+    }
+    if let Some(tex) = textures.get(bundle, asset) {
+        draw_tex(&tex, frame.alpha * frame.new_alpha);
+    }
 }
 
 /// The font for a text style: its role override, or the section's default role.
@@ -4588,21 +4991,7 @@ fn try_draw_italic_run(
     if !faux_italic {
         return None;
     }
-    let mut end = start + 1;
-    while end < glyphs.len() {
-        let next = &glyphs[end];
-        if next.shake.is_some()
-            || next.wave.is_some()
-            || next.bold != first.bold
-            || next.italic != first.italic
-            || next.color != first.color
-            || next.size_percent != first.size_percent
-            || next.font != first.font
-        {
-            break;
-        }
-        end += 1;
-    }
+    let end = start + crate::rich_layout::italic_run_len(glyphs, start).max(1);
     let mut run = String::new();
     for glyph in &glyphs[start..end] {
         run.push(glyph.ch);
@@ -6660,21 +7049,24 @@ fn draw_backlog(
                 if seen >= 90 {
                     break 'outer;
                 }
-                if let Some((next, advance)) = try_draw_italic_run(
-                    &laid_line.glyphs,
-                    gi,
-                    line_size as f32,
-                    WHITE,
-                    vn_core::theme::FontRole::Dialogue,
-                    fonts,
-                    x,
-                    y + name_gap,
-                    usize::MAX,
-                ) {
-                    seen += next - gi;
-                    x += advance;
-                    gi = next;
-                    continue;
+                let run_len = crate::rich_layout::italic_run_len(&laid_line.glyphs, gi);
+                if seen + run_len <= 90 {
+                    if let Some((next, advance)) = try_draw_italic_run(
+                        &laid_line.glyphs,
+                        gi,
+                        line_size as f32,
+                        WHITE,
+                        vn_core::theme::FontRole::Dialogue,
+                        fonts,
+                        x,
+                        y + name_gap,
+                        usize::MAX,
+                    ) {
+                        seen += next - gi;
+                        x += advance;
+                        gi = next;
+                        continue;
+                    }
                 }
                 seen += 1;
                 let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
@@ -8219,5 +8611,49 @@ mod tests {
         assert_eq!(timed.typing.revealed, 5.0, "pause started and 1.1s elapsed");
         timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
         assert_eq!(timed.typing.revealed, 8.0, "finishes after the pause");
+    }
+    #[test]
+    fn runtime_animation_with_reduce_motion_holds_frame_while_time_advances() {
+        use crate::animation::{AnimationDef, AnimationFrame};
+        use vn_core::animation::AnimationMode;
+        let def = AnimationDef {
+            atlas: "atlas.png".into(),
+            frames: (0..4)
+                .map(|i| AnimationFrame {
+                    x: i * 10,
+                    y: 0,
+                    w: 10,
+                    h: 10,
+                    delay_ms: 50,
+                })
+                .collect(),
+            logical_size: [10, 10],
+            mode: AnimationMode::Loop,
+            loop_start: 0,
+            rest_frame: Some(1),
+        };
+        let mut tracked: Option<(String, Playback, bool)> = None;
+        let mut run = |rm: bool, dt: f64, advance: bool| {
+            let tup = tracked.as_ref().map(|(a, p, r)| (a.as_str(), p, *r));
+            let (p, flag) = crate::animation::step_playback(
+                tup,
+                "bg_anim.anim.json",
+                &def,
+                InstantPhase::Running,
+                false,
+                rm,
+                dt,
+                advance,
+            );
+            let frame = p.frame;
+            tracked = Some(("bg_anim.anim.json".into(), p, flag));
+            frame
+        };
+        let first = run(true, 50.0, true);
+        assert_eq!(first, 1);
+        assert_eq!(run(true, 5000.0, true), first);
+        assert_eq!(run(false, 50.0, true), 0, "off resumes from new/start");
+        assert_eq!(run(false, 50.0, true), 1, "off animates normally");
+        assert_eq!(run(true, 50.0, true), first, "on snaps back to rest_frame");
     }
 }

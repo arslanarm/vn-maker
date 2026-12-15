@@ -2,7 +2,7 @@
 //! Pure state: runtime draws using the evaluated `ElementFrame`.
 
 use crate::player_transitions::{ease, progress};
-use vn_core::model::{TransitionDirection, TransitionKind};
+use vn_core::model::TransitionKind;
 use vn_core::transitions::ResolvedTransition;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

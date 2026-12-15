@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"test"}"#,
+            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -1740,6 +1740,12 @@ fn template_gate_refuses_hotspots_until_player_supports_them() {
     write(&project.join("ASSETS.md"), b"credits");
     let templates = dir.join("templates");
     fake_templates(&templates);
+    for target in ["linux", "windows", "web", "macos"] {
+        write(
+            &templates.join(target).join("template.json"),
+            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":0,"player_version":"test"}"#,
+        );
+    }
     let err = export(
         &project,
         ExportTarget::Linux,
@@ -1768,7 +1774,7 @@ fn template_gate_refuses_hotspots_until_player_supports_them() {
         ExportOptions::default(),
     )
     .unwrap();
-    assert_eq!(vn_export::TemplateMeta::current().hotspots_version, 0);
+    assert_eq!(vn_export::TemplateMeta::current().hotspots_version, 1);
     std::fs::remove_dir_all(dir).ok();
 }
 

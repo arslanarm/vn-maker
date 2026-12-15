@@ -29,6 +29,8 @@ pub mod audio;
 pub mod blur;
 pub mod effects;
 pub mod element_transitions;
+#[cfg(feature = "runtime")]
+pub mod hotspots;
 pub mod inserts;
 #[cfg(feature = "runtime")]
 pub mod italic;

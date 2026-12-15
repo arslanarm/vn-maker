@@ -144,7 +144,6 @@ export function HotspotEditOverlay({
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
-        window.setTimeout(() => { suppressClick.current = false; }, 0);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
@@ -164,7 +163,6 @@ export function HotspotEditOverlay({
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
-        window.setTimeout(() => { suppressClick.current = false; }, 0);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
@@ -191,7 +189,6 @@ export function HotspotEditOverlay({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
-      window.setTimeout(() => { suppressClick.current = false; }, 0);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -207,7 +204,6 @@ export function HotspotEditOverlay({
     if (event.altKey) {
       const points = deletePolygonVertex(area.points, pointIndex);
       if (points) commit(index, { area: { kind: "polygon", points } });
-      window.setTimeout(() => { suppressClick.current = false; }, 0);
       return;
     }
     const move = (ev: PointerEvent) => {
@@ -219,7 +215,6 @@ export function HotspotEditOverlay({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       { const p = previewRef.current; updatePreview(null); if (p) commit(index, { area: p.area }); }
-      window.setTimeout(() => { suppressClick.current = false; }, 0);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -269,12 +264,11 @@ export function HotspotEditOverlay({
       className={`hotspot-edit-overlay${interactive ? " drawing" : ""}`}
       data-testid="hotspot-edit-overlay"
       data-tool={tool}
+      onPointerDownCapture={() => { suppressClick.current = false; }}
       onPointerDown={beginRectDraw}
       onClick={beginPolygonAdd}
       onDoubleClick={() => {
         if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
-        suppressClick.current = true;
-        window.setTimeout(() => { suppressClick.current = false; }, 0);
         if (tool === "polygon") setTool("select");
       }}
     >
