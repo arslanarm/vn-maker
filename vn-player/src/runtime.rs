@@ -2233,7 +2233,10 @@ fn pump(
 
     loop {
         match story.advance() {
-            Event::Background { .. } | Event::Show { .. } | Event::Hide { .. } => {}
+            Event::Background { .. } | Event::Show { .. } => {}
+            Event::Hide { character, .. } => {
+                TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("sprite:{character}")));
+            }
             Event::SceneEffect {
                 effects,
                 duration_ms,
@@ -2275,6 +2278,7 @@ fn pump(
                         .any(|a| a.state.insert == state.insert && !a.exiting)
                 });
                 let character = state.character.clone();
+                let insert_id = state.insert.clone();
                 insert_show(
                     state,
                     transition,
@@ -2282,7 +2286,10 @@ fn pump(
                     effects_instant_flag(),
                 );
                 if cut {
-                    TALK.with(|talk| talk.borrow_mut().note_insert_cut(character.as_deref()));
+                    TALK.with(|talk| {
+                        talk.borrow_mut()
+                            .note_insert_cut(character.as_deref(), &format!("insert:{insert_id}"))
+                    });
                 }
             }
             Event::InsertHide { insert, transition } => {
@@ -2848,6 +2855,7 @@ fn insert_hide(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
+    TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("insert:{insert}")));
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
     let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
@@ -2906,6 +2914,7 @@ fn draw_inserts(
             let talk = talk_frame_for(
                 bundle,
                 textures,
+                &format!("insert:{}", state.insert),
                 state.character.as_deref().unwrap_or(""),
                 state.expression.as_deref(),
             );
@@ -3249,6 +3258,7 @@ fn anim_end_frame() {
 fn talk_frame_for(
     bundle: &Bundle,
     textures: &mut Textures,
+    rep: &str,
     character: &str,
     expression: Option<&str>,
 ) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
@@ -3260,7 +3270,7 @@ fn talk_frame_for(
         .get(expression)?
         .clone();
     let def = textures.animation(bundle, &asset)?;
-    let frame = TALK.with(|talk| talk.borrow_mut().frame_for(character, &asset, &def));
+    let frame = TALK.with(|talk| talk.borrow_mut().frame_for(rep, character, &asset, &def))?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
     Some((texture, def, frame))
 }
@@ -3401,7 +3411,12 @@ fn draw_world(
             let skip = skip_mode
                 || is_key_down(KeyCode::LeftControl)
                 || is_key_down(KeyCode::RightControl);
-            let cue = if still || instant || skip || dialogue.page_fully_revealed() {
+            let cue = if still
+                || persistent.settings.reduce_motion
+                || instant
+                || skip
+                || dialogue.page_fully_revealed()
+            {
                 crate::talk::Cue::Rest
             } else if dialogue.typing.wait_remaining > 0.0 {
                 crate::talk::Cue::Paused
@@ -3630,15 +3645,17 @@ fn draw_sprites(
     // and a loaded save stack sprites the same way.
     let still = crate::preview::still();
     for (id, sprite) in visual.sprites_in_draw_order() {
-        let anim = talk_frame_for(bundle, textures, id, Some(&sprite.expression)).or_else(|| {
-            sprite.asset.as_deref().and_then(|asset| {
-                if textures.animation(bundle, asset).is_some() {
-                    animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
-                } else {
-                    None
-                }
-            })
-        });
+        let sprite_rep = format!("sprite:{id}");
+        let anim = talk_frame_for(bundle, textures, &sprite_rep, id, Some(&sprite.expression))
+            .or_else(|| {
+                sprite.asset.as_deref().and_then(|asset| {
+                    if textures.animation(bundle, asset).is_some() {
+                        animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
+                    } else {
+                        None
+                    }
+                })
+            });
         if let Some((texture, def, frame)) = anim {
             let (lw, lh) = def.logical_dimensions();
             let height = sh * 0.8;
