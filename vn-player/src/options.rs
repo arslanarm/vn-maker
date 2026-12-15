@@ -1,0 +1,682 @@
+//! Options screen model: built-in settings, default layout, theme tabs/groups/
+//! columns and one pure geometry function shared by drawing and hit testing.
+
+use vn_core::theme::{OptionGroup, TabBarSpec, Theme};
+
+use crate::layout::{Area, UiLayout};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingKind {
+    Slider,
+    Toggle,
+    Typeface,
+    TextScale,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingDef {
+    pub id: &'static str,
+    /// Internal row index (used by runtime setting callbacks; 14 = Back).
+    pub index: usize,
+    pub kind: SettingKind,
+}
+
+pub const BACK_INDEX: usize = 14;
+pub const SETTINGS_COUNT: usize = 15;
+
+pub const SETTINGS: [SettingDef; 14] = [
+    SettingDef {
+        id: "text.speed",
+        index: 0,
+        kind: SettingKind::Slider,
+    },
+    SettingDef {
+        id: "text.auto_advance",
+        index: 1,
+        kind: SettingKind::Toggle,
+    },
+    SettingDef {
+        id: "text.auto_delay",
+        index: 2,
+        kind: SettingKind::Slider,
+    },
+    SettingDef {
+        id: "skip.unread",
+        index: 3,
+        kind: SettingKind::Toggle,
+    },
+    SettingDef {
+        id: "volume.music",
+        index: 4,
+        kind: SettingKind::Slider,
+    },
+    SettingDef {
+        id: "volume.sound",
+        index: 5,
+        kind: SettingKind::Slider,
+    },
+    SettingDef {
+        id: "volume.master",
+        index: 6,
+        kind: SettingKind::Slider,
+    },
+    SettingDef {
+        id: "volume.voice",
+        index: 7,
+        kind: SettingKind::Slider,
+    },
+    SettingDef {
+        id: "volume.mute_all",
+        index: 8,
+        kind: SettingKind::Toggle,
+    },
+    SettingDef {
+        id: "accessibility.reduce_motion",
+        index: 9,
+        kind: SettingKind::Toggle,
+    },
+    SettingDef {
+        id: "text.typeface",
+        index: 10,
+        kind: SettingKind::Typeface,
+    },
+    SettingDef {
+        id: "display.fullscreen",
+        index: 11,
+        kind: SettingKind::Toggle,
+    },
+    SettingDef {
+        id: "skip.after_choices",
+        index: 12,
+        kind: SettingKind::Toggle,
+    },
+    SettingDef {
+        id: "accessibility.text_scale",
+        index: 13,
+        kind: SettingKind::TextScale,
+    },
+];
+
+pub fn setting_by_id(id: &str) -> Option<SettingDef> {
+    SETTINGS.iter().copied().find(|s| s.id == id)
+}
+
+pub fn setting_by_index(index: usize) -> Option<SettingDef> {
+    SETTINGS.iter().copied().find(|s| s.index == index)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptionsTab {
+    pub id: String,
+    pub label_key: String,
+    pub groups: Vec<OptionGroup>,
+}
+
+/// Resolve the effective layout: theme `options` when present, otherwise the
+/// default three-tab two-column layout listing every built-in setting once.
+pub fn resolve_layout(theme: &Theme) -> (Vec<OptionsTab>, TabBarSpec, bool) {
+    if let Some(options) = &theme.options {
+        if !options.tabs.items.is_empty() {
+            let tabs = options
+                .tabs
+                .items
+                .iter()
+                .map(|item| OptionsTab {
+                    id: item.id.clone(),
+                    label_key: item.label_key.clone(),
+                    groups: options
+                        .groups
+                        .iter()
+                        .filter(|g| g.tab == item.id)
+                        .cloned()
+                        .collect(),
+                })
+                .collect();
+            return (tabs, options.tabs.clone(), true);
+        }
+    }
+    let mk = |id: &str, title: &str, col: u32, items: &[&str]| OptionGroup {
+        id: format!("{id}-{col}"),
+        tab: id.to_string(),
+        title_key: title.to_string(),
+        column: col,
+        items: items.iter().map(|s| s.to_string()).collect(),
+    };
+    let tabs = vec![
+        OptionsTab {
+            id: "display".into(),
+            label_key: "options.tab.display".into(),
+            groups: vec![
+                mk(
+                    "display",
+                    "options.group.display",
+                    0,
+                    &["display.fullscreen", "skip.unread", "skip.after_choices"],
+                ),
+                mk(
+                    "display",
+                    "options.group.accessibility",
+                    1,
+                    &["accessibility.reduce_motion", "accessibility.text_scale"],
+                ),
+            ],
+        },
+        OptionsTab {
+            id: "text".into(),
+            label_key: "options.tab.text".into(),
+            groups: vec![mk(
+                "text",
+                "options.group.text",
+                0,
+                &[
+                    "text.typeface",
+                    "text.speed",
+                    "text.auto_advance",
+                    "text.auto_delay",
+                ],
+            )],
+        },
+        OptionsTab {
+            id: "sound".into(),
+            label_key: "options.tab.sound".into(),
+            groups: vec![
+                mk(
+                    "sound",
+                    "options.group.volume",
+                    0,
+                    &["volume.master", "volume.music", "volume.sound"],
+                ),
+                mk(
+                    "sound",
+                    "options.group.volume",
+                    1,
+                    &["volume.voice", "volume.mute_all"],
+                ),
+            ],
+        },
+    ];
+    let spec = TabBarSpec {
+        items: tabs
+            .iter()
+            .map(|t| vn_core::theme::TabItem {
+                id: t.id.clone(),
+                label_key: t.label_key.clone(),
+            })
+            .collect(),
+        ..TabBarSpec::default()
+    };
+    (tabs, spec, false)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowGeometry {
+    pub setting: SettingDef,
+    pub rect: Area,
+    pub label_baseline: f32,
+    pub label_size: u16,
+    pub value_size: u16,
+    pub column: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupGeometry {
+    pub title_key: String,
+    pub title_baseline: f32,
+    pub title_size: u16,
+    pub column: u32,
+    pub rows: Vec<RowGeometry>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabGeometry {
+    pub id: String,
+    pub label_key: String,
+    pub rect: Area,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptionsGeometry {
+    pub heading: Area,
+    pub hint: Area,
+    pub tabs: Vec<TabGeometry>,
+    pub groups: Vec<GroupGeometry>,
+    pub back: Area,
+    pub tab_bar: TabBarSpec,
+}
+
+pub fn tab_label(theme: &Theme, key: &str) -> String {
+    let s = &theme.strings.settings;
+    match key {
+        "options.tab.toggle" => s.options_toggle.clone(),
+        "options.tab.text" => s.options_text.clone(),
+        "options.tab.volume" => s.options_volume.clone(),
+        "options.tab.display" => s.group_display.clone(),
+        "options.tab.sound" => s.group_volume.clone(),
+        "options.group.display" => s.group_display.clone(),
+        "options.group.text" => s.group_text.clone(),
+        "options.group.accessibility" => s.group_accessibility.clone(),
+        "options.group.volume" => s.group_volume.clone(),
+        "options.group.effects_voice" | "options.tab.effects_voice" => {
+            s.group_effects_voice.clone()
+        }
+        other => other.rsplit('.').next().unwrap_or(other).to_string(),
+    }
+}
+
+pub fn group_label(theme: &Theme, key: &str) -> String {
+    tab_label(theme, key)
+}
+
+/// One geometry for tabs, groups, rows and the Back button.
+pub fn options_geometry(theme: &Theme, layout: &UiLayout, active_tab: usize) -> OptionsGeometry {
+    let (tabs, spec, _) = resolve_layout(theme);
+    let area = layout.area;
+    let heading_h = layout.font_size(theme.menus.heading.size) as f32 * 1.35;
+    let hint_h = layout.font_size(theme.menus.hint.size) as f32 * 1.35;
+    let heading = Area {
+        x: area.x,
+        y: area.y + area.h * 0.045,
+        w: area.w,
+        h: heading_h,
+    };
+    let hint = Area {
+        x: area.x,
+        y: area.y + area.h - layout.h(10.0) - hint_h,
+        w: area.w,
+        h: hint_h,
+    };
+    let tab_font_size = layout.font_size(spec.style.text.size);
+    let widths: Vec<f32> = tabs
+        .iter()
+        .map(|t| {
+            let label = tab_label(theme, &t.label_key);
+            label.chars().count() as f32 * tab_font_size as f32 * 0.58 + layout.w(24.0)
+        })
+        .collect();
+    let tab_area = Area {
+        x: area.x,
+        y: heading.y + heading.h + layout.h(8.0),
+        w: area.w,
+        h: layout.h(64.0),
+    };
+    let tab_rects = crate::ui_blocks::tab_bar_rects(tab_area, &spec, &widths, layout);
+    let tab_geoms = tabs
+        .iter()
+        .enumerate()
+        .map(|(i, t)| TabGeometry {
+            id: t.id.clone(),
+            label_key: t.label_key.clone(),
+            rect: tab_rects.get(i).copied().unwrap_or(tab_area),
+        })
+        .collect();
+    let top = tab_area.y + tab_area.h + layout.h(8.0);
+    let bottom = hint.y - layout.h(10.0);
+    let back_h = layout.h(44.0);
+    let back = Area {
+        x: area.x + (area.w - (area.w * 0.72).min(layout.w(820.0))) * 0.5,
+        y: (bottom - back_h).max(top),
+        w: (area.w * 0.72).min(layout.w(820.0)),
+        h: back_h,
+    };
+    let rows_bottom = (back.y - layout.h(8.0)).max(top);
+    let cols = 2usize;
+    let col_gap = layout.w(16.0);
+    let col_w = ((area.w * 0.92) - col_gap).max(1.0) / cols as f32;
+    let col_x = area.x + (area.w - (col_w * cols as f32 + col_gap)) * 0.5;
+    let mut groups_out = Vec::new();
+    if !tabs.is_empty() {
+        let tab = &tabs[active_tab.min(tabs.len() - 1)];
+        for column in 0..cols as u32 {
+            let mut y = top;
+            let gs: Vec<&OptionGroup> = tab.groups.iter().filter(|g| g.column == column).collect();
+            // Count rows in this column to fit row height.
+            let items: usize = gs
+                .iter()
+                .map(|g| {
+                    g.items
+                        .iter()
+                        .filter(|id| setting_by_id(id).is_some())
+                        .count()
+                })
+                .sum();
+            let titles = gs.len();
+            let title_size = layout.font_size(16.0);
+            let title_h = title_size as f32 * 1.2 + layout.h(4.0);
+            let avail =
+                (rows_bottom - top - titles as f32 * title_h - gs.len() as f32 * layout.h(8.0))
+                    .max(1.0);
+            let row_gap = layout.h(6.0);
+            let row_h = if items == 0 {
+                0.0
+            } else {
+                ((avail - (items.saturating_sub(1)) as f32 * row_gap) / items as f32)
+                    .min(layout.h(52.0))
+            };
+            for g in gs {
+                let x = col_x + column as f32 * (col_w + col_gap);
+                let title_baseline = y + title_size as f32 * 0.9;
+                let mut rows = Vec::new();
+                y += title_h;
+                for id in &g.items {
+                    let Some(def) = setting_by_id(id) else {
+                        continue;
+                    };
+                    let row = Area {
+                        x,
+                        y,
+                        w: col_w,
+                        h: row_h,
+                    };
+                    let compact = row.h < layout.h(56.0);
+                    let label_size = if compact {
+                        layout.font_size(18.0).min((row.h * 0.40).max(9.0) as u16)
+                    } else {
+                        layout.font_size(20.0)
+                    };
+                    let value_size = if compact {
+                        layout.font_size(18.0).min((row.h * 0.34).max(8.0) as u16)
+                    } else {
+                        layout.font_size(18.0)
+                    };
+                    rows.push(RowGeometry {
+                        setting: def,
+                        rect: row,
+                        // Visually centred vertically (matches checkbox/value row).
+                        label_baseline: row.y + row.h * 0.5 + label_size as f32 * 0.3,
+                        label_size,
+                        value_size,
+                        column,
+                    });
+                    y += row_h + row_gap;
+                }
+                groups_out.push(GroupGeometry {
+                    title_key: g.title_key.clone(),
+                    title_baseline,
+                    title_size,
+                    column,
+                    rows,
+                });
+                y += layout.h(8.0);
+            }
+        }
+    }
+    OptionsGeometry {
+        heading,
+        hint,
+        tabs: tab_geoms,
+        groups: groups_out,
+        back,
+        tab_bar: spec,
+    }
+}
+
+/// Visible row order for keyboard Up/Down (column-major, then Back).
+pub fn focus_rows(geometry: &OptionsGeometry) -> Vec<usize> {
+    let mut out: Vec<(u32, f32, usize)> = Vec::new();
+    for g in &geometry.groups {
+        for r in &g.rows {
+            out.push((r.column, r.rect.y, r.setting.index));
+        }
+    }
+    out.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    let mut rows: Vec<usize> = out.into_iter().map(|x| x.2).collect();
+    rows.push(BACK_INDEX);
+    rows
+}
+
+pub fn hit_row(geometry: &OptionsGeometry, x: f32, y: f32) -> Option<usize> {
+    for g in &geometry.groups {
+        for r in &g.rows {
+            if x >= r.rect.x
+                && x <= r.rect.x + r.rect.w
+                && y >= r.rect.y
+                && y <= r.rect.y + r.rect.h
+            {
+                return Some(r.setting.index);
+            }
+        }
+    }
+    if x >= geometry.back.x
+        && x <= geometry.back.x + geometry.back.w
+        && y >= geometry.back.y
+        && y <= geometry.back.y + geometry.back.h
+    {
+        return Some(BACK_INDEX);
+    }
+    None
+}
+
+pub fn hit_tab(geometry: &OptionsGeometry, x: f32, y: f32) -> Option<usize> {
+    geometry.tabs.iter().position(|t| {
+        x >= t.rect.x && x <= t.rect.x + t.rect.w && y >= t.rect.y && y <= t.rect.y + t.rect.h
+    })
+}
+
+/// Fullscreen row disabled on web (native supports it).
+pub fn fullscreen_enabled() -> bool {
+    !cfg!(target_arch = "wasm32")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+    use vn_core::theme::OptionsLayout;
+
+    fn theme_with(options: Option<OptionsLayout>) -> Theme {
+        let mut t = Theme::default();
+        t.options = options;
+        t
+    }
+
+    fn layout(w: f32, h: f32) -> UiLayout {
+        UiLayout::new(&Theme::default(), w, h)
+    }
+
+    #[test]
+    fn default_layout_lists_every_builtin_setting_once() {
+        let theme = theme_with(None);
+        let (tabs, _, custom) = resolve_layout(&theme);
+        assert!(!custom);
+        assert_eq!(tabs.len(), 3);
+        let mut seen = BTreeSet::new();
+        for tab in &tabs {
+            for group in &tab.groups {
+                for id in &group.items {
+                    assert!(seen.insert(id.clone()), "duplicate built-in setting {id}");
+                    assert!(setting_by_id(id).is_some(), "unknown built-in setting {id}");
+                }
+            }
+        }
+        assert_eq!(seen.len(), SETTINGS.len());
+        for def in SETTINGS {
+            assert!(seen.contains(def.id), "missing built-in setting {}", def.id);
+        }
+    }
+
+    #[test]
+    fn theme_layout_two_tabs_two_columns_has_non_overlapping_rects() {
+        let options = OptionsLayout {
+            tabs: TabBarSpec {
+                items: vec![
+                    vn_core::theme::TabItem {
+                        id: "one".into(),
+                        label_key: "options.tab.toggle".into(),
+                    },
+                    vn_core::theme::TabItem {
+                        id: "two".into(),
+                        label_key: "options.tab.text".into(),
+                    },
+                ],
+                ..Default::default()
+            },
+            groups: vec![
+                OptionGroup {
+                    id: "a".into(),
+                    tab: "one".into(),
+                    title_key: "options.group.display".into(),
+                    column: 0,
+                    items: vec!["display.fullscreen".into(), "skip.unread".into()],
+                },
+                OptionGroup {
+                    id: "b".into(),
+                    tab: "one".into(),
+                    title_key: "options.group.accessibility".into(),
+                    column: 1,
+                    items: vec![
+                        "accessibility.reduce_motion".into(),
+                        "accessibility.text_scale".into(),
+                    ],
+                },
+                OptionGroup {
+                    id: "c".into(),
+                    tab: "two".into(),
+                    title_key: "options.group.text".into(),
+                    column: 0,
+                    items: vec!["text.speed".into()],
+                },
+            ],
+        };
+        let theme = theme_with(Some(options));
+        let lay = layout(1280.0, 720.0);
+        for tab in 0..2 {
+            let g = options_geometry(&theme, &lay, tab);
+            assert_eq!(g.tabs.len(), 2);
+            let mut rects = Vec::new();
+            for grp in &g.groups {
+                for r in &grp.rows {
+                    rects.push(r.rect);
+                }
+            }
+            for i in 0..rects.len() {
+                for j in i + 1..rects.len() {
+                    let a = rects[i];
+                    let b = rects[j];
+                    let overlap =
+                        a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+                    assert!(!overlap, "rows overlap in tab {tab}");
+                }
+            }
+            assert!(g.back.y >= g.heading.y + g.heading.h);
+            // Hit-test uses the same geometry as drawing.
+            for grp in &g.groups {
+                for r in &grp.rows {
+                    assert_eq!(
+                        hit_row(&g, r.rect.x + r.rect.w * 0.5, r.rect.y + r.rect.h * 0.5),
+                        Some(r.setting.index)
+                    );
+                }
+            }
+            assert_eq!(
+                hit_row(&g, g.back.x + 2.0, g.back.y + 2.0),
+                Some(BACK_INDEX)
+            );
+            assert_eq!(
+                hit_tab(&g, g.tabs[1].rect.x + 1.0, g.tabs[1].rect.y + 1.0),
+                Some(1)
+            );
+        }
+    }
+
+    #[test]
+    fn theme_omitting_a_setting_does_not_show_it() {
+        let options = OptionsLayout {
+            tabs: TabBarSpec {
+                items: vec![vn_core::theme::TabItem {
+                    id: "one".into(),
+                    label_key: "options.tab.text".into(),
+                }],
+                ..Default::default()
+            },
+            groups: vec![OptionGroup {
+                id: "g".into(),
+                tab: "one".into(),
+                title_key: "options.group.text".into(),
+                column: 0,
+                items: vec!["text.speed".into(), "volume.voice".into()],
+            }],
+        };
+        let theme = theme_with(Some(options));
+        let g = options_geometry(&theme, &layout(1280.0, 720.0), 0);
+        let rows = focus_rows(&g);
+        assert!(rows.contains(&0));
+        assert!(rows.contains(&7));
+        assert!(!rows.contains(&1), "omitted auto_advance is not shown");
+        assert!(!rows.contains(&6), "omitted master volume is not shown");
+        assert_eq!(rows.last(), Some(&BACK_INDEX));
+    }
+
+    #[test]
+    fn fullscreen_is_disabled_on_web_only() {
+        #[cfg(target_arch = "wasm32")]
+        assert!(!fullscreen_enabled());
+        #[cfg(not(target_arch = "wasm32"))]
+        assert!(fullscreen_enabled());
+    }
+
+    #[test]
+    fn text_scale_repaginates_a_long_line() {
+        let text = "The quick brown fox jumps over the lazy dog. ".repeat(12);
+        let pages: Vec<usize> = [1.0_f32, 1.25, 1.5]
+            .into_iter()
+            .map(|scale| {
+                let laid =
+                    crate::rich_layout::layout(&text, scale as f64, 20.0, 260.0, |_, _, px| {
+                        px * 0.6
+                    });
+                crate::rich_layout::paginate(laid.lines, 3).len()
+            })
+            .collect();
+        assert!(pages[0] < pages[1], "1.25x must paginate more: {pages:?}");
+        assert!(pages[1] < pages[2], "1.5x must paginate more: {pages:?}");
+    }
+
+    #[test]
+    fn setting_toggle_activates_on_release_not_press_and_cancels_when_away() {
+        // Shared button automaton used by runtime settings rows.
+        let press = crate::ui_blocks::step_button_pointer(true, true, true, true, false, false);
+        assert!(press.armed);
+        assert!(!press.activate, "press only arms the toggle");
+        let release = crate::ui_blocks::step_button_pointer(true, true, false, false, true, true);
+        assert!(release.activate, "release over the same row activates");
+        let away = crate::ui_blocks::step_button_pointer(true, false, true, false, false, true);
+        assert!(!away.armed);
+        let cancel = crate::ui_blocks::step_button_pointer(true, true, false, false, true, false);
+        assert!(!cancel.activate, "released after leaving does not activate");
+    }
+
+    #[test]
+    fn labels_are_vertically_centred_and_clear_slider_track_and_knob() {
+        use vn_core::theme::SliderStyle;
+        let theme = theme_with(None);
+        let style = SliderStyle::default();
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            let lay = layout(w, h);
+            let (tabs, _, _) = resolve_layout(&theme);
+            for tab in 0..tabs.len() {
+                let g = options_geometry(&theme, &lay, tab);
+                for grp in &g.groups {
+                    for r in &grp.rows {
+                        let label_top = r.label_baseline - r.label_size as f32 * 0.8;
+                        let label_bottom = r.label_baseline + r.label_size as f32 * 0.2;
+                        assert!(label_top >= r.rect.y && label_bottom <= r.rect.y + r.rect.h);
+                        let center = r.rect.y + r.rect.h * 0.5;
+                        assert!(
+                            (r.label_baseline - r.label_size as f32 * 0.3 - center).abs() < 0.01,
+                            "label should be vertically centred"
+                        );
+                        if r.setting.kind == SettingKind::Slider {
+                            let sl = crate::ui_blocks::slider_geometry(r.rect, &style, 0.0, &lay);
+                            assert!(label_bottom <= sl.track.y, "label overlaps track");
+                            assert!(label_bottom <= sl.knob.y, "label overlaps knob");
+                            assert!(sl.track.y + sl.track.h <= r.rect.y + r.rect.h + 1e-3);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

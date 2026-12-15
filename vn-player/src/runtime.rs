@@ -57,7 +57,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 12;
+const SETTINGS_COUNT: usize = crate::options::SETTINGS_COUNT;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -144,6 +144,9 @@ async fn run_loaded(
     persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
     fonts.apply_choice(persistent.settings.player_font.as_deref());
+    if crate::options::fullscreen_enabled() && persistent.settings.fullscreen {
+        macroquad::window::set_fullscreen(true);
+    }
     let mut last_player_font = persistent.settings.player_font.clone();
 
     let sounds = load_audio(&bundle).await;
@@ -1516,17 +1519,19 @@ fn story_input(
             if is_key_pressed(KeyCode::Up) {
                 *selected = (*selected + options.len() - 1) % options.len();
             }
-            let rects = choice_rects(theme, layout, options.len());
+            let rects = choice_rects(theme, &layout.scaled(settings.text_scale), options.len());
             if let Some(index) = hovered(&rects) {
                 *selected = index;
             }
             if let Some(index) = clicked(&rects) {
+                *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
                 return Intent::Choose(index);
             }
             if is_key_pressed(KeyCode::Space)
                 || is_key_pressed(KeyCode::Enter)
                 || is_key_pressed(KeyCode::KpEnter)
             {
+                *skip_mode = skip_after_choice(*skip_mode, settings.skip_after_choices);
                 return Intent::Choose(*selected);
             }
             Intent::None
@@ -1777,74 +1782,108 @@ fn menu_input(
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            let tab_rects = SETTINGS_TAB_RECTS.with(|c| c.borrow().clone());
-            if !tab_rects.is_empty() {
-                let count = tab_rects.len();
-                let enabled = vec![true; count];
-                let mut tab = settings_tab_index(count);
-                if is_key_pressed(KeyCode::Tab) {
-                    let backward =
-                        is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-                    if let Some(next) = crate::ui_blocks::tab_focus_next(&enabled, tab, !backward) {
-                        tab = next;
-                    }
+            let (tabs, _, _) = crate::options::resolve_layout(theme);
+            let tab_count = tabs.len();
+            let mut tab = settings_tab_index(tab_count);
+            let geom = crate::options::options_geometry(theme, layout, tab);
+            let tab_rects: Vec<Rect> = geom.tabs.iter().map(|t| to_mq_rect(t.rect)).collect();
+            let switch_tab = |delta: i32, tab: &mut usize| {
+                if tab_count > 0 {
+                    *tab = ((*tab as i32 + delta).rem_euclid(tab_count as i32)) as usize;
+                    SETTINGS_TAB.with(|c| c.set(*tab));
                 }
-                if let Some(index) = clicked_section(&tab_rects, BTN_TABS) {
-                    tab = index;
-                    SETTINGS_TAB.with(|c| c.set(tab));
-                    return Intent::None;
-                }
-                SETTINGS_TAB.with(|c| c.set(tab));
+            };
+            if is_key_pressed(KeyCode::Tab) {
+                let backward = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+                switch_tab(if backward { -1 } else { 1 }, &mut tab);
+                return Intent::None;
             }
-            let rects = settings_rects(theme, layout);
-            let tracks = settings_track_rects(theme, layout, &rects);
-
+            if let Some(index) = clicked_section(&tab_rects, BTN_TABS) {
+                SETTINGS_TAB.with(|c| c.set(index));
+                *selected = crate::options::focus_rows(&geom)
+                    .first()
+                    .copied()
+                    .unwrap_or(0);
+                return Intent::None;
+            }
+            let rows = crate::options::focus_rows(&geom);
+            if !rows.contains(selected) {
+                if let Some(first) = rows.first() {
+                    *selected = *first;
+                }
+            }
             if is_key_pressed(KeyCode::Down) {
-                *selected = (*selected + 1) % SETTINGS_COUNT;
+                if !rows.is_empty() {
+                    let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
+                    *selected = rows[(pos + 1) % rows.len()];
+                }
             }
             if is_key_pressed(KeyCode::Up) {
-                *selected = (*selected + SETTINGS_COUNT - 1) % SETTINGS_COUNT;
-            }
-            if let Some(index) = hovered(&rects) {
-                *selected = index;
-            }
-
-            // A press starts a slider drag, flips a toggle, or presses Back.
-            if is_mouse_button_pressed(MouseButton::Left) {
-                if let Some(index) = hovered(&rects) {
-                    if index == SETTINGS_COUNT - 1 {
-                        return Intent::CloseMenu;
-                    }
-                    if let Some(spec) = setting_spec(index) {
-                        *drag = Some(index);
-                        let (x, _) = mouse_position();
-                        return Intent::SetSetting(index, spec.value_at_x(x, tracks[index]));
-                    }
-                    return Intent::ToggleSetting(index);
+                if !rows.is_empty() {
+                    let pos = rows.iter().position(|r| *r == *selected).unwrap_or(0);
+                    *selected = rows[(pos + rows.len() - 1) % rows.len()];
                 }
             }
-            // Keep following the mouse while the button is held down.
+            let (mx, my) = mouse_position();
+            let hovered_row = crate::options::hit_row(&geom, mx, my);
+            if let Some(index) = hovered_row {
+                *selected = index;
+            }
+            // Shared button automaton: toggles/selectors/Back arm on press and
+            // activate on release over the same row; sliders stay on press.
+            let clicked_row = clicked_target(
+                BTN_MAIN,
+                hovered_row.filter(|index| setting_spec(*index).is_none()),
+            );
+            let row_rect = |index: usize| -> Option<Rect> {
+                geom.groups
+                    .iter()
+                    .flat_map(|g| g.rows.iter())
+                    .find(|r| r.setting.index == index)
+                    .map(|r| to_mq_rect(r.rect))
+            };
+            let track_rect = |_index: usize, rect: Rect| -> Rect {
+                let row_area = area_of_rect(rect);
+                to_mq_rect(
+                    crate::ui_blocks::slider_geometry(row_area, &theme.menus.slider, 0.0, layout)
+                        .track,
+                )
+            };
+            if is_mouse_button_pressed(MouseButton::Left) {
+                if let Some(index) = hovered_row {
+                    if let Some(rect) = row_rect(index) {
+                        if let Some(spec) = setting_spec(index) {
+                            *drag = Some(index);
+                            let track = track_rect(index, rect);
+                            return Intent::SetSetting(index, spec.value_at_x(mx, track));
+                        }
+                    }
+                }
+            }
+            if let Some(index) = clicked_row {
+                if index == crate::options::BACK_INDEX {
+                    return Intent::CloseMenu;
+                }
+                return Intent::ToggleSetting(index);
+            }
             if let Some(index) = *drag {
                 if is_mouse_button_down(MouseButton::Left) {
-                    if let Some(spec) = setting_spec(index) {
-                        let (x, _) = mouse_position();
-                        return Intent::SetSetting(index, spec.value_at_x(x, tracks[index]));
+                    if let (Some(spec), Some(rect)) = (setting_spec(index), row_rect(index)) {
+                        let track = track_rect(index, rect);
+                        return Intent::SetSetting(index, spec.value_at_x(mx, track));
                     }
                 } else {
                     *drag = None;
                 }
             }
-
-            // Mouse wheel over a slider changes it in small steps.
             let (_, wheel) = mouse_wheel();
             if wheel.abs() > 0.0 {
-                if let Some(index) = hovered(&rects) {
+                if let Some(index) = crate::options::hit_row(&geom, mx, my) {
                     if setting_spec(index).is_some() {
                         return Intent::AdjustSetting(index, if wheel > 0.0 { 1 } else { -1 });
                     }
                 }
             }
-
             let mut direction = 0;
             if is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D) {
                 direction = 1;
@@ -1856,16 +1895,18 @@ fn menu_input(
                 if setting_spec(*selected).is_some() {
                     return Intent::AdjustSetting(*selected, direction);
                 }
-                if matches!(*selected, 1 | 3 | 8 | 9 | 10) {
-                    return Intent::ToggleSetting(*selected);
+                switch_tab(direction, &mut tab);
+                let new_geom = crate::options::options_geometry(theme, layout, tab);
+                if let Some(first) = crate::options::focus_rows(&new_geom).first() {
+                    *selected = *first;
                 }
             }
-
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
-                match *selected {
-                    i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
-                    1 | 3 | 8 | 9 | 10 => return Intent::ToggleSetting(*selected),
-                    _ => {}
+                if *selected == crate::options::BACK_INDEX {
+                    return Intent::CloseMenu;
+                }
+                if setting_spec(*selected).is_none() {
+                    return Intent::ToggleSetting(*selected);
                 }
             }
             Intent::None
@@ -3310,6 +3351,19 @@ fn apply<'a>(
             } else {
                 toggle_setting(&mut persistent.settings, index);
             }
+            if index == 11 && crate::options::fullscreen_enabled() {
+                macroquad::window::set_fullscreen(persistent.settings.fullscreen);
+            }
+            if index == 13 {
+                crate::italic::clear_italic_cache();
+                relayout_dialogue_line(
+                    &mut ui.story_screen,
+                    &fonts,
+                    theme,
+                    &layout,
+                    persistent.settings.text_scale as f64,
+                );
+            }
             if index == 1 {
                 ui.auto_wait = 0.0;
             }
@@ -3619,6 +3673,26 @@ fn voice_gain(settings: &Settings) -> f32 {
     )
 }
 
+fn snap_text_scale(value: f32) -> f32 {
+    [1.0_f32, 1.25, 1.5]
+        .into_iter()
+        .min_by(|a, b| (value - *a).abs().partial_cmp(&(value - *b).abs()).unwrap())
+        .unwrap()
+}
+
+fn next_text_scale(value: f32) -> f32 {
+    match snap_text_scale(value) {
+        v if v < 1.2 => 1.25,
+        v if v < 1.4 => 1.5,
+        _ => 1.0,
+    }
+}
+
+/// Skip state after a choice: stays on only when the setting allows it.
+fn skip_after_choice(current: bool, after_choices: bool) -> bool {
+    current && after_choices
+}
+
 fn setting_spec(index: usize) -> Option<SliderSpec> {
     let spec = match index {
         0 => SliderSpec {
@@ -3675,6 +3749,7 @@ fn setting_value(settings: &Settings, index: usize) -> f32 {
         5 => settings.sound_volume,
         6 => settings.master_volume,
         7 => settings.voice_volume,
+        13 => settings.text_scale,
         _ => 0.0,
     }
 }
@@ -3700,6 +3775,7 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
         5 => settings.sound_volume = value,
         6 => settings.master_volume = value,
         7 => settings.voice_volume = value,
+        13 => settings.text_scale = snap_text_scale(value),
         _ => {}
     }
 }
@@ -3759,6 +3835,11 @@ fn setting_value_text(
             strings.auto_delay_unit
         ),
         4 | 5 | 6 | 7 => format!("{:.0}%", value * 100.0),
+        11 if !crate::options::fullscreen_enabled() => "Use F11 / browser fullscreen".into(),
+        13 => {
+            let scale = snap_text_scale(settings.text_scale);
+            format!("{scale:.2}x")
+        }
         _ => String::new(),
     }
 }
@@ -3769,6 +3850,13 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
         3 => settings.skip_unread = !settings.skip_unread,
         8 => settings.mute_all = !settings.mute_all,
         9 => settings.reduce_motion = !settings.reduce_motion,
+        11 => {
+            if crate::options::fullscreen_enabled() {
+                settings.fullscreen = !settings.fullscreen;
+            }
+        }
+        12 => settings.skip_after_choices = !settings.skip_after_choices,
+        13 => settings.text_scale = next_text_scale(settings.text_scale),
         _ => {}
     }
 }
@@ -3797,11 +3885,12 @@ fn dialogue_metrics(
             (geometry.inner_w, geometry.max_lines, geometry.text_size)
         }
         DialogueMode::Box => {
-            let geometry = DialogueGeometry::new(theme, layout, speaker);
+            let scaled = layout.scaled(text_scale as f32);
+            let geometry = DialogueGeometry::new(theme, &scaled, speaker);
             (
                 geometry.inner_w,
                 geometry.max_lines,
-                layout.font_size(theme.dialogue.text.size),
+                scaled.font_size(theme.dialogue.text.size),
             )
         }
     }
@@ -4292,6 +4381,7 @@ fn pump(
                 if !was_seen {
                     *dirty = true;
                 }
+
                 let caption = presentation == vn_core::model::LinePresentation::Caption;
                 let speaker_present = speaker_name.is_some();
                 let (text_size, max_width, max_lines) = if caption {
@@ -4874,8 +4964,17 @@ fn draw_all(
             sh,
         ),
         Some(Menu::Backlog { scroll, .. }) => {
+            let story_layout = layout.scaled(persistent.settings.text_scale);
             draw_backlog(
-                story, *scroll, fonts, theme, layout, bundle, textures, sw, sh,
+                story,
+                *scroll,
+                fonts,
+                theme,
+                &story_layout,
+                bundle,
+                textures,
+                sw,
+                sh,
             );
         }
         Some(Menu::Settings { selected, drag, .. }) => {
@@ -7929,6 +8028,8 @@ fn draw_dialogue(
         );
         return;
     }
+    let scaled_layout = layout.scaled(text_scale as f32);
+    let layout = &scaled_layout;
     let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
     let dialog = &theme.dialogue;
     let box_style = &dialog.r#box;
@@ -8929,15 +9030,6 @@ fn draw_text_spec(
     );
 }
 
-fn tab_label(key: &str) -> String {
-    let last = key.rsplit('.').next().unwrap_or(key);
-    let mut chars = last.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
-}
-
 fn chrome_label(theme: &Theme, key: &str) -> String {
     match key {
         "menu.tab" => theme.strings.menu.back.chars().take(6).collect(),
@@ -9862,24 +9954,6 @@ fn draw_slots_overlay(
 // Settings sliders
 // ---------------------------------------------------------------------------
 
-fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
-    let strings = &theme.strings;
-    [
-        strings.settings.text_speed.clone(),
-        strings.settings.auto_advance.clone(),
-        strings.settings.auto_delay.clone(),
-        strings.settings.skip_unread.clone(),
-        strings.settings.music_volume.clone(),
-        strings.settings.sound_volume.clone(),
-        strings.settings.master_volume.clone(),
-        strings.settings.voice_volume.clone(),
-        strings.settings.mute_all.clone(),
-        strings.settings.reduce_motion.clone(),
-        strings.settings.typeface.clone(),
-        strings.menu.back.clone(),
-    ]
-}
-
 fn settings_geometry(theme: &Theme, layout: &UiLayout) -> crate::ui_blocks::SettingsGeometry {
     crate::ui_blocks::settings_geometry(
         layout.area,
@@ -9923,25 +9997,67 @@ fn settings_tab_index(count: usize) -> usize {
 }
 
 /// Horizontal slider track inside each settings row.
-fn settings_track_rects(theme: &Theme, layout: &UiLayout, rows: &[Rect]) -> Vec<Rect> {
-    rows.iter()
-        .map(|row| {
-            let g = crate::ui_blocks::slider_geometry(
-                area_of_rect(*row),
-                &theme.menus.slider,
-                0.0,
-                layout,
-            );
-            to_mq_rect(g.track)
-        })
-        .collect()
+
+#[allow(clippy::too_many_arguments)]
+fn setting_label(theme: &Theme, index: usize) -> String {
+    let x = &theme.strings.settings;
+    match index {
+        0 => x.text_speed.clone(),
+        1 => x.auto_advance.clone(),
+        2 => x.auto_delay.clone(),
+        3 => x.skip_unread.clone(),
+        4 => x.music_volume.clone(),
+        5 => x.sound_volume.clone(),
+        6 => x.master_volume.clone(),
+        7 => x.voice_volume.clone(),
+        8 => x.mute_all.clone(),
+        9 => x.reduce_motion.clone(),
+        10 => x.typeface.clone(),
+        11 => x.fullscreen.clone(),
+        12 => x.skip_after_choices.clone(),
+        13 => x.text_scale.clone(),
+        _ => theme.strings.menu.back.clone(),
+    }
+}
+
+fn setting_toggle_on(settings: &Settings, index: usize) -> bool {
+    match index {
+        1 => settings.auto_advance,
+        3 => settings.skip_unread,
+        8 => settings.mute_all,
+        9 => settings.reduce_motion,
+        11 => settings.fullscreen,
+        12 => settings.skip_after_choices,
+        _ => false,
+    }
+}
+
+fn setting_display_value(settings: &Settings, theme: &Theme, index: usize) -> String {
+    match index {
+        10 => settings
+            .player_font
+            .as_deref()
+            .and_then(|id| theme.fonts.player_choices.iter().find(|c| c.id == id))
+            .or_else(|| {
+                theme
+                    .fonts
+                    .player_choices
+                    .iter()
+                    .find(|c| c.id == "default" || c.path.is_none())
+            })
+            .map(|c| c.label.clone())
+            .unwrap_or_else(|| theme.strings.settings.typeface.clone()),
+        13 => format!("{:.2}x", snap_text_scale(settings.text_scale)),
+        11 if !crate::options::fullscreen_enabled() => "Use F11 / browser fullscreen".into(),
+        _ => setting_value_text(settings, index, &theme.strings.settings),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn draw_settings(
     settings: &Settings,
     selected: usize,
-    drag: Option<usize>,
+    _drag: Option<usize>,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -9960,219 +10076,171 @@ fn draw_settings(
         sh,
         theme.menus.background_opacity,
     );
-    let geometry = settings_geometry(theme, layout);
-    let heading_baseline = geometry.heading.y + layout.font_size(theme.menus.heading.size) as f32;
+    let (tabs, _, _) = crate::options::resolve_layout(theme);
+    let active = settings_tab_index(tabs.len());
+    let geometry = crate::options::options_geometry(theme, layout, active);
+    let heading_size = layout.font_size(theme.menus.heading.size) as f32;
     draw_menu_text(
         &theme.strings.headings.settings,
         &theme.menus.heading,
         fonts,
         layout,
-        heading_baseline,
+        geometry.heading.y + heading_size,
     );
 
-    let tab_spec = theme.options.as_ref().map(|o| &o.tabs);
-    if let Some(tab_spec) = tab_spec {
-        let tab_font = style_font(
-            fonts,
-            tab_spec.style.text.font,
-            vn_core::theme::FontRole::Ui,
-        );
-        let tab_size = layout.font_size(tab_spec.style.text.size);
-        let labels: Vec<String> = tab_spec
-            .items
-            .iter()
-            .map(|item| tab_label(&item.label_key))
-            .collect();
-        let widths: Vec<f32> = labels
-            .iter()
-            .map(|label| measure_text(label, Some(tab_font), tab_size, 1.0).width)
-            .collect();
-        let current = settings_tab_index(tab_spec.items.len());
-        let tab_area = Area {
-            x: layout.area.x,
-            y: layout.area.y + layout.h(84.0),
-            w: layout.area.w,
-            h: layout.h(64.0),
-        };
-        let rects = crate::ui_blocks::tab_bar_rects(tab_area, tab_spec, &widths, layout);
-        let mq_rects: Vec<Rect> = rects.iter().map(|r| to_mq_rect(*r)).collect();
-        SETTINGS_TAB_RECTS.with(|c| *c.borrow_mut() = mq_rects.clone());
-        for (i, rect) in mq_rects.iter().enumerate() {
-            let hovered = mouse_position_opt()
-                .map(|(x, y)| point_in_rect(x, y, *rect))
-                .unwrap_or(false);
-            let state = if i == current || pressed_in(BTN_TABS, i) {
-                ButtonState::Pressed
-            } else if hovered {
-                ButtonState::Hover
-            } else {
-                ButtonState::Normal
-            };
-            draw_button(
-                *rect,
-                &labels[i],
-                &tab_spec.style,
-                state,
-                true,
-                fonts,
-                vn_core::theme::FontRole::Ui,
-                layout,
-                bundle,
-                textures,
-            );
-        }
-    }
-    let rows: Vec<Rect> = geometry.rows.iter().map(|r| to_mq_rect(*r)).collect();
-    let labels = settings_row_labels(theme);
-    let slider = &theme.menus.slider;
-    let checkbox = &theme.menus.checkbox;
     let label_font = style_font(
         fonts,
         theme.menus.button.text.font,
         vn_core::theme::FontRole::Ui,
     );
-    for index in 0..SETTINGS_COUNT {
-        let label = &labels[index];
-        let row = rows[index];
-        let label_geom = geometry.labels[index];
-        let label_size = label_geom.label_size;
-        let value_size = label_geom.value_size;
-        let label_y = label_geom.baseline;
-        let is_selected = index == selected;
-        let state = if button_is_pressed(index) {
+    let label_color = theme_color(&theme.menus.button.text.color);
+    let value_color = Color::from_rgba(180, 205, 250, 255);
+    // Tabs from the shared tab block.
+    for (i, tab) in geometry.tabs.iter().enumerate() {
+        let hovered = mouse_position_opt()
+            .map(|(x, y)| {
+                x >= tab.rect.x
+                    && x <= tab.rect.x + tab.rect.w
+                    && y >= tab.rect.y
+                    && y <= tab.rect.y + tab.rect.h
+            })
+            .unwrap_or(false);
+        let state = if i == active {
             ButtonState::Pressed
-        } else if is_selected {
+        } else if hovered {
             ButtonState::Hover
         } else {
             ButtonState::Normal
         };
-        let style = match state {
-            ButtonState::Normal => &theme.menus.button.normal,
-            ButtonState::Hover => &theme.menus.button.hover,
-            ButtonState::Pressed => &theme.menus.button.pressed,
-        };
-        draw_state_style(row, style, 1.0, layout, bundle, textures);
-        if index == SETTINGS_COUNT - 1 {
-            draw_button(
+        let label = crate::options::tab_label(theme, &tab.label_key);
+        draw_button(
+            to_mq_rect(tab.rect),
+            &label,
+            &geometry.tab_bar.style,
+            state,
+            true,
+            fonts,
+            vn_core::theme::FontRole::Ui,
+            layout,
+            bundle,
+            textures,
+        );
+    }
+    // Group titles.
+    for group in &geometry.groups {
+        let title = crate::options::group_label(theme, &group.title_key);
+        draw_text_ex(
+            &title,
+            group
+                .rows
+                .first()
+                .map(|r| r.rect.x)
+                .unwrap_or(layout.area.x),
+            group.title_baseline,
+            TextParams {
+                font: Some(label_font),
+                font_size: group.title_size,
+                color: theme_color(&theme.menus.heading.color),
+                ..Default::default()
+            },
+        );
+    }
+    let slider = &theme.menus.slider;
+    let checkbox = &theme.menus.checkbox;
+    for group in &geometry.groups {
+        for row_geom in &group.rows {
+            let def = row_geom.setting;
+            let index = def.index;
+            let row = to_mq_rect(row_geom.rect);
+            let label = setting_label(theme, index);
+            let is_selected = index == selected;
+            let state = if button_is_pressed(index) {
+                ButtonState::Pressed
+            } else if is_selected {
+                ButtonState::Hover
+            } else {
+                ButtonState::Normal
+            };
+            let style = match state {
+                ButtonState::Normal => &theme.menus.button.normal,
+                ButtonState::Hover => &theme.menus.button.hover,
+                ButtonState::Pressed => &theme.menus.button.pressed,
+            };
+            let disabled = index == 11 && !crate::options::fullscreen_enabled();
+            draw_state_style(
                 row,
-                label,
-                &theme.menus.button,
-                state,
-                true,
-                fonts,
-                vn_core::theme::FontRole::Ui,
+                style,
+                if disabled { 0.5 } else { 1.0 },
                 layout,
                 bundle,
                 textures,
             );
-            continue;
-        }
-        let label_x = row.x + layout.w(18.0);
-        draw_text_ex(
-            label,
-            label_x,
-            label_y,
-            TextParams {
-                font: Some(label_font),
-                font_size: label_size,
-                color: theme_color(&theme.menus.button.text.color),
-                ..Default::default()
-            },
-        );
-
-        if index == 10 {
-            let value_text = settings
-                .player_font
-                .as_deref()
-                .and_then(|id| theme.fonts.player_choices.iter().find(|c| c.id == id))
-                .or_else(|| {
-                    theme
-                        .fonts
-                        .player_choices
-                        .iter()
-                        .find(|c| c.id == "default" || c.path.is_none())
-                })
-                .map(|c| c.label.clone())
-                .unwrap_or_else(|| theme.strings.settings.typeface.clone());
-            let text_width = measure_text(&value_text, Some(label_font), value_size, 1.0).width;
+            let label_x = row.x + layout.w(14.0);
             draw_text_ex(
-                &value_text,
-                row.x + row.w - layout.w(18.0) - text_width,
-                label_y,
+                &label,
+                label_x,
+                row_geom.label_baseline,
                 TextParams {
                     font: Some(label_font),
-                    font_size: value_size,
-                    color: Color::from_rgba(180, 205, 250, 255),
+                    font_size: row_geom.label_size,
+                    color: if disabled {
+                        with_opacity(label_color, 0.5)
+                    } else {
+                        label_color
+                    },
                     ..Default::default()
                 },
             );
-            continue;
-        }
-        match setting_spec(index) {
-            Some(spec) => {
-                let value = setting_value(settings, index);
-                let value_text = setting_value_text(settings, index, &theme.strings.settings);
-                let text_width = measure_text(&value_text, Some(label_font), value_size, 1.0).width;
-                draw_text_ex(
-                    &value_text,
-                    row.x + row.w - layout.w(18.0) - text_width,
-                    label_y,
-                    TextParams {
-                        font: Some(label_font),
-                        font_size: value_size,
-                        color: Color::from_rgba(180, 205, 250, 255),
-                        ..Default::default()
-                    },
-                );
-
-                let fraction = spec.fraction_of(value);
-                let geom = crate::ui_blocks::slider_geometry(
-                    area_of_rect(row),
-                    slider,
-                    fraction as f64,
-                    layout,
-                );
-                let track_rect = to_mq_rect(geom.track);
-                let fill_rect = to_mq_rect(geom.fill);
-                let knob_rect = to_mq_rect(geom.knob);
-                if let Some(texture) = slider
-                    .track_image
-                    .as_deref()
-                    .and_then(|image| textures.get(bundle, image))
-                {
-                    draw_nine_slice(
-                        &texture,
-                        geom.track,
-                        &slider.track_slice,
-                        layout.font_scale,
-                        WHITE,
+            match def.kind {
+                crate::options::SettingKind::Slider => {
+                    let Some(spec) = setting_spec(index) else {
+                        continue;
+                    };
+                    let value = setting_value(settings, index);
+                    let value_text = setting_display_value(settings, theme, index);
+                    let text_w =
+                        measure_text(&value_text, Some(label_font), row_geom.value_size, 1.0).width;
+                    draw_text_ex(
+                        &value_text,
+                        row.x + row.w - layout.w(14.0) - text_w,
+                        row_geom.label_baseline,
+                        TextParams {
+                            font: Some(label_font),
+                            font_size: row_geom.value_size,
+                            color: value_color,
+                            ..Default::default()
+                        },
                     );
-                } else {
-                    draw_rectangle(
-                        track_rect.x,
-                        track_rect.y,
-                        track_rect.w,
-                        track_rect.h,
-                        theme_color(&slider.track_color),
+                    let geom = crate::ui_blocks::slider_geometry(
+                        row_geom.rect,
+                        slider,
+                        spec.fraction_of(value) as f64,
+                        layout,
                     );
-                }
-                if geom.fill.w > 0.0 {
-                    if let Some(texture) = slider
-                        .fill_image
+                    let track_rect = to_mq_rect(geom.track);
+                    if let Some(tex) = slider
+                        .track_image
                         .as_deref()
-                        .and_then(|image| textures.get(bundle, image))
+                        .and_then(|i| textures.get(bundle, i))
                     {
-                        draw_texture_ex(
-                            &texture,
-                            fill_rect.x,
-                            fill_rect.y,
+                        draw_nine_slice(
+                            &tex,
+                            geom.track,
+                            &slider.track_slice,
+                            layout.font_scale,
                             WHITE,
-                            DrawTextureParams {
-                                dest_size: Some(vec2(fill_rect.w, fill_rect.h)),
-                                ..Default::default()
-                            },
                         );
                     } else {
+                        draw_rectangle(
+                            track_rect.x,
+                            track_rect.y,
+                            track_rect.w,
+                            track_rect.h,
+                            theme_color(&slider.track_color),
+                        );
+                    }
+                    let fill_rect = to_mq_rect(geom.fill);
+                    if geom.fill.w > 0.0 {
                         draw_rectangle(
                             fill_rect.x,
                             fill_rect.y,
@@ -10181,123 +10249,122 @@ fn draw_settings(
                             theme_color(&slider.fill_color),
                         );
                     }
-                }
-                let active = drag == Some(index);
-                let knob_image = if active {
-                    slider
-                        .knob_active_image
+                    let knob_rect = to_mq_rect(geom.knob);
+                    if let Some(tex) = slider
+                        .knob_image
                         .as_deref()
-                        .or(slider.knob_hover_image.as_deref())
-                        .or(slider.knob_image.as_deref())
-                } else if is_selected {
-                    slider
-                        .knob_hover_image
-                        .as_deref()
-                        .or(slider.knob_image.as_deref())
-                } else {
-                    slider.knob_image.as_deref()
-                };
-                if let Some(texture) = knob_image.and_then(|image| textures.get(bundle, image)) {
-                    draw_texture_ex(
-                        &texture,
-                        knob_rect.x,
-                        knob_rect.y,
-                        WHITE,
-                        DrawTextureParams {
-                            dest_size: Some(vec2(knob_rect.w, knob_rect.h)),
-                            ..Default::default()
-                        },
-                    );
-                } else {
-                    draw_circle(
-                        geom.knob_center.0,
-                        geom.knob_center.1,
-                        geom.knob.w / 2.0,
-                        theme_color(&slider.knob_color),
-                    );
+                        .and_then(|i| textures.get(bundle, i))
+                    {
+                        draw_texture_ex(
+                            &tex,
+                            knob_rect.x,
+                            knob_rect.y,
+                            WHITE,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(knob_rect.w, knob_rect.h)),
+                                ..Default::default()
+                            },
+                        );
+                    } else {
+                        draw_circle(
+                            geom.knob_center.0,
+                            geom.knob_center.1,
+                            (knob_rect.w * 0.5).max(3.0),
+                            theme_color(&slider.knob_color),
+                        );
+                    }
                 }
-            }
-            None => {
-                let on = match index {
-                    1 => settings.auto_advance,
-                    3 => settings.skip_unread,
-                    8 => settings.mute_all,
-                    9 => settings.reduce_motion,
-                    _ => false,
-                };
-                let switch = to_mq_rect(crate::ui_blocks::checkbox_switch_rect(
-                    area_of_rect(row),
-                    checkbox,
-                    layout,
-                ));
-                if let Some(texture) = (if on {
-                    checkbox.on_image.as_deref()
-                } else {
-                    checkbox.off_image.as_deref()
-                })
-                .and_then(|image| textures.get(bundle, image))
-                {
-                    draw_texture_ex(
-                        &texture,
-                        switch.x,
-                        switch.y,
-                        WHITE,
-                        DrawTextureParams {
-                            dest_size: Some(vec2(switch.w, switch.h)),
-                            ..Default::default()
-                        },
-                    );
-                } else {
-                    draw_rectangle(
-                        switch.x,
-                        switch.y,
-                        switch.w,
-                        switch.h,
-                        theme_color(if on {
-                            &checkbox.on_color
+                crate::options::SettingKind::Toggle => {
+                    let on = setting_toggle_on(settings, index);
+                    let switch = to_mq_rect(crate::ui_blocks::checkbox_switch_rect(
+                        row_geom.rect,
+                        checkbox,
+                        layout,
+                    ));
+                    if let Some(tex) = if on {
+                        checkbox.on_image.as_deref()
+                    } else {
+                        checkbox.off_image.as_deref()
+                    }
+                    .and_then(|i| textures.get(bundle, i))
+                    {
+                        draw_texture_ex(
+                            &tex,
+                            switch.x,
+                            switch.y,
+                            WHITE,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(switch.w, switch.h)),
+                                ..Default::default()
+                            },
+                        );
+                    } else {
+                        draw_rectangle(
+                            switch.x,
+                            switch.y,
+                            switch.w,
+                            switch.h,
+                            theme_color(if on {
+                                &checkbox.on_color
+                            } else {
+                                &checkbox.off_color
+                            }),
+                        );
+                        if on {
+                            draw_circle(
+                                switch.x + switch.w * 0.72,
+                                switch.y + switch.h * 0.5,
+                                switch.h * 0.36,
+                                theme_color(&checkbox.knob_color),
+                            );
                         } else {
-                            &checkbox.off_color
-                        }),
-                    );
+                            draw_circle(
+                                switch.x + switch.w * 0.28,
+                                switch.y + switch.h * 0.5,
+                                switch.h * 0.36,
+                                theme_color(&checkbox.knob_color),
+                            );
+                        }
+                    }
                 }
-                let knob_image = if is_selected {
-                    checkbox.knob_hover_image.as_deref()
-                } else {
-                    None
-                }
-                .or(if on {
-                    checkbox.knob_on_image.as_deref()
-                } else {
-                    checkbox.knob_off_image.as_deref()
-                });
-                let knob_center_x = if on {
-                    switch.x + switch.w - switch.h / 2.0
-                } else {
-                    switch.x + switch.h / 2.0
-                };
-                if let Some(texture) = knob_image.and_then(|image| textures.get(bundle, image)) {
-                    draw_texture_ex(
-                        &texture,
-                        knob_center_x - switch.h / 2.0,
-                        switch.y,
-                        WHITE,
-                        DrawTextureParams {
-                            dest_size: Some(vec2(switch.h, switch.h)),
+                crate::options::SettingKind::Typeface | crate::options::SettingKind::TextScale => {
+                    let value_text = setting_display_value(settings, theme, index);
+                    let text_w =
+                        measure_text(&value_text, Some(label_font), row_geom.value_size, 1.0).width;
+                    draw_text_ex(
+                        &value_text,
+                        row.x + row.w - layout.w(14.0) - text_w,
+                        row_geom.label_baseline,
+                        TextParams {
+                            font: Some(label_font),
+                            font_size: row_geom.value_size,
+                            color: value_color,
                             ..Default::default()
                         },
-                    );
-                } else {
-                    draw_circle(
-                        knob_center_x,
-                        switch.y + switch.h / 2.0,
-                        switch.h * 0.36,
-                        theme_color(&checkbox.knob_color),
                     );
                 }
             }
         }
     }
-
+    // Back button.
+    let back = to_mq_rect(geometry.back);
+    let back_selected = selected == crate::options::BACK_INDEX;
+    draw_button(
+        back,
+        &theme.strings.menu.back,
+        &theme.menus.button,
+        if back_selected {
+            ButtonState::Hover
+        } else {
+            ButtonState::Normal
+        },
+        true,
+        fonts,
+        vn_core::theme::FontRole::Ui,
+        layout,
+        bundle,
+        textures,
+    );
     let hint_baseline = geometry.hint.y + layout.font_size(theme.menus.hint.size) as f32;
     draw_menu_text(
         &theme.strings.hints.settings,
@@ -13889,6 +13956,31 @@ mod tests {
         assert_eq!(selected_choice(&choices, Some("removed")), None);
         assert_eq!(selected_choice(&choices, None), None);
     }
+
+    #[test]
+    fn skip_after_choice_stops_or_continues_by_setting() {
+        assert!(skip_after_choice(true, true));
+        assert!(!skip_after_choice(true, false));
+        assert!(!skip_after_choice(false, true));
+        let mut settings = Settings::default();
+        assert!(!settings.skip_after_choices);
+        toggle_setting(&mut settings, 12);
+        assert!(settings.skip_after_choices);
+        assert!(skip_after_choice(true, settings.skip_after_choices));
+    }
+
+    #[test]
+    fn text_scale_cycles_one_to_one_point_five() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.text_scale, 1.0);
+        toggle_setting(&mut settings, 13);
+        assert_eq!(settings.text_scale, 1.25);
+        toggle_setting(&mut settings, 13);
+        assert_eq!(settings.text_scale, 1.5);
+        toggle_setting(&mut settings, 13);
+        assert_eq!(settings.text_scale, 1.0);
+    }
+
     #[test]
     fn quick_bar_press_is_absorbed_and_does_not_advance() {
         assert!(quick_press_absorbed(true, true));
@@ -14458,5 +14550,84 @@ mod tests {
         assert_eq!(states.len(), 1);
         assert_eq!(states[0].insert, "pic");
         assert_eq!(states[0].asset.as_deref(), Some("assets/images/old.png"));
+    }
+
+    #[test]
+    fn box_text_scale_wraps_inside_inner_width_at_all_scales() {
+        let theme = Theme::default();
+        let text = "Text scale check: The quick brown fox jumps over the lazy dog. ".repeat(8);
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&theme, w, h);
+            for scale in [1.0_f64, 1.25, 1.5] {
+                let (inner_w, _max_lines, text_size) =
+                    dialogue_metrics(&theme, &layout, true, scale);
+                assert!(text_size >= layout.font_size(theme.dialogue.text.size));
+                let laid = crate::rich_layout::layout(
+                    &text,
+                    scale,
+                    layout.font_size(theme.dialogue.text.size) as f32,
+                    inner_w,
+                    |_, _, size| size.max(1.0) * 0.55,
+                );
+                for line in &laid.lines {
+                    assert!(
+                        line.width <= inner_w + 0.01,
+                        "line {} > inner_w {} at {w}x{h} x{scale}",
+                        line.width,
+                        inner_w
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn text_scale_15_to_10_relayout_preserves_page_two_start() {
+        use crate::rich_layout::{paginate, paginate_preserving, RevealAnchor};
+        let theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let text =
+            "Text scale check: {i}The quick brown fox{/i} jumps over the lazy dog. ".repeat(5);
+        let total = vn_core::rich::plain_text(&text).chars().count();
+        let make = |scale: f64| {
+            let (inner_w, max_lines, size) = dialogue_metrics(&theme, &layout, true, scale);
+            let laid =
+                crate::rich_layout::layout(&text, scale, size as f32, inner_w, |_, _, px| {
+                    px * 0.55
+                });
+            (laid.lines, max_lines)
+        };
+        let (lines15, max15) = make(1.5);
+        let old = paginate(lines15, max15);
+        assert!(old.len() > 2, "string must have at least page 2");
+        let prev_start = old[1]
+            .iter()
+            .flat_map(|l| l.glyphs.iter())
+            .map(|g| g.char_index)
+            .min()
+            .unwrap();
+        let prev_end = old[2]
+            .iter()
+            .flat_map(|l| l.glyphs.iter())
+            .map(|g| g.char_index)
+            .min()
+            .unwrap_or(total);
+        let (lines10, max10) = make(1.0);
+        let previous = RevealAnchor {
+            revealed: prev_end as f32,
+            page_start: prev_start,
+            page_end: prev_end,
+        };
+        let new = paginate_preserving(lines10, max10, total, Some(previous));
+        let new_start = new.starts[new.page];
+        eprintln!(
+            "prev.page_start={prev_start} starts[new_page]={new_start} new_page={}",
+            new.page
+        );
+        assert!(new.pages.len() <= old.len());
+        assert!(
+            new_start <= prev_start,
+            "new page {new_start} must start at or before old page start {prev_start}"
+        );
     }
 }
