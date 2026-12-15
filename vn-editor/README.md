@@ -9,8 +9,9 @@ See `spec/editor` for the contract and `how-to-run` for the commands.
 
 ## Export templates
 
-Production builds bundle `dist/templates/{linux,windows,web,macos}` as the Tauri
-`templates` resource; the host searches resources, `VN_EDITOR_TEMPLATES`, then
+Production builds bundle `dist/templates/{linux,windows,web}` as the Tauri
+`templates` resource; the macOS export target is listed but shows the plain
+"template missing" message because CI no longer builds a macOS template; the host searches resources, `VN_EDITOR_TEMPLATES`, then
 `dist/templates` in the source checkout (manifest and cwd ancestors). A debug
 build from source offers **Build templates** in the Export screen when templates
 are missing/stale; release builds do not, because the templates are inside the
