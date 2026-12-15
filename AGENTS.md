@@ -6,7 +6,7 @@ Guidance for AI coding agents (and humans) working in this repository.
 ## What this is
 
 VN-Maker is a desktop editor that lets artists make visual novels **without writing code**.
-It exports each novel as a native game for Windows and Linux (macOS code exists but is not built in CI)
+It exports each novel as a native game for Windows, Linux and macOS (macOS builds are unsigned)
 and as a browser game. Rust is the main language. Almost everything in the game's look must be
 customisable by the artist through forms (theme), never code.
 
@@ -42,15 +42,17 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
 ## Hard rules
 
 - **Licences.** Only dependencies and assets whose licence allows commercial use and redistribution in
-  exported games: MIT, Apache-2.0, BSD, zlib, CC0, CC-BY (with credit); OFL for fonts only.
-  **No GPL/LGPL/MPL in `vn-player`** (and no GPL/LGPL in `vn-export`). MPL is allowed only in the editor.
+  exported games. Code: MIT, Apache-2.0, BSD, zlib, ISC, Unicode-style licences. Assets: CC0, CC-BY (with
+  credit). Fonts: OFL. **No GPL/LGPL anywhere** (player, export, editor). MPL-2.0 is allowed only as a
+  transitive dependency of `vn-editor` (listed in the editor's `THIRD_PARTY.txt`), never in `vn-player`.
   `scripts/check.sh` runs the licence guard. Demo audio must be real CC0 samples with sources in `ASSETS.md`,
   never generated test tones.
 - **Git.** Work on your own branch `swarm/<handle>`. Never push to `main`, never `--force`, never rewrite
   history, never create or delete tags (`v*` tags are the owner's). Merges happen only through Swarm
   review → approve. Don't touch other agents' branches or the main checkout.
 - **Ports.** Dev servers use only `SWARM_PORT_BASE … SWARM_PORT_BASE+SWARM_PORT_COUNT-1` with strict ports.
-  Never 8090/8091. Stop what you start.
+  Never 8090/8091, 5173 or a fixed 1420 (Tauri dev takes its URL from `SWARM_PORT_BASE` via
+  `npm run tauri:dev`). Stop what you start.
 - **Signing.** Windows/macOS code signing and notarisation need the owner's certificates. Document the
   steps, don't attempt them. No GitHub Releases from CI.
 - **No secrets or personal data** in commits, logs or requests to external services. No absolute home
@@ -73,8 +75,9 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
   must never drift from drawing.
 - Buttons show Pressed while held and act on **release** over the same button. Keyboard activation is instant.
   A click on UI never advances the story.
-- Reduce motion and skip make animations/transitions instant. Esc/F5/F9/save/rollback settle running
-  transitions first. Only skippable work can be finished by a click.
+- Reduce motion and skip make animations/transitions instant. Esc/F5/F9/save settle running
+  transitions first. Rollback (PageUp/wheel-up) settles a skippable transition and then rolls back, and is
+  **refused** during a non-skippable one. Only skippable work can be finished by a click.
 - Never delete a texture/render target already queued for drawing in the current frame (web:
   "glBindTexture … deleted texture"). Defer the drop to the start of the next frame. Render targets come
   from the shared pool.
@@ -94,14 +97,21 @@ The generated `vn-editor/ui/src/wasm/` is never committed.
 ## Before handing in
 
 1. `git fetch && git merge origin/main` into your branch. A clean merge-tree does not catch semantic
-   conflicts.
+   conflicts, so also check that `git merge-tree --write-tree origin/main HEAD` is clean.
 2. `scripts/check.sh` (+ `scripts/e2e-export.sh` for player/export changes) on the merged result.
-3. `git grep -n` every test and symbol you claim.
-4. Screenshots for visual changes: native + web, **captured after your last commit**, with sha256.
+3. A clean `git status`, and `git diff origin/main HEAD --stat` where every listed file is mentioned in the
+   hand-in.
+4. `git grep -n` every test and symbol you claim.
+5. Screenshots for visual changes: native + web, **captured after your last commit**, with sha256.
    Copying older files does not count. Screenshots go to the task thread, not git.
-5. Green GitHub CI on your pushed head (+ Player templates for vn-player/vn-export, + Editor installers for
-   Tauri changes).
-6. Every "Done when" item with its proof. Do exactly what the task says. Ask before deviating.
+6. Green GitHub CI on your pushed head (`ci.yml` runs on push), + Player templates (`templates.yml`) for
+   vn-player/vn-export changes. For editor/Tauri changes also Editor installers. `editor.yml` does **not**
+   run on push: start it with `gh workflow run editor.yml --ref swarm/<handle>`.
+7. Every "Done when" item with its proof. Do exactly what the task says. Ask before deviating.
+
+Wiki-only tasks are handed in without a head. If the reviewer needs to re-check the same head (e.g. only
+screenshots were re-taken), post the proof in the thread and ask for an LGTM naming the full sha. Don't make
+empty commits.
 
 If you fix a bug listed under "Known issues (being fixed)" in an author guide, remove its line.
 
