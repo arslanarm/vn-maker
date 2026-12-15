@@ -2707,6 +2707,7 @@ pub struct SettingsStrings {
     pub group_text: String,
     pub group_accessibility: String,
     pub group_volume: String,
+    pub group_effects_voice: String,
 }
 
 impl Default for SettingsStrings {
@@ -2737,6 +2738,7 @@ impl Default for SettingsStrings {
             group_text: "Text".into(),
             group_accessibility: "Accessibility".into(),
             group_volume: "Volume".into(),
+            group_effects_voice: "Effects & voice".into(),
         }
     }
 }
@@ -4321,6 +4323,10 @@ impl<'a> Validator<'a> {
                 &strings.settings.group_accessibility,
             ),
             ("settings.group_volume", &strings.settings.group_volume),
+            (
+                "settings.group_effects_voice",
+                &strings.settings.group_effects_voice,
+            ),
         ];
         for (field, value) in fields {
             self.string_limit(&format!("strings.{field}"), value, 200);

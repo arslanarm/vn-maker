@@ -193,6 +193,12 @@ impl UiLayout {
         }
     }
 
+    /// Font-only scaling for story text (text_scale); menus keep 1.0.
+    pub fn scaled(mut self, factor: f32) -> Self {
+        self.font_scale *= factor.clamp(1.0, 1.5);
+        self
+    }
+
     /// Horizontal theme units -> px.
     pub fn x(&self, value: f64) -> f32 {
         self.area.x + value as f32 * self.scale_x

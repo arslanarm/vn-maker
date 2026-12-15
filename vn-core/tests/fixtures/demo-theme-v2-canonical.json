@@ -349,6 +349,163 @@
       "track_color": "#4a2a2e"
     }
   },
+  "options": {
+    "groups": [
+      {
+        "column": 0,
+        "id": "display",
+        "items": [
+          "display.fullscreen",
+          "skip.unread",
+          "skip.after_choices"
+        ],
+        "tab": "display",
+        "title_key": "options.group.display"
+      },
+      {
+        "column": 1,
+        "id": "display-access",
+        "items": [
+          "accessibility.reduce_motion"
+        ],
+        "tab": "display",
+        "title_key": "options.group.accessibility"
+      },
+      {
+        "column": 0,
+        "id": "text",
+        "items": [
+          "text.typeface",
+          "text.speed",
+          "text.auto_advance",
+          "text.auto_delay",
+          "accessibility.text_scale"
+        ],
+        "tab": "text",
+        "title_key": "options.group.text"
+      },
+      {
+        "column": 0,
+        "id": "sound",
+        "items": [
+          "volume.master",
+          "volume.music"
+        ],
+        "tab": "sound",
+        "title_key": "options.group.volume"
+      },
+      {
+        "column": 1,
+        "id": "sound-b",
+        "items": [
+          "volume.sound",
+          "volume.voice",
+          "volume.mute_all"
+        ],
+        "tab": "sound",
+        "title_key": "options.group.effects_voice"
+      }
+    ],
+    "tabs": {
+      "gap": 12.0,
+      "items": [
+        {
+          "id": "display",
+          "label_key": "options.tab.display"
+        },
+        {
+          "id": "text",
+          "label_key": "options.tab.text"
+        },
+        {
+          "id": "sound",
+          "label_key": "options.tab.sound"
+        }
+      ],
+      "orientation": "horizontal",
+      "style": {
+        "disabled": {
+          "border": {
+            "color": "#465a82",
+            "width": 2.0
+          },
+          "color": "#141a28",
+          "image": null,
+          "opacity": 0.4,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "hover": {
+          "border": {
+            "color": "#aac8ff",
+            "width": 2.0
+          },
+          "color": "#3c5a96",
+          "image": null,
+          "opacity": 1.0,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "normal": {
+          "border": {
+            "color": "#465a82",
+            "width": 2.0
+          },
+          "color": "#141a28",
+          "image": null,
+          "opacity": 1.0,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "pressed": {
+          "border": {
+            "color": "#aac8ff",
+            "width": 2.0
+          },
+          "color": "#2d4678",
+          "image": null,
+          "opacity": 1.0,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "sounds": {
+          "click": null,
+          "hover": null
+        },
+        "text": {
+          "color": "#ffffff",
+          "font": "ui",
+          "line_spacing": 0.0,
+          "size": 24.0
+        },
+        "underline": {
+          "color": "#ffffff",
+          "width": 2.0
+        },
+        "variant": "text"
+      }
+    }
+  },
   "quick_bar": {
     "button": {
       "hover": {
@@ -466,12 +623,24 @@
       "auto_delay": "Задержка",
       "auto_delay_unit": "с",
       "decimal_separator": ",",
+      "fullscreen": "Полный экран",
+      "group_accessibility": "Доступность",
+      "group_display": "Отображение",
+      "group_effects_voice": "Эффекты и голос",
+      "group_text": "Текст",
+      "group_volume": "Громкость",
       "instant": "Мгновенно",
       "master_volume": "Общая громкость",
       "music_volume": "Музыка",
       "mute_all": "Заглушить всё",
+      "options_text": "Текст",
+      "options_toggle": "Переключатели",
+      "options_volume": "Звук",
+      "reduce_motion": "Уменьшить движение",
+      "skip_after_choices": "Пропускать после выборов",
       "skip_unread": "Пропускать непрочитанное",
       "sound_volume": "Звуки",
+      "text_scale": "Масштаб текста",
       "text_speed": "Скорость текста",
       "text_speed_unit": "симв./с",
       "typeface": "Шрифт",

@@ -345,12 +345,12 @@ pub fn slider_geometry(
     let pad = layout.w(18.0 + style.padding);
     let compact = row.h < layout.h(56.0);
     let track_h = if compact {
-        layout.h(style.track_height).min((row.h * 0.14).max(2.0))
+        layout.h(style.track_height).min((row.h * 0.10).max(2.0))
     } else {
         layout.h(style.track_height).max(1.0)
     };
     let bottom = if compact {
-        row.h * 0.16
+        row.h * 0.10
     } else {
         layout.h(20.0 + style.padding)
     };
@@ -368,7 +368,7 @@ pub fn slider_geometry(
     };
     let mut knob_size = layout.w((style.knob_size + style.padding * 2.0).max(1.0));
     if compact {
-        knob_size = knob_size.min((row.h * 0.34).max(4.0));
+        knob_size = knob_size.min((row.h * 0.28).max(4.0));
     }
     let knob_center = (track.x + track.w * f, track.y + track.h * 0.5);
     let knob = Area {
