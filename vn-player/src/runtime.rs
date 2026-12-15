@@ -11690,6 +11690,7 @@ mod tests {
         assert!(!quick_press_absorbed(false, false));
     }
 
+    #[test]
     fn save_pages_mapping_for_2x3x10_and_3x3_layouts() {
         use vn_core::theme::Theme;
         let mut theme = Theme::default();
