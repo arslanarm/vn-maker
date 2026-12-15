@@ -515,7 +515,10 @@ mod tests {
         let bundle = vn_core::bundle::Bundle::open(&packed).unwrap();
         assert_eq!(bundle.project().meta.title, "Memory");
         assert_eq!(bundle.project().scenes["s"].title, "MemoryScene");
-        assert_eq!(bundle.asset("assets/a.bin"), Some(&b"asset"[..]));
+        assert_eq!(
+            bundle.asset("assets/a.bin").unwrap(),
+            Some(b"asset".to_vec())
+        );
         assert!(std::fs::read_to_string(root.join("project.json"))
             .unwrap()
             .contains("Disk"));
@@ -551,10 +554,13 @@ mod tests {
 
         let bytes = pack_project_dir(&root).unwrap();
         let bundle = Bundle::open(&bytes).unwrap();
-        assert_eq!(bundle.asset("assets/bg.png"), Some(&b"png"[..]));
-        assert_eq!(bundle.asset("assets/.DS_Store"), None);
-        assert_eq!(bundle.asset("assets/Thumbs.db"), None);
-        assert_eq!(bundle.asset("assets/._bg.png"), None);
+        assert_eq!(
+            bundle.asset("assets/bg.png").unwrap(),
+            Some(b"png".to_vec())
+        );
+        assert_eq!(bundle.asset("assets/.DS_Store").unwrap(), None);
+        assert_eq!(bundle.asset("assets/Thumbs.db").unwrap(), None);
+        assert_eq!(bundle.asset("assets/._bg.png").unwrap(), None);
 
         std::fs::remove_dir_all(&root).unwrap();
     }

@@ -1194,9 +1194,12 @@ mod tests {
         let bundle =
             vn_export::pack_project_with(files, vn_export::PackOptions::default()).unwrap();
         let opened = vn_core::bundle::Bundle::open(&bundle).unwrap();
-        let inside = opened.file(licence).expect("licence is in the bundle");
-        assert!(String::from_utf8_lossy(inside).contains("licence-one"));
-        assert!(String::from_utf8_lossy(inside).contains("licence-two"));
+        let inside = opened
+            .read(licence)
+            .unwrap()
+            .expect("licence is in the bundle");
+        assert!(String::from_utf8_lossy(&inside).contains("licence-one"));
+        assert!(String::from_utf8_lossy(&inside).contains("licence-two"));
 
         std::fs::remove_dir_all(root).ok();
     }

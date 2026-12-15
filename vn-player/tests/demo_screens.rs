@@ -51,6 +51,6 @@ fn demo_screens_pack_for_the_player() {
     expected.jukebox.tracks[1].asset = "assets/audio/chime.ogg".into();
     assert_eq!(screens, &expected);
     assert_eq!(screens.jukebox.tracks.len(), 2);
-    assert!(bundle.asset("assets/audio/chime.ogg").is_some());
-    assert!(bundle.asset("assets/audio/chime.mp3").is_none());
+    assert!(bundle.asset("assets/audio/chime.ogg").unwrap().is_some());
+    assert!(bundle.asset("assets/audio/chime.mp3").unwrap().is_none());
 }

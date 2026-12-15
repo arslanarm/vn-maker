@@ -20,11 +20,11 @@ fn pack_project_dir_bundles_the_demo() {
 
     let image = std::fs::read(root.join("assets/images/bg_rooftop.png")).unwrap();
     assert_eq!(
-        bundle.asset("assets/images/bg_rooftop.png"),
-        Some(image.as_slice())
+        bundle.asset("assets/images/bg_rooftop.png").unwrap(),
+        Some(image)
     );
     // The credits file is packed so exports can ship licenses/CREDITS.md.
-    assert!(bundle.asset("ASSETS.md").is_some());
+    assert!(bundle.asset("ASSETS.md").unwrap().is_some());
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn pack_project_accepts_an_in_memory_map() {
     let bundle = Bundle::open(&bytes).unwrap();
     assert_eq!(bundle.project().meta.title, "Tiny");
     assert_eq!(
-        bundle.asset("assets/images/x.png"),
-        Some(&[0x89, 0x50, 0x4e, 0x47][..])
+        bundle.asset("assets/images/x.png").unwrap(),
+        Some(vec![0x89, 0x50, 0x4e, 0x47])
     );
 }
