@@ -3770,11 +3770,12 @@ fn dialogue_metrics(
             (geometry.inner_w, geometry.max_lines, geometry.text_size)
         }
         DialogueMode::Box => {
-            let geometry = DialogueGeometry::new(theme, layout, speaker);
+            let scaled = layout.scaled(text_scale as f32);
+            let geometry = DialogueGeometry::new(theme, &scaled, speaker);
             (
                 geometry.inner_w,
                 geometry.max_lines,
-                layout.font_size(theme.dialogue.text.size),
+                scaled.font_size(theme.dialogue.text.size),
             )
         }
     }
@@ -7921,6 +7922,8 @@ fn draw_dialogue(
         );
         return;
     }
+    let scaled_layout = layout.scaled(text_scale as f32);
+    let layout = &scaled_layout;
     let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
     let dialog = &theme.dialogue;
     let box_style = &dialog.r#box;
@@ -14439,5 +14442,34 @@ mod tests {
         assert_eq!(states.len(), 1);
         assert_eq!(states[0].insert, "pic");
         assert_eq!(states[0].asset.as_deref(), Some("assets/images/old.png"));
+    }
+
+    #[test]
+    fn box_text_scale_wraps_inside_inner_width_at_all_scales() {
+        let theme = Theme::default();
+        let text = "Text scale check: The quick brown fox jumps over the lazy dog. ".repeat(8);
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&theme, w, h);
+            for scale in [1.0_f64, 1.25, 1.5] {
+                let (inner_w, _max_lines, text_size) =
+                    dialogue_metrics(&theme, &layout, true, scale);
+                assert!(text_size >= layout.font_size(theme.dialogue.text.size));
+                let laid = crate::rich_layout::layout(
+                    &text,
+                    scale,
+                    layout.font_size(theme.dialogue.text.size) as f32,
+                    inner_w,
+                    |_, _, size| size.max(1.0) * 0.55,
+                );
+                for line in &laid.lines {
+                    assert!(
+                        line.width <= inner_w + 0.01,
+                        "line {} > inner_w {} at {w}x{h} x{scale}",
+                        line.width,
+                        inner_w
+                    );
+                }
+            }
+        }
     }
 }
