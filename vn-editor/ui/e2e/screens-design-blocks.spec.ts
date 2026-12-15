@@ -25,6 +25,14 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await decorations.getByRole("button", { name: "Add decoration" }).click();
   const deco = decorations.locator('[data-decoration-index="0"]');
   await expect(deco).toBeVisible();
+
+  // ADV dialogue and drawer quick bar; preview switches to In-game and shows drawer.
+  await page.locator('[data-theme-path="dialogue.mode"] select').selectOption("adv");
+  await page.locator('[data-theme-path="quick_bar.mode"] select').selectOption("drawer");
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(frame).toHaveAttribute("src", /screen=game/);
+  await expect(frame).toHaveAttribute("data-preview-ready", "1");
+
   await deco.locator('input[placeholder="assets/images/..."]').fill("assets/images/missing-deco.png");
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
@@ -33,13 +41,6 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("missing-deco.png");
   const reported = await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string; field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState().snapshot.issues.filter((i) => i.kind === "theme_missing_asset"));
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
-
-  // ADV dialogue and drawer quick bar; preview switches to In-game and shows drawer.
-  await page.locator('[data-theme-path="dialogue.mode"] select').selectOption("adv");
-  await page.locator('[data-theme-path="quick_bar.mode"] select').selectOption("drawer");
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
-  await expect(frame).toHaveAttribute("src", /screen=game/);
-  await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
