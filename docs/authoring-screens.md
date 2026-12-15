@@ -155,7 +155,44 @@ cargo run -p vn-player --features runtime --release -- /tmp/demo-adv.vnb --start
   restores it and is consumed (it never advances the story or activates a
   hotspot); **S** while hidden captures a UI-free screenshot and keeps the UI
   hidden.
+- **F11 / Alt+Enter (desktop)** toggle fullscreen from any screen (title,
+  story, menus, Options, Extras, splash, hotspots), flip the saved
+  `settings.fullscreen`, update the Options → Fullscreen row immediately, and
+  show a short toast (`strings.toasts.fullscreen` / `windowed`, defaults
+  "Fullscreen" / "Windowed"). Alt+Enter never confirms, advances the story or
+  activates a focused button. Leaving fullscreen requests the last usable
+  windowed size (or the theme base size) through the normal resize path so
+  dialogue re-lays out without text loss. On web F11 stays the browser's own
+  fullscreen (not swallowed) and Alt+Enter is ignored; the Options row is
+  disabled with the browser hint.
 - **Tab** toggles Skip (same as the quick-menu Skip button, same availability
   rule and SKIP badge). It does nothing in menus, on the hotspots screen (Tab
   moves focus there), or when Skip is unavailable (choices/end/unskippable
   line).
+
+## Menu backdrop blur and dim
+
+`menus.chrome.backdrop` controls the frozen game frame behind menus opened over
+the game (in-game pause menu, Save/Load, Settings/Options, Backlog, Extras and
+Help):
+
+```jsonc
+"menus": { "chrome": { "backdrop": {
+  "game_frame_blur": 12.0,   // logical pixels, clamped to 24
+  "game_frame_dim": 0.25     // 0..1 black overlay
+} } }
+```
+
+- Defaults are `0` / `0`: the menus look unchanged.
+- `game_frame_blur > 0` captures the game frame once when the menu opens,
+  renders it into a reduced-resolution pooled render target and blurs it with
+  the player's separable blur; the blurred frame is reused for every sub-menu
+  while it stays open and is frozen behind the menu. A window resize rescales
+  the frozen frame (no new capture). The radius is capped at **24** logical
+  pixels (the shader kernel is 49 taps).
+- `game_frame_blur: 0` with `game_frame_dim > 0` only dims the live game frame.
+- If the render target or blur shader is unavailable, the player logs a
+  one-time warning and falls back to `game_frame_dim` for that menu; no crash.
+- Title and splash screens have no game frame behind them and are unaffected.
+- `examples/demo/theme-adv.json` enables a modest blur (12) + dim (0.25); the
+  main demo `theme.json` keeps both at 0.

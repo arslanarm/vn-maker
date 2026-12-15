@@ -1224,6 +1224,8 @@ fn rendered_role_text(project: &vn_core::Project, theme: &vn_core::theme::Theme)
         &strings.toasts.screenshot_saved,
         &strings.toasts.screenshot_downloaded,
         &strings.toasts.screenshot_failed,
+        &strings.toasts.fullscreen,
+        &strings.toasts.windowed,
     ] {
         add(&mut out, menu_role, text);
     }
