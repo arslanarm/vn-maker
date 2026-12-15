@@ -112,7 +112,7 @@ async fn run_loaded(
     start_scene: Option<String>,
     start_step: Option<String>,
 ) {
-    let bundle = match Bundle::open(&bundle_bytes) {
+    let bundle = match Bundle::open_owned(bundle_bytes) {
         Ok(bundle) => bundle,
         Err(error) => {
             eprintln!("could not open game bundle: {error}");
@@ -917,9 +917,16 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
         load_ttf_font_from_bytes(FONT_BYTES)
             .map_err(|error| format!("The built-in font could not be loaded: {error}"))
     };
+    let asset = |path: &str| match bundle.asset(path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("bundle asset `{path}` failed to read ({error})");
+            None
+        }
+    };
     let bundle_font = || {
-        if let Some(bytes) = bundle.asset(FONT_PATH) {
-            match load_ttf_font_from_bytes(bytes) {
+        if let Some(bytes) = asset(FONT_PATH) {
+            match load_ttf_font_from_bytes(&bytes) {
                 Ok(font) => return Ok(font),
                 Err(error) => {
                     eprintln!("bundle font `{FONT_PATH}` failed to load ({error}); using built-in");
@@ -930,8 +937,8 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
     };
     let load_role = |spec: Option<&vn_core::theme::FontSpec>| -> Result<Font, String> {
         match spec {
-            Some(spec) => match bundle.asset(&spec.path) {
-                Some(bytes) => match load_ttf_font_from_bytes(bytes) {
+            Some(spec) => match asset(&spec.path) {
+                Some(bytes) => match load_ttf_font_from_bytes(&bytes) {
                     Ok(font) => Ok(font),
                     Err(error) => {
                         eprintln!(
@@ -959,8 +966,8 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
     let ui_spec = theme.and_then(|t| t.fonts.ui.as_ref());
     let load_face = |face: Option<&vn_core::theme::FontFace>| -> Option<Font> {
         let face = face?;
-        let bytes = bundle.asset(&face.path)?;
-        match load_ttf_font_from_bytes(bytes) {
+        let bytes = asset(&face.path)?;
+        match load_ttf_font_from_bytes(&bytes) {
             Ok(font) => Some(font),
             Err(error) => {
                 eprintln!(
@@ -1017,10 +1024,10 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
             let Some(path) = choice.path.as_deref() else {
                 continue;
             };
-            let Some(bytes) = bundle.asset(path) else {
+            let Some(bytes) = asset(path) else {
                 continue;
             };
-            let Ok(font) = load_ttf_font_from_bytes(bytes) else {
+            let Ok(font) = load_ttf_font_from_bytes(&bytes) else {
                 continue;
             };
             let mut set = base.clone();
@@ -2065,7 +2072,9 @@ fn jukebox_durations(screens: &vn_core::screens::Screens, bundle: &Bundle) -> Ve
             let extension = crate::audio::extension(&track.asset);
             bundle
                 .asset(&track.asset)
-                .and_then(|bytes| jukebox::audio_duration_ms(bytes, extension.as_deref()))
+                .ok()
+                .flatten()
+                .and_then(|bytes| jukebox::audio_duration_ms(&bytes, extension.as_deref()))
                 .filter(|duration| duration.is_finite() && *duration > 0.0)
                 .unwrap_or(jukebox::DEFAULT_TRACK_DURATION_MS)
         })
@@ -8374,9 +8383,6 @@ fn draw_dialogue(
         );
     }
 
-    // Flush queued draws that may reference this font's old atlas texture
-    // before the first glyph draw can grow the atlas and delete the old
-    // texture (macroquad Atlas::texture does raw delete + recreate on growth).
     let base_color = theme_color(&dialog.text.color);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;
@@ -12035,11 +12041,13 @@ impl Textures {
     fn animations(&mut self, bundle: &Bundle) -> Option<&AnimationsManifest> {
         if !self.anim_checked {
             self.anim_checked = true;
-            if let Some(bytes) = bundle.asset("animations.json") {
-                match parse_manifest(bytes) {
+            match bundle.asset("animations.json") {
+                Ok(Some(bytes)) => match parse_manifest(&bytes) {
                     Ok(manifest) => self.anim_manifest = Some(manifest),
                     Err(error) => eprintln!("{error}"),
-                }
+                },
+                Ok(None) => {}
+                Err(error) => eprintln!("could not read animations.json: {error}"),
             }
         }
         self.anim_manifest.as_ref()
@@ -12062,8 +12070,8 @@ impl Textures {
             }
             return existing;
         }
-        let loaded = bundle.asset(atlas).and_then(|bytes| {
-            match Image::from_file_with_format(bytes, Some(ImageFormat::Png)) {
+        let loaded = match bundle.asset(atlas) {
+            Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, Some(ImageFormat::Png)) {
                 Ok(image) => {
                     let texture = Texture2D::from_image(&image);
                     texture.set_filter(FilterMode::Linear);
@@ -12073,8 +12081,13 @@ impl Textures {
                     eprintln!("could not decode animation atlas `{atlas}`: {error}");
                     None
                 }
+            },
+            Ok(None) => None,
+            Err(error) => {
+                eprintln!("could not read animation atlas `{atlas}`: {error}");
+                None
             }
-        });
+        };
         if let Some(texture) = &loaded {
             let bytes = texture.width() as usize * texture.height() as usize * 4;
             for evicted in self.atlas_lru.touch(atlas, bytes) {
@@ -12126,7 +12139,7 @@ impl Textures {
             return cached.clone();
         }
         let loaded = match bundle.asset(path) {
-            Some(bytes) => match Image::from_file_with_format(bytes, None) {
+            Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, None) {
                 Ok(image) => {
                     let texture = Texture2D::from_image(&image);
                     // UI art is scaled in fit/stretch modes; nearest would
@@ -12139,8 +12152,12 @@ impl Textures {
                     None
                 }
             },
-            None => {
+            Ok(None) => {
                 eprintln!("missing image `{path}` in the game bundle");
+                None
+            }
+            Err(error) => {
+                eprintln!("could not read image `{path}` from the game bundle: {error}");
                 None
             }
         };
@@ -12456,11 +12473,17 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
             eprintln!("unsupported audio format `{path}`: this platform cannot play it");
             continue;
         }
-        let Some(bytes) = bundle.asset(path) else {
-            continue;
+        let bytes = match bundle.asset(path) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => continue,
+            Err(error) => {
+                eprintln!("could not read audio `{path}`: {error}");
+                failed.push(path.clone());
+                continue;
+            }
         };
         #[cfg(not(target_arch = "wasm32"))]
-        if let Err(reason) = crate::audio_probe::probe(path, bytes) {
+        if let Err(reason) = crate::audio_probe::probe(path, &bytes) {
             eprintln!("could not load audio `{path}`: {reason}");
             failed.push(path.clone());
             continue;
@@ -12474,7 +12497,7 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
             }
         };
         let before = crate::preview::audio_failures();
-        let result = load_sound_with_timeout(bytes, timeout).await;
+        let result = load_sound_with_timeout(&bytes, timeout).await;
         let failure = audio_failed(
             result.as_ref().map(|_| ()).map_err(|error| error.as_str()),
             before,

@@ -6,7 +6,8 @@ use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use vn_core::bundle::{
-    pack, write_archive, Bundle, BundleEntry, BundleError, BundleManifest, BUNDLE_VERSION,
+    pack, read_manifest, write_archive, Bundle, BundleEntry, BundleError, BundleManifest,
+    BUNDLE_VERSION,
 };
 use vn_core::{from_files, Project};
 
@@ -81,12 +82,25 @@ fn pack_demo_round_trips_project_and_assets() {
     assert_eq!(bundle.manifest().entries.len(), files.len());
 
     for (path, contents) in &files {
-        assert_eq!(bundle.file(path), Some(contents.as_slice()), "file {path}");
+        assert_eq!(
+            bundle.read(path).unwrap().as_deref(),
+            Some(contents.as_slice()),
+            "lazy read {path}"
+        );
+        if !(path == "project.json"
+            || path.starts_with("characters/")
+            || path.starts_with("scenes/")
+            || path == "theme.json"
+            || path == "screens.json"
+            || path == "animations.json")
+        {
+            assert_eq!(bundle.file(path), None, "asset {path} must not be cached");
+        }
     }
-    assert_eq!(bundle.asset("characters/anna.json"), None);
+    assert_eq!(bundle.asset("characters/anna.json").unwrap(), None);
     assert_eq!(
-        bundle.asset("assets/images/bg_rooftop.png"),
-        Some(files["assets/images/bg_rooftop.png"].as_slice())
+        bundle.asset("assets/images/bg_rooftop.png").unwrap(),
+        Some(files["assets/images/bg_rooftop.png"].clone())
     );
     assert!(bundle.paths().any(|p| p == "assets/images/bg_rooftop.png"));
 }
@@ -115,10 +129,122 @@ fn truncated_or_corrupted_bundle_is_refused() {
     assert!(Bundle::open(&[]).is_err());
     assert!(Bundle::open(&bytes[..bytes.len() / 2]).is_err());
 
+    // A flipped byte in the container is either rejected on open, or the
+    // affected entry errors when read lazily. It never silently returns bad
+    // bytes for a known path.
     let mut corrupted = bytes.clone();
     let middle = corrupted.len() / 2;
     corrupted[middle] ^= 0xff;
-    assert!(Bundle::open(&corrupted).is_err());
+    if let Ok(bundle) = Bundle::open(&corrupted) {
+        let mut any_error = false;
+        for path in bundle.paths().map(str::to_string).collect::<Vec<_>>() {
+            if bundle.read(&path).is_err() {
+                any_error = true;
+            }
+        }
+        assert!(any_error, "corruption must surface on open or on read");
+    }
+}
+
+#[test]
+fn lazy_asset_read_matches_eager_read_of_every_entry() {
+    let files = demo_files();
+    let bytes = pack(&files).unwrap();
+    let bundle = Bundle::open(&bytes).unwrap();
+    assert_eq!(
+        bundle.paths().count(),
+        files.len(),
+        "the index must list every payload entry"
+    );
+    for (path, contents) in &files {
+        assert_eq!(
+            bundle.read(path).unwrap().as_deref(),
+            Some(contents.as_slice())
+        );
+        assert_eq!(
+            bundle.read(path).unwrap().as_deref(),
+            Some(contents.as_slice())
+        );
+    }
+    assert!(bundle.read("does/not/exist").unwrap().is_none());
+}
+
+#[test]
+fn corrupt_asset_entry_errors_only_on_access() {
+    let mut files = demo_files();
+    let payload = b"UNIQUE_ASSET_PAYLOAD_4IKMYA2P_0123456789";
+    files.insert("assets/images/corrupt.png".into(), payload.to_vec());
+    let mut bytes = pack(&files).unwrap();
+    // PNG entries are stored uncompressed, so the payload is literal in the zip.
+    let pos = bytes
+        .windows(payload.len())
+        .position(|window| window == payload)
+        .expect("stored payload");
+    bytes[pos + 10] ^= 0xff;
+
+    let bundle = Bundle::open(&bytes).expect("corrupt optional asset is lazy");
+    let error = bundle.asset("assets/images/corrupt.png").unwrap_err();
+    assert!(
+        matches!(
+            error,
+            BundleError::HashMismatch { .. } | BundleError::Archive { .. }
+        ),
+        "got {error:?}"
+    );
+    // Other entries still read fine; the corrupt one does not poison them.
+    assert!(bundle
+        .asset("assets/images/bg_rooftop.png")
+        .unwrap()
+        .is_some());
+    assert!(bundle.read("assets/images/corrupt.png").is_err());
+}
+
+#[test]
+fn truncated_or_garbage_bundles_never_panic() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let bytes = pack(&demo_files()).unwrap();
+    let mut state = 0x4f4b_1234_9abc_def1u64;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for case in 0..120 {
+        let mut mutated = bytes.clone();
+        if case % 3 == 0 {
+            let len = (next() as usize) % mutated.len();
+            mutated.truncate(len);
+        } else {
+            let flips = 1 + (next() as usize % 4);
+            for _ in 0..flips {
+                let index = next() as usize % mutated.len();
+                mutated[index] ^= (next() as u8) | 1;
+            }
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let _ = read_manifest(&mutated);
+            if let Ok(bundle) = Bundle::open(&mutated) {
+                let paths: Vec<String> = bundle.paths().map(str::to_string).collect();
+                for path in paths {
+                    let _ = bundle.read(&path);
+                }
+            }
+        }));
+        assert!(result.is_ok(), "bundle mutation case {case} panicked");
+    }
+    // Garbage that is not a zip at all.
+    for garbage in [&b"not a zip"[..], &[0u8; 64][..], &[0xffu8; 128][..]] {
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let _ = read_manifest(garbage);
+            if let Ok(bundle) = Bundle::open(garbage) {
+                for path in bundle.paths().map(str::to_string).collect::<Vec<_>>() {
+                    let _ = bundle.read(&path);
+                }
+            }
+        }));
+        assert!(result.is_ok(), "garbage bundle panicked");
+    }
 }
 
 #[test]
@@ -137,21 +263,63 @@ fn newer_bundle_version_is_refused() {
 fn hash_and_size_mismatches_are_refused() {
     let files = demo_files();
 
-    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
-    manifest.entries[0].hash = "0000000000000000".into();
-    let bytes = write_archive(&manifest, &files).unwrap();
-    assert!(matches!(
-        Bundle::open(&bytes).unwrap_err(),
-        BundleError::HashMismatch { .. }
-    ));
+    // Required small documents are verified at open time.
+    for (project, changed_hash) in [("project.json", true), ("project.json", false)] {
+        let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+        let entry = manifest
+            .entries
+            .iter_mut()
+            .find(|entry| entry.path == project)
+            .unwrap();
+        if changed_hash {
+            entry.hash = "0000000000000000".into();
+        } else {
+            entry.size += 1;
+        }
+        let bytes = write_archive(&manifest, &files).unwrap();
+        let error = Bundle::open(&bytes).unwrap_err();
+        if changed_hash {
+            assert!(
+                matches!(error, BundleError::HashMismatch { .. }),
+                "got {error:?}"
+            );
+        } else {
+            assert!(
+                matches!(error, BundleError::SizeMismatch { .. }),
+                "got {error:?}"
+            );
+        }
+    }
 
-    let mut manifest = manifest_for(&files, BUNDLE_VERSION);
-    manifest.entries[0].size += 1;
-    let bytes = write_archive(&manifest, &files).unwrap();
-    assert!(matches!(
-        Bundle::open(&bytes).unwrap_err(),
-        BundleError::SizeMismatch { .. }
-    ));
+    // Assets are verified lazily: open succeeds, access refuses the entry.
+    for changed_hash in [true, false] {
+        let asset = "assets/images/bg_rooftop.png";
+        let mut manifest = manifest_for(&files, BUNDLE_VERSION);
+        let entry = manifest
+            .entries
+            .iter_mut()
+            .find(|entry| entry.path == asset)
+            .unwrap();
+        if changed_hash {
+            entry.hash = "0000000000000000".into();
+        } else {
+            entry.size += 1;
+        }
+        let bytes = write_archive(&manifest, &files).unwrap();
+        let bundle = Bundle::open(&bytes).expect("asset mismatch is lazy");
+        let error = bundle.asset(asset).unwrap_err();
+        if changed_hash {
+            assert!(
+                matches!(error, BundleError::HashMismatch { .. }),
+                "got {error:?}"
+            );
+        } else {
+            assert!(
+                matches!(error, BundleError::SizeMismatch { .. }),
+                "got {error:?}"
+            );
+        }
+    }
 }
 
 #[test]

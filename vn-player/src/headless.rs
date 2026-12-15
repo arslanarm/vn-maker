@@ -276,12 +276,14 @@ fn check_event(bundle: &Bundle, event: &Event) -> Result<Option<String>, String>
 
 #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
 fn require_asset(bundle: &Bundle, path: &str) -> Result<(), String> {
-    let Some(bytes) = bundle.asset(path) else {
-        return Err(format!("missing asset `{path}` in the game bundle"));
+    let bytes = match bundle.asset(path) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Err(format!("missing asset `{path}` in the game bundle")),
+        Err(error) => return Err(format!("could not read asset `{path}`: {error}")),
     };
     if crate::audio::extension(path).is_some() {
         #[cfg(not(target_arch = "wasm32"))]
-        crate::audio_probe::probe(path, bytes)
+        crate::audio_probe::probe(path, &bytes)
             .map_err(|error| format!("audio `{path}` cannot be played: {error}"))?;
     }
     Ok(())

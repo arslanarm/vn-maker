@@ -255,8 +255,8 @@ fn window_icon(bundle_bytes: &[u8]) -> Option<macroquad::miniquad::conf::Icon> {
 
     let bundle = Bundle::open(bundle_bytes).ok()?;
     let path = bundle.theme()?.screen.icon.as_deref()?;
-    let bytes = bundle.asset(path)?;
-    let image = image::load_from_memory(bytes).ok()?;
+    let bytes = bundle.asset(path).ok().flatten()?;
+    let image = image::load_from_memory(&bytes).ok()?;
 
     fn channel(image: &image::DynamicImage, size: u32) -> Option<Vec<u8>> {
         let resized = image.resize_exact(size, size, image::imageops::FilterType::Triangle);

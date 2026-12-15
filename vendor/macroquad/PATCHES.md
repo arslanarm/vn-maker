@@ -26,3 +26,12 @@ The runtime patch changes only the timing of atlas texture deletion.
    version here and in `Cargo.lock`.
 3. Re-run the QA web repro (drawer/ADV and demo Say hello paths) and
    `scripts/check.sh` + `scripts/e2e-export.sh`.
+
+## Bundled upstream files
+
+`src/ProggyClean.ttf`, `src/font.png` and `src/ui/combobox.img` are unchanged
+upstream macroquad files embedded via `include_bytes!` (default font, UI atlas
+and combobox image). They are kept because the crate does not compile without
+them. `ProggyClean.ttf` is the ProggyClean bitmap font by Tristan Grimmer,
+distributed under the MIT licence (see the upstream macroquad repository for
+the full notice); the other two images are part of upstream macroquad.

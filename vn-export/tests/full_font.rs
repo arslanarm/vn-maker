@@ -52,7 +52,10 @@ fn full_font_subsets_the_demo_and_measures() {
     .unwrap();
     let elapsed = started.elapsed();
     let bundle = Bundle::open(&bytes).unwrap();
-    let subset = bundle.asset(FONT_PATH).expect("subset font in bundle");
+    let subset = bundle
+        .asset(FONT_PATH)
+        .expect("subset font in bundle")
+        .unwrap();
 
     assert!(
         subset.len() < font.len() / 10,
@@ -60,7 +63,7 @@ fn full_font_subsets_the_demo_and_measures() {
         subset.len(),
         font.len()
     );
-    let font_ref = FontRef::new(subset).unwrap();
+    let font_ref = FontRef::new(&subset).unwrap();
     let cmap = font_ref.cmap().unwrap();
     let text = collect_font_text(bundle.project());
     for character in text.chars().filter(|c| !c.is_control()) {
