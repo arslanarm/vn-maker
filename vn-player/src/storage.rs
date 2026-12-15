@@ -142,6 +142,26 @@ pub fn auto_storage_key(game_id: &str) -> String {
     format!("vn:{game_id}:auto")
 }
 
+/// Native file name of the quick-save thumbnail (JPEG).
+pub fn quick_thumbnail_file_name() -> &'static str {
+    "quick_thumb.jpg"
+}
+
+/// Native file name of the auto-save thumbnail (JPEG).
+pub fn auto_thumbnail_file_name() -> &'static str {
+    "auto_thumb.jpg"
+}
+
+/// localStorage key of the quick-save thumbnail (base64 JPEG).
+pub fn quick_thumbnail_storage_key(game_id: &str) -> String {
+    format!("vn:{game_id}:quick.thumb")
+}
+
+/// localStorage key of the auto-save thumbnail (base64 JPEG).
+pub fn auto_thumbnail_storage_key(game_id: &str) -> String {
+    format!("vn:{game_id}:auto.thumb")
+}
+
 /// Save slots and persistent data for one game.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -196,6 +216,11 @@ impl Store {
     #[cfg(test)]
     pub fn set_fail_auto_writes(&mut self, fail: bool) {
         self.fail_auto_writes = fail;
+    }
+
+    #[cfg(test)]
+    pub fn set_fail_thumbnail_writes(&mut self, fail: bool) {
+        self.fail_thumbnail_writes = fail;
     }
 
     /// Load one slot, or `None` if it is empty or unreadable.
@@ -259,6 +284,29 @@ impl Store {
         self.write(&self.quick_location(), &json)
     }
 
+    /// Write the quick-save slot together with its optional thumbnail; a
+    /// thumbnail write failure keeps the slot and clears the stale thumbnail.
+    pub fn save_quick_with_thumbnail(
+        &self,
+        slot: &SaveSlot,
+        thumbnail: Option<&[u8]>,
+    ) -> Result<SlotSaveOutcome, StoreError> {
+        self.save_quick(slot)?;
+        match thumbnail {
+            Some(bytes) => match self.save_quick_thumbnail(bytes) {
+                Ok(()) => Ok(SlotSaveOutcome::Saved),
+                Err(error) => {
+                    self.clear_quick_thumbnail();
+                    Ok(SlotSaveOutcome::SavedWithoutThumbnail(error))
+                }
+            },
+            None => {
+                self.clear_quick_thumbnail();
+                Ok(SlotSaveOutcome::Saved)
+            }
+        }
+    }
+
     /// Load the auto-save slot (separate key from manual and quick slots).
     pub fn load_auto(&self) -> Option<SaveSlot> {
         let text = self.read(&self.auto_location())?;
@@ -277,6 +325,29 @@ impl Store {
             message: format!("cannot auto-save: {error}"),
         })?;
         self.write(&self.auto_location(), &json)
+    }
+
+    /// Write the auto-save slot together with its optional thumbnail; a
+    /// thumbnail write failure keeps the slot and clears the stale thumbnail.
+    pub fn save_auto_with_thumbnail(
+        &self,
+        slot: &SaveSlot,
+        thumbnail: Option<&[u8]>,
+    ) -> Result<SlotSaveOutcome, StoreError> {
+        self.save_auto(slot)?;
+        match thumbnail {
+            Some(bytes) => match self.save_auto_thumbnail(bytes) {
+                Ok(()) => Ok(SlotSaveOutcome::Saved),
+                Err(error) => {
+                    self.clear_auto_thumbnail();
+                    Ok(SlotSaveOutcome::SavedWithoutThumbnail(error))
+                }
+            },
+            None => {
+                self.clear_auto_thumbnail();
+                Ok(SlotSaveOutcome::Saved)
+            }
+        }
     }
 
     /// Load a manual slot by page × index (1-based).
@@ -318,9 +389,12 @@ impl Store {
         self.latest_slot()
     }
 
-    /// Store a slot thumbnail (JPEG; legacy PNG bytes are still decodable).
-    /// `index` is 1-based.
-    pub fn save_thumbnail(&self, index: usize, bytes: &[u8]) -> Result<(), StoreError> {
+    fn save_thumbnail_at(
+        &self,
+        native_name: &str,
+        web_key: &str,
+        bytes: &[u8],
+    ) -> Result<(), StoreError> {
         #[cfg(test)]
         if self.fail_thumbnail_writes {
             return Err(StoreError::Write {
@@ -329,44 +403,113 @@ impl Store {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.write_bytes(&thumbnail_file_name(index), bytes)
+            let _ = web_key;
+            self.write_bytes(native_name, bytes)
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.write(
-                &thumbnail_storage_key(&self.game_id, index),
-                &base64_encode(bytes),
-            )
+            let _ = native_name;
+            self.write(web_key, &base64_encode(bytes))
         }
     }
 
-    /// Load a slot thumbnail, or `None` if it is absent/empty/corrupt.
-    pub fn load_thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+    fn load_thumbnail_at(
+        &self,
+        native_name: &str,
+        legacy_native: Option<&str>,
+        web_key: &str,
+    ) -> Option<Vec<u8>> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            std::fs::read(self.dir.join(thumbnail_file_name(index)))
-                .or_else(|_| std::fs::read(self.dir.join(legacy_thumbnail_file_name(index))))
+            let _ = web_key;
+            std::fs::read(self.dir.join(native_name))
+                .or_else(|_| match legacy_native {
+                    Some(legacy) => std::fs::read(self.dir.join(legacy)),
+                    None => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+                })
                 .ok()
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.read(&thumbnail_storage_key(&self.game_id, index))
+            let _ = native_name;
+            let _ = legacy_native;
+            self.read(web_key)
                 .filter(|text| !text.is_empty())
                 .and_then(|text| base64_decode(&text))
         }
     }
 
-    /// Remove a stale thumbnail (e.g. when thumbnails are turned off).
-    pub fn clear_thumbnail(&self, index: usize) {
+    fn clear_thumbnail_at(&self, native_name: &str, legacy_native: Option<&str>, web_key: &str) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let _ = std::fs::remove_file(self.dir.join(thumbnail_file_name(index)));
-            let _ = std::fs::remove_file(self.dir.join(legacy_thumbnail_file_name(index)));
+            let _ = web_key;
+            let _ = std::fs::remove_file(self.dir.join(native_name));
+            if let Some(legacy) = legacy_native {
+                let _ = std::fs::remove_file(self.dir.join(legacy));
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = self.write(&thumbnail_storage_key(&self.game_id, index), "");
+            let _ = native_name;
+            let _ = legacy_native;
+            let _ = self.write(web_key, "");
         }
+    }
+
+    /// Store a slot thumbnail (JPEG; legacy PNG bytes are still decodable).
+    /// `index` is 1-based.
+    pub fn save_thumbnail(&self, index: usize, bytes: &[u8]) -> Result<(), StoreError> {
+        let native = thumbnail_file_name(index);
+        let web = thumbnail_storage_key(&self.game_id, index);
+        self.save_thumbnail_at(&native, &web, bytes)
+    }
+
+    /// Load a slot thumbnail, or `None` if it is absent/empty/corrupt.
+    pub fn load_thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        let native = thumbnail_file_name(index);
+        let legacy = legacy_thumbnail_file_name(index);
+        let web = thumbnail_storage_key(&self.game_id, index);
+        self.load_thumbnail_at(&native, Some(&legacy), &web)
+    }
+
+    /// Remove a stale thumbnail (e.g. when thumbnails are turned off).
+    pub fn clear_thumbnail(&self, index: usize) {
+        let native = thumbnail_file_name(index);
+        let legacy = legacy_thumbnail_file_name(index);
+        let web = thumbnail_storage_key(&self.game_id, index);
+        self.clear_thumbnail_at(&native, Some(&legacy), &web);
+    }
+
+    /// Store the quick-save thumbnail (same byte caps as manual slots).
+    pub fn save_quick_thumbnail(&self, bytes: &[u8]) -> Result<(), StoreError> {
+        let web = quick_thumbnail_storage_key(&self.game_id);
+        self.save_thumbnail_at(quick_thumbnail_file_name(), &web, bytes)
+    }
+
+    pub fn load_quick_thumbnail(&self) -> Option<Vec<u8>> {
+        let web = quick_thumbnail_storage_key(&self.game_id);
+        self.load_thumbnail_at(quick_thumbnail_file_name(), None, &web)
+    }
+
+    pub fn clear_quick_thumbnail(&self) {
+        let web = quick_thumbnail_storage_key(&self.game_id);
+        self.clear_thumbnail_at(quick_thumbnail_file_name(), None, &web);
+    }
+
+    /// Store the auto-save thumbnail (same byte caps as manual slots).
+    pub fn save_auto_thumbnail(&self, bytes: &[u8]) -> Result<(), StoreError> {
+        let web = auto_thumbnail_storage_key(&self.game_id);
+        self.save_thumbnail_at(auto_thumbnail_file_name(), &web, bytes)
+    }
+
+    pub fn load_auto_thumbnail(&self) -> Option<Vec<u8>> {
+        let web = auto_thumbnail_storage_key(&self.game_id);
+        self.load_thumbnail_at(auto_thumbnail_file_name(), None, &web)
+    }
+
+    pub fn clear_auto_thumbnail(&self) {
+        let web = auto_thumbnail_storage_key(&self.game_id);
+        self.clear_thumbnail_at(auto_thumbnail_file_name(), None, &web);
     }
 
     /// Persistent data; missing or corrupt data falls back to defaults.
@@ -864,6 +1007,80 @@ mod tests {
             store.load_slot(1).unwrap().line_preview.as_deref(),
             Some("plain")
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn auto_and_quick_thumbnails_round_trip_and_quota_keeps_slots() {
+        let dir = temp_dir("aux-thumbs");
+        let mut store = Store::at(&dir, "g");
+        assert_eq!(
+            store
+                .save_auto_with_thumbnail(&slot(10, "auto"), Some(b"auto-thumb"))
+                .unwrap(),
+            SlotSaveOutcome::Saved
+        );
+        assert_eq!(
+            store
+                .save_quick_with_thumbnail(&slot(20, "quick"), Some(b"quick-thumb"))
+                .unwrap(),
+            SlotSaveOutcome::Saved
+        );
+        assert_eq!(
+            store.load_auto_thumbnail().as_deref(),
+            Some(&b"auto-thumb"[..])
+        );
+        assert_eq!(
+            store.load_quick_thumbnail().as_deref(),
+            Some(&b"quick-thumb"[..])
+        );
+        assert_ne!(auto_thumbnail_file_name(), quick_thumbnail_file_name());
+        assert_ne!(auto_storage_key("g"), auto_thumbnail_storage_key("g"));
+
+        // Quota failure keeps the auto/quick slot JSON and drops the thumbnail.
+        store.fail_thumbnail_writes = true;
+        let auto = store
+            .save_auto_with_thumbnail(&slot(30, "auto2"), Some(b"new-auto"))
+            .unwrap();
+        assert!(matches!(auto, SlotSaveOutcome::SavedWithoutThumbnail(_)));
+        assert_eq!(
+            store.load_auto().unwrap().line_preview.as_deref(),
+            Some("auto2")
+        );
+        assert!(store.load_auto_thumbnail().is_none());
+        let quick = store
+            .save_quick_with_thumbnail(&slot(40, "quick2"), Some(b"new-quick"))
+            .unwrap();
+        assert!(matches!(quick, SlotSaveOutcome::SavedWithoutThumbnail(_)));
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick2")
+        );
+        assert!(store.load_quick_thumbnail().is_none());
+
+        // None clears a stale thumbnail.
+        store.fail_thumbnail_writes = false;
+        store
+            .save_auto_with_thumbnail(&slot(50, "plain"), None)
+            .unwrap();
+        assert!(store.load_auto_thumbnail().is_none());
+        assert_eq!(
+            store.load_auto().unwrap().line_preview.as_deref(),
+            Some("plain")
+        );
+        // Old A/Q slots written without any thumbnail still load.
+        store.save_auto(&slot(60, "old-auto")).unwrap();
+        store.save_quick(&slot(70, "old-quick")).unwrap();
+        assert_eq!(
+            store.load_auto().unwrap().line_preview.as_deref(),
+            Some("old-auto")
+        );
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("old-quick")
+        );
+        assert!(store.load_auto_thumbnail().is_none());
+        assert!(store.load_quick_thumbnail().is_none());
         std::fs::remove_dir_all(&dir).ok();
     }
 

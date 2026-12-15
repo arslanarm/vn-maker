@@ -207,6 +207,8 @@ async fn run_loaded(
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     loop {
+        drop(ui.retired_menus.flush_next_frame());
+        drop(ui.retired_textures.flush_next_frame());
         let dt = get_frame_time();
         SKIP_ACTIVE.with(|c| {
             c.set(
@@ -454,7 +456,13 @@ async fn run_loaded(
             ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, shorten);
         }
 
-        let capture_now = ui.capture_game_frame;
+        let aux_decision = aux_thumbnail_capture_decision(
+            aux_thumbnails_pending(),
+            scene_transition_active() || bg_transition_active(),
+            SKIP_ACTIVE.with(|c| c.get()),
+        );
+        let aux_capture_ready = aux_decision.capture;
+        let capture_now = ui.capture_game_frame || aux_capture_ready;
         let toast_now = ui.toasts.current().map(|t| {
             (
                 (t.text.clone(), get_time() + ui.toasts.remaining(get_time())),
@@ -487,8 +495,23 @@ async fn run_loaded(
             sh,
         );
         if capture_now {
-            ui.game_thumbnail = capture_thumbnail(theme.save_slots.thumbnail);
-            ui.capture_game_frame = false;
+            let thumbnail = capture_thumbnail(theme.save_slots.thumbnail);
+            if ui.capture_game_frame {
+                ui.game_thumbnail = thumbnail.clone();
+                ui.capture_game_frame = false;
+            }
+            if aux_capture_ready {
+                let mut error_shown = false;
+                for target in take_aux_thumbnails() {
+                    if let Err(error) = store_aux_thumbnail(target, thumbnail.as_deref(), &store) {
+                        ui.say(error.to_string());
+                        error_shown = true;
+                    }
+                }
+                if QUICK_SAVED_TOAST_PENDING.with(|cell| cell.replace(false)) && !error_shown {
+                    ui.say(theme.strings.toasts.quick_saved.clone());
+                }
+            }
         }
 
         next_frame().await;
@@ -784,6 +807,10 @@ struct Ui {
     fade: Option<Fade>,
     game_thumbnail: Option<Vec<u8>>,
     capture_game_frame: bool,
+    /// Retired menus/textures are dropped one frame later, after the frame
+    /// that queued their draw calls has been presented.
+    retired_menus: crate::ui_blocks::DeferredDrop<Menu>,
+    retired_textures: crate::ui_blocks::DeferredDrop<Option<Texture2D>>,
 }
 
 #[derive(Clone, Copy)]
@@ -816,6 +843,8 @@ impl Ui {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
+            retired_menus: crate::ui_blocks::DeferredDrop::new(),
+            retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
     }
 
@@ -860,6 +889,8 @@ enum Menu {
         page: usize,
         auto_slot: Option<SaveSlot>,
         quick_slot: Option<SaveSlot>,
+        auto_thumb: Option<Texture2D>,
+        quick_thumb: Option<Texture2D>,
         back: Back,
     },
     Load {
@@ -870,6 +901,8 @@ enum Menu {
         page: usize,
         auto_slot: Option<SaveSlot>,
         quick_slot: Option<SaveSlot>,
+        auto_thumb: Option<Texture2D>,
+        quick_thumb: Option<Texture2D>,
         back: Back,
     },
     Backlog {
@@ -1252,6 +1285,8 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             page,
             auto_slot,
             quick_slot,
+            auto_thumb: _,
+            quick_thumb: _,
             back: _,
         } => {
             if back_pressed {
@@ -1282,6 +1317,8 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             page,
             auto_slot,
             quick_slot,
+            auto_thumb: _,
+            quick_thumb: _,
             back: _,
         } => {
             if back_pressed {
@@ -1572,18 +1609,109 @@ fn run_auto_save(
     event: Option<&Event>,
     story: &Story,
     store: &Store,
+    want_thumbnail: bool,
 ) -> bool {
     if !auto_save_due(trigger, event) {
         return false;
     }
     let slot = story.to_save(storage::now_seconds());
     match store.save_auto(&slot) {
-        Ok(()) => true,
+        Ok(()) => {
+            if want_thumbnail {
+                queue_aux_thumbnail(AuxThumbTarget::Auto);
+            }
+            true
+        }
         Err(error) => {
             AUTO_SAVE_ERROR.with(|cell| *cell.borrow_mut() = Some(error.to_string()));
             false
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AuxThumbTarget {
+    Auto,
+    Quick,
+}
+
+thread_local! {
+    static AUX_THUMB_QUEUE: RefCell<Vec<AuxThumbTarget>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Queue a deferred thumbnail capture for an auto/quick slot. The frame is
+/// captured after the next draw with menus/toasts hidden (same safe path as
+/// manual saves), never during input/update or after swap.
+fn queue_aux_thumbnail(target: AuxThumbTarget) {
+    AUX_THUMB_QUEUE.with(|cell| {
+        let mut queue = cell.borrow_mut();
+        if !queue.contains(&target) {
+            queue.push(target);
+        }
+    });
+}
+
+fn take_aux_thumbnails() -> Vec<AuxThumbTarget> {
+    AUX_THUMB_QUEUE.with(|cell| std::mem::take(&mut *cell.borrow_mut()))
+}
+
+fn aux_thumbnails_pending() -> bool {
+    AUX_THUMB_QUEUE.with(|cell| !cell.borrow().is_empty())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AuxCaptureDecision {
+    /// Capture the deferred auto/quick thumbnail on this frame.
+    capture: bool,
+    /// On a capture frame the menu and toasts are hidden (like manual saves).
+    hide_ui: bool,
+}
+
+/// Pure decision: capture a pending aux thumbnail only when no scene/background
+/// transition is running and skip is not active; the capture frame hides UI.
+fn aux_thumbnail_capture_decision(
+    pending: bool,
+    transition_active: bool,
+    skip_active: bool,
+) -> AuxCaptureDecision {
+    let capture = pending && !transition_active && !skip_active;
+    AuxCaptureDecision {
+        capture,
+        hide_ui: capture,
+    }
+}
+
+thread_local! {
+    static QUICK_SAVED_TOAST_PENDING: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// Store (or clear on failure/None) one deferred aux thumbnail. On error the
+/// stale thumbnail is cleared and the error is returned for the toast.
+fn store_aux_thumbnail(
+    target: AuxThumbTarget,
+    thumbnail: Option<&[u8]>,
+    store: &Store,
+) -> Result<(), storage::StoreError> {
+    let result = match (target, thumbnail) {
+        (AuxThumbTarget::Auto, Some(bytes)) => store.save_auto_thumbnail(bytes),
+        (AuxThumbTarget::Auto, None) => {
+            store.clear_auto_thumbnail();
+            Ok(())
+        }
+        (AuxThumbTarget::Quick, Some(bytes)) => store.save_quick_thumbnail(bytes),
+        (AuxThumbTarget::Quick, None) => {
+            store.clear_quick_thumbnail();
+            Ok(())
+        }
+    };
+    if result.is_err() {
+        match target {
+            AuxThumbTarget::Auto => store.clear_auto_thumbnail(),
+            AuxThumbTarget::Quick => store.clear_quick_thumbnail(),
+        }
+    }
+    result
 }
 
 fn take_auto_save_error() -> Option<String> {
@@ -2168,6 +2296,13 @@ fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect
     .collect()
 }
 
+fn set_menu(ui: &mut Ui, next: Option<Menu>) {
+    if let Some(old) = ui.menu.take() {
+        ui.retired_menus.retire(old);
+    }
+    ui.menu = next;
+}
+
 fn write_manual_save(
     story: &Story,
     store: &Store,
@@ -2190,33 +2325,45 @@ fn refresh_slot_menu(ui: &mut Ui, store: &Store, theme: &Theme) {
     let thumbs = load_thumbs(store, theme, count);
     let auto_slot = store.load_auto();
     let quick_slot = store.load_quick();
+    let (auto_thumb, quick_thumb) = load_aux_thumbs(store, theme);
+    let mut retired: crate::ui_blocks::DeferredDrop<Option<Texture2D>> =
+        crate::ui_blocks::DeferredDrop::new();
     match &mut ui.menu {
         Some(Menu::Save {
             slots: current,
             thumbs: current_thumbs,
             auto_slot: current_auto,
             quick_slot: current_quick,
+            auto_thumb: current_auto_thumb,
+            quick_thumb: current_quick_thumb,
             ..
         }) => {
             *current = slots;
-            *current_thumbs = thumbs;
+            retired.retire_all(std::mem::replace(current_thumbs, thumbs));
             *current_auto = auto_slot;
             *current_quick = quick_slot;
+            *current_auto_thumb = auto_thumb;
+            *current_quick_thumb = quick_thumb;
         }
         Some(Menu::Load {
             slots: current,
             thumbs: current_thumbs,
             auto_slot: current_auto,
             quick_slot: current_quick,
+            auto_thumb: current_auto_thumb,
+            quick_thumb: current_quick_thumb,
             ..
         }) => {
             *current = slots;
-            *current_thumbs = thumbs;
+            retired.retire_all(std::mem::replace(current_thumbs, thumbs));
             *current_auto = auto_slot;
             *current_quick = quick_slot;
+            *current_auto_thumb = auto_thumb;
+            *current_quick_thumb = quick_thumb;
         }
         _ => {}
     }
+    ui.retired_textures.retire_all(retired.flush_next_frame());
 }
 
 // ---------------------------------------------------------------------------
@@ -2328,7 +2475,16 @@ fn apply<'a>(
                         theme,
                         layout,
                     );
-                    let _ = run_auto_save(AutoSaveTrigger::Choice, None, story, store);
+                    if auto_save_due(AutoSaveTrigger::Choice, None) {
+                        let want_thumbnail = theme.save_slots.thumbnail != Thumbnail::Off;
+                        let _ = run_auto_save(
+                            AutoSaveTrigger::Choice,
+                            None,
+                            story,
+                            store,
+                            want_thumbnail,
+                        );
+                    }
                 }
             }
         }
@@ -2383,7 +2539,8 @@ fn apply<'a>(
             let count = manual_slot_count(theme);
             let slots = read_slots(store, count);
             let thumbs = load_thumbs(store, theme, count);
-            ui.menu = Some(Menu::Save {
+            let (auto_thumb, quick_thumb) = load_aux_thumbs(store, theme);
+            let menu = Some(Menu::Save {
                 selected: 0,
                 slots,
                 thumbs,
@@ -2391,14 +2548,18 @@ fn apply<'a>(
                 page: default_save_page(theme),
                 auto_slot: store.load_auto(),
                 quick_slot: store.load_quick(),
+                auto_thumb,
+                quick_thumb,
                 back,
             });
+            set_menu(ui, menu);
         }
         Intent::OpenLoad(back) => {
             let count = manual_slot_count(theme);
             let slots = read_slots(store, count);
             let thumbs = load_thumbs(store, theme, count);
-            ui.menu = Some(Menu::Load {
+            let (auto_thumb, quick_thumb) = load_aux_thumbs(store, theme);
+            let menu = Some(Menu::Load {
                 selected: 0,
                 slots,
                 thumbs,
@@ -2406,32 +2567,41 @@ fn apply<'a>(
                 page: default_save_page(theme),
                 auto_slot: store.load_auto(),
                 quick_slot: store.load_quick(),
+                auto_thumb,
+                quick_thumb,
                 back,
             });
+            set_menu(ui, menu);
         }
         Intent::OpenBacklog(back) => {
             let visible = backlog_visible_lines(theme, layout);
             let len = story.backlog().len();
-            ui.menu = Some(Menu::Backlog {
-                scroll: len.saturating_sub(visible),
-                back,
-            });
+            set_menu(
+                ui,
+                Some(Menu::Backlog {
+                    scroll: len.saturating_sub(visible),
+                    back,
+                }),
+            );
         }
         Intent::OpenSettings(back) => {
-            ui.menu = Some(Menu::Settings {
-                selected: 0,
-                back,
-                drag: None,
-            });
+            set_menu(
+                ui,
+                Some(Menu::Settings {
+                    selected: 0,
+                    back,
+                    drag: None,
+                }),
+            );
         }
-        Intent::Resume => ui.menu = None,
+        Intent::Resume => set_menu(ui, None),
         Intent::GoTitle => {
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
             start_title_music(theme, audio, music_gain(&persistent.settings));
             ui.story_screen = StoryScreen::Blank;
-            ui.menu = Some(open_title(store));
+            set_menu(ui, Some(open_title(store)));
         }
         Intent::Quit => {
             let _ = store.save_persistent(persistent);
@@ -2508,9 +2678,18 @@ fn apply<'a>(
                 SavePage::Quick => {
                     if is_save {
                         let slot = story.to_save(storage::now_seconds());
-                        match store.save_quick(&slot) {
-                            Ok(()) => {
+                        let thumbnail = if theme.save_slots.thumbnail == Thumbnail::Off {
+                            None
+                        } else {
+                            ui.game_thumbnail.clone()
+                        };
+                        match store.save_quick_with_thumbnail(&slot, thumbnail.as_deref()) {
+                            Ok(storage::SlotSaveOutcome::Saved) => {
                                 ui.say(theme.strings.toasts.saved_slot.replace("{slot}", "Q"));
+                                refresh_slot_menu(ui, store, theme);
+                            }
+                            Ok(storage::SlotSaveOutcome::SavedWithoutThumbnail(error)) => {
+                                ui.say(error.to_string());
                                 refresh_slot_menu(ui, store, theme);
                             }
                             Err(error) => ui.say(error.to_string()),
@@ -2618,7 +2797,15 @@ fn apply<'a>(
         Intent::QuickSave => {
             let slot = story.to_save(storage::now_seconds());
             match store.save_quick(&slot) {
-                Ok(()) => ui.say(theme.strings.toasts.quick_saved.clone()),
+                Ok(()) => {
+                    if theme.save_slots.thumbnail != Thumbnail::Off {
+                        queue_aux_thumbnail(AuxThumbTarget::Quick);
+                        // Show "Quick saved" after the hidden-UI capture frame.
+                        QUICK_SAVED_TOAST_PENDING.with(|cell| cell.set(true));
+                    } else {
+                        ui.say(theme.strings.toasts.quick_saved.clone());
+                    }
+                }
                 Err(error) => ui.say(error.to_string()),
             }
         }
@@ -2639,19 +2826,24 @@ fn apply<'a>(
                 | Some(Menu::Settings { back, .. }) => Some(*back),
                 _ => None,
             };
-            ui.menu = match ui.menu.take() {
+            let next_menu = match ui.menu.take() {
                 Some(
-                    Menu::Save { .. }
+                    old @ (Menu::Save { .. }
                     | Menu::Load { .. }
                     | Menu::Backlog { .. }
-                    | Menu::Settings { .. },
-                ) => match close_from.map(close_destination) {
-                    Some(Destination::Game) => None,
-                    Some(Destination::Pause) => Some(Menu::Pause { selected: 0 }),
-                    Some(Destination::Title) | None => Some(open_title(store)),
-                },
+                    | Menu::Settings { .. }),
+                ) => {
+                    let dest = close_from.map(close_destination);
+                    ui.retired_menus.retire(old);
+                    match dest {
+                        Some(Destination::Game) => None,
+                        Some(Destination::Pause) => Some(Menu::Pause { selected: 0 }),
+                        Some(Destination::Title) | None => Some(open_title(store)),
+                    }
+                }
                 other => other,
             };
+            ui.menu = next_menu;
         }
     }
 }
@@ -2683,7 +2875,7 @@ fn load_slot<'a>(
             scene_transition_finish();
             set_pump_stalled(false);
             anim_reset(AnimPhase::Settled);
-            ui.menu = None;
+            set_menu(ui, None);
             ui.game_thumbnail = None;
             ui.capture_game_frame = false;
             ui.auto_wait = 0.0;
@@ -2747,6 +2939,19 @@ fn load_thumbs(store: &Store, theme: &Theme, count: usize) -> Vec<Option<Texture
                 .and_then(|bytes| decode_thumbnail(&bytes))
         })
         .collect()
+}
+
+fn load_aux_thumbs(store: &Store, theme: &Theme) -> (Option<Texture2D>, Option<Texture2D>) {
+    if theme.save_slots.thumbnail == Thumbnail::Off {
+        return (None, None);
+    }
+    let auto = store
+        .load_auto_thumbnail()
+        .and_then(|bytes| decode_thumbnail(&bytes));
+    let quick = store
+        .load_quick_thumbnail()
+        .and_then(|bytes| decode_thumbnail(&bytes));
+    (auto, quick)
 }
 
 /// Flip an RGBA image vertically. macroquad's `get_screen_data` returns rows
@@ -3269,7 +3474,16 @@ fn pump(
     loop {
         let was_examining = story.state().examine.is_some();
         let event = story.advance();
-        let _ = run_auto_save(AutoSaveTrigger::SceneChange, Some(&event), story, store);
+        if auto_save_due(AutoSaveTrigger::SceneChange, Some(&event)) {
+            let want_thumbnail = theme.save_slots.thumbnail != Thumbnail::Off;
+            let _ = run_auto_save(
+                AutoSaveTrigger::SceneChange,
+                Some(&event),
+                story,
+                store,
+                want_thumbnail,
+            );
+        }
         if was_examining && story.state().examine.is_none() {
             let cam = story.visual().camera;
             match crate::hotspots::examine_camera_action(
@@ -3740,6 +3954,123 @@ impl Dialogue {
 // Drawing
 // ---------------------------------------------------------------------------
 
+/// Pre-populate the font glyph atlases for the paged save/load menu before the
+/// frame queues any draw calls, so a mid-frame atlas resize cannot delete a
+/// texture that is already queued (web GL warning / driver crash).
+fn prewarm_slot_pages_text(menu: &Menu, fonts: &FontRoles, theme: &Theme, layout: &UiLayout) {
+    if !theme.save_slots.pages.enabled {
+        return;
+    }
+    use vn_core::theme::FontRole;
+    let (page, slots, auto_slot, quick_slot, heading, hint) = match menu {
+        Menu::Save {
+            page,
+            slots,
+            auto_slot,
+            quick_slot,
+            ..
+        } => (
+            *page,
+            slots,
+            auto_slot.as_ref(),
+            quick_slot.as_ref(),
+            theme.strings.headings.save_game.as_str(),
+            theme.strings.hints.save.as_str(),
+        ),
+        Menu::Load {
+            page,
+            slots,
+            auto_slot,
+            quick_slot,
+            ..
+        } => (
+            *page,
+            slots,
+            auto_slot.as_ref(),
+            quick_slot.as_ref(),
+            theme.strings.headings.load_game.as_str(),
+            theme.strings.hints.load.as_str(),
+        ),
+        _ => return,
+    };
+    let measure = |text: &str, font_role: FontRole, font_override: Option<FontRole>, size: f64| {
+        let font = style_font(fonts, font_override, font_role);
+        let size = layout.font_size(size);
+        let _ = measure_text(text, Some(font), size, 1.0);
+    };
+    measure(
+        heading,
+        FontRole::Ui,
+        theme.menus.heading.font,
+        theme.menus.heading.size,
+    );
+    measure(
+        hint,
+        FontRole::Ui,
+        theme.menus.hint.font,
+        theme.menus.hint.size,
+    );
+    let pages = save_pages(theme);
+    if pages.is_empty() {
+        return;
+    }
+    let arrow_style = &theme.save_slots.pages.page_arrows;
+    for label in ["<", ">"] {
+        measure(
+            label,
+            FontRole::Ui,
+            arrow_style.text.font,
+            arrow_style.text.size,
+        );
+    }
+    if theme.save_slots.pages.show_page_labels {
+        for page_kind in &pages {
+            let label = save_page_label(*page_kind);
+            measure(
+                &label,
+                FontRole::Ui,
+                arrow_style.text.font,
+                arrow_style.text.size,
+            );
+        }
+    }
+    let page_index = page.min(pages.len() - 1);
+    let page_kind = pages[page_index];
+    let slot_count = page_slot_count(theme, page_kind);
+    let card = &theme.save_slots.card;
+    for local in 0..slot_count {
+        let slot = page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme);
+        let title = slot
+            .map(|slot| clip(&slot.scene_title, 28))
+            .unwrap_or_else(|| theme.strings.menu.empty_slot.clone());
+        measure(
+            &title,
+            FontRole::Ui,
+            card.title_style.font,
+            card.title_style.size,
+        );
+        if let Some(slot) = slot {
+            let preview_source = clip(
+                &crate::display_text(slot.line_preview.as_deref().unwrap_or("")),
+                80,
+            );
+            measure(
+                &preview_source,
+                FontRole::Ui,
+                card.preview_style.font,
+                card.preview_style.size,
+            );
+            let time = storage::format_timestamp(slot.timestamp);
+            measure(
+                &time,
+                FontRole::Ui,
+                card.time_style.font,
+                card.time_style.size,
+            );
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_all(
     story: &Story,
@@ -3760,6 +4091,9 @@ fn draw_all(
     sh: f32,
 ) {
     let menu = if hide_menu { None } else { menu };
+    if let Some(menu) = menu {
+        prewarm_slot_pages_text(menu, fonts, theme, layout);
+    }
     let title_only = matches!(menu, Some(Menu::Title { .. }));
     if !title_only {
         draw_world(
@@ -3818,6 +4152,8 @@ fn draw_all(
             page,
             auto_slot,
             quick_slot,
+            auto_thumb,
+            quick_thumb,
             ..
         }) => draw_slots_overlay(
             &theme.strings.headings.save_game,
@@ -3828,6 +4164,8 @@ fn draw_all(
             thumbs,
             auto_slot.as_ref(),
             quick_slot.as_ref(),
+            auto_thumb.as_ref(),
+            quick_thumb.as_ref(),
             false,
             Some(&theme.strings.hints.save),
             theme,
@@ -3847,6 +4185,8 @@ fn draw_all(
             page,
             auto_slot,
             quick_slot,
+            auto_thumb,
+            quick_thumb,
             ..
         }) => draw_slots_overlay(
             &theme.strings.headings.load_game,
@@ -3857,6 +4197,8 @@ fn draw_all(
             thumbs,
             auto_slot.as_ref(),
             quick_slot.as_ref(),
+            auto_thumb.as_ref(),
+            quick_thumb.as_ref(),
             true,
             Some(&theme.strings.hints.load),
             theme,
@@ -8241,6 +8583,8 @@ fn draw_save_pages_body(
     thumbs: &[Option<Texture2D>],
     auto_slot: Option<&SaveSlot>,
     quick_slot: Option<&SaveSlot>,
+    auto_thumb: Option<&Texture2D>,
+    quick_thumb: Option<&Texture2D>,
     load: bool,
     theme: &Theme,
     fonts: &FontRoles,
@@ -8332,7 +8676,11 @@ fn draw_save_pages_body(
     }
     for (local, card_area) in geom.cards.iter().enumerate() {
         let slot = page_slot_at(page_kind, local, slots, auto_slot, quick_slot, theme);
-        let thumb = page_slot_thumb(page_kind, local, thumbs, theme);
+        let thumb = match page_kind {
+            SavePage::Auto => auto_thumb,
+            SavePage::Quick => quick_thumb,
+            SavePage::Manual(_) => page_slot_thumb(page_kind, local, thumbs, theme),
+        };
         let present = slot.is_some();
         let enabled = page_slot_enabled(load, page_kind, present, theme, local);
         let active = local == selected.min(geom.cards.len().saturating_sub(1)) && enabled;
@@ -8366,6 +8714,8 @@ fn draw_slots_overlay(
     thumbs: &[Option<Texture2D>],
     auto_slot: Option<&SaveSlot>,
     quick_slot: Option<&SaveSlot>,
+    auto_thumb: Option<&Texture2D>,
+    quick_thumb: Option<&Texture2D>,
     load: bool,
     hint: Option<&str>,
     theme: &Theme,
@@ -8404,8 +8754,20 @@ fn draw_slots_overlay(
 
     if theme.save_slots.pages.enabled {
         draw_save_pages_body(
-            selected, page, slots, thumbs, auto_slot, quick_slot, load, theme, fonts, layout,
-            bundle, textures,
+            selected,
+            page,
+            slots,
+            thumbs,
+            auto_slot,
+            quick_slot,
+            auto_thumb,
+            quick_thumb,
+            load,
+            theme,
+            fonts,
+            layout,
+            bundle,
+            textures,
         );
         if let Some(hint) = hint {
             draw_menu_text(
@@ -10517,6 +10879,8 @@ mod tests {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
+            retired_menus: crate::ui_blocks::DeferredDrop::new(),
+            retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
     }
 
@@ -12060,6 +12424,113 @@ mod tests {
     }
 
     #[test]
+    fn aux_thumbnail_capture_decision_respects_transition_skip_pending_and_hides_ui() {
+        // Pending + no transition + not skipping: capture once and hide UI.
+        let due = aux_thumbnail_capture_decision(true, false, false);
+        assert!(due.capture);
+        assert!(due.hide_ui, "capture frame hides menu/toasts");
+        // Active scene/bg transition blocks the capture (pending stays queued).
+        let waiting = aux_thumbnail_capture_decision(true, true, false);
+        assert!(!waiting.capture);
+        assert!(!waiting.hide_ui);
+        // Skip (Ctrl/Skip toggle) blocks the capture until skip stops.
+        let skipping = aux_thumbnail_capture_decision(true, false, true);
+        assert!(!skipping.capture);
+        assert!(!skipping.hide_ui);
+        // No pending work: no capture.
+        let idle = aux_thumbnail_capture_decision(false, false, false);
+        assert!(!idle.capture);
+        assert!(!idle.hide_ui);
+        // Repeated scene-change saves dedupe to one pending Auto target: last
+        // state wins, captured once when skip stops.
+        let _ = take_aux_thumbnails();
+        queue_aux_thumbnail(AuxThumbTarget::Auto);
+        queue_aux_thumbnail(AuxThumbTarget::Auto);
+        assert_eq!(take_aux_thumbnails(), vec![AuxThumbTarget::Auto]);
+        assert!(!aux_thumbnails_pending());
+    }
+
+    #[test]
+    fn quick_save_writes_capped_thumbnail_and_falls_back_to_slot_on_quota() {
+        use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
+        use vn_core::story::StoryState;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-quick-thumb-{}-{nanos}", std::process::id()));
+        let mut store = Store::at(&dir, "quick-thumb");
+        let mk = |preview: &str, timestamp: i64| SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: StoryState {
+                scene: "s1".into(),
+                step: 0,
+                step_id: None,
+                variables: Default::default(),
+                visual: Default::default(),
+                backlog: Vec::new(),
+                pending: None,
+                pending_hotspots: None,
+                examine: None,
+                visited_hotspots: Default::default(),
+                finished: false,
+                stuck: None,
+            },
+            scene_title: "Scene".into(),
+            line_preview: Some(preview.into()),
+            timestamp,
+            thumbnail: None,
+        };
+        let frame = image::RgbaImage::from_fn(1920, 1080, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8, 255])
+        });
+        let thumb = crate::thumbnail::encode_frame_for_size(&frame, true).expect("thumb");
+        assert!(thumb.len() <= crate::thumbnail::LARGE_CAP_BYTES);
+        // F5-style two-phase save: slot first, deferred frame capture queued.
+        store.save_quick(&mk("quick", 10)).unwrap();
+        queue_aux_thumbnail(AuxThumbTarget::Quick);
+        assert!(aux_thumbnails_pending());
+        assert_eq!(
+            take_aux_thumbnails(),
+            vec![AuxThumbTarget::Quick],
+            "quick save queues its thumbnail capture"
+        );
+        store_aux_thumbnail(AuxThumbTarget::Quick, Some(&thumb), &store).unwrap();
+        let stored = store.load_quick_thumbnail().expect("quick thumbnail");
+        assert_eq!(&stored[..2], &[0xFF, 0xD8], "JPEG thumbnail");
+        assert!(stored.len() <= crate::thumbnail::LARGE_CAP_BYTES);
+        assert_eq!(stored, thumb);
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick")
+        );
+
+        // Old quick save without a thumbnail still loads.
+        store.clear_quick_thumbnail();
+        store.save_quick(&mk("old-quick", 20)).unwrap();
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("old-quick")
+        );
+        assert!(store.load_quick_thumbnail().is_none());
+
+        // Quota failure keeps the quick slot, drops the thumbnail.
+        store.save_quick(&mk("quick2", 30)).unwrap();
+        store.set_fail_thumbnail_writes(true);
+        let error = store_aux_thumbnail(AuxThumbTarget::Quick, Some(&thumb), &store)
+            .expect_err("quota failure");
+        assert!(error.to_string().contains("storage is full"), "{error}");
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick2")
+        );
+        assert!(store.load_quick_thumbnail().is_none());
+        store.set_fail_thumbnail_writes(false);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn auto_save_writes_on_scene_change_and_after_choice_without_touching_manual_quick() {
         use std::collections::BTreeMap;
         use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
@@ -12133,7 +12604,8 @@ mod tests {
             AutoSaveTrigger::SceneChange,
             Some(&line_event),
             &story,
-            &store
+            &store,
+            false
         ));
         assert!(store.load_auto().is_none());
 
@@ -12146,9 +12618,32 @@ mod tests {
         ));
         story.choose(0).unwrap();
         assert!(auto_save_due(AutoSaveTrigger::Choice, None));
-        assert!(run_auto_save(AutoSaveTrigger::Choice, None, &story, &store));
+        // Capture a capped thumbnail like the runtime path and verify it is
+        // stored with the auto slot.
+        let frame = image::RgbaImage::from_fn(1920, 1080, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8, 255])
+        });
+        let thumb = crate::thumbnail::encode_frame_for_size(&frame, false).expect("thumb");
+        assert!(thumb.len() <= crate::thumbnail::SMALL_CAP_BYTES);
+        assert!(run_auto_save(
+            AutoSaveTrigger::Choice,
+            None,
+            &story,
+            &store,
+            true
+        ));
         let after_choice = store.load_auto().expect("auto-save after choice");
         assert_eq!(after_choice.scene_title, "Scene One");
+        assert_eq!(
+            take_aux_thumbnails(),
+            vec![AuxThumbTarget::Auto],
+            "auto-save queues its thumbnail capture"
+        );
+        store_aux_thumbnail(AuxThumbTarget::Auto, Some(&thumb), &store).unwrap();
+        let stored_thumb = store.load_auto_thumbnail().expect("auto thumbnail saved");
+        assert_eq!(&stored_thumb[..2], &[0xFF, 0xD8], "JPEG thumbnail");
+        assert!(stored_thumb.len() <= crate::thumbnail::SMALL_CAP_BYTES);
+        assert_eq!(stored_thumb, thumb);
 
         // Scene change: the pump event loop runs the SceneChange trigger.
         assert!(matches!(story.advance(), Event::Line { .. }));
@@ -12162,8 +12657,10 @@ mod tests {
             AutoSaveTrigger::SceneChange,
             Some(&scene_event),
             &story,
-            &store
+            &store,
+            true
         ));
+        assert_eq!(take_aux_thumbnails(), vec![AuxThumbTarget::Auto]);
         let after_scene = store.load_auto().expect("auto-save after scene change");
         assert_eq!(after_scene.scene_title, "Scene Two");
         assert_eq!(after_scene.story_state.scene, "s2");
@@ -12181,14 +12678,44 @@ mod tests {
         // Auto is the latest save for Continue.
         assert_eq!(store.latest_slot().unwrap().1.story_state.scene, "s2");
 
-        // Auto-save failure (web quota) is kept for the main-loop error toast.
+        // Thumbnail quota failure keeps the auto slot, drops the thumbnail and
+        // records the error for the main-loop toast.
+        assert!(run_auto_save(
+            AutoSaveTrigger::Choice,
+            None,
+            &story,
+            &store,
+            true
+        ));
+        assert_eq!(take_aux_thumbnails(), vec![AuxThumbTarget::Auto]);
+        store.set_fail_thumbnail_writes(true);
+        let error = store_aux_thumbnail(AuxThumbTarget::Auto, Some(&thumb), &store)
+            .expect_err("quota failure");
+        assert!(error.to_string().contains("storage is full"), "{error}");
+        assert_eq!(
+            store.load_auto().unwrap().story_state.scene,
+            "s2",
+            "auto slot kept with new state"
+        );
+        assert!(
+            store.load_auto_thumbnail().is_none(),
+            "stale thumbnail cleared"
+        );
+        store.set_fail_thumbnail_writes(false);
+
+        // Slot write failure keeps the previous auto slot and reports the error.
         store.set_fail_auto_writes(true);
         assert!(!run_auto_save(
             AutoSaveTrigger::Choice,
             None,
             &story,
-            &store
+            &store,
+            true
         ));
+        assert!(
+            take_aux_thumbnails().is_empty(),
+            "no capture queued on save failure"
+        );
         let error = take_auto_save_error().expect("auto-save error reported");
         assert!(error.contains("storage is full"), "{error}");
         assert!(take_auto_save_error().is_none(), "error reported once");
@@ -12197,6 +12724,7 @@ mod tests {
             "s2",
             "failed auto-save leaves the previous auto slot"
         );
+        store.set_fail_auto_writes(false);
         std::fs::remove_dir_all(&dir).ok();
     }
 
