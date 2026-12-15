@@ -44,16 +44,6 @@ pub enum ElementContext {
     Insert,
 }
 
-fn dir_vec(d: Option<TransitionDirection>) -> (f32, f32) {
-    match d {
-        Some(TransitionDirection::Right) => (1.0, 0.0),
-        Some(TransitionDirection::Up) => (0.0, -1.0),
-        Some(TransitionDirection::Down) => (0.0, 1.0),
-        Some(TransitionDirection::Left) => (-1.0, 0.0),
-        _ => (-1.0, 0.0),
-    }
-}
-
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
@@ -144,7 +134,6 @@ impl ElementTransition {
             progress(self.elapsed_ms, self.transition.duration_ms),
         ) as f32;
         let kind = self.transition.kind;
-        let (dx, dy) = dir_vec(self.transition.direction);
         let mut out = ElementFrame {
             x: lerp(self.from.x, self.to.x, t),
             y: lerp(self.from.y, self.to.y, t),
