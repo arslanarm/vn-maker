@@ -86,7 +86,7 @@ export function StepPreview({
     const target = stateAtRef.current;
     if (!target) return;
     frameFor(slot)?.contentWindow?.postMessage(
-      { type: "show_state", scene: scene.id, step: step?.id, still: true, state: target, mock: infoMock, edit: hotspotEdit.stepId === step?.id ? { path: hotspotEdit.path, index: hotspotEdit.index, tool: hotspotEdit.tool } : null },
+      { type: "show_state", scene: scene.id, step: step?.id, still: true, state: target, mock: infoMock },
       "*",
     );
   }

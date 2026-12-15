@@ -185,7 +185,6 @@
       }
 
       let animationTimers = [];
-      let editHotspot = null;
       function stopAnimations() {
         for (const timer of animationTimers) clearTimeout(timer);
         animationTimers = [];
@@ -356,41 +355,16 @@
         if (hotspotsLayer) {
           hotspotsLayer.innerHTML = "";
           hotspotsLayer.classList.toggle("show-all", Boolean(window.__vnShowAll));
-          sceneLayer.onpointerdown = null;
-          sceneLayer.onpointermove = null;
-          sceneLayer.onpointerup = null;
-          sceneLayer.onclick = null;
-          const layerRect = () => sceneLayer.getBoundingClientRect();
-          const normPoint = (clientX, clientY) => {
-            const r = layerRect();
-            return { x: Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width))), y: Math.max(0, Math.min(1, (clientY - r.top) / Math.max(1, r.height))) };
-          };
-          const clamp01 = (v) => Math.max(0, Math.min(1, v));
-          const rectArea = (a, b) => {
-            const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-            let w = Math.max(0.02, Math.abs(b.x - a.x)), h = Math.max(0.02, Math.abs(b.y - a.y));
-            let rx = x, ry = y;
-            if (rx + w > 1) rx = Math.max(0, 1 - w);
-            if (ry + h > 1) ry = Math.max(0, 1 - h);
-            return { kind: "rect", x: Math.round(rx * 1000) / 1000, y: Math.round(ry * 1000) / 1000, w: Math.round(w * 1000) / 1000, h: Math.round(h * 1000) / 1000 };
-          };
-          const postEdit = (patch) => {
-            if (!editHotspot) return;
-            window.parent.postMessage(Object.assign({ type: "hotspot_edit", path: editHotspot.path, index: editHotspot.index }, patch), "*");
-          };
           const list = state.hotspots || [];
-          const editing = editHotspot && list[editHotspot.index] ? editHotspot : null;
-          const selectedArea = editing ? list[editing.index]?.area : null;
-          list.forEach((hotspot, index) => {
+          list.forEach((hotspot) => {
             if (!hotspot.area) return;
             const el = document.createElement("button");
             el.type = "button";
-            el.className = "still-hotspot" + (editing && editing.index === index ? " selected" : "");
+            el.className = "still-hotspot";
             el.dataset.hotspot = hotspot.id;
-            el.dataset.hotspotIndex = String(index);
             el.title = hotspot.tooltip || hotspot.id;
             el.setAttribute("aria-label", hotspot.tooltip || hotspot.id);
-            el.style.cursor = editing && editing.index === index && editing.tool === "select" ? "move" : (hotspot.cursor || "pointer");
+            el.style.cursor = hotspot.cursor || "pointer";
             if (hotspot.area.kind === "rect") {
               el.style.left = hotspot.area.x * 100 + "%";
               el.style.top = hotspot.area.y * 100 + "%";
@@ -406,122 +380,12 @@
               el.style.height = Math.max(1, Math.max(...ys) - top) + "%";
               el.style.clipPath = "polygon(" + hotspot.area.points.map((p) => `${(Number(p.x) * 100 - left) / Math.max(1, Math.max(...xs) - left) * 100}% ${(Number(p.y) * 100 - top) / Math.max(1, Math.max(...ys) - top) * 100}%`).join(", ") + ")";
             }
-            el.onpointerdown = (event) => {
-              if (!editing || editing.index !== index) return;
-              if (editing.tool === "select" && hotspot.area.kind === "rect") {
-                event.stopPropagation();
-                event.preventDefault();
-                const start = normPoint(event.clientX, event.clientY);
-                const orig = { ...hotspot.area };
-                let moved = false;
-                const move = (ev) => {
-                  const now = normPoint(ev.clientX, ev.clientY);
-                  const dx = now.x - start.x, dy = now.y - start.y;
-                  if (Math.abs(dx) + Math.abs(dy) > 0.004) moved = true;
-                  const nx = clamp01(orig.x + dx), ny = clamp01(orig.y + dy);
-                  el.style.left = nx * 100 + "%";
-                  el.style.top = ny * 100 + "%";
-                  el.dataset.pendingArea = JSON.stringify({ ...orig, x: Math.round(Math.min(nx, 1 - orig.w) * 1000) / 1000, y: Math.round(Math.min(ny, 1 - orig.h) * 1000) / 1000 });
-                };
-                const up = () => {
-                  window.removeEventListener("pointermove", move);
-                  window.removeEventListener("pointerup", up);
-                  if (moved && el.dataset.pendingArea) {
-                    el.dataset.dragged = "1";
-                    postEdit({ area: JSON.parse(el.dataset.pendingArea) });
-                  }
-                };
-                window.addEventListener("pointermove", move);
-                window.addEventListener("pointerup", up);
-              } else if (editing.tool === "polygon") {
-                event.stopPropagation();
-              }
-            };
-            el.onclick = (event) => {
-              if (el.dataset.dragged === "1") { el.dataset.dragged = ""; event.stopPropagation(); return; }
-              if (editing && editing.tool !== "select") { event.stopPropagation(); return; }
+            el.onclick = () => {
               el.classList.toggle("visited");
               if (hotspot.once) el.hidden = true;
             };
             hotspotsLayer.appendChild(el);
           });
-          // Polygon point handles for the selected hotspot.
-          if (editing && selectedArea && selectedArea.kind === "polygon" && editing.tool === "polygon") {
-            selectedArea.points.forEach((point, pi) => {
-              const handle = document.createElement("span");
-              handle.className = "still-hotspot-point";
-              handle.dataset.point = String(pi);
-              handle.style.left = point.x * 100 + "%";
-              handle.style.top = point.y * 100 + "%";
-              handle.onpointerdown = (event) => {
-                event.stopPropagation(); event.preventDefault();
-                let points = selectedArea.points.map((p) => ({ ...p }));
-                const move = (ev) => {
-                  const now = normPoint(ev.clientX, ev.clientY);
-                  points[pi] = { x: Math.round(now.x * 1000) / 1000, y: Math.round(now.y * 1000) / 1000 };
-                  handle.style.left = points[pi].x * 100 + "%";
-                  handle.style.top = points[pi].y * 100 + "%";
-                };
-                const up = () => {
-                  window.removeEventListener("pointermove", move);
-                  window.removeEventListener("pointerup", up);
-                  postEdit({ area: { kind: "polygon", points } });
-                };
-                window.addEventListener("pointermove", move);
-                window.addEventListener("pointerup", up);
-              };
-              handle.onclick = (event) => event.stopPropagation();
-              hotspotsLayer.appendChild(handle);
-            });
-          }
-          // Background drawing/stamping handlers.
-          if (editing && (editing.tool === "rect" || editing.tool === "polygon" || editing.tool === "sprite" || editing.tool === "insert")) {
-            sceneLayer.onclick = (event) => {
-              const target = event.target;
-              if (target.closest(".still-hotspot, .still-hotspot-point, .still-nav-arrow, .still-hint-btn")) return;
-              if (editing.tool === "sprite") {
-                const sprite = target.closest(".still-sprite");
-                if (sprite?.dataset.character) postEdit({ target: { kind: "sprite", character: sprite.dataset.character } });
-              } else if (editing.tool === "insert") {
-                const insert = target.closest(".still-insert");
-                if (insert?.dataset.insert) postEdit({ target: { kind: "insert", insert: insert.dataset.insert } });
-              } else if (editing.tool === "polygon") {
-                const base = selectedArea?.kind === "polygon" ? selectedArea.points : [];
-                if (base.length >= 64) return;
-                const pt = normPoint(event.clientX, event.clientY);
-                const points = [...base, { x: Math.round(pt.x * 1000) / 1000, y: Math.round(pt.y * 1000) / 1000 }];
-                postEdit({ area: { kind: "polygon", points } });
-              }
-            };
-            if (editing.tool === "rect") {
-              sceneLayer.onpointerdown = (event) => {
-                const target = event.target;
-                if (target.closest(".still-nav-arrow, .still-hint-btn, .still-hotspot-point")) return;
-                event.preventDefault();
-                const start = normPoint(event.clientX, event.clientY);
-                const ghost = document.createElement("div");
-                ghost.className = "still-hotspot selected";
-                ghost.style.pointerEvents = "none";
-                hotspotsLayer.appendChild(ghost);
-                const move = (ev) => {
-                  const area = rectArea(start, normPoint(ev.clientX, ev.clientY));
-                  ghost.style.left = area.x * 100 + "%"; ghost.style.top = area.y * 100 + "%";
-                  ghost.style.width = area.w * 100 + "%"; ghost.style.height = area.h * 100 + "%";
-                  ghost.dataset.pendingArea = JSON.stringify(area);
-                };
-                const up = (ev) => {
-                  window.removeEventListener("pointermove", move);
-                  window.removeEventListener("pointerup", up);
-                  const area = rectArea(start, normPoint(ev.clientX, ev.clientY));
-                  ghost.remove();
-                  postEdit({ area });
-                };
-                window.addEventListener("pointermove", move);
-                window.addEventListener("pointerup", up);
-              };
-            }
-          }
-          // Investigation nav arrows.
           const nav = state.hotspotNav || null;
           if (nav) {
             const glyphs = { left: "←", right: "→", up: "↑", down: "↓" };
@@ -540,7 +404,6 @@
               hotspotsLayer.appendChild(arrow);
             }
           }
-          // Hint button highlights the first unvisited required hotspot.
           if (list.length > 0) {
             const hint = document.createElement("button");
             hint.type = "button";
@@ -648,7 +511,6 @@
         const data = event.data || {};
         if (data.type === "show_state") {
           if (data.scene) currentSceneId = data.scene;
-          editHotspot = data.edit || null;
           if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         } else if (data.type === "play_state") {
           playMotion(data);
