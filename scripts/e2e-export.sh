@@ -11,8 +11,9 @@
 # Linux: unpacks `<Game>-linux.tar.gz`, checks the 0755 mode, runs the player
 # `--headless` for both demo branches (on a non-Linux host the binary is only
 # inspected). Windows: unpacks the zip and runs it natively or under Wine when
-# available. macOS: needs a CI-built `dist/templates/macos/vn-player.app`; runs
-# its binary on macOS, otherwise checks the .app layout. web: checks the zip
+# available. macOS: needs a manually built `dist/templates/macos/vn-player.app`
+# (CI no longer builds macOS templates); runs its binary on macOS, otherwise
+# checks the .app layout. web: checks the zip
 # layout and that `<title>` is the game title.
 set -euo pipefail
 

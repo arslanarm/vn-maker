@@ -196,6 +196,13 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("missing"));
+        // Installer-like template dirs without the macOS template must report
+        // the plain missing-template reason, not crash.
+        let macos = by_target("macos");
+        assert!(!macos.available);
+        let reason = macos.reason.as_deref().unwrap();
+        assert!(reason.contains("missing"));
+        assert!(reason.contains("template for"));
         std::fs::write(
             templates.join("linux/template.json"),
             br#"{"format_version":1,"theme_version":1,"player_version":"old"}"#,
