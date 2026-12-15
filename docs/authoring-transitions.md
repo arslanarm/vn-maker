@@ -190,18 +190,6 @@ settles; the pool keeps at most two free targets per size and four in total,
 drops targets whose size was not requested in the previous frame, and drops
 excess targets at the start of the next frame, never mid-frame. Instant cuts and element transitions allocate nothing.
 
-Final measurements on the same software-only reference box (native 1080p:
-Xvfb + Mesa software, release; web 1280x720: headless Chromium/SwiftShader):
-
-- native `effectdemo` (blur 12, no transition): frame time ~13.5 ms, VmRSS
-  172,336 kB idle / 172,340 kB after 10 s static;
-- native `trans_a` (scan transition then static screen): VmRSS 151,556 kB
-  during the transition → 173,712 kB after 10 s static (about +1.4 MB over the
-  no-transition baseline; the 16.6 MB transition pair is not retained);
-- web SwiftShader: `effectdemo` ~6.5 fps, `trans_dissolve_a` ~30.5 fps, JS heap
-  ~10 MB (WASM linear memory is not visible from JS; a real-GPU frame-time
-  measurement remains a follow-up).
-
 Before/after in one session on the same software-only box using `scripts/perf/`
 (native 1080p Xvfb + Mesa software; web 1920×1080 Chromium SwiftShader; "main"
 = before this optimisation, "head" = direct world render + shared pool):
@@ -216,9 +204,7 @@ Native RSS on a scene→transition→10 s static scenario (1080p release): main
 194,604 kB after 2 s and after 10 s; head 195,436 kB after 2 s and after 10 s —
 the transition targets are returned to the pool and dropped on the next
 frames, but the OS RSS does not visibly shrink because glibc/GL retain the
-pages. Web numbers above are at 1920×1080; the earlier 1280×720 SwiftShader
-spot-check (effectdemo ~6.5 fps, trans_dissolve_a ~30.5 fps) is a different
-viewport and therefore not directly comparable.
+pages.
 
 These are software-renderer figures only; re-run `scripts/perf/` on hardware
 with a GPU before drawing hardware conclusions.
