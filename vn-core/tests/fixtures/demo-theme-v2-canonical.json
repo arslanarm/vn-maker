@@ -266,11 +266,15 @@
       "auto_delay_unit": "с",
       "decimal_separator": ",",
       "instant": "Мгновенно",
+      "master_volume": "Общая громкость",
       "music_volume": "Музыка",
+      "mute_all": "Заглушить всё",
       "skip_unread": "Пропускать непрочитанное",
       "sound_volume": "Звуки",
       "text_speed": "Скорость текста",
-      "text_speed_unit": "симв./с"
+      "text_speed_unit": "симв./с",
+      "typeface": "Шрифт",
+      "voice_volume": "Громкость голоса"
     },
     "title": {
       "subtitle": "Демо VN-Maker"

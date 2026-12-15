@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"test"}"#,
+            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -1728,6 +1728,7 @@ fn template_current_declares_animations_and_no_screens_yet() {
     assert_eq!(meta.animations_version, 1);
     assert_eq!(meta.screens_version, 0);
     assert_eq!(meta.achievements_version, 1);
+    assert_eq!(meta.player_fonts_version, 1);
 }
 
 #[test]
@@ -2201,4 +2202,80 @@ fn achievements_gate_accepts_only_templates_with_achievements_version() {
 fn files_for_gate(root: &Path) {
     let _ = std::fs::remove_dir_all(root);
     minimal_project(root, r#"{"type":"line","id":"l","text":"Hi"}"#);
+}
+
+#[test]
+fn player_fonts_gate_requires_a_choice_with_a_custom_font() {
+    let dir = temp_dir("player-fonts-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    // A theme with only a default choice (no font path) does not raise the gate.
+    rich_font_project(
+        &project,
+        r#"{"type":"line","id":"l","text":"Hi"}"#,
+        r#"{"fonts":{"player_choices":[{"id":"default","label":"Default","path":null,"license":null,"roles":["dialogue"]}]}}"#,
+        &[],
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    for target in ["linux", "windows", "web", "macos"] {
+        write(
+        &templates.join(target).join("template.json"),
+        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"old"}"#,
+    );
+    }
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    // A choice with a custom font needs the new template gate.
+    let font = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-Regular.ttf",
+    ))
+    .unwrap();
+    let license = std::fs::read(repo_path(
+        "examples/demo/assets/fonts/LiberationSerif-LICENSE.txt",
+    ))
+    .unwrap();
+    rich_font_project(
+        &project,
+        r#"{"type":"line","id":"l","text":"Hi"}"#,
+        r#"{"fonts":{"player_choices":[{"id":"reader","label":"Reader","path":"assets/fonts/Reader.ttf","license":"assets/fonts/Reader-OFL.txt","roles":["dialogue"]}]}}"#,
+        &[
+            ("assets/fonts/Reader.ttf", &font),
+            ("assets/fonts/Reader-OFL.txt", &license),
+        ],
+    );
+    write(&project.join("ASSETS.md"), b"credits");
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("supports player fonts v0"), "{text}");
+    assert!(text.contains("project has player fonts v1"), "{text}");
+    assert!(text.contains("Templates are outdated"), "{text}");
+    for target in ["linux", "windows", "web", "macos"] {
+        write(
+        &templates.join(target).join("template.json"),
+        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"new"}"#,
+    );
+    }
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        dir.join("out"),
+        ExportOptions::default(),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(dir).ok();
 }
