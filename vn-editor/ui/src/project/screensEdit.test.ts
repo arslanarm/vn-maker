@@ -5,6 +5,7 @@ import { canonical_screens as canonicalScreens } from "../wasm/vn_core_wasm.js";
 import type { Screens } from "../gen/Screens";
 import { emptyScreens, screensHaveContent } from "./screens";
 import {
+  achievementReferenceCount,
   addAchievement,
   addCreditBlock,
   addCreditPage,
@@ -21,6 +22,7 @@ import {
   moveHelpSection,
   moveItem,
   moveJukeboxTrack,
+  removeAchievement,
   removeSplashEntry,
   renameAchievement,
   updateAchievement,
@@ -90,6 +92,33 @@ describe("screensEdit helpers", () => {
     const duplicate = renameAchievement(two, 0, two.achievements![1].id);
     expect(duplicate.error).toBe("duplicate");
     expect(duplicate.screens).toBe(two);
+  });
+
+
+  it("deleting an achievement clears requires_achievement on every referencing track", () => {
+    let screens = emptyScreens();
+    screens = addAchievement(screens);
+    screens = updateAchievement(screens, 0, { title: "First" });
+    screens = addAchievement(screens);
+    screens = updateAchievement(screens, 1, { title: "Second" });
+    screens = addJukeboxTrack(screens);
+    screens = updateJukeboxTrack(screens, 0, { requires_achievement: "achievement_1" });
+    screens = addJukeboxTrack(screens);
+    screens = updateJukeboxTrack(screens, 1, { requires_achievement: "achievement_1" });
+    screens = addJukeboxTrack(screens);
+    screens = updateJukeboxTrack(screens, 2, { requires_achievement: "achievement_2" });
+    expect(achievementReferenceCount(screens, "achievement_1")).toBe(2);
+
+    const after = removeAchievement(screens, 0);
+    expect(after.achievements?.map((item) => item.id)).toEqual(["achievement_2"]);
+    expect(after.jukebox?.tracks?.map((track) => track.requires_achievement)).toEqual([
+      null,
+      null,
+      "achievement_2",
+    ]);
+    expect(achievementReferenceCount(after, "achievement_1")).toBe(0);
+    // Input data is untouched (immutable action).
+    expect(screens.jukebox?.tracks?.[0].requires_achievement).toBe("achievement_1");
   });
 
   it("reorders extras_order and keeps empty screens empty", () => {
