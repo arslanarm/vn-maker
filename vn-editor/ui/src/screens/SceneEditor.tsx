@@ -34,6 +34,7 @@ import { AssetPicker, AssetThumb } from "../components/AssetPicker";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { TransitionPatchEditor } from "../components/TransitionPatchEditor";
 import { useTransitionInherited } from "../scene/useTransitionInherited";
+import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import {
@@ -682,6 +683,8 @@ function HotspotsFields({
     update({ views: list });
   }
   const viewIds = (views ?? []).map((view) => view.id).filter(Boolean);
+  const clearHotspotEdit = useHotspotEdit((edit) => edit.clear);
+  useEffect(() => () => clearHotspotEdit(), [step.id, clearHotspotEdit]);
 
   function renderHotspotList(
     list: HotspotData[],
@@ -693,6 +696,8 @@ function HotspotsFields({
         {list.map((hotspot, index) => (
           <HotspotEditor
             key={`${prefix}-${index}`}
+            stepId={step.id}
+            listPrefix={prefix}
             project={project}
             scene={scene}
             assets={assets}
@@ -836,6 +841,9 @@ function HotspotsFields({
                     </select>
                   </label>
                 ))}
+                <span className="nav-arrow-preview" data-testid={`nav-preview-${vi}`}>
+                  {view.nav?.left ? `← ${view.nav.left}` : ""} {view.nav?.right ? `→ ${view.nav.right}` : ""} {view.nav?.up ? `↑ ${view.nav.up}` : ""} {view.nav?.down ? `↓ ${view.nav.down}` : ""}
+                </span>
               </div>
               {renderHotspotList(view.hotspots ?? [], `views[${vi}].hotspots`, (next) => updateView(vi, { ...view, hotspots: next }))}
             </div>
@@ -867,6 +875,8 @@ function HotspotsFields({
 }
 
 function HotspotEditor({
+  stepId,
+  listPrefix,
   project,
   scene,
   assets,
@@ -879,6 +889,8 @@ function HotspotEditor({
   onMove,
   onRemove,
 }: {
+  stepId: string;
+  listPrefix: string;
   project: Project;
   scene: Scene;
   assets: AssetEntry[];
@@ -893,6 +905,13 @@ function HotspotEditor({
 }) {
   const update = (patch: Record<string, unknown>) => onChange({ ...hotspot, ...patch } as HotspotData);
   const [newSubstep, setNewSubstep] = useState<string>("camera");
+  const selectHotspot = useHotspotEdit((state) => state.select);
+  const setTool = useHotspotEdit((state) => state.setTool);
+  const editTool = useHotspotEdit((state) => state.tool);
+  const editPath = useHotspotEdit((state) => state.path);
+  const editIndex = useHotspotEdit((state) => state.index);
+  const editStepId = useHotspotEdit((state) => state.stepId);
+  const selected = editStepId === stepId && editPath === listPrefix && editIndex === index;
   const then = hotspot.then as { goto?: string; examine?: { steps?: Step[] } } | "continue" | null;
   const thenObj = typeof then === "object" && then ? then : null;
   const thenMode = thenObj?.examine ? "examine" : thenObj?.goto ? "goto" : "continue";
@@ -912,7 +931,7 @@ function HotspotEditor({
   }
   const substeps: Step[] = thenMode === "examine" ? (thenObj?.examine?.steps ?? []) : [];
   return (
-    <div className="hotspot-item" data-testid={`hotspot-${prefix}`}>
+    <div className={`hotspot-item${selected ? " selected" : ""}`} data-testid={`hotspot-${prefix}`} onClick={() => selectHotspot(stepId, listPrefix, index)}>
       <div className="row spread">
         <strong>{t("hotspots.hotspotNumber", { number: index + 1 })}</strong>
         <div className="row">
@@ -920,6 +939,20 @@ function HotspotEditor({
           <button type="button" className="small" onClick={() => onMove(1)} aria-label={t("animation.moveDownFrame", { number: index + 1 })}>↓</button>
           <button type="button" className="small danger" onClick={onRemove}>{t("common.remove")}</button>
         </div>
+      </div>
+      <div className="row hotspot-tools">
+        <button type="button" className={`small${selected && editTool === "rect" ? " active" : ""}`} data-testid="hotspot-draw-rect" onClick={(event) => { event.stopPropagation(); selectHotspot(stepId, listPrefix, index); setTool("rect"); }}>
+          {t("hotspots.drawRect")}
+        </button>
+        <button type="button" className={`small${selected && editTool === "polygon" ? " active" : ""}`} data-testid="hotspot-draw-polygon" onClick={(event) => { event.stopPropagation(); selectHotspot(stepId, listPrefix, index); setTool("polygon"); }}>
+          {t("hotspots.drawPolygon")}
+        </button>
+        <button type="button" className={`small${selected && editTool === "sprite" ? " active" : ""}`} data-testid="hotspot-stamp-sprite" onClick={(event) => { event.stopPropagation(); selectHotspot(stepId, listPrefix, index); setTool("sprite"); }}>
+          {t("hotspots.stampSprite")}
+        </button>
+        <button type="button" className={`small${selected && editTool === "insert" ? " active" : ""}`} data-testid="hotspot-stamp-insert" onClick={(event) => { event.stopPropagation(); selectHotspot(stepId, listPrefix, index); setTool("insert"); }}>
+          {t("hotspots.stampInsert")}
+        </button>
       </div>
       <label>
         {t("hotspots.id")}
@@ -1012,7 +1045,18 @@ function HotspotEditor({
                   <button type="button" className="small danger" onClick={() => update({ area: { ...area, points: area.points.filter((_: any, i: number) => i !== pi) } })}>×</button>
                 </div>
               ))}
-              <button type="button" className="small" onClick={() => update({ area: { ...area, points: [...(area.points ?? []), { x: 0.5, y: 0.5 }] } })}>{t("hotspots.addPoint")}</button>
+              <button
+                type="button"
+                className="small"
+                disabled={(area.points?.length ?? 0) >= 64}
+                data-testid="hotspot-add-point"
+                onClick={() => {
+                  if ((area.points?.length ?? 0) >= 64) return;
+                  update({ area: { ...area, points: [...(area.points ?? []), { x: 0.5, y: 0.5 }] } });
+                }}
+              >
+                {t("hotspots.addPoint")} ({(area.points?.length ?? 0)}/64)
+              </button>
             </div>
           )}
         </div>

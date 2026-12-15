@@ -34,6 +34,16 @@
       #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
       #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
       #still-stage .still-hotspot.visited { opacity: .45; border-style: solid; }
+      #still-stage .still-hotspots.show-all .still-hotspot { background: rgba(120, 180, 255, .3); border-color: #9fc3ff; }
+      #still-stage .still-hotspot.selected { border-color: #ffd166; }
+      #still-stage .still-hotspot.hint { background: rgba(255, 200, 60, .5); box-shadow: 0 0 0 3px rgba(255, 220, 120, .8); }
+      #still-stage .still-hotspot-point { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #ffd166; border: 1px solid #5a4100; pointer-events: auto; cursor: grab; }
+      #still-stage .still-nav-arrow { position: absolute; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #9fc3ff; background: rgba(20, 30, 50, .8); color: #fff; font-size: 18px; cursor: pointer; pointer-events: auto; z-index: 6; }
+      #still-stage .still-nav-arrow[data-nav="left"] { left: 2%; top: 50%; transform: translateY(-50%); }
+      #still-stage .still-nav-arrow[data-nav="right"] { right: 2%; top: 50%; transform: translateY(-50%); }
+      #still-stage .still-nav-arrow[data-nav="up"] { left: 50%; top: 2%; transform: translateX(-50%); }
+      #still-stage .still-nav-arrow[data-nav="down"] { left: 50%; bottom: 2%; transform: translateX(-50%); }
+      #still-stage .still-hint-btn { position: absolute; right: 2%; top: 2%; width: 28px; height: 28px; border-radius: 50%; pointer-events: auto; z-index: 7; background: #223350; color: #fff; border: 1px solid #9fc3ff; cursor: pointer; }
     </style>
   </head>
   <body>
@@ -175,6 +185,7 @@
       }
 
       let animationTimers = [];
+      let editHotspot = null;
       function stopAnimations() {
         for (const timer of animationTimers) clearTimeout(timer);
         animationTimers = [];
@@ -344,15 +355,42 @@
         }
         if (hotspotsLayer) {
           hotspotsLayer.innerHTML = "";
-          for (const hotspot of state.hotspots || []) {
-            if (!hotspot.area) continue;
+          hotspotsLayer.classList.toggle("show-all", Boolean(window.__vnShowAll));
+          sceneLayer.onpointerdown = null;
+          sceneLayer.onpointermove = null;
+          sceneLayer.onpointerup = null;
+          sceneLayer.onclick = null;
+          const layerRect = () => sceneLayer.getBoundingClientRect();
+          const normPoint = (clientX, clientY) => {
+            const r = layerRect();
+            return { x: Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width))), y: Math.max(0, Math.min(1, (clientY - r.top) / Math.max(1, r.height))) };
+          };
+          const clamp01 = (v) => Math.max(0, Math.min(1, v));
+          const rectArea = (a, b) => {
+            const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+            let w = Math.max(0.02, Math.abs(b.x - a.x)), h = Math.max(0.02, Math.abs(b.y - a.y));
+            let rx = x, ry = y;
+            if (rx + w > 1) rx = Math.max(0, 1 - w);
+            if (ry + h > 1) ry = Math.max(0, 1 - h);
+            return { kind: "rect", x: Math.round(rx * 1000) / 1000, y: Math.round(ry * 1000) / 1000, w: Math.round(w * 1000) / 1000, h: Math.round(h * 1000) / 1000 };
+          };
+          const postEdit = (patch) => {
+            if (!editHotspot) return;
+            window.parent.postMessage(Object.assign({ type: "hotspot_edit", path: editHotspot.path, index: editHotspot.index }, patch), "*");
+          };
+          const list = state.hotspots || [];
+          const editing = editHotspot && list[editHotspot.index] ? editHotspot : null;
+          const selectedArea = editing ? list[editing.index]?.area : null;
+          list.forEach((hotspot, index) => {
+            if (!hotspot.area) return;
             const el = document.createElement("button");
             el.type = "button";
-            el.className = "still-hotspot";
+            el.className = "still-hotspot" + (editing && editing.index === index ? " selected" : "");
             el.dataset.hotspot = hotspot.id;
+            el.dataset.hotspotIndex = String(index);
             el.title = hotspot.tooltip || hotspot.id;
             el.setAttribute("aria-label", hotspot.tooltip || hotspot.id);
-            el.style.cursor = hotspot.cursor || "pointer";
+            el.style.cursor = editing && editing.index === index && editing.tool === "select" ? "move" : (hotspot.cursor || "pointer");
             if (hotspot.area.kind === "rect") {
               el.style.left = hotspot.area.x * 100 + "%";
               el.style.top = hotspot.area.y * 100 + "%";
@@ -368,11 +406,157 @@
               el.style.height = Math.max(1, Math.max(...ys) - top) + "%";
               el.style.clipPath = "polygon(" + hotspot.area.points.map((p) => `${(Number(p.x) * 100 - left) / Math.max(1, Math.max(...xs) - left) * 100}% ${(Number(p.y) * 100 - top) / Math.max(1, Math.max(...ys) - top) * 100}%`).join(", ") + ")";
             }
-            el.onclick = () => {
+            el.onpointerdown = (event) => {
+              if (!editing || editing.index !== index) return;
+              if (editing.tool === "select" && hotspot.area.kind === "rect") {
+                event.stopPropagation();
+                event.preventDefault();
+                const start = normPoint(event.clientX, event.clientY);
+                const orig = { ...hotspot.area };
+                let moved = false;
+                const move = (ev) => {
+                  const now = normPoint(ev.clientX, ev.clientY);
+                  const dx = now.x - start.x, dy = now.y - start.y;
+                  if (Math.abs(dx) + Math.abs(dy) > 0.004) moved = true;
+                  const nx = clamp01(orig.x + dx), ny = clamp01(orig.y + dy);
+                  el.style.left = nx * 100 + "%";
+                  el.style.top = ny * 100 + "%";
+                  el.dataset.pendingArea = JSON.stringify({ ...orig, x: Math.round(Math.min(nx, 1 - orig.w) * 1000) / 1000, y: Math.round(Math.min(ny, 1 - orig.h) * 1000) / 1000 });
+                };
+                const up = () => {
+                  window.removeEventListener("pointermove", move);
+                  window.removeEventListener("pointerup", up);
+                  if (moved && el.dataset.pendingArea) {
+                    el.dataset.dragged = "1";
+                    postEdit({ area: JSON.parse(el.dataset.pendingArea) });
+                  }
+                };
+                window.addEventListener("pointermove", move);
+                window.addEventListener("pointerup", up);
+              } else if (editing.tool === "polygon") {
+                event.stopPropagation();
+              }
+            };
+            el.onclick = (event) => {
+              if (el.dataset.dragged === "1") { el.dataset.dragged = ""; event.stopPropagation(); return; }
+              if (editing && editing.tool !== "select") { event.stopPropagation(); return; }
               el.classList.toggle("visited");
               if (hotspot.once) el.hidden = true;
             };
             hotspotsLayer.appendChild(el);
+          });
+          // Polygon point handles for the selected hotspot.
+          if (editing && selectedArea && selectedArea.kind === "polygon" && editing.tool === "polygon") {
+            selectedArea.points.forEach((point, pi) => {
+              const handle = document.createElement("span");
+              handle.className = "still-hotspot-point";
+              handle.dataset.point = String(pi);
+              handle.style.left = point.x * 100 + "%";
+              handle.style.top = point.y * 100 + "%";
+              handle.onpointerdown = (event) => {
+                event.stopPropagation(); event.preventDefault();
+                let points = selectedArea.points.map((p) => ({ ...p }));
+                const move = (ev) => {
+                  const now = normPoint(ev.clientX, ev.clientY);
+                  points[pi] = { x: Math.round(now.x * 1000) / 1000, y: Math.round(now.y * 1000) / 1000 };
+                  handle.style.left = points[pi].x * 100 + "%";
+                  handle.style.top = points[pi].y * 100 + "%";
+                };
+                const up = () => {
+                  window.removeEventListener("pointermove", move);
+                  window.removeEventListener("pointerup", up);
+                  postEdit({ area: { kind: "polygon", points } });
+                };
+                window.addEventListener("pointermove", move);
+                window.addEventListener("pointerup", up);
+              };
+              handle.onclick = (event) => event.stopPropagation();
+              hotspotsLayer.appendChild(handle);
+            });
+          }
+          // Background drawing/stamping handlers.
+          if (editing && (editing.tool === "rect" || editing.tool === "polygon" || editing.tool === "sprite" || editing.tool === "insert")) {
+            sceneLayer.onclick = (event) => {
+              const target = event.target;
+              if (target.closest(".still-hotspot, .still-hotspot-point, .still-nav-arrow, .still-hint-btn")) return;
+              if (editing.tool === "sprite") {
+                const sprite = target.closest(".still-sprite");
+                if (sprite?.dataset.character) postEdit({ target: { kind: "sprite", character: sprite.dataset.character } });
+              } else if (editing.tool === "insert") {
+                const insert = target.closest(".still-insert");
+                if (insert?.dataset.insert) postEdit({ target: { kind: "insert", insert: insert.dataset.insert } });
+              } else if (editing.tool === "polygon") {
+                const base = selectedArea?.kind === "polygon" ? selectedArea.points : [];
+                if (base.length >= 64) return;
+                const pt = normPoint(event.clientX, event.clientY);
+                const points = [...base, { x: Math.round(pt.x * 1000) / 1000, y: Math.round(pt.y * 1000) / 1000 }];
+                postEdit({ area: { kind: "polygon", points } });
+              }
+            };
+            if (editing.tool === "rect") {
+              sceneLayer.onpointerdown = (event) => {
+                const target = event.target;
+                if (target.closest(".still-nav-arrow, .still-hint-btn, .still-hotspot-point")) return;
+                event.preventDefault();
+                const start = normPoint(event.clientX, event.clientY);
+                const ghost = document.createElement("div");
+                ghost.className = "still-hotspot selected";
+                ghost.style.pointerEvents = "none";
+                hotspotsLayer.appendChild(ghost);
+                const move = (ev) => {
+                  const area = rectArea(start, normPoint(ev.clientX, ev.clientY));
+                  ghost.style.left = area.x * 100 + "%"; ghost.style.top = area.y * 100 + "%";
+                  ghost.style.width = area.w * 100 + "%"; ghost.style.height = area.h * 100 + "%";
+                  ghost.dataset.pendingArea = JSON.stringify(area);
+                };
+                const up = (ev) => {
+                  window.removeEventListener("pointermove", move);
+                  window.removeEventListener("pointerup", up);
+                  const area = rectArea(start, normPoint(ev.clientX, ev.clientY));
+                  ghost.remove();
+                  postEdit({ area });
+                };
+                window.addEventListener("pointermove", move);
+                window.addEventListener("pointerup", up);
+              };
+            }
+          }
+          // Investigation nav arrows.
+          const nav = state.hotspotNav || null;
+          if (nav) {
+            const glyphs = { left: "←", right: "→", up: "↑", down: "↓" };
+            for (const side of ["left", "right", "up", "down"]) {
+              if (!nav[side]) continue;
+              const arrow = document.createElement("button");
+              arrow.type = "button";
+              arrow.className = "still-nav-arrow";
+              arrow.dataset.nav = side;
+              arrow.setAttribute("aria-label", "nav " + side + " to " + nav[side]);
+              arrow.textContent = glyphs[side];
+              arrow.onclick = (event) => {
+                event.stopPropagation();
+                window.parent.postMessage({ type: "hotspot_nav", direction: side }, "*");
+              };
+              hotspotsLayer.appendChild(arrow);
+            }
+          }
+          // Hint button highlights the first unvisited required hotspot.
+          if (list.length > 0) {
+            const hint = document.createElement("button");
+            hint.type = "button";
+            hint.className = "still-hint-btn";
+            hint.textContent = "?";
+            hint.setAttribute("aria-label", "Show hint");
+            hint.onclick = (event) => {
+              event.stopPropagation();
+              const buttons = Array.from(hotspotsLayer.querySelectorAll(".still-hotspot"));
+              let target = buttons.find((btn) => !btn.classList.contains("visited") && !btn.hidden) || buttons[0];
+              if (!target) return;
+              buttons.forEach((btn) => btn.classList.remove("hint"));
+              target.classList.add("hint");
+              setTimeout(() => target.classList.remove("hint"), 1800);
+            };
+            hotspotsLayer.appendChild(hint);
           }
         }
         if (state.line) {
@@ -446,10 +630,25 @@
         requestAnimationFrame(frame);
       }
 
+      window.addEventListener("keydown", function (event) {
+        if (event.code === "Space" && !["INPUT", "TEXTAREA", "SELECT"].includes((event.target || {}).tagName || "")) {
+          window.__vnShowAll = true;
+          const layer = document.getElementById("still-hotspots");
+          if (layer) layer.classList.add("show-all");
+        }
+      });
+      window.addEventListener("keyup", function (event) {
+        if (event.code === "Space") {
+          window.__vnShowAll = false;
+          const layer = document.getElementById("still-hotspots");
+          if (layer) layer.classList.remove("show-all");
+        }
+      });
       window.addEventListener("message", function (event) {
         const data = event.data || {};
         if (data.type === "show_state") {
           if (data.scene) currentSceneId = data.scene;
+          editHotspot = data.edit || null;
           if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
         } else if (data.type === "play_state") {
           playMotion(data);
