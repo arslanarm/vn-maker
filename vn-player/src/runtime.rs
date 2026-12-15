@@ -2354,7 +2354,11 @@ fn pump(
                     effects_instant_flag(),
                 );
             }
-            Event::Hotspots { .. } => {}
+            Event::Hotspots { .. } => {
+                // The hotspots step is pending: stop pumping and let the
+                // hotspots screen module drive input/views.
+                return;
+            }
             Event::Camera {
                 zoom,
                 x,
