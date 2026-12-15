@@ -236,6 +236,7 @@ async fn run_loaded(
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
         macroquad::text::flush_pending_texture_deletes();
+        CAPTURE_RETIRED.with(|retired| drop(retired.borrow_mut().flush_next_frame()));
         let dt = get_frame_time();
         SKIP_ACTIVE.with(|c| {
             c.set(
@@ -4286,40 +4287,6 @@ fn apply_still_request<'a>(
     }
 }
 
-fn prewarm_choice_glyphs(
-    options: &[vn_core::story::ChoiceView],
-    fonts: &FontRoles,
-    theme: &Theme,
-    layout: &UiLayout,
-) {
-    let font = style_font(
-        fonts,
-        theme.choices.button.text.font,
-        vn_core::theme::FontRole::Dialogue,
-    );
-    let size = layout.font_size(theme.choices.button.text.size);
-    for option in options {
-        let label = crate::display_text(&option.text);
-        let _ = measure_text(&label, Some(font), size, 1.0);
-        // Force macroquad's font atlas to sync (and grow/delete its old
-        // texture) here, before the frame's visible text draws are queued.
-        // Without this, the first choice glyph draw deletes the atlas texture
-        // while the queued batch still references it ("glBindTexture ...
-        // already deleted texture" on web).
-        draw_text_ex(
-            &label,
-            -10000.0,
-            -10000.0,
-            TextParams {
-                font: Some(font),
-                font_size: size,
-                color: Color::new(0.0, 0.0, 0.0, 0.0),
-                ..Default::default()
-            },
-        );
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn pump(
     story: &mut Story,
@@ -4606,7 +4573,6 @@ fn pump(
                 return;
             }
             Event::Choice { options } => {
-                prewarm_choice_glyphs(&options, fonts, theme, layout);
                 *screen = StoryScreen::Choice {
                     options,
                     selected: 0,
@@ -7286,9 +7252,6 @@ fn draw_world(
     sw: f32,
     sh: f32,
 ) {
-    crate::blur::trim_rt_pool();
-    CAPTURE_RETIRED.with(|retired| drop(retired.borrow_mut().flush_next_frame()));
-
     let sw_u = sw.round().max(1.0) as u32;
     let sh_u = sh.round().max(1.0) as u32;
     let hotspot_keep = crate::hotspots::hotspots_active(story)
@@ -8407,9 +8370,6 @@ fn draw_dialogue(
     // Flush queued draws that may reference this font's old atlas texture
     // before the first glyph draw can grow the atlas and delete the old
     // texture (macroquad Atlas::texture does raw delete + recreate on growth).
-    unsafe {
-        macroquad::window::get_internal_gl().flush();
-    }
     let base_color = theme_color(&dialog.text.color);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;
@@ -8552,26 +8512,6 @@ fn draw_choice(
 ) {
     draw_rectangle(0.0, 0.0, sw, sh, Color::from_rgba(4, 6, 12, 170));
     let rects = choice_rects(theme, layout, options.len());
-    // Pre-warm every glyph needed by the choice labels before any glyph draw
-    // is queued. macroquad's font atlas deletes its old texture immediately
-    // when it grows (Atlas::texture), so growth triggered mid-draw rebinds a
-    // deleted atlas texture on web ("glBindTexture ... already deleted texture").
-    let prewarm_font = style_font(
-        fonts,
-        theme.choices.button.text.font,
-        vn_core::theme::FontRole::Dialogue,
-    );
-    let prewarm_size = layout.font_size(theme.choices.button.text.size);
-    for option in options {
-        let label = crate::display_text(&option.text);
-        let _ = measure_text(&label, Some(prewarm_font), prewarm_size, 1.0);
-    }
-    // Flush any batch that still references this font's old atlas texture
-    // *before* the first glyph draw below makes macroquad's Atlas::texture()
-    // grow the atlas and delete the old texture (raw glDeleteTextures on web).
-    unsafe {
-        macroquad::window::get_internal_gl().flush();
-    }
     for (index, option) in options.iter().enumerate() {
         let rect = rects[index];
         let state = if button_is_pressed(index) {
