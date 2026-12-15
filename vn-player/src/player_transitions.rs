@@ -439,7 +439,13 @@ mod tests {
         assert!(bg_backdrop_after_frames(&mid));
         let done = composite(TransitionKind::Fade, TransitionPhase::In, 1.0, None, 1.0);
         assert!(!bg_backdrop_after_frames(&done));
-        let dissolve = composite(TransitionKind::Dissolve, TransitionPhase::In, 0.5, None, 1.0);
+        let dissolve = composite(
+            TransitionKind::Dissolve,
+            TransitionPhase::In,
+            0.5,
+            None,
+            1.0,
+        );
         assert!(!bg_backdrop_after_frames(&dissolve));
     }
 
