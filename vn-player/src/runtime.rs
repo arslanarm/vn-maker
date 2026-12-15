@@ -144,6 +144,11 @@ async fn run_loaded(
         Some(crate::preview::ScreenIntent::Show { screen, state, .. }) => Some((screen, state)),
         _ => None,
     };
+    if let Some((crate::preview::PreviewScreen::Game, Some(state))) = preview_screen {
+        if let Some(warning) = crate::preview::unsupported_state_warning(state) {
+            eprintln!("{warning}");
+        }
+    }
     let store = if preview_screen.is_some() {
         Store::preview()
     } else {

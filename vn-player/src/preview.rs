@@ -100,6 +100,30 @@ pub enum PreviewState {
     NothingToSkip,
 }
 
+/// States the runtime preview can apply today. The other query states are
+/// accepted by the parser but the runtime warns instead of pretending.
+pub fn state_supported(state: PreviewState) -> bool {
+    matches!(state, PreviewState::Normal | PreviewState::NoQuicksave)
+}
+
+/// Plain warning for a parsed but not-yet-implemented game preview state.
+pub fn unsupported_state_warning(state: PreviewState) -> Option<String> {
+    if state_supported(state) {
+        return None;
+    }
+    let name = match state {
+        PreviewState::Normal => "normal",
+        PreviewState::Choice => "choice",
+        PreviewState::End => "end",
+        PreviewState::NoQuicksave => "no_quicksave",
+        PreviewState::EmptyBacklog => "empty_backlog",
+        PreviewState::NothingToSkip => "nothing_to_skip",
+    };
+    Some(format!(
+        "Preview state `{name}` is not supported yet; showing normal."
+    ))
+}
+
 /// The parsed editor preview intent for a screen preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenIntent {
@@ -645,5 +669,23 @@ mod tests {
         };
         assert_eq!(state, Some(PreviewState::Normal));
         assert!(warning.is_some());
+    }
+
+    #[test]
+    fn unsupported_game_state_warns_instead_of_silently_falling_back() {
+        assert!(state_supported(PreviewState::Normal));
+        assert!(state_supported(PreviewState::NoQuicksave));
+        assert!(unsupported_state_warning(PreviewState::Normal).is_none());
+        for state in [
+            PreviewState::Choice,
+            PreviewState::End,
+            PreviewState::EmptyBacklog,
+            PreviewState::NothingToSkip,
+        ] {
+            assert!(!state_supported(state));
+            assert!(unsupported_state_warning(state)
+                .unwrap()
+                .contains("not supported yet"));
+        }
     }
 }
