@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
 import { t } from "../i18n";
 import { themePathLabel, themeWord } from "../theme/labels";
@@ -201,46 +201,82 @@ interface RenderContext {
   reset: (path: string) => void;
 }
 
+const HOTSPOT_SECTIONS: Record<string, string> = {
+  highlight: "hotspots.section.highlight",
+  focus: "hotspots.section.focus",
+  visited: "hotspots.section.visited",
+  tooltip: "hotspots.section.tooltip",
+  dialogue: "hotspots.section.dialogue",
+  progress: "hotspots.section.progress",
+  outline: "hotspots.section.outline",
+  hint_button: "hotspots.section.hintButton",
+  nav_arrows: "hotspots.section.navArrows",
+  appear_transition: "hotspots.section.appearTransition",
+  hover_transition: "hotspots.section.hoverTransition",
+  view_transition: "hotspots.section.viewTransition",
+};
+
+function sectionTitle(path: string): string | null {
+  if (path.startsWith("hotspots.")) {
+    const key = path.slice("hotspots.".length).split(".")[0];
+    const labelKey = HOTSPOT_SECTIONS[key];
+    return labelKey ? t(labelKey as Parameters<typeof t>[0]) : null;
+  }
+  if (path.startsWith("captions.")) return t("hotspots.captionStyles");
+  return null;
+}
+
 function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
   const handled = new Set<string>();
+  let lastSection: string | null = null;
   return (
     <>
       {paths.map((path) => {
         if (handled.has(path)) return null;
         const value = getPath(ctx.theme, path);
+        const section = sectionTitle(path);
+        const heading =
+          section && section !== lastSection ? (
+            <span className="theme-subtitle theme-subsection" data-section-title={section}>{section}</span>
+          ) : null;
+        if (section) lastSection = section;
 
         if (path === "dialogue.typewriter_sound") {
           handled.add(path);
           return (
-            <TypewriterEditor
-              key={path}
-              value={value}
-              assets={ctx.assets}
-              onChange={(next) => ctx.change(path, next)}
-              onReset={() => ctx.reset(path)}
-            />
+            <Fragment key={path}>
+              {heading}
+              <TypewriterEditor
+                value={value}
+                assets={ctx.assets}
+                onChange={(next) => ctx.change(path, next)}
+                onReset={() => ctx.reset(path)}
+              />
+            </Fragment>
           );
         }
         if (path.endsWith(".buttons")) {
           handled.add(path);
-          return <ButtonsEditor key={path} path={path} items={value ?? []} ctx={ctx} />;
+          return <Fragment key={path}>{heading}<ButtonsEditor path={path} items={value ?? []} ctx={ctx} /></Fragment>;
         }
 
         const composite = compositeFor(path, ctx.theme);
         if (composite) {
           composite.paths.forEach((item) => handled.add(item));
-          return <CompositeControl key={path} composite={composite} ctx={ctx} />;
+          return <Fragment key={path}>{heading}<CompositeControl composite={composite} ctx={ctx} /></Fragment>;
         }
 
         handled.add(path);
         return (
-          <Field
-            key={path}
-            path={path}
-            label={themePathLabel(path)}
-            value={value}
-            ctx={ctx}
-          />
+          <Fragment key={path}>
+            {heading}
+            <Field
+              path={path}
+              label={themePathLabel(path)}
+              value={value}
+              ctx={ctx}
+            />
+          </Fragment>
         );
       })}
     </>

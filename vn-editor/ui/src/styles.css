@@ -457,3 +457,15 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .theme-face { margin-top: 0.35rem; padding-left: 0.5rem; border-left: 2px solid #26344d; }
 .theme-choice-font { border: 1px solid #2b3a55; border-radius: 8px; padding: 0.5rem; display: grid; gap: 0.4rem; margin: 0.4rem 0; }
 .insert-style-card { border: 1px solid #2b3a55; border-radius: 8px; padding: 0.5rem; display: grid; gap: 0.45rem; margin: 0.4rem 0; }
+
+/* Hotspot editor overlay (works over mock and real player iframes) */
+.hotspot-edit-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.hotspot-edit-overlay.drawing { pointer-events: auto; cursor: crosshair; }
+.hotspot-edit-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.hotspot-shape { fill: rgba(90, 150, 240, .12); stroke: rgba(130, 190, 255, .85); stroke-width: 2; }
+.hotspot-shape.selected { stroke: #ffd166; stroke-width: 3; }
+.hotspot-shape.error { stroke: #ff6b6b; stroke-width: 3; }
+.hotspot-edit-handle { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #ffd166; border: 1px solid #5a4100; pointer-events: auto; cursor: grab; box-sizing: border-box; z-index: 9; }
+.hotspot-edit-handle.move { background: #9fc3ff; cursor: move; }
+.hotspot-edit-controls { position: absolute; top: 4px; left: 4px; display: flex; gap: .25rem; align-items: center; pointer-events: auto; z-index: 8; }
+.hotspot-stamp-options { display: inline-flex; gap: .25rem; }

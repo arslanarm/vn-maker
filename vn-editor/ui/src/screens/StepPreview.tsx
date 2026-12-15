@@ -6,6 +6,8 @@ import { useEditor } from "../store";
 import { visualStateAt, type VisualStateAt } from "../scene/visual-state";
 import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
+import { useHotspotEdit } from "../scene/hotspot-edit";
+import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -55,6 +57,8 @@ export function StepPreview({
   const [visibleSlot, setVisibleSlot] = useState<SlotId>("a");
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [hotspotViewIndex, setHotspotViewIndex] = useState(0);
+  const hotspotEdit = useHotspotEdit();
   const frameA = useRef<HTMLIFrameElement>(null);
   const frameB = useRef<HTMLIFrameElement>(null);
   const slotUrlsRef = useRef<Record<SlotId, string>>({ a: "", b: "" });
@@ -100,6 +104,43 @@ export function StepPreview({
     }
     sendStateTo(slot);
   }
+
+  useEffect(() => {
+    setHotspotViewIndex(0);
+  }, [scene.id, step?.id]);
+
+  useEffect(() => {
+    if (hotspotEdit.stepId !== step?.id) return;
+    const match = /^views\[(\d+)\]\.hotspots$/.exec(hotspotEdit.path);
+    if (match) setHotspotViewIndex(Number(match[1]));
+  }, [hotspotEdit.stepId, hotspotEdit.path, step?.id]);
+
+  // Send edit-mode changes into the already loaded preview.
+  useEffect(() => {
+    if (slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
+  }, [hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool]);
+
+  // Preview -> step edits and investigation view navigation.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameFor(visibleSlotRef.current)?.contentWindow) return;
+      const data = event.data as {
+        type?: string; direction?: string;
+      } | null;
+      if (!data) return;
+      if (data.type === "hotspot_nav" && step?.type === "hotspots") {
+        const hs = step as unknown as { views?: Array<{ id: string; nav?: { left?: string | null; right?: string | null; up?: string | null; down?: string | null } }> };
+        if (!hs.views?.length) return;
+        const current = hs.views[Math.min(hotspotViewIndex, hs.views.length - 1)];
+        const targetId = current?.nav?.[data.direction as "left" | "right" | "up" | "down"];
+        const nextIndex = hs.views.findIndex((view) => view.id === targetId);
+        if (nextIndex >= 0) setHotspotViewIndex(nextIndex);
+        return;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [scene.id, stepIndex, step, hotspotViewIndex]);
 
   useEffect(() => {
     const down = () => { pointerDown.current = true; };
@@ -172,15 +213,17 @@ export function StepPreview({
           if (step?.type === "hotspots") {
             const hs = step as unknown as {
               hotspots?: VisualStateAt["hotspots"];
-              views?: Array<{ id: string; background?: string | null; camera?: { zoom: number; x: number; y: number } | null; hotspots: VisualStateAt["hotspots"] }>;
+              views?: Array<{ id: string; background?: string | null; camera?: { zoom: number; x: number; y: number } | null; nav?: { left?: string | null; right?: string | null; up?: string | null; down?: string | null } | null; hotspots: VisualStateAt["hotspots"] }>;
             };
             if (hs.views?.length) {
-              const view = hs.views[0];
+              const view = hs.views[Math.min(hotspotViewIndex, hs.views.length - 1)] ?? hs.views[0];
               enriched.hotspots = view.hotspots ?? [];
+              enriched.hotspotNav = view.nav ?? null;
               if (view.background) enriched.visual.background = view.background;
               if (view.camera) enriched.visual.camera = view.camera;
             } else {
               enriched.hotspots = hs.hotspots ?? [];
+              enriched.hotspotNav = null;
             }
           }
           if (infoMock && typeof api.animationInfo === "function") {
@@ -282,7 +325,7 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock]);
+  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool]);
 
   async function playMotion() {
     if (!step || playing) return;
@@ -417,6 +460,15 @@ export function StepPreview({
                   onLoad={() => onSlotLoad(slot)}
                 />
               ) : null,
+            )}
+            {step?.type === "hotspots" && (
+              <HotspotEditOverlay
+                scene={scene}
+                step={step}
+                stepIndex={stepIndex}
+                viewIndex={hotspotViewIndex}
+                stateAt={stateAt}
+              />
             )}
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>
