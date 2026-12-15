@@ -136,9 +136,7 @@ pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
             _ => {}
         }
     }
-    let Some(id) = screen else {
-        return None;
-    };
+    let id = screen?;
     let screen = match id.as_str() {
         "title" => PreviewScreen::Title,
         "settings" => PreviewScreen::Settings,
