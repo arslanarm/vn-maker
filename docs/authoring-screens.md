@@ -219,7 +219,35 @@ only when the file is ≤ 300 KB (larger images are skipped with an export
 warning). Without a theme the overlay is black with white text and bar. No
 theme format change is needed.
 
+## Editing content in the editor
+
+The editor's **Screens** tab → **Content** mode has the forms for every `screens.json`
+collection; no JSON editing is needed:
+
+- **Splash** — add, remove and reorder entries; edit the multiline text,
+  "Click to continue" and duration (0 waits for a click).
+- **Help** — add, remove and reorder tabs and their key/action rows.
+- **Credits** — pages with sections (heading and body); add, remove and reorder
+  both levels.
+- **Jukebox** — tracks with an id, title, audio asset (chosen with the audio
+  AssetPicker, with Play/Stop preview), loop and optional
+  `requires_achievement` (pick a defined achievement or none).
+- **Achievements** — id, title, description, hidden, optional icon and an unlock
+  condition using the same condition editor as scenes, over the project's
+  variables.
+- **Extras order** — reorder the Jukebox / Achievements / Credits tabs. Empty
+  collections are hidden in the game, and when everything is empty no
+  `screens.json` is written.
+
+New items get a stable generated id; ids are editable and must be unique within
+their collection (lowercase letters, digits and underscores). Renaming an
+achievement immediately updates jukebox `requires_achievement` references, and a
+duplicate or malformed id is refused with a message. Validation problems from
+`screens.json` appear inline under the field; clicking a Screens issue in
+**Problems** opens the Screens tab at that item. The form content itself is game
+content and is not translated by the editor.
+
 
 ## Editor Screens workspace (Design)
 
-The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (coming next). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots.
+The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms below). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots.

@@ -8,6 +8,7 @@ import { FontsEditor } from "../components/FontsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
+import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
@@ -41,10 +42,15 @@ export function ThemeScreen() {
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content">("design");
   const [previewScreen, setPreviewScreen] = useState<PreviewScreenId>("title");
   const [gameState, setGameState] = useState<PreviewGameState>("normal");
+  const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (requestedScreensField != null) setWorkspaceMode("content");
+  }, [requestedScreensField]);
 
   useEffect(() => {
     setTheme(themeForEditing(useEditor.getState().snapshot?.theme ?? null));
@@ -87,15 +93,12 @@ export function ThemeScreen() {
 
   if (workspaceMode === "content") {
     return (
-      <div className="theme-layout">
-        <section className="panel theme-forms">
-          <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
-            <button className="active" onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
-          </div>
-          <h2>{t("shell.tab.theme")}</h2>
-          <p>{t("preview.contentSoon")}</p>
-        </section>
+      <div>
+        <div className="view-toggle" style={{ marginBottom: 8 }}>
+          <button onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
+          <button className="active" onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+        </div>
+        <ScreensContentScreen />
       </div>
     );
   }

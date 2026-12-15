@@ -100,6 +100,16 @@ pub enum PreviewState {
     NothingToSkip,
 }
 
+/// Whether the editor preview should draw the game's drawer quick bar open:
+/// only for an In-game preview whose theme uses `quick_bar.mode = drawer`.
+/// Normal games and the inline/hidden quick bars are unaffected.
+pub fn game_preview_drawer_open(
+    mode: vn_core::theme::QuickMode,
+    screen: Option<PreviewScreen>,
+) -> bool {
+    screen == Some(PreviewScreen::Game) && mode == vn_core::theme::QuickMode::Drawer
+}
+
 /// States the runtime preview can apply today. The other query states are
 /// accepted by the parser but the runtime warns instead of pretending.
 pub fn state_supported(state: PreviewState) -> bool {
@@ -755,5 +765,23 @@ mod tests {
             Some("s4")
         );
         assert_eq!(PreviewScreen::Game.id(), "game");
+    }
+
+    #[test]
+    fn game_preview_drawer_open_is_limited_to_drawer_theme_game_preview() {
+        use vn_core::theme::QuickMode;
+        assert!(game_preview_drawer_open(
+            QuickMode::Drawer,
+            Some(PreviewScreen::Game)
+        ));
+        assert!(!game_preview_drawer_open(
+            QuickMode::Drawer,
+            Some(PreviewScreen::Title)
+        ));
+        assert!(!game_preview_drawer_open(QuickMode::Drawer, None));
+        assert!(!game_preview_drawer_open(
+            QuickMode::Inline,
+            Some(PreviewScreen::Game)
+        ));
     }
 }

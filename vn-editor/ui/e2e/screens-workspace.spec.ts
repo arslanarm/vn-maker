@@ -35,5 +35,5 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   );
   expect(storageAfter).toEqual(storageBefore);
   await page.getByRole("button", { name: "Content", exact: true }).click();
-  await expect(page.getByText("Content editing is coming next.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
 });
