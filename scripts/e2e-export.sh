@@ -133,16 +133,9 @@ export VN_EXPORT_ROOT="$(pwd)"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-# The demo carries screens.json for splash/help/credits/achievements, which is
-# still gated (template screens_version stays 0 until the jukebox lands). Export
-# a copy without screens.json to keep the export/run pipeline covered.
-EXPORT_PROJECT="$OUT/demo-export"
-cp -r examples/demo "$EXPORT_PROJECT"
-rm -f "$EXPORT_PROJECT/screens.json"
-
 for target in "${TARGETS[@]}"; do
     echo "==> export: $target"
-    "$CLI" "$EXPORT_PROJECT" --target "$target" --templates dist/templates --out "$OUT"
+    "$CLI" examples/demo --target "$target" --templates dist/templates --out "$OUT"
 done
 
 GAME=$(find "$OUT" -maxdepth 1 \( -name '*-linux.tar.gz' -o -name '*-windows.zip' \
@@ -246,7 +239,7 @@ fi
 
 if wants web; then
     echo "==> check web zip"
-    "$PY" - "$OUT/$BASE-web.zip" "$EXPORT_PROJECT/project.json" <<'PYEOF'
+    "$PY" - "$OUT/$BASE-web.zip" examples/demo/project.json <<'PYEOF'
 import json, sys, zipfile
 archive, project_json = sys.argv[1], sys.argv[2]
 title = json.load(open(project_json, encoding="utf-8"))["title"]
