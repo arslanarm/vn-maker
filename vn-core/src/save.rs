@@ -618,10 +618,19 @@ fn step_at_path<'a>(scene: &'a Scene, path: &StepPath) -> Option<&'a Step> {
 }
 
 fn resolve_presentation_data(project: &Project, state: &mut StoryState) {
-    for (character_id, sprite) in state.visual.sprites.iter_mut() {
-        sprite.asset = project
-            .character(character_id)
-            .and_then(|character| character.expressions.get(&sprite.expression).cloned());
+    let ids: Vec<String> = state
+        .visual
+        .sprites_in_draw_order()
+        .into_iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    for character_id in ids {
+        let asset = state.visual.sprite(&character_id).and_then(|sprite| {
+            project
+                .character(&character_id)
+                .and_then(|character| character.expressions.get(&sprite.expression).cloned())
+        });
+        state.visual.set_sprite_asset(&character_id, asset);
     }
     for line in &mut state.backlog {
         resolve_line(project, line);
