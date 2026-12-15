@@ -300,7 +300,3 @@ A tutorial screen is just ordinary steps with the right theme styles:
   transition field errors, tiny/overlap/aspect warnings and the
   required/`all_required` errors and warnings listed above. Export blocks
   errors.
-
-## Known issues (being fixed)
-
-- H does not bring a hidden caption back; clicking/Space/Enter does.

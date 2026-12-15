@@ -209,6 +209,30 @@ pub fn pump_action(
     }
 }
 
+/// Navigation intent while a blocking transition is active.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransitionNav {
+    Rollback,
+    RollbackForward,
+}
+
+/// PageUp/wheel-up during a transition maps to Rollback; PageDown/wheel-down to
+/// RollbackForward (settle/refuse is then decided by rollback::step).
+pub fn transition_nav_action(page_up: bool, wheel: f32, page_down: bool) -> Option<TransitionNav> {
+    if page_up || wheel > 0.0 {
+        Some(TransitionNav::Rollback)
+    } else if page_down || wheel < 0.0 {
+        Some(TransitionNav::RollbackForward)
+    } else {
+        None
+    }
+}
+
+/// H toggles caption visibility: hidden captions are restored by the same key.
+pub fn caption_visibility_after_h(hidden: bool) -> bool {
+    !hidden
+}
+
 /// A click finishes blocking skippable work; non-skippable work ignores clicks.
 pub fn click_finishes(skippable: bool) -> bool {
     skippable
@@ -219,6 +243,21 @@ pub fn click_finishes(skippable: bool) -> bool {
 /// backdrop alpha, so drawing the backdrop first would hide it under the frame.
 pub fn bg_backdrop_after_frames(comp: &Composite) -> bool {
     comp.backdrop_alpha > 0.001
+}
+
+/// Frame alphas when the backdrop is drawn on top of the frames. For `Fade`
+/// the visible frame is drawn opaque and the backdrop above it does the lerp to
+/// the fade colour, so `OutIn` gives `old*(1-2t)+color*2t` (and the same for the
+/// incoming half) instead of darkening twice. Other kinds keep their alphas.
+pub fn bg_frame_alphas(kind: TransitionKind, comp: &Composite) -> (f32, f32) {
+    if kind == TransitionKind::Fade {
+        (
+            if comp.old_alpha > 0.001 { 1.0 } else { 0.0 },
+            if comp.new_alpha > 0.001 { 1.0 } else { 0.0 },
+        )
+    } else {
+        (comp.old_alpha, comp.new_alpha)
+    }
 }
 
 /// Only wipe transitions clip the incoming background; others stay whole.
@@ -450,6 +489,43 @@ mod tests {
     }
 
     #[test]
+    fn bg_fade_out_in_is_a_pure_lerp_to_the_backdrop_colour() {
+        let first = composite(
+            TransitionKind::Fade,
+            TransitionPhase::OutIn,
+            0.25,
+            None,
+            1.0,
+        );
+        assert!((first.backdrop_alpha - 0.5).abs() < 1e-5);
+        let (old_a, new_a) = bg_frame_alphas(TransitionKind::Fade, &first);
+        assert_eq!((old_a, new_a), (1.0, 0.0));
+        let second = composite(
+            TransitionKind::Fade,
+            TransitionPhase::OutIn,
+            0.75,
+            None,
+            1.0,
+        );
+        assert!((second.backdrop_alpha - 0.5).abs() < 1e-5);
+        let (old_a, new_a) = bg_frame_alphas(TransitionKind::Fade, &second);
+        assert_eq!((old_a, new_a), (0.0, 1.0));
+        let mid = composite(TransitionKind::Fade, TransitionPhase::In, 0.5, None, 1.0);
+        assert_eq!(bg_frame_alphas(TransitionKind::Fade, &mid), (0.0, 1.0));
+        let dissolve = composite(
+            TransitionKind::Dissolve,
+            TransitionPhase::In,
+            0.5,
+            None,
+            1.0,
+        );
+        assert_eq!(
+            bg_frame_alphas(TransitionKind::Dissolve, &dissolve),
+            (1.0, 0.5)
+        );
+    }
+
+    #[test]
     fn legacy_fade_in_uses_color_not_crossfade() {
         for t in [0.0, 0.5, 1.0] {
             let c = composite(TransitionKind::Fade, TransitionPhase::In, t, None, 1.0);
@@ -527,9 +603,55 @@ mod tests {
     }
 
     #[test]
+    fn background_fade_color_precedence() {
+        let step_color = Transition {
+            kind: Some(TransitionKind::Fade),
+            color: Some("#ff0000".into()),
+            ..Default::default()
+        };
+        let no_color = Transition {
+            kind: Some(TransitionKind::Fade),
+            ..Default::default()
+        };
+        let theme = Transition {
+            kind: Some(TransitionKind::Fade),
+            color: Some("#3366cc".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_transition(Some(&step_color), &theme).color,
+            "#ff0000"
+        );
+        assert_eq!(resolve_transition(Some(&no_color), &theme).color, "#3366cc");
+        assert_eq!(
+            resolve_transition(Some(&no_color), &Transition::default()).color,
+            "#000000"
+        );
+    }
+
+    #[test]
+    fn page_up_during_transition_requests_rollback() {
+        assert_eq!(
+            transition_nav_action(true, 0.0, false),
+            Some(TransitionNav::Rollback)
+        );
+        assert_eq!(
+            transition_nav_action(false, 1.0, false),
+            Some(TransitionNav::Rollback)
+        );
+        assert_eq!(
+            transition_nav_action(false, 0.0, true),
+            Some(TransitionNav::RollbackForward)
+        );
+        assert_eq!(transition_nav_action(false, 0.0, false), None);
+    }
+
+    #[test]
     fn click_finishes_rule() {
         assert!(click_finishes(true));
         assert!(!click_finishes(false));
+        assert!(caption_visibility_after_h(false));
+        assert!(!caption_visibility_after_h(true));
     }
 
     #[test]
