@@ -773,11 +773,13 @@ enum Intent {
 }
 
 fn open_title(store: &Store) -> Menu {
-    let has_any = !store.list_slots().is_empty();
+    let has_manual = !store.list_slots().is_empty();
+    // Continue uses the same source as latest_slot: manual 1..60 + auto + quick.
+    let has_continue = store.latest_slot().is_some();
     Menu::Title {
         selected: 0,
-        has_continue: has_any,
-        has_load: has_any,
+        has_continue,
+        has_load: has_manual,
     }
 }
 
@@ -6916,5 +6918,81 @@ mod tests {
             "legacy PNG thumbnail decodes"
         );
         assert!(decode_thumbnail_rgba(b"not an image").is_none());
+    }
+    #[test]
+    fn title_continue_is_visible_for_auto_or_quick_only_saves() {
+        use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
+        use vn_core::story::StoryState;
+        let mk = |preview: &str, timestamp: i64| SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: StoryState {
+                scene: "s".into(),
+                step: 0,
+                step_id: None,
+                variables: Default::default(),
+                visual: Default::default(),
+                backlog: Vec::new(),
+                pending: None,
+                pending_hotspots: None,
+                examine: None,
+                visited_hotspots: Default::default(),
+                finished: false,
+                stuck: None,
+            },
+            scene_title: "S".into(),
+            line_preview: Some(preview.into()),
+            timestamp,
+            thumbnail: None,
+        };
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-title-continue-{}-{nanos}", std::process::id()));
+        let store = Store::at(&dir, "t");
+        let empty = open_title(&store);
+        assert!(matches!(
+            empty,
+            Menu::Title {
+                has_continue: false,
+                has_load: false,
+                ..
+            }
+        ));
+
+        store.save_auto(&mk("auto", 10)).unwrap();
+        let menu = open_title(&store);
+        assert!(matches!(
+            menu,
+            Menu::Title {
+                has_continue: true,
+                has_load: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("auto")
+        );
+        assert_eq!(store.list_slots().len(), 0);
+
+        std::fs::remove_dir_all(&dir).ok();
+        let store = Store::at(&dir, "t");
+        store.save_quick(&mk("quick", 20)).unwrap();
+        let menu = open_title(&store);
+        assert!(matches!(
+            menu,
+            Menu::Title {
+                has_continue: true,
+                has_load: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            store.latest_slot().unwrap().1.line_preview.as_deref(),
+            Some("quick")
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
