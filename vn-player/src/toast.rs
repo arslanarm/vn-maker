@@ -63,7 +63,7 @@ impl ToastQueue {
     /// Advance timers in game time. `shorten` caps an achievement toast's
     /// remaining time to `short` (skip/Ctrl); normal toasts keep full time.
     pub fn tick(&mut self, now: f64, seconds: f64, short: f64, shorten: bool) {
-        if self.current.as_ref().is_some_and(|t| now >= self.deadline) {
+        if self.current.as_ref().is_some_and(|_| now >= self.deadline) {
             self.current = None;
         }
         // New normal replaces the currently shown normal immediately.
