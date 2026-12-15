@@ -1,4 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+async function expectProblemRowGeometry(row: Locator) {
+  const badge = row.locator(".badge");
+  const message = row.locator(".issue-message");
+  const source = row.locator(".issue-source");
+  const [badgeBox, messageBox, sourceBox] = await Promise.all([
+    badge.boundingBox(),
+    message.boundingBox(),
+    source.boundingBox(),
+  ]);
+  expect(badgeBox).not.toBeNull();
+  expect(messageBox).not.toBeNull();
+  expect(sourceBox).not.toBeNull();
+  expect(badgeBox!.width).toBeLessThan(messageBox!.width);
+  expect(messageBox!.x).toBeGreaterThan(badgeBox!.x + badgeBox!.width - 1);
+  expect(sourceBox!.x).toBeGreaterThan(messageBox!.x + messageBox!.width - 1);
+  expect(Math.abs(messageBox!.y - badgeBox!.y)).toBeLessThan(12);
+  expect(Math.abs(sourceBox!.y - badgeBox!.y)).toBeLessThan(12);
+}
 
 test("screens.json loads in the mock, validation reports broken jukebox asset and clears after fix", async ({ page }) => {
   await page.goto("/");
@@ -48,6 +67,43 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
   const issue = page.locator(".issue-row", { hasText: "assets/audio/missing.ogg" });
   await expect(issue).toBeVisible();
   await expect(issue.locator(".issue-source")).toHaveText("Screens");
+  await expectProblemRowGeometry(issue);
+
+  const originalTheme = await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => {
+          snapshot: { theme: Record<string, unknown> | null };
+          updateTheme: (theme: Record<string, unknown>) => void;
+        };
+      };
+    }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = state.snapshot.theme!;
+    const dialogue = theme.dialogue as { box: Record<string, unknown> };
+    state.updateTheme({
+      ...theme,
+      dialogue: {
+        ...dialogue,
+        box: { ...dialogue.box, image: "assets/images/missing_theme.png" },
+      },
+    });
+    return theme;
+  });
+  const themeIssue = page.locator(".issue-row", { hasText: "missing_theme.png" });
+  await expect(themeIssue).toBeVisible();
+  await expect(themeIssue.locator(".issue-source")).toHaveText("Theme");
+  await expectProblemRowGeometry(themeIssue);
+  await page.evaluate((theme) => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => { updateTheme: (theme: Record<string, unknown>) => void };
+      };
+    }).__VN_EDITOR_STORE__;
+    store.getState().updateTheme(theme);
+  }, originalTheme);
+  await expect(themeIssue).toHaveCount(0);
+
   // Clicking a screens issue is a no-op until the Content forms land.
   await issue.click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();

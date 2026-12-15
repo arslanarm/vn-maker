@@ -298,7 +298,13 @@ export function createEditorStore(api: EditorApi) {
           screens: snapshot.screens,
         });
         const current = get().snapshot;
-        if (!current || current.project !== snapshot.project) return;
+        if (
+          !current ||
+          current.project !== snapshot.project ||
+          current.screens !== snapshot.screens
+        ) {
+          return;
+        }
         set({
           snapshot: {
             ...current,

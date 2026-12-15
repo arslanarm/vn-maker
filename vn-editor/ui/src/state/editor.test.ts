@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EditorApi, ProjectSnapshot } from "../api/types";
+import type { EditorApi, ProjectSnapshot, ValidationReport } from "../api/types";
 import { createEditorStore } from "./editor";
 
 const snapshot: ProjectSnapshot = {
@@ -272,6 +272,61 @@ describe("save before export", () => {
     store.getState().setScreens(null);
     expect(store.getState().getScreens()).toBeNull();
     expect(store.getState().snapshot?.screens).toBeNull();
+  });
+
+  it("drops a stale screens validation result after newer screens validation", async () => {
+    const client = api();
+    const staleIssue = {
+      severity: "error" as const,
+      kind: "screens_invalid" as const,
+      field: "jukebox.tracks[0].asset",
+      message: "stale missing jukebox asset",
+      params: { reason: "missing_asset", asset: "assets/audio/old.ogg" },
+    };
+    const freshIssue = {
+      severity: "error" as const,
+      kind: "screens_invalid" as const,
+      field: "help.sections[0].title",
+      message: "fresh screens issue",
+      params: {},
+    };
+    let resolveStale!: (report: ValidationReport) => void;
+    let calls = 0;
+    client.validateProject = vi.fn((): Promise<ValidationReport> => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<ValidationReport>((resolve) => {
+          resolveStale = resolve;
+        });
+      }
+      return Promise.resolve({
+        issues: [],
+        theme_issues: [],
+        screens_issues: [freshIssue],
+        runtime_stuck: null,
+      });
+    });
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    const stale = store.getState().validateNow();
+    store.getState().setScreens({
+      screens_version: 1,
+      help: [{ id: "h", title: "Help", rows: [] }],
+    });
+    await store.getState().validateNow();
+    expect(
+      store.getState().snapshot!.issues.some((item) => item.message === "fresh screens issue"),
+    ).toBe(true);
+    resolveStale({
+      issues: [],
+      theme_issues: [],
+      screens_issues: [staleIssue],
+      runtime_stuck: null,
+    });
+    await stale;
+    const messages = store.getState().snapshot!.issues.map((item) => item.message);
+    expect(messages).toContain("fresh screens issue");
+    expect(messages).not.toContain("stale missing jukebox asset");
   });
 
   it("keeps validation screens issues and makes clicking them a no-op", async () => {
