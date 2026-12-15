@@ -111,3 +111,38 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   await expect(focused).toContainText("missing_e2e.ogg");
   await expect(focused.locator(".screens-issue")).toContainText("missing_e2e.ogg");
 });
+
+test("deleting a referenced achievement clears the jukebox requires_achievement", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+
+  const track = page.locator('[data-screens-field="jukebox.tracks[1]"]');
+  const select = track.getByLabel("Requires achievement");
+  await expect(select).toHaveValue("rooftop_talk");
+
+  const achievement = page.locator('[data-screens-field="achievements[0]"]');
+  await expect(achievement).toContainText("1 track will no longer need this achievement.");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("1 track will no longer need this achievement.");
+    await dialog.accept();
+  });
+  await achievement.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.locator('[data-screens-field="achievements[0]"]')).not.toContainText("rooftop_talk");
+  await expect(select).toHaveValue("");
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const store = (window as unknown as {
+          __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string }> } } };
+        }).__VN_EDITOR_STORE__;
+        return store.getState().snapshot.issues.filter((issue) => issue.kind.startsWith("screens_")).length;
+      }),
+    )
+    .toBe(0);
+  await page.getByRole("button", { name: /Problems/ }).click();
+  await expect(page.locator(".problems-tabs").getByRole("button", { name: /^Screens/ })).toContainText("0");
+});

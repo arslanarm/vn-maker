@@ -324,9 +324,28 @@ export function updateAchievement(
   );
   return { ...next, achievements };
 }
+/// Number of jukebox tracks unlocked by the achievement with this id.
+export function achievementReferenceCount(screens: Screens, achievementId: string): number {
+  return (screens.jukebox?.tracks ?? []).filter(
+    (track) => track.requires_achievement === achievementId,
+  ).length;
+}
+
+/// Remove an achievement and clear `requires_achievement` on every jukebox
+/// track that referenced it (one atomic store update, no dangling ids).
 export function removeAchievement(screens: Screens, index: number): Screens {
   const next = base(screens);
-  return { ...next, achievements: (next.achievements ?? []).filter((_, i) => i !== index) };
+  const removed = next.achievements?.[index];
+  const tracks = (next.jukebox?.tracks ?? []).map((track) =>
+    removed && track.requires_achievement === removed.id
+      ? { ...track, requires_achievement: null }
+      : track,
+  );
+  return {
+    ...next,
+    achievements: (next.achievements ?? []).filter((_, i) => i !== index),
+    jukebox: { ...next.jukebox, tracks },
+  };
 }
 export function moveAchievement(screens: Screens, from: number, to: number): Screens {
   const next = base(screens);

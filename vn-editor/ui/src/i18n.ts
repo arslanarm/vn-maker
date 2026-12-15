@@ -952,6 +952,7 @@ export const en = {
   "screens.extra.achievements": "Achievements",
   "screens.extra.credits": "Credits",
   "screens.emptyExtras": "All Extras collections are empty, so Extras is hidden in the game.",
+  "screens.deleteAchievementConfirm": "Delete this achievement?",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1912,6 +1913,7 @@ export const ru: Record<MessageKey, string> = {
   "screens.extra.achievements": "Достижения",
   "screens.extra.credits": "Титры",
   "screens.emptyExtras": "Все разделы «Экстра» пусты, поэтому в игре он скрыт.",
+  "screens.deleteAchievementConfirm": "Удалить это достижение?",
 };
 
 const enPlural = {
@@ -1927,6 +1929,10 @@ const enPlural = {
   "scene.pageCount": { one: "{count} page", other: "{count} pages" },
   "scene.lineCount": { one: "{count} line", other: "{count} lines" },
   "issues.count": { one: "{count} issue", other: "{count} issues" },
+  "screens.deleteAchievementRefs": {
+    one: "{count} track will no longer need this achievement.",
+    other: "{count} tracks will no longer need this achievement.",
+  },
 } as const;
 
 const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
@@ -1983,6 +1989,12 @@ const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
     few: "{count} замечания",
     many: "{count} замечаний",
     other: "{count} замечания",
+  },
+  "screens.deleteAchievementRefs": {
+    one: "{count} трек больше не будет требовать это достижение.",
+    few: "{count} трека больше не будут требовать это достижение.",
+    many: "{count} треков больше не будут требовать это достижение.",
+    other: "{count} трека больше не будут требовать это достижение.",
   },
 };
 
