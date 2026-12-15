@@ -8,6 +8,7 @@ import { FontsEditor } from "../components/FontsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
+import { ChromeOptionButtons, DecorationList } from "./DesignBlocks";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -29,6 +30,18 @@ function isAudioPath(path: string): boolean {
   );
 }
 
+
+function decorationRoot(group: ThemeGroupId): string | null {
+  if (group === "title") return "title.decorations";
+  if (group === "menus") return "menus.chrome.decorations";
+  return null;
+}
+
+function fieldsForGroup(fields: string[], group: ThemeGroupId): string[] {
+  const root = decorationRoot(group);
+  if (!root) return fields;
+  return fields.filter((path) => path !== root && !path.startsWith(root + "."));
+}
 
 export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
@@ -188,7 +201,7 @@ export function ThemeScreen() {
                     )}
                     {fields.some((field) => !field.startsWith("inserts.")) && (
                       <GroupFields
-                        paths={fields.filter((field) => !field.startsWith("inserts."))}
+                        paths={fieldsForGroup(fields, group.id).filter((field) => !field.startsWith("inserts."))}
                         ctx={ctx}
                       />
                     )}
@@ -196,10 +209,24 @@ export function ThemeScreen() {
                 ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
-                    <GroupFields paths={fields} ctx={ctx} />
+                    <GroupFields paths={fieldsForGroup(fields, group.id)} ctx={ctx} />
                   </>
                 ) : (
-                  <GroupFields paths={fields} ctx={ctx} />
+                  <GroupFields paths={fieldsForGroup(fields, group.id)} ctx={ctx} />
+                )}
+                {decorationRoot(group.id) && (
+                  <DecorationList
+                    path={decorationRoot(group.id)!}
+                    items={(getPath(theme, decorationRoot(group.id)!) as any[] | undefined) ?? []}
+                    onChange={(next) => change(decorationRoot(group.id)!, next)}
+                    onReset={() => reset(decorationRoot(group.id)!)}
+                  />
+                )}
+                {group.id === "menus" && (
+                  <ChromeOptionButtons
+                    chrome={(theme.menus?.chrome as Record<string, any> | undefined) ?? {}}
+                    onChange={(next) => change("menus.chrome", next)}
+                  />
                 )}
                 <button
                   type="button"

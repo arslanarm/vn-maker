@@ -1,0 +1,134 @@
+import { t } from "../i18n";
+import { addDecoration, moveDecoration, removeDecoration, type DecorationValue } from "../theme/blockForms";
+
+export function DecorationList({
+  path,
+  items,
+  onChange,
+  onReset,
+}: {
+  path: string;
+  items: DecorationValue[];
+  onChange: (next: DecorationValue[]) => void;
+  onReset: () => void;
+}) {
+  const set = (index: number, patch: Partial<DecorationValue>) => {
+    onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  };
+  return (
+    <div className="theme-subgroup" data-design-block="decorations" data-theme-path={path}>
+      <div className="row spread">
+        <strong>{t("design.decorations")}</strong>
+        <div className="row">
+          <button type="button" className="small" onClick={() => onChange(addDecoration(items))}>
+            {t("design.addDecoration")}
+          </button>
+          <button type="button" className="small" onClick={onReset}>{t("common.resetSection")}</button>
+        </div>
+      </div>
+      {items.map((item, index) => (
+        <div key={index} className="theme-subgroup" data-decoration-index={index}>
+          <div className="row spread">
+            <span>#{index + 1}</span>
+            <div className="row">
+              <button type="button" className="icon" disabled={index === 0} onClick={() => onChange(moveDecoration(items, index, -1))}>↑</button>
+              <button type="button" className="icon" disabled={index === items.length - 1} onClick={() => onChange(moveDecoration(items, index, 1))}>↓</button>
+              <button type="button" className="icon danger" title={t("common.remove")} onClick={() => onChange(removeDecoration(items, index))}>×</button>
+            </div>
+          </div>
+          <label className="theme-field">
+            <span>{t("design.dImage")}</span>
+            <input value={item.image ?? ""} placeholder="assets/images/..." onChange={(e) => set(index, { image: e.target.value || null })} />
+          </label>
+          <label className="theme-field">
+            <span>{t("design.dColor")}</span>
+            <div className="row">
+              <input type="color" value={item.color ?? "#000000"} onChange={(e) => set(index, { color: e.target.value })} />
+              <button type="button" className="small" onClick={() => set(index, { color: null })}>{t("design.clear")}</button>
+            </div>
+          </label>
+          <label className="theme-field">
+            <span>{t("design.dAnchor")}</span>
+            <select value={item.anchor} onChange={(e) => set(index, { anchor: e.target.value })}>
+              {["center", "top_left", "top", "top_right", "left", "right", "bottom_left", "bottom", "bottom_right"].map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <label className="theme-field">
+            <span>X / Y</span>
+            <div className="theme-composite-row">
+              <input type="number" step={0.01} value={item.position.x} onChange={(e) => set(index, { position: { ...item.position, x: Number(e.target.value) } })} />
+              <input type="number" step={0.01} value={item.position.y} onChange={(e) => set(index, { position: { ...item.position, y: Number(e.target.value) } })} />
+            </div>
+          </label>
+          <label className="theme-field">
+            <span>{t("design.dSize")}</span>
+            <div className="theme-composite-row">
+              <input type="number" value={item.width} onChange={(e) => set(index, { width: Number(e.target.value) })} />
+              <input type="number" value={item.height} onChange={(e) => set(index, { height: Number(e.target.value) })} />
+            </div>
+          </label>
+          <label className="theme-field">
+            <span>{t("theme.opacity")}</span>
+            <input type="number" min={0} max={1} step={0.01} value={item.opacity} onChange={(e) => set(index, { opacity: Number(e.target.value) })} />
+          </label>
+          <label className="theme-field">
+            <span>{t("design.dLayer")}</span>
+            <select value={item.layer} onChange={(e) => set(index, { layer: e.target.value })}>
+              {["back", "front"].map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          </label>
+          <label className="theme-field">
+            <span>{t("design.dSlice")}</span>
+            <input type="checkbox" checked={item.slice != null} onChange={(e) => set(index, { slice: e.target.checked ? { left: 0, right: 0, top: 0, bottom: 0, scale: 1 } : null })} />
+          </label>
+          {item.slice && (
+            <div className="theme-composite-row">
+              {(["left", "right", "top", "bottom"] as const).map((side) => (
+                <label key={side} className="theme-axis">
+                  <span>{side}</span>
+                  <input type="number" min={0} value={item.slice![side]} onChange={(e) => set(index, { slice: { ...item.slice!, [side]: Math.max(0, Math.round(Number(e.target.value))) } })} />
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const CHROME_OPTION_DEFAULTS: Record<string, unknown> = {
+  watermark: { position: { x: 0.5, y: 0.5 }, width: 420, opacity: 0.07 },
+  side_tab: { label_key: "menu.tab", side: "right", width: 34 },
+  close_button: { position: { x: 0.96, y: 0.06 }, label_key: "menu.close" },
+};
+
+export function ChromeOptionButtons({
+  chrome,
+  onChange,
+}: {
+  chrome: Record<string, any>;
+  onChange: (next: Record<string, any>) => void;
+}) {
+  return (
+    <div className="row" data-design-block="chrome-options">
+      {(["watermark", "side_tab", "close_button"] as const).map((key) => {
+        const present = chrome[key] != null;
+        return (
+          <button
+            key={key}
+            type="button"
+            className="small"
+            onClick={() =>
+              onChange({ ...chrome, [key]: present ? null : structuredClone(CHROME_OPTION_DEFAULTS[key]) })
+            }
+          >
+            {present ? t("design.removeOptional", { name: key }) : t("design.addOptional", { name: key })}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
