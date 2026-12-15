@@ -54,9 +54,23 @@ describe("previewErrorInfo", () => {
       previewErrorInfo("theme has 1 blocking problem(s): title.decorations[0].position.y must be between 0 and 1 (got -0.3)."),
     ).toMatchObject({ message: expect.stringMatching(/Theme has problems/), openProblems: true, source: "theme" });
     expect(
-      previewErrorInfo("cannot pack the preview: project has 2 blocking issue(s): scene x is unreachable"),
+      previewErrorInfo("project has 2 blocking problem(s): scene x is unreachable"),
     ).toMatchObject({ message: expect.stringMatching(/Project has problems/), openProblems: true, source: "project" });
-    expect(previewErrorInfo("screens.json: duplicate id").message).toMatch(/Screens have problems/);
+    expect(previewErrorInfo("screens has 1 blocking problem(s): duplicate id")).toMatchObject({
+      message: expect.stringMatching(/Screens have problems/),
+      openProblems: true,
+      source: "screens",
+    });
+    expect(previewErrorInfo("theme.json: unknown field `foo` at line 3")).toEqual({
+      message: "theme.json: unknown field `foo` at line 3",
+      openProblems: false,
+      source: null,
+    });
+    expect(previewErrorInfo("screens.json: unknown field `bar` at line 3")).toEqual({
+      message: "screens.json: unknown field `bar` at line 3",
+      openProblems: false,
+      source: null,
+    });
   });
 
   it("classifies structured validator issues for project, theme and screens", () => {
@@ -93,7 +107,7 @@ describe("previewErrorInfo", () => {
     setCurrentLocale("ru");
     expect(previewErrorInfo({ code: "validation", issues: [{ kind: "theme_value", message: "bad" }] }).message)
       .toBe("В теме есть проблемы — откройте «Проблемы», чтобы исправить их.");
-    expect(previewErrorInfo("screens.json: broken").message).toBe(
+    expect(previewErrorInfo("screens has 1 blocking problem(s): broken").message).toBe(
       "В экранах есть проблемы — откройте «Проблемы», чтобы исправить их.",
     );
     setCurrentLocale("en");

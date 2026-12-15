@@ -130,7 +130,9 @@ function collect(value: unknown, out: CollectedError, depth: number): void {
   if (record.cause !== undefined) collect(record.cause, out, depth + 1);
 }
 
-const VALIDATION_MESSAGE = /(?:blocking (?:issue|problem)\(s\)|project has \d+ blocking|in bundle:|theme\.json|screens\.json|validation failed|invalid (?:project|theme|screens) snapshot)/i;
+// Only host/preview validation shapes. A bare `theme.json: ...` can also be a
+// project open/save error, so it must keep its original message.
+const VALIDATION_MESSAGE = /blocking problem\(s\)/i;
 
 function sourceFromIssues(issues: Record<string, unknown>[]): PreviewErrorSource | null {
   let theme = false;

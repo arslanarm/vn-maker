@@ -25,12 +25,14 @@ export function PreviewErrorNotice({
 }) {
   useI18n();
   const setTab = useEditor((state) => state.setTab);
+  const hasSnapshot = useEditor((state) => state.snapshot !== null);
   const info = previewErrorInfo(error);
+  const showProblems = hasSnapshot && (info.openProblems || forceProblems);
   const text = prefixKey ? t(prefixKey, { message: info.message }) : info.message;
   return (
     <div className={className} role={role} data-testid={testId}>
       <span>{text}</span>
-      {(info.openProblems || forceProblems) && (
+      {showProblems && (
         <>
           {" "}
           <a

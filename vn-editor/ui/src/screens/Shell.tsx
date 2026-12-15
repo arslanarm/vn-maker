@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
-import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { useEditor } from "../store";
@@ -36,6 +35,7 @@ export function Shell() {
     saving,
     error,
     errorProblems,
+    errorPreviewSource,
     notice,
     setTab,
     setSceneView,
@@ -76,6 +76,9 @@ export function Shell() {
   }, [setTab]);
 
   if (!snapshot) return null;
+  const errorText = errorPreviewSource
+    ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
+    : error;
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
   const allIssues = [...snapshot.issues, ...runtimeIssues];
@@ -109,16 +112,25 @@ export function Shell() {
       </header>
 
       {error ? (
-        <PreviewErrorNotice
-          error={error}
-          prefixKey={null}
-          role="status"
-          className="error"
-          forceProblems={errorProblems}
-        >
-          {" "}
+        <div className="error" role="status">
+          {errorText}
+          {errorProblems && (
+            <>
+              {" "}
+              <a
+                href="#problems"
+                className="link"
+                onClick={(event) => {
+                  event.preventDefault();
+                  setTab("problems");
+                }}
+              >
+                {t("preview.openProblems")}
+              </a>
+            </>
+          )}{" "}
           <button onClick={clearNotices}>{t("common.dismiss")}</button>
-        </PreviewErrorNotice>
+        </div>
       ) : notice ? (
         <div className="notice" role="status">
           {notice}{" "}
