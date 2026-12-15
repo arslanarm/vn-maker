@@ -7019,11 +7019,20 @@ fn draw_settings(
         theme.menus.button.text.font,
         vn_core::theme::FontRole::Ui,
     );
-    let label_size = layout.font_size(22.0);
-    let value_size = layout.font_size(20.0);
     for index in 0..SETTINGS_COUNT {
         let label = &labels[index];
         let row = rows[index];
+        let compact = row.h < layout.h(56.0);
+        let label_size = if compact {
+            layout.font_size(22.0).min((row.h * 0.40).max(10.0) as u16)
+        } else {
+            layout.font_size(22.0)
+        };
+        let value_size = if compact {
+            layout.font_size(20.0).min((row.h * 0.34).max(9.0) as u16)
+        } else {
+            layout.font_size(20.0)
+        };
         let is_selected = index == selected;
         let state = if is_selected {
             ButtonState::Hover
@@ -7052,7 +7061,12 @@ fn draw_settings(
             continue;
         }
         let label_x = row.x + layout.w(18.0);
-        let label_y = row.y + layout.h(28.0).min(row.h * 0.46);
+        let pad_top = if compact {
+            (row.h * 0.12).max(2.0)
+        } else {
+            layout.h(6.0)
+        };
+        let label_y = row.y + pad_top + label_size as f32 * 0.8;
         draw_text_ex(
             label,
             label_x,

@@ -184,11 +184,22 @@ pub fn slider_geometry(
 ) -> SliderGeometry {
     let f = fraction.clamp(0.0, 1.0) as f32;
     let pad = layout.w(18.0 + style.padding);
+    let compact = row.h < layout.h(56.0);
+    let track_h = if compact {
+        layout.h(style.track_height).min((row.h * 0.14).max(2.0))
+    } else {
+        layout.h(style.track_height).max(1.0)
+    };
+    let bottom = if compact {
+        row.h * 0.16
+    } else {
+        layout.h(20.0 + style.padding)
+    };
     let track = Area {
         x: row.x + pad,
-        y: row.y + row.h - layout.h(20.0 + style.padding),
+        y: row.y + row.h - bottom - track_h,
         w: (row.w - pad * 2.0).max(1.0),
-        h: layout.h(style.track_height).max(1.0),
+        h: track_h,
     };
     let fill = Area {
         x: track.x,
@@ -196,7 +207,10 @@ pub fn slider_geometry(
         w: track.w * f,
         h: track.h,
     };
-    let knob_size = layout.w((style.knob_size + style.padding * 2.0).max(1.0));
+    let mut knob_size = layout.w((style.knob_size + style.padding * 2.0).max(1.0));
+    if compact {
+        knob_size = knob_size.min((row.h * 0.34).max(4.0));
+    }
     let knob_center = (track.x + track.w * f, track.y + track.h * 0.5);
     let knob = Area {
         x: knob_center.0 - knob_size * 0.5,
