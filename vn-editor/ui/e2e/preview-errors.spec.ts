@@ -47,6 +47,6 @@ test("preview validation errors show a plain message and open Problems", async (
   const screenError = page.getByTestId("screen-preview-error");
   await expect(screenError).toContainText("Theme has problems", { timeout: 5000 });
   await expect(screenError).not.toContainText("[object Object]");
-  await screenError.getByRole("button", { name: "Open Problems" }).click();
+  await screenError.getByRole("link", { name: "Open Problems" }).click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
 });

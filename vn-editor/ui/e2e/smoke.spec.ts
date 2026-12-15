@@ -70,7 +70,7 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
   const status = page.locator(".error[role=\"status\"]");
   await expect(status).toContainText(/Project has problems/i);
   await expect(status).not.toContainText("[object Object]");
-  await status.getByRole("button", { name: "Open Problems" }).click();
+  await status.getByRole("link", { name: "Open Problems" }).click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
 });
 
