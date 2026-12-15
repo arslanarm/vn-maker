@@ -357,6 +357,25 @@ describe("save before export", () => {
     expect(store.getState().preview?.mock).toBe(true);
   });
 
+  it("patchScreens updates the unsaved snapshot seen by live previews", async () => {
+    const client = api();
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    store.getState().setScreens({
+      screens_version: 1,
+      help: [{ id: "h", title: "Help", rows: [{ keys: "H", action: "Old" }] }],
+    });
+    const before = store.getState().snapshot;
+    store.getState().patchScreens((screens) => ({
+      ...screens,
+      help: [{ id: "h", title: "Help", rows: [{ keys: "H", action: "Edited" }] }],
+    }));
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().snapshot).not.toBe(before);
+    expect(store.getState().getScreens()?.help?.[0].rows?.[0].action).toBe("Edited");
+    expect(client.projectSave).not.toHaveBeenCalled();
+  });
+
   it("keeps validation screens issues and opens the Content form on click", async () => {
     const client = api();
     client.validateProject = vi.fn(async () => ({
