@@ -453,9 +453,14 @@ async fn run_loaded(
 
         let capture_now = ui.capture_game_frame;
         let achievement_now = ui.achievement_toasts.current().map(|t| {
+            let text = theme
+                .strings
+                .toasts
+                .achievement
+                .replace("{title}", &t.title);
             (
                 (
-                    t.title.clone(),
+                    text,
                     get_time() + ui.achievement_toasts.remaining(get_time()),
                 ),
                 t.icon.as_deref(),

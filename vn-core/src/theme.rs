@@ -2698,6 +2698,7 @@ pub struct ToastStrings {
     pub no_saved_game: String,
     pub saved_slot: String,
     pub empty_slot: String,
+    pub achievement: String,
 }
 
 impl Default for ToastStrings {
@@ -2709,6 +2710,7 @@ impl Default for ToastStrings {
             no_saved_game: "No saved game yet".into(),
             saved_slot: "Saved to slot {slot}".into(),
             empty_slot: "Slot {slot} is empty".into(),
+            achievement: "Achievement unlocked: {title}".into(),
         }
     }
 }
@@ -4188,6 +4190,7 @@ impl<'a> Validator<'a> {
             ("toasts.no_saved_game", &strings.toasts.no_saved_game),
             ("toasts.saved_slot", &strings.toasts.saved_slot),
             ("toasts.empty_slot", &strings.toasts.empty_slot),
+            ("toasts.achievement", &strings.toasts.achievement),
             ("title.subtitle", &strings.title.subtitle),
             ("hints.backlog", &strings.hints.backlog),
             ("hints.save", &strings.hints.save),
