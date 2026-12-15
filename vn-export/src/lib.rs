@@ -108,6 +108,7 @@ pub fn pack_project_with(
         for (path, text) in project.to_files().map_err(BundleError::from)? {
             files.insert(path, text.into_bytes());
         }
+        rewrite_screens_audio_paths(&mut files, &renamed)?;
     }
 
     let theme = match files.get(vn_core::theme::THEME_FILE) {
@@ -228,6 +229,36 @@ fn transcode_mp3s(
         renamed.insert(path, target);
     }
     Ok(renamed)
+}
+
+/// Rewrite `screens.json` Jukebox track paths from `.mp3` to the transcoded `.ogg`
+/// so validation sees the packed asset and the player plays the converted file.
+fn rewrite_screens_audio_paths(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    renamed: &BTreeMap<String, String>,
+) -> Result<(), BundleError> {
+    let Some(bytes) = files.get(vn_core::screens::SCREENS_FILE) else {
+        return Ok(());
+    };
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        BundleError::Screens(vn_core::FormatError::Parse {
+            path: vn_core::screens::SCREENS_FILE.into(),
+            message: "screens.json is not valid UTF-8".into(),
+        })
+    })?;
+    let mut screens = vn_core::screens::Screens::from_json(text).map_err(BundleError::Screens)?;
+    let mut changed = false;
+    for track in &mut screens.jukebox.tracks {
+        if let Some(new) = renamed.get(&track.asset) {
+            track.asset = new.clone();
+            changed = true;
+        }
+    }
+    if changed {
+        let out = screens.to_json().map_err(BundleError::Screens)?;
+        files.insert(vn_core::screens::SCREENS_FILE.into(), out.into_bytes());
+    }
+    Ok(())
 }
 
 /// Rewrite `music`/`sound` step asset paths from `.mp3` to the transcoded `.ogg`.

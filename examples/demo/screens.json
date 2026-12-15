@@ -1,5 +1,84 @@
 {
   "screens_version": 1,
+  "splash": [
+    {
+      "id": "studio",
+      "text": "VN-Maker представляет\n«Крыша»",
+      "click_to_continue": true,
+      "duration_ms": 0
+    }
+  ],
+  "help": [
+    {
+      "id": "keys",
+      "title": "Клавиши",
+      "rows": [
+        {
+          "keys": "Пробел / Enter / клик",
+          "action": "Продвинуть диалог"
+        },
+        {
+          "keys": "PgUp / PgDn",
+          "action": "Откат и возврат вперёд"
+        },
+        {
+          "keys": "F5 / F9",
+          "action": "Быстрое сохранение и загрузка"
+        },
+        {
+          "keys": "Esc / правая кнопка",
+          "action": "Пауза и меню"
+        }
+      ]
+    },
+    {
+      "id": "tips",
+      "title": "Советы",
+      "rows": [
+        {
+          "keys": "H",
+          "action": "Скрыть интерфейс"
+        },
+        {
+          "keys": "Ctrl",
+          "action": "Пропуск прочитанного"
+        },
+        {
+          "keys": "Колесо мыши",
+          "action": "Прокрутка истории"
+        },
+        {
+          "keys": "Tab / стрелки",
+          "action": "Навигация по меню"
+        }
+      ]
+    }
+  ],
+  "credits": [
+    {
+      "id": "main",
+      "title": "Крыша",
+      "sections": [
+        {
+          "heading": "История",
+          "body": "Небольшая визуальная новелла о разговоре на крыше."
+        },
+        {
+          "heading": "Графика и текст",
+          "body": "Демонстрационные материалы VN-Maker."
+        },
+        {
+          "heading": "Музыка и звуки",
+          "body": "CC0-записи из комплекта примера."
+        }
+      ]
+    }
+  ],
+  "extras_order": [
+    "jukebox",
+    "achievements",
+    "credits"
+  ],
   "achievements": [
     {
       "id": "rooftop_talk",
@@ -46,5 +125,23 @@
         ]
       }
     }
-  ]
+  ],
+  "jukebox": {
+    "tracks": [
+      {
+        "id": "crystal_cave",
+        "title": "Crystal Cave",
+        "asset": "assets/audio/theme.ogg",
+        "loop": true,
+        "requires_achievement": null
+      },
+      {
+        "id": "completion_sound",
+        "title": "Completion Sound",
+        "asset": "assets/audio/chime.mp3",
+        "loop": false,
+        "requires_achievement": "rooftop_talk"
+      }
+    ]
+  }
 }

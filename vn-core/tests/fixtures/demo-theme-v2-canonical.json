@@ -1,5 +1,5 @@
 {
-  "theme_version": 2,
+  "theme_version": 3,
   "choices": {
     "button": {
       "hover": {
@@ -149,6 +149,51 @@
     "divider": {
       "opacity": 0.7,
       "width": 2.0
+    },
+    "jukebox": {
+      "now_playing_style": {
+        "color": "#ffcf8a"
+      },
+      "progress": {
+        "fill_color": "#ffcf8a",
+        "knob_color": "#fbe8d0",
+        "knob_size": 16.0,
+        "track_color": "#3a1e2a"
+      },
+      "transport_style": {
+        "disabled": {
+          "border": {
+            "color": "#5a3a44"
+          },
+          "color": "#2a1420"
+        },
+        "hover": {
+          "border": {
+            "color": "#ffcf8a"
+          },
+          "color": "#6a3a2a"
+        },
+        "normal": {
+          "border": {
+            "color": "#8a5a6a"
+          },
+          "color": "#3a1e2a"
+        },
+        "pressed": {
+          "border": {
+            "color": "#ffcf8a"
+          },
+          "color": "#4a2a1e"
+        },
+        "sounds": {
+          "click": "assets/audio/ui_click.ogg"
+        },
+        "text": {
+          "color": "#fbe8d0",
+          "size": 18.0
+        },
+        "variant": "box"
+      }
     },
     "tabs": {
       "gap": 14.0,
@@ -390,6 +435,13 @@
       "empty_slot": "— пусто —",
       "extras": "Экстра",
       "help": "Справка",
+      "jukebox": "Музыка",
+      "jukebox_loop": "Повтор",
+      "jukebox_next": "Вперёд",
+      "jukebox_now_playing": "Сейчас играет",
+      "jukebox_play": "Играть",
+      "jukebox_prev": "Назад",
+      "jukebox_stop": "Стоп",
       "load": "Загрузить",
       "new_game": "Новая игра",
       "quit": "Выход",
