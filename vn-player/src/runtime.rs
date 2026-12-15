@@ -19,7 +19,6 @@ use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
 use macroquad::prelude::*;
-use macroquad::texture::get_screen_data;
 use vn_core::bundle::{Bundle, FONT_PATH};
 use vn_core::save::{Persistent, SaveSlot, Settings};
 use vn_core::story::{BacklogLine, ChoiceView, Event, Story};
@@ -236,6 +235,8 @@ async fn run_loaded(
     loop {
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
+        macroquad::text::flush_pending_texture_deletes();
+        CAPTURE_RETIRED.with(|retired| drop(retired.borrow_mut().flush_next_frame()));
         let dt = get_frame_time();
         SKIP_ACTIVE.with(|c| {
             c.set(
@@ -784,7 +785,7 @@ mod web_screenshot {
 /// Capture the current frame (after all drawing for this frame, including
 /// transitions and menus) and save it natively or download it on web.
 fn capture_screenshot_file(_store: &Store) -> Result<ScreenshotOutcome, String> {
-    let screen = get_screen_data();
+    let screen = capture_screen_image();
     let png =
         screenshot::encode_screenshot_png(screen.width as u32, screen.height as u32, screen.bytes)?;
     let file_name = screenshot::screenshot_file_name(screenshot::now_millis());
@@ -3647,14 +3648,43 @@ fn flip_vertical(bytes: &[u8], width: usize, height: usize) -> Vec<u8> {
     out
 }
 
+thread_local! {
+    /// Persistent capture target for save/auto-save thumbnails. Using a kept
+    /// RenderTarget instead of macroquad's `get_screen_data()` (which allocates
+    /// a temporary texture and schedules its deletion at frame end) avoids the
+    /// web "glBindTexture called with an already deleted texture ID" warning
+    /// after a choice/auto-save.
+    static CAPTURE_RT: RefCell<Option<(u32, u32, RenderTarget)>> = const { RefCell::new(None) };
+    static CAPTURE_RETIRED: RefCell<crate::ui_blocks::DeferredDrop<RenderTarget>> =
+        RefCell::new(crate::ui_blocks::DeferredDrop::new());
+}
+
 /// Grab the current framebuffer and encode a small/large capped JPEG thumbnail.
+fn capture_screen_image() -> Image {
+    let w = screen_width().round().max(1.0) as u32;
+    let h = screen_height().round().max(1.0) as u32;
+    CAPTURE_RT.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let needs_new = slot.as_ref().is_none_or(|(sw, sh, _)| *sw != w || *sh != h);
+        if needs_new {
+            if let Some((_, _, old)) = slot.take() {
+                CAPTURE_RETIRED.with(|retired| retired.borrow_mut().retire(old));
+            }
+            *slot = Some((w, h, render_target(w, h)));
+        }
+        let rt = &slot.as_ref().unwrap().2;
+        rt.texture.grab_screen();
+        rt.texture.get_texture_data()
+    })
+}
+
 fn capture_thumbnail(size: Thumbnail) -> Option<Vec<u8>> {
     let large = match size {
         Thumbnail::Off => return None,
         Thumbnail::Small => false,
         Thumbnail::Large => true,
     };
-    let screen = get_screen_data();
+    let screen = capture_screen_image();
     let source_w = screen.width as u32;
     let source_h = screen.height as u32;
     if source_w == 0 || source_h == 0 {
@@ -8344,6 +8374,9 @@ fn draw_dialogue(
         );
     }
 
+    // Flush queued draws that may reference this font's old atlas texture
+    // before the first glyph draw can grow the atlas and delete the old
+    // texture (macroquad Atlas::texture does raw delete + recreate on growth).
     let base_color = theme_color(&dialog.text.color);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;

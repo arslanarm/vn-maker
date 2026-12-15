@@ -30,3 +30,6 @@ chelys-ogg = "0.0.3"                                # MIT
 skera = "0.10"                                      # MIT OR Apache-2.0
 read-fonts = "0.47"                                 # MIT OR Apache-2.0
 lewton = "0.10"                                     # MIT OR Apache-2.0 (tests)
+
+[patch.crates-io]
+macroquad = { path = "vendor/macroquad" }
