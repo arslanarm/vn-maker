@@ -130,6 +130,72 @@ describe("StepPreview", () => {
     );
   });
 
+  it("carries screens_json on hot-swap and reloads the iframe when screens change", async () => {
+    previewStill.mockImplementation(async (req: { generation?: string }) => ({
+      url: `/still/${req.generation}/player.html?still=1&audio=0`,
+      mock: false,
+    }));
+    useEditor.setState({ infoMock: false });
+    const oldScreens = {
+      screens_version: 1,
+      help: [{ id: "h", title: "Help", rows: [{ keys: "H", action: "Old help" }] }],
+    };
+    const newScreens = {
+      screens_version: 1,
+      help: [{ id: "h", title: "Help", rows: [{ keys: "H", action: "New help" }] }],
+    };
+    useEditor.setState({
+      snapshot: { project: projectFor("T"), theme: null, screens: oldScreens, assets: [], issues: [] },
+    });
+    await act(async () => {
+      root.render(createElement(StepPreview, { scene, step: scene.steps[0], stepIndex: 0 }));
+    });
+    await waitDebounce();
+    expect(previewStill).toHaveBeenCalledTimes(1);
+    const first = container.querySelector('iframe[data-testid="preview-frame"]') as HTMLIFrameElement;
+    const post = vi.spyOn(first.contentWindow!, "postMessage").mockImplementation(() => undefined);
+    await act(async () => {
+      first.dispatchEvent(new Event("load"));
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: first.contentWindow,
+          data: { type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: 8 * 1024 * 1024 },
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await act(async () => {
+      useEditor.setState({
+        snapshot: { project: projectFor("T-edited"), theme: null, screens: oldScreens, assets: [], issues: [] },
+      });
+    });
+    await waitDebounce();
+    expect(previewStill).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "swap_project",
+        screens_json: JSON.stringify(oldScreens),
+      }),
+      "*",
+    );
+    expect(first.getAttribute("src")).toContain("/still/");
+
+    await act(async () => {
+      useEditor.setState({
+        snapshot: { project: projectFor("T-edited"), theme: null, screens: newScreens, assets: [], issues: [] },
+      });
+    });
+    await waitDebounce();
+    expect(previewStill).toHaveBeenCalledTimes(2);
+    expect(previewStill).toHaveBeenLastCalledWith(
+      expect.objectContaining({ screens_json: JSON.stringify(newScreens) }),
+    );
+    const second = container.querySelector('iframe[data-slot="b"]') as HTMLIFrameElement;
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+  });
+
   it("swaps the already-loaded preloaded iframe without remounting or reloading it", async () => {
     previewStill.mockImplementation(async (req: { generation?: string }) => ({
       url: `/still/${req.generation}/player.html?still=1&audio=0`,

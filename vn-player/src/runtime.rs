@@ -4508,13 +4508,18 @@ fn apply_swap_request(
         crate::preview::report_error("Preview swap limit reached; reloading.");
         return false;
     }
-    let (new_project, new_theme) = match crate::preview::validate_swap(bundle, &request) {
-        Ok(value) => value,
-        Err(error) => {
-            crate::preview::report_error(&error);
-            return false;
-        }
-    };
+    let (new_project, new_theme, new_screens) =
+        match crate::preview::validate_swap(bundle, &request) {
+            Ok(value) => value,
+            Err(error) => {
+                crate::preview::report_error(&error);
+                return false;
+            }
+        };
+    if crate::preview::swap_changes_screens(bundle, new_screens.as_ref()) {
+        crate::preview::report_error("Preview screens changed; reloading.");
+        return false;
+    }
     let leaked = Box::leak(Box::new(new_project));
     let next_story = match Story::new(leaked) {
         Ok(story) => story.with_transition_defaults(&new_theme.transitions),

@@ -44,7 +44,6 @@ struct ActiveProject {
     root: PathBuf,
     project: Project,
     theme: Option<Theme>,
-    screens: Option<Screens>,
 }
 
 impl AppState {
@@ -254,7 +253,6 @@ pub fn project_create(
         root: root.clone(),
         project: snapshot.project.clone(),
         theme: snapshot.theme.clone(),
-        screens: snapshot.screens.clone(),
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
@@ -273,19 +271,12 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
     }
     let (project, theme, screens, assets) =
         project::read_project_dir(&root).map_err(CommandError::from)?;
-    let snapshot = project::snapshot(
-        &root,
-        project.clone(),
-        theme.clone(),
-        screens.clone(),
-        assets,
-    )
-    .map_err(CommandError::from)?;
+    let snapshot = project::snapshot(&root, project.clone(), theme.clone(), screens, assets)
+        .map_err(CommandError::from)?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
         project,
         theme,
-        screens,
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
@@ -306,7 +297,6 @@ pub fn project_save(
     if let Some(active) = active.as_mut() {
         active.project = project;
         active.theme = theme;
-        active.screens = screens;
     }
     remember(&root, &title);
     Ok(result)
