@@ -264,11 +264,11 @@ export function HotspotEditOverlay({
       className={`hotspot-edit-overlay${interactive ? " drawing" : ""}`}
       data-testid="hotspot-edit-overlay"
       data-tool={tool}
+      onPointerDownCapture={() => { suppressClick.current = false; }}
       onPointerDown={beginRectDraw}
       onClick={beginPolygonAdd}
       onDoubleClick={() => {
         if (addTimer.current != null) { window.clearTimeout(addTimer.current); addTimer.current = null; }
-        suppressClick.current = true;
         if (tool === "polygon") setTool("select");
       }}
     >
