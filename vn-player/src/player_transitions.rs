@@ -238,6 +238,28 @@ pub fn click_finishes(skippable: bool) -> bool {
     skippable
 }
 
+/// The fade backdrop must be drawn *after* the background frames: `Fade` with
+/// `phase: In` keeps the incoming frame fully opaque and only varies the
+/// backdrop alpha, so drawing the backdrop first would hide it under the frame.
+pub fn bg_backdrop_after_frames(comp: &Composite) -> bool {
+    comp.backdrop_alpha > 0.001
+}
+
+/// Frame alphas when the backdrop is drawn on top of the frames. For `Fade`
+/// the visible frame is drawn opaque and the backdrop above it does the lerp to
+/// the fade colour, so `OutIn` gives `old*(1-2t)+color*2t` (and the same for the
+/// incoming half) instead of darkening twice. Other kinds keep their alphas.
+pub fn bg_frame_alphas(kind: TransitionKind, comp: &Composite) -> (f32, f32) {
+    if kind == TransitionKind::Fade {
+        (
+            if comp.old_alpha > 0.001 { 1.0 } else { 0.0 },
+            if comp.new_alpha > 0.001 { 1.0 } else { 0.0 },
+        )
+    } else {
+        (comp.old_alpha, comp.new_alpha)
+    }
+}
+
 /// Only wipe transitions clip the incoming background; others stay whole.
 pub fn background_wipe(kind: TransitionKind, composite_wipe: f32) -> Option<f32> {
     if kind == TransitionKind::Wipe {
@@ -445,6 +467,62 @@ mod tests {
         assert!((z.new_scale - 0.9).abs() < 1e-5);
         let n = composite(TransitionKind::None, TransitionPhase::In, 0.0, None, 1.0);
         assert_eq!((n.old_alpha, n.new_alpha), (0.0, 1.0));
+    }
+
+    #[test]
+    fn bg_fade_in_backdrop_is_drawn_over_the_opaque_new_frame() {
+        let mid = composite(TransitionKind::Fade, TransitionPhase::In, 0.5, None, 1.0);
+        assert_eq!(mid.old_alpha, 0.0);
+        assert_eq!(mid.new_alpha, 1.0);
+        assert!(mid.backdrop_alpha > 0.4);
+        assert!(bg_backdrop_after_frames(&mid));
+        let done = composite(TransitionKind::Fade, TransitionPhase::In, 1.0, None, 1.0);
+        assert!(!bg_backdrop_after_frames(&done));
+        let dissolve = composite(
+            TransitionKind::Dissolve,
+            TransitionPhase::In,
+            0.5,
+            None,
+            1.0,
+        );
+        assert!(!bg_backdrop_after_frames(&dissolve));
+    }
+
+    #[test]
+    fn bg_fade_out_in_is_a_pure_lerp_to_the_backdrop_colour() {
+        let first = composite(
+            TransitionKind::Fade,
+            TransitionPhase::OutIn,
+            0.25,
+            None,
+            1.0,
+        );
+        assert!((first.backdrop_alpha - 0.5).abs() < 1e-5);
+        let (old_a, new_a) = bg_frame_alphas(TransitionKind::Fade, &first);
+        assert_eq!((old_a, new_a), (1.0, 0.0));
+        let second = composite(
+            TransitionKind::Fade,
+            TransitionPhase::OutIn,
+            0.75,
+            None,
+            1.0,
+        );
+        assert!((second.backdrop_alpha - 0.5).abs() < 1e-5);
+        let (old_a, new_a) = bg_frame_alphas(TransitionKind::Fade, &second);
+        assert_eq!((old_a, new_a), (0.0, 1.0));
+        let mid = composite(TransitionKind::Fade, TransitionPhase::In, 0.5, None, 1.0);
+        assert_eq!(bg_frame_alphas(TransitionKind::Fade, &mid), (0.0, 1.0));
+        let dissolve = composite(
+            TransitionKind::Dissolve,
+            TransitionPhase::In,
+            0.5,
+            None,
+            1.0,
+        );
+        assert_eq!(
+            bg_frame_alphas(TransitionKind::Dissolve, &dissolve),
+            (1.0, 0.5)
+        );
     }
 
     #[test]

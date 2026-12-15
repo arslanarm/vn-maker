@@ -4493,7 +4493,8 @@ fn draw_all(
                     caption_hidden: false,
                     ..
                 })
-            ) || crate::hotspots::hotspots_active(&story)
+            ) || (crate::hotspots::hotspots_active(&story)
+                && hotspots_ui::quick_bar_visible(&story))
             {
                 draw_quick_menu(
                     &persistent.settings,
@@ -6149,14 +6150,6 @@ fn draw_world_content(
         (effects.blur > 0.01 || effects.desaturate > 0.01 || effects.tint_strength > 0.01)
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     let mut bg_composited = false;
-    if let (Some(c), Some(_)) = (&bg_comp, bg_from.as_deref()) {
-        if c.backdrop_alpha > 0.001 {
-            let color_hex = bg_transition_color();
-            let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
-            color.a = c.backdrop_alpha;
-            draw_rectangle(0.0, 0.0, sw, sh, color);
-        }
-    }
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
         // Outgoing side: static image, or a frozen frame for an animated old background.
         let old_anim = if textures.animation(bundle, from).is_some() {
@@ -6212,6 +6205,10 @@ fn draw_world_content(
         if let (Some((old_tex, old_rect, old_w, old_h)), Some((new_tex, new_rect, new_w, new_h))) =
             (old_draw, new_draw)
         {
+            let bg_kind = bg_transition_kind();
+            let (old_alpha, new_alpha) = bg_kind
+                .map(|kind| crate::player_transitions::bg_frame_alphas(kind, c))
+                .unwrap_or((c.old_alpha, c.new_alpha));
             draw_cover_frame_composited(
                 &old_tex,
                 old_rect,
@@ -6222,12 +6219,12 @@ fn draw_world_content(
                 camera,
                 shake_x,
                 shake_y,
-                c.old_alpha,
+                old_alpha,
                 c.old_offset,
                 c.old_scale,
                 None,
             );
-            let bg_wipe = bg_transition_kind()
+            let bg_wipe = bg_kind
                 .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
                 .map(|f| {
                     (
@@ -6245,7 +6242,7 @@ fn draw_world_content(
                 camera,
                 shake_x,
                 shake_y,
-                c.new_alpha,
+                new_alpha,
                 c.new_offset,
                 c.new_scale,
                 bg_wipe,
@@ -6266,6 +6263,14 @@ fn draw_world_content(
             draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
         } else if let Some(texture) = &background {
             draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
+        }
+    }
+    if let Some(c) = &bg_comp {
+        if crate::player_transitions::bg_backdrop_after_frames(c) {
+            let color_hex = bg_transition_color();
+            let mut color = parse_hex_color(&color_hex).unwrap_or(Color::from_rgba(0, 0, 0, 255));
+            color.a = c.backdrop_alpha;
+            draw_rectangle(0.0, 0.0, sw, sh, color);
         }
     }
     if use_gpu {
