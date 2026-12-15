@@ -440,7 +440,19 @@
     "ui": {
       "path": "assets/fonts/LiberationSerif-Regular.ttf",
       "license": "assets/fonts/LiberationSerif-LICENSE.txt"
-    }
+    },
+    "player_choices": [
+      {
+        "id": "default",
+        "label": "По умолчанию",
+        "path": null,
+        "license": null,
+        "roles": [
+          "dialogue",
+          "name"
+        ]
+      }
+    ]
   },
   "options": {
     "tabs": {
