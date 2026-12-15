@@ -1,18 +1,17 @@
 # Demo project
 
-`examples/demo` stays exportable as-is: `screens.json` contains only the
-achievements (gated by `achievements_version`).
+`examples/demo` is the full demo used by tests and screenshots and exports as-is:
+`screens.json` contains the splash, Help, Credits, `extras_order`, Jukebox tracks
+and achievements (`screens_version: 1`).
 
-The full screens demo content (splash, Help, Credits and `extras_order`) lives in
-`screens.full.json` because `screens_version` stays 0 until the jukebox task.
-To play or screenshot the full screens, copy the demo to a temporary folder and
-swap the full file in as `screens.json` before packing:
+The Jukebox tracks reuse the demo's existing CC0 audio listed in `ASSETS.md`:
+- `Crystal Cave` (`assets/audio/theme.ogg`, loops);
+- `Completion Sound` (`assets/audio/chime.mp3`, requires the `rooftop_talk`
+  achievement, so it shows as locked/`???` until that achievement unlocks).
+
+Pack/run normally:
 
 ```
-cp -r examples/demo /tmp/demo-screens
-cp /tmp/demo-screens/screens.full.json /tmp/demo-screens/screens.json
-cargo run -p vn-export --example pack -- /tmp/demo-screens dist/screens-demo.vnb
+cargo run -p vn-export --example pack -- examples/demo dist/screens-demo.vnb
 cargo run -p vn-player --features runtime --release -- dist/screens-demo.vnb
 ```
-
-`vn-player/tests/demo_screens.rs` does the same copy-and-swap before packing.

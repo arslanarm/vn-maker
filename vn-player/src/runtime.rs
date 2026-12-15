@@ -34,6 +34,7 @@ use crate::animation::{
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
+use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
 use crate::layout::{Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
@@ -348,6 +349,8 @@ async fn run_loaded(
                 &fonts,
                 bundle.screens(),
                 dt as f64 * 1000.0,
+                &persistent.settings,
+                &persistent.achievements,
             )
         } else if crate::hotspots::hotspots_active(&story) {
             hotspots_ui::input(&mut story, &theme, &layout, &bundle, &mut ui.textures)
@@ -920,6 +923,8 @@ enum Menu {
         page: usize,
         selected: usize,
         credits_scroll: usize,
+        jukebox: JukeboxState,
+        durations: Vec<f64>,
         back: Back,
     },
     Save {
@@ -1007,6 +1012,11 @@ enum Intent {
     OpenHelp(Back),
     OpenCredits(Back),
     OpenExtras(Back),
+    JukeboxEnter,
+    JukeboxLeave,
+    JukeboxPlay(usize),
+    JukeboxStop,
+    JukeboxVolume(f32),
     Resume,
     GoTitle,
     Quit,
@@ -1308,6 +1318,8 @@ fn menu_input(
     fonts: &FontRoles,
     screens: Option<&vn_core::screens::Screens>,
     dt_ms: f64,
+    settings: &Settings,
+    unlocked: &std::collections::BTreeSet<String>,
 ) -> Intent {
     let back_pressed = is_key_pressed(KeyCode::Escape)
         || is_mouse_button_pressed(MouseButton::Right)
@@ -1399,6 +1411,8 @@ fn menu_input(
             page,
             selected,
             credits_scroll,
+            jukebox,
+            durations,
             ..
         } => {
             if back_pressed {
@@ -1409,10 +1423,15 @@ fn menu_input(
                 page,
                 selected,
                 credits_scroll,
+                jukebox,
+                durations,
                 screens,
                 theme,
                 layout,
                 fonts,
+                unlocked,
+                settings,
+                dt_ms,
             )
         }
         Menu::Save {
@@ -1697,6 +1716,22 @@ fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
         }
     }
     rects
+}
+
+fn jukebox_durations(screens: &vn_core::screens::Screens, bundle: &Bundle) -> Vec<f64> {
+    screens
+        .jukebox
+        .tracks
+        .iter()
+        .map(|track| {
+            let extension = crate::audio::extension(&track.asset);
+            bundle
+                .asset(&track.asset)
+                .and_then(|bytes| jukebox::audio_duration_ms(bytes, extension.as_deref()))
+                .filter(|duration| duration.is_finite() && *duration > 0.0)
+                .unwrap_or(jukebox::DEFAULT_TRACK_DURATION_MS)
+        })
+        .collect()
 }
 
 fn start_title_music(theme: &Theme, audio: &mut Audio, volume: f32) {
@@ -2775,6 +2810,14 @@ fn apply<'a>(
             set_menu(ui, Some(Menu::Credits { scroll: 0, back }));
         }
         Intent::OpenExtras(back) => {
+            let durations = bundle
+                .screens()
+                .map(|screens| jukebox_durations(screens, bundle))
+                .unwrap_or_default();
+            let starts_on_jukebox = bundle.screens().is_some_and(|screens| {
+                screens_ui::extras_collections(screens).first()
+                    == Some(&screens_ui::ExtraCollection::Jukebox)
+            });
             set_menu(
                 ui,
                 Some(Menu::Extras {
@@ -2782,12 +2825,50 @@ fn apply<'a>(
                     page: 0,
                     selected: 0,
                     credits_scroll: 0,
+                    jukebox: JukeboxState::new(),
+                    durations,
                     back,
                 }),
             );
+            if starts_on_jukebox {
+                audio.enter_jukebox();
+            }
         }
-        Intent::Resume => set_menu(ui, None),
+        Intent::JukeboxEnter => {
+            audio.enter_jukebox();
+        }
+        Intent::JukeboxLeave => {
+            audio.leave_jukebox(music_gain(&persistent.settings));
+        }
+        Intent::JukeboxPlay(track) => {
+            let track_loop = bundle
+                .screens()
+                .and_then(|screens| screens.jukebox.tracks.get(track))
+                .map(|track| (track.asset.clone(), track.r#loop));
+            if let Some((asset, track_loop)) = track_loop {
+                let looping = match &ui.menu {
+                    Some(Menu::Extras { jukebox, .. }) => jukebox.loop_enabled,
+                    _ => track_loop,
+                };
+                audio.play_jukebox(&asset, looping, music_gain(&persistent.settings));
+            }
+        }
+        Intent::JukeboxStop => {
+            audio.stop_jukebox();
+        }
+        Intent::JukeboxVolume(value) => {
+            persistent.settings.music_volume = value.clamp(0.0, 1.0);
+            audio.set_music_volume(music_gain(&persistent.settings));
+            if let Err(error) = store.save_persistent(persistent) {
+                ui.say(error.to_string());
+            }
+        }
+        Intent::Resume => {
+            audio.leave_jukebox(music_gain(&persistent.settings));
+            set_menu(ui, None);
+        }
         Intent::GoTitle => {
+            audio.leave_jukebox(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
@@ -3011,6 +3092,7 @@ fn apply<'a>(
             None => ui.say(theme.strings.toasts.nothing_to_load.clone()),
         },
         Intent::CloseMenu => {
+            audio.leave_jukebox(music_gain(&persistent.settings));
             let close_from = match &ui.menu {
                 Some(Menu::Save { back, .. })
                 | Some(Menu::Load { back, .. })
@@ -4370,6 +4452,8 @@ fn draw_all(
             page,
             selected,
             credits_scroll,
+            jukebox,
+            durations,
             ..
         }) => screens_ui::draw_extras(
             bundle.screens(),
@@ -4377,12 +4461,15 @@ fn draw_all(
             *page,
             *selected,
             *credits_scroll,
+            jukebox,
+            durations,
             theme,
             fonts,
             layout,
             bundle,
             textures,
             &persistent.achievements,
+            &persistent.settings,
             sw,
             sh,
         ),
@@ -10627,10 +10714,20 @@ impl Textures {
     }
 }
 
+fn jukebox_log(message: &str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    eprintln!("{message}");
+    #[cfg(target_arch = "wasm32")]
+    let _ = message;
+}
+
 struct Audio {
     sounds: HashMap<String, Sound>,
     wanted_music: Option<(String, bool)>,
     playing_music: Option<Sound>,
+    playing_jukebox: Option<Sound>,
+    jukebox_wanted: Option<(String, bool, f32)>,
+    jukebox_session: JukeboxMusicSession,
     unlocked: bool,
 }
 
@@ -10640,6 +10737,9 @@ impl Audio {
             sounds,
             wanted_music: None,
             playing_music: None,
+            playing_jukebox: None,
+            jukebox_wanted: None,
+            jukebox_session: JukeboxMusicSession::new(),
             unlocked: !cfg!(target_arch = "wasm32"),
         }
     }
@@ -10647,7 +10747,15 @@ impl Audio {
     fn unlock(&mut self, volume: f32) {
         if !self.unlocked {
             self.unlocked = true;
-            self.start_wanted_music(volume);
+            if let Some((asset, looping, wanted_volume)) = self.jukebox_wanted.take() {
+                let _ = wanted_volume;
+                self.start_jukebox_sound(&asset, looping, volume);
+                jukebox_log(&format!(
+                    "jukebox: started `{asset}` loop={looping} after audio unlock"
+                ));
+            } else {
+                self.start_wanted_music(volume);
+            }
         }
     }
 
@@ -10669,6 +10777,110 @@ impl Audio {
     fn set_music_volume(&mut self, volume: f32) {
         if let Some(sound) = &self.playing_music {
             set_sound_volume(sound, volume);
+        }
+        if let Some(sound) = &self.playing_jukebox {
+            set_sound_volume(sound, volume);
+        }
+        if let Some((_, _, wanted_volume)) = &mut self.jukebox_wanted {
+            *wanted_volume = volume;
+        }
+    }
+
+    /// Remember the title/in-game music and stop its output for the jukebox.
+    /// macroquad's `Sound` has no pause/seek (its stop/volume act on every
+    /// playback of an asset), so the snapshot keeps asset + loop and restores
+    /// it from the start when leaving; track switches never overwrite it.
+    fn enter_jukebox(&mut self) {
+        if self.jukebox_session.is_active() {
+            return;
+        }
+        let snapshot = self
+            .wanted_music
+            .as_ref()
+            .map(|(asset, looping)| MusicSnapshot {
+                asset: asset.clone(),
+                looping: *looping,
+            });
+        let label = snapshot
+            .as_ref()
+            .map(|music| format!("`{}` loop={}", music.asset, music.looping))
+            .unwrap_or_else(|| "silence".to_string());
+        self.jukebox_session.enter(snapshot);
+        if let Some(sound) = self.playing_music.take() {
+            stop_sound(&sound);
+        }
+        self.wanted_music = None;
+        jukebox_log(&format!("jukebox: suspended background music ({label})"));
+    }
+
+    fn start_jukebox_sound(&mut self, asset: &str, looping: bool, volume: f32) -> bool {
+        if let Some(old) = self.playing_jukebox.take() {
+            stop_sound(&old);
+        }
+        match self.sounds.get(asset) {
+            Some(sound) => {
+                play_sound(
+                    sound,
+                    PlaySoundParams {
+                        looped: looping,
+                        volume,
+                    },
+                );
+                self.playing_jukebox = Some(sound.clone());
+                true
+            }
+            None => {
+                eprintln!("cannot play jukebox track `{asset}`: unsupported or failed to load");
+                false
+            }
+        }
+    }
+
+    fn play_jukebox(&mut self, asset: &str, looping: bool, volume: f32) {
+        self.enter_jukebox();
+        if !self.unlocked {
+            self.jukebox_wanted = Some((asset.to_string(), looping, volume));
+            jukebox_log(&format!(
+                "jukebox: waiting for the first click to play `{asset}` loop={looping}"
+            ));
+            return;
+        }
+        self.jukebox_wanted = None;
+        let started = self.start_jukebox_sound(asset, looping, volume);
+        if started {
+            jukebox_log(&format!("jukebox: playing `{asset}` loop={looping}"));
+        }
+    }
+
+    fn stop_jukebox(&mut self) {
+        self.jukebox_wanted = None;
+        if let Some(sound) = self.playing_jukebox.take() {
+            stop_sound(&sound);
+            jukebox_log("jukebox: stopped");
+        }
+    }
+
+    /// Stop the jukebox and restore the saved title/in-game music (or silence).
+    fn leave_jukebox(&mut self, volume: f32) {
+        self.stop_jukebox();
+        let Some(saved) = self.jukebox_session.leave() else {
+            return;
+        };
+        match saved {
+            Some(music) => {
+                self.set_music(Some(&music.asset), music.looping, volume);
+                jukebox_log(&format!(
+                    "jukebox: restored background music `{}` loop={}",
+                    music.asset, music.looping
+                ));
+            }
+            None => {
+                self.wanted_music = None;
+                if let Some(sound) = self.playing_music.take() {
+                    stop_sound(&sound);
+                }
+                jukebox_log("jukebox: restored silence (no background music)");
+            }
         }
     }
 
@@ -13087,7 +13299,11 @@ mod tests {
     #[test]
     fn bundle_with_screens_json_feeds_splash_help_credits_and_extras() {
         use std::collections::BTreeMap;
-        assert_eq!(crate::SUPPORTED_SCREENS_VERSION, 0, "export stays gated");
+        assert_eq!(
+            crate::SUPPORTED_SCREENS_VERSION,
+            1,
+            "full screens are supported"
+        );
         let mut files: BTreeMap<String, String> = BTreeMap::new();
         files.insert(
             "project.json".into(),

@@ -8,8 +8,9 @@
 pub const SUPPORTED_ANIMATIONS_VERSION: u32 = 1;
 
 /// Highest `screens.json` version this player can display.
-/// Raised to 1 by the runtime task that starts showing screens.
-pub const SUPPORTED_SCREENS_VERSION: u32 = 0;
+/// Raised to 1 together with the Jukebox (splash/help/credits/extras/jukebox/
+/// achievements are all implemented).
+pub const SUPPORTED_SCREENS_VERSION: u32 = 1;
 
 /// Narrow per-feature gate for achievements (part of screens v1).
 pub const SUPPORTED_ACHIEVEMENTS_VERSION: u32 = 1;

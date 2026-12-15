@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
+            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -1723,10 +1723,10 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
 }
 
 #[test]
-fn template_current_declares_animations_and_no_screens_yet() {
+fn template_current_declares_animations_and_full_screens() {
     let meta = vn_export::TemplateMeta::current();
     assert_eq!(meta.animations_version, 1);
-    assert_eq!(meta.screens_version, 0);
+    assert_eq!(meta.screens_version, 1);
     assert_eq!(meta.achievements_version, 1);
     assert_eq!(meta.player_fonts_version, 1);
 }
@@ -2281,12 +2281,38 @@ fn player_fonts_gate_requires_a_choice_with_a_custom_font() {
 }
 
 #[test]
-fn examples_demo_exports_as_is_without_screens_gate() {
+fn examples_demo_exports_as_is_and_player_sees_all_screens() {
+    use vn_core::screens::Screens;
     let dir = temp_dir("demo-export");
     let templates = dir.join("templates");
     fake_templates(&templates);
     let out = dir.join("out");
     let demo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+    let text = std::fs::read_to_string(demo.join("screens.json")).unwrap();
+    let expected = Screens::from_json(&text).unwrap();
+    assert!(!expected.splash.is_empty());
+    assert!(!expected.help.is_empty());
+    assert!(!expected.credits.is_empty());
+    assert_eq!(expected.jukebox.tracks.len(), 2);
+    assert!(expected
+        .jukebox
+        .tracks
+        .iter()
+        .any(|track| track.requires_achievement.is_some()));
+    assert_eq!(
+        expected.extras_order.as_deref(),
+        Some(
+            [
+                "jukebox".to_string(),
+                "achievements".to_string(),
+                "credits".to_string()
+            ]
+            .as_slice()
+        )
+    );
+    assert!(!expected.achievements.is_empty());
+    // examples/demo needs no copy/swap: it exports as-is on Linux and the web
+    // bundle's screens.json is the full content the player sees.
     let report = export(
         &demo,
         ExportTarget::Linux,
@@ -2294,19 +2320,58 @@ fn examples_demo_exports_as_is_without_screens_gate() {
         &out,
         ExportOptions::default(),
     )
-    .expect("examples/demo stays exportable (achievements-only screens.json)");
+    .expect("full examples/demo exports as-is with screens_version 1 templates");
     assert!(report.bundle_size > 0);
-    // The live demo carries only achievements; full screens live in a separate fixture file.
-    let live = std::fs::read_to_string(demo.join("screens.json")).unwrap();
-    let screens = vn_core::screens::Screens::from_json(&live).unwrap();
-    assert!(screens.splash.is_empty());
-    assert!(screens.help.is_empty());
-    assert!(screens.credits.is_empty());
-    assert!(screens.extras_order.is_none());
-    assert!(!screens.achievements.is_empty());
-    let full = std::fs::read_to_string(demo.join("screens.full.json")).unwrap();
-    let full_screens = vn_core::screens::Screens::from_json(&full).unwrap();
-    assert!(!full_screens.splash.is_empty());
-    assert_eq!(full_screens.help.len(), 2);
+    let report = export(
+        &demo,
+        ExportTarget::Web,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("full examples/demo exports to web");
+    let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
+    let mut expected = expected.clone();
+    expected.jukebox.tracks[1].asset = "assets/audio/chime.ogg".into();
+    assert_eq!(bundle.screens(), Some(&expected));
+    assert!(bundle.asset("assets/audio/chime.ogg").is_some());
+    assert!(bundle.asset("assets/audio/chime.mp3").is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn screens_gate_refuses_full_demo_on_v0_template_and_accepts_v1() {
+    let dir = temp_dir("demo-screens-gate");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let demo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+    let v0 = br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"old"}"#;
+    let v1 = br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"new"}"#;
+    std::fs::write(templates.join("linux/template.json"), v0).unwrap();
+    let err = export(
+        &demo,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    let text = err.to_string();
+    assert!(text.contains("supports screens v0"), "{text}");
+    assert!(text.contains("project has screens v1"), "{text}");
+    std::fs::write(templates.join("linux/template.json"), v1).unwrap();
+    export(
+        &demo,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("screens v1 template accepts the full demo");
     std::fs::remove_dir_all(&dir).ok();
 }
