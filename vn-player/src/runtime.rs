@@ -193,6 +193,7 @@ async fn run_loaded(
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
+    let mut swap_count = 0usize;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     loop {
@@ -248,15 +249,16 @@ async fn run_loaded(
             }
         }
 
-        apply_swap_request(
-            &bundle,
-            &mut project,
-            &mut theme,
-            &mut story,
-            &mut layout,
-            &mut ui,
-        );
         if crate::preview::still() {
+            apply_swap_request(
+                &bundle,
+                &mut project,
+                &mut theme,
+                &mut story,
+                &mut layout,
+                &mut ui,
+                &mut swap_count,
+            );
             apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
         }
         let mut consume_advance = false;
@@ -2145,7 +2147,12 @@ fn apply_swap_request(
     story: &mut Story<'static>,
     layout: &mut UiLayout,
     ui: &mut Ui,
+    swaps_used: &mut usize,
 ) -> bool {
+    if *swaps_used >= crate::preview::MAX_SWAPS_PER_PREVIEW {
+        crate::preview::report_error("Preview swap limit reached; reloading.");
+        return false;
+    }
     let request = match crate::preview::take_swap_request() {
         Ok(Some(request)) => request,
         Ok(None) => return false,
@@ -2154,44 +2161,13 @@ fn apply_swap_request(
             return false;
         }
     };
-    let new_project: vn_core::Project = match serde_json::from_str(&request.project_json) {
-        Ok(project) => project,
+    let (new_project, new_theme) = match crate::preview::validate_swap(bundle, &request) {
+        Ok(value) => value,
         Err(error) => {
-            crate::preview::report_error(&format!(
-                "Preview swap failed: invalid project snapshot: {error}"
-            ));
+            crate::preview::report_error(&error);
             return false;
         }
     };
-    let theme_text = request.theme_json.as_deref().unwrap_or("null").trim();
-    let new_theme = if theme_text.is_empty() || theme_text == "null" {
-        Theme::default()
-    } else {
-        match Theme::from_json(theme_text) {
-            Ok(theme) => theme,
-            Err(error) => {
-                crate::preview::report_error(&format!(
-                    "Preview swap failed: invalid theme snapshot: {error}"
-                ));
-                return false;
-            }
-        }
-    };
-    let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
-    if let Some(issue) = vn_core::validate(&new_project, &assets)
-        .into_iter()
-        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
-    {
-        crate::preview::report_error(&format!("Preview swap failed: {}", issue.message));
-        return false;
-    }
-    if let Some(issue) = vn_core::theme::validate(&new_theme, &assets)
-        .into_iter()
-        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
-    {
-        crate::preview::report_error(&format!("Preview swap failed: {}", issue.message));
-        return false;
-    }
     let leaked = Box::leak(Box::new(new_project));
     let next_story = match Story::new(leaked) {
         Ok(story) => story.with_transition_defaults(&new_theme.transitions),
@@ -2206,6 +2182,7 @@ fn apply_swap_request(
     *layout = UiLayout::new(theme, screen_width(), screen_height());
     ui.menu = None;
     ui.auto_wait = 0.0;
+    *swaps_used += 1;
     true
 }
 

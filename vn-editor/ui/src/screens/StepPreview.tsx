@@ -8,7 +8,7 @@ import { parseRichText, type RichRun } from "../rich/rich-text";
 import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
-import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES } from "../scene/preview-swap";
+import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
   { id: "project", label: "project" },
@@ -61,6 +61,8 @@ export function StepPreview({
   const [hotspotViewIndex, setHotspotViewIndex] = useState(0);
   const swapSupported = useRef(false);
   const swapCapabilities = useRef<{ max: number } | null>(null);
+  const loadedAssetSignature = useRef("");
+  const [reloadTick, setReloadTick] = useState(0);
   const hotspotEdit = useHotspotEdit();
   const frameA = useRef<HTMLIFrameElement>(null);
   const frameB = useRef<HTMLIFrameElement>(null);
@@ -123,7 +125,7 @@ export function StepPreview({
   // Send edit-mode changes into the already loaded preview.
   useEffect(() => {
     if (slotUrlsRef.current[visibleSlotRef.current]) sendStateTo(visibleSlotRef.current);
-  }, [hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool]);
+  }, [hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
 
   // Preview -> step edits and investigation view navigation.
   useEffect(() => {
@@ -141,6 +143,13 @@ export function StepPreview({
       }
       if (data.type === "vn-preview-error" && data.message) {
         setError(data.message);
+        // Any failed hot-swap falls back to one bundle reload so a stale
+        // bundle/asset set cannot wedge the preview until a manual reload.
+        if (swapSupported.current) {
+          swapSupported.current = false;
+          contentKey.current = "";
+          setReloadTick((tick) => tick + 1);
+        }
         return;
       }
       if (data.type === "hotspot_nav" && step?.type === "hotspots") {
@@ -305,6 +314,7 @@ export function StepPreview({
           contentKey.current = key;
           let nextUrl = currentUrl;
           let preloadSlot: SlotId | null = null;
+          const assetSignature = previewAssetSignature(snapshot?.assets ?? []);
           const limit = swapCapabilities.current?.max ?? PREVIEW_SWAP_LIMIT_BYTES;
           const hotSwap = contentChanged && canHotSwap({
             supported: swapSupported.current,
@@ -312,6 +322,7 @@ export function StepPreview({
             projectJson,
             themeJson,
             limit,
+            assetsUnchanged: loadedAssetSignature.current === assetSignature,
           });
           if (contentChanged && hotSwap) {
             // Player re-parses the snapshot in place: no reload, no new slot.
@@ -329,6 +340,7 @@ export function StepPreview({
               generation: nextGeneration(),
             });
             if (cancelled || generation.current !== seq) return;
+            loadedAssetSignature.current = assetSignature;
             nextUrl = info.url;
             if (!currentUrl) {
               preloadSlot = "a";
@@ -354,7 +366,7 @@ export function StepPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool]);
+  }, [projectJson, themeJson, scene.id, step?.id, stepIndex, api, snapshot?.project, infoMock, hotspotViewIndex, hotspotEdit.stepId, hotspotEdit.path, hotspotEdit.index, hotspotEdit.tool, reloadTick]);
 
   async function playMotion() {
     if (!step || playing) return;

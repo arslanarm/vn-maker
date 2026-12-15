@@ -72,15 +72,17 @@
   // polls the queue every frame). Messages are plain query strings.
   var pendingStill = [];
   var pendingSwaps = [];
+  var IS_PREVIEW = /[?&](scene|still|step)=/.test(window.location.search);
   var SWAP_LIMIT = 8 * 1024 * 1024;
   function postCapabilities() {
+    if (!IS_PREVIEW) return;
     try {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT }, "*");
       }
     } catch (e) {}
   }
-  window.addEventListener("message", function (event) {
+  if (IS_PREVIEW) window.addEventListener("message", function (event) {
     var data = event.data || {};
     if (data.type === "preview_capabilities_request") {
       postCapabilities();

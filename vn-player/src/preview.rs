@@ -30,6 +30,41 @@ pub fn parse_swap_request(text: &str) -> Result<SwapRequest, String> {
     Ok(request)
 }
 
+/// Maximum hot-swaps in one loaded preview before asking the editor to reload
+/// (bounds the preview-only project storage).
+pub const MAX_SWAPS_PER_PREVIEW: usize = 24;
+
+/// Parse + validate a swap request against the loaded bundle assets. Returns
+/// owned project/theme only on success; callers keep old state on `Err`.
+pub fn validate_swap(
+    bundle: &vn_core::bundle::Bundle,
+    request: &SwapRequest,
+) -> Result<(vn_core::Project, vn_core::theme::Theme), String> {
+    let project: vn_core::Project = serde_json::from_str(&request.project_json)
+        .map_err(|error| format!("Preview swap failed: invalid project snapshot: {error}"))?;
+    let theme_text = request.theme_json.as_deref().unwrap_or("null").trim();
+    let theme = if theme_text.is_empty() || theme_text == "null" {
+        vn_core::theme::Theme::default()
+    } else {
+        vn_core::theme::Theme::from_json(theme_text)
+            .map_err(|error| format!("Preview swap failed: invalid theme snapshot: {error}"))?
+    };
+    let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
+    if let Some(issue) = vn_core::validate(&project, &assets)
+        .into_iter()
+        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+    {
+        return Err(format!("Preview swap failed: {}", issue.message));
+    }
+    if let Some(issue) = vn_core::theme::validate(&theme, &assets)
+        .into_iter()
+        .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+    {
+        return Err(format!("Preview swap failed: {}", issue.message));
+    }
+    Ok((project, theme))
+}
+
 /// A parsed `?scene=`/`?step=` request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreviewStart {
@@ -362,5 +397,60 @@ mod tests {
             "x".repeat(SWAP_LIMIT_BYTES + 1)
         );
         assert!(parse_swap_request(&huge).unwrap_err().contains("8 MB"));
+    }
+    fn tiny_bundle(line: &str) -> vn_core::bundle::Bundle {
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            br#"{"format_version":6,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        let scene = format!(
+            r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{{"type":"line","id":"l1","text":{line:?}}}],"exit":{{"type":"end"}}}}"#
+        );
+        files.insert("scenes/s.json".into(), scene.into_bytes());
+        let bytes = vn_core::bundle::pack(&files).unwrap();
+        vn_core::bundle::Bundle::open(&bytes).unwrap()
+    }
+
+    #[test]
+    fn swap_validation_builds_new_story_text_and_rejects_bad_input() {
+        let bundle = tiny_bundle("Old text");
+        let request = parse_swap_request(&serde_json::json!({
+            "project_json": serde_json::json!({
+                "meta": {"format_version": 6, "title": "T", "start_scene": "s", "variables": []},
+                "characters": {},
+                "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0}, "steps": [{"type": "line", "id": "l1", "text": "New text"}], "exit": {"type": "end"}}}
+            }).to_string(),
+            "theme_json": "null"
+        }).to_string()).unwrap();
+        let (project, theme) = validate_swap(&bundle, &request).unwrap();
+        let mut story = vn_core::Story::new(&project)
+            .unwrap()
+            .with_transition_defaults(&theme.transitions);
+        match story.advance() {
+            vn_core::story::Event::Line { text, .. } => assert_eq!(text, "New text"),
+            other => panic!("unexpected event: {other:?}"),
+        }
+        // Bad JSON, bad theme, and missing assets are errors without producing a new project.
+        let bad = SwapRequest {
+            project_json: "{broken".into(),
+            theme_json: None,
+        };
+        assert!(validate_swap(&bundle, &bad).is_err());
+        let bad_theme = parse_swap_request(&serde_json::json!({"project_json": request.project_json, "theme_json": "{\"bogus\":1}"}).to_string()).unwrap();
+        assert!(validate_swap(&bundle, &bad_theme).is_err());
+        let missing = parse_swap_request(&serde_json::json!({
+            "project_json": serde_json::json!({
+                "meta": {"format_version": 6, "title": "T", "start_scene": "s", "variables": []},
+                "characters": {},
+                "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0}, "steps": [{"type": "background", "id": "b", "asset": "assets/images/missing.png"}], "exit": {"type": "end"}}}
+            }).to_string(),
+            "theme_json": "null"
+        }).to_string()).unwrap();
+        let error = validate_swap(&bundle, &missing).unwrap_err();
+        assert!(
+            error.contains("missing.png") || error.to_lowercase().contains("missing"),
+            "{error}"
+        );
     }
 }
