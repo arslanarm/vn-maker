@@ -24,8 +24,8 @@ use vn_core::theme::{
 use vn_core::{Position, PositionPreset};
 
 use crate::animation::{
-    parse_manifest, AdvanceTracker, AnimationExt, AnimationsManifest, AtlasQueue, LruIndex,
-    Playback, ATLAS_BUDGET_BYTES,
+    parse_manifest, AdvanceTracker, AnimationExt, AnimationsManifest, AtlasQueue, InstantPhase,
+    LruIndex, Playback, ATLAS_BUDGET_BYTES,
 };
 use crate::audio::is_supported;
 use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
@@ -3044,6 +3044,7 @@ fn draw_inserts(
     sh: f32,
     dt_ms: f64,
     instant: bool,
+    reduce_motion: bool,
 ) {
     INSERTS.with(|cell| {
         let mut list = cell.borrow_mut();
@@ -3075,14 +3076,31 @@ fn draw_inserts(
                 state.character.as_deref().unwrap_or(""),
                 state.expression.as_deref(),
             );
-            let texture = match &talk {
+            let still = crate::preview::still();
+            let anim = talk.clone().or_else(|| {
+                state.asset.as_deref().and_then(|asset| {
+                    if textures.animation(bundle, asset).is_some() {
+                        animation_frame(
+                            bundle,
+                            textures,
+                            &format!("insert:{}", state.insert),
+                            asset,
+                            still,
+                            reduce_motion,
+                        )
+                    } else {
+                        None
+                    }
+                })
+            });
+            let texture = match &anim {
                 Some((tex, _, _)) => Some(tex.clone()),
                 None => state
                     .asset
                     .as_deref()
                     .and_then(|asset| textures.get(bundle, asset)),
             };
-            if texture.is_none() && talk.is_none() {
+            if texture.is_none() && anim.is_none() {
                 continue;
             }
             let style = theme
@@ -3093,7 +3111,7 @@ fn draw_inserts(
                 .cloned()
                 .unwrap_or_default();
             let base_w = state.width as f32 * sw;
-            let (talk_w, talk_h) = talk
+            let (talk_w, talk_h) = anim
                 .as_ref()
                 .map(|(_, def, _)| {
                     let (w, h) = crate::animation::AnimationExt::logical_dimensions(def);
@@ -3176,7 +3194,7 @@ fn draw_inserts(
                     w: cw,
                     h: ch,
                 };
-                let (tw, th) = if talk.is_some() && talk_w > 0.0 {
+                let (tw, th) = if anim.is_some() && talk_w > 0.0 {
                     (talk_w, talk_h)
                 } else {
                     (tex.width(), tex.height())
@@ -3190,7 +3208,7 @@ fn draw_inserts(
                 };
                 let mut tint = WHITE;
                 tint.a = (style.opacity * alpha) as f32;
-                if let Some((_, def, frame)) = &talk {
+                if let Some((_, def, frame)) = &anim {
                     draw_animation_frame(
                         tex,
                         &def.frames[*frame],
@@ -3716,7 +3734,8 @@ fn camera_view() -> (CameraState, f64, f64) {
 thread_local! {
     static TALK: RefCell<crate::talk::Talk> = RefCell::new(crate::talk::Talk::new());
     static ANIM_PHASE: RefCell<AnimPhase> = const { RefCell::new(AnimPhase::Running) };
-    static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback)>> = RefCell::new(HashMap::new());
+    static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback, bool)>> =
+        RefCell::new(HashMap::new());
 }
 
 fn anim_reset(phase: AnimPhase) {
@@ -3777,30 +3796,35 @@ fn animation_frame(
     instance: &str,
     asset: &str,
     still: bool,
+    reduce_motion: bool,
 ) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
     let def = textures.animation(bundle, asset)?;
     let phase = ANIM_PHASE.with(|cell| *cell.borrow());
     let frame = ANIM_PLAYBACK.with(|cell| -> Option<usize> {
         let mut map = cell.borrow_mut();
-        let reset = match map.get(instance) {
-            Some((path, _)) => path != asset,
-            None => true,
+        let advance = phase == AnimPhase::Running
+            && ANIM_TRACKER.with(|tracker| tracker.borrow_mut().should_advance(instance));
+        let tracked = map
+            .get(instance)
+            .map(|(path, playback, reduced)| (path.as_str(), playback, *reduced));
+        let instant_phase = match phase {
+            AnimPhase::Running => InstantPhase::Running,
+            AnimPhase::Settled => InstantPhase::Settled,
+            AnimPhase::Still => InstantPhase::Still,
         };
-        if reset {
-            let playback = match phase {
-                AnimPhase::Running => Playback::start(&def),
-                AnimPhase::Settled | AnimPhase::Still => Playback::settled(&def),
-            };
-            map.insert(instance.to_string(), (asset.to_string(), playback));
-        }
-        let (_, playback) = map.get_mut(instance)?;
-        if phase == AnimPhase::Running
-            && !still
-            && ANIM_TRACKER.with(|tracker| tracker.borrow_mut().should_advance(instance))
-        {
-            playback.advance(&def, ANIM_DT_MS.with(|dt| dt.get()));
-        }
-        Some(playback.frame.min(def.frames.len() - 1))
+        let (playback, reduced) = crate::animation::step_playback(
+            tracked,
+            asset,
+            &def,
+            instant_phase,
+            still,
+            reduce_motion,
+            ANIM_DT_MS.with(|dt| dt.get()),
+            advance,
+        );
+        let frame = playback.frame.min(def.frames.len() - 1);
+        map.insert(instance.to_string(), (asset.to_string(), playback, reduced));
+        Some(frame)
     })?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
     Some((texture, def, frame))
@@ -3946,7 +3970,14 @@ fn draw_world(
     let still = crate::preview::still();
     let bg_anim = visual.background.as_deref().and_then(|asset| {
         if textures.animation(bundle, asset).is_some() {
-            animation_frame(bundle, textures, "bg", asset, still)
+            animation_frame(
+                bundle,
+                textures,
+                "bg",
+                asset,
+                still,
+                persistent.settings.reduce_motion,
+            )
         } else {
             None
         }
@@ -4095,7 +4126,17 @@ fn draw_world(
         }
     }
     draw_sprites(
-        visual, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
+        visual,
+        sw,
+        sh,
+        world_w,
+        world_h,
+        bundle,
+        textures,
+        camera,
+        shake_x,
+        shake_y,
+        persistent.settings.reduce_motion,
     );
     draw_inserts(
         bundle,
@@ -4106,6 +4147,7 @@ fn draw_world(
         sh,
         get_frame_time() as f64 * 1000.0,
         effects_instant_flag(),
+        persistent.settings.reduce_motion,
     );
 
     let scene_comp =
@@ -4261,6 +4303,7 @@ fn draw_sprites(
     camera: CameraState,
     shake_x: f64,
     shake_y: f64,
+    reduce_motion: bool,
 ) {
     // Back-to-front order comes from vn_core (kept in StoryState), so live play
     // and a loaded save stack sprites the same way.
@@ -4271,7 +4314,14 @@ fn draw_sprites(
             .or_else(|| {
                 sprite.asset.as_deref().and_then(|asset| {
                     if textures.animation(bundle, asset).is_some() {
-                        animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
+                        animation_frame(
+                            bundle,
+                            textures,
+                            &format!("sprite:{id}"),
+                            asset,
+                            still,
+                            reduce_motion,
+                        )
                     } else {
                         None
                     }
@@ -4584,21 +4634,7 @@ fn try_draw_italic_run(
     if !faux_italic {
         return None;
     }
-    let mut end = start + 1;
-    while end < glyphs.len() {
-        let next = &glyphs[end];
-        if next.shake.is_some()
-            || next.wave.is_some()
-            || next.bold != first.bold
-            || next.italic != first.italic
-            || next.color != first.color
-            || next.size_percent != first.size_percent
-            || next.font != first.font
-        {
-            break;
-        }
-        end += 1;
-    }
+    let end = start + crate::rich_layout::italic_run_len(glyphs, start).max(1);
     let mut run = String::new();
     for glyph in &glyphs[start..end] {
         run.push(glyph.ch);
@@ -6656,21 +6692,24 @@ fn draw_backlog(
                 if seen >= 90 {
                     break 'outer;
                 }
-                if let Some((next, advance)) = try_draw_italic_run(
-                    &laid_line.glyphs,
-                    gi,
-                    line_size as f32,
-                    WHITE,
-                    vn_core::theme::FontRole::Dialogue,
-                    fonts,
-                    x,
-                    y + name_gap,
-                    usize::MAX,
-                ) {
-                    seen += next - gi;
-                    x += advance;
-                    gi = next;
-                    continue;
+                let run_len = crate::rich_layout::italic_run_len(&laid_line.glyphs, gi);
+                if seen + run_len <= 90 {
+                    if let Some((next, advance)) = try_draw_italic_run(
+                        &laid_line.glyphs,
+                        gi,
+                        line_size as f32,
+                        WHITE,
+                        vn_core::theme::FontRole::Dialogue,
+                        fonts,
+                        x,
+                        y + name_gap,
+                        usize::MAX,
+                    ) {
+                        seen += next - gi;
+                        x += advance;
+                        gi = next;
+                        continue;
+                    }
                 }
                 seen += 1;
                 let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
@@ -8215,5 +8254,49 @@ mod tests {
         assert_eq!(timed.typing.revealed, 5.0, "pause started and 1.1s elapsed");
         timed.tick(1.0, settings.text_speed, text_speed_is_instant(&settings));
         assert_eq!(timed.typing.revealed, 8.0, "finishes after the pause");
+    }
+    #[test]
+    fn runtime_animation_with_reduce_motion_holds_frame_while_time_advances() {
+        use crate::animation::{AnimationDef, AnimationFrame};
+        use vn_core::animation::AnimationMode;
+        let def = AnimationDef {
+            atlas: "atlas.png".into(),
+            frames: (0..4)
+                .map(|i| AnimationFrame {
+                    x: i * 10,
+                    y: 0,
+                    w: 10,
+                    h: 10,
+                    delay_ms: 50,
+                })
+                .collect(),
+            logical_size: [10, 10],
+            mode: AnimationMode::Loop,
+            loop_start: 0,
+            rest_frame: Some(1),
+        };
+        let mut tracked: Option<(String, Playback, bool)> = None;
+        let mut run = |rm: bool, dt: f64, advance: bool| {
+            let tup = tracked.as_ref().map(|(a, p, r)| (a.as_str(), p, *r));
+            let (p, flag) = crate::animation::step_playback(
+                tup,
+                "bg_anim.anim.json",
+                &def,
+                InstantPhase::Running,
+                false,
+                rm,
+                dt,
+                advance,
+            );
+            let frame = p.frame;
+            tracked = Some(("bg_anim.anim.json".into(), p, flag));
+            frame
+        };
+        let first = run(true, 50.0, true);
+        assert_eq!(first, 1);
+        assert_eq!(run(true, 5000.0, true), first);
+        assert_eq!(run(false, 50.0, true), 0, "off resumes from new/start");
+        assert_eq!(run(false, 50.0, true), 1, "off animates normally");
+        assert_eq!(run(true, 50.0, true), first, "on snaps back to rest_frame");
     }
 }
