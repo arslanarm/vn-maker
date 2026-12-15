@@ -15,3 +15,8 @@ describe("theme group -> player preview screen", () => {
     expect(previewQuery("load", "no_quicksave")).toBe("screen=load");
   });
 });
+
+import { SUPPORTED_GAME_STATES } from "./preview-intent";
+it("offers only runtime-supported game states in the editor selector", () => {
+  expect(SUPPORTED_GAME_STATES).toEqual(["normal", "no_quicksave"]);
+});

@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { useEditor } from "../store";
 import {
   PREVIEW_GAME_STATES,
+  SUPPORTED_GAME_STATES,
   PREVIEW_SCREENS,
   previewQuery,
   type PreviewGameState,
@@ -81,7 +82,7 @@ export function ScreenPreview({
         </select>
         {screen === "game" && (
           <select aria-label={t("preview.state")} value={gameState} onChange={(e) => onGameState(e.target.value as PreviewGameState)}>
-            {PREVIEW_GAME_STATES.map((id) => (
+            {(SUPPORTED_GAME_STATES.length ? SUPPORTED_GAME_STATES : PREVIEW_GAME_STATES).map((id) => (
               <option key={id} value={id}>{t(("preview.state." + id) as Parameters<typeof t>[0])}</option>
             ))}
           </select>

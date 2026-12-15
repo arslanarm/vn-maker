@@ -15,6 +15,7 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await expect(frame).toHaveAttribute("src", /screen=load/);
   await page.getByLabel("Screen", { exact: true }).selectOption("game");
   await page.getByLabel("In-game state", { exact: true }).selectOption("no_quicksave");
+  await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(2);
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
   await page.getByRole("button", { name: "1920×1080" }).click();
   await expect(frame).toHaveAttribute("data-preview-size", "1920x1080");
