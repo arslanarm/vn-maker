@@ -202,18 +202,23 @@ Xvfb + Mesa software, release; web 1280x720: headless Chromium/SwiftShader):
   ~10 MB (WASM linear memory is not visible from JS; a real-GPU frame-time
   measurement remains a follow-up).
 
-Before/after on the same software-only box using `scripts/perf/`
-(native 1080p Xvfb + Mesa software; web 1920×1080 Chromium SwiftShader):
+Before/after in one session on the same software-only box using `scripts/perf/`
+(native 1080p Xvfb + Mesa software; web 1920×1080 Chromium SwiftShader; "main"
+= before this optimisation, "head" = direct world render + shared pool):
 
-| scene | before: native fps / web fps | after: native fps / web fps |
-| --- | --- | --- |
-| `perf_off` | 62.5 / 8.5 | 220.4 / 22.2 |
-| `perf_blur12` | 26.3 / 6.5 | 37.9 / 10.8 |
-| `perf_blur24` | 20.8 / 6.1 | 27.3 / 11.1 |
+| scene | main native avg / fps | head native avg / fps | main web fps | head web fps |
+| --- | --- | --- | --- | --- |
+| `perf_off` | 12.6 ms / 79.5 | 3.9 ms / 256.6 | 14.1 | 24.6 |
+| `perf_blur12` | 29.5 ms / 33.8 | 21.2 ms / 47.3 | 8.5 | 12.2 |
+| `perf_blur24` | 38.9 ms / 25.7 | 28.1 ms / 35.5 | 10.5 | 11.4 |
 
-The "after" run is the direct-world-rendering + shared-pool build; "before" is
-the QA reference run on `main` before that change (software numbers vary with
-machine load).
+Native RSS on a scene→transition→10 s static scenario (1080p release): main
+194,604 kB after 2 s and after 10 s; head 195,436 kB after 2 s and after 10 s —
+the transition targets are returned to the pool and dropped on the next
+frames, but the OS RSS does not visibly shrink because glibc/GL retain the
+pages. Web numbers above are at 1920×1080; the earlier 1280×720 SwiftShader
+spot-check (effectdemo ~6.5 fps, trans_dissolve_a ~30.5 fps) is a different
+viewport and therefore not directly comparable.
 
 These are software-renderer figures only; re-run `scripts/perf/` on hardware
 with a GPU before drawing hardware conclusions.
