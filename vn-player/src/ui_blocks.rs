@@ -169,6 +169,102 @@ pub fn close_button_rect(layout: &UiLayout, close: &CloseButton, width: f32) -> 
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowLabelGeometry {
+    pub baseline: f32,
+    pub label_size: u16,
+    pub value_size: u16,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsGeometry {
+    pub heading: Area,
+    pub rows: Vec<Area>,
+    pub labels: Vec<RowLabelGeometry>,
+    pub hint: Area,
+}
+
+/// Geometry for a flat settings screen: heading at the top, hint at the bottom,
+/// rows fitted between them with gaps. Rows shrink to fit so heading, rows and
+/// hint never overlap at any aspect/scale.
+pub fn settings_geometry(
+    area: Area,
+    heading_size: f32,
+    row_height: f32,
+    row_gap: f32,
+    count: usize,
+    hint_size: f32,
+    top_inset: f32,
+    layout: &UiLayout,
+) -> SettingsGeometry {
+    let heading_h = layout.font_size(heading_size as f64) as f32 * 1.35;
+    let hint_h = layout.font_size(hint_size as f64) as f32 * 1.35;
+    let heading = Area {
+        x: area.x,
+        y: area.y + area.h * 0.045,
+        w: area.w,
+        h: heading_h,
+    };
+    let hint = Area {
+        x: area.x,
+        y: area.y + area.h - layout.h(10.0) - hint_h,
+        w: area.w,
+        h: hint_h,
+    };
+    let top = (heading.y + heading.h + layout.h(10.0)).max(heading.y + top_inset + layout.h(10.0));
+    let bottom = (hint.y - layout.h(10.0)).max(top);
+    let available = (bottom - top).max(1.0);
+    let mut h = layout.h(row_height as f64);
+    let mut gap = layout.h(row_gap as f64);
+    let mut total = count as f32 * h + count.saturating_sub(1) as f32 * gap;
+    if total > available {
+        let k = (available / total).max(0.25);
+        h *= k;
+        gap *= k;
+        total = count as f32 * h + count.saturating_sub(1) as f32 * gap;
+    }
+    let w = (area.w * 0.72).min(layout.w(820.0));
+    let x = area.x + (area.w - w) * 0.5;
+    let mut y = top + (available - total) * 0.5;
+    let mut rows = Vec::with_capacity(count);
+    for _ in 0..count {
+        rows.push(Area { x, y, w, h });
+        y += h + gap;
+    }
+    let labels = rows
+        .iter()
+        .map(|row| {
+            let compact = row.h < layout.h(56.0);
+            let label_size = if compact {
+                layout.font_size(22.0).min((row.h * 0.40).max(10.0) as u16)
+            } else {
+                layout.font_size(22.0)
+            };
+            let value_size = if compact {
+                layout.font_size(20.0).min((row.h * 0.34).max(9.0) as u16)
+            } else {
+                layout.font_size(20.0)
+            };
+            let pad_top = if compact {
+                (row.h * 0.12).max(2.0)
+            } else {
+                layout.h(6.0)
+            };
+            RowLabelGeometry {
+                baseline: row.y + pad_top + label_size as f32 * 0.8,
+                label_size,
+                value_size,
+            }
+        })
+        .collect();
+    SettingsGeometry {
+        heading,
+        rows,
+        labels,
+        hint,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SliderGeometry {
     pub track: Area,
     pub fill: Area,
@@ -549,5 +645,102 @@ mod tests {
         assert_eq!(tab_focus_next(&enabled, 0, true), Some(2));
         assert_eq!(tab_focus_next(&enabled, 2, true), Some(0));
         assert_eq!(tab_focus_next(&enabled, 2, false), Some(0));
+    }
+    #[test]
+    fn settings_heading_rows_and_hint_never_overlap_at_16_9_and_4_3() {
+        for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+            for scale in [1.0_f64, 1.25, 1.5] {
+                let lay = layout(w, h, Scaling::Stretch);
+                let g = settings_geometry(
+                    Area {
+                        x: 0.0,
+                        y: 0.0,
+                        w,
+                        h,
+                    },
+                    (34.0 * scale) as f32,
+                    52.0,
+                    10.0,
+                    8,
+                    (18.0 * scale) as f32,
+                    0.0,
+                    &lay,
+                );
+                assert_eq!(g.rows.len(), 8);
+                // Menus keep theme sizes; scaling heading/hint emulates larger
+                // theme font sizes (text_scale itself only affects story text).
+                let heading_size = (34.0 * scale) as f32;
+                let hint_size = (18.0 * scale) as f32;
+                let heading_baseline = g.heading.y + heading_size;
+                let hint_baseline = g.hint.y + hint_size;
+                assert!(heading_baseline - heading_size * 0.8 >= g.heading.y);
+                assert!(heading_baseline <= g.heading.y + g.heading.h);
+                assert!(hint_baseline - hint_size * 0.8 >= g.hint.y);
+                assert!(hint_baseline <= g.hint.y + g.hint.h);
+                for (i, row) in g.rows.iter().enumerate() {
+                    assert!(
+                        row.y >= g.heading.y + g.heading.h
+                            || row.x + row.w <= g.heading.x
+                            || row.x >= g.heading.x + g.heading.w,
+                        "row {i} overlaps heading at {w}x{h} scale {scale}"
+                    );
+                    assert!(
+                        row.y + row.h <= g.hint.y + 1e-3,
+                        "row {i} overlaps hint at {w}x{h} scale {scale}"
+                    );
+                    if i > 0 {
+                        assert!(row.y >= g.rows[i - 1].y + g.rows[i - 1].h, "rows overlap");
+                    }
+                    assert!(row.y >= 0.0 && row.y + row.h <= h);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn settings_labels_tracks_knobs_and_rows_never_overlap() {
+        use vn_core::theme::SliderStyle;
+        let lay = layout(1280.0, 720.0, Scaling::Stretch);
+        let g = settings_geometry(
+            Area {
+                x: 0.0,
+                y: 0.0,
+                w: 1280.0,
+                h: 720.0,
+            },
+            34.0,
+            64.0,
+            10.0,
+            12,
+            18.0,
+            112.0,
+            &lay,
+        );
+        assert_eq!(g.rows.len(), 12);
+        let style = SliderStyle::default();
+        for (i, (row, label)) in g.rows.iter().zip(&g.labels).enumerate() {
+            let top = label.baseline - label.label_size as f32 * 0.8;
+            let bottom = label.baseline + label.label_size as f32 * 0.2;
+            assert!(top >= row.y, "label {i} above row: {top} < {}", row.y);
+            let sl = slider_geometry(*row, &style, 0.0, &lay);
+            assert!(
+                bottom <= sl.track.y,
+                "label {i} overlaps track: {bottom} > {}",
+                sl.track.y
+            );
+            assert!(
+                sl.knob.y >= bottom,
+                "label {i} overlaps knob: {} < {bottom}",
+                sl.knob.y
+            );
+            assert!(
+                sl.track.y + sl.track.h <= row.y + row.h + 1e-3,
+                "track {i} outside row"
+            );
+            assert!(
+                sl.knob.y + sl.knob.h <= row.y + row.h + 1e-3,
+                "knob {i} outside row"
+            );
+        }
     }
 }
