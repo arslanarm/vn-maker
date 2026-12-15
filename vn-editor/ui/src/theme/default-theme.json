@@ -953,6 +953,7 @@
       "credits": "Credits"
     },
     "quick": {
+      "back": "Back",
       "backlog": "Backlog",
       "skip": "Skip",
       "auto": "Auto",

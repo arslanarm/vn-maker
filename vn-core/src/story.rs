@@ -530,6 +530,20 @@ pub struct Story<'a> {
     transition_defaults: Option<crate::transitions::TransitionDefaults>,
     pending_scene_change: Option<(String, String, crate::transitions::ResolvedTransition)>,
     scene_change_streak: usize,
+    history: Vec<HistoryEntry>,
+    history_pos: Option<usize>,
+    history_limit: usize,
+}
+
+/// Default rollback depth (one snapshot per visible stop). This is a technical
+/// memory cap, not an author setting; `with_history_limit` exists for tests
+/// and embedders that need a smaller or larger ring.
+pub const DEFAULT_HISTORY_LIMIT: usize = 100;
+
+#[derive(Clone, Debug, PartialEq)]
+struct HistoryEntry {
+    state: StoryState,
+    event: Event,
 }
 
 impl<'a> Story<'a> {
@@ -559,6 +573,9 @@ impl<'a> Story<'a> {
             transition_defaults: None,
             pending_scene_change: None,
             scene_change_streak: 0,
+            history: Vec::new(),
+            history_pos: None,
+            history_limit: DEFAULT_HISTORY_LIMIT,
             state: StoryState {
                 scene: scene_id,
                 step: 0,
@@ -591,7 +608,86 @@ impl<'a> Story<'a> {
             transition_defaults: None,
             pending_scene_change: None,
             scene_change_streak: 0,
+            history: Vec::new(),
+            history_pos: None,
+            history_limit: DEFAULT_HISTORY_LIMIT,
         })
+    }
+
+    /// Cap the rollback history (at least one stop).
+    pub fn with_history_limit(mut self, limit: usize) -> Self {
+        self.history_limit = limit.max(1);
+        if self.history.len() > self.history_limit {
+            let drop = self.history.len() - self.history_limit;
+            self.history.drain(0..drop);
+            self.history_pos = self.history_pos.map(|pos| pos.saturating_sub(drop));
+        }
+        self
+    }
+
+    /// True when a previous player-visible stop can be restored.
+    pub fn can_rollback(&self) -> bool {
+        self.history_pos.is_some_and(|pos| pos > 0)
+    }
+
+    /// True when a rolled-back stop can be revisited without changing the story.
+    pub fn can_rollback_forward(&self) -> bool {
+        self.history_pos
+            .is_some_and(|pos| pos + 1 < self.history.len())
+    }
+
+    /// Restore the previous player-visible stop and return its event.
+    pub fn rollback(&mut self) -> Option<Event> {
+        let pos = self.history_pos?;
+        if pos == 0 {
+            return None;
+        }
+        let target = pos - 1;
+        self.history_pos = Some(target);
+        let entry = self.history[target].clone();
+        self.state = entry.state;
+        self.pending_scene_change = None;
+        self.scene_change_streak = 0;
+        Some(entry.event)
+    }
+
+    /// Move forward again through rolled-back history while it is unchanged.
+    pub fn rollback_forward(&mut self) -> Option<Event> {
+        let pos = self.history_pos?;
+        let target = pos + 1;
+        let entry = self.history.get(target)?.clone();
+        self.history_pos = Some(target);
+        self.state = entry.state;
+        self.pending_scene_change = None;
+        self.scene_change_streak = 0;
+        Some(entry.event)
+    }
+
+    fn record_stop(&mut self, event: &Event) {
+        if !matches!(
+            event,
+            Event::Line { .. } | Event::Choice { .. } | Event::Hotspots { .. }
+        ) {
+            return;
+        }
+        let entry = HistoryEntry {
+            state: self.state.clone(),
+            event: event.clone(),
+        };
+        if let Some(pos) = self.history_pos {
+            if self.history.get(pos) == Some(&entry) {
+                return;
+            }
+            self.history.truncate(pos + 1);
+        } else {
+            self.history.clear();
+        }
+        self.history.push(entry);
+        if self.history.len() > self.history_limit {
+            let drop = self.history.len() - self.history_limit;
+            self.history.drain(0..drop);
+        }
+        self.history_pos = Some(self.history.len() - 1);
     }
 
     /// Set theme transition defaults (scene/background/show/hide/expression).
@@ -689,6 +785,7 @@ impl<'a> Story<'a> {
         if !matches!(event, Event::SceneChange { .. }) {
             self.scene_change_streak = 0;
         }
+        self.record_stop(&event);
         event
     }
 

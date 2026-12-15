@@ -1341,6 +1341,7 @@ pub enum QuickPosition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QuickAction {
+    Back,
     Backlog,
     Skip,
     Auto,
@@ -2565,6 +2566,7 @@ impl Default for MenuStrings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct QuickStrings {
+    pub back: String,
     pub backlog: String,
     pub skip: String,
     pub auto: String,
@@ -2581,6 +2583,7 @@ pub struct QuickStrings {
 impl Default for QuickStrings {
     fn default() -> Self {
         QuickStrings {
+            back: "Back".into(),
             backlog: "Backlog".into(),
             skip: "Skip".into(),
             auto: "Auto".into(),

@@ -7,6 +7,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+#[path = "rollback.rs"]
+mod rollback;
+
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
@@ -755,6 +758,8 @@ fn close_destination(back: Back) -> Destination {
 #[derive(Debug, PartialEq)]
 enum Intent {
     None,
+    Rollback,
+    RollbackForward,
     Advance,
     Choose(usize),
     NewGame,
@@ -811,6 +816,18 @@ fn story_input(
         return Intent::OpenPause;
     }
 
+    // Rollback/rewind in game: PageUp or wheel-up one stop, PageDown or
+    // wheel-down forward through unchanged redo history (else normal click).
+    if !matches!(screen, StoryScreen::Blank) {
+        let (_, wheel) = mouse_wheel();
+        if is_key_pressed(KeyCode::PageUp) || wheel > 0.0 {
+            return Intent::Rollback;
+        }
+        if is_key_pressed(KeyCode::PageDown) || wheel < 0.0 {
+            return Intent::RollbackForward;
+        }
+    }
+
     // The quick menu sits inside the dialogue box; a click there must act on the
     // button and never also advance the text.
     if matches!(screen, StoryScreen::Line(_)) {
@@ -820,11 +837,6 @@ fn story_input(
             if let Some(button) = buttons.get(index) {
                 return quick_action_intent(button.action);
             }
-        }
-        // Wheel-up in the game opens the backlog, as VN players expect.
-        let (_, wheel) = mouse_wheel();
-        if wheel > 0.0 {
-            return Intent::OpenBacklog(Back::Game);
         }
     }
 
@@ -1463,6 +1475,33 @@ fn apply<'a>(
 ) {
     match intent {
         Intent::None => {}
+        Intent::Rollback => {
+            rollback::step(false, story, ui, audio, persistent, fonts, theme, layout);
+        }
+        Intent::RollbackForward => {
+            let moved = rollback::step(true, story, ui, audio, persistent, fonts, theme, layout);
+            if !moved {
+                let advance = match &mut ui.story_screen {
+                    StoryScreen::Line(dialogue) => Some(dialogue.advance()),
+                    _ => None,
+                };
+                if advance == Some(true) {
+                    ui.story_screen = StoryScreen::Blank;
+                    ui.auto_wait = 0.0;
+                    pump(
+                        story,
+                        bundle,
+                        &mut ui.story_screen,
+                        audio,
+                        persistent,
+                        &mut ui.dirty_persistent,
+                        fonts,
+                        theme,
+                        layout,
+                    );
+                }
+            }
+        }
         Intent::Advance => {
             let done = match &mut ui.story_screen {
                 StoryScreen::Line(dialogue) => dialogue.advance(),
@@ -5295,6 +5334,7 @@ fn quick_buttons(theme: &Theme) -> Vec<&QuickButton> {
 
 fn quick_action_intent(action: QuickAction) -> Intent {
     match action {
+        QuickAction::Back => Intent::Rollback,
         QuickAction::Backlog => Intent::OpenBacklog(Back::Game),
         QuickAction::Skip => Intent::ToggleSkip,
         QuickAction::Auto => Intent::ToggleSetting(1),
@@ -5313,6 +5353,7 @@ fn quick_action_label<'a>(theme: &'a Theme, button: &'a QuickButton) -> &'a str 
     }
     let strings = &theme.strings.quick;
     match button.action {
+        QuickAction::Back => &strings.back,
         QuickAction::Backlog => &strings.backlog,
         QuickAction::Skip => &strings.skip,
         QuickAction::Auto => &strings.auto,
@@ -5328,7 +5369,8 @@ fn quick_action_label<'a>(theme: &'a Theme, button: &'a QuickButton) -> &'a str 
 
 fn quick_tooltip(action: QuickAction) -> &'static str {
     match action {
-        QuickAction::Backlog => "Backlog (wheel up)",
+        QuickAction::Back => "Back (PageUp)",
+        QuickAction::Backlog => "Backlog",
         QuickAction::Skip => "Skip read text (hold Ctrl)",
         QuickAction::Auto => "Auto-advance",
         QuickAction::Save => "Save game",
