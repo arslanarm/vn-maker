@@ -546,11 +546,10 @@ fn old_save_without_draw_order_falls_back_to_id_order() {
     // Simulate a save written before the draw-order field existed.
     let slot = story.to_save(0);
     let mut value = serde_json::to_value(&slot).unwrap();
-    let order_key = ["sprite", "order"].join("_");
     value["story_state"]["visual"]
         .as_object_mut()
         .unwrap()
-        .remove(&order_key);
+        .remove("sprite_order");
     let text = serde_json::to_string(&value).unwrap();
     let loaded = SaveSlot::from_json(&text).unwrap();
     let raw_ids: Vec<String> = loaded
