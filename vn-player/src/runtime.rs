@@ -49,7 +49,7 @@ const TOAST_SECONDS: f64 = 3.0;
 const SETTINGS_ROW_H: f32 = 64.0;
 const SETTINGS_GAP: f32 = 10.0;
 /// Number of settings rows, including the "Back" button.
-const SETTINGS_COUNT: usize = 8;
+const SETTINGS_COUNT: usize = 12;
 
 /// Load a bundle from bytes and run the game until the window closes.
 pub async fn run_native(bundle_bytes: Vec<u8>, start_scene: Option<String>) {
@@ -114,7 +114,7 @@ async fn run_loaded(
     };
 
     let bundle: &'static Bundle = Box::leak(Box::new(bundle));
-    let fonts = match load_font_roles(bundle) {
+    let mut fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
@@ -135,6 +135,8 @@ async fn run_loaded(
     let mut persistent = store.load_persistent();
     persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
+    fonts.apply_choice(persistent.settings.player_font.as_deref());
+    let mut last_player_font = persistent.settings.player_font.clone();
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
@@ -195,7 +197,7 @@ async fn run_loaded(
         );
     } else {
         ui.menu = Some(open_title(&store));
-        start_title_music(&theme, &mut audio, persistent.settings.music_volume);
+        start_title_music(&theme, &mut audio, music_gain(&persistent.settings));
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
@@ -230,15 +232,7 @@ async fn run_loaded(
             ui.last_height = sh;
             crate::italic::clear_italic_cache();
             layout = UiLayout::new(&theme, sw, sh);
-            if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
-                let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
-                dialogue.relayout(
-                    &fonts,
-                    geometry.inner_w,
-                    geometry.max_lines,
-                    layout.font_size(theme.dialogue.text.size),
-                );
-            }
+            relayout_dialogue_line(&mut ui.story_screen, &fonts, &theme, &layout);
         }
 
         // Reveal text and click the typewriter sound (the input layer only
@@ -256,7 +250,7 @@ async fn run_loaded(
                     text_speed_is_instant(&persistent.settings),
                 );
                 if let Some(sound) = &theme.dialogue.typewriter_sound {
-                    let volume = (persistent.settings.sound_volume as f64 * sound.volume) as f32;
+                    let volume = (voice_gain(&persistent.settings) as f64 * sound.volume) as f32;
                     if dialogue.wants_typewriter_click(
                         new_chars,
                         sound.every_chars,
@@ -353,7 +347,7 @@ async fn run_loaded(
         let (sound, next_hover) =
             next_hover_state(&intent, &ui, &theme, activated, hover, ui.last_hover);
         if let Some(path) = sound {
-            audio.play_effect(path, persistent.settings.sound_volume);
+            audio.play_effect(path, sound_gain(&persistent.settings));
         }
         ui.last_hover = next_hover;
 
@@ -362,7 +356,7 @@ async fn run_loaded(
             || is_mouse_button_pressed(MouseButton::Right)
             || get_last_key_pressed().is_some()
         {
-            audio.unlock(persistent.settings.music_volume);
+            audio.unlock(music_gain(&persistent.settings));
         }
 
         apply(
@@ -377,6 +371,11 @@ async fn run_loaded(
             &theme,
             &layout,
         );
+        if player_font_changed(&mut last_player_font, &persistent.settings) {
+            fonts.apply_choice(last_player_font.as_deref());
+            crate::italic::clear_italic_cache();
+            relayout_dialogue_line(&mut ui.story_screen, &fonts, &theme, &layout);
+        }
         if let Some(screens) = bundle.screens() {
             let newly =
                 vn_core::screens::newly_unlocked(screens, story.state(), &persistent.achievements);
@@ -525,12 +524,35 @@ impl FontRoles {
     }
 }
 
-struct FontRoles {
+#[derive(Clone)]
+struct FontRoleSet {
     dialogue: Font,
     name: Font,
     ui: Font,
     /// Optional theme v3 faces: [role: dialogue/name/ui][style: bold/italic/bold_italic].
     faces: [[Option<Font>; 3]; 3],
+}
+
+struct FontRoles {
+    dialogue: Font,
+    name: Font,
+    ui: Font,
+    faces: [[Option<Font>; 3]; 3],
+    base: FontRoleSet,
+    choices: std::collections::BTreeMap<String, FontRoleSet>,
+}
+
+impl FontRoles {
+    fn apply_choice(&mut self, id: Option<&str>) {
+        let set = selected_choice(&self.choices, id)
+            .and_then(|id| self.choices.get(id))
+            .cloned()
+            .unwrap_or_else(|| self.base.clone());
+        self.dialogue = set.dialogue;
+        self.name = set.name;
+        self.ui = set.ui;
+        self.faces = set.faces;
+    }
 }
 
 impl FontRoles {
@@ -669,11 +691,68 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
             None => faces_for(dialogue_spec),
         },
     ];
+    let base = FontRoleSet {
+        dialogue: dialogue.clone(),
+        name: name.clone(),
+        ui: ui.clone(),
+        faces: faces.clone(),
+    };
+    let mut choices = std::collections::BTreeMap::new();
+    if let Some(theme) = theme {
+        for choice in &theme.fonts.player_choices {
+            let Some(path) = choice.path.as_deref() else {
+                continue;
+            };
+            let Some(bytes) = bundle.asset(path) else {
+                continue;
+            };
+            let Ok(font) = load_ttf_font_from_bytes(bytes) else {
+                continue;
+            };
+            let mut set = base.clone();
+            let mut ch_roles = [false; 3];
+            for role in &choice.roles {
+                match role {
+                    vn_core::theme::FontRole::Dialogue => ch_roles[0] = true,
+                    vn_core::theme::FontRole::Name => ch_roles[1] = true,
+                    vn_core::theme::FontRole::Ui => ch_roles[2] = true,
+                }
+            }
+            if ch_roles[0] {
+                set.dialogue = font.clone();
+            }
+            if ch_roles[1] {
+                set.name = font.clone();
+            }
+            if ch_roles[2] {
+                set.ui = font.clone();
+            }
+            let choice_faces = [
+                Some(load_face(choice.bold.as_ref()))
+                    .filter(Option::is_some)
+                    .flatten(),
+                Some(load_face(choice.italic.as_ref()))
+                    .filter(Option::is_some)
+                    .flatten(),
+                Some(load_face(choice.bold_italic.as_ref()))
+                    .filter(Option::is_some)
+                    .flatten(),
+            ];
+            for (r, enabled) in ch_roles.iter().enumerate() {
+                if *enabled {
+                    set.faces[r] = choice_faces.clone();
+                }
+            }
+            choices.insert(choice.id.clone(), set);
+        }
+    }
     Ok(FontRoles {
         dialogue,
         name,
         ui,
         faces,
+        base,
+        choices,
     })
 }
 
@@ -1254,7 +1333,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
                 if setting_spec(*selected).is_some() {
                     return Intent::AdjustSetting(*selected, direction);
                 }
-                if matches!(*selected, 1 | 3 | 6) {
+                if matches!(*selected, 1 | 3 | 8 | 9 | 10) {
                     return Intent::ToggleSetting(*selected);
                 }
             }
@@ -1262,7 +1341,7 @@ fn menu_input(menu: &mut Menu, backlog_len: usize, theme: &Theme, layout: &UiLay
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                 match *selected {
                     i if i == SETTINGS_COUNT - 1 => return Intent::CloseMenu,
-                    1 | 3 | 6 => return Intent::ToggleSetting(*selected),
+                    1 | 3 | 8 | 9 | 10 => return Intent::ToggleSetting(*selected),
                     _ => {}
                 }
             }
@@ -1822,7 +1901,7 @@ fn apply<'a>(
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
-            start_title_music(theme, audio, persistent.settings.music_volume);
+            start_title_music(theme, audio, music_gain(&persistent.settings));
             ui.story_screen = StoryScreen::Blank;
             ui.menu = Some(open_title(store));
         }
@@ -1889,23 +1968,29 @@ fn apply<'a>(
         }
         Intent::AdjustSetting(index, direction) => {
             adjust_setting(&mut persistent.settings, index, direction);
-            audio.set_music_volume(persistent.settings.music_volume);
+            audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
         }
         Intent::SetSetting(index, value) => {
             set_setting(&mut persistent.settings, index, value);
-            audio.set_music_volume(persistent.settings.music_volume);
+            audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
         }
         Intent::ToggleSetting(index) => {
-            toggle_setting(&mut persistent.settings, index);
+            if index == 10 {
+                cycle_player_font(&mut persistent.settings, theme);
+            } else {
+                toggle_setting(&mut persistent.settings, index);
+            }
             if index == 1 {
                 ui.auto_wait = 0.0;
             }
+            // Mute all (and any toggle) applies to the music already playing.
+            audio.set_music_volume(music_gain(&persistent.settings));
             if let Err(error) = store.save_persistent(persistent) {
                 ui.say(error.to_string());
             }
@@ -1984,7 +2069,7 @@ fn load_slot<'a>(
                 audio.set_music(
                     Some(&music.asset),
                     music.looping,
-                    persistent.settings.music_volume,
+                    music_gain(&persistent.settings),
                 );
             } else {
                 audio.stop_music();
@@ -2139,6 +2224,30 @@ impl SliderSpec {
 }
 
 /// The slider specification for a settings row, or `None` for toggles/Back.
+fn music_gain(settings: &Settings) -> f32 {
+    crate::audio::effective_volume(
+        settings.master_volume,
+        settings.music_volume,
+        settings.mute_all,
+    )
+}
+
+fn sound_gain(settings: &Settings) -> f32 {
+    crate::audio::effective_volume(
+        settings.master_volume,
+        settings.sound_volume,
+        settings.mute_all,
+    )
+}
+
+fn voice_gain(settings: &Settings) -> f32 {
+    crate::audio::effective_volume(
+        settings.master_volume,
+        settings.voice_volume,
+        settings.mute_all,
+    )
+}
+
 fn setting_spec(index: usize) -> Option<SliderSpec> {
     let spec = match index {
         0 => SliderSpec {
@@ -2151,7 +2260,7 @@ fn setting_spec(index: usize) -> Option<SliderSpec> {
             max: 10.0,
             step: 0.25,
         },
-        4 | 5 => SliderSpec {
+        4 | 5 | 6 | 7 => SliderSpec {
             min: 0.0,
             max: 1.0,
             step: 0.05,
@@ -2193,6 +2302,8 @@ fn setting_value(settings: &Settings, index: usize) -> f32 {
         2 => settings.auto_delay,
         4 => settings.music_volume,
         5 => settings.sound_volume,
+        6 => settings.master_volume,
+        7 => settings.voice_volume,
         _ => 0.0,
     }
 }
@@ -2216,6 +2327,8 @@ fn set_setting(settings: &mut Settings, index: usize, value: f32) {
         2 => settings.auto_delay = value,
         4 => settings.music_volume = value,
         5 => settings.sound_volume = value,
+        6 => settings.master_volume = value,
+        7 => settings.voice_volume = value,
         _ => {}
     }
 }
@@ -2274,7 +2387,7 @@ fn setting_value_text(
             format_decimal(value, &strings.decimal_separator),
             strings.auto_delay_unit
         ),
-        4 | 5 => format!("{:.0}%", value * 100.0),
+        4 | 5 | 6 | 7 => format!("{:.0}%", value * 100.0),
         _ => String::new(),
     }
 }
@@ -2283,9 +2396,67 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
     match index {
         1 => settings.auto_advance = !settings.auto_advance,
         3 => settings.skip_unread = !settings.skip_unread,
-        6 => settings.reduce_motion = !settings.reduce_motion,
+        8 => settings.mute_all = !settings.mute_all,
+        9 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
     }
+}
+
+/// Resolve a saved `player_font` id to an available choice; unknown or absent
+/// ids fall back to the base role fonts.
+fn selected_choice<'a, V>(
+    choices: &std::collections::BTreeMap<String, V>,
+    id: Option<&'a str>,
+) -> Option<&'a str> {
+    id.filter(|id| choices.contains_key(*id))
+}
+
+/// Re-lay out and re-paginate the currently shown line; shared by the window
+/// resize path and player typeface changes.
+fn relayout_dialogue_line(
+    screen: &mut StoryScreen,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) {
+    if let StoryScreen::Line(dialogue) = screen {
+        let geometry = DialogueGeometry::new(theme, layout, dialogue.has_speaker());
+        dialogue.relayout(
+            fonts,
+            geometry.inner_w,
+            geometry.max_lines,
+            layout.font_size(theme.dialogue.text.size),
+        );
+    }
+}
+
+/// True when the selected player typeface changed (the caller re-applies the
+/// fonts and re-lays out / re-paginates the current line through relayout, the
+/// same path as a window resize).
+fn player_font_changed(last: &mut Option<String>, settings: &Settings) -> bool {
+    if *last == settings.player_font {
+        false
+    } else {
+        *last = settings.player_font.clone();
+        true
+    }
+}
+
+fn cycle_player_font(settings: &mut Settings, theme: &Theme) {
+    let mut ids: Vec<Option<String>> = vec![None];
+    for choice in &theme.fonts.player_choices {
+        if choice.path.is_some() && choice.id != "default" {
+            ids.push(Some(choice.id.clone()));
+        }
+    }
+    if ids.len() <= 1 {
+        return;
+    }
+    let current = ids
+        .iter()
+        .position(|id| id.as_deref() == settings.player_font.as_deref())
+        .unwrap_or(0);
+    settings.player_font = ids[(current + 1) % ids.len()].clone();
 }
 
 /// Consume events until a screen worth showing is reached.
@@ -2468,8 +2639,8 @@ fn pump(
     theme: &Theme,
     layout: &UiLayout,
 ) {
-    let music_volume = persistent.settings.music_volume;
-    let sound_volume = persistent.settings.sound_volume;
+    let music_volume = music_gain(&persistent.settings);
+    let sound_volume = sound_gain(&persistent.settings);
     let theme_defaults = vn_core::transitions::TransitionDefaults::from_theme(&theme.transitions);
     let insert_show_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.show));
     let insert_hide_fallback = vn_core::transitions::insert_fallback(Some(&theme_defaults.hide));
@@ -6669,7 +6840,11 @@ fn settings_row_labels(theme: &Theme) -> [String; SETTINGS_COUNT] {
         strings.settings.skip_unread.clone(),
         strings.settings.music_volume.clone(),
         strings.settings.sound_volume.clone(),
+        strings.settings.master_volume.clone(),
+        strings.settings.voice_volume.clone(),
+        strings.settings.mute_all.clone(),
         strings.settings.reduce_motion.clone(),
+        strings.settings.typeface.clone(),
         strings.menu.back.clone(),
     ]
 }
@@ -6825,11 +7000,13 @@ fn draw_settings(
         theme.menus.button.text.font,
         vn_core::theme::FontRole::Ui,
     );
-    let label_size = layout.font_size(22.0);
-    let value_size = layout.font_size(20.0);
     for index in 0..SETTINGS_COUNT {
         let label = &labels[index];
         let row = rows[index];
+        let label_geom = geometry.labels[index];
+        let label_size = label_geom.label_size;
+        let value_size = label_geom.value_size;
+        let label_y = label_geom.baseline;
         let is_selected = index == selected;
         let state = if is_selected {
             ButtonState::Hover
@@ -6858,7 +7035,6 @@ fn draw_settings(
             continue;
         }
         let label_x = row.x + layout.w(18.0);
-        let label_y = row.y + layout.h(28.0);
         draw_text_ex(
             label,
             label_x,
@@ -6871,6 +7047,34 @@ fn draw_settings(
             },
         );
 
+        if index == 10 {
+            let value_text = settings
+                .player_font
+                .as_deref()
+                .and_then(|id| theme.fonts.player_choices.iter().find(|c| c.id == id))
+                .or_else(|| {
+                    theme
+                        .fonts
+                        .player_choices
+                        .iter()
+                        .find(|c| c.id == "default" || c.path.is_none())
+                })
+                .map(|c| c.label.clone())
+                .unwrap_or_else(|| theme.strings.settings.typeface.clone());
+            let text_width = measure_text(&value_text, Some(label_font), value_size, 1.0).width;
+            draw_text_ex(
+                &value_text,
+                row.x + row.w - layout.w(18.0) - text_width,
+                label_y,
+                TextParams {
+                    font: Some(label_font),
+                    font_size: value_size,
+                    color: Color::from_rgba(180, 205, 250, 255),
+                    ..Default::default()
+                },
+            );
+            continue;
+        }
         match setting_spec(index) {
             Some(spec) => {
                 let value = setting_value(settings, index);
@@ -6984,7 +7188,8 @@ fn draw_settings(
                 let on = match index {
                     1 => settings.auto_advance,
                     3 => settings.skip_unread,
-                    6 => settings.reduce_motion,
+                    8 => settings.mute_all,
+                    9 => settings.reduce_motion,
                     _ => false,
                 };
                 let switch = to_mq_rect(crate::ui_blocks::checkbox_switch_rect(
@@ -8240,8 +8445,35 @@ mod tests {
         assert!(settings.auto_advance);
         toggle_setting(&mut settings, 3);
         assert!(settings.skip_unread);
-        toggle_setting(&mut settings, 6);
+        toggle_setting(&mut settings, 8);
+        assert!(settings.mute_all);
+        toggle_setting(&mut settings, 9);
         assert!(settings.reduce_motion);
+        adjust_setting(&mut settings, 6, -1);
+        assert!((settings.master_volume - 0.95).abs() < 1e-6);
+        adjust_setting(&mut settings, 7, -1);
+        assert!((settings.voice_volume - 0.95).abs() < 1e-6);
+        let strings = vn_core::theme::SettingsStrings::default();
+        assert_eq!(setting_value_text(&settings, 6, &strings), "95%");
+        assert_eq!(setting_value_text(&settings, 7, &strings), "95%");
+    }
+
+    #[test]
+    fn audio_bus_gains_use_master_bus_and_mute_all() {
+        let mut settings = Settings {
+            master_volume: 0.5,
+            music_volume: 0.8,
+            sound_volume: 0.6,
+            voice_volume: 0.4,
+            ..Default::default()
+        };
+        assert!((music_gain(&settings) - 0.4).abs() < 1e-6);
+        assert!((sound_gain(&settings) - 0.3).abs() < 1e-6);
+        assert!((voice_gain(&settings) - 0.2).abs() < 1e-6);
+        settings.mute_all = true;
+        assert_eq!(music_gain(&settings), 0.0);
+        assert_eq!(sound_gain(&settings), 0.0);
+        assert_eq!(voice_gain(&settings), 0.0);
     }
 
     #[test]
@@ -9265,5 +9497,58 @@ mod tests {
             saw_advance,
             "incoming sprite animation advances during scene transition"
         );
+    }
+
+    #[test]
+    fn player_font_cycle_skips_fontless_choices_and_wraps() {
+        let mut theme = Theme::default();
+        theme.fonts.player_choices = vec![
+            vn_core::theme::PlayerFontChoice {
+                id: "default".into(),
+                label: "Default".into(),
+                ..Default::default()
+            },
+            vn_core::theme::PlayerFontChoice {
+                id: "reader".into(),
+                label: "Reader".into(),
+                path: Some("assets/fonts/reader.ttf".into()),
+                ..Default::default()
+            },
+            vn_core::theme::PlayerFontChoice {
+                id: "serif".into(),
+                label: "Serif".into(),
+                path: Some("assets/fonts/serif.ttf".into()),
+                ..Default::default()
+            },
+        ];
+        let mut settings = Settings::default();
+        assert_eq!(settings.player_font, None);
+        cycle_player_font(&mut settings, &theme);
+        assert_eq!(settings.player_font.as_deref(), Some("reader"));
+        cycle_player_font(&mut settings, &theme);
+        assert_eq!(settings.player_font.as_deref(), Some("serif"));
+        cycle_player_font(&mut settings, &theme);
+        assert_eq!(settings.player_font, None, "wraps back to role fonts");
+    }
+
+    #[test]
+    fn player_font_change_triggers_relayout_path() {
+        let mut settings = Settings::default();
+        let mut last = settings.player_font.clone();
+        assert!(!player_font_changed(&mut last, &settings));
+        settings.player_font = Some("sans".into());
+        assert!(player_font_changed(&mut last, &settings));
+        assert!(!player_font_changed(&mut last, &settings));
+        settings.player_font = None;
+        assert!(player_font_changed(&mut last, &settings));
+    }
+
+    #[test]
+    fn player_font_choice_resolution_falls_back_to_base() {
+        use std::collections::BTreeMap;
+        let choices = BTreeMap::from([("sans".to_string(), 1), ("serif".to_string(), 2)]);
+        assert_eq!(selected_choice(&choices, Some("sans")), Some("sans"));
+        assert_eq!(selected_choice(&choices, Some("removed")), None);
+        assert_eq!(selected_choice(&choices, None), None);
     }
 }

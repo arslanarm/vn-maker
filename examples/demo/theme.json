@@ -195,7 +195,11 @@
       "text_speed_unit": "симв./с",
       "auto_delay_unit": "с",
       "decimal_separator": ",",
-      "instant": "Мгновенно"
+      "instant": "Мгновенно",
+      "master_volume": "Общая громкость",
+      "voice_volume": "Громкость голоса",
+      "mute_all": "Заглушить всё",
+      "typeface": "Шрифт"
     },
     "toasts": {
       "quick_saved": "Быстро сохранено",
