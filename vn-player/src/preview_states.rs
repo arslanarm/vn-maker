@@ -53,7 +53,7 @@ impl PreviewGameState {
 /// The screen frame the runtime should build for a preview setup.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PreviewFrame {
-    Line(BacklogLine),
+    Line(Box<BacklogLine>),
     Choice(Vec<ChoiceView>),
     End { stuck: Option<String> },
 }
@@ -91,9 +91,9 @@ impl Goal {
 }
 
 enum Position {
-    Line(StoryState, BacklogLine),
-    Choice(StoryState, Vec<ChoiceView>),
-    End(StoryState, Option<String>),
+    Line(Box<(StoryState, BacklogLine)>),
+    Choice(Box<(StoryState, Vec<ChoiceView>)>),
+    End(Box<(StoryState, Option<String>)>),
 }
 
 /// Simulate the story in memory from the project's start scene until `goal`.
@@ -113,12 +113,12 @@ fn find_position(project: &Project, goal: Goal) -> Result<Position, String> {
                         .current_line
                         .clone()
                         .ok_or_else(|| Goal::Line.unreachable().to_string())?;
-                    return Ok(Position::Line(state, line));
+                    return Ok(Position::Line(Box::new((state, line))));
                 }
             }
             Event::Choice { options } => {
                 if matches!(goal, Goal::Choice) {
-                    return Ok(Position::Choice(story.state().clone(), options));
+                    return Ok(Position::Choice(Box::new((story.state().clone(), options))));
                 }
                 story.choose(0).map_err(|error| error.to_string())?;
             }
@@ -131,7 +131,7 @@ fn find_position(project: &Project, goal: Goal) -> Result<Position, String> {
                 if matches!(goal, Goal::End) {
                     let state = story.state().clone();
                     let stuck = state.stuck.clone();
-                    return Ok(Position::End(state, stuck));
+                    return Ok(Position::End(Box::new((state, stuck))));
                 }
                 return Err(goal.unreachable().to_string());
             }
@@ -152,9 +152,10 @@ pub fn setup_for_state(
         | PreviewGameState::NoQuicksave
         | PreviewGameState::EmptyBacklog
         | PreviewGameState::NothingToSkip => {
-            let Position::Line(mut story_state, line) = find_position(project, Goal::Line)? else {
+            let Position::Line(boxed) = find_position(project, Goal::Line)? else {
                 unreachable!("line goal returned another position");
             };
+            let (mut story_state, line) = *boxed;
             let empty_backlog = state == PreviewGameState::EmptyBacklog;
             let nothing_to_skip = state == PreviewGameState::NothingToSkip;
             if empty_backlog {
@@ -162,16 +163,17 @@ pub fn setup_for_state(
             }
             Ok(PreviewStorySetup {
                 state: story_state,
-                frame: PreviewFrame::Line(line),
+                frame: PreviewFrame::Line(Box::new(line)),
                 quick_save_exists: state != PreviewGameState::NoQuicksave,
                 line_seen: !nothing_to_skip,
                 skip_unread: false,
             })
         }
         PreviewGameState::Choice => {
-            let Position::Choice(state, options) = find_position(project, Goal::Choice)? else {
+            let Position::Choice(boxed) = find_position(project, Goal::Choice)? else {
                 unreachable!("choice goal returned another position");
             };
+            let (state, options) = *boxed;
             Ok(PreviewStorySetup {
                 state,
                 frame: PreviewFrame::Choice(options),
@@ -181,9 +183,10 @@ pub fn setup_for_state(
             })
         }
         PreviewGameState::End => {
-            let Position::End(state, stuck) = find_position(project, Goal::End)? else {
+            let Position::End(boxed) = find_position(project, Goal::End)? else {
                 unreachable!("end goal returned another position");
             };
+            let (state, stuck) = *boxed;
             Ok(PreviewStorySetup {
                 state,
                 frame: PreviewFrame::End { stuck },
@@ -234,37 +237,37 @@ mod tests {
     }
 
     fn choice_project() -> Project {
-        project(&format!(
-            r#"{{
-              "meta": {{"format_version": 7, "title": "P", "start_scene": "s", "variables": [
-                {{"id": "seen", "kind": "bool", "default": false}}
-              ]}},
-              "characters": {{}},
-              "scenes": {{
-                "s": {{
-                  "id": "s", "title": "S", "graph_pos": {{"x": 0.0, "y": 0.0}},
+        project(
+            r#"{
+              "meta": {"format_version": 7, "title": "P", "start_scene": "s", "variables": [
+                {"id": "seen", "kind": "bool", "default": false}
+              ]},
+              "characters": {},
+              "scenes": {
+                "s": {
+                  "id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0},
                   "steps": [
-                    {{"type":"background","id":"bg","asset":"assets/bg.png"}},
-                    {{"type":"line","id":"l1","text":"Before choice"}},
-                    {{"type":"choice","id":"c1","options":[
-                      {{"label":"Talk","effects":[{{"type":"set","variable":"seen","value":true}}],"then":{{"goto":"other"}}}},
-                      {{"label":"Leave","then":{{"goto":"other"}}}}
-                    ]}},
-                    {{"type":"choice","id":"c2","options":[{{"label":"Second","then":"continue"}}]}}
+                    {"type":"background","id":"bg","asset":"assets/bg.png"},
+                    {"type":"line","id":"l1","text":"Before choice"},
+                    {"type":"choice","id":"c1","options":[
+                      {"label":"Talk","effects":[{"type":"set","variable":"seen","value":true}],"then":{"goto":"other"}},
+                      {"label":"Leave","then":{"goto":"other"}}
+                    ]},
+                    {"type":"choice","id":"c2","options":[{"label":"Second","then":"continue"}]}
                   ],
-                  "exit": {{"type":"end"}}
-                }},
-                "other": {{
-                  "id": "other", "title": "Other", "graph_pos": {{"x": 1.0, "y": 0.0}},
+                  "exit": {"type":"end"}
+                },
+                "other": {
+                  "id": "other", "title": "Other", "graph_pos": {"x": 1.0, "y": 0.0},
                   "steps": [
-                    {{"type":"background","id":"bg2","asset":"assets/bg2.png"}},
-                    {{"type":"line","id":"l2","text":"After choice"}}
+                    {"type":"background","id":"bg2","asset":"assets/bg2.png"},
+                    {"type":"line","id":"l2","text":"After choice"}
                   ],
-                  "exit": {{"type":"end"}}
-                }}
-              }}
-            }}"#
-        ))
+                  "exit": {"type":"end"}
+                }
+              }
+            }"#,
+        )
     }
 
     #[test]

@@ -232,6 +232,8 @@ async fn run_loaded(
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     let mut backdrop_state = crate::blur::BackdropState::default();
+    let debug_enabled = crate::preview::debug_enabled();
+    let mut debug_last = String::new();
     loop {
         drop(ui.retired_menus.flush_next_frame());
         drop(ui.retired_textures.flush_next_frame());
@@ -545,6 +547,25 @@ async fn run_loaded(
         );
         if take_auto_save_wrote() {
             ui.has_any_save = true;
+        }
+        if debug_enabled {
+            let label =
+                debug_selected_label(ui.menu.as_ref(), &ui.story_screen, &theme, bundle.screens());
+            let debug_state = crate::preview::DebugState {
+                screen: debug_screen_name(ui.menu.as_ref(), &ui.story_screen).to_string(),
+                scene: Some(story.current_scene().to_string()),
+                step: Some(story.state().step),
+                label,
+                hidden: ui.ui_hidden,
+                drawer: ui.drawer.open,
+                playing: debug_playing(ui.menu.as_ref()),
+            };
+            if let Some(payload) = crate::preview::debug_state_payload(true, &debug_state) {
+                if payload != debug_last {
+                    crate::preview::emit_debug_state(&payload);
+                    debug_last = payload;
+                }
+            }
         }
         let mut draw_quick_ctx = quick_context(
             &ui.story_screen,
@@ -10807,6 +10828,65 @@ fn quick_menu_rects(theme: &Theme, layout: &UiLayout) -> Vec<Rect> {
             h: area.h,
         })
         .collect()
+}
+
+fn debug_screen_name(menu: Option<&Menu>, screen: &StoryScreen) -> &'static str {
+    match menu {
+        Some(Menu::Splash { .. }) => "splash",
+        Some(Menu::Title { .. }) => "title",
+        Some(Menu::Pause { .. }) => "pause",
+        Some(Menu::Help { .. }) => "help",
+        Some(Menu::Credits { .. }) => "credits",
+        Some(Menu::Extras { .. }) => "extras",
+        Some(Menu::Save { .. }) => "save",
+        Some(Menu::Load { .. }) => "load",
+        Some(Menu::Backlog { .. }) => "backlog",
+        Some(Menu::Settings { .. }) => "settings",
+        None => match screen {
+            StoryScreen::Blank => "blank",
+            StoryScreen::Line(_) => "story",
+            StoryScreen::Choice { .. } => "choice",
+            StoryScreen::End { .. } => "end",
+        },
+    }
+}
+
+fn debug_selected_label(
+    menu: Option<&Menu>,
+    screen: &StoryScreen,
+    theme: &Theme,
+    screens: Option<&vn_core::screens::Screens>,
+) -> Option<String> {
+    match (menu, screen) {
+        (
+            Some(Menu::Title {
+                selected,
+                has_continue,
+                has_load,
+            }),
+            _,
+        ) => title_actions(theme, *has_continue, *has_load, screens)
+            .get(*selected)
+            .map(|(_, label)| label.clone()),
+        (Some(Menu::Pause { selected }), _) => pause_actions(theme, screens)
+            .get(*selected)
+            .map(|(_, label)| label.clone()),
+        (Some(Menu::Settings { selected, .. }), _) => {
+            Some(if *selected == crate::options::BACK_INDEX {
+                theme.strings.menu.back.clone()
+            } else {
+                setting_label(theme, *selected)
+            })
+        }
+        (None, StoryScreen::Choice { options, selected }) => {
+            options.get(*selected).map(|option| option.text.clone())
+        }
+        _ => None,
+    }
+}
+
+fn debug_playing(menu: Option<&Menu>) -> bool {
+    matches!(menu, Some(Menu::Extras { jukebox, .. }) if jukebox.playing)
 }
 
 fn quick_context(

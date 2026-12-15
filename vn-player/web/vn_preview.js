@@ -73,6 +73,29 @@
   var pendingStill = [];
   var pendingSwaps = [];
   var IS_PREVIEW = /[?&](scene|still|step)=/.test(window.location.search);
+  var DEBUG_STATE = (function () {
+    try {
+      var value = new URLSearchParams(window.location.search).get("debug_state");
+      return value === "1" || value === "true";
+    } catch (e) {
+      return false;
+    }
+  })();
+  window.__VN_DEBUG_STATE__ = null;
+  window.__VN_DEBUG_STATE_LOG__ = [];
+  function emitDebugState(ptr, len) {
+    if (!DEBUG_STATE) return;
+    try {
+      var payload = JSON.parse(UTF8ToString(ptr, len));
+      window.__VN_DEBUG_STATE__ = payload;
+      window.__VN_DEBUG_STATE_LOG__.push(payload);
+      if (window.__VN_DEBUG_STATE_LOG__.length > 200) window.__VN_DEBUG_STATE_LOG__.shift();
+      if (window.parent && window.parent !== window) {
+        var message = Object.assign({ type: "vn-debug-state" }, payload);
+        window.parent.postMessage(message, "*");
+      }
+    } catch (e) {}
+  }
   var SWAP_LIMIT = 8 * 1024 * 1024;
   function postCapabilities() {
     if (!IS_PREVIEW) return;
@@ -165,6 +188,9 @@
         new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
         pendingSwaps.shift();
         return bytes.length;
+      };
+      importObject.env.vn_preview_debug_state = function (statePtr, stateLen) {
+        emitDebugState(statePtr, stateLen);
       };
     },
     name: "vn_preview",
