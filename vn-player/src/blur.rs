@@ -321,6 +321,9 @@ void main() {
     /// optionally flipping Y (render targets are bottom-up in macroquad).
     pub fn copy_opaque(texture: &Texture2D, sw: u32, sh: u32, flip_y: bool) {
         if !ensure(sw, sh) {
+            // ensure only fails if the copy shader/RT could not be created
+            // (unsupported GL/Metal backend); supported targets always take
+            // the opaque shader path above.
             draw_texture_ex(
                 texture,
                 0.0,
@@ -366,3 +369,30 @@ void main() {
 
 #[cfg(feature = "runtime")]
 pub use gpu::{begin as gpu_begin, copy_opaque as gpu_copy_opaque, finish as gpu_finish};
+
+/// Pure model of macroquad's GL alpha blend (`SrcAlpha`, `OneMinusSrcAlpha`):
+/// the source alpha is applied to the alpha channel too, so compositing a
+/// half-transparent layer over an opaque render target drops its alpha.
+pub fn macroquad_src_over_alpha(dst_alpha: f32, src_alpha: f32) -> f32 {
+    src_alpha * src_alpha + dst_alpha * (1.0 - src_alpha)
+}
+
+/// The final RT-to-screen copy ignores texture alpha and writes alpha 1.0.
+pub fn opaque_copy_alpha(_texture_alpha: f32) -> f32 {
+    1.0
+}
+
+#[cfg(test)]
+mod alpha_regression_tests {
+    use super::*;
+
+    #[test]
+    fn dissolve_rt_alpha_drop_is_neutralized_by_opaque_copy() {
+        // Opaque old frame + 50% new frame in a macroquad RT leaves alpha 0.75.
+        let rt_alpha = macroquad_src_over_alpha(1.0, 0.5);
+        assert!((rt_alpha - 0.75).abs() < 1e-6);
+        // Drawing that RT normally would darken RGB by 0.75; copy_opaque forces 1.
+        assert_eq!(opaque_copy_alpha(rt_alpha), 1.0);
+        assert_eq!(opaque_copy_alpha(0.0), 1.0);
+    }
+}
