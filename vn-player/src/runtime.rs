@@ -4899,12 +4899,12 @@ fn draw_all(
     }
     let title_only = matches!(menu, Some(Menu::Title { .. } | Menu::Splash { .. }));
     let over_game = menu.is_some_and(Menu::over_game);
-    let mut blurred_drawn = false;
+    let mut backdrop_drawn = false;
     if over_game && backdrop_mode == crate::blur::BackdropMode::Blur && !backdrop_state.failed() {
         if backdrop_action == crate::blur::BackdropAction::Capture {
             let sw_u = sw.round().max(2.0) as u32;
             let sh_u = sh.round().max(2.0) as u32;
-            let cap = capture_blurred_game_frame(
+            match capture_blurred_game_frame(
                 story,
                 story_screen,
                 fonts,
@@ -4918,23 +4918,44 @@ fn draw_all(
                 sw,
                 sh,
                 theme.menus.chrome.backdrop.game_frame_blur,
-            );
-            let drew = cap && crate::blur::backdrop_draw(sw_u, sh_u);
-            if drew {
-                blurred_drawn = true;
-            } else {
-                warn_backdrop_blur_fallback();
-                backdrop_state.capture_failed();
+            ) {
+                BackdropAttempt::NotRendered => {
+                    debug_assert_eq!(
+                        crate::blur::backdrop_fallback(false),
+                        crate::blur::BackdropFallback::DrawLiveWorld
+                    );
+                    warn_backdrop_blur_fallback();
+                    backdrop_state.capture_failed();
+                }
+                BackdropAttempt::Blurred => {
+                    if crate::blur::backdrop_draw(sw_u, sh_u) {
+                        backdrop_drawn = true;
+                    } else {
+                        warn_backdrop_blur_fallback();
+                        backdrop_state.capture_failed();
+                    }
+                }
+                BackdropAttempt::Unblurred(frame) => {
+                    match crate::blur::backdrop_fallback(true) {
+                        crate::blur::BackdropFallback::ReuseRenderedSource => {
+                            frame.draw_unblurred(sw_u, sh_u);
+                            backdrop_drawn = true;
+                        }
+                        crate::blur::BackdropFallback::DrawLiveWorld => frame.release(),
+                    }
+                    warn_backdrop_blur_fallback();
+                    backdrop_state.capture_failed();
+                }
             }
         } else if crate::blur::backdrop_draw(sw.round().max(2.0) as u32, sh.round().max(2.0) as u32)
         {
-            blurred_drawn = true;
+            backdrop_drawn = true;
         } else {
             warn_backdrop_blur_fallback();
             backdrop_state.capture_failed();
         }
     }
-    if !title_only && !blurred_drawn {
+    if !title_only && !backdrop_drawn {
         draw_world(
             story,
             story_screen,
@@ -4950,7 +4971,7 @@ fn draw_all(
             sw,
             sh,
         );
-    } else if blurred_drawn {
+    } else if backdrop_drawn {
         anim_end_frame();
     }
     if layout.area.x > 0.0 || layout.area.y > 0.0 {
@@ -6032,6 +6053,10 @@ fn bg_transition_kind() -> Option<vn_core::model::TransitionKind> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.kind))
 }
 
+fn bg_transition_phase() -> Option<vn_core::model::TransitionPhase> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.phase))
+}
+
 fn bg_transition_direction() -> Option<vn_core::model::TransitionDirection> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.direction))
 }
@@ -6189,6 +6214,10 @@ fn scene_transition_backdrop() -> (String, f32) {
 
 fn scene_transition_kind() -> Option<vn_core::model::TransitionKind> {
     SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.kind))
+}
+
+fn scene_transition_phase() -> Option<vn_core::model::TransitionPhase> {
+    SCENE_TRANSITION.with(|c| c.borrow().as_ref().map(|p| p.transition.phase))
 }
 
 fn scene_transition_direction() -> Option<vn_core::model::TransitionDirection> {
@@ -6809,9 +6838,39 @@ fn draw_world_content(
             && crate::blur::gpu_begin(sw.round().max(1.0) as u32, sh.round().max(1.0) as u32);
     let mut bg_composited = false;
     if let (Some(c), Some(from)) = (&bg_comp, bg_from.as_deref()) {
-        // Outgoing side: static image, or a frozen frame for an animated old background.
+        use crate::player_transitions::{transition_source, FrameSource, TransitionSide};
+        let bg_kind = bg_transition_kind();
+        let kind_now = bg_kind.unwrap_or(vn_core::model::TransitionKind::None);
+        let phase_now = bg_transition_phase().unwrap_or(vn_core::model::TransitionPhase::OutIn);
+        let still = crate::preview::still();
+        let reduce_motion = persistent.settings.reduce_motion;
+        let old_source = transition_source(
+            kind_now,
+            phase_now,
+            TransitionSide::Outgoing,
+            false,
+            still,
+            reduce_motion,
+        );
+        let new_source = transition_source(
+            kind_now,
+            phase_now,
+            TransitionSide::Incoming,
+            false,
+            still,
+            reduce_motion,
+        );
+        // Outgoing side: static image, or the transition_source frame choice
+        // (frozen at the captured frame for an active animated old background).
         let old_anim = if textures.animation(bundle, from).is_some() {
-            frozen_animation_frame(bundle, textures, from, bg_transition_from_frame())
+            match old_source {
+                FrameSource::Frozen => {
+                    frozen_animation_frame(bundle, textures, from, bg_transition_from_frame())
+                }
+                FrameSource::Live => {
+                    animation_frame(bundle, textures, "bg_from", from, still, reduce_motion)
+                }
+            }
         } else {
             None
         };
@@ -6842,7 +6901,17 @@ fn draw_world_content(
             None
         };
         // Incoming side: live each frame for animations so the clock keeps running.
-        let new_draw = if let Some((tex, def, frame)) = &bg_anim {
+        let new_anim = match new_source {
+            FrameSource::Live => bg_anim.clone(),
+            FrameSource::Frozen => visual
+                .background
+                .as_deref()
+                .filter(|asset| textures.animation(bundle, asset).is_some())
+                .and_then(|asset| {
+                    frozen_animation_frame(bundle, textures, asset, bg_last_frame(asset))
+                }),
+        };
+        let new_draw = if let Some((tex, def, frame)) = &new_anim {
             let f = &def.frames[*frame];
             Some((
                 tex.clone(),
@@ -6863,7 +6932,6 @@ fn draw_world_content(
         if let (Some((old_tex, old_rect, old_w, old_h)), Some((new_tex, new_rect, new_w, new_h))) =
             (old_draw, new_draw)
         {
-            let bg_kind = bg_transition_kind();
             let (old_alpha, new_alpha) = bg_kind
                 .map(|kind| crate::player_transitions::bg_frame_alphas(kind, c))
                 .unwrap_or((c.old_alpha, c.new_alpha));
@@ -7131,6 +7199,16 @@ fn draw_story_ui(
     }
 }
 
+enum BackdropAttempt {
+    /// No render targets/shader: nothing was drawn into a capture target.
+    NotRendered,
+    /// The game frame was captured and the blurred target is held.
+    Blurred,
+    /// The game frame was captured but the blur pass failed; the rendered
+    /// source can be reused once instead of drawing the world twice.
+    Unblurred(crate::blur::BackdropFallbackFrame),
+}
+
 /// Render the current game frame (world + story UI) into a reduced-resolution
 /// pooled render target and blur it once into the held menu backdrop target.
 #[allow(clippy::too_many_arguments)]
@@ -7148,11 +7226,11 @@ fn capture_blurred_game_frame(
     sw: f32,
     sh: f32,
     radius: f64,
-) -> bool {
+) -> BackdropAttempt {
     let sw_u = sw.round().max(2.0) as u32;
     let sh_u = sh.round().max(2.0) as u32;
     let Some(cap) = crate::blur::backdrop_begin(sw_u, sh_u) else {
-        return false;
+        return BackdropAttempt::NotRendered;
     };
     let hotspot_keep = crate::hotspots::hotspots_active(story)
         && theme.hotspots.dialogue == vn_core::theme::HotspotDialogue::Keep;
@@ -7204,7 +7282,10 @@ fn capture_blurred_game_frame(
         );
     }
     set_default_camera();
-    cap.finish(radius)
+    match cap.finish(radius) {
+        crate::blur::BackdropOutcome::Blurred => BackdropAttempt::Blurred,
+        crate::blur::BackdropOutcome::Unblurred(frame) => BackdropAttempt::Unblurred(frame),
+    }
 }
 
 fn draw_world(
@@ -7239,16 +7320,39 @@ fn draw_world(
 
     if scene_transition_active() {
         if ensure_scene_rts(sw_u, sh_u) {
+            use crate::player_transitions::{transition_source, FrameSource, TransitionSide};
+            let kind = scene_transition_kind().unwrap_or(vn_core::model::TransitionKind::None);
+            let phase = scene_transition_phase().unwrap_or(vn_core::model::TransitionPhase::OutIn);
+            let still = crate::preview::still();
+            let reduce_motion = persistent.settings.reduce_motion;
+            let outgoing_source = transition_source(
+                kind,
+                phase,
+                TransitionSide::Outgoing,
+                false,
+                still,
+                reduce_motion,
+            );
+            let incoming_source = transition_source(
+                kind,
+                phase,
+                TransitionSide::Incoming,
+                false,
+                still,
+                reduce_motion,
+            );
             let outgoing_done =
                 SCENE_RTS.with(|c| c.borrow().as_ref().is_some_and(|r| r.outgoing_done));
             if !outgoing_done {
-                let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
-                let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
-                if let (Some(snap), Some(rt)) = (snap, rt) {
-                    render_world_snapshot(
-                        &snap, &rt, fonts, bundle, textures, theme, layout, persistent, skip_mode,
-                        sw, sh,
-                    );
+                if outgoing_source == FrameSource::Frozen {
+                    let snap = SCENE_SNAPSHOT.with(|c| c.borrow().clone());
+                    let rt = SCENE_RTS.with(|c| c.borrow().as_ref().map(|r| r.outgoing.clone()));
+                    if let (Some(snap), Some(rt)) = (snap, rt) {
+                        render_world_snapshot(
+                            &snap, &rt, fonts, bundle, textures, theme, layout, persistent,
+                            skip_mode, sw, sh,
+                        );
+                    }
                 }
                 SCENE_RTS.with(|c| {
                     if let Some(r) = c.borrow_mut().as_mut() {
@@ -7276,7 +7380,7 @@ fn draw_world(
                     None,
                     (0.0, 0.0),
                     None,
-                    true,
+                    incoming_source == FrameSource::Live,
                     Some(&current_rt),
                 );
                 save_last_snapshot(story.visual(), &effects_current());

@@ -264,6 +264,46 @@ pub fn background_wipe(kind: TransitionKind, composite_wipe: f32) -> Option<f32>
     }
 }
 
+/// Which side of a transition is being drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransitionSide {
+    Outgoing,
+    Incoming,
+}
+
+/// Whether a transition side draws a captured frame or the live world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameSource {
+    Frozen,
+    Live,
+}
+
+/// Pure frozen-vs-live source choice shared by scene, background and view
+/// transitions. An active transition freezes the outgoing side (captured at
+/// the start or at its recorded animation frame) and renders the incoming side
+/// live so its animations keep advancing. A settled/instant transition (kind
+/// `none`, `settle`, still preview, reduce motion) has no transition running,
+/// so both sides draw the settled live frame. A full-frame `fade` with phase
+/// `in` never shows the outgoing side, so it needs no frozen source.
+pub fn transition_source(
+    kind: TransitionKind,
+    phase: TransitionPhase,
+    side: TransitionSide,
+    settle: bool,
+    still: bool,
+    reduce_motion: bool,
+) -> FrameSource {
+    let active = !settle && !still && !reduce_motion && kind != TransitionKind::None;
+    if !active {
+        return FrameSource::Live;
+    }
+    match (side, kind, phase) {
+        (TransitionSide::Outgoing, TransitionKind::Fade, TransitionPhase::In) => FrameSource::Live,
+        (TransitionSide::Outgoing, _, _) => FrameSource::Frozen,
+        (TransitionSide::Incoming, _, _) => FrameSource::Live,
+    }
+}
+
 /// Story UI (dialogue/choice/end/typewriter) is hidden while any blocking
 /// scene/background transition runs; the story advances only after it ends.
 pub fn transition_hides_story_ui(scene_active: bool, bg_active: bool) -> bool {
@@ -564,6 +604,190 @@ mod tests {
         assert!(transition_hides_story_ui(active, false));
         assert!(p.click());
         assert!(!transition_hides_story_ui(!p.finished, false));
+    }
+
+    #[test]
+    fn transition_source_table_covers_scene_background_view_still_and_reduce_motion() {
+        use TransitionSide::{Incoming, Outgoing};
+        // (case, kind, phase, side, settle, still, reduce_motion, expected)
+        let cases = [
+            // Scene transition: outgoing snapshot frozen, new scene live.
+            (
+                "scene dissolve outgoing",
+                TransitionKind::Dissolve,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Frozen,
+            ),
+            (
+                "scene dissolve incoming",
+                TransitionKind::Dissolve,
+                TransitionPhase::In,
+                Incoming,
+                false,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            (
+                "scene fade out_in outgoing",
+                TransitionKind::Fade,
+                TransitionPhase::OutIn,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Frozen,
+            ),
+            // Background change inside a scene (and hotspot view transitions
+            // use the same background transition engine).
+            (
+                "background slide outgoing",
+                TransitionKind::Slide,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Frozen,
+            ),
+            (
+                "background slide incoming",
+                TransitionKind::Slide,
+                TransitionPhase::In,
+                Incoming,
+                false,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            (
+                "background wipe outgoing",
+                TransitionKind::Wipe,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Frozen,
+            ),
+            // View transition (e.g. built-in/hotspot slide or zoom).
+            (
+                "view slide outgoing",
+                TransitionKind::Slide,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Frozen,
+            ),
+            (
+                "view zoom incoming",
+                TransitionKind::Zoom,
+                TransitionPhase::In,
+                Incoming,
+                false,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            // Fade phase `in` never draws the old side.
+            (
+                "fade in outgoing not drawn",
+                TransitionKind::Fade,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            // Kind none and settled transitions have no frozen frame.
+            (
+                "kind none outgoing",
+                TransitionKind::None,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            (
+                "settled outgoing",
+                TransitionKind::Dissolve,
+                TransitionPhase::In,
+                Outgoing,
+                true,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            (
+                "settled incoming",
+                TransitionKind::Dissolve,
+                TransitionPhase::In,
+                Incoming,
+                true,
+                false,
+                false,
+                FrameSource::Live,
+            ),
+            // Still preview renders the settled frame live on both sides.
+            (
+                "still outgoing",
+                TransitionKind::Dissolve,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                true,
+                false,
+                FrameSource::Live,
+            ),
+            (
+                "still incoming",
+                TransitionKind::Fade,
+                TransitionPhase::OutIn,
+                Incoming,
+                false,
+                true,
+                false,
+                FrameSource::Live,
+            ),
+            // Reduce motion makes transitions instant -> both sides live.
+            (
+                "reduce motion outgoing",
+                TransitionKind::Dissolve,
+                TransitionPhase::In,
+                Outgoing,
+                false,
+                false,
+                true,
+                FrameSource::Live,
+            ),
+            (
+                "reduce motion incoming",
+                TransitionKind::Slide,
+                TransitionPhase::In,
+                Incoming,
+                false,
+                false,
+                true,
+                FrameSource::Live,
+            ),
+        ];
+        for case in cases {
+            assert_eq!(
+                transition_source(case.1, case.2, case.3, case.4, case.5, case.6),
+                case.7,
+                "{}",
+                case.0
+            );
+        }
     }
 
     #[test]
