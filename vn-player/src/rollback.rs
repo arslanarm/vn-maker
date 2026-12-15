@@ -158,8 +158,8 @@ mod tests {
             }),
             game_thumbnail: Some(vec![1]),
             capture_game_frame: true,
-            retired_menus: Vec::new(),
-            retired_textures: Vec::new(),
+            retired_menus: crate::ui_blocks::DeferredDrop::new(),
+            retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
         let mut audio = Audio::new(HashMap::new());
         audio.unlocked = true;
@@ -213,8 +213,8 @@ mod tests {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
-            retired_menus: Vec::new(),
-            retired_textures: Vec::new(),
+            retired_menus: crate::ui_blocks::DeferredDrop::new(),
+            retired_textures: crate::ui_blocks::DeferredDrop::new(),
         };
         let mut audio = Audio::new(HashMap::new());
         let mut persistent = Persistent::default();

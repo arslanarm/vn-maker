@@ -490,6 +490,47 @@ pub fn reflection_rect(logo: Area, reflection: &LogoReflection, layout: &UiLayou
     }
 }
 
+/// Holds values (e.g. old thumbnail textures or menus) retired during the
+/// current frame and releases them only after the next frame is presented.
+/// Motivated by the web GL `glBindTexture ... deleted texture` warning when a
+/// texture still referenced by a queued draw call was dropped immediately.
+#[derive(Debug, Default)]
+pub struct DeferredDrop<T> {
+    pending: Vec<T>,
+}
+
+impl<T> DeferredDrop<T> {
+    pub fn new() -> Self {
+        DeferredDrop {
+            pending: Vec::new(),
+        }
+    }
+
+    /// Queue a value to be dropped at the start of the next frame.
+    pub fn retire(&mut self, value: T) {
+        self.pending.push(value);
+    }
+
+    /// Queue several values to be dropped at the start of the next frame.
+    pub fn retire_all(&mut self, values: impl IntoIterator<Item = T>) {
+        self.pending.extend(values);
+    }
+
+    pub fn len(&self) -> usize {
+        self.pending.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// Start of a new frame: hand back everything retired last frame so the
+    /// caller can drop it now that the previous draw batch has been presented.
+    pub fn flush_next_frame(&mut self) -> Vec<T> {
+        std::mem::take(&mut self.pending)
+    }
+}
+
 /// Which save/load page element a point hits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SavePageHit {
@@ -931,5 +972,25 @@ mod tests {
         );
         // Off-geometry point hits nothing.
         assert_eq!(save_pages_hit(&geom, -10.0, -10.0), None);
+    }
+    #[test]
+    fn deferred_drop_keeps_values_until_the_next_frame() {
+        let mut retired: DeferredDrop<&'static str> = DeferredDrop::new();
+        assert!(retired.is_empty());
+        retired.retire("texture-a");
+        retired.retire_all(["texture-b", "texture-c"]);
+        // During the same frame the retired values are still held.
+        assert_eq!(retired.len(), 3);
+        // The next frame flushes exactly those values for dropping.
+        assert_eq!(
+            retired.flush_next_frame(),
+            vec!["texture-a", "texture-b", "texture-c"]
+        );
+        assert!(retired.is_empty());
+        // Flushing again is empty; new retirements stay until the next flush.
+        assert!(retired.flush_next_frame().is_empty());
+        retired.retire("texture-d");
+        assert_eq!(retired.len(), 1);
+        assert_eq!(retired.flush_next_frame(), vec!["texture-d"]);
     }
 }

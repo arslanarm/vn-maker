@@ -207,8 +207,8 @@ async fn run_loaded(
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     loop {
-        ui.retired_menus.clear();
-        ui.retired_textures.clear();
+        drop(ui.retired_menus.flush_next_frame());
+        drop(ui.retired_textures.flush_next_frame());
         let dt = get_frame_time();
         SKIP_ACTIVE.with(|c| {
             c.set(
@@ -788,8 +788,8 @@ struct Ui {
     capture_game_frame: bool,
     /// Retired menus/textures are dropped one frame later, after the frame
     /// that queued their draw calls has been presented.
-    retired_menus: Vec<Menu>,
-    retired_textures: Vec<Option<Texture2D>>,
+    retired_menus: crate::ui_blocks::DeferredDrop<Menu>,
+    retired_textures: crate::ui_blocks::DeferredDrop<Option<Texture2D>>,
 }
 
 #[derive(Clone, Copy)]
@@ -822,8 +822,8 @@ impl Ui {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
-            retired_menus: Vec::new(),
-            retired_textures: Vec::new(),
+            retired_menus: crate::ui_blocks::DeferredDrop::new(),
+            retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
     }
 
@@ -2177,7 +2177,7 @@ fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect
 
 fn set_menu(ui: &mut Ui, next: Option<Menu>) {
     if let Some(old) = ui.menu.take() {
-        ui.retired_menus.push(old);
+        ui.retired_menus.retire(old);
     }
     ui.menu = next;
 }
@@ -2205,7 +2205,8 @@ fn refresh_slot_menu(ui: &mut Ui, store: &Store, theme: &Theme) {
     let auto_slot = store.load_auto();
     let quick_slot = store.load_quick();
     let (auto_thumb, quick_thumb) = load_aux_thumbs(store, theme);
-    let mut retired: Vec<Option<Texture2D>> = Vec::new();
+    let mut retired: crate::ui_blocks::DeferredDrop<Option<Texture2D>> =
+        crate::ui_blocks::DeferredDrop::new();
     match &mut ui.menu {
         Some(Menu::Save {
             slots: current,
@@ -2217,7 +2218,7 @@ fn refresh_slot_menu(ui: &mut Ui, store: &Store, theme: &Theme) {
             ..
         }) => {
             *current = slots;
-            retired.extend(std::mem::replace(current_thumbs, thumbs));
+            retired.retire_all(std::mem::replace(current_thumbs, thumbs));
             *current_auto = auto_slot;
             *current_quick = quick_slot;
             *current_auto_thumb = auto_thumb;
@@ -2233,7 +2234,7 @@ fn refresh_slot_menu(ui: &mut Ui, store: &Store, theme: &Theme) {
             ..
         }) => {
             *current = slots;
-            retired.extend(std::mem::replace(current_thumbs, thumbs));
+            retired.retire_all(std::mem::replace(current_thumbs, thumbs));
             *current_auto = auto_slot;
             *current_quick = quick_slot;
             *current_auto_thumb = auto_thumb;
@@ -2241,7 +2242,7 @@ fn refresh_slot_menu(ui: &mut Ui, store: &Store, theme: &Theme) {
         }
         _ => {}
     }
-    ui.retired_textures.extend(retired);
+    ui.retired_textures.retire_all(retired.flush_next_frame());
 }
 
 // ---------------------------------------------------------------------------
@@ -2717,7 +2718,7 @@ fn apply<'a>(
                     | Menu::Settings { .. }),
                 ) => {
                     let dest = close_from.map(close_destination);
-                    ui.retired_menus.push(old);
+                    ui.retired_menus.retire(old);
                     match dest {
                         Some(Destination::Game) => None,
                         Some(Destination::Pause) => Some(Menu::Pause { selected: 0 }),
@@ -10376,8 +10377,8 @@ mod tests {
             fade: None,
             game_thumbnail: None,
             capture_game_frame: false,
-            retired_menus: Vec::new(),
-            retired_textures: Vec::new(),
+            retired_menus: crate::ui_blocks::DeferredDrop::new(),
+            retired_textures: crate::ui_blocks::DeferredDrop::new(),
         }
     }
 
@@ -11910,6 +11911,85 @@ mod tests {
             &theme,
             6
         ));
+    }
+
+    #[test]
+    fn quick_save_writes_capped_thumbnail_and_falls_back_to_slot_on_quota() {
+        use vn_core::save::{SaveSlot, SAVE_FORMAT_VERSION};
+        use vn_core::story::StoryState;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("vn-quick-thumb-{}-{nanos}", std::process::id()));
+        let mut store = Store::at(&dir, "quick-thumb");
+        let mk = |preview: &str, timestamp: i64| SaveSlot {
+            format_version: SAVE_FORMAT_VERSION,
+            story_state: StoryState {
+                scene: "s1".into(),
+                step: 0,
+                step_id: None,
+                variables: Default::default(),
+                visual: Default::default(),
+                backlog: Vec::new(),
+                pending: None,
+                pending_hotspots: None,
+                examine: None,
+                visited_hotspots: Default::default(),
+                finished: false,
+                stuck: None,
+            },
+            scene_title: "Scene".into(),
+            line_preview: Some(preview.into()),
+            timestamp,
+            thumbnail: None,
+        };
+        let frame = image::RgbaImage::from_fn(1920, 1080, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8, 255])
+        });
+        let thumb = crate::thumbnail::encode_frame_for_size(&frame, true).expect("thumb");
+        assert!(thumb.len() <= crate::thumbnail::LARGE_CAP_BYTES);
+        assert_eq!(
+            store
+                .save_quick_with_thumbnail(&mk("quick", 10), Some(&thumb))
+                .unwrap(),
+            storage::SlotSaveOutcome::Saved
+        );
+        let stored = store.load_quick_thumbnail().expect("quick thumbnail");
+        assert_eq!(&stored[..2], &[0xFF, 0xD8], "JPEG thumbnail");
+        assert!(stored.len() <= crate::thumbnail::LARGE_CAP_BYTES);
+        assert_eq!(stored, thumb);
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick")
+        );
+
+        // Old quick save without a thumbnail still loads.
+        store.clear_quick_thumbnail();
+        store.save_quick(&mk("old-quick", 20)).unwrap();
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("old-quick")
+        );
+        assert!(store.load_quick_thumbnail().is_none());
+
+        // Quota failure keeps the quick slot, drops the thumbnail.
+        store.set_fail_thumbnail_writes(true);
+        let outcome = store
+            .save_quick_with_thumbnail(&mk("quick2", 30), Some(&thumb))
+            .unwrap();
+        assert!(matches!(
+            outcome,
+            storage::SlotSaveOutcome::SavedWithoutThumbnail(_)
+        ));
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("quick2")
+        );
+        assert!(store.load_quick_thumbnail().is_none());
+        store.set_fail_thumbnail_writes(false);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

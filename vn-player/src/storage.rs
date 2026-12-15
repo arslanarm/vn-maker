@@ -1068,6 +1068,19 @@ mod tests {
             store.load_auto().unwrap().line_preview.as_deref(),
             Some("plain")
         );
+        // Old A/Q slots written without any thumbnail still load.
+        store.save_auto(&slot(60, "old-auto")).unwrap();
+        store.save_quick(&slot(70, "old-quick")).unwrap();
+        assert_eq!(
+            store.load_auto().unwrap().line_preview.as_deref(),
+            Some("old-auto")
+        );
+        assert_eq!(
+            store.load_quick().unwrap().line_preview.as_deref(),
+            Some("old-quick")
+        );
+        assert!(store.load_auto_thumbnail().is_none());
+        assert!(store.load_quick_thumbnail().is_none());
         std::fs::remove_dir_all(&dir).ok();
     }
 
