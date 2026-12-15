@@ -16,6 +16,12 @@ mod hotspots_ui;
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
+use macroquad::material::{
+    gl_use_default_material, gl_use_material, load_material, Material, MaterialParams,
+};
+use macroquad::miniquad::{
+    BlendFactor, BlendState, BlendValue, Equation, PipelineParams, ShaderSource,
+};
 use macroquad::prelude::*;
 use macroquad::texture::get_screen_data;
 use vn_core::bundle::{Bundle, FONT_PATH};
@@ -3311,17 +3317,23 @@ fn draw_inserts(
                     );
                 }
             }
-            draw_panel(
-                outer,
-                style.background.as_deref().unwrap_or("#000000"),
-                style.opacity * alpha as f64,
-                style.frame.as_deref(),
-                &style.slice,
-                &style.border,
-                bundle,
-                textures,
-                layout,
-            );
+            // Only draw a plate when the style actually has one. The default
+            // insert style has no background/frame/border; drawing a fallback
+            // plate at the transition alpha and then the image at the same
+            // alpha again would darken a fading insert (double compositing).
+            if style.background.is_some() || style.frame.is_some() || style.border.width > 0.0 {
+                draw_panel(
+                    outer,
+                    style.background.as_deref().unwrap_or("#000000"),
+                    style.opacity * alpha as f64,
+                    style.frame.as_deref(),
+                    &style.slice,
+                    &style.border,
+                    bundle,
+                    textures,
+                    layout,
+                );
+            }
             if let Some(tex) = &texture {
                 let (cx, cy, cw, ch) = crate::inserts::padded_rect(
                     outer.x,
@@ -3722,6 +3734,76 @@ fn world_camera(rt: &RenderTarget, sw: f32, sh: f32) {
     set_camera(&cam);
 }
 
+/// Material used when drawing the world render target to the screen.
+///
+/// The world RT is always composited over an opaque clear colour, so its RGB is
+/// the final image; its alpha channel can drop below 1 when partial-alpha
+/// layers (a dissolve's incoming frame, translucent sprites/inserts) are drawn
+/// into it. Multiplied again on screen that alpha would darken the frame, so
+/// this material takes RGB from the RT and uses only the transition tint alpha
+/// for blending over the screen.
+const RT_LAYER_VERTEX: &str = "#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+uniform mat4 Model;
+uniform mat4 Projection;
+varying lowp vec4 v_color;
+varying highp vec2 v_texcoord;
+void main() {
+    gl_Position = Projection * Model * vec4(position, 1.0);
+    v_color = color0 / 255.0;
+    v_texcoord = texcoord;
+}";
+
+const RT_LAYER_FRAGMENT: &str = "#version 100
+precision highp float;
+varying lowp vec4 v_color;
+varying highp vec2 v_texcoord;
+uniform sampler2D Texture;
+void main() {
+    vec3 rgb = texture2D(Texture, v_texcoord).rgb * v_color.rgb;
+    gl_FragColor = vec4(rgb, v_color.a);
+}";
+
+thread_local! {
+    static RT_LAYER_MATERIAL: RefCell<(bool, Option<Material>)> = const { RefCell::new((false, None)) };
+}
+
+fn rt_layer_material() -> Option<Material> {
+    RT_LAYER_MATERIAL.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        if !borrow.0 {
+            borrow.0 = true;
+            let loaded = load_material(
+                ShaderSource::Glsl {
+                    vertex: RT_LAYER_VERTEX,
+                    fragment: RT_LAYER_FRAGMENT,
+                },
+                MaterialParams {
+                    pipeline_params: PipelineParams {
+                        color_blend: Some(BlendState::new(
+                            Equation::Add,
+                            BlendFactor::Value(BlendValue::SourceAlpha),
+                            BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                        )),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            );
+            borrow.1 = match loaded {
+                Ok(material) => Some(material),
+                Err(error) => {
+                    eprintln!("world layer shader unavailable ({error:?}); using default blend");
+                    None
+                }
+            };
+        }
+        borrow.1.clone()
+    })
+}
+
 fn draw_world_texture(
     texture: &Texture2D,
     sw: f32,
@@ -3772,7 +3854,14 @@ fn draw_world_texture(
             }
         }
     }
-    draw_texture_ex(texture, x, y, tint, params);
+    match rt_layer_material() {
+        Some(material) => {
+            gl_use_material(&material);
+            draw_texture_ex(texture, x, y, tint, params);
+            gl_use_default_material();
+        }
+        None => draw_texture_ex(texture, x, y, tint, params),
+    }
 }
 
 struct CameraAnim {
