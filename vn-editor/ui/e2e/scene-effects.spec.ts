@@ -41,7 +41,8 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
 
   // Insert transition is a patch: choosing a kind writes only `{kind}`, and
   // duration/easing inherit from theme.transitions.show until explicitly set.
-  const kind = page.getByLabel("Transition kind");
+  const transitionEditor = page.locator(".inspector .insert-transition").first();
+  const kind = transitionEditor.getByLabel("Transition kind");
   await expect(kind).toHaveValue("");
   await kind.selectOption("fade");
   await expect(kind).toHaveValue("fade");
@@ -54,13 +55,13 @@ test("adds a blur/dim scene effect and an image insert and shows them in the set
       return steps.find((item) => item.type === "insert_show")?.transition ?? null;
     });
   await expect.poll(transitionOf).toEqual({ kind: "fade" });
-  const duration = page.getByLabel("Transition duration (ms)");
+  const duration = transitionEditor.getByLabel("Transition duration (ms)");
   await expect(duration).toHaveValue("");
-  await expect(duration).toHaveAttribute("placeholder", "200");
-  await expect(page.getByTestId("transition-inherited")).toContainText("200 ms");
+  await expect(duration).toHaveAttribute("placeholder", "0");
+  await expect(transitionEditor.getByTestId("transition-inherited")).toContainText("0 ms");
   await duration.fill("450");
   await expect.poll(transitionOf).toEqual({ kind: "fade", duration_ms: 450 });
-  await page.getByRole("button", { name: "Reset field to theme", exact: true }).click();
+  await transitionEditor.getByRole("button", { name: "Reset field to theme", exact: true }).click();
   await expect(duration).toHaveValue("");
   await expect.poll(transitionOf).toEqual({ kind: "fade" });
 

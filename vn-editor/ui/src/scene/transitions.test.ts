@@ -1,27 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanTransitionPatch,
-  resolveShowTransitionInherited,
+  pruneTransitionPatch,
   updateTransitionPatch,
 } from "./transitions";
 
 describe("transition patch helpers", () => {
-  it("resolves theme show defaults with fallback fade 200/ease_in_out", () => {
-    expect(resolveShowTransitionInherited(null)).toEqual({
-      kind: "fade",
-      duration_ms: 200,
-      easing: "ease_in_out",
-    });
-    expect(
-      resolveShowTransitionInherited({
-        transitions: { show: { kind: "slide", duration_ms: 350, easing: "linear" } },
-      }),
-    ).toEqual({ kind: "slide", duration_ms: 350, easing: "linear" });
-    expect(
-      resolveShowTransitionInherited({ transitions: { show: { kind: "none", duration_ms: 0 } } }),
-    ).toEqual({ kind: "fade", duration_ms: 200, easing: "ease_in_out" });
-  });
-
   it("writes only explicit patch fields and clears/reset fields without nulls", () => {
     expect(cleanTransitionPatch({ kind: "fade", duration_ms: null, easing: undefined })).toEqual({
       kind: "fade",
@@ -33,5 +17,14 @@ describe("transition patch helpers", () => {
     expect(updateTransitionPatch(withDuration, { duration_ms: undefined })).toEqual({
       kind: "fade",
     });
+  });
+
+  it("prunes fields invalid for the chosen kind/context", () => {
+    const patch = pruneTransitionPatch(
+      { kind: "fade", color: "#ff0000", phase: "in", scale_from: 0.9, direction: "in", wait: true },
+      "slide",
+      "insert",
+    );
+    expect(patch).toEqual({ kind: "slide", wait: true });
   });
 });

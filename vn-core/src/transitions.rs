@@ -371,6 +371,28 @@ fn from_theme_transition(t: &crate::theme::Transition) -> Transition {
     }
 }
 
+/// Convert one theme transitions category into a project transition patch
+/// (including the theme `color` fallback for full-frame categories).
+pub fn theme_category_patch(
+    transitions: &crate::theme::Transitions,
+    category: &str,
+) -> Option<Transition> {
+    let source = match category {
+        "scene" => &transitions.scene,
+        "background" => &transitions.background,
+        "show" => &transitions.show,
+        "hide" => &transitions.hide,
+        "move" => &transitions.r#move,
+        "expression" => &transitions.expression,
+        _ => return None,
+    };
+    let mut patch = from_theme_transition(source);
+    if patch.color.is_none() {
+        patch.color = Some(transitions.color.clone());
+    }
+    Some(patch)
+}
+
 impl TransitionDefaults {
     pub fn from_theme(transitions: &crate::theme::Transitions) -> Self {
         let convert = |t: &crate::theme::Transition| {
