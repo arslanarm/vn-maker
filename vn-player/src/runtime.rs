@@ -379,8 +379,7 @@ async fn run_loaded(
             &theme,
             &layout,
         );
-        if persistent.settings.player_font != last_player_font {
-            last_player_font = persistent.settings.player_font.clone();
+        if player_font_changed(&mut last_player_font, &persistent.settings) {
             fonts.apply_choice(last_player_font.as_deref());
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
                 let geometry = DialogueGeometry::new(&theme, &layout, dialogue.has_speaker());
@@ -2367,6 +2366,18 @@ fn toggle_setting(settings: &mut Settings, index: usize) {
         8 => settings.mute_all = !settings.mute_all,
         9 => settings.reduce_motion = !settings.reduce_motion,
         _ => {}
+    }
+}
+
+/// True when the selected player typeface changed (the caller re-applies the
+/// fonts and re-lays out / re-paginates the current line through relayout, the
+/// same path as a window resize).
+fn player_font_changed(last: &mut Option<String>, settings: &Settings) -> bool {
+    if *last == settings.player_font {
+        false
+    } else {
+        *last = settings.player_font.clone();
+        true
     }
 }
 
@@ -8883,5 +8894,17 @@ mod tests {
         assert_eq!(settings.player_font.as_deref(), Some("serif"));
         cycle_player_font(&mut settings, &theme);
         assert_eq!(settings.player_font, None, "wraps back to role fonts");
+    }
+
+    #[test]
+    fn player_font_change_triggers_relayout_path() {
+        let mut settings = Settings::default();
+        let mut last = settings.player_font.clone();
+        assert!(!player_font_changed(&mut last, &settings));
+        settings.player_font = Some("sans".into());
+        assert!(player_font_changed(&mut last, &settings));
+        assert!(!player_font_changed(&mut last, &settings));
+        settings.player_font = None;
+        assert!(player_font_changed(&mut last, &settings));
     }
 }
