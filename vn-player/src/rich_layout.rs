@@ -338,6 +338,32 @@ pub fn motion_offset(
     }
     (dx as f32, dy as f32)
 }
+/// Length of the contiguous run starting at `start` that shares style and has
+/// no motion effect (the same grouping used by faux-italic rendering).
+pub fn italic_run_len(glyphs: &[StyledGlyph], start: usize) -> usize {
+    let Some(first) = glyphs.get(start) else {
+        return 0;
+    };
+    if first.shake.is_some() || first.wave.is_some() {
+        return 0;
+    }
+    let mut end = start + 1;
+    while end < glyphs.len() {
+        let next = &glyphs[end];
+        if next.shake.is_some()
+            || next.wave.is_some()
+            || next.bold != first.bold
+            || next.italic != first.italic
+            || next.color != first.color
+            || next.size_percent != first.size_percent
+            || next.font != first.font
+        {
+            break;
+        }
+        end += 1;
+    }
+    end - start
+}
 
 /// LRU bookkeeping for faux-italic render-target runs.
 #[derive(Clone, Debug, Default)]
@@ -384,23 +410,6 @@ impl<K: Eq + Clone> ItalicCache<K> {
     pub fn clear(&mut self) {
         self.keys.clear();
     }
-}
-
-/// UV range of the typewriter-revealed prefix inside an upright rendered run.
-/// `advances` are per-glyph pixel advances; returns `(u0, u1)` in 0..=1 at an
-/// exact glyph boundary (no fractional glyph popping).
-pub fn revealed_prefix_uv(advances: &[f32], revealed_glyphs: usize) -> (f32, f32) {
-    let total: f32 = advances.iter().copied().filter(|v| *v > 0.0).sum();
-    if total <= 0.0 {
-        return (0.0, 0.0);
-    }
-    let prefix: f32 = advances
-        .iter()
-        .take(revealed_glyphs.min(advances.len()))
-        .copied()
-        .filter(|v| *v > 0.0)
-        .sum();
-    (0.0, (prefix / total).clamp(0.0, 1.0))
 }
 
 /// Map the revealed prefix of a run into render-target UV coordinates,
@@ -596,15 +605,6 @@ mod tests {
         assert_eq!(cache.insert("c".into()), Some("b".into()));
         cache.clear();
         assert!(cache.is_empty());
-    }
-    #[test]
-    fn prefix_uv_range_is_exact_at_glyph_boundaries() {
-        let advances = [10.0, 20.0, 30.0, 40.0];
-        assert_eq!(revealed_prefix_uv(&advances, 0), (0.0, 0.0));
-        assert_eq!(revealed_prefix_uv(&advances, 1), (0.0, 0.1));
-        assert_eq!(revealed_prefix_uv(&advances, 2), (0.0, 0.3));
-        assert_eq!(revealed_prefix_uv(&advances, 99), (0.0, 1.0));
-        assert_eq!(revealed_prefix_uv(&[], 1), (0.0, 0.0));
     }
     #[test]
     fn italic_prefix_uv_maps_pad_into_rt_coordinates() {
