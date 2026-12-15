@@ -5961,9 +5961,27 @@ fn draw_backlog(
         let mut x = text_x;
         let mut seen = 0usize;
         'outer: for laid_line in &laid.lines {
-            for glyph in &laid_line.glyphs {
+            let mut gi = 0usize;
+            while gi < laid_line.glyphs.len() {
+                let glyph = &laid_line.glyphs[gi];
                 if seen >= 90 {
                     break 'outer;
+                }
+                if let Some((next, advance)) = try_draw_italic_run(
+                    &laid_line.glyphs,
+                    gi,
+                    line_size as f32,
+                    WHITE,
+                    vn_core::theme::FontRole::Dialogue,
+                    fonts,
+                    x,
+                    y + name_gap,
+                    usize::MAX,
+                ) {
+                    seen += next - gi;
+                    x += advance;
+                    gi = next;
+                    continue;
                 }
                 seen += 1;
                 let size = line_size as f32 * glyph.size_percent as f32 / 100.0;
@@ -6008,6 +6026,7 @@ fn draw_backlog(
                     );
                 }
                 x += advance;
+                gi += 1;
             }
         }
         y += step;
