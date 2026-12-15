@@ -836,7 +836,7 @@ export const en = {
   "issue.rich_text_bad_value.invalid_shake": 'Invalid shake `{value}` in {field}{where}; use 1..25.',
   "issue.rich_text_bad_value.invalid_wave": 'Invalid wave `{value}` in {field}{where}; use 1..50.',
   "issue.font_fallback.detail": 'No full font was found for export.',
-  "issue.font_fallback.faux": 'Custom font `{value}` has no {style} face; faux {style} will be used.',
+  "issue.font_fallback.faux": 'Font `{value}` has no {style} face; faux {style} will be used.',
   "issue.font_style.bold": "bold",
   "issue.font_style.italic": "italic",
   "issue.font_style.bold_italic": "bold italic",

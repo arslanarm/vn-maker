@@ -975,6 +975,7 @@
     },
     "settings": {
       "text_speed": "Text speed",
+      "instant": "Instant",
       "auto_advance": "Auto-advance",
       "auto_delay": "Auto delay",
       "skip_unread": "Skip unread",
