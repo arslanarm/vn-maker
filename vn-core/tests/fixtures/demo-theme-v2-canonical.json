@@ -118,16 +118,6 @@
       "license": "assets/fonts/LiberationSerif-LICENSE.txt",
       "path": "assets/fonts/LiberationSerif-Regular.ttf"
     },
-    "player_choices": [
-      {
-        "id": "default",
-        "label": "По умолчанию",
-        "roles": [
-          "dialogue",
-          "name"
-        ]
-      }
-    ],
     "ui": {
       "license": "assets/fonts/LiberationSerif-LICENSE.txt",
       "path": "assets/fonts/LiberationSerif-Regular.ttf"
