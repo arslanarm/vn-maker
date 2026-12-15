@@ -467,7 +467,14 @@ fn background_dims(
     let Some(asset) = story.visual().background.as_deref() else {
         return (sw, sh);
     };
-    if let Some((_, def, _)) = animation_frame(bundle, textures, "hotspot-bg-dims", asset, true) {
+    if let Some((_, def, _)) = animation_frame(
+        bundle,
+        textures,
+        "hotspot-bg-dims",
+        asset,
+        true,
+        false, // dimensions only; motion mode is irrelevant here
+    ) {
         let (w, h) = def.logical_dimensions();
         return (w as f64, h as f64);
     }
@@ -491,7 +498,14 @@ fn world_view(
 }
 
 fn asset_dims(bundle: &Bundle, textures: &mut Textures, asset: &str) -> Option<(f32, f32)> {
-    if let Some((_, def, _)) = animation_frame(bundle, textures, "hotspot-dims", asset, true) {
+    if let Some((_, def, _)) = animation_frame(
+        bundle,
+        textures,
+        "hotspot-dims",
+        asset,
+        true,
+        false, // dimensions only; motion mode is irrelevant here
+    ) {
         let (w, h) = def.logical_dimensions();
         return Some((w as f32, h as f32));
     }
