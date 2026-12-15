@@ -228,6 +228,15 @@ fn window_conf(
             icon,
             ..Default::default()
         },
+        update_on: Some(macroquad::conf::UpdateTrigger {
+            key_down: true,
+            mouse_down: true,
+            mouse_up: true,
+            mouse_motion: true,
+            mouse_wheel: true,
+            touch: true,
+            specific_key: None,
+        }),
         ..Default::default()
     }
 }
