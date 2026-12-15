@@ -225,7 +225,7 @@ async fn run_loaded(
 
         // Reveal text and click the typewriter sound (the input layer only
         // decides whether to advance).
-        if ui.menu.is_none() {
+        if ui.menu.is_none() && !scene_transition_active() && !bg_transition_active() {
             if let StoryScreen::Line(dialogue) = &mut ui.story_screen {
                 let new_chars = dialogue.tick(dt, persistent.settings.text_speed);
                 if let Some(sound) = &theme.dialogue.typewriter_sound {
@@ -2213,12 +2213,14 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { transition, .. } => {
-                let from = CURRENT_BG.with(|cell| cell.borrow().clone());
-                bg_transition_start(from, &transition, effects_instant_flag());
-                if bg_transition_active() {
-                    *screen = StoryScreen::Blank;
-                    set_pump_stalled(true);
-                    return;
+                if !scene_transition_active() {
+                    let from = CURRENT_BG.with(|cell| cell.borrow().clone());
+                    bg_transition_start(from, &transition, effects_instant_flag());
+                    if bg_transition_active() {
+                        *screen = StoryScreen::Blank;
+                        set_pump_stalled(true);
+                        return;
+                    }
                 }
             }
             Event::Show { .. } | Event::Hide { .. } => {}
@@ -2234,11 +2236,6 @@ fn pump(
                 inserts_reset(story.visual());
                 bg_transition_reset();
                 scene_transition_start(transition, effects_instant_flag());
-                if scene_transition_active() {
-                    *screen = StoryScreen::Blank;
-                    set_pump_stalled(true);
-                    return;
-                }
             }
             Event::InsertShow {
                 insert,
@@ -3287,6 +3284,7 @@ fn draw_world_texture(
     tint.a = alpha;
     let mut params = DrawTextureParams {
         dest_size: Some(vec2(w, h)),
+        flip_y: true,
         ..Default::default()
     };
     if let Some(fraction) = wipe {
@@ -3808,21 +3806,24 @@ fn draw_world(
         }
     }
 
-    match screen {
-        StoryScreen::Line(dialogue) => {
-            if dialogue.caption {
-                if !dialogue.caption_hidden {
-                    draw_caption(dialogue, fonts, theme, layout, sw, sh);
+    let transitions_active = scene_transition_active() || bg_transition_active();
+    if !transitions_active {
+        match screen {
+            StoryScreen::Line(dialogue) => {
+                if dialogue.caption {
+                    if !dialogue.caption_hidden {
+                        draw_caption(dialogue, fonts, theme, layout, sw, sh);
+                    }
+                } else {
+                    draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
                 }
-            } else {
-                draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
             }
+            StoryScreen::Choice { options, selected } => draw_choice(
+                options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
+            ),
+            StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
+            StoryScreen::Blank => {}
         }
-        StoryScreen::Choice { options, selected } => draw_choice(
-            options, *selected, fonts, theme, layout, bundle, textures, sw, sh,
-        ),
-        StoryScreen::End { stuck } => draw_end(stuck.as_deref(), fonts, theme, layout, sw, sh),
-        StoryScreen::Blank => {}
     }
     anim_end_frame();
 }
