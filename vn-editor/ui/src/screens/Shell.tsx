@@ -13,6 +13,7 @@ import { ProblemsPanel } from "./ProblemsPanel";
 import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
+import { ScreensContentScreen } from "./ScreensContentScreen";
 
 const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "scenes", labelKey: "shell.tab.scenes" },
@@ -20,6 +21,7 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "characters", labelKey: "shell.tab.characters" },
   { id: "assets", labelKey: "shell.tab.assets" },
   { id: "theme", labelKey: "shell.tab.theme" },
+  { id: "screens", labelKey: "shell.tab.screens" },
   { id: "problems", labelKey: "shell.tab.problems" },
   { id: "export", labelKey: "shell.tab.export" },
 ];
@@ -154,6 +156,7 @@ export function Shell() {
           {tab === "characters" && <CharactersScreen />}
           {tab === "assets" && <AssetsScreen />}
           {tab === "theme" && <ThemeScreen />}
+          {tab === "screens" && <ScreensContentScreen />}
           {tab === "problems" && <ProblemsPanel />}
           {tab === "export" && <ExportScreen />}
         </main>
