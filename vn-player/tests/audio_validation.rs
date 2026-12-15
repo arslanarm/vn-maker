@@ -36,8 +36,8 @@ fn player_audio_fixture(name: &str) -> Vec<u8> {
 
 #[test]
 fn exported_mp3_fixtures_load_in_the_native_headless_audio_path() {
-    let fixture_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../vn-export/tests/fixtures");
+    let fixture_dir =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vn-export/tests/fixtures");
     let mut fixtures: Vec<String> = std::fs::read_dir(&fixture_dir)
         .expect("read fixture dir")
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -73,8 +73,7 @@ fn exported_mp3_fixtures_load_in_the_native_headless_audio_path() {
             "{fixture}"
         );
         assert!(bundle.asset(&ogg_path).unwrap().is_some(), "{fixture}");
-        let report =
-            run(&bundle, None, &[]).expect("headless runner accepts the transcoded OGG");
+        let report = run(&bundle, None, &[]).expect("headless runner accepts the transcoded OGG");
         assert_eq!(
             report.outcome,
             vn_player::headless::Outcome::End,
