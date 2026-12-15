@@ -126,6 +126,7 @@ async fn run_loaded(
         &project.meta.title,
     );
     let mut persistent = store.load_persistent();
+    persistent.settings.text_speed = normalize_loaded_text_speed(persistent.settings.text_speed);
     persistent.reconcile(project);
 
     let sounds = load_audio(&bundle).await;
@@ -1935,6 +1936,21 @@ fn text_speed_is_instant(settings: &Settings) -> bool {
     settings.text_speed >= Settings::TEXT_SPEED_MAX
 }
 
+/// Snap a loaded `text_speed` between the old 200 cps slider maximum and the
+/// Instant sentinel to the nearest actual slider step, so knob and speed agree.
+fn normalize_loaded_text_speed(speed: f32) -> f32 {
+    const OLD_MAX: f32 = 200.0;
+    if speed > OLD_MAX && speed < Settings::TEXT_SPEED_MAX {
+        if speed >= (OLD_MAX + Settings::TEXT_SPEED_MAX) / 2.0 {
+            Settings::TEXT_SPEED_MAX
+        } else {
+            OLD_MAX
+        }
+    } else {
+        speed
+    }
+}
+
 fn setting_value(settings: &Settings, index: usize) -> f32 {
     match index {
         0 => {
@@ -3369,7 +3385,7 @@ fn draw_world(
         StoryScreen::Line(dialogue) => {
             if dialogue.caption {
                 if !dialogue.caption_hidden {
-                    draw_caption(dialogue, fonts, theme, layout, sw, sh);
+                    draw_caption(dialogue, fonts, theme, layout, bundle, textures, sw, sh);
                 }
             } else {
                 draw_dialogue(dialogue, fonts, theme, layout, bundle, textures)
@@ -4017,11 +4033,43 @@ fn draw_choice(
     }
 }
 
+/// Destination of a caption frame image inside the padded caption rect.
+/// Nine-slice and stretch fill the rect; fit contains and centres the image.
+fn caption_frame_rect(
+    rect: Area,
+    tex_w: f32,
+    tex_h: f32,
+    mode: vn_core::theme::CaptionFrameMode,
+) -> Area {
+    match mode {
+        vn_core::theme::CaptionFrameMode::NineSlice | vn_core::theme::CaptionFrameMode::Stretch => {
+            rect
+        }
+        vn_core::theme::CaptionFrameMode::Fit => {
+            if tex_w <= 0.0 || tex_h <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
+                return rect;
+            }
+            let scale = (rect.w / tex_w).min(rect.h / tex_h);
+            let w = tex_w * scale;
+            let h = tex_h * scale;
+            Area {
+                x: rect.x + (rect.w - w) / 2.0,
+                y: rect.y + (rect.h - h) / 2.0,
+                w,
+                h,
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_caption(
     dialogue: &Dialogue,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
     sw: f32,
     sh: f32,
 ) {
@@ -4054,7 +4102,31 @@ fn draw_caption(
             w,
             h,
         };
-        if frame.image.is_none() {
+        if let Some(path) = frame.image.as_deref() {
+            if let Some(texture) = textures.get(bundle, path) {
+                let tint = Color::new(1.0, 1.0, 1.0, frame.opacity.clamp(0.0, 1.0) as f32);
+                match frame.mode {
+                    vn_core::theme::CaptionFrameMode::NineSlice => {
+                        draw_nine_slice(&texture, rect, &frame.slice, layout.font_scale, tint);
+                    }
+                    vn_core::theme::CaptionFrameMode::Fit
+                    | vn_core::theme::CaptionFrameMode::Stretch => {
+                        let dest =
+                            caption_frame_rect(rect, texture.width(), texture.height(), frame.mode);
+                        draw_texture_ex(
+                            &texture,
+                            dest.x,
+                            dest.y,
+                            tint,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(dest.w, dest.h)),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+            }
+        } else {
             let color = frame.color.as_deref().unwrap_or("#000000");
             draw_rectangle(
                 rect.x,
@@ -6320,6 +6392,64 @@ mod tests {
         assert!(settings.skip_unread);
         toggle_setting(&mut settings, 6);
         assert!(settings.reduce_motion);
+    }
+
+    #[test]
+    fn caption_frame_modes_place_image_in_caption_rect() {
+        use vn_core::theme::CaptionFrameMode;
+        let rect = Area {
+            x: 10.0,
+            y: 20.0,
+            w: 200.0,
+            h: 100.0,
+        };
+        assert_eq!(
+            caption_frame_rect(rect, 400.0, 100.0, CaptionFrameMode::NineSlice),
+            rect
+        );
+        assert_eq!(
+            caption_frame_rect(rect, 400.0, 100.0, CaptionFrameMode::Stretch),
+            rect
+        );
+        // Wide image contains to the rect width and is vertically centred.
+        let wide = caption_frame_rect(rect, 400.0, 100.0, CaptionFrameMode::Fit);
+        assert_eq!((wide.x, wide.y, wide.w, wide.h), (10.0, 45.0, 200.0, 50.0));
+        // Tall image contains to the rect height and is horizontally centred.
+        let tall = caption_frame_rect(rect, 100.0, 400.0, CaptionFrameMode::Fit);
+        assert_eq!((tall.x, tall.y, tall.w, tall.h), (97.5, 20.0, 25.0, 100.0));
+        // Degenerate textures leave the rect unchanged.
+        assert_eq!(
+            caption_frame_rect(rect, 0.0, 100.0, CaptionFrameMode::Fit),
+            rect
+        );
+    }
+
+    #[test]
+    fn loaded_text_speed_between_200_and_instant_snaps_to_slider_step() {
+        assert_eq!(normalize_loaded_text_speed(100.0), 100.0);
+        assert_eq!(normalize_loaded_text_speed(200.0), 200.0);
+        assert_eq!(normalize_loaded_text_speed(500.0), 200.0);
+        assert_eq!(normalize_loaded_text_speed(599.0), 200.0);
+        assert_eq!(normalize_loaded_text_speed(600.0), Settings::TEXT_SPEED_MAX);
+        assert_eq!(normalize_loaded_text_speed(700.0), Settings::TEXT_SPEED_MAX);
+        assert_eq!(
+            normalize_loaded_text_speed(1000.0),
+            Settings::TEXT_SPEED_MAX
+        );
+        let strings = vn_core::theme::SettingsStrings::default();
+        let snapped_500 = Settings {
+            text_speed: normalize_loaded_text_speed(500.0),
+            ..Default::default()
+        };
+        assert_eq!(setting_value(&snapped_500, 0), 200.0);
+        assert_eq!(setting_value_text(&snapped_500, 0, &strings), "200 chars/s");
+        assert!(!text_speed_is_instant(&snapped_500));
+        let snapped_700 = Settings {
+            text_speed: normalize_loaded_text_speed(700.0),
+            ..Default::default()
+        };
+        assert!(text_speed_is_instant(&snapped_700));
+        assert_eq!(setting_value_text(&snapped_700, 0, &strings), "Instant");
     }
 
     #[test]
