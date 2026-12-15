@@ -59,7 +59,6 @@ export function flattenTheme(value: unknown, prefix = "", out: string[] = []): s
 
 export function groupForPath(path: string): ThemeGroupId | null {
   if (path === "theme_version") return null;
-  if (path === "history_limit") return "screen";
   if (
     path === "dialogue.typewriter_sound" ||
     path === "title.music" ||

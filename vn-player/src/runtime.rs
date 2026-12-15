@@ -93,11 +93,7 @@ fn start_story_at<'a>(
     state.step_id = Some(step_id.to_string());
     Story::from_state(project, state)
         .map_err(|error| error.to_string())
-        .map(|story| {
-            story
-                .with_transition_defaults(&theme.transitions)
-                .with_history_limit(theme.history_limit)
-        })
+        .map(|story| story.with_transition_defaults(&theme.transitions))
 }
 
 async fn run_loaded(
@@ -144,11 +140,7 @@ async fn run_loaded(
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
         None => Story::new(project)
             .map_err(|error| error.to_string())
-            .map(|story| {
-                story
-                    .with_transition_defaults(&theme.transitions)
-                    .with_history_limit(theme.history_limit)
-            }),
+            .map(|story| story.with_transition_defaults(&theme.transitions)),
     };
     let mut story = match started {
         Ok(story) => story,
@@ -1554,11 +1546,9 @@ fn apply<'a>(
                 }
             }
         }
-        Intent::NewGame => match Story::new(bundle.project()).map(|story| {
-            story
-                .with_transition_defaults(&theme.transitions)
-                .with_history_limit(theme.history_limit)
-        }) {
+        Intent::NewGame => match Story::new(bundle.project())
+            .map(|story| story.with_transition_defaults(&theme.transitions))
+        {
             Ok(fresh) => {
                 *story = fresh;
                 camera_snap(story.visual().camera);
@@ -1786,11 +1776,9 @@ fn load_slot<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) {
-    match Story::from_save(bundle.project(), slot).map(|story| {
-        story
-            .with_transition_defaults(&theme.transitions)
-            .with_history_limit(theme.history_limit)
-    }) {
+    match Story::from_save(bundle.project(), slot)
+        .map(|story| story.with_transition_defaults(&theme.transitions))
+    {
         Ok(restored) => {
             *story = restored;
             camera_snap(story.visual().camera);

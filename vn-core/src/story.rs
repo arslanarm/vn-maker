@@ -535,7 +535,9 @@ pub struct Story<'a> {
     history_limit: usize,
 }
 
-/// Default rollback depth (one snapshot per visible stop).
+/// Default rollback depth (one snapshot per visible stop). This is a technical
+/// memory cap, not an author setting; `with_history_limit` exists for tests
+/// and embedders that need a smaller or larger ring.
 pub const DEFAULT_HISTORY_LIMIT: usize = 100;
 
 #[derive(Clone, Debug, PartialEq)]
