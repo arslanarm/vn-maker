@@ -27,7 +27,9 @@ rejected and assets/achievement references are validated at export.
 
 Splash entries show in order before the title (`duration_ms` auto-advances;
 `0`/omitted waits for click/Enter). Help and Credits tabs/sections come from
-this file; empty help/credits hide their title-menu actions.
+this file; empty help/credits hide their title-menu actions. Help with content
+is also shown in the in-game pause menu (after Extras, before Settings); Back
+returns to the pause menu.
 
 ## Extras tabs
 
@@ -164,7 +166,9 @@ cargo run -p vn-player --features runtime --release -- /tmp/demo-adv.vnb --start
   windowed size (or the theme base size) through the normal resize path so
   dialogue re-lays out without text loss. On web F11 stays the browser's own
   fullscreen (not swallowed) and Alt+Enter is ignored; the Options row is
-  disabled with the browser hint.
+  disabled and shows `strings.settings.fullscreen_web_hint` (default "Use F11 /
+  browser fullscreen"). A quick Alt+Enter tap inside one frame still counts as
+  Alt+Enter, not plain Enter.
 - **Tab** toggles Skip (same as the quick-menu Skip button, same availability
   rule and SKIP badge). It does nothing in menus, on the hotspots screen (Tab
   moves focus there), or when Skip is unavailable (choices/end/unskippable

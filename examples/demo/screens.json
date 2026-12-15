@@ -4,7 +4,6 @@
     {
       "id": "studio",
       "text": "VN-Maker представляет\n«Крыша»",
-      "click_to_continue": true,
       "duration_ms": 0
     }
   ],
@@ -78,17 +77,27 @@
       ]
     }
   ],
-  "extras_order": [
-    "jukebox",
-    "achievements",
-    "credits"
-  ],
+  "jukebox": {
+    "tracks": [
+      {
+        "id": "crystal_cave",
+        "title": "Crystal Cave",
+        "asset": "assets/audio/theme.ogg"
+      },
+      {
+        "id": "completion_sound",
+        "title": "Completion Sound",
+        "asset": "assets/audio/chime.mp3",
+        "loop": false,
+        "requires_achievement": "rooftop_talk"
+      }
+    ]
+  },
   "achievements": [
     {
       "id": "rooftop_talk",
       "title": "На крыше",
       "description": "Поговорите с Анной на крыше.",
-      "hidden": false,
       "condition": {
         "all": [
           {
@@ -103,7 +112,6 @@
       "id": "hallway_visit",
       "title": "В коридоре",
       "description": "Дойдите до школьного коридора.",
-      "hidden": false,
       "condition": {
         "all": [
           {
@@ -130,22 +138,9 @@
       }
     }
   ],
-  "jukebox": {
-    "tracks": [
-      {
-        "id": "crystal_cave",
-        "title": "Crystal Cave",
-        "asset": "assets/audio/theme.ogg",
-        "loop": true,
-        "requires_achievement": null
-      },
-      {
-        "id": "completion_sound",
-        "title": "Completion Sound",
-        "asset": "assets/audio/chime.mp3",
-        "loop": false,
-        "requires_achievement": "rooftop_talk"
-      }
-    ]
-  }
+  "extras_order": [
+    "jukebox",
+    "achievements",
+    "credits"
+  ]
 }

@@ -2693,6 +2693,8 @@ pub struct SettingsStrings {
     /// Decimal separator for setting values, e.g. "." / ",".
     pub decimal_separator: String,
     pub fullscreen: String,
+    /// Hint shown next to the disabled Fullscreen toggle on web.
+    pub fullscreen_web_hint: String,
     pub skip_after_choices: String,
     pub reduce_motion: String,
     pub text_scale: String,
@@ -2724,6 +2726,7 @@ impl Default for SettingsStrings {
             auto_delay_unit: "s".into(),
             decimal_separator: ".".into(),
             fullscreen: "Fullscreen".into(),
+            fullscreen_web_hint: "Use F11 / browser fullscreen".into(),
             skip_after_choices: "Skip after choices".into(),
             reduce_motion: "Reduce motion".into(),
             text_scale: "Text scale".into(),
@@ -4308,6 +4311,10 @@ impl<'a> Validator<'a> {
             ("quick.hint", &strings.quick.hint),
             ("quick.menu", &strings.quick.menu),
             ("settings.fullscreen", &strings.settings.fullscreen),
+            (
+                "settings.fullscreen_web_hint",
+                &strings.settings.fullscreen_web_hint,
+            ),
             (
                 "settings.skip_after_choices",
                 &strings.settings.skip_after_choices,

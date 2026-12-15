@@ -17,18 +17,21 @@ pub const SCREENS_FILE: &str = "screens.json";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Screens {
     pub screens_version: u32,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub splash: Vec<SplashEntry>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub help: Vec<HelpSection>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub credits: Vec<CreditSection>,
+    #[serde(default, skip_serializing_if = "Jukebox::is_empty")]
     pub jukebox: Jukebox,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub achievements: Vec<Achievement>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extras_order: Option<Vec<String>>,
 }
 
@@ -102,11 +105,14 @@ impl Screens {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct SplashEntry {
     pub id: String,
     pub text: String,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub click_to_continue: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u32>,
 }
 
@@ -123,6 +129,8 @@ impl Default for SplashEntry {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct HelpRow {
     pub keys: String,
     pub action: String,
@@ -130,15 +138,19 @@ pub struct HelpRow {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct HelpSection {
     pub id: String,
     pub title: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<HelpRow>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct CreditBlock {
     pub heading: String,
     pub body: String,
@@ -146,28 +158,41 @@ pub struct CreditBlock {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct CreditSection {
     pub id: String,
     pub title: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<CreditBlock>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Jukebox {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<JukeboxTrack>,
+}
+
+impl Jukebox {
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct JukeboxTrack {
     pub id: String,
     pub title: String,
     pub asset: String,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub r#loop: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_achievement: Option<String>,
 }
 
@@ -185,17 +210,31 @@ impl Default for JukeboxTrack {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct Achievement {
     pub id: String,
     pub title: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     #[serde(default)]
     pub condition: Condition,
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn issue(
@@ -696,6 +735,27 @@ mod tests {
             }
         ));
         assert!(Screens::from_json("{}").unwrap().is_empty());
+    }
+
+    #[test]
+    fn canonical_json_omits_defaults_and_round_trips() {
+        let text = r#"{
+          "screens_version": 1,
+          "splash": [{"id":"s","text":"Hello"}],
+          "jukebox": {"tracks": [{"id":"t","title":"T","asset":"assets/audio/theme.ogg"}]},
+          "achievements": [{"id":"a","title":"A","condition":{"all":[]}}]
+        }"#;
+        let screens = Screens::from_json(text).unwrap();
+        let json = screens.to_json().unwrap();
+        assert!(!json.contains("click_to_continue"), "{json}");
+        assert!(!json.contains("\"loop\""), "{json}");
+        assert!(!json.contains("description"), "{json}");
+        assert!(!json.contains("hidden"), "{json}");
+        assert_eq!(Screens::from_json(&json).unwrap(), screens);
+        assert_eq!(Screens::from_json(&json).unwrap().to_json().unwrap(), json);
+        let empty = Screens::default();
+        assert!(!empty.to_json().unwrap().contains("jukebox"));
+        assert_eq!(empty.to_json().unwrap(), "{\n  \"screens_version\": 1\n}\n");
     }
 
     #[test]

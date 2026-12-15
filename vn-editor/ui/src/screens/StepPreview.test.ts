@@ -61,7 +61,7 @@ describe("StepPreview", () => {
     previewStill = vi.fn(async () => ({ url: "/mock-player/index.html?still=1&audio=0", mock: true }));
     previewStillCleanup = vi.fn(async () => undefined);
     useEditor.setState({
-      snapshot: { project: projectFor("T"), theme: null, assets: [], issues: [] },
+      snapshot: { project: projectFor("T"), theme: null, screens: null, assets: [], issues: [] },
       api: { previewStill, previewStillCleanup } as unknown as EditorApi,
       infoMock: true,
       tab: "scenes",
@@ -106,8 +106,8 @@ describe("StepPreview", () => {
 
     // Two rapid content edits in one debounce window: exactly one rebuild call.
     await act(async () => {
-      useEditor.setState({ snapshot: { project: projectFor("T1"), theme: null, assets: [], issues: [] } });
-      useEditor.setState({ snapshot: { project: projectFor("T2"), theme: null, assets: [], issues: [] } });
+      useEditor.setState({ snapshot: { project: projectFor("T1"), theme: null, screens: null, assets: [], issues: [] } });
+      useEditor.setState({ snapshot: { project: projectFor("T2"), theme: null, screens: null, assets: [], issues: [] } });
     });
     await waitDebounce();
     expect(previewStill).toHaveBeenCalledTimes(2);
@@ -132,7 +132,7 @@ describe("StepPreview", () => {
     });
 
     await act(async () => {
-      useEditor.setState({ snapshot: { project: projectFor("T-edited"), theme: null, assets: [], issues: [] } });
+      useEditor.setState({ snapshot: { project: projectFor("T-edited"), theme: null, screens: null, assets: [], issues: [] } });
     });
     await waitDebounce();
     expect(previewStill).toHaveBeenCalledTimes(2);

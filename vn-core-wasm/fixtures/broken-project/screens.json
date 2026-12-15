@@ -1,0 +1,48 @@
+{
+  "screens_version": 1,
+  "splash": [
+    {
+      "id": "bad id",
+      "text": " "
+    }
+  ],
+  "jukebox": {
+    "tracks": [
+      {
+        "id": "t",
+        "title": "T",
+        "asset": "assets/audio/missing.ogg",
+        "requires_achievement": "nope"
+      }
+    ]
+  },
+  "extras_order": ["jukebox", "bogus"],
+  "achievements": [
+    {
+      "id": "dup",
+      "title": "A",
+      "condition": {
+        "all": [
+          {
+            "variable": "missing_var",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dup",
+      "title": "B",
+      "condition": {
+        "all": [
+          {
+            "variable": "trust",
+            "op": "gt",
+            "value": true
+          }
+        ]
+      }
+    }
+  ]
+}

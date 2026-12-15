@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vn_core::screens::{Screens, SCREENS_FILE};
 use vn_core::theme::Theme;
 use vn_core::validate::{AssetIndex, Issue};
 use vn_core::{Character, Exit, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
@@ -39,6 +40,8 @@ pub struct ValidationReport {
     pub issues: Vec<Issue>,
     pub theme_issues: Vec<Issue>,
     #[serde(default)]
+    pub screens_issues: Vec<Issue>,
+    #[serde(default)]
     pub runtime_stuck: Option<StuckInfo>,
 }
 
@@ -52,13 +55,19 @@ pub struct StuckInfo {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ProjectSnapshot {
     pub project: Project,
+    #[serde(default)]
     pub theme: Option<Theme>,
+    #[serde(default)]
+    pub screens: Option<Screens>,
     pub assets: Vec<AssetEntry>,
     pub issues: Vec<Issue>,
 }
 
-/// Read a project folder plus `theme.json` and the asset index.
-pub fn read_project_dir(root: &Path) -> Result<(Project, Option<Theme>, Vec<AssetEntry>), String> {
+/// Project pieces read from disk: project, theme, screens and asset index.
+pub type ProjectParts = (Project, Option<Theme>, Option<Screens>, Vec<AssetEntry>);
+
+/// Read a project folder plus `theme.json`, `screens.json` and the asset index.
+pub fn read_project_dir(root: &Path) -> Result<ProjectParts, String> {
     let mut text_files: BTreeMap<String, String> = BTreeMap::new();
     let project_file = root.join("project.json");
     let project_text = std::fs::read_to_string(&project_file)
@@ -97,8 +106,16 @@ pub fn read_project_dir(root: &Path) -> Result<(Project, Option<Theme>, Vec<Asse
     } else {
         None
     };
+    let screens_file = root.join(SCREENS_FILE);
+    let screens = if screens_file.is_file() {
+        let text = std::fs::read_to_string(&screens_file)
+            .map_err(|error| format!("cannot read {}: {error}", screens_file.display()))?;
+        Some(Screens::from_json(&text).map_err(|error| format!("screens.json: {error}"))?)
+    } else {
+        None
+    };
     let assets = list_assets(root)?;
-    Ok((project, theme, assets))
+    Ok((project, theme, screens, assets))
 }
 
 fn asset_kind(path: &str) -> &'static str {
@@ -210,6 +227,7 @@ pub fn validate_project(
     root: &Path,
     project: &Project,
     theme: &Option<Theme>,
+    screens: Option<&Screens>,
 ) -> Result<ValidationReport, String> {
     let assets = asset_paths(root)?;
     let mut anim_texts = BTreeMap::new();
@@ -229,9 +247,13 @@ pub fn validate_project(
         .as_ref()
         .map(|theme| vn_core::theme::validate(theme, &assets))
         .unwrap_or_default();
+    let screens_issues = screens
+        .map(|screens| vn_core::screens::validate(screens, project, &assets))
+        .unwrap_or_default();
     Ok(ValidationReport {
         issues,
         theme_issues,
+        screens_issues,
         runtime_stuck: None,
     })
 }
@@ -240,17 +262,20 @@ pub fn snapshot(
     root: &Path,
     project: Project,
     theme: Option<Theme>,
+    screens: Option<Screens>,
     assets: Vec<AssetEntry>,
 ) -> Result<ProjectSnapshot, String> {
-    let report = validate_project(root, &project, &theme)?;
+    let report = validate_project(root, &project, &theme, screens.as_ref())?;
     Ok(ProjectSnapshot {
         project,
         theme,
+        screens,
         assets,
         issues: report
             .issues
             .into_iter()
             .chain(report.theme_issues)
+            .chain(report.screens_issues)
             .collect(),
     })
 }
@@ -337,9 +362,9 @@ pub fn create_project(
     } else {
         None
     };
-    write_project(&root, &project, &theme)?;
+    write_project(&root, &project, &theme, &None)?;
     let assets = list_assets(&root)?;
-    let snapshot = snapshot(&root, project, theme, assets)?;
+    let snapshot = snapshot(&root, project, theme, None, assets)?;
     Ok((root, snapshot))
 }
 
@@ -365,6 +390,7 @@ pub fn write_project(
     root: &Path,
     project: &Project,
     theme: &Option<Theme>,
+    screens: &Option<Screens>,
 ) -> Result<SaveResult, String> {
     let files = project
         .to_files()
@@ -389,6 +415,31 @@ pub fn write_project(
         if path.is_file() {
             std::fs::remove_file(&path).map_err(|error| error.to_string())?;
             removed.push("theme.json".into());
+        }
+    }
+    if let Some(screens) = screens {
+        if !screens.is_empty() {
+            if vn_core::bundle::validate_entry_path(SCREENS_FILE).is_err() {
+                return Err(format!("refusing unsafe project path `{SCREENS_FILE}`"));
+            }
+            let text = screens
+                .to_json()
+                .map_err(|error| format!("cannot serialise screens.json: {error}"))?;
+            write_atomic(&root.join(SCREENS_FILE), text.as_bytes())?;
+            written.push(SCREENS_FILE.into());
+        } else {
+            let path = root.join(SCREENS_FILE);
+            if path.is_file() {
+                std::fs::remove_file(&path).map_err(|error| error.to_string())?;
+                removed.push(SCREENS_FILE.into());
+            }
+        }
+    } else {
+        // The store has no screens content: remove only the owned screens file.
+        let path = root.join(SCREENS_FILE);
+        if path.is_file() {
+            std::fs::remove_file(&path).map_err(|error| error.to_string())?;
+            removed.push(SCREENS_FILE.into());
         }
     }
 
@@ -442,7 +493,7 @@ mod tests {
         assert!(root.join("project.json").is_file());
         assert!(root.join("theme.json").is_file());
 
-        let (project, theme, _assets) = read_project_dir(&root).unwrap();
+        let (project, theme, _screens, _assets) = read_project_dir(&root).unwrap();
         assert_eq!(project, snapshot.project);
         assert_eq!(theme.unwrap().screen.base_width, 1920);
         std::fs::remove_dir_all(&parent).ok();
@@ -470,7 +521,7 @@ mod tests {
                 exit_transition: None,
             },
         );
-        let result = write_project(&root, &project, &None).unwrap();
+        let result = write_project(&root, &project, &None, &None).unwrap();
         assert!(result.written.contains(&"scenes/start.json".to_string()));
         assert!(result.removed.contains(&"characters/old.json".to_string()));
         assert!(root.join("assets/keep.txt").is_file());
@@ -489,8 +540,9 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join("examples/demo");
-        let (project, theme, assets) = read_project_dir(&root).unwrap();
-        let snapshot = snapshot(&root, project, theme, assets).unwrap();
+        let (project, theme, screens, assets) = read_project_dir(&root).unwrap();
+        assert!(screens.is_some(), "demo has screens.json");
+        let snapshot = snapshot(&root, project, theme, screens, assets).unwrap();
         assert!(snapshot.issues.is_empty(), "{:?}", snapshot.issues);
         assert!(snapshot
             .assets
@@ -519,6 +571,92 @@ mod tests {
     }
 
     #[test]
+    fn demo_screens_load_and_save_without_changes_byte_identical() {
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("examples/demo");
+        let original = std::fs::read_to_string(demo.join("screens.json")).unwrap();
+        let parsed = Screens::from_json(&original).unwrap();
+        assert_eq!(
+            parsed.to_json().unwrap(),
+            original,
+            "examples/demo/screens.json must be canonical"
+        );
+        let (project, theme, screens, assets) = read_project_dir(&demo).unwrap();
+        assert_eq!(screens.as_ref(), Some(&parsed));
+        let snapshot = snapshot(
+            &demo,
+            project.clone(),
+            theme.clone(),
+            screens.clone(),
+            assets,
+        )
+        .unwrap();
+        assert!(snapshot.issues.is_empty(), "{:?}", snapshot.issues);
+
+        let parent = temp_dir("screens-roundtrip");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, _) = create_project(&parent, "Screens RT", 1280, 720).unwrap();
+        std::fs::write(root.join("screens.json"), &original).unwrap();
+        let mut project = project;
+        project.meta.title = "Screens RT".into();
+        let result = write_project(&root, &project, &theme, &screens).unwrap();
+        assert!(result.written.contains(&"screens.json".to_string()));
+        assert_eq!(
+            std::fs::read_to_string(root.join("screens.json")).unwrap(),
+            original
+        );
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn screens_absent_invalid_canonical_and_deleted_only_when_empty() {
+        let parent = temp_dir("screens-files");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, snapshot) = create_project(&parent, "Screens Files", 1280, 720).unwrap();
+        assert!(snapshot.screens.is_none());
+        assert!(!root.join("screens.json").is_file());
+        let (project, theme, screens, _) = read_project_dir(&root).unwrap();
+        assert!(screens.is_none());
+        write_project(&root, &project, &theme, &None).unwrap();
+        assert!(!root.join("screens.json").is_file());
+
+        // Invalid file is a plain error and leaves other files untouched.
+        std::fs::write(root.join("assets/keep.txt"), b"keep").unwrap();
+        std::fs::write(root.join("screens.json"), b"{ not json").unwrap();
+        let error = read_project_dir(&root).unwrap_err();
+        assert!(error.contains("screens.json"), "{error}");
+        assert!(root.join("assets/keep.txt").is_file());
+        assert!(root.join("project.json").is_file());
+
+        // Editing the store and saving writes canonical JSON.
+        let edited = Screens::from_json(
+            r#"{"screens_version":1,"splash":[{"id":"intro","text":"Hello"}],"jukebox":{"tracks":[{"id":"theme","title":"Theme","asset":"assets/audio/theme.ogg"}]}}"#,
+        )
+        .unwrap();
+        let result = write_project(&root, &project, &theme, &Some(edited.clone())).unwrap();
+        assert!(result.written.contains(&"screens.json".to_string()));
+        let saved = std::fs::read_to_string(root.join("screens.json")).unwrap();
+        assert_eq!(saved, edited.to_json().unwrap());
+        assert!(root.join("assets/keep.txt").is_file());
+        let (_, _, loaded, _) = read_project_dir(&root).unwrap();
+        assert_eq!(loaded, Some(edited));
+
+        // Empty/None content deletes screens.json, never other files.
+        let empty = Screens::default();
+        let result = write_project(&root, &project, &theme, &Some(empty)).unwrap();
+        assert!(result.removed.contains(&"screens.json".to_string()));
+        assert!(!root.join("screens.json").is_file());
+        assert!(root.join("assets/keep.txt").is_file());
+        std::fs::write(root.join("screens.json"), b"{}").unwrap();
+        write_project(&root, &project, &theme, &None).unwrap();
+        assert!(!root.join("screens.json").is_file());
+        assert!(root.join("assets/keep.txt").is_file());
+        assert!(root.join("scenes/start.json").is_file());
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
     fn nested_animation_sidecar_is_read_recursively() {
         let parent = temp_dir("nested-anim");
         std::fs::create_dir_all(&parent).unwrap();
@@ -542,7 +680,7 @@ mod tests {
                 asset: "assets/images/sub/x.anim.json".into(),
                 transition: None,
             });
-        let report = validate_project(&root, &project, &None).unwrap();
+        let report = validate_project(&root, &project, &None, None).unwrap();
         assert!(
             !report
                 .issues

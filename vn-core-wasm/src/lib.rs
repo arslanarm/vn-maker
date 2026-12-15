@@ -9,6 +9,7 @@
 //! `{"error": "..."}` instead of throwing/panicking.
 
 use serde_json::json;
+use vn_core::screens::Screens;
 use vn_core::theme;
 use vn_core::{validate, AssetIndex, Project};
 
@@ -39,6 +40,43 @@ pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {
     };
     let index = AssetIndex::from_paths(assets);
     match serde_json::to_string(&theme::validate(&theme, &index)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+/// Validate `screens.json` text against the project variables/conditions and
+/// asset paths. Empty or `"null"` means no screens file (`[]`).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_screens(screens_json: &str, project_json: &str, assets: Vec<String>) -> String {
+    let text = screens_json.trim();
+    if text.is_empty() || text == "null" {
+        return "[]".to_string();
+    }
+    let screens = match Screens::from_json(text) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    let project: Project = match serde_json::from_str(project_json) {
+        Ok(project) => project,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match serde_json::to_string(&vn_core::screens::validate(&screens, &project, &index)) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+/// Canonical `screens.json` writer (omits defaults; reuses `Screens::to_json`).
+/// Empty/`"null"` returns `"null"`; invalid input returns `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn canonical_screens(screens_json: &str) -> String {
+    let text = screens_json.trim();
+    if text.is_empty() || text == "null" {
+        return "null".to_string();
+    }
+    match Screens::from_json(text).and_then(|screens| screens.to_json()) {
         Ok(json) => json,
         Err(error) => error_json(error),
     }
@@ -334,6 +372,51 @@ mod tests {
         let error: serde_json::Value = serde_json::from_str(&validate_theme("{", vec![])).unwrap();
         assert!(error["error"].as_str().is_some());
     }
+    #[test]
+    fn screens_validation_and_canonical_writer() {
+        let project = project_json("assets/images/bg.png");
+        let assets = vec!["assets/images/bg.png".to_string()];
+        assert_eq!(validate_screens("", &project, assets.clone()), "[]");
+        assert_eq!(validate_screens("null", &project, assets.clone()), "[]");
+        let clean = r#"{"screens_version":1,"splash":[{"id":"s","text":"Hi"}],"achievements":[{"id":"a","title":"A","description":"D","condition":{"all":[]}}]}"#;
+        let clean_issues: serde_json::Value =
+            serde_json::from_str(&validate_screens(clean, &project, assets.clone())).unwrap();
+        assert!(clean_issues
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|issue| issue["severity"] != "error"));
+        let broken = r#"{"screens_version":1,"splash":[{"id":"bad id","text":" "}],"jukebox":{"tracks":[{"id":"t","title":"T","asset":"assets/audio/missing.ogg","requires_achievement":"nope"}]},"extras_order":["bogus"]}"#;
+        let issues: serde_json::Value =
+            serde_json::from_str(&validate_screens(broken, &project, assets)).unwrap();
+        assert!(issues
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|issue| issue["kind"] == "screens_invalid"));
+        assert!(issues
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|issue| issue["params"]["reason"] == "invalid_id"));
+        let error: serde_json::Value =
+            serde_json::from_str(&validate_screens("{", &project, vec![])).unwrap();
+        assert!(error["error"].as_str().is_some());
+
+        let canonical = canonical_screens(clean);
+        assert!(!canonical.contains("click_to_continue"), "{canonical}");
+        assert!(!canonical.contains("hidden"), "{canonical}");
+        assert!(canonical.ends_with('\n'));
+        assert_eq!(
+            canonical,
+            Screens::from_json(clean).unwrap().to_json().unwrap()
+        );
+        assert_eq!(canonical_screens("null"), "null");
+        assert_eq!(canonical_screens(""), "null");
+        let error: serde_json::Value = serde_json::from_str(&canonical_screens("{")).unwrap();
+        assert!(error["error"].as_str().is_some());
+    }
+
     #[test]
     fn rich_text_wasm_parses_and_validates() {
         let parsed: serde_json::Value =

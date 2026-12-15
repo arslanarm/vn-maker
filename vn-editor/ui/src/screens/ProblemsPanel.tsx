@@ -1,7 +1,13 @@
 import { useState } from "react";
 import type { Issue } from "../gen/Issue";
 import { t } from "../i18n";
-import { filterIssues, problemCounts, type ProblemTab } from "../problems/filter";
+import {
+  filterIssues,
+  issueCategory,
+  problemCounts,
+  type IssueSource,
+  type ProblemTab,
+} from "../problems/filter";
 import { issueDetail, issueText } from "../problems/translate";
 import { useEditor } from "../store";
 
@@ -9,6 +15,7 @@ const TABS: { id: ProblemTab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "all", labelKey: "problems.tab.all" },
   { id: "story", labelKey: "problems.tab.story" },
   { id: "theme", labelKey: "problems.tab.theme" },
+  { id: "screens", labelKey: "problems.tab.screens" },
   { id: "runtime", labelKey: "problems.tab.runtime" },
 ];
 
@@ -16,6 +23,7 @@ const EMPTY: Record<ProblemTab, Parameters<typeof t>[0]> = {
   all: "problems.empty.all",
   story: "problems.empty.story",
   theme: "problems.empty.theme",
+  screens: "problems.empty.screens",
   runtime: "problems.empty.runtime",
 };
 
@@ -51,9 +59,23 @@ export function ProblemsPanel() {
         <p className="muted">{t(EMPTY[tab])}</p>
       ) : (
         <div className="problems-groups">
-          {errors.length > 0 && <Group title={t("problems.errors")} issues={errors} onPick={focusIssue} snapshot={snapshot} />}
+          {errors.length > 0 && (
+            <Group
+              title={t("problems.errors")}
+              issues={errors}
+              onPick={focusIssue}
+              snapshot={snapshot}
+              runtimeIssues={runtimeIssues}
+            />
+          )}
           {warnings.length > 0 && (
-            <Group title={t("problems.warnings")} issues={warnings} onPick={focusIssue} snapshot={snapshot} />
+            <Group
+              title={t("problems.warnings")}
+              issues={warnings}
+              onPick={focusIssue}
+              snapshot={snapshot}
+              runtimeIssues={runtimeIssues}
+            />
           )}
         </div>
       )}
@@ -66,17 +88,22 @@ function Group({
   issues,
   onPick,
   snapshot,
+  runtimeIssues,
 }: {
   title: string;
   issues: Issue[];
   onPick: (issue: Issue) => void;
   snapshot: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>;
+  runtimeIssues: Issue[];
 }) {
   return (
     <div className="problems-group">
       <h3>{title}</h3>
       <ul className="issues">
         {issues.map((issue, index) => {
+          const source: IssueSource = runtimeIssues.includes(issue)
+            ? "runtime"
+            : issueCategory(issue);
           const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
           const location = [
             scene ? `${scene.title} (${scene.id})` : issue.scene,
@@ -93,6 +120,9 @@ function Group({
                 onClick={() => onPick(issue)}
               >
                 <span className="badge">{issue.severity === "error" ? t("problems.severity.error") : t("problems.severity.warning")}</span>
+                <span className="muted issue-source">
+                  {t(`problems.source.${source}` as Parameters<typeof t>[0])}
+                </span>
                 <span className="issue-message">{issueText(issue)}</span>
                 {issueDetail(issue) && <span className="muted issue-detail">{issueDetail(issue)}</span>}
                 {location && <span className="muted issue-location">{location}</span>}

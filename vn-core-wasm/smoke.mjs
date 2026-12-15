@@ -49,6 +49,12 @@ const themeText = fs.existsSync(path.join(demoRoot, "theme.json")) ? read("theme
 const themeIssues = JSON.parse(wasm.validate_theme(themeText, assets));
 assert.deepStrictEqual(themeIssues, baseline[1], "theme validation matches native");
 
+const screensText = fs.existsSync(path.join(demoRoot, "screens.json")) ? read("screens.json") : "";
+const screensIssues = JSON.parse(
+    wasm.validate_screens(screensText, JSON.stringify({ meta, characters, scenes }), assets),
+);
+assert.deepStrictEqual(screensIssues, baseline[2], "screens validation matches native");
+
 const animBad = JSON.parse(
   wasm.validate_animation_sidecar(
     "assets/images/a.anim.json",
@@ -74,5 +80,6 @@ assert.ok(typeof bad.error === "string", "bad input returns {error}");
 if (expectIssues) {
     assert.ok(projectIssues.length >= 4, `fixture should have story issues, got ${projectIssues.length}`);
     assert.ok(themeIssues.length >= 1, `fixture should have theme issues, got ${themeIssues.length}`);
+    assert.ok(screensIssues.length >= 1, `fixture should have screens issues, got ${screensIssues.length}`);
 }
-console.log(`ok: wasm issues match native (project ${projectIssues.length}, theme ${themeIssues.length})`);
+console.log(`ok: wasm issues match native (project ${projectIssues.length}, theme ${themeIssues.length}, screens ${screensIssues.length})`);
