@@ -4677,31 +4677,6 @@ fn draw_sprites(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_sprite(
-    sprite: &vn_core::story::SpriteState,
-    sw: f32,
-    sh: f32,
-    world_w: f32,
-    world_h: f32,
-    bundle: &Bundle,
-    textures: &mut Textures,
-    camera: CameraState,
-    shake_x: f64,
-    shake_y: f64,
-) {
-    let frame = crate::element_transitions::ElementFrame {
-        x: 0.0,
-        y: 0.0,
-        scale: 1.0,
-        alpha: 1.0,
-        old_alpha: 0.0,
-        new_alpha: 1.0,
-    };
-    draw_sprite_frame(
-        sprite, frame, None, sw, sh, world_w, world_h, bundle, textures, camera, shake_x, shake_y,
-    );
-}
-
 #[allow(clippy::too_many_arguments)]
 fn draw_sprite_frame(
     sprite: &vn_core::story::SpriteState,
