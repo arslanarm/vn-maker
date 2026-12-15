@@ -10309,6 +10309,36 @@ fn toggle_row_hint(theme: &Theme, index: usize, fullscreen_enabled: bool) -> Opt
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ToggleHintLayout {
+    x: f32,
+    max_width: f32,
+}
+
+/// Place the disabled-toggle hint in the free space between the row label and
+/// the switch, right-aligned to the switch. The hint is clipped with an
+/// ellipsis to `max_width`; `None` means there is no room between them.
+fn toggle_hint_layout(
+    label_x: f32,
+    label_width: f32,
+    switch_x: f32,
+    hint_width: f32,
+    label_gap: f32,
+    switch_gap: f32,
+) -> Option<ToggleHintLayout> {
+    let free_start = label_x + label_width + label_gap;
+    let free_end = switch_x - switch_gap;
+    let available = free_end - free_start;
+    if available <= 0.0 {
+        return None;
+    }
+    let drawn_width = hint_width.min(available);
+    Some(ToggleHintLayout {
+        x: free_end - drawn_width,
+        max_width: available,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_settings(
     settings: &Settings,
@@ -10541,18 +10571,28 @@ fn draw_settings(
                         toggle_row_hint(theme, index, crate::options::fullscreen_enabled())
                     {
                         let hint_size = row_geom.value_size.saturating_sub(3).max(10);
-                        let text_w = measure_text(&hint, Some(label_font), hint_size, 1.0).width;
-                        draw_text_ex(
-                            &hint,
-                            switch.x - layout.w(12.0) - text_w,
-                            row_geom.label_baseline,
-                            TextParams {
-                                font: Some(label_font),
-                                font_size: hint_size,
-                                color: with_opacity(label_color, 0.85),
-                                ..Default::default()
-                            },
-                        );
+                        let hint_width =
+                            measure_text(&hint, Some(label_font), hint_size, 1.0).width;
+                        let label_width =
+                            measure_text(&label, Some(label_font), row_geom.label_size, 1.0).width;
+                        let gap = layout.w(12.0);
+                        if let Some(hint_layout) =
+                            toggle_hint_layout(label_x, label_width, switch.x, hint_width, gap, gap)
+                        {
+                            let drawn =
+                                clip_to_width(&hint, label_font, hint_size, hint_layout.max_width);
+                            draw_text_ex(
+                                &drawn,
+                                hint_layout.x,
+                                row_geom.label_baseline,
+                                TextParams {
+                                    font: Some(label_font),
+                                    font_size: hint_size,
+                                    color: with_opacity(label_color, 0.85),
+                                    ..Default::default()
+                                },
+                            );
+                        }
                     }
                     if let Some(tex) = if on {
                         checkbox.on_image.as_deref()
@@ -12549,6 +12589,30 @@ mod tests {
         assert_eq!(
             toggle_row_hint(&theme, 11, false).as_deref(),
             Some("Browser F11")
+        );
+    }
+
+    #[test]
+    fn toggle_hint_layout_reserves_space_between_long_label_and_narrow_switch() {
+        // Plenty of room: hint keeps its natural width, right-aligned to switch.
+        let wide = toggle_hint_layout(70.0, 100.0, 600.0, 150.0, 12.0, 12.0).unwrap();
+        assert_eq!(wide.max_width, 406.0);
+        assert_eq!(wide.x, 438.0);
+        assert_eq!(wide.x + 150.0, 600.0 - 12.0);
+        // Long label + narrow row: available width shrinks, hint starts after label.
+        let narrow = toggle_hint_layout(70.0, 300.0, 400.0, 150.0, 12.0, 12.0).unwrap();
+        assert_eq!(narrow.max_width, 6.0);
+        assert_eq!(narrow.x, 382.0);
+        assert!(narrow.x >= 70.0 + 300.0 + 12.0);
+        assert!(narrow.x + narrow.max_width <= 400.0 - 12.0);
+        // No room at all: the hint is omitted instead of overlapping the label.
+        assert_eq!(
+            toggle_hint_layout(70.0, 320.0, 400.0, 150.0, 12.0, 12.0),
+            None
+        );
+        assert_eq!(
+            toggle_hint_layout(70.0, 400.0, 400.0, 150.0, 12.0, 12.0),
+            None
         );
     }
 
@@ -14769,6 +14833,24 @@ mod tests {
         assert!(
             help_pause.iter().position(|a| *a == PauseAction::Help)
                 < help_pause.iter().position(|a| *a == PauseAction::Settings)
+        );
+        // Both Extras and Help present: Extras before Help before Settings.
+        let extras_and_help = Screens::from_json(
+            r#"{"screens_version":1,"help":[{"id":"keys","title":"Keys","rows":[{"keys":"Enter","action":"Advance"}]}],"credits":[{"id":"c","title":"Credits","sections":[{"heading":"H","body":"B"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pause_actions_only(Some(&extras_and_help)),
+            vec![
+                PauseAction::Resume,
+                PauseAction::Save,
+                PauseAction::Load,
+                PauseAction::Backlog,
+                PauseAction::Extras,
+                PauseAction::Help,
+                PauseAction::Settings,
+                PauseAction::Title
+            ]
         );
     }
 
