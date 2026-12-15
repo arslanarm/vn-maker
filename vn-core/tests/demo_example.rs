@@ -58,6 +58,7 @@ fn demo_loads_and_round_trips() {
             path.as_str() != THEME_FILE
                 && path.as_str() != vn_core::screens::SCREENS_FILE
                 && path.as_str() != "screens.full.json"
+                && path.as_str() != "theme-adv.json"
         })
         .map(|(path, text)| (path.clone(), text.clone()))
         .collect();
@@ -130,4 +131,39 @@ fn demo_assets_exist() {
         let path = root.join(&asset);
         assert!(path.is_file(), "missing asset `{asset}` at {path:?}");
     }
+}
+
+#[test]
+fn demo_adv_theme_parses_validates_and_uses_adv_drawer() {
+    use vn_core::theme::{DialogueMode, QuickMode};
+    let root = demo_root();
+    let text = std::fs::read_to_string(root.join("theme-adv.json")).unwrap();
+    let theme = Theme::from_json(&text).unwrap();
+    assert_eq!(theme.dialogue.mode, DialogueMode::Adv);
+    assert_eq!(theme.quick_bar.mode, QuickMode::Drawer);
+    assert!(theme.dialogue.adv.continue_indicator.pulse);
+    let canonical = theme.to_json().unwrap();
+    assert_eq!(Theme::from_json(&canonical).unwrap(), theme);
+
+    let mut assets = Vec::new();
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else if path.is_file() {
+                out.push(
+                    path.strip_prefix(root)
+                        .unwrap()
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                );
+            }
+        }
+    }
+    walk(&root.join("assets"), &root, &mut assets);
+    let issues = vn_core::theme::validate(&theme, &vn_core::AssetIndex::from_paths(assets));
+    assert!(issues.is_empty(), "theme-adv issues: {issues:?}");
 }
