@@ -856,7 +856,7 @@ function TypewriterEditor({
 }
 
 const TITLE_ACTIONS = ["new_game", "continue", "load", "settings", "quit"];
-const QUICK_ACTIONS = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings", "show_hotspots", "hint"];
+const QUICK_ACTIONS = ["back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings", "show_hotspots", "hint"];
 
 function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: RenderContext }) {
   const actions = path.startsWith("title.") ? TITLE_ACTIONS : QUICK_ACTIONS;
@@ -936,7 +936,7 @@ function ThemePreview({ theme, title, mode }: { theme: Theme; title: string; mod
   const subtitleStyle = theme.title?.subtitle_text ?? {};
   const subtitle = theme.strings?.title?.subtitle ?? "VN-Maker";
   const opacity = Math.round((box.opacity ?? 0.88) * 255).toString(16).padStart(2, "0");
-  const quickLabels = ["backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map(themeWord);
+  const quickLabels = ["back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload", "settings"].map(themeWord);
   const showTitle = mode === "title";
   const showChoices = mode === "choices";
   const showMenu = mode === "menus" || mode === "controls" || mode === "saves";

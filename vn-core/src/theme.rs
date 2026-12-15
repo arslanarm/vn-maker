@@ -22,6 +22,7 @@ pub const THEME_FILE: &str = "theme.json";
 #[serde(default, deny_unknown_fields)]
 pub struct Theme {
     pub theme_version: u32,
+    pub history_limit: usize,
     pub screen: Screen,
     pub fonts: Fonts,
     pub dialogue: Dialogue,
@@ -46,6 +47,7 @@ impl Default for Theme {
     fn default() -> Self {
         Theme {
             theme_version: THEME_VERSION,
+            history_limit: 100,
             screen: Screen::default(),
             fonts: Fonts::default(),
             dialogue: Dialogue::default(),
@@ -2773,6 +2775,13 @@ pub fn validate(theme: &Theme, assets: &AssetIndex) -> Vec<Issue> {
         assets,
         issues: Vec::new(),
     };
+    if theme.history_limit == 0 {
+        validator.error(
+            IssueKind::ThemeValue,
+            "history_limit",
+            "history_limit must be at least 1.".into(),
+        );
+    }
     validator.screen(&theme.screen);
     validator.fonts(&theme.fonts);
     validator.dialogue(&theme.dialogue);

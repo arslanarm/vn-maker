@@ -17,8 +17,11 @@ pub(super) fn step<'a>(
     theme: &Theme,
     layout: &UiLayout,
 ) -> bool {
+    // A skippable camera wait/transition is finished by the settled restore
+    // below; only non-skippable transitions would block rollback.
     if pump_stalled() || camera_waiting() {
-        return false;
+        camera_finish();
+        set_pump_stalled(false);
     }
     let event = if forward {
         story.rollback_forward()
@@ -29,7 +32,16 @@ pub(super) fn step<'a>(
         return false;
     };
     settle(story, ui, audio, persistent);
-    restore_screen(event, story, ui, Some(fonts), theme, Some(layout));
+    restore_screen(event, story, ui, |line| {
+        let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
+        Dialogue::from_backlog(
+            line,
+            fonts,
+            geometry.inner_w,
+            geometry.max_lines,
+            layout.font_size(theme.dialogue.text.size),
+        )
+    });
     true
 }
 
@@ -57,27 +69,14 @@ fn settle<'a>(story: &Story<'a>, ui: &mut Ui, audio: &mut Audio, persistent: &Pe
     }
 }
 
-fn restore_screen(
-    event: Event,
-    story: &Story<'_>,
-    ui: &mut Ui,
-    fonts: Option<&FontRoles>,
-    theme: &Theme,
-    layout: Option<&UiLayout>,
-) {
+fn restore_screen<F>(event: Event, story: &Story<'_>, ui: &mut Ui, mut make_dialogue: F)
+where
+    F: FnMut(BacklogLine) -> Dialogue,
+{
     match event {
         Event::Line { .. } => {
-            if let (Some(line), Some(fonts), Some(layout)) =
-                (story.visual().current_line.clone(), fonts, layout)
-            {
-                let geometry = DialogueGeometry::new(theme, layout, line.speaker_name.is_some());
-                let mut dialogue = Dialogue::from_backlog(
-                    line,
-                    fonts,
-                    geometry.inner_w,
-                    geometry.max_lines,
-                    layout.font_size(theme.dialogue.text.size),
-                );
+            if let Some(line) = story.visual().current_line.clone() {
+                let mut dialogue = make_dialogue(line);
                 dialogue.reveal_all();
                 ui.story_screen = StoryScreen::Line(dialogue);
             } else {
@@ -128,7 +127,6 @@ mod tests {
                 break;
             }
         }
-        let theme = Theme::default();
         let mut ui = Ui {
             story_screen: StoryScreen::Blank,
             menu: Some(Menu::Pause { selected: 2 }),
@@ -154,9 +152,7 @@ mod tests {
         set_pump_stalled(false);
         let event = story.rollback().unwrap_or(Event::End);
         settle(&story, &mut ui, &mut audio, &mut persistent);
-        // Choice screens need no fonts; Line restoration uses the same helper
-        // with fonts from the caller.
-        restore_screen(event, &story, &mut ui, None, &theme, None);
+        restore_screen(event, &story, &mut ui, |_| unreachable!("choice stop"));
         assert!(matches!(
             ui.story_screen,
             StoryScreen::Choice { selected: 0, .. }
@@ -169,5 +165,83 @@ mod tests {
         assert!(!pump_stalled());
         // Source construction above used a two-stop story so rollback moved.
         assert!(!story.can_rollback());
+    }
+
+    #[test]
+    fn rollback_to_line_shows_fully_revealed_dialogue() {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            r#"{"format_version":7,"title":"R","start_scene":"start","variables":[]}"#.into(),
+        );
+        files.insert(
+            "scenes/start.json".into(),
+            r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"line","id":"l1","text":"First"},
+            {"type":"line","id":"l2","text":"Second"}
+        ],"exit":{"type":"end"}}"#
+                .into(),
+        );
+        let project = Project::from_files(files).unwrap();
+        let mut story = Story::new(&project).unwrap();
+        let mut ui = Ui {
+            story_screen: StoryScreen::Blank,
+            menu: None,
+            textures: Textures::new(),
+            last_hover: None,
+            toast: None,
+            last_width: 1280.0,
+            last_height: 720.0,
+            auto_wait: 0.0,
+            skip_mode: false,
+            dirty_persistent: false,
+            fade: None,
+            game_thumbnail: None,
+            capture_game_frame: false,
+        };
+        let mut audio = Audio::new(HashMap::new());
+        let mut persistent = Persistent::default();
+        loop {
+            if matches!(story.advance(), Event::Line { .. }) {
+                break;
+            }
+        }
+        loop {
+            if matches!(story.advance(), Event::Line { .. }) {
+                break;
+            }
+        }
+        let event = story.rollback().expect("second line rolls back");
+        settle(&story, &mut ui, &mut audio, &mut persistent);
+        restore_screen(event, &story, &mut ui, |line| {
+            let controls = vn_core::rich::parse(&line.text).controls;
+            let chars = vn_core::rich::plain_text(&line.text).chars().count();
+            Dialogue {
+                speaker: None,
+                name_color: None,
+                raw: line.text,
+                pages: vec![vec![]],
+                starts: vec![0],
+                ends: vec![chars],
+                typing: crate::rich_layout::Typing::new(chars, &controls),
+                page: 0,
+                caption: false,
+                caption_style: None,
+                caption_hidden: false,
+                text_size: 24,
+                typed_since_sound: 0,
+                last_sound_at: 0.0,
+                was_seen: true,
+            }
+        });
+        let StoryScreen::Line(dialogue) = &ui.story_screen else {
+            panic!("expected restored line screen");
+        };
+        assert_eq!(dialogue.raw, "First");
+        assert!(
+            dialogue.page_fully_revealed(),
+            "restored line is fully revealed"
+        );
+        assert_eq!(dialogue.typing.revealed, 5.0);
     }
 }
