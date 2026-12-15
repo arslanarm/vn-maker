@@ -5324,7 +5324,9 @@ fn draw_all(
                 theme,
                 fonts,
                 layout,
-                persistent.settings.reduce_motion,
+                // Still previews show the first splash entry without running
+                // timers, so the fade-in must settle immediately.
+                persistent.settings.reduce_motion || crate::preview::still(),
             );
         }
         Some(Menu::Help { tab, .. }) => screens_ui::draw_help(

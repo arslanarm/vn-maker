@@ -183,6 +183,6 @@ export interface EditorApi {
   ): Promise<ExportReport>;
   revealExport(): Promise<void>;
   previewStart(req: { start_scene: string; start_step?: string }): Promise<PreviewInfo>;
-  previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; generation?: string }): Promise<PreviewInfo>;
+  previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; screens_json?: string | null; generation?: string }): Promise<PreviewInfo>;
   previewStillCleanup(req: { keep: string[] }): Promise<void>;
 }

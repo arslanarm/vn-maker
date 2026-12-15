@@ -92,14 +92,13 @@ impl Screens {
     }
 
     /// True when the file contributes no screen content (absent/empty needs no
-    /// template support).
+    /// template support). `extras_order` alone is not content.
     pub fn is_empty(&self) -> bool {
         self.splash.is_empty()
             && self.help.is_empty()
             && self.credits.is_empty()
             && self.jukebox.tracks.is_empty()
             && self.achievements.is_empty()
-            && self.extras_order.as_ref().is_none_or(Vec::is_empty)
     }
 }
 
@@ -735,6 +734,35 @@ mod tests {
             }
         ));
         assert!(Screens::from_json("{}").unwrap().is_empty());
+        // extras_order alone is not content: empty collections + order is empty.
+        let order_only = Screens::from_json(
+            r#"{"screens_version":1,"extras_order":["jukebox","achievements","credits"]}"#,
+        )
+        .unwrap();
+        assert!(order_only.is_empty());
+        let mut with_collection = order_only.clone();
+        with_collection.splash.push(SplashEntry {
+            id: "s".into(),
+            text: "Hello".into(),
+            ..SplashEntry::default()
+        });
+        assert!(!with_collection.is_empty());
+    }
+
+    #[test]
+    fn extras_order_alone_is_not_content() {
+        let order_only = Screens::from_json(
+            r#"{"screens_version":1,"extras_order":["jukebox","achievements","credits"]}"#,
+        )
+        .unwrap();
+        assert!(order_only.is_empty());
+        let mut with_content = order_only;
+        with_content.help.push(HelpSection {
+            id: "h".into(),
+            title: "Help".into(),
+            rows: Vec::new(),
+        });
+        assert!(!with_content.is_empty());
     }
 
     #[test]

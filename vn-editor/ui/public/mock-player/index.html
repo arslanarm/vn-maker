@@ -581,8 +581,10 @@
         const btn = "display:inline-block;margin:8px 12px;padding:8px 18px;border:1px solid #6f8fc9;border-radius:8px;background:#1b2740;color:#fff";
         const panel = "background:rgba(10,16,30,.88);border:1px solid #36507d;border-radius:12px;padding:18px;text-align:left;margin:10px 0";
         let html = "";
+        const centered = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:4%;text-align:center;color:#e7eefc;font-family:system-ui,sans-serif";
+        const titleBtn = "padding:1.5% 3%;margin:0.5%;border:1px solid #6f8fc9;border-radius:5px;background:#1b2740;color:#fff;font-size:clamp(7px,1.5vw,13px);display:inline-block";
         if (screen === "title") {
-          html = `<div style="${box};padding-top:180px"><h1 style="font-size:46px;margin:0 0 8px">Крыша</h1><p style="color:#9fb4d8">Демо VN-Maker</p><div style="margin-top:36px"><div style="${btn}">New game</div><div style="${btn}">Continue</div><div style="${btn}">Load</div><div style="${btn}">Settings</div><div style="${btn}">Extras</div></div></div>`;
+          html = `<div style="${centered}"><h1 style="font-size:clamp(14px,5vw,46px);margin:0 0 1%">Крыша</h1><p style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0 0 2%">Демо VN-Maker</p><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:1%"><div style="${titleBtn}">New game</div><div style="${titleBtn}">Continue</div><div style="${titleBtn}">Load</div><div style="${titleBtn}">Settings</div><div style="${titleBtn}">Extras</div></div></div>`;
         } else if (screen === "settings") {
           html = `<div style="${box}"><h2>Settings</h2><div style="${panel}"><div>Text speed <span style="float:right">50</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:50%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Master volume <span style="float:right">100%</span></div><div style="height:8px;background:#2a3b5c;border-radius:4px;margin:6px 0 14px"><div style="width:100%;height:8px;background:#8fb7ff;border-radius:4px"></div></div><div>Text scale <span style="float:right">1.25×</span></div><div>Fullscreen <span style="float:right">Off</span></div><div style="margin-top:16px"><span style="${btn}">Back</span></div></div></div>`;
         } else if (screen === "load" || screen === "save") {
@@ -593,11 +595,11 @@
         } else if (screen === "help") {
           html = `<div style="${box}"><h2>Help</h2><div style="${panel}"><p><b>Controls</b></p><p>Click or Space — next line</p><p>Esc — menu</p><p>PageUp — rollback</p></div></div>`;
         } else if (screen === "splash") {
-          html = `<div style="${box};padding-top:220px"><h1>Studio</h1><p style="color:#9fb4d8">A sample splash screen</p></div>`;
+          html = `<div style="${centered}"><h1 style="font-size:clamp(14px,5vw,42px);margin:0 0 1%">Studio</h1><p style="color:#9fb4d8;font-size:clamp(8px,1.8vw,16px);margin:0">A sample splash screen</p></div>`;
         } else if (screen === "game" && state === "choice" && !hasChoice) {
-          html = `<div style="${box};padding-top:220px"><h2>This project has no choice to preview</h2></div>`;
+          html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">This project has no choice to preview</h2></div>`;
         } else if (screen === "game" && state === "end" && !hasEnd) {
-          html = `<div style="${box};padding-top:220px"><h2>This project has no end to preview</h2></div>`;
+          html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">This project has no end to preview</h2></div>`;
         } else if (screen === "game") {
           const items = ["Backlog", "Skip", "Auto", "Save", "Load", "Quick save", "Quick load", "Settings"];
           const disabled = {
@@ -625,7 +627,7 @@
           const contentRight = drawer ? "38%" : "0";
           html = `<div style="position:absolute;inset:0;background:${background}"></div><div style="position:absolute;left:0;top:0;bottom:${drawer ? "0" : "16%"};right:${contentRight};display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3%">${line}</div>${drawerHtml}${barHtml}`;
         } else {
-          html = `<div style="${box};padding-top:220px"><h2>Unknown screen</h2></div>`;
+          html = `<div style="${centered}"><h2 style="font-size:clamp(10px,2.6vw,24px)">Unknown screen</h2></div>`;
         }
         stage.innerHTML = html;
         stage.style.display = "block";
