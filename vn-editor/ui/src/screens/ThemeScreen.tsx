@@ -5,6 +5,8 @@ import { themePathLabel, themeWord } from "../theme/labels";
 import { useEditor } from "../store";
 import { AssetPicker } from "../components/AssetPicker";
 import { FontsEditor } from "../components/FontsEditor";
+import { OptionsEditor } from "../components/OptionsEditor";
+import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
@@ -81,7 +83,21 @@ export function ThemeScreen() {
   function resetGroup(paths: string[]) {
     setTheme((current) => {
       let next = current;
-      for (const field of paths) next = setPath(next, field, defaultAt(field)) as Theme;
+      let optionsReset = false;
+      let savesReset = false;
+      for (const field of paths) {
+        if (field === "options" || field.startsWith("options.")) {
+          if (!optionsReset) next = setPath(next, "options", null) as Theme;
+          optionsReset = true;
+          continue;
+        }
+        if (field === "save_slots" || field.startsWith("save_slots.")) {
+          if (!savesReset) next = setPath(next, "save_slots", defaultAt("save_slots")) as Theme;
+          savesReset = true;
+          continue;
+        }
+        next = setPath(next, field, defaultAt(field)) as Theme;
+      }
       updateTheme(next);
       return next;
     });
@@ -175,10 +191,17 @@ export function ThemeScreen() {
                   <FontsEditor
                     fonts={theme.fonts}
                     assets={assets}
+                    issues={issues}
                     onChange={(fonts) => change("fonts", fonts)}
                   />
                 ) : group.id === "controls" ? (
                   <>
+                    <OptionsEditor
+                      theme={theme}
+                      issues={issues}
+                      onChange={change}
+                      onPreview={() => setPreviewScreen("settings")}
+                    />
                     {fields.some((field) => field.startsWith("inserts.")) && (
                       <InsertStylesEditor
                         inserts={theme.inserts}
@@ -186,13 +209,31 @@ export function ThemeScreen() {
                         onChange={(inserts) => change("inserts", inserts)}
                       />
                     )}
-                    {fields.some((field) => !field.startsWith("inserts.")) && (
+                    {fields.some(
+                      (field) =>
+                        !field.startsWith("inserts.") &&
+                        field !== "options" &&
+                        !field.startsWith("options."),
+                    ) && (
                       <GroupFields
-                        paths={fields.filter((field) => !field.startsWith("inserts."))}
+                        paths={fields.filter(
+                          (field) =>
+                            !field.startsWith("inserts.") &&
+                            field !== "options" &&
+                            !field.startsWith("options."),
+                        )}
                         ctx={ctx}
                       />
                     )}
                   </>
+                ) : group.id === "saves" ? (
+                  <SaveSlotsEditor
+                    theme={theme}
+                    assets={assets}
+                    issues={issues}
+                    onChange={change}
+                    onPreview={() => setPreviewScreen("load")}
+                  />
                 ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
