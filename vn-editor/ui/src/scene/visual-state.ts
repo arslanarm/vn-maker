@@ -44,6 +44,11 @@ export interface VisualStateAt {
     frame_count: number;
   }>;
   talkMap?: Record<string, Record<string, string>>;
+  hotspots?: Array<{
+    id: string; tooltip?: string | null; cursor?: string; once?: boolean; required?: boolean;
+    area?: { kind: "rect"; x: number; y: number; w: number; h: number } | { kind: "polygon"; points: Array<{ x: number; y: number }> } | null;
+    target?: { kind: string; character?: string; insert?: string } | null;
+  }>;
   choice: { text: string; target: string; runs?: import("../rich/rich-text").RichRun[] }[];
   assumed: string[];
   finished: boolean;

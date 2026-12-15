@@ -169,6 +169,20 @@ export function StepPreview({
               }),
             );
           }
+          if (step?.type === "hotspots") {
+            const hs = step as unknown as {
+              hotspots?: VisualStateAt["hotspots"];
+              views?: Array<{ id: string; background?: string | null; camera?: { zoom: number; x: number; y: number } | null; hotspots: VisualStateAt["hotspots"] }>;
+            };
+            if (hs.views?.length) {
+              const view = hs.views[0];
+              enriched.hotspots = view.hotspots ?? [];
+              if (view.background) enriched.visual.background = view.background;
+              if (view.camera) enriched.visual.camera = view.camera;
+            } else {
+              enriched.hotspots = hs.hotspots ?? [];
+            }
+          }
           if (infoMock && typeof api.animationInfo === "function") {
             const paths = new Set<string>();
             const visual = next.visual;
