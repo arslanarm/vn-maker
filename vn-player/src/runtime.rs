@@ -384,7 +384,12 @@ async fn run_loaded(
                 persistent.achievements.insert(id.clone());
                 ui.dirty_persistent = true;
                 if let Some(achievement) = screens.achievements.iter().find(|a| a.id == id) {
-                    ui.say_achievement(achievement.title.clone(), achievement.icon.clone());
+                    let text = theme
+                        .strings
+                        .toasts
+                        .achievement
+                        .replace("{title}", &achievement.title);
+                    ui.say_achievement(text, achievement.icon.clone());
                 }
             }
         }
@@ -437,36 +442,26 @@ async fn run_loaded(
             ui.fade = None;
         }
 
-        if let Some((_, until)) = &ui.toast {
-            if *until < get_time() {
-                ui.toast = None;
-                ui.toast_icon = None;
-            }
-        }
         {
             let shorten = ui.skip_mode
                 || is_key_down(KeyCode::LeftControl)
                 || is_key_down(KeyCode::RightControl);
-            ui.achievement_toasts
-                .tick(get_time(), TOAST_SECONDS, 1.0, shorten);
+            ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, shorten);
         }
 
         let capture_now = ui.capture_game_frame;
-        let achievement_now = ui.achievement_toasts.current().map(|t| {
+        let toast_now = ui.toasts.current().map(|t| {
             (
-                (
-                    t.title.clone(),
-                    get_time() + ui.achievement_toasts.remaining(get_time()),
-                ),
+                (t.text.clone(), get_time() + ui.toasts.remaining(get_time())),
                 t.icon.as_deref(),
             )
         });
         let (draw_fade, draw_toast, draw_toast_icon) = if capture_now {
             (None, None, None)
-        } else if let Some((toast, icon)) = achievement_now.as_ref() {
+        } else if let Some((toast, icon)) = toast_now.as_ref() {
             (fade_now, Some(toast), *icon)
         } else {
-            (fade_now, ui.toast.as_ref(), ui.toast_icon.as_deref())
+            (fade_now, None, None)
         };
         draw_all(
             &story,
@@ -694,9 +689,7 @@ struct Ui {
     textures: Textures,
     /// Last hovered (section, index) for hover sounds.
     last_hover: Option<(u8, usize)>,
-    toast: Option<(String, f64)>,
-    toast_icon: Option<String>,
-    achievement_toasts: crate::toast::ToastQueue,
+    toasts: crate::toast::ToastQueue,
     last_width: f32,
     last_height: f32,
     auto_wait: f64,
@@ -729,9 +722,7 @@ impl Ui {
             menu: None,
             textures: Textures::new(),
             last_hover: None,
-            toast: None,
-            toast_icon: None,
-            achievement_toasts: crate::toast::ToastQueue::new(),
+            toasts: crate::toast::ToastQueue::new(),
             last_width: width,
             last_height: screen_height(),
             auto_wait: 0.0,
@@ -744,12 +735,11 @@ impl Ui {
     }
 
     fn say(&mut self, message: impl Into<String>) {
-        self.toast = Some((message.into(), get_time() + TOAST_SECONDS));
-        self.toast_icon = None;
+        self.toasts.push_normal(message.into(), None);
     }
 
-    fn say_achievement(&mut self, title: String, icon: Option<String>) {
-        self.achievement_toasts.push(title, icon);
+    fn say_achievement(&mut self, text: String, icon: Option<String>) {
+        self.toasts.push_achievement(text, icon);
     }
 }
 
@@ -7823,9 +7813,7 @@ mod tests {
             menu: None,
             textures: Textures::new(),
             last_hover: None,
-            toast: None,
-            toast_icon: None,
-            achievement_toasts: crate::toast::ToastQueue::new(),
+            toasts: crate::toast::ToastQueue::new(),
             last_width: 1024.0,
             last_height: 720.0,
             auto_wait: 0.0,

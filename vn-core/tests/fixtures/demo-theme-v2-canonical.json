@@ -276,6 +276,7 @@
       "subtitle": "Демо VN-Maker"
     },
     "toasts": {
+      "achievement": "Достижение получено: {title}",
       "empty_slot": "Слот {slot} пуст",
       "loaded_quick_save": "Быстрая загрузка",
       "no_saved_game": "Сохранений пока нет",
