@@ -249,3 +249,90 @@ fn aspect_outside_accounts_for_step_and_view_camera() {
         reasons("viewcam")
     );
 }
+
+#[test]
+fn zoom_out_default_scale_from_only_when_unset() {
+    use vn_core::model::{Easing, Transition, TransitionDirection, TransitionKind};
+    let resolve = |scale_from: Option<f64>, direction: TransitionDirection| {
+        vn_core::transitions::resolve(
+            &[Some(&Transition {
+                kind: Some(TransitionKind::Zoom),
+                direction: Some(direction),
+                scale_from,
+                ..Default::default()
+            })],
+            None,
+        )
+        .scale_from
+    };
+    assert!((resolve(None, TransitionDirection::Out) - 1.08).abs() < 1e-9);
+    assert!((resolve(Some(1.0), TransitionDirection::Out) - 1.0).abs() < 1e-9);
+    assert!((resolve(None, TransitionDirection::In) - 0.92).abs() < 1e-9);
+    let resolve_kind =
+        |kind: TransitionKind, scale_from: Option<f64>, direction: TransitionDirection| {
+            vn_core::transitions::resolve(
+                &[Some(&Transition {
+                    kind: Some(kind),
+                    direction: Some(direction),
+                    scale_from,
+                    ..Default::default()
+                })],
+                None,
+            )
+            .scale_from
+        };
+    for kind in [TransitionKind::Zoom, TransitionKind::FadeZoom] {
+        assert!((resolve_kind(kind, None, TransitionDirection::Out) - 1.08).abs() < 1e-9);
+        assert!((resolve_kind(kind, Some(1.0), TransitionDirection::Out) - 1.0).abs() < 1e-9);
+        assert!((resolve_kind(kind, None, TransitionDirection::In) - 0.92).abs() < 1e-9);
+    }
+    let _ = Easing::Linear;
+}
+
+#[test]
+fn scene_change_then_background_then_line_has_new_scene_visuals() {
+    use vn_core::story::{Event, Story};
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        r#"{"format_version":7,"title":"T","start_scene":"start","variables":[]}"#.into(),
+    );
+    files.insert(
+        "scenes/start.json".into(),
+        r##"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"background","id":"b1","asset":"assets/images/old.png"},
+        {"type":"jump","id":"j","to":"next","transition":{"kind":"slide","duration_ms":500}}
+    ],"exit":{"type":"end"}}"##
+            .into(),
+    );
+    files.insert(
+        "scenes/next.json".into(),
+        r##"{"id":"next","title":"Next","graph_pos":{"x":0.0,"y":0.0},"steps":[
+        {"type":"background","id":"b2","asset":"assets/images/new.png"},
+        {"type":"line","id":"l","text":"new scene line"}
+    ],"exit":{"type":"end"}}"##
+            .into(),
+    );
+    files.insert("assets/images/old.png".into(), String::new());
+    files.insert("assets/images/new.png".into(), String::new());
+    let project = Project::from_files(files).unwrap();
+    let mut story = Story::new(&project).unwrap();
+    assert!(matches!(story.advance(), Event::Background { .. }));
+    assert!(matches!(story.advance(), Event::SceneChange { .. }));
+    let Event::Background { asset, .. } = story.advance() else {
+        panic!("expected next scene background");
+    };
+    assert_eq!(asset, "assets/images/new.png");
+    assert_eq!(
+        story.visual().background.as_deref(),
+        Some("assets/images/new.png")
+    );
+    let Event::Line { text, .. } = story.advance() else {
+        panic!("expected Line");
+    };
+    assert_eq!(text, "new scene line");
+    assert_eq!(
+        story.visual().background.as_deref(),
+        Some("assets/images/new.png")
+    );
+}
