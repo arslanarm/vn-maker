@@ -28,6 +28,8 @@ mod animation;
 pub mod audio;
 pub mod blur;
 pub mod effects;
+#[cfg(feature = "runtime")]
+pub mod hotspots;
 pub mod inserts;
 pub mod player_transitions;
 pub mod rich_layout;
