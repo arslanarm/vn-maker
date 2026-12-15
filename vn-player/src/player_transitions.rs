@@ -168,6 +168,54 @@ pub fn background_pump_action(scene_transition_active: bool) -> BackgroundPumpAc
     }
 }
 
+/// Event class for the pump decision table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PumpEvent {
+    Background,
+    Line,
+    Choice,
+    End,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PumpAction {
+    BackgroundInstant,
+    BackgroundStartStall,
+    Stop,
+    Continue,
+}
+
+/// Pure pump decision: how a story event is handled during a transition.
+pub fn pump_action(
+    event: PumpEvent,
+    scene_transition_active: bool,
+    has_bg_transition: bool,
+) -> PumpAction {
+    match event {
+        PumpEvent::Background => {
+            if scene_transition_active {
+                PumpAction::BackgroundInstant
+            } else if has_bg_transition {
+                PumpAction::BackgroundStartStall
+            } else {
+                PumpAction::Continue
+            }
+        }
+        PumpEvent::Line | PumpEvent::Choice | PumpEvent::End => PumpAction::Stop,
+        PumpEvent::Other => PumpAction::Continue,
+    }
+}
+
+/// Only wipe transitions clip the incoming background; others stay whole.
+pub fn background_wipe(kind: TransitionKind, composite_wipe: f32) -> Option<f32> {
+    if kind == TransitionKind::Wipe {
+        Some(composite_wipe.clamp(0.0, 1.0))
+    } else {
+        None
+    }
+}
+
 /// Story UI (dialogue/choice/end/typewriter) is hidden while any blocking
 /// scene/background transition runs; the story advances only after it ends.
 pub fn transition_hides_story_ui(scene_active: bool, bg_active: bool) -> bool {

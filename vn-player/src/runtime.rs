@@ -110,7 +110,8 @@ async fn run_loaded(
         }
     };
 
-    let fonts = match load_font_roles(&bundle) {
+    let bundle: &'static Bundle = Box::leak(Box::new(bundle));
+    let fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
@@ -119,7 +120,7 @@ async fn run_loaded(
         }
     };
 
-    let project = bundle.project();
+    let mut project: &'static vn_core::Project = Box::leak(Box::new(bundle.project().clone()));
     let store = Store::for_project(
         bundle
             .manifest()
@@ -134,7 +135,7 @@ async fn run_loaded(
 
     let sounds = load_audio(&bundle).await;
     let mut audio = Audio::new(sounds);
-    let theme = bundle.theme().cloned().unwrap_or_default();
+    let mut theme = bundle.theme().cloned().unwrap_or_default();
 
     let started = match &start_scene {
         Some(scene) => start_story_at(project, scene, start_step.as_deref(), &theme),
@@ -195,6 +196,7 @@ async fn run_loaded(
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
+    let mut swap_count = 0usize;
     let mut last_scene = story.current_scene().to_string();
     let mut last_bg = story.visual().background.clone();
     loop {
@@ -256,14 +258,16 @@ async fn run_loaded(
         }
 
         if crate::preview::still() {
-            apply_still_request(
-                bundle.project(),
+            apply_swap_request(
+                &bundle,
+                &mut project,
+                &mut theme,
                 &mut story,
+                &mut layout,
                 &mut ui,
-                &fonts,
-                &theme,
-                &layout,
+                &mut swap_count,
             );
+            apply_still_request(project, &mut story, &mut ui, &fonts, &theme, &layout);
         }
         let mut consume_advance = false;
         if camera_waiting() {
@@ -2241,6 +2245,56 @@ fn still_story_at<'a>(
     Ok((story, screen))
 }
 
+/// Apply a queued `swap_project` request: parse + validate project/theme,
+/// recreate Story through `with_transition_defaults`, keep the texture cache
+/// (`ui.textures` untouched) and keep the last good frame on any error.
+fn apply_swap_request(
+    bundle: &Bundle,
+    project: &mut &'static vn_core::Project,
+    theme: &mut Theme,
+    story: &mut Story<'static>,
+    layout: &mut UiLayout,
+    ui: &mut Ui,
+    swaps_used: &mut usize,
+) -> bool {
+    let request = match crate::preview::take_swap_request() {
+        Ok(Some(request)) => request,
+        Ok(None) => return false,
+        Err(error) => {
+            crate::preview::report_error(&error);
+            return false;
+        }
+    };
+    if *swaps_used >= crate::preview::MAX_SWAPS_PER_PREVIEW {
+        // Only report when a real request arrives; never spam every frame.
+        crate::preview::report_error("Preview swap limit reached; reloading.");
+        return false;
+    }
+    let (new_project, new_theme) = match crate::preview::validate_swap(bundle, &request) {
+        Ok(value) => value,
+        Err(error) => {
+            crate::preview::report_error(&error);
+            return false;
+        }
+    };
+    let leaked = Box::leak(Box::new(new_project));
+    let next_story = match Story::new(leaked) {
+        Ok(story) => story.with_transition_defaults(&new_theme.transitions),
+        Err(error) => {
+            crate::preview::report_error(&format!("Preview swap failed: {error}"));
+            return false;
+        }
+    };
+    *project = leaked;
+    *theme = new_theme;
+    *story = next_story;
+    *layout = UiLayout::new(theme, screen_width(), screen_height());
+    ui.menu = None;
+    ui.auto_wait = 0.0;
+    *swaps_used += 1;
+    true
+}
+
 /// Consume a queued still-frame request in preview (no page reload).
 fn apply_still_request<'a>(
     project: &'a vn_core::Project,
@@ -2305,19 +2359,28 @@ fn pump(
     loop {
         match story.advance() {
             Event::Background { transition, .. } => {
-                if crate::player_transitions::background_pump_action(scene_transition_active())
-                    == crate::player_transitions::BackgroundPumpAction::StartTransition
-                {
-                    let from = CURRENT_BG.with(|cell| cell.borrow().clone());
-                    bg_transition_start(from, &transition, effects_instant_flag());
-                    if bg_transition_active() {
-                        *screen = StoryScreen::Blank;
-                        set_pump_stalled(true);
-                        return;
+                match crate::player_transitions::pump_action(
+                    crate::player_transitions::PumpEvent::Background,
+                    scene_transition_active(),
+                    true,
+                ) {
+                    crate::player_transitions::PumpAction::BackgroundInstant => {}
+                    crate::player_transitions::PumpAction::BackgroundStartStall => {
+                        let from = CURRENT_BG.with(|cell| cell.borrow().clone());
+                        bg_transition_start(from, &transition, effects_instant_flag());
+                        if bg_transition_active() {
+                            *screen = StoryScreen::Blank;
+                            set_pump_stalled(true);
+                            return;
+                        }
                     }
+                    _ => {}
                 }
             }
-            Event::Show { .. } | Event::Hide { .. } => {}
+            Event::Show { .. } => {}
+            Event::Hide { character, .. } => {
+                TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("sprite:{character}")));
+            }
             Event::SceneEffect {
                 effects,
                 duration_ms,
@@ -2355,12 +2418,25 @@ fn pump(
                     style,
                     z,
                 };
+                let cut = INSERTS.with(|cell| {
+                    let list = cell.borrow();
+                    list.iter()
+                        .any(|a| a.state.insert == state.insert && !a.exiting)
+                });
+                let character = state.character.clone();
+                let insert_id = state.insert.clone();
                 insert_show(
                     state,
                     transition,
                     &insert_show_fallback,
                     effects_instant_flag(),
                 );
+                if cut {
+                    TALK.with(|talk| {
+                        talk.borrow_mut()
+                            .note_insert_cut(character.as_deref(), &format!("insert:{insert_id}"))
+                    });
+                }
             }
             Event::InsertHide { insert, transition } => {
                 insert_hide(
@@ -2710,6 +2786,8 @@ fn draw_all(
             textures,
             theme,
             layout,
+            persistent,
+            skip_mode,
             sw,
             sh,
         );
@@ -2923,6 +3001,7 @@ fn insert_hide(
     fallback: &vn_core::model::Transition,
     instant: bool,
 ) {
+    TALK.with(|talk| talk.borrow_mut().forget_rep(&format!("insert:{insert}")));
     let tr = crate::player_transitions::resolve_transition(transition.as_ref(), fallback);
     let duration = if instant { 0.0 } else { tr.duration_ms };
     INSERTS.with(|cell| {
@@ -2978,10 +3057,23 @@ fn draw_inserts(
             let t = crate::inserts::ease(a.easing, t);
             let (alpha, scale) =
                 crate::inserts::transition_factors(a.kind, t, a.exiting, a.scale_from);
-            let Some(asset) = state.asset.as_deref() else {
-                continue;
+            let talk = talk_frame_for(
+                bundle,
+                textures,
+                &format!("insert:{}", state.insert),
+                state.character.as_deref().unwrap_or(""),
+                state.expression.as_deref(),
+            );
+            let texture = match &talk {
+                Some((tex, _, _)) => Some(tex.clone()),
+                None => state
+                    .asset
+                    .as_deref()
+                    .and_then(|asset| textures.get(bundle, asset)),
             };
-            let texture = textures.get(bundle, asset);
+            if texture.is_none() && talk.is_none() {
+                continue;
+            }
             let style = theme
                 .inserts
                 .styles
@@ -2990,8 +3082,18 @@ fn draw_inserts(
                 .cloned()
                 .unwrap_or_default();
             let base_w = state.width as f32 * sw;
+            let (talk_w, talk_h) = talk
+                .as_ref()
+                .map(|(_, def, _)| {
+                    let (w, h) = crate::animation::AnimationExt::logical_dimensions(def);
+                    (w as f32, h as f32)
+                })
+                .unwrap_or((0.0, 0.0));
             let (aspect, base_h) = match (&texture, state.height) {
                 (_, Some(h)) => (None, h as f32 * sh),
+                (Some(tex), None) if talk.is_some() && talk_w > 0.0 => {
+                    (Some(talk_h / talk_w), base_w)
+                }
                 (Some(tex), None) if tex.width() > 0.0 => {
                     (Some(tex.height() / tex.width()), base_w)
                 }
@@ -3063,8 +3165,12 @@ fn draw_inserts(
                     w: cw,
                     h: ch,
                 };
-                let (dx, dy, dw, dh) =
-                    crate::inserts::contain_rect(content.w, content.h, tex.width(), tex.height());
+                let (tw, th) = if talk.is_some() && talk_w > 0.0 {
+                    (talk_w, talk_h)
+                } else {
+                    (tex.width(), tex.height())
+                };
+                let (dx, dy, dw, dh) = crate::inserts::contain_rect(content.w, content.h, tw, th);
                 let dst = Area {
                     x: content.x + dx,
                     y: content.y + dy,
@@ -3073,16 +3179,28 @@ fn draw_inserts(
                 };
                 let mut tint = WHITE;
                 tint.a = (style.opacity * alpha) as f32;
-                draw_texture_ex(
-                    tex,
-                    dst.x,
-                    dst.y,
-                    tint,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(dst.w, dst.h)),
-                        ..Default::default()
-                    },
-                );
+                if let Some((_, def, frame)) = &talk {
+                    draw_animation_frame(
+                        tex,
+                        &def.frames[*frame],
+                        dst.x,
+                        dst.y,
+                        dst.w,
+                        dst.h,
+                        tint,
+                    );
+                } else {
+                    draw_texture_ex(
+                        tex,
+                        dst.x,
+                        dst.y,
+                        tint,
+                        DrawTextureParams {
+                            dest_size: Some(vec2(dst.w, dst.h)),
+                            ..Default::default()
+                        },
+                    );
+                }
             }
         }
     });
@@ -3200,13 +3318,12 @@ fn bg_transition_from() -> Option<String> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.from.clone()))
 }
 
-fn bg_transition_wipe() -> Option<(f32, Option<vn_core::model::TransitionDirection>)> {
-    BG_TRANSITION.with(|cell| {
-        cell.borrow().as_ref().map(|t| {
-            let frac = crate::player_transitions::progress(t.elapsed_ms, t.duration_ms) as f32;
-            (frac, t.direction)
-        })
-    })
+fn bg_transition_kind() -> Option<vn_core::model::TransitionKind> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.kind))
+}
+
+fn bg_transition_direction() -> Option<vn_core::model::TransitionDirection> {
+    BG_TRANSITION.with(|cell| cell.borrow().as_ref().and_then(|t| t.direction))
 }
 
 fn bg_transition_active() -> bool {
@@ -3586,6 +3703,7 @@ fn camera_view() -> (CameraState, f64, f64) {
 }
 
 thread_local! {
+    static TALK: RefCell<crate::talk::Talk> = RefCell::new(crate::talk::Talk::new());
     static ANIM_PHASE: RefCell<AnimPhase> = const { RefCell::new(AnimPhase::Running) };
     static ANIM_PLAYBACK: RefCell<HashMap<String, (String, Playback)>> = RefCell::new(HashMap::new());
 }
@@ -3594,6 +3712,7 @@ fn anim_reset(phase: AnimPhase) {
     ANIM_PHASE.with(|cell| *cell.borrow_mut() = phase);
     ANIM_PLAYBACK.with(|cell| cell.borrow_mut().clear());
     ANIM_TRACKER.with(|tracker| *tracker.borrow_mut() = AdvanceTracker::default());
+    TALK.with(|talk| talk.borrow_mut().reset());
 }
 
 thread_local! {
@@ -3617,6 +3736,28 @@ fn anim_end_frame() {
             *phase = AnimPhase::Running;
         }
     });
+}
+
+/// Talking animation for a character representation (sprite or linked insert):
+/// `character.talk[expression]` -> manifest animation, frame driven by `talk.rs`.
+fn talk_frame_for(
+    bundle: &Bundle,
+    textures: &mut Textures,
+    rep: &str,
+    character: &str,
+    expression: Option<&str>,
+) -> Option<(Texture2D, crate::animation::AnimationDef, usize)> {
+    let expression = expression?;
+    let asset = bundle
+        .project()
+        .character(character)?
+        .talk
+        .get(expression)?
+        .clone();
+    let def = textures.animation(bundle, &asset)?;
+    let frame = TALK.with(|talk| talk.borrow_mut().frame_for(rep, character, &asset, &def))?;
+    let texture = textures.ensure_atlas(bundle, &def.atlas)?;
+    Some((texture, def, frame))
 }
 
 fn animation_frame(
@@ -3728,6 +3869,8 @@ fn draw_world(
     textures: &mut Textures,
     theme: &Theme,
     layout: &UiLayout,
+    persistent: &Persistent,
+    skip_mode: bool,
     sw: f32,
     sh: f32,
 ) {
@@ -3753,7 +3896,41 @@ fn draw_world(
     effects_tick(get_frame_time() as f64 * 1000.0);
     let visual = story.visual();
     let (requested, shake_x, shake_y) = camera_view();
-    anim_begin_frame(get_frame_time() as f64 * 1000.0);
+    let dt_ms = get_frame_time() as f64 * 1000.0;
+    anim_begin_frame(dt_ms);
+    let still = crate::preview::still();
+    let (talk_speaker, talk_cue) = match screen {
+        StoryScreen::Line(dialogue) => {
+            let speaker = story
+                .visual()
+                .current_line
+                .as_ref()
+                .and_then(|line| line.speaker.as_deref())
+                .filter(|id| bundle.project().character(id).is_some());
+            let instant = text_speed_is_instant(&persistent.settings);
+            let skip = skip_mode
+                || is_key_down(KeyCode::LeftControl)
+                || is_key_down(KeyCode::RightControl);
+            let cue = if still
+                || persistent.settings.reduce_motion
+                || instant
+                || skip
+                || dialogue.page_fully_revealed()
+            {
+                crate::talk::Cue::Rest
+            } else if dialogue.typing.wait_remaining > 0.0 {
+                crate::talk::Cue::Paused
+            } else {
+                crate::talk::Cue::Running
+            };
+            (speaker, cue)
+        }
+        _ => (None, crate::talk::Cue::Rest),
+    };
+    TALK.with(|talk| {
+        talk.borrow_mut()
+            .begin_frame(talk_speaker, talk_cue, dt_ms, still)
+    });
     textures.decode_pending_atlas(bundle);
     let still = crate::preview::still();
     let bg_anim = visual.background.as_deref().and_then(|asset| {
@@ -3846,7 +4023,14 @@ fn draw_world(
                     c.old_scale,
                     None,
                 );
-                let bg_wipe = bg_transition_wipe();
+                let bg_wipe = bg_transition_kind()
+                    .and_then(|kind| crate::player_transitions::background_wipe(kind, c.wipe))
+                    .map(|f| {
+                        (
+                            f,
+                            scene_transition_direction().or(bg_transition_direction()),
+                        )
+                    });
                 draw_cover_composited(
                     new_tex,
                     sw,
@@ -4071,13 +4255,17 @@ fn draw_sprites(
     // and a loaded save stack sprites the same way.
     let still = crate::preview::still();
     for (id, sprite) in visual.sprites_in_draw_order() {
-        let anim = sprite.asset.as_deref().and_then(|asset| {
-            if textures.animation(bundle, asset).is_some() {
-                animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
-            } else {
-                None
-            }
-        });
+        let sprite_rep = format!("sprite:{id}");
+        let anim = talk_frame_for(bundle, textures, &sprite_rep, id, Some(&sprite.expression))
+            .or_else(|| {
+                sprite.asset.as_deref().and_then(|asset| {
+                    if textures.animation(bundle, asset).is_some() {
+                        animation_frame(bundle, textures, &format!("sprite:{id}"), asset, still)
+                    } else {
+                        None
+                    }
+                })
+            });
         if let Some((texture, def, frame)) = anim {
             let (lw, lh) = def.logical_dimensions();
             let height = sh * 0.8;
