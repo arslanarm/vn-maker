@@ -223,8 +223,8 @@ pub fn paginate_preserving(
 ) -> PagedLayout {
     let pages = paginate(lines, max_lines);
     let mut starts = Vec::with_capacity(pages.len());
-    for index in 0..pages.len() {
-        let start = pages[index]
+    for (index, page) in pages.iter().enumerate() {
+        let start = page
             .iter()
             .flat_map(|line| line.glyphs.iter())
             .map(|g| g.char_index)
@@ -835,5 +835,4 @@ mod tests {
         assert_eq!(noto.ends, direct.ends);
         assert_eq!(noto.revealed, direct.ends[0]);
     }
-
 }
