@@ -824,6 +824,34 @@ fn story_input(
             }
         }
     }
+    if bg_transition_active() {
+        if effects_instant_flag() {
+            bg_transition_finish();
+        } else {
+            if is_key_pressed(KeyCode::F5) {
+                bg_transition_finish();
+                return Intent::QuickSave;
+            }
+            if is_key_pressed(KeyCode::F9) {
+                bg_transition_finish();
+                return Intent::QuickLoad;
+            }
+            if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+                bg_transition_finish();
+                return Intent::OpenPause;
+            }
+            let confirm = is_mouse_button_pressed(MouseButton::Left)
+                || is_key_pressed(KeyCode::Space)
+                || is_key_pressed(KeyCode::Enter)
+                || is_key_pressed(KeyCode::KpEnter);
+            if confirm {
+                bg_transition_finish();
+                camera_finish();
+                effects_finish_if_active();
+            }
+            return Intent::None;
+        }
+    }
     if is_key_pressed(KeyCode::F5) {
         return Intent::QuickSave;
     }
@@ -3065,6 +3093,14 @@ fn bg_transition_from() -> Option<String> {
     BG_TRANSITION.with(|cell| cell.borrow().as_ref().map(|t| t.from.clone()))
 }
 
+fn bg_transition_active() -> bool {
+    BG_TRANSITION.with(|cell| cell.borrow().is_some())
+}
+
+fn bg_transition_finish() {
+    BG_TRANSITION.with(|cell| *cell.borrow_mut() = None);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_cover_composited(
     texture: &Texture2D,
@@ -3178,10 +3214,7 @@ struct WorldRts {
     h: u32,
     a: RenderTarget,
     b: RenderTarget,
-    last_a: bool,
-    has_prev: bool,
-    frozen: bool,
-    frozen_cur_a: bool,
+    plan: crate::player_transitions::WorldPlan,
 }
 
 thread_local! {
@@ -3198,46 +3231,14 @@ fn world_begin(sw: u32, sh: u32) -> Option<(RenderTarget, Option<RenderTarget>)>
                 h: sh,
                 a: render_target(sw, sh),
                 b: render_target(sw, sh),
-                last_a: true,
-                has_prev: false,
-                frozen: false,
-                frozen_cur_a: false,
+                plan: crate::player_transitions::WorldPlan::default(),
             });
         }
         let w = borrow.as_mut().unwrap();
-        if scene_transition_active() {
-            if !w.frozen && w.has_prev {
-                w.frozen = true;
-                w.frozen_cur_a = !w.last_a;
-                w.last_a = w.frozen_cur_a;
-            } else if !w.frozen {
-                w.frozen = true;
-                w.frozen_cur_a = !w.last_a;
-                w.last_a = w.frozen_cur_a;
-            }
-            let cur = if w.frozen_cur_a {
-                w.a.clone()
-            } else {
-                w.b.clone()
-            };
-            let old = if w.frozen_cur_a {
-                w.b.clone()
-            } else {
-                w.a.clone()
-            };
-            return Some((cur, Some(old)));
-        }
-        w.frozen = false;
-        let prev = if w.has_prev {
-            Some(if w.last_a { w.a.clone() } else { w.b.clone() })
-        } else {
-            None
-        };
-        let cur_is_a = !w.last_a;
-        let current = if cur_is_a { w.a.clone() } else { w.b.clone() };
-        w.last_a = cur_is_a;
-        w.has_prev = true;
-        Some((current, prev))
+        let (cur_a, outgoing_a) = w.plan.begin(scene_transition_active());
+        let current = if cur_a { w.a.clone() } else { w.b.clone() };
+        let outgoing = outgoing_a.map(|a| if a { w.a.clone() } else { w.b.clone() });
+        Some((current, outgoing))
     })
 }
 

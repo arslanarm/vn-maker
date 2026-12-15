@@ -151,6 +151,50 @@ pub fn resolve_transition(
     vn_core::transitions::resolve(&[patch], Some(theme_default))
 }
 
+/// Pure ping-pong plan for the two world render targets. During a transition
+/// the outgoing slot is frozen so frame N>1 still reads the old scene.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldPlan {
+    pub last_a: bool,
+    pub has_prev: bool,
+    pub frozen: bool,
+    pub frozen_cur_a: bool,
+}
+
+impl WorldPlan {
+    /// Returns `(current_slot_is_a, outgoing_slot_is_a)`.
+    pub fn begin(&mut self, transition_active: bool) -> (bool, Option<bool>) {
+        if transition_active {
+            if !self.frozen {
+                self.frozen = true;
+                let old = if self.has_prev {
+                    Some(self.last_a)
+                } else {
+                    None
+                };
+                let cur = !self.last_a;
+                self.frozen_cur_a = cur;
+                self.last_a = cur;
+                return (cur, old);
+            }
+            let cur = self.frozen_cur_a;
+            let old = !cur;
+            self.last_a = cur;
+            return (cur, Some(old));
+        }
+        self.frozen = false;
+        let prev = if self.has_prev {
+            Some(self.last_a)
+        } else {
+            None
+        };
+        let cur = !self.last_a;
+        self.last_a = cur;
+        self.has_prev = true;
+        (cur, prev)
+    }
+}
+
 /// Timing/input state of one full-frame transition.
 #[derive(Clone, Debug)]
 pub struct Playback {
@@ -312,6 +356,48 @@ mod tests {
         );
         assert_eq!(z.new_alpha, 1.0);
         assert!((z.new_scale - 1.04).abs() < 1e-5);
+    }
+
+    #[test]
+    fn world_plan_freezes_outgoing_during_transition() {
+        let mut plan = WorldPlan::default();
+        let (first_cur, first_prev) = plan.begin(false);
+        assert!(first_prev.is_none());
+        for _ in 0..3 {
+            plan.begin(false);
+        }
+        let (new_slot, first_out) = plan.begin(true);
+        assert!(first_out.is_some());
+        let (new_slot2, outgoing) = plan.begin(true);
+        assert_eq!(new_slot2, new_slot);
+        assert_eq!(outgoing, first_out);
+        for _ in 0..10 {
+            let (cur, out) = plan.begin(true);
+            assert_eq!(cur, new_slot);
+            assert_eq!(out, first_out, "frame N>1 must keep old scene");
+        }
+        let _ = first_cur;
+    }
+
+    #[test]
+    fn legacy_v2_fade_in_composites_through_color() {
+        let theme = vn_core::theme::Theme::from_json(
+            r#"{"theme_version":2,"transitions":{"scene_fade_ms":300}}"#,
+        )
+        .unwrap();
+        let defaults = vn_core::transitions::TransitionDefaults::from_theme(&theme.transitions);
+        for default in [&defaults.scene, &defaults.background] {
+            let resolved = resolve_transition(None, default);
+            assert_eq!(resolved.kind, TransitionKind::Fade);
+            assert_eq!(resolved.phase, TransitionPhase::In);
+            let c0 = composite(resolved.kind, resolved.phase, 0.0, None, 1.0);
+            assert!((c0.backdrop_alpha - 1.0).abs() < 1e-5);
+            assert_eq!((c0.old_alpha, c0.new_alpha), (0.0, 1.0));
+            let c5 = composite(resolved.kind, resolved.phase, 0.5, None, 1.0);
+            assert!((c5.backdrop_alpha - 0.5).abs() < 1e-5);
+            let c1 = composite(resolved.kind, resolved.phase, 1.0, None, 1.0);
+            assert!(c1.backdrop_alpha.abs() < 1e-5);
+        }
     }
 
     #[test]
