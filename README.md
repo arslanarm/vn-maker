@@ -1,8 +1,9 @@
 # VN-Maker
 
 A desktop editor that lets artists make visual novels without writing code, and
-exports each novel as a native game for Windows, Linux and macOS and as a browser
-game. Rust is the main language.
+exports each novel as a native game for Windows and Linux and as a browser game
+(a macOS export target exists, but CI no longer builds macOS templates or editor
+builds). Rust is the main language.
 
 ## Workspace layout
 

@@ -8,7 +8,7 @@ name: Player templates
 # this workflow, on that branch. Merges go through Swarm; @plony moves
 # origin/main after each merge and owns signing/notarisation.
 #
-# Artifacts: dist/templates/<linux|windows|macos|web>/ (player, THIRD_PARTY.txt,
+# Artifacts: dist/templates/<linux|windows|web>/ (player, THIRD_PARTY.txt,
 # OFL.txt). The editor's one-click export consumes these.
 on:
   workflow_dispatch:
@@ -114,44 +114,3 @@ jobs:
         with:
           name: templates-windows
           path: dist/templates/windows/
-
-  macos:
-    name: macOS universal template + export E2E
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: aarch64-apple-darwin,x86_64-apple-darwin
-          rustflags: ""
-          build-warnings: ""
-      - name: Build universal player and .app template
-        run: |
-          cargo build -p vn-player --features runtime --release --target aarch64-apple-darwin
-          cargo build -p vn-player --features runtime --release --target x86_64-apple-darwin
-          mkdir -p dist/templates/macos/vn-player.app/Contents/MacOS
-          mkdir -p dist/templates/macos/vn-player.app/Contents/Resources
-          lipo -create \
-            target/aarch64-apple-darwin/release/vn-player \
-            target/x86_64-apple-darwin/release/vn-player \
-            -output dist/templates/macos/vn-player.app/Contents/MacOS/vn-player
-          chmod +x dist/templates/macos/vn-player.app/Contents/MacOS/vn-player
-          cp vn-player/macos/Info.plist dist/templates/macos/vn-player.app/Contents/Info.plist
-          cp vn-player/assets/font/OFL.txt dist/templates/macos/OFL.txt
-          cargo run -q -p vn-export --bin vn-export-cli -- notices \
-            --target aarch64-apple-darwin --out dist/templates/macos/THIRD_PARTY.txt
-          cargo run -q -p vn-export --bin vn-export-cli -- template-meta \
-            --out dist/templates/macos/template.json
-      - name: Cache the full Noto CJK font
-        uses: actions/cache@v4
-        with:
-          path: assets-cache/fonts
-          key: noto-cjk-${{ runner.os }}-${{ hashFiles('scripts/fetch-font.sh') }}
-      - name: Fetch full Noto CJK font
-        run: scripts/fetch-font.sh
-      - name: Run export E2E (native macOS .app)
-        run: scripts/e2e-export.sh macos
-      - uses: actions/upload-artifact@v4
-        with:
-          name: templates-macos
-          path: dist/templates/macos/
