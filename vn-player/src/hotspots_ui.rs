@@ -622,18 +622,19 @@ pub(super) fn input(
     Intent::None
 }
 
+fn step_view_transition(story: &Story) -> Option<vn_core::model::Transition> {
+    let p = story.state().pending_hotspots.as_ref()?;
+    let scene = story.project().scene(&p.scene)?;
+    match scene.steps.get(p.step) {
+        Some(vn_core::Step::Hotspots {
+            view_transition, ..
+        }) => view_transition.clone(),
+        _ => None,
+    }
+}
+
 fn switch_view(story: &mut Story, theme: &Theme, view: &str) {
-    let step_tr = story.state().pending_hotspots.as_ref().and_then(|p| {
-        story
-            .project()
-            .scene(&p.scene)
-            .and_then(|scene| match scene.steps.get(p.step) {
-                Some(vn_core::Step::Hotspots {
-                    view_transition, ..
-                }) => view_transition.clone(),
-                _ => None,
-            })
-    });
+    let step_tr = step_view_transition(story);
     let theme_tr: vn_core::model::Transition = serde_json::from_value(
         serde_json::to_value(&theme.hotspots.view_transition).unwrap_or_default(),
     )
@@ -1544,5 +1545,34 @@ mod tests {
         assert!(ui_control_accepts(true, true));
         assert!(!ui_control_accepts(false, true));
         assert!(!ui_control_accepts(true, false));
+    }
+    #[test]
+    fn story_step_view_transition_overrides_theme_on_real_story_path() {
+        use std::collections::BTreeMap;
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "project.json".into(),
+            r#"{"format_version":7,"title":"Hot","start_scene":"s","variables":[]}"#.into(),
+        );
+        files.insert(
+            "scenes/s.json".into(),
+            r##"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[
+                {"type":"hotspots","id":"h1","view_transition":{"kind":"fade","duration_ms":1500,"color":"#00ff00","phase":"in"},"hotspots":[],"views":[{"id":"a","hotspots":[{"id":"x","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2}}]},{"id":"b","hotspots":[{"id":"x","area":{"kind":"rect","x":0.1,"y":0.1,"w":0.2,"h":0.2}}]}]}
+            ],"exit":{"type":"end"}}"##.into(),
+        );
+        let project = vn_core::Project::from_files(files).unwrap();
+        let mut story = Story::new(&project).unwrap();
+        let _ = story.advance();
+        let step_tr =
+            step_view_transition(&story).expect("step view transition from pending hotspots");
+        let theme_tr = vn_core::model::Transition {
+            kind: Some(vn_core::model::TransitionKind::Slide),
+            duration_ms: Some(1000.0),
+            ..Default::default()
+        };
+        let resolved = resolve_view_transition(Some(&step_tr), &theme_tr);
+        assert_eq!(resolved.kind, vn_core::model::TransitionKind::Fade);
+        assert_eq!(resolved.duration_ms, 1500.0);
+        assert_eq!(resolved.color, "#00ff00");
     }
 }
