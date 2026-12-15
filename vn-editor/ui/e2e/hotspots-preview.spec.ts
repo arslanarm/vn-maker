@@ -155,6 +155,85 @@ test("drag polygon point, add points, enforce 64-point limit", async ({ page }) 
   })).toBe(before - 1);
 });
 
+test("polygon tool adds a point after double-click finish and re-select", async ({ page }) => {
+  await addHotspotsStep(page);
+  const item = page.locator(".hotspot-item").first();
+  await item.getByLabel("Area shape").selectOption("polygon");
+  await item.getByTestId("hotspot-draw-polygon").click();
+  const overlay = page.getByTestId("hotspot-edit-overlay");
+  await expect(overlay).toHaveAttribute("data-tool", "polygon");
+  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
+  await overlay.scrollIntoViewIfNeeded();
+  const sb = await overlay.boundingBox();
+  if (!sb) throw new Error("no overlay box");
+  const count = () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  });
+  const before = await count();
+  await page.mouse.dblclick(sb.x + sb.width * 0.8, sb.y + sb.height * 0.3);
+  await expect(overlay).toHaveAttribute("data-tool", "select");
+  await expect.poll(count).toBe(before);
+  // Re-entering polygon mode must not swallow the first real click.
+  await item.getByTestId("hotspot-draw-polygon").click();
+  await expect(overlay).toHaveAttribute("data-tool", "polygon");
+  await overlay.scrollIntoViewIfNeeded();
+  const sb2 = await overlay.boundingBox();
+  if (!sb2) throw new Error("no overlay box after re-entering polygon");
+  await page.mouse.click(sb2.x + sb2.width * 0.3, sb2.y + sb2.height * 0.8);
+  await expect.poll(count).toBe(before + 1);
+});
+
+test("click adds a point after a drag released outside the overlay", async ({ page }) => {
+  await addHotspotsStep(page);
+  const item = page.locator(".hotspot-item").first();
+  await item.getByLabel("Area shape").selectOption("polygon");
+  await item.getByTestId("hotspot-draw-polygon").click();
+  const overlay = page.getByTestId("hotspot-edit-overlay");
+  await expect(overlay).toHaveAttribute("data-tool", "polygon");
+  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
+  await overlay.scrollIntoViewIfNeeded();
+  const sb = await overlay.boundingBox();
+  const moveHandle = overlay.getByTestId("hotspot-move-handle");
+  const mb = await moveHandle.boundingBox();
+  if (!sb || !mb) throw new Error("no overlay or move handle");
+  const count = () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  });
+  const before = await count();
+  await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sb.x + sb.width + 60, sb.y + sb.height + 40, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(count).toBe(before);
+  await page.mouse.click(sb.x + sb.width * 0.3, sb.y + sb.height * 0.8);
+  await expect.poll(count).toBe(before + 1);
+});
+
+test("single click selects the polygon tool again after double-click finishes a polygon", async ({ page }) => {
+  await addHotspotsStep(page);
+  const item = page.locator(".hotspot-item").first();
+  await item.getByLabel("Area shape").selectOption("polygon");
+  await item.getByTestId("hotspot-draw-polygon").click();
+  const overlay = page.getByTestId("hotspot-edit-overlay");
+  await expect(overlay).toHaveAttribute("data-tool", "polygon");
+  await expect(overlay.locator(".hotspot-edit-handle.point").first()).toBeVisible({ timeout: 8000 });
+  await overlay.scrollIntoViewIfNeeded();
+  const sb = await overlay.boundingBox();
+  if (!sb) throw new Error("no overlay box");
+  const count = () => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { project: { scenes: Record<string, { steps: any[] }> } } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.steps.find((s) => s.type === "hotspots").hotspots[0].area.points.length;
+  });
+  const before = await count();
+  await page.mouse.dblclick(sb.x + sb.width * 0.8, sb.y + sb.height * 0.3);
+  await expect(overlay).toHaveAttribute("data-tool", "select");
+  await expect.poll(count).toBe(before);
+  // The first single click after finishing must still work.
+  await item.getByTestId("hotspot-draw-polygon").click();
+  await expect(overlay).toHaveAttribute("data-tool", "polygon");
+});
 test("view nav arrow switches view, hint/show-all work, once hides, target stamp sets sprite", async ({ page }) => {
   await addHotspotsStep(page);
   const item = page.locator(".hotspot-item").first();
