@@ -20,7 +20,4 @@ test("caption default style has no frame until explicitly added; theme group exp
   // Generic fields from hotspots.* are present in this group.
   await extras.getByLabel("Toggle left navigation arrow").click();
   await expect(section.locator("input, select")).not.toHaveCount(0);
-  await section.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(200);
-  await section.screenshot({ path: "/home/plony/.swarm/swarm-data/worktrees/urany9dj/dev-ui/screenshots/theme-hotspots-generic.png" });
 });
