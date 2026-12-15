@@ -260,7 +260,7 @@ export function ArtExtras({
 }
 
 
-/** Add/remove optional ButtonStyle hover/disabled slots (TabBarSpec, HintButton). */
+/** Add/remove optional ButtonStyle hover/disabled slots (HintButton only). */
 export function OptionalStateStyles({
   parent,
   theme,
