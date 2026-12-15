@@ -208,8 +208,3 @@ pages.
 
 These are software-renderer figures only; re-run `scripts/perf/` on hardware
 with a GPU before drawing hardware conclusions.
-
-## Known issues (being fixed)
-
-- Background fade ignores its custom colour (and the theme fade colour) and renders black; scene fade colour works.
-- Pressing PageUp or scrolling back during a skippable scene/background transition is ignored instead of settling the transition and rolling back.

@@ -224,6 +224,8 @@ mod tests {
     fn demo_exports_for_linux_and_web_through_the_runner() {
         let templates = fake_templates();
         let out = temp_dir("out");
+        // examples/demo as-is stays exportable: its screens.json only contains
+        // achievements (gated by achievements_version, not screens_version).
         for target in [ExportTarget::Linux, ExportTarget::Web] {
             let messages = std::cell::RefCell::new(Vec::new());
             let report = run_export(

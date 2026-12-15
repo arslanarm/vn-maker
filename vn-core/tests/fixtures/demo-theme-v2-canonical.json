@@ -113,6 +113,76 @@
       "volume": 0.12
     }
   },
+  "extras": {
+    "achievements": {
+      "card": {
+        "background": "#2a1420",
+        "border": {
+          "color": "#8a5a6a"
+        },
+        "opacity": 0.94,
+        "preview_style": {
+          "color": "#e8c8d4",
+          "size": 15.0
+        },
+        "title_style": {
+          "color": "#fbe8d0",
+          "size": 20.0
+        }
+      },
+      "grid": {
+        "gap_x": 14.0,
+        "gap_y": 14.0,
+        "rows": 2
+      }
+    },
+    "credits": {
+      "body_style": {
+        "color": "#fbe8d0",
+        "size": 21.0
+      },
+      "heading_style": {
+        "color": "#ffcf8a",
+        "size": 32.0
+      }
+    },
+    "divider": {
+      "opacity": 0.7,
+      "width": 2.0
+    },
+    "tabs": {
+      "gap": 14.0,
+      "style": {
+        "hover": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#6a3a2a"
+        },
+        "normal": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#2a1420"
+        },
+        "pressed": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#4a2a1e"
+        },
+        "text": {
+          "color": "#fbe8d0"
+        },
+        "underline": {
+          "color": "#ffcf8a"
+        }
+      }
+    }
+  },
   "fonts": {
     "name": {
       "license": "assets/fonts/LiberationSerif-LICENSE.txt",
@@ -121,6 +191,52 @@
     "ui": {
       "license": "assets/fonts/LiberationSerif-LICENSE.txt",
       "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    }
+  },
+  "help": {
+    "row": {
+      "action_style": {
+        "color": "#fbe8d0"
+      },
+      "gap": 14.0,
+      "key_style": {
+        "color": "#ffcf8a"
+      },
+      "rule": {
+        "color": "#8a5a6a"
+      }
+    },
+    "tabs": {
+      "gap": 18.0,
+      "style": {
+        "hover": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#6a3a2a"
+        },
+        "normal": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#2a1420"
+        },
+        "pressed": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#4a2a1e"
+        },
+        "text": {
+          "color": "#fbe8d0"
+        },
+        "underline": {
+          "color": "#ffcf8a"
+        }
+      }
     }
   },
   "menus": {
@@ -396,6 +512,16 @@
   "screen": {
     "scaling": "fit"
   },
+  "splash": {
+    "background": {
+      "color": "#120e18"
+    },
+    "text": {
+      "color": "#fbe8d0",
+      "line_spacing": 10.0,
+      "size": 36.0
+    }
+  },
   "strings": {
     "headings": {
       "backlog": "История",
@@ -413,10 +539,14 @@
       "settings": "Клик или перетаскивание ползунка, колесо или влево/вправо; Esc — назад"
     },
     "menu": {
+      "achievements": "Достижения",
       "back": "Назад",
       "backlog": "История",
       "continue": "Продолжить",
+      "credits": "Титры",
       "empty_slot": "— пусто —",
+      "extras": "Экстра",
+      "help": "Справка",
       "load": "Загрузить",
       "new_game": "Новая игра",
       "quit": "Выход",
@@ -538,6 +668,48 @@
       "y": 0.62
     },
     "button_width": 760.0,
+    "buttons": [
+      {
+        "action": "new_game",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "continue",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "load",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "extras",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "help",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "credits",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "settings",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "quit",
+        "label": null,
+        "show": true
+      }
+    ],
     "music": "assets/audio/theme.ogg",
     "subtitle_text": {
       "color": "#5a2a1e",
