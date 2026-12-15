@@ -47,6 +47,10 @@ pub struct TemplateMeta {
     /// (0 / absent = no hotspots support).
     #[serde(default)]
     pub hotspots_version: u32,
+    /// Narrow gate for achievements (screens v1 feature); absent in old
+    /// templates reads as 0.
+    #[serde(default)]
+    pub achievements_version: u32,
     pub player_version: String,
 }
 
@@ -58,6 +62,7 @@ impl TemplateMeta {
             animations_version: SUPPORTED_ANIMATIONS_VERSION,
             screens_version: SUPPORTED_SCREENS_VERSION,
             hotspots_version: SUPPORTED_HOTSPOTS_VERSION,
+            achievements_version: SUPPORTED_ACHIEVEMENTS_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -421,8 +426,25 @@ pub fn export(
         });
     }
     let project_theme_version = theme.as_ref().map(|theme| theme.theme_version).unwrap_or(0);
-    let screens_version = if screens.as_ref().is_some_and(|screens| !screens.is_empty()) {
+    let screens_has_other = screens.as_ref().is_some_and(|s| {
+        !s.splash.is_empty()
+            || !s.help.is_empty()
+            || !s.credits.is_empty()
+            || !s.jukebox.tracks.is_empty()
+            || s.extras_order
+                .as_ref()
+                .is_some_and(|order| !order.is_empty())
+    });
+    let screens_version = if screens_has_other {
         vn_core::screens::SCREENS_VERSION
+    } else {
+        0
+    };
+    let achievements_version = if screens
+        .as_ref()
+        .is_some_and(|screens| !screens.achievements.is_empty())
+    {
+        1
     } else {
         0
     };
@@ -444,6 +466,7 @@ pub fn export(
         animations_version,
         screens_version,
         hotspots_version,
+        achievements_version,
     )?;
 
     say("Packing the game bundle");
@@ -919,6 +942,7 @@ fn bundle_font_license(bundle: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Refuse players without metadata or older than the project format.
+#[allow(clippy::too_many_arguments)]
 pub fn check_template(
     templates_dir: &Path,
     target: ExportTarget,
@@ -927,6 +951,7 @@ pub fn check_template(
     project_animations: u32,
     project_screens: u32,
     project_hotspots: u32,
+    project_achievements: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -951,6 +976,10 @@ pub fn check_template(
             Ok(meta) if meta.hotspots_version < project_hotspots => Some(format!(
                 "it supports hotspots v{} but the project has hotspots v{}; player {}",
                 meta.hotspots_version, project_hotspots, meta.player_version
+            )),
+            Ok(meta) if meta.achievements_version < project_achievements => Some(format!(
+                "it supports achievements v{} but the project has achievements v{}; player {}",
+                meta.achievements_version, project_achievements, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),

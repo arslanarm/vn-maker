@@ -764,12 +764,14 @@ mod tests {
         persistent.settings.text_speed = 123.0;
         persistent.settings.auto_advance = true;
         persistent.mark_seen(vn_core::story::LineKey::new("s", 2));
+        persistent.achievements.insert("reached_door".into());
         store.save_persistent(&persistent).unwrap();
 
         let loaded = store.load_persistent();
         assert_eq!(loaded.settings.text_speed, 123.0);
         assert!(loaded.settings.auto_advance);
         assert!(loaded.is_seen(&vn_core::story::LineKey::new("s", 2)));
+        assert!(loaded.achievements.contains("reached_door"));
 
         std::fs::remove_dir_all(&dir).ok();
     }
