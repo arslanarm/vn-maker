@@ -17,7 +17,8 @@ import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, bu
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
-import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
+import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
+import { editThemePath, setValueAtPath } from "../theme/themeEdit";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
 import { themeTargetPath } from "../theme/issueFields";
@@ -130,7 +131,7 @@ export function ThemeScreen() {
     const next = themeForEditing(useEditor.getState().snapshot?.theme ?? null);
     themeRef.current = next;
     setTheme(next);
-  }, [path, historyRevision]);
+  }, [path, historyRevision, snapshot?.theme]);
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -168,7 +169,7 @@ export function ThemeScreen() {
   }, [theme]);
 
   function change(path: string, value: unknown) {
-    const next = setPath(themeRef.current, path, value) as Theme;
+    const next = editThemePath(themeRef.current, path, value);
     themeRef.current = next;
     setTheme(next);
     updateTheme(next);
@@ -190,16 +191,16 @@ export function ThemeScreen() {
     let savesReset = false;
     for (const field of paths) {
       if (field === "options" || field.startsWith("options.")) {
-        if (!optionsReset) next = setPath(next, "options", null) as Theme;
+        if (!optionsReset) next = editThemePath(next, "options", null);
         optionsReset = true;
         continue;
       }
       if (field === "save_slots" || field.startsWith("save_slots.")) {
-        if (!savesReset) next = setPath(next, "save_slots", defaultAt("save_slots")) as Theme;
+        if (!savesReset) next = editThemePath(next, "save_slots", defaultAt("save_slots"));
         savesReset = true;
         continue;
       }
-      next = setPath(next, field, defaultAt(field)) as Theme;
+      next = setValueAtPath(next, field, defaultAt(field));
     }
     themeRef.current = next;
     setTheme(next);
