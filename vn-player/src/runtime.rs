@@ -12692,6 +12692,7 @@ pub(crate) struct Textures {
     /// Opaque-pixel bounds keyed by texture content hash (or animation+atlas
     /// content hashes). Filled lazily only for editor visual queries; exports
     /// never pay for the pixel scan.
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
     opaque_cache: std::cell::RefCell<HashMap<String, Option<crate::layout::OpaqueBounds>>>,
     anim_manifest: Option<AnimationsManifest>,
     anim_checked: bool,
@@ -12806,6 +12807,7 @@ impl Textures {
     /// Lazily compute and cache opaque bounds for a static image or animation
     /// (union over frames). Only called for editor visual queries: the pixel
     /// scan/atlas decode is skipped completely in exported games.
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
     fn opaque_bounds_when(
         &self,
         bundle: &Bundle,
@@ -12861,6 +12863,7 @@ impl Textures {
 
     /// Cached opaque bounds for `visual_query`; disabled (and never computed)
     /// unless the editor visual-edit channel is explicitly enabled.
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
     pub(crate) fn opaque_bounds(
         &self,
         bundle: &Bundle,
