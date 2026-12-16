@@ -83,6 +83,22 @@ fn v3_save_fixture_is_migrated_to_v4_and_round_trips() {
 }
 
 #[test]
+fn v3_unknown_preset_falls_back_explicitly_to_center() {
+    let text = include_str!("fixtures/save-v3.json")
+        .replace("\"position\": \"left\"", "\"position\": \"diagonal\"");
+    let slot = SaveSlot::from_json(&text).unwrap();
+    assert_eq!(slot.format_version, 4);
+    let sprites = slot.story_state.visual.sprites_in_draw_order();
+    let (_, sprite) = sprites.iter().find(|(id, _)| *id == "anna").unwrap();
+    assert_eq!(
+        sprite.position.point(),
+        (0.5, vn_core::model::DEFAULT_SPRITE_Y)
+    );
+    assert_eq!(sprite.position, vn_core::Position::Free { x: 0.5 });
+    assert_eq!(sprite.scale, 1.0);
+}
+
+#[test]
 fn save_json_round_trip_is_byte_identical() {
     let project = demo_project();
     let story = story_at_first_line(&project);
