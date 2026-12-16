@@ -1,0 +1,691 @@
+//! `.vnstyle.json` v1 style presets: metadata plus a JSON look patch.
+//!
+//! Style files never carry binary assets or fonts; their theme patch may only
+//! reference project assets/fonts paths, which the project validator checks
+//! when the style is applied.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::error::{FormatError, Result};
+use crate::model::is_valid_id;
+use crate::theme::{Theme, THEME_VERSION};
+use crate::validate::{AssetIndex, Issue};
+
+pub const STYLE_FILE: &str = "style.vnstyle.json";
+pub const STYLE_VERSION: u32 = 1;
+pub const MAX_STYLE_BYTES: usize = 256 * 1024;
+pub const MAX_STYLE_NAME_CHARS: usize = 80;
+pub const MAX_STYLE_DESCRIPTION_CHARS: usize = 200;
+pub const MAX_STYLE_AUTHOR_CHARS: usize = 80;
+pub const STYLE_LICENSES: [&str; 6] = [
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "CC-BY-SA-4.0",
+    "MIT",
+    "Apache-2.0",
+    "personal",
+];
+
+/// Theme sections that carry look/placement fields. `theme_version` and
+/// `strings` (content words) are deliberately excluded.
+const LOOK_SECTIONS: [&str; 15] = [
+    "screen",
+    "fonts",
+    "dialogue",
+    "title",
+    "menus",
+    "quick_bar",
+    "choices",
+    "save_slots",
+    "transitions",
+    "options",
+    "extras",
+    "help",
+    "splash",
+    "hotspots",
+    "captions",
+];
+
+const CONTENT_KEYS: [&str; 6] = [
+    "label",
+    "label_key",
+    "title_key",
+    "window_title",
+    "locked_text",
+    "format",
+];
+
+fn default_style_version() -> u32 {
+    STYLE_VERSION
+}
+
+fn default_theme_patch() -> Value {
+    Value::Object(Map::new())
+}
+
+fn parse_error(message: impl Into<String>) -> FormatError {
+    FormatError::Parse {
+        path: STYLE_FILE.into(),
+        message: message.into(),
+    }
+}
+
+fn serialize_error(message: impl Into<String>) -> FormatError {
+    FormatError::Serialize {
+        path: STYLE_FILE.into(),
+        message: message.into(),
+    }
+}
+
+/// One `.vnstyle.json` v1 style preset.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
+pub struct StylePreset {
+    #[serde(default = "default_style_version")]
+    pub style_version: u32,
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    pub license: String,
+    #[serde(default = "default_theme_patch")]
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, unknown>"))]
+    pub theme: Value,
+}
+
+/// Result of applying a style preset over a base theme.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StyleApplication {
+    pub theme: Theme,
+    /// All `theme::validate` issues for the merged theme against the project.
+    pub issues: Vec<Issue>,
+}
+
+impl StylePreset {
+    /// Parse, shape-check and validate metadata + look-patch keys.
+    pub fn from_json(text: &str) -> Result<StylePreset> {
+        if text.len() > MAX_STYLE_BYTES {
+            return Err(parse_error(format!(
+                "style file is larger than {} KiB",
+                MAX_STYLE_BYTES / 1024
+            )));
+        }
+        let value: Value =
+            serde_json::from_str(text).map_err(|error| parse_error(error.to_string()))?;
+        if !value.is_object() {
+            return Err(parse_error("style file must be a JSON object"));
+        }
+        let preset: StylePreset =
+            serde_json::from_value(value).map_err(|error| parse_error(error.to_string()))?;
+        preset.validate_schema()?;
+        Ok(preset)
+    }
+
+    /// Canonical pretty JSON with sorted keys, trailing newline.
+    pub fn to_json(&self) -> Result<String> {
+        self.validate_schema()?;
+        let mut text = serde_json::to_string_pretty(self)
+            .map_err(|error| serialize_error(error.to_string()))?;
+        text.push('\n');
+        Ok(text)
+    }
+
+    /// Schema checks shared by parse, write and apply.
+    pub fn validate_schema(&self) -> Result<()> {
+        if self.style_version != STYLE_VERSION {
+            return Err(parse_error(format!(
+                "style_version {} is not supported; expected {STYLE_VERSION}",
+                self.style_version
+            )));
+        }
+        if !is_valid_id(&self.id) {
+            return Err(parse_error(format!(
+                "id `{}` must match [a-z0-9_]+",
+                self.id
+            )));
+        }
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err(parse_error("name must not be empty"));
+        }
+        if name.chars().count() > MAX_STYLE_NAME_CHARS {
+            return Err(parse_error(format!(
+                "name must be at most {MAX_STYLE_NAME_CHARS} characters"
+            )));
+        }
+        if let Some(description) = &self.description {
+            if description.chars().count() > MAX_STYLE_DESCRIPTION_CHARS {
+                return Err(parse_error(format!(
+                    "description must be at most {MAX_STYLE_DESCRIPTION_CHARS} characters"
+                )));
+            }
+        }
+        if let Some(author) = &self.author {
+            if author.chars().count() > MAX_STYLE_AUTHOR_CHARS {
+                return Err(parse_error(format!(
+                    "author must be at most {MAX_STYLE_AUTHOR_CHARS} characters"
+                )));
+            }
+        }
+        if !STYLE_LICENSES.contains(&self.license.as_str()) {
+            return Err(parse_error(format!(
+                "license `{}` must be one of: {}",
+                self.license,
+                STYLE_LICENSES.join(", ")
+            )));
+        }
+        validate_look_patch(&self.theme)?;
+        validate_patch_shape(&self.theme)?;
+        Ok(())
+    }
+
+    /// Export a theme's non-default look delta as a style preset.
+    pub fn from_theme(
+        theme: &Theme,
+        id: &str,
+        name: &str,
+        description: Option<&str>,
+        author: Option<&str>,
+        license: &str,
+    ) -> Result<StylePreset> {
+        let preset = StylePreset {
+            style_version: STYLE_VERSION,
+            id: id.to_string(),
+            name: name.to_string(),
+            description: description.map(str::to_string),
+            author: author.map(str::to_string),
+            license: license.to_string(),
+            theme: style_patch_from_theme(theme)?,
+        };
+        preset.validate_schema()?;
+        Ok(preset)
+    }
+
+    /// Validate this style applied over a base theme against the project assets.
+    pub fn apply(&self, base: &Theme, assets: &AssetIndex) -> Result<StyleApplication> {
+        apply_style_preset(base, self, assets)
+    }
+}
+
+fn validate_look_patch(patch: &Value) -> Result<()> {
+    let object = patch
+        .as_object()
+        .ok_or_else(|| parse_error("theme patch must be a JSON object"))?;
+    for (section, value) in object {
+        if section == "theme_version" {
+            return Err(parse_error(
+                "`theme_version` is not allowed in a style patch",
+            ));
+        }
+        if !LOOK_SECTIONS.contains(&section.as_str()) {
+            return Err(parse_error(format!(
+                "`{section}` is not a look field allowed in a style patch"
+            )));
+        }
+        validate_look_value(value, section)?;
+    }
+    Ok(())
+}
+
+fn validate_look_value(value: &Value, path: &str) -> Result<()> {
+    let last = path.rsplit('.').next().unwrap_or(path);
+    if CONTENT_KEYS.contains(&last) {
+        return Err(parse_error(format!(
+            "`{path}` is a content word, not a look field"
+        )));
+    }
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                validate_look_value(child, &format!("{path}.{key}"))?;
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                validate_look_value(item, &format!("{path}[{index}]"))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn validate_patch_shape(patch: &Value) -> Result<()> {
+    let mut object = patch
+        .as_object()
+        .cloned()
+        .ok_or_else(|| parse_error("theme patch must be a JSON object"))?;
+    object.insert("theme_version".into(), Value::from(THEME_VERSION));
+    let text = serde_json::to_string(&Value::Object(object))
+        .map_err(|error| parse_error(error.to_string()))?;
+    Theme::from_json(&text).map_err(|error| {
+        parse_error(format!(
+            "theme patch: {}",
+            error.to_string().trim_start_matches("theme.json: ")
+        ))
+    })?;
+    Ok(())
+}
+
+fn merge_json(base: &mut Value, patch: Value) {
+    match (base, patch) {
+        (Value::Object(base), Value::Object(patch)) => {
+            for (key, value) in patch {
+                match base.get_mut(&key) {
+                    Some(slot) => merge_json(slot, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (slot, value) => *slot = value,
+    }
+}
+
+/// Deterministically merge a look patch over a theme (leaf-wise). The patch
+/// itself is validated for allowed look keys and partial theme shape.
+pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
+    validate_look_patch(patch)?;
+    validate_patch_shape(patch)?;
+    let mut value =
+        serde_json::to_value(base).map_err(|error| serialize_error(error.to_string()))?;
+    merge_json(&mut value, patch.clone());
+    serde_json::from_value(value).map_err(|error| {
+        parse_error(format!(
+            "merged theme: {}",
+            error.to_string().trim_start_matches("theme.json: ")
+        ))
+    })
+}
+
+/// Merge a preset over `base` and validate the result with `theme::validate`.
+/// Missing asset/font paths appear as the normal theme issues.
+pub fn apply_style_preset(
+    base: &Theme,
+    preset: &StylePreset,
+    assets: &AssetIndex,
+) -> Result<StyleApplication> {
+    preset.validate_schema()?;
+    let theme = merge_theme_patch(base, &preset.theme)?;
+    let issues = crate::theme::validate(&theme, assets);
+    Ok(StyleApplication { theme, issues })
+}
+
+/// Validate a preset on top of the default theme against project assets.
+pub fn validate_style_preset(
+    preset: &StylePreset,
+    assets: &AssetIndex,
+) -> Result<StyleApplication> {
+    apply_style_preset(&Theme::default(), preset, assets)
+}
+
+fn prune_content(value: &mut Value, path: &str) -> bool {
+    let last = path.rsplit('.').next().unwrap_or(path);
+    if CONTENT_KEYS.contains(&last) {
+        return true;
+    }
+    match value {
+        Value::Object(map) => {
+            let keys: Vec<String> = map.keys().cloned().collect();
+            for key in keys {
+                let child_path = format!("{path}.{key}");
+                let remove = match map.get_mut(&key) {
+                    Some(child) => prune_content(child, &child_path),
+                    None => false,
+                };
+                if remove {
+                    map.remove(&key);
+                }
+            }
+            map.is_empty()
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter_mut().enumerate() {
+                let child_path = format!("{path}[{index}]");
+                prune_content(item, &child_path);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+/// Non-default look delta of a theme, suitable as a style patch. Content words
+/// (`strings.*`, labels, titles) are omitted; `theme_version` is never included.
+pub fn style_patch_from_theme(theme: &Theme) -> Result<Value> {
+    let canonical = theme.to_json()?;
+    let mut value: Value =
+        serde_json::from_str(&canonical).map_err(|error| parse_error(error.to_string()))?;
+    let Some(object) = value.as_object_mut() else {
+        return Ok(Value::Object(Map::new()));
+    };
+    object.remove("theme_version");
+    object.remove("strings");
+    let keys: Vec<String> = object.keys().cloned().collect();
+    for key in keys {
+        if !LOOK_SECTIONS.contains(&key.as_str()) {
+            object.remove(&key);
+            continue;
+        }
+        if let Some(child) = object.get_mut(&key) {
+            if prune_content(child, &key) {
+                object.remove(&key);
+            }
+        }
+    }
+    Ok(value)
+}
+
+const BUNDLED_PRESETS: [(&str, &str); 6] = [
+    (
+        "classic_night",
+        include_str!("../../presets/classic_night.vnstyle.json"),
+    ),
+    ("paper", include_str!("../../presets/paper.vnstyle.json")),
+    (
+        "high_contrast",
+        include_str!("../../presets/high_contrast.vnstyle.json"),
+    ),
+    (
+        "warm_ink",
+        include_str!("../../presets/warm_ink.vnstyle.json"),
+    ),
+    ("mono", include_str!("../../presets/mono.vnstyle.json")),
+    (
+        "arcade_blue",
+        include_str!("../../presets/arcade_blue.vnstyle.json"),
+    ),
+];
+
+/// The six bundled, original, asset-free CC0 presets.
+pub fn bundled_presets() -> Vec<StylePreset> {
+    BUNDLED_PRESETS
+        .iter()
+        .map(|(id, text)| {
+            let preset = StylePreset::from_json(text)
+                .unwrap_or_else(|error| panic!("bundled preset `{id}` is invalid: {error}"));
+            assert_eq!(preset.id, *id);
+            preset
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::validate::IssueKind;
+    use serde_json::json;
+
+    fn demo_assets() -> AssetIndex {
+        AssetIndex::from_paths([
+            "assets/images/bg_rooftop.png",
+            "assets/images/bg_hallway.png",
+            "assets/images/anna_neutral.png",
+            "assets/images/anna_smile.png",
+            "assets/images/mira_neutral.png",
+            "assets/images/mira_smile.png",
+            "assets/images/theme_panel.png",
+            "assets/images/theme_button.png",
+            "assets/images/theme_button_hover.png",
+            "assets/images/theme_button_pressed.png",
+            "assets/audio/theme.ogg",
+            "assets/audio/chime.mp3",
+            "assets/audio/door_open.ogg",
+            "assets/audio/door_close.ogg",
+            "assets/audio/ui_click.ogg",
+            "assets/audio/Kenney-UI-Audio-LICENSE.txt",
+            "assets/fonts/LiberationSerif-Regular.ttf",
+            "assets/fonts/LiberationSerif-LICENSE.txt",
+        ])
+    }
+
+    fn demo_theme() -> Theme {
+        Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap()
+    }
+
+    fn sample_preset() -> StylePreset {
+        StylePreset {
+            style_version: 1,
+            id: "my_night".into(),
+            name: "My Night".into(),
+            description: Some("A sample style".into()),
+            author: Some("Artist".into()),
+            license: "CC0-1.0".into(),
+            theme: json!({
+                "dialogue": { "box": { "color": "#112233", "opacity": 0.9 } },
+                "menus": { "background_color": "#010203" }
+            }),
+        }
+    }
+
+    #[test]
+    fn style_round_trip_is_canonical() {
+        let preset = sample_preset();
+        let text = preset.to_json().unwrap();
+        assert!(text.ends_with('\n'));
+        assert!(text.starts_with("{\n  \"style_version\": 1,"));
+        let again = StylePreset::from_json(&text).unwrap();
+        assert_eq!(preset, again);
+        assert_eq!(text, again.to_json().unwrap());
+        let minimal = r#"{"style_version":1,"id":"min","name":"Min","license":"MIT","theme":{}}"#;
+        let parsed = StylePreset::from_json(minimal).unwrap();
+        assert_eq!(parsed.description, None);
+        assert_eq!(parsed.author, None);
+        assert!(parsed.to_json().unwrap().contains("\"theme\": {}"));
+    }
+
+    #[test]
+    fn style_rejects_unknown_metadata_and_theme_keys() {
+        let unknown_top =
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{},"bogus":1}"#;
+        assert!(StylePreset::from_json(unknown_top).is_err());
+        let unknown_theme = r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{"dialogue":{"bogus":1}}}"#;
+        assert!(StylePreset::from_json(unknown_theme).is_err());
+        let unknown_nested = r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{"dialogue":{"box":{"bogus":1}}}}"#;
+        assert!(StylePreset::from_json(unknown_nested).is_err());
+    }
+
+    #[test]
+    fn style_rejects_forbidden_and_content_fields() {
+        for theme in [
+            json!({ "theme_version": 3 }),
+            json!({ "strings": { "menu": { "new_game": "Start" } } }),
+            json!({ "screen": { "window_title": "Title" } }),
+            json!({ "title": { "buttons": [{ "action": "new_game", "label": "Start", "show": true }] } }),
+            json!({ "quick_bar": { "buttons": [{ "action": "backlog", "label": "Log", "show": true }] } }),
+            json!({ "options": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
+            json!({ "extras": { "achievements": { "locked_text": "?" } } }),
+            json!({ "hotspots": { "progress": { "format": "{done}/{total}" } } }),
+            json!({ "bogus": {} }),
+        ] {
+            let preset = StylePreset {
+                theme: theme.clone(),
+                ..sample_preset()
+            };
+            assert!(
+                preset.validate_schema().is_err(),
+                "patch should be rejected: {theme}"
+            );
+            assert!(merge_theme_patch(&Theme::default(), &theme).is_err());
+        }
+    }
+
+    #[test]
+    fn style_metadata_limits_and_license_are_validated() {
+        let mut preset = sample_preset();
+        preset.id = "Not A Slug".into();
+        assert!(preset.validate_schema().is_err());
+        preset.id = "ok_id".into();
+        preset.name = " ".into();
+        assert!(preset.validate_schema().is_err());
+        preset.name = "x".repeat(MAX_STYLE_NAME_CHARS + 1);
+        assert!(preset.validate_schema().is_err());
+        preset.name = "Ok".into();
+        preset.description = Some("x".repeat(MAX_STYLE_DESCRIPTION_CHARS + 1));
+        assert!(preset.validate_schema().is_err());
+        preset.description = None;
+        preset.author = Some("x".repeat(MAX_STYLE_AUTHOR_CHARS + 1));
+        assert!(preset.validate_schema().is_err());
+        preset.author = None;
+        preset.license = "GPL-3.0".into();
+        assert!(preset.validate_schema().is_err());
+        preset.license = "personal".into();
+        assert!(preset.validate_schema().is_ok());
+        let mut too_big = sample_preset();
+        too_big.description = Some("x".repeat(MAX_STYLE_BYTES));
+        let text = serde_json::to_string(&too_big).unwrap();
+        let error = StylePreset::from_json(&text).unwrap_err().to_string();
+        assert!(error.contains("256 KiB"), "{error}");
+        let version = r#"{"style_version":2,"id":"a","name":"A","license":"MIT","theme":{}}"#;
+        let error = StylePreset::from_json(version).unwrap_err().to_string();
+        assert!(error.contains("style_version"), "{error}");
+    }
+
+    #[test]
+    fn merge_is_deterministic_and_leaf_wise() {
+        let base = Theme::default();
+        let patch = json!({
+            "dialogue": { "box": { "color": "#112233" } },
+            "menus": { "slider": { "fill_color": "#445566" } }
+        });
+        let first = merge_theme_patch(&base, &patch).unwrap();
+        let second = merge_theme_patch(&base, &patch).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first.dialogue.r#box.color, "#112233");
+        assert_eq!(first.dialogue.r#box.opacity, base.dialogue.r#box.opacity);
+        assert_eq!(first.menus.slider.fill_color, "#445566");
+        assert_eq!(first.menus.slider.knob_color, base.menus.slider.knob_color);
+        let demo = demo_theme();
+        let merged = merge_theme_patch(&demo, &patch).unwrap();
+        assert_eq!(merged.dialogue.r#box.image, demo.dialogue.r#box.image);
+        assert_eq!(merged.dialogue.r#box.color, "#112233");
+    }
+
+    #[test]
+    fn applied_style_reports_missing_asset_and_font_issues() {
+        let mut preset = sample_preset();
+        preset.theme = json!({
+            "dialogue": { "box": { "image": "assets/images/missing.png" } },
+            "fonts": { "dialogue": { "path": "assets/fonts/missing.ttf", "license": "assets/fonts/missing.txt" } }
+        });
+        let applied =
+            validate_style_preset(&preset, &AssetIndex::from_paths(std::iter::empty::<&str>()))
+                .unwrap();
+        let missing: Vec<_> = applied
+            .issues
+            .iter()
+            .filter(|issue| issue.kind == IssueKind::ThemeMissingAsset)
+            .collect();
+        assert!(
+            missing.iter().any(|issue| {
+                issue.field == "dialogue.box.image"
+                    && issue.params.get("asset").map(String::as_str)
+                        == Some("assets/images/missing.png")
+            }),
+            "{:?}",
+            applied.issues
+        );
+        assert!(
+            missing.iter().any(|issue| {
+                issue.field == "fonts.dialogue.path"
+                    && issue.params.get("asset").map(String::as_str)
+                        == Some("assets/fonts/missing.ttf")
+            }),
+            "{:?}",
+            applied.issues
+        );
+        assert!(applied
+            .issues
+            .iter()
+            .any(|issue| issue.kind == IssueKind::ThemeMissingFontLicense));
+    }
+
+    #[test]
+    fn all_bundled_presets_validate_on_default_and_demo() {
+        let presets = bundled_presets();
+        assert_eq!(presets.len(), 6);
+        let names: Vec<&str> = presets.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Classic Night",
+                "Paper",
+                "High Contrast",
+                "Warm Ink",
+                "Mono",
+                "Arcade Blue"
+            ]
+        );
+        let empty_assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+        let demo_theme = demo_theme();
+        let demo_assets = demo_assets();
+        for preset in &presets {
+            assert_eq!(preset.license, "CC0-1.0");
+            let canonical = preset.to_json().unwrap();
+            assert_eq!(StylePreset::from_json(&canonical).unwrap(), *preset);
+            assert!(preset.description.as_deref().is_some_and(|d| !d.is_empty()));
+            assert!(preset.author.as_deref().is_some_and(|a| !a.is_empty()));
+            assert!(!preset.theme.to_string().contains("assets/"));
+            assert!(!preset.theme.to_string().contains("\"fonts\""));
+            assert!(!preset.theme.to_string().contains("\"image\""));
+            assert!(!preset.theme.to_string().contains("\"positioning\""));
+            let on_default = preset.apply(&Theme::default(), &empty_assets).unwrap();
+            assert!(
+                on_default.issues.is_empty(),
+                "{} on default: {:?}",
+                preset.id,
+                on_default.issues
+            );
+            let on_demo = preset.apply(&demo_theme, &demo_assets).unwrap();
+            assert!(
+                on_demo.issues.is_empty(),
+                "{} on demo: {:?}",
+                preset.id,
+                on_demo.issues
+            );
+        }
+    }
+
+    #[test]
+    fn theme_delta_export_omits_content_and_forbidden_fields() {
+        let mut theme = Theme::default();
+        theme.dialogue.r#box.color = "#123456".into();
+        theme.strings.menu.new_game = "Start".into();
+        theme.screen.window_title = Some("Window".into());
+        theme.title.buttons[0].label = Some("Begin".into());
+        let patch = style_patch_from_theme(&theme).unwrap();
+        let object = patch.as_object().unwrap();
+        assert!(!object.contains_key("theme_version"));
+        assert!(!object.contains_key("strings"));
+        assert_eq!(object["dialogue"]["box"]["color"], "#123456");
+        assert!(!patch.to_string().contains("Window"));
+        assert!(!patch.to_string().contains("Begin"));
+        let preset = StylePreset::from_theme(
+            &theme,
+            "my_delta",
+            "My Delta",
+            Some("desc"),
+            Some("me"),
+            "CC0-1.0",
+        )
+        .unwrap();
+        let parsed = StylePreset::from_json(&preset.to_json().unwrap()).unwrap();
+        assert_eq!(parsed, preset);
+    }
+
+    #[test]
+    fn bundled_presets_can_be_loaded_from_wasm_style_json() {
+        let mut ids = std::collections::BTreeSet::new();
+        for (id, text) in BUNDLED_PRESETS {
+            let preset = StylePreset::from_json(text).unwrap();
+            assert_eq!(preset.id, id);
+            assert!(ids.insert(preset.id));
+        }
+    }
+}
