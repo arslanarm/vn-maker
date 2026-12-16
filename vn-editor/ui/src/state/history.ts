@@ -12,6 +12,9 @@ export interface SnapshotSlices {
 export interface SliceDiff {
   paths: string[];
   structural: boolean;
+  /// A new object key was added (e.g. first editing an absent optional field);
+  /// unlike array/key removal changes it may start a coalescing group.
+  addedKey?: boolean;
 }
 
 export const HISTORY_LIMIT = 100;
@@ -90,6 +93,7 @@ function diffValue(a: unknown, b: unknown, path: string, out: SliceDiff): void {
     const hasRight = Object.prototype.hasOwnProperty.call(right, key);
     if (!hasLeft || !hasRight) {
       out.structural = true;
+      if (!hasLeft && hasRight) out.addedKey = true;
       out.paths.push(`${path}.${key}`);
     } else {
       diffValue(left[key], right[key], `${path}.${key}`, out);
@@ -169,7 +173,10 @@ export class History {
     const diff = diffSlices(before, after);
     if (diff.paths.length === 0 && !diff.structural) return;
     this.future = [];
-    const key = !diff.structural && diff.paths.length === 1 ? diff.paths[0] : null;
+    const key =
+      diff.paths.length === 1 && (!diff.structural || diff.addedKey === true)
+        ? diff.paths[0]
+        : null;
     if (
       key !== null &&
       this.group !== null &&
@@ -181,6 +188,11 @@ export class History {
       entry.after = after;
       entry.at = now;
       this.group.lastAt = now;
+      // Typing then deleting back to the group start leaves no real edit.
+      if (deepEqual(entry.before, after)) {
+        this.past.pop();
+        this.group = null;
+      }
       return;
     }
     const entry: HistoryEntry = {

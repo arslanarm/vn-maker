@@ -4,6 +4,7 @@ import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
+import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
 import { useEditor } from "../store";
 import { AssetsScreen } from "./AssetsScreen";
 import { CharactersScreen } from "./CharactersScreen";
@@ -32,7 +33,10 @@ export function Shell() {
     sceneView,
     sceneId,
     dirty,
+    canUndo,
+    canRedo,
     saving,
+    editingBlocked,
     error,
     errorProblems,
     errorPreviewSource,
@@ -59,6 +63,41 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (isEditableTarget(event.target)) return;
+      const action = historyShortcutAction(event);
+      if (!action) return;
+      const state = useEditor.getState();
+      if (!state.snapshot || state.saving || state.editingBlocked) return;
+      event.preventDefault();
+      if (action === "undo") state.undo();
+      else state.redo();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const begin = () => {
+      const state = useEditor.getState();
+      if (!state.snapshot || state.saving || state.editingBlocked) return;
+      state.beginHistoryGroup();
+    };
+    const end = () => useEditor.getState().endHistoryGroup();
+    window.addEventListener("focusout", end, true);
+    window.addEventListener("pointerdown", begin, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+    return () => {
+      window.removeEventListener("focusout", end, true);
+      window.removeEventListener("pointerdown", begin, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+    };
+  }, []);
+
+  useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault();
     const drop = (event: DragEvent) => {
       event.preventDefault();
@@ -76,6 +115,13 @@ export function Shell() {
   }, [setTab]);
 
   if (!snapshot) return null;
+  function runHistory(action: "undo" | "redo") {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && isEditableTarget(active)) active.blur();
+    const state = useEditor.getState();
+    if (action === "undo") state.undo();
+    else state.redo();
+  }
   const errorText = errorPreviewSource
     ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
     : error;
@@ -95,8 +141,24 @@ export function Shell() {
         <div className="actions">
           <LanguageSwitch />
           <button
+            data-testid="history-undo"
+            disabled={!canUndo || saving || editingBlocked}
+            title={t("shell.undoTitle")}
+            onClick={() => runHistory("undo")}
+          >
+            {t("shell.undo")}
+          </button>
+          <button
+            data-testid="history-redo"
+            disabled={!canRedo || saving || editingBlocked}
+            title={t("shell.redoTitle")}
+            onClick={() => runHistory("redo")}
+          >
+            {t("shell.redo")}
+          </button>
+          <button
             className="primary"
-            disabled={saveDisabled(saving, dirty)}
+            disabled={saveDisabled(saving, dirty) || editingBlocked}
             onClick={() => void save()}
           >
             {saving ? t("common.saving") : t("common.save")}

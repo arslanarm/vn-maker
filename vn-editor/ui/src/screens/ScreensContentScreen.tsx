@@ -189,7 +189,8 @@ function AchievementIdField({
   issues: Issue[];
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const historyRevision = useEditor((state) => state.historyRevision);
+  useEffect(() => setDraft(value), [value, historyRevision]);
   const error = idError(screen, "achievements", index, draft);
   const commit = () => {
     if (draft === value || error) return;

@@ -606,6 +606,21 @@ describe("saved baseline, dirty and lifecycle", () => {
     expect(messages).not.toContain("stale theme issue");
   });
 
+  it("blocks undo/redo while a modal marks editing as blocked", async () => {
+    const store = await open(api());
+    store.getState().updateTheme(structuredClone(DEFAULT_THEME));
+    expect(store.getState().canUndo).toBe(true);
+    const changed = store.getState().snapshot!.theme;
+    store.getState().setEditingBlocked(true);
+    expect(store.getState().editingBlocked).toBe(true);
+    store.getState().undo();
+    expect(store.getState().snapshot!.theme).toBe(changed);
+    expect(store.getState().canUndo).toBe(true);
+    store.getState().setEditingBlocked(false);
+    store.getState().undo();
+    expect(store.getState().canUndo).toBe(false);
+  });
+
   it("keeps previous snapshot slices unchanged (immutability)", async () => {
     const screens: Screens = {
       screens_version: 1,

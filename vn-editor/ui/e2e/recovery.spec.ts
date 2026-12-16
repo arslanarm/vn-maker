@@ -63,6 +63,10 @@ test("reload shows the recovery prompt; Restore loads unsaved edits dirty and Sa
   await expect(prompt).toContainText("Unsaved changes from");
   await expect(page.getByTestId("recovery-disk-changed")).toHaveCount(0);
   await expect(page.getByTestId("recovery-other-window")).toHaveCount(0);
+  await expect(page.locator(".shell")).toHaveAttribute("inert", "");
+  await expect(page.getByTestId("history-undo")).toBeDisabled();
+  await expect(page.getByTestId("history-redo")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 
   await page.getByTestId("recovery-restore").click();
   await expect(prompt).toHaveCount(0);
