@@ -69,24 +69,17 @@ export function DragHandles({
           tabIndex={0}
         />
       )}
-      {drag.canMove && (() => {
-        const resetBelow = rect.y + rect.h <= 0.82;
-        return (
-          <button
-            type="button"
-            className="small visual-reset-position"
-            data-testid="visual-reset-position"
-            style={{
-              left: `${(rect.x + rect.w) * 100}%`,
-              top: `${(resetBelow ? rect.y + rect.h : rect.y) * 100}%`,
-              transform: resetBelow ? "translate(-100%, 0)" : undefined,
-            }}
-            onClick={drag.resetPosition}
-          >
-            {t("visual.resetPosition")}
-          </button>
-        );
-      })()}
+      {drag.canMove && (
+        <button
+          type="button"
+          className="small visual-reset-position"
+          data-testid="visual-reset-position"
+          style={{ right: 4, top: 4, left: "auto", transform: "none" }}
+          onClick={drag.resetPosition}
+        >
+          {t("visual.resetPosition")}
+        </button>
+      )}
       {showResize &&
         RESIZE_HANDLES.map((handle) => (
           <div
