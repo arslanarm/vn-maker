@@ -134,9 +134,9 @@ export const tauriApi: EditorApi = {
   previewStart: (req) => invoke("preview_start", args(req)),
   previewStill: (req) => invoke("preview_still", args(req)),
   previewStillCleanup: (req) => invoke("preview_still_cleanup", args(req)),
-  async styleSave(patchJson) {
+  async styleSave(styleJson) {
     try {
-      return await invoke<string>("style_save", { patch_json: patchJson });
+      return await invoke<string>("style_save", { style_json: styleJson });
     } catch (error) {
       throw localizeStyleError(error);
     }
