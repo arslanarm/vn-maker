@@ -141,6 +141,8 @@ export function VisualEditOverlay({
   state: string;
 }) {
   const snapshot = useEditor((store) => store.snapshot);
+  const visualSelectedId = useEditor((store) => store.visualSelectedId);
+  const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
   const [registry, setRegistry] = useState<VisualElementInfo[]>([]);
   const [rects, setRects] = useState<VisualElementHit[]>([]);
   const [layout, setLayout] = useState<VisualLayout | null>(null);
@@ -289,10 +291,17 @@ export function VisualEditOverlay({
 
   useEffect(() => {
     rectsRef.current = rects;
+    if (visualSelectedId && (!selected || selected.hit.id !== visualSelectedId)) {
+      const hit = rects.find((item) => item.id === visualSelectedId);
+      if (hit) setSelected(resolveHit(hit, registryRef.current));
+    }
     if (!selected) return;
-    if (!rects.some((hit) => hit.id === selected.hit.id)) setSelected(null);
+    if (!rects.some((hit) => hit.id === selected.hit.id)) {
+      setSelected(null);
+      if (visualSelectedId === selected.hit.id) setVisualSelectedId(null);
+    }
     if (hovered && !rects.some((hit) => hit.id === hovered.hit.id)) setHovered(null);
-  }, [rects, selected, hovered]);
+  }, [rects, selected, hovered, registry, visualSelectedId, setVisualSelectedId]);
 
   useEffect(() => {
     if (!active) return;
@@ -315,6 +324,7 @@ export function VisualEditOverlay({
       if (!selected && !hovered) return;
       event.preventDefault();
       setSelected(null);
+      setVisualSelectedId(null);
       setHovered(null);
     };
     window.addEventListener("keydown", onEscape, true);
@@ -341,6 +351,7 @@ export function VisualEditOverlay({
 
   function selectResolved(resolved: ResolvedVisual | null) {
     setSelected(resolved);
+    setVisualSelectedId(resolved?.hit.id ?? null);
     if (resolved) revealForm(resolved.element);
   }
 
@@ -399,6 +410,7 @@ export function VisualEditOverlay({
       event.preventDefault();
       event.stopPropagation();
       setSelected(null);
+      setVisualSelectedId(null);
       setHovered(null);
       return;
     }

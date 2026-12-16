@@ -71,6 +71,11 @@ export function StepPreview({
   const loadedAssetSignature = useRef("");
   const [reloadTick, setReloadTick] = useState(0);
   const hotspotEdit = useHotspotEdit();
+  const expectedState = stateAt?.choice?.length
+    ? "choice"
+    : stateAt?.finished
+      ? "end"
+      : "normal";
   const frameA = useRef<HTMLIFrameElement>(null);
   const frameB = useRef<HTMLIFrameElement>(null);
   const slotUrlsRef = useRef<Record<SlotId, string>>({ a: "", b: "" });
@@ -536,9 +541,9 @@ export function StepPreview({
             <VisualEditOverlay
               active={visualEditMode}
               iframeRef={visibleSlot === "a" ? frameA : frameB}
-              frameVersion={`${visibleSlot}:${slotUrls[visibleSlot] ?? ""}:${stateAt?.scene ?? scene.id}:${step?.id ?? ""}`}
+              frameVersion={`${visibleSlot}:${slotUrls[visibleSlot] ?? ""}:${stateAt?.scene ?? scene.id}:${step?.id ?? ""}:${expectedState}`}
               screen="game"
-              state="normal"
+              state={expectedState}
             />
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>

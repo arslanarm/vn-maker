@@ -642,9 +642,23 @@
         const params = new URLSearchParams(location.search);
         if (params.get("visual_edit") !== "1") return;
         if (!window.parent || window.parent === window) return;
-        const screen = params.get("screen") || "game";
-        const state = params.get("state") || params.get("screen") || "normal";
-        const revision = 1;
+        let screen = params.get("screen") || "game";
+        let state = params.get("state") || params.get("screen") || "normal";
+        let revision = 1;
+        if (!params.get("screen")) {
+          window.addEventListener("message", function (event) {
+            if (event.source !== window.parent) return;
+            const data = event.data || {};
+            if (data.type !== "show_state" || !data.state) return;
+            screen = "game";
+            state = Array.isArray(data.state.choice) && data.state.choice.length
+              ? "choice"
+              : data.state.finished
+                ? "end"
+                : "normal";
+            revision += 1;
+          });
+        }
         const layout = {
           viewport: { w: 1280, h: 720 },
           area: { x: 0, y: 0, w: 1, h: 1 },

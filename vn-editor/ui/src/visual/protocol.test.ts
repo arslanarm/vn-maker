@@ -212,6 +212,19 @@ describe("visual result validation", () => {
     expect(matchesVisualExpectation(parsed, { ...expected, stepId: "s1" })).toBe(false);
   });
 
+  it("matches the StepPreview choice/end state and rejects a stale normal state", () => {
+    const parsed = parseVisualResult(base);
+    if (!parsed) throw new Error("expected parsed result");
+    const choice = { ...parsed, screen: "game", state: "choice", revision: 2 };
+    expect(matchesVisualExpectation(choice, { seq: 4, screen: "game", state: "choice", revision: 2 })).toBe(true);
+    expect(matchesVisualExpectation(choice, { seq: 4, screen: "game", state: "normal", revision: 2 })).toBe(false);
+    const end = { ...choice, state: "end" };
+    expect(matchesVisualExpectation(end, { seq: 4, screen: "game", state: "end", revision: 2 })).toBe(true);
+    expect(matchesVisualExpectation(end, { seq: 4, screen: "game", state: "choice", revision: 2 })).toBe(false);
+    expect(matchesVisualExpectation(choice, { seq: 5, screen: "game", state: "choice", revision: 2 })).toBe(false);
+    expect(matchesVisualExpectation(choice, { seq: 4, screen: "game", state: "choice", revision: 3 })).toBe(false);
+  });
+
   it("builds the preview query messages", () => {
     expect(buildVisualQuery(7, "elements")).toEqual({ type: "vn-preview-visual", seq: 7, op: "elements" });
     expect(buildVisualQuery(8, "element_at", { x: 0.25, y: 0.75 })).toEqual({

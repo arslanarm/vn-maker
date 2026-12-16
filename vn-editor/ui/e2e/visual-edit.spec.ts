@@ -140,3 +140,29 @@ test("step preview: selection switches to the form and highlights it", async ({ 
   await expect(page.locator('.theme-forms [data-theme-path="dialogue.box"]').first()).toBeVisible();
   await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
 });
+
+test("step preview choice: hover and click select the choices block", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await page.getByTestId("visual-edit-toggle").click();
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.45);
+  await page.mouse.move(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
+    "data-visual-element-id",
+    "game.choices",
+  );
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
+    "data-visual-element-id",
+    "game.choices",
+  );
+});

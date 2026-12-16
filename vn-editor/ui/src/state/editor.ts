@@ -79,6 +79,8 @@ export interface EditorState {
   historyRevision: number;
   /// Editor-only visual-edit overlay toggle (preview selection); view state, not history.
   visualEditMode: boolean;
+  /// Selected visual element id in the preview; view state, not history.
+  visualSelectedId: string | null;
   /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
   recoveryPrompt: RecoveryPromptState | null;
   saving: boolean;
@@ -120,6 +122,7 @@ export interface EditorState {
   redo(): void;
   setEditingBlocked(blocked: boolean): void;
   setVisualEditMode(active: boolean): void;
+  setVisualSelectedId(id: string | null): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
   flushRecovery(): Promise<void>;
@@ -444,6 +447,7 @@ export function createEditorStore(api: EditorApi) {
     canRedo: false,
     historyRevision: 0,
     visualEditMode: false,
+    visualSelectedId: null,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -510,6 +514,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
+          visualSelectedId: null,
           recoveryPrompt: null,
           editingBlocked: true,
           sceneId: snapshot.project.meta.start_scene,
@@ -540,6 +545,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
+          visualSelectedId: null,
           recoveryPrompt: null,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
@@ -602,7 +608,10 @@ export function createEditorStore(api: EditorApi) {
       set({ editingBlocked: blocked });
     },
     setVisualEditMode(active) {
-      set({ visualEditMode: active });
+      set({ visualEditMode: active, ...(active ? {} : { visualSelectedId: null }) });
+    },
+    setVisualSelectedId(id) {
+      set({ visualSelectedId: id });
     },
     beginHistoryGroup() {
       history.beginGroup();
