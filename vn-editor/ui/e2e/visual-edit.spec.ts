@@ -301,3 +301,4 @@ test("drop refreshes the preview and swallows the release click", async ({ page 
   );
   expect(theme).toBeTruthy();
 });
+

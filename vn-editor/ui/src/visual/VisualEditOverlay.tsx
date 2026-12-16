@@ -254,9 +254,22 @@ export function VisualEditOverlay({
 
   useEffect(() => {
     rectsRef.current = rects;
+    const rectChanged = (a: VisualElementHit["rect"], b: VisualElementHit["rect"]) =>
+      a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h;
     if (visualSelectedId && (!selected || selected.hit.id !== visualSelectedId)) {
       const hit = rects.find((item) => item.id === visualSelectedId);
       if (hit) setSelected(resolveHit(hit, registryRef.current));
+    } else if (selected) {
+      const hit = rects.find((item) => item.id === selected.hit.id);
+      if (hit && rectChanged(hit.rect, selected.hit.rect)) {
+        setSelected(resolveHit(hit, registryRef.current));
+      }
+    }
+    if (hovered) {
+      const hit = rects.find((item) => item.id === hovered.hit.id);
+      if (hit && rectChanged(hit.rect, hovered.hit.rect)) {
+        setHovered(resolveHit(hit, registryRef.current));
+      }
     }
     if (!selected || rects.length === 0) return;
     if (!rects.some((hit) => hit.id === selected.hit.id)) {
