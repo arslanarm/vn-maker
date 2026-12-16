@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import type { Rect, ResizeHandle, VisualLayout } from "./geometry";
 import type { SnapGuide } from "./snap";
 import { RESIZE_HANDLES } from "./geometry";
@@ -30,6 +30,18 @@ interface Gesture {
 /** Pointer drag/resize + keyboard nudge controller for the selected element. */
 export function useDragGesture(options: DragGestureOptions) {
   const { active, element, hit, layout, others, iframeRef, onDraft, onGuides } = options;
+  const layoutPx = useMemo<VisualLayout | null>(() => {
+    if (!layout) return null;
+    return {
+      ...layout,
+      area: {
+        x: layout.area.x * layout.viewport.w,
+        y: layout.area.y * layout.viewport.h,
+        w: layout.area.w * layout.viewport.w,
+        h: layout.area.h * layout.viewport.h,
+      },
+    };
+  }, [layout]);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const gesture = useRef<Gesture | null>(null);
   const nudgeGroup = useRef<{ open: boolean; original: unknown; timer?: number }>({ open: false, original: null });
@@ -38,7 +50,7 @@ export function useDragGesture(options: DragGestureOptions) {
   const canResize = Boolean(element && hit && element.resize_fields.some((field) => !field.planned));
 
   function start(kind: "move" | "resize", event: ReactPointerEvent, handle?: ResizeHandle) {
-    if (!active || !element || !hit || !layout) return;
+    if (!active || !element || !hit || !layout || !layoutPx) return;
     if ((kind === "move" && !canMove) || (kind === "resize" && !canResize)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -46,7 +58,7 @@ export function useDragGesture(options: DragGestureOptions) {
     gesture.current = {
       kind,
       handle,
-      start: normalizedToCanvas(hit.rect, layout),
+      start: normalizedToCanvas(hit.rect, layoutPx!),
       pointerId: event.pointerId,
       moved: false,
     };
@@ -73,7 +85,7 @@ export function useDragGesture(options: DragGestureOptions) {
       y: (event.clientY - sy) * (layout.viewport.h / Math.max(1, box.height)),
     };
     const baseOptions = {
-      threshold: thresholdInCanvas(6, layout, { w: box.width, h: box.height }),
+      threshold: thresholdInCanvas(6, layoutPx!, { w: box.width, h: box.height }),
       gridStep: 8,
       disabled: event.altKey,
       lockAxis: event.shiftKey ? (Math.abs(delta.x) >= Math.abs(delta.y) ? ("x" as const) : ("y" as const)) : null,
@@ -82,17 +94,17 @@ export function useDragGesture(options: DragGestureOptions) {
     let rect: Rect;
     let patches: ThemePatch[] | null;
     if (current.kind === "move") {
-      const result = snapMove(current.start, delta, layout, baseOptions);
+      const result = snapMove(current.start, delta, layoutPx!, baseOptions);
       rect = result.rect;
       setGuides(result.guides);
       onGuides?.(result.guides);
-      patches = movePatch(element, rect, layout);
+      patches = movePatch(element, rect, layoutPx!);
     } else {
-      const result = snapResize(current.start, current.handle!, delta, layout, { ...baseOptions, minWidth: 8, minHeight: 8 });
+      const result = snapResize(current.start, current.handle!, delta, layoutPx!, { ...baseOptions, minWidth: 8, minHeight: 8 });
       rect = result.rect;
       setGuides(result.guides);
       onGuides?.(result.guides);
-      patches = resizePatch(element, current.start, rect, layout, useEditor.getState().snapshot?.theme ?? {});
+      patches = resizePatch(element, current.start, rect, layoutPx!, useEditor.getState().snapshot?.theme ?? {});
     }
     current.moved = true;
     (current as Gesture & { lastPatches?: ThemePatch[] }).lastPatches = patches ?? undefined;
@@ -132,7 +144,7 @@ export function useDragGesture(options: DragGestureOptions) {
   }
 
   useEffect(() => {
-    if (!active || !element || !hit || !layout) return;
+    if (!active || !element || !hit || !layout || !layoutPx) return;
     if (!canMove) return;
     function isTyping(target: EventTarget | null): boolean {
       const el = target as HTMLElement | null;
@@ -151,7 +163,7 @@ export function useDragGesture(options: DragGestureOptions) {
         nudgeGroup.current.original = theme;
         store.beginHistoryGroup();
       }
-      const patches = nudgePatch(element, normalizedToCanvas(hit.rect, layout), event.key, event.shiftKey, layout, theme);
+      const patches = nudgePatch(element, normalizedToCanvas(hit.rect, layoutPx!), event.key, event.shiftKey, layoutPx!, theme);
       if (patches) {
         const next = applyThemePatches(theme, patches);
         store.updateTheme(next);
