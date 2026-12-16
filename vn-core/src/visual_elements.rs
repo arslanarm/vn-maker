@@ -4,6 +4,10 @@
 //! placement fields and geometry key live here in one table shared by the
 //! player query, the editor and tests. This module is pure metadata: it does
 //! not add theme fields or a format version.
+//!
+//! Tab-bar `position` (`options.tabs.position`, `help.tabs.position`,
+//! `extras.tabs.position`) is a `{x, y}` fraction of the screen content area
+//! (`0..1`), not theme units; it is exposed as an available move field when set.
 
 use std::collections::BTreeSet;
 
