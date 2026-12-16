@@ -69,6 +69,7 @@ export function ThemeScreen() {
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
+  const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
@@ -123,7 +124,9 @@ export function ThemeScreen() {
   }, [requestedThemeField, workspaceMode, openSections, clearRequestedThemeField]);
 
   useEffect(() => {
-    setTheme(themeForEditing(useEditor.getState().snapshot?.theme ?? null));
+    const next = themeForEditing(useEditor.getState().snapshot?.theme ?? null);
+    themeRef.current = next;
+    setTheme(next);
   }, [path]);
 
   useEffect(() => {
@@ -137,12 +140,14 @@ export function ThemeScreen() {
   const grouped = useMemo(() => groupedFields(theme), [theme]);
 
   function change(path: string, value: unknown) {
-    const next = setPath(theme, path, value) as Theme;
+    const next = setPath(themeRef.current, path, value) as Theme;
+    themeRef.current = next;
     setTheme(next);
     updateTheme(next);
   }
 
   function replaceTheme(next: Theme) {
+    themeRef.current = next;
     setTheme(next);
     updateTheme(next);
   }
@@ -152,7 +157,7 @@ export function ThemeScreen() {
   }
 
   function resetGroup(paths: string[]) {
-    let next = theme;
+    let next = themeRef.current;
     let optionsReset = false;
     let savesReset = false;
     for (const field of paths) {
@@ -168,6 +173,7 @@ export function ThemeScreen() {
       }
       next = setPath(next, field, defaultAt(field)) as Theme;
     }
+    themeRef.current = next;
     setTheme(next);
     updateTheme(next);
   }
@@ -202,6 +208,7 @@ export function ThemeScreen() {
             className="small"
             onClick={() => {
               const defaults = themeForEditing(null);
+              themeRef.current = defaults;
               setTheme(defaults);
               updateTheme(defaults);
             }}

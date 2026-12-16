@@ -44,3 +44,27 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await input.fill("1280");
   await expect(page.locator('[data-theme-issues="screen.base_width"]')).toHaveCount(0, { timeout: 5000 });
 });
+
+test("linked padding writes all four sides in one tick", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  const group = page.locator('[data-theme-path="dialogue.box.padding"]');
+  await expect(group).toBeVisible();
+  const link = group.locator("label.checkbox input");
+  if (!(await link.isChecked())) await link.check();
+  const left = group.locator('[data-theme-subfield="dialogue.box.padding.left"]');
+  await left.fill("37");
+  for (const side of ["left", "top", "right", "bottom"]) {
+    await expect(group.locator(`[data-theme-subfield="dialogue.box.padding.${side}"]`)).toHaveValue("37");
+  }
+  const padding = await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        __VN_EDITOR_STORE__: { getState(): { snapshot: { theme: { dialogue: { box: { padding: Record<string, number> } } } } } };
+      }
+    ).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.theme.dialogue.box.padding;
+  });
+  expect(padding).toEqual({ left: 37, top: 37, right: 37, bottom: 37 });
+});
