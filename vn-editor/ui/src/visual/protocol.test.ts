@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildVisualQuery,
+  clientToNormalized,
+  cycleElement,
+  elementForPath,
+  elementForScreensPath,
+  elementForThemePath,
+  focusTargetForElement,
+  hitElementAt,
+  matchesVisualExpectation,
+  normalizedRectToCss,
+  ownsPath,
+  parseVisualResult,
+  resolveHit,
+} from "./protocol";
+import type { VisualElementHit, VisualElementInfo, VisualLayout } from "./types";
+
+function info(
+  id: string,
+  screen: string,
+  themePaths: string[],
+  screensPaths: string[] = [],
+  popover: string[] = [],
+): VisualElementInfo {
+  return {
+    id,
+    screen,
+    kind: id.split(".").slice(1).join("."),
+    theme_paths: themePaths,
+    screens_paths: screensPaths,
+    popover,
+    move_fields: [],
+    resize_fields: [],
+    geometry: "test",
+  };
+}
+
+function hit(id: string, rect: [number, number, number, number], extra: Partial<VisualElementHit> = {}): VisualElementHit {
+  return { id, rect: { x: rect[0], y: rect[1], w: rect[2], h: rect[3] }, ...extra };
+}
+
+const layout: VisualLayout = {
+  viewport: { w: 1280, h: 720 },
+  area: { x: 0.125, y: 0, w: 0.75, h: 1 },
+  scaling: "fit",
+  scale_x: 0.75,
+  scale_y: 0.75,
+  font_scale: 0.75,
+  base_width: 1280,
+  base_height: 720,
+};
+
+describe("visual protocol mapping", () => {
+  it("maps pointer CSS coordinates to normalized player coordinates", () => {
+    const frame = { left: 100, top: 50, width: 640, height: 320 };
+    expect(clientToNormalized(420, 210, frame)).toEqual({ x: 0.5, y: 0.5 });
+    expect(clientToNormalized(100, 50, frame)).toEqual({ x: 0, y: 0 });
+    expect(clientToNormalized(740, 370, frame)).toEqual({ x: 1, y: 1 });
+    expect(clientToNormalized(420, 210, { ...frame, width: 0 })).toBeNull();
+    expect(clientToNormalized(Number.NaN, 210, frame)).toBeNull();
+  });
+
+  it("maps normalized rects and letterbox areas back to overlay CSS pixels", () => {
+    const frame = { left: 10, top: 20, width: 1000, height: 500 };
+    expect(normalizedRectToCss({ x: 0.25, y: 0.1, w: 0.5, h: 0.2 }, frame)).toEqual({
+      left: 250,
+      top: 50,
+      width: 500,
+      height: 100,
+    });
+    const area = normalizedRectToCss(layout.area, frame);
+    expect(area).toEqual({ left: 125, top: 0, width: 750, height: 500 });
+  });
+});
+
+describe("visual hit selection", () => {
+  const elements: VisualElementHit[] = [
+    hit("title.background", [0, 0, 1, 1]),
+    hit("title.title", [0.2, 0.15, 0.6, 0.15]),
+    hit("title.buttons", [0.3, 0.55, 0.4, 0.2]),
+  ];
+
+  it("returns the topmost hit and null outside", () => {
+    expect(hitElementAt(elements, 0.5, 0.6)?.id).toBe("title.buttons");
+    expect(hitElementAt(elements, 0.5, 0.2)?.id).toBe("title.title");
+    expect(hitElementAt(elements, 0.1, 0.9)?.id).toBe("title.background");
+    expect(hitElementAt(elements, Number.NaN, 0.5)).toBeNull();
+    expect(hitElementAt([hit("x", [0.1, 0.1, 0.2, 0.2])], 0.9, 0.9)).toBeNull();
+  });
+
+  it("uses polygon shapes for hotspot hit-testing", () => {
+    const polygon = hit("game.hotspots.shape.roof", [0.1, 0.1, 0.5, 0.5], {
+      shape: "polygon",
+      points: [
+        { x: 0.1, y: 0.1 },
+        { x: 0.6, y: 0.1 },
+        { x: 0.1, y: 0.6 },
+      ],
+    });
+    expect(hitElementAt([polygon], 0.15, 0.15)?.id).toBe("game.hotspots.shape.roof");
+    expect(hitElementAt([polygon], 0.55, 0.55)).toBeNull();
+  });
+
+  it("resolves only known registry elements and drops unknown ids", () => {
+    const registry = [info("title.buttons", "title", ["title.buttons"])];
+    expect(resolveHit(hit("title.buttons", [0.3, 0.5, 0.4, 0.2]), registry)?.element.id).toBe("title.buttons");
+    expect(resolveHit(hit("title.unknown", [0.3, 0.5, 0.4, 0.2]), registry)).toBeNull();
+    expect(resolveHit(null, registry)).toBeNull();
+  });
+
+  it("cycles elements with Tab/Shift+Tab including wrap-around", () => {
+    expect(cycleElement(elements, null, 1)?.id).toBe("title.background");
+    expect(cycleElement(elements, "title.background", 1)?.id).toBe("title.title");
+    expect(cycleElement(elements, "title.buttons", 1)?.id).toBe("title.background");
+    expect(cycleElement(elements, "title.background", -1)?.id).toBe("title.buttons");
+    expect(cycleElement([], "x", 1)).toBeNull();
+  });
+});
+
+describe("reverse lookup (form -> preview)", () => {
+  const registry = [
+    info("menus.heading", "menus", ["menus.heading"], ["headings"], ["menus.heading.color"]),
+    info("title.background", "title", ["title.background", "title.background_color"], [], ["title.background_color"]),
+    info("splash.text.0", "splash", ["splash.text"], ["splash[0]"], ["splash[0].text"]),
+    info("help.section.0", "help", ["help.tabs"], ["help[0]"], ["help[0].title"]),
+    info("shared.one", "game", ["shared.path"], [], ["shared.path"]),
+    info("shared.two", "menus", ["shared.path"], [], ["shared.path"]),
+  ];
+
+  it("matches theme field paths by exact path or owned prefix", () => {
+    expect(elementForThemePath(registry, "title.background_color")?.id).toBe("title.background");
+    expect(elementForThemePath(registry, "menus.heading.color")?.id).toBe("menus.heading");
+    expect(elementForThemePath(registry, "dialogue.none")).toBeNull();
+    expect(ownsPath(registry[0], "menus.heading.color")).toBe(true);
+    expect(ownsPath(registry[0], "menus.heading_extra.color")).toBe(false);
+  });
+
+  it("matches screens paths in the editor format including parent/child form bases", () => {
+    expect(elementForScreensPath(registry, "splash[0].text")?.id).toBe("splash.text.0");
+    expect(elementForScreensPath(registry, "splash[0]")?.id).toBe("splash.text.0");
+    expect(elementForScreensPath(registry, "splash[0].id")?.id).toBe("splash.text.0");
+    expect(elementForScreensPath(registry, "splash[1].text")).toBeNull();
+    expect(elementForScreensPath(registry, "help[0].rows[0].keys")?.id).toBe("help.section.0");
+  });
+
+  it("prefers the element on the current preview screen for shared paths", () => {
+    expect(elementForThemePath(registry, "shared.path", "settings")?.id).toBe("shared.two");
+    expect(elementForThemePath(registry, "shared.path", "game")?.id).toBe("shared.one");
+    expect(elementForPath(registry, "screens", "splash[0].text", "splash")?.id).toBe("splash.text.0");
+  });
+
+  it("chooses a theme or screens focus target for an element", () => {
+    expect(focusTargetForElement(registry[0])).toEqual({ kind: "theme", path: "menus.heading.color" });
+    expect(focusTargetForElement(registry[2])).toEqual({ kind: "screens", path: "splash[0].text" });
+    expect(focusTargetForElement(info("empty", "title", [], []))).toBeNull();
+  });
+});
+
+describe("visual result validation", () => {
+  const base = {
+    type: "vn-preview-visual-result" as const,
+    seq: 4,
+    op: "elements" as const,
+    screen: "title",
+    state: "normal",
+    revision: 2,
+    layout,
+    elements: [hit("title.buttons", [0.3, 0.5, 0.4, 0.2])],
+  };
+
+  it("parses valid elements and element_at responses", () => {
+    const parsed = parseVisualResult(base);
+    expect(parsed?.elements).toHaveLength(1);
+    expect(parsed?.layout).toEqual(layout);
+    const at = parseVisualResult({
+      type: "vn-preview-visual-result",
+      seq: 5,
+      op: "element_at",
+      screen: "title",
+      state: "normal",
+      revision: 2,
+      element: hit("title.buttons", [0.3, 0.5, 0.4, 0.2]),
+    });
+    expect(at?.element?.id).toBe("title.buttons");
+    expect(parseVisualResult({ ...at, element: null })?.element).toBeNull();
+  });
+
+  it("rejects malformed, non-finite or out-of-range rects and bad layouts", () => {
+    expect(parseVisualResult({ ...base, elements: [{ id: "x", rect: { x: 0.9, y: 0, w: 0.2, h: 1 } }] })).toBeNull();
+    expect(parseVisualResult({ ...base, elements: [{ id: "x", rect: { x: 0, y: 0, w: Number.NaN, h: 1 } }] })).toBeNull();
+    expect(parseVisualResult({ ...base, elements: [{ id: "", rect: { x: 0, y: 0, w: 0.1, h: 0.1 } }] })).toBeNull();
+    expect(parseVisualResult({ ...base, layout: { ...layout, scaling: "wat" } })).toBeNull();
+    expect(parseVisualResult({ ...base, type: "vn-preview-ready" })).toBeNull();
+  });
+
+  it("discards stale seq, screen, state, revision, scene, step or generation", () => {
+    const parsed = parseVisualResult(base);
+    if (!parsed) throw new Error("expected parsed result");
+    const expected = { seq: 4, screen: "title", state: "normal", revision: 2, generation: "g1" };
+    expect(matchesVisualExpectation(parsed, expected)).toBe(false);
+    expect(matchesVisualExpectation({ ...parsed, generation: "g1" }, expected)).toBe(true);
+    expect(matchesVisualExpectation(parsed, { ...expected, seq: 5 })).toBe(false);
+    expect(matchesVisualExpectation(parsed, { ...expected, screen: "game" })).toBe(false);
+    expect(matchesVisualExpectation(parsed, { ...expected, state: "choice" })).toBe(false);
+    expect(matchesVisualExpectation(parsed, { ...expected, revision: 3 })).toBe(false);
+    expect(matchesVisualExpectation(parsed, { ...expected, scene: "start" })).toBe(false);
+    expect(matchesVisualExpectation(parsed, { ...expected, stepId: "s1" })).toBe(false);
+  });
+
+  it("builds the preview query messages", () => {
+    expect(buildVisualQuery(7, "elements")).toEqual({ type: "vn-preview-visual", seq: 7, op: "elements" });
+    expect(buildVisualQuery(8, "element_at", { x: 0.25, y: 0.75 })).toEqual({
+      type: "vn-preview-visual",
+      seq: 8,
+      op: "element_at",
+      x: 0.25,
+      y: 0.75,
+    });
+  });
+});

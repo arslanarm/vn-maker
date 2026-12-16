@@ -223,7 +223,21 @@ export function ThemeScreen() {
 
   return (
     <div className="theme-layout">
-      <section className="panel theme-forms">
+      <section
+        className="panel theme-forms"
+        onFocusCapture={(event) => {
+          const node = (event.target as HTMLElement).closest<HTMLElement>("[data-theme-path]");
+          const path = node?.dataset.themePath;
+          if (path) {
+            window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: { kind: "theme", path } }));
+          }
+        }}
+        onBlurCapture={(event) => {
+          const next = event.relatedTarget as HTMLElement | null;
+          if (next && event.currentTarget.contains(next)) return;
+          window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: null }));
+        }}
+      >
         <div className="row spread">
           <div className="view-toggle" style={{ marginBottom: 8 }}>
             <button className={workspaceMode === "design" ? "active" : ""} onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>

@@ -1,0 +1,331 @@
+import type {
+  VisualElementHit,
+  VisualElementInfo,
+  VisualFocusTarget,
+  VisualLayout,
+  VisualRect,
+  VisualResultPayload,
+} from "./types";
+
+export const VISUAL_QUERY_CAPABILITY = 1;
+
+export interface CssFrameRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export function clientToNormalized(
+  clientX: number,
+  clientY: number,
+  frame: CssFrameRect,
+): { x: number; y: number } | null {
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY) || frame.width <= 0 || frame.height <= 0) {
+    return null;
+  }
+  const x = (clientX - frame.left) / frame.width;
+  const y = (clientY - frame.top) / frame.height;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x, y };
+}
+
+export function normalizedRectToCss(rect: VisualRect, frame: CssFrameRect): CssFrameRect {
+  return {
+    left: rect.x * frame.width,
+    top: rect.y * frame.height,
+    width: rect.w * frame.width,
+    height: rect.h * frame.height,
+  };
+}
+
+export function normalizedAreaToCss(area: VisualRect, frame: CssFrameRect): CssFrameRect {
+  return normalizedRectToCss(area, frame);
+}
+
+export function isNormalizedNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+export function isValidRect(value: unknown): value is VisualRect {
+  if (!value || typeof value !== "object") return false;
+  const rect = value as Partial<VisualRect>;
+  return (
+    isNormalizedNumber(rect.x) &&
+    isNormalizedNumber(rect.y) &&
+    isNormalizedNumber(rect.w) &&
+    isNormalizedNumber(rect.h) &&
+    rect.x + rect.w <= 1.000001 &&
+    rect.y + rect.h <= 1.000001
+  );
+}
+
+function parseElementHit(value: unknown): VisualElementHit | null {
+  if (!value || typeof value !== "object") return null;
+  const hit = value as Partial<VisualElementHit>;
+  if (typeof hit.id !== "string" || hit.id.length === 0) return null;
+  if (!isValidRect(hit.rect)) return null;
+  return hit as VisualElementHit;
+}
+
+function parseLayout(value: unknown): VisualLayout | null {
+  if (!value || typeof value !== "object") return null;
+  const layout = value as Partial<VisualLayout>;
+  if (!layout.viewport || !layout.area) return null;
+  if (!Number.isFinite(layout.viewport.w) || !Number.isFinite(layout.viewport.h)) return null;
+  if (
+    !isValidRect(layout.area) ||
+    (layout.scaling !== "native" && layout.scaling !== "stretch" && layout.scaling !== "fit")
+  ) {
+    return null;
+  }
+  if (
+    !Number.isFinite(layout.scale_x) ||
+    !Number.isFinite(layout.scale_y) ||
+    !Number.isFinite(layout.font_scale)
+  ) {
+    return null;
+  }
+  return layout as VisualLayout;
+}
+
+export function parseVisualResult(value: unknown): VisualResultPayload | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Partial<VisualResultPayload>;
+  if (data.type !== "vn-preview-visual-result") return null;
+  if (typeof data.seq !== "number" || !Number.isInteger(data.seq) || (data.op !== "elements" && data.op !== "element_at")) return null;
+  if (typeof data.screen !== "string" || typeof data.state !== "string" || typeof data.revision !== "number") {
+    return null;
+  }
+  if (data.op === "elements") {
+    if (!Array.isArray(data.elements)) return null;
+    const elements = data.elements.map(parseElementHit);
+    if (elements.some((item) => item === null)) return null;
+    const layout = parseLayout(data.layout);
+    if (!layout) return null;
+    return {
+      type: "vn-preview-visual-result",
+      seq: data.seq,
+      op: data.op,
+      screen: data.screen,
+      state: data.state,
+      revision: data.revision,
+      scene: data.scene ?? null,
+      step_id: data.step_id ?? null,
+      generation: data.generation ?? null,
+      layout,
+      elements: elements as VisualElementHit[],
+    };
+  }
+  const element = data.element == null ? null : parseElementHit(data.element);
+  if (data.element != null && element === null) return null;
+  return {
+    type: "vn-preview-visual-result",
+    seq: data.seq,
+    op: data.op,
+    screen: data.screen,
+    state: data.state,
+    revision: data.revision,
+    scene: data.scene ?? null,
+    step_id: data.step_id ?? null,
+    generation: data.generation ?? null,
+    element,
+  };
+}
+
+export interface VisualExpectation {
+  seq: number;
+  screen: string;
+  state: string;
+  revision?: number | null;
+  scene?: string | null;
+  stepId?: string | null;
+  generation?: string | null;
+}
+
+export function matchesVisualExpectation(
+  result: VisualResultPayload,
+  expected: VisualExpectation,
+): boolean {
+  if (result.seq !== expected.seq) return false;
+  if (result.screen !== expected.screen || result.state !== expected.state) return false;
+  if (expected.revision != null && result.revision !== expected.revision) return false;
+  if (expected.scene != null && (result.scene ?? null) !== expected.scene) return false;
+  if (expected.stepId != null && (result.step_id ?? null) !== expected.stepId) return false;
+  if (expected.generation != null && (result.generation ?? null) !== expected.generation) return false;
+  return true;
+}
+
+export function buildVisualQuery(
+  seq: number,
+  op: "elements" | "element_at",
+  point?: { x: number; y: number },
+) {
+  if (op === "elements") return { type: "vn-preview-visual" as const, seq, op };
+  return {
+    type: "vn-preview-visual" as const,
+    seq,
+    op,
+    x: point?.x,
+    y: point?.y,
+  };
+}
+
+export function hitElementAt(
+  elements: VisualElementHit[],
+  x: number,
+  y: number,
+): VisualElementHit | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  for (let index = elements.length - 1; index >= 0; index -= 1) {
+    const element = elements[index];
+    if (element.shape === "polygon" && element.points && element.points.length >= 3) {
+      if (pointInPolygon(element.points, x, y)) return element;
+      continue;
+    }
+    const rect = element.rect;
+    if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
+      return element;
+    }
+  }
+  return null;
+}
+
+function pointInPolygon(points: Array<{ x: number; y: number }>, x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const xi = points[i].x;
+    const yi = points[i].y;
+    const xj = points[j].x;
+    const yj = points[j].y;
+    const intersects = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+export function resolveHit(
+  hit: VisualElementHit | null,
+  elements: VisualElementInfo[],
+): { element: VisualElementInfo; hit: VisualElementHit } | null {
+  if (!hit) return null;
+  const element = elements.find((item) => item.id === hit.id);
+  if (!element) return null;
+  return { element, hit };
+}
+
+export function cycleElement(
+  elements: VisualElementHit[],
+  currentId: string | null,
+  delta: number,
+): VisualElementHit | null {
+  if (elements.length === 0) return null;
+  const current = currentId ? elements.findIndex((element) => element.id === currentId) : -1;
+  const next = current < 0
+    ? (delta >= 0 ? 0 : elements.length - 1)
+    : (current + delta + elements.length) % elements.length;
+  return elements[next] ?? null;
+}
+
+export function pathOwnedBy(owned: string, path: string): boolean {
+  if (path === owned) return true;
+  const rest = path.slice(owned.length);
+  return path.startsWith(owned) && (rest.startsWith(".") || rest.startsWith("["));
+}
+
+export function pathsOverlap(a: string, b: string): boolean {
+  return pathOwnedBy(a, b) || pathOwnedBy(b, a);
+}
+
+export function ownsThemePath(element: VisualElementInfo, path: string): boolean {
+  return element.theme_paths.some((owned) => pathOwnedBy(owned, path));
+}
+
+export function ownsScreensPath(element: VisualElementInfo, path: string): boolean {
+  return element.screens_paths.some((owned) => pathOwnedBy(owned, path));
+}
+
+export function ownsPath(element: VisualElementInfo, path: string): boolean {
+  return ownsThemePath(element, path) || ownsScreensPath(element, path);
+}
+
+export function screenFamiliesForPreview(screen: string): string[] {
+  switch (screen) {
+    case "settings":
+      return ["options", "menus"];
+    case "save":
+    case "load":
+      return ["save", "menus"];
+    case "pause":
+    case "backlog":
+      return ["menus"];
+    case "help":
+      return ["help", "menus"];
+    case "extras":
+      return ["extras", "menus"];
+    case "title":
+      return ["title"];
+    case "splash":
+      return ["splash"];
+    case "game":
+    default:
+      return ["game"];
+  }
+}
+
+function reverseMatch(
+  elements: VisualElementInfo[],
+  kind: "theme" | "screens",
+  path: string,
+  preferredScreen?: string,
+): VisualElementInfo | null {
+  const owned = (element: VisualElementInfo) =>
+    (kind === "theme" ? element.theme_paths : element.screens_paths).some((prefix) => pathsOverlap(prefix, path));
+  const matches = elements.filter(owned);
+  if (matches.length === 0) return null;
+  if (!preferredScreen) return matches[0];
+  const families = screenFamiliesForPreview(preferredScreen);
+  for (const family of families) {
+    const preferred = matches.find((element) => element.screen === family);
+    if (preferred) return preferred;
+  }
+  return matches[0];
+}
+
+export function elementForThemePath(
+  elements: VisualElementInfo[],
+  path: string,
+  preferredScreen?: string,
+): VisualElementInfo | null {
+  return reverseMatch(elements, "theme", path, preferredScreen);
+}
+
+export function elementForScreensPath(
+  elements: VisualElementInfo[],
+  path: string,
+  preferredScreen?: string,
+): VisualElementInfo | null {
+  return reverseMatch(elements, "screens", path, preferredScreen);
+}
+
+export function elementForPath(
+  elements: VisualElementInfo[],
+  kind: "theme" | "screens",
+  path: string,
+  preferredScreen?: string,
+): VisualElementInfo | null {
+  return reverseMatch(elements, kind, path, preferredScreen);
+}
+
+export function focusTargetForElement(element: VisualElementInfo): VisualFocusTarget | null {
+  const popover = element.popover.find((path) => ownsPath(element, path));
+  if (popover) {
+    if (ownsThemePath(element, popover)) return { kind: "theme", path: popover };
+    if (ownsScreensPath(element, popover)) return { kind: "screens", path: popover };
+  }
+  const theme = element.theme_paths[0];
+  if (theme) return { kind: "theme", path: theme };
+  const screens = element.screens_paths[0];
+  if (screens) return { kind: "screens", path: screens };
+  return null;
+}

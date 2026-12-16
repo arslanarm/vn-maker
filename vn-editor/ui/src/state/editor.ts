@@ -77,6 +77,8 @@ export interface EditorState {
   /// Incremented when undo/redo/open replaces snapshots so mirrored local
   /// form state can resync deterministically.
   historyRevision: number;
+  /// Editor-only visual-edit overlay toggle (preview selection); view state, not history.
+  visualEditMode: boolean;
   /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
   recoveryPrompt: RecoveryPromptState | null;
   saving: boolean;
@@ -117,6 +119,7 @@ export interface EditorState {
   undo(): void;
   redo(): void;
   setEditingBlocked(blocked: boolean): void;
+  setVisualEditMode(active: boolean): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
   flushRecovery(): Promise<void>;
@@ -440,6 +443,7 @@ export function createEditorStore(api: EditorApi) {
     canUndo: false,
     canRedo: false,
     historyRevision: 0,
+    visualEditMode: false,
     recoveryPrompt: null,
     saving: false,
     editingBlocked: false,
@@ -505,6 +509,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
+          visualEditMode: false,
           recoveryPrompt: null,
           editingBlocked: true,
           sceneId: snapshot.project.meta.start_scene,
@@ -534,6 +539,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
+          visualEditMode: false,
           recoveryPrompt: null,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
@@ -594,6 +600,9 @@ export function createEditorStore(api: EditorApi) {
     },
     setEditingBlocked(blocked) {
       set({ editingBlocked: blocked });
+    },
+    setVisualEditMode(active) {
+      set({ visualEditMode: active });
     },
     beginHistoryGroup() {
       history.beginGroup();

@@ -9,6 +9,7 @@ import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
+import { VisualEditOverlay, VisualEditToggle } from "../visual/VisualEditOverlay";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
@@ -20,6 +21,10 @@ const ASPECTS = [
 
 type AspectId = (typeof ASPECTS)[number]["id"];
 type SlotId = "a" | "b";
+
+function withVisualEdit(url: string): string {
+  return `${url}${url.includes("?") ? "&" : "?"}visual_edit=1`;
+}
 
 let generationCounter = 0;
 function nextGeneration(): string {
@@ -51,6 +56,7 @@ export function StepPreview({
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
   const infoMock = useEditor((state) => state.infoMock);
+  const visualEditMode = useEditor((state) => state.visualEditMode);
   const [visible, setVisible] = useState(true);
   const [aspect, setAspect] = useState<AspectId>("project");
   const [stateAt, setStateAt] = useState<VisualStateAt | null>(null);
@@ -356,7 +362,7 @@ export function StepPreview({
             if (cancelled || generation.current !== seq) return;
             loadedAssetSignature.current = assetSignature;
             loadedScreens.current = screensJson;
-            nextUrl = info.url;
+            nextUrl = withVisualEdit(info.url);
             if (!currentUrl) {
               preloadSlot = "a";
               setSlotUrl("a", nextUrl);
@@ -414,7 +420,7 @@ export function StepPreview({
         generation: nextGeneration(),
       });
       const targetSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
-      setSlotUrl(targetSlot, playInfo.url);
+      setSlotUrl(targetSlot, withVisualEdit(playInfo.url));
       window.setTimeout(async () => {
         try {
           const still = await api.previewStill({
@@ -427,7 +433,7 @@ export function StepPreview({
             generation: nextGeneration(),
           });
           const returnSlot: SlotId = visibleSlotRef.current === "a" ? "b" : "a";
-          setSlotUrl(returnSlot, still.url);
+          setSlotUrl(returnSlot, withVisualEdit(still.url));
           setPlaying(false);
         } catch {
           setPlaying(false);
@@ -473,6 +479,7 @@ export function StepPreview({
               {t("preview.playAnimation")}
             </button>
           )}
+          <VisualEditToggle />
           <button className="small" onClick={() => setVisible((open) => !open)} data-testid="preview-toggle">
             {visible ? t("preview.hide") : t("preview.show")}
           </button>
@@ -526,6 +533,13 @@ export function StepPreview({
                 stateAt={stateAt}
               />
             )}
+            <VisualEditOverlay
+              active={visualEditMode}
+              iframeRef={visibleSlot === "a" ? frameA : frameB}
+              frameVersion={`${visibleSlot}:${slotUrls[visibleSlot] ?? ""}:${stateAt?.scene ?? scene.id}:${step?.id ?? ""}`}
+              screen="game"
+              state="still"
+            />
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>
         </>
