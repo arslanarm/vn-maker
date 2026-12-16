@@ -69,6 +69,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 0,
                 1,
                 1,
+                0,
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();

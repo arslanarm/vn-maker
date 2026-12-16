@@ -1,0 +1,83 @@
+{
+  "theme_version": 3,
+  "dialogue": {
+    "box": {
+      "positioning": {
+        "anchor": "bottom_center",
+        "offset": {
+          "x": 0.0,
+          "y": 24.0
+        }
+      }
+    },
+    "continue_indicator": {
+      "positioning": {
+        "anchor": "bottom_right",
+        "offset": {
+          "x": -24.0,
+          "y": 24.0
+        }
+      }
+    }
+  },
+  "quick_bar": {
+    "positioning": {
+      "anchor": "bottom_center",
+      "offset": {
+        "x": 0.0,
+        "y": -12.0
+      }
+    }
+  },
+  "save_slots": {
+    "grid_positioning": {
+      "anchor": "center",
+      "offset": {
+        "x": 0.0,
+        "y": 0.0
+      }
+    }
+  },
+  "title": {
+    "logo_positioning": {
+      "anchor": "top_center",
+      "offset": {
+        "x": 0.0,
+        "y": 32.0
+      }
+    },
+    "subtitle_positioning": {
+      "anchor": "top_center",
+      "offset": {
+        "x": 0.0,
+        "y": 96.0
+      }
+    },
+    "title_positioning": {
+      "anchor": "top_center",
+      "offset": {
+        "x": 0.0,
+        "y": 48.0
+      }
+    }
+  },
+  "toasts": {
+    "background": "#102030",
+    "border_color": "#405060",
+    "border_width": 2.0,
+    "color": "#ffffff",
+    "font": "dialogue",
+    "gap": 6.0,
+    "icon_size": 24.0,
+    "padding": 12.0,
+    "positioning": {
+      "anchor": "top_center",
+      "offset": {
+        "x": 0.0,
+        "y": 16.0
+      }
+    },
+    "radius": 8.0,
+    "size": 20.0
+  }
+}
