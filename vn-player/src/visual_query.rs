@@ -1839,6 +1839,7 @@ pub fn service_bridge(
     measure_name: &dyn Fn(&str) -> NameMetrics,
 ) {
     if !crate::preview::visual_edit_enabled() {
+        reset_text_hidden();
         return;
     }
     let screens = bundle.screens();
