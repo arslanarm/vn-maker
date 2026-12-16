@@ -147,7 +147,7 @@ pub(super) fn splash_input(
 /// Text block rectangle for the current splash entry (centred on the theme
 /// position; also used by the geometry test).
 #[allow(dead_code)]
-pub(super) fn splash_text_area(layout: &UiLayout, theme: &Theme, line_count: usize) -> Area {
+pub(crate) fn splash_text_area(layout: &UiLayout, theme: &Theme, line_count: usize) -> Area {
     let style = &theme.splash;
     let size = layout.font_size(style.text.size).min(240);
     let line_h = size as f32 * 1.25 + layout.h(style.text.line_spacing);
@@ -212,7 +212,7 @@ pub(super) fn draw_splash(
 // Availability, ordering, state
 // ---------------------------------------------------------------------------
 
-pub(super) fn help_available(screens: Option<&Screens>) -> bool {
+pub(crate) fn help_available(screens: Option<&Screens>) -> bool {
     screens.is_some_and(|s| !s.help.is_empty())
 }
 
@@ -240,7 +240,7 @@ pub(super) fn tab_step(current: usize, count: usize, forward: bool) -> usize {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ExtraCollection {
+pub(crate) enum ExtraCollection {
     Jukebox,
     Achievements,
     Credits,
@@ -249,7 +249,7 @@ pub(super) enum ExtraCollection {
 /// Visible Extras tabs in `extras_order` order; empty collections are hidden,
 /// omitted non-empty collections are appended in default order
 /// (jukebox → achievements → credits).
-pub(super) fn extras_collections(screens: &Screens) -> Vec<ExtraCollection> {
+pub(crate) fn extras_collections(screens: &Screens) -> Vec<ExtraCollection> {
     let mut out = Vec::new();
     let add = |out: &mut Vec<ExtraCollection>, kind: ExtraCollection| {
         if !out.contains(&kind) {
@@ -286,11 +286,11 @@ pub(super) fn extras_collections(screens: &Screens) -> Vec<ExtraCollection> {
     out
 }
 
-pub(super) fn extras_available(screens: Option<&Screens>) -> bool {
+pub(crate) fn extras_available(screens: Option<&Screens>) -> bool {
     screens.is_some_and(|s| !extras_collections(s).is_empty())
 }
 
-pub(super) fn extra_label(kind: ExtraCollection, theme: &Theme) -> String {
+pub(crate) fn extra_label(kind: ExtraCollection, theme: &Theme) -> String {
     match kind {
         ExtraCollection::Jukebox => theme.strings.menu.jukebox.clone(),
         ExtraCollection::Achievements => theme.strings.menu.achievements.clone(),
@@ -336,12 +336,12 @@ pub(super) fn achievement_card_view(
     }
 }
 
-pub(super) fn achievements_page_count(total: usize, columns: usize, rows: usize) -> usize {
+pub(crate) fn achievements_page_count(total: usize, columns: usize, rows: usize) -> usize {
     let per_page = columns.max(1) * rows.max(1);
     total.div_ceil(per_page).max(1)
 }
 
-pub(super) fn achievements_page_bounds(
+pub(crate) fn achievements_page_bounds(
     total: usize,
     page: usize,
     columns: usize,
@@ -385,7 +385,7 @@ fn in_area(area: &Area, x: f32, y: f32) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct HelpRowGeometry {
+pub(crate) struct HelpRowGeometry {
     pub row: Area,
     pub key: Area,
     pub action: Area,
@@ -393,14 +393,14 @@ pub(super) struct HelpRowGeometry {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct HelpGeometry {
+pub(crate) struct HelpGeometry {
     pub heading: Area,
     pub tabs: Vec<Area>,
     pub rows: Vec<HelpRowGeometry>,
     pub back: Area,
 }
 
-pub(super) fn help_geometry(
+pub(crate) fn help_geometry(
     layout: &UiLayout,
     theme: &Theme,
     tab_widths: &[f32],
@@ -497,13 +497,13 @@ pub(super) fn help_hit(geom: &HelpGeometry, x: f32, y: f32) -> Option<ScreenHit>
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct CreditsGeometry {
+pub(crate) struct CreditsGeometry {
     pub heading: Area,
     pub content: Area,
     pub back: Area,
 }
 
-pub(super) fn credits_geometry(layout: &UiLayout, _theme: &Theme) -> CreditsGeometry {
+pub(crate) fn credits_geometry(layout: &UiLayout, _theme: &Theme) -> CreditsGeometry {
     let area = layout.area;
     let heading = heading_area(layout);
     let back = back_area(layout);
@@ -526,7 +526,7 @@ pub(super) fn credits_hit(geom: &CreditsGeometry, x: f32, y: f32) -> Option<Scre
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct ExtrasGeometry {
+pub(crate) struct ExtrasGeometry {
     pub heading: Area,
     pub tabs: Vec<Area>,
     pub divider: Area,
@@ -538,7 +538,7 @@ pub(super) struct ExtrasGeometry {
     pub back: Area,
 }
 
-pub(super) fn extras_geometry(
+pub(crate) fn extras_geometry(
     layout: &UiLayout,
     theme: &Theme,
     tab_widths: &[f32],
@@ -649,7 +649,7 @@ pub(super) fn extras_hit(geom: &ExtrasGeometry, x: f32, y: f32) -> Option<Screen
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct JukeboxGeometry {
+pub(crate) struct JukeboxGeometry {
     pub now_playing: Area,
     pub progress: Area,
     pub first_track: usize,
@@ -662,7 +662,7 @@ pub(super) struct JukeboxGeometry {
 
 /// Jukebox content geometry inside the Extras content area. Every area drawn
 /// by `draw_extras` is also used by `extras_input` for hit-testing.
-pub(super) fn jukebox_geometry(
+pub(crate) fn jukebox_geometry(
     layout: &UiLayout,
     base: &ExtrasGeometry,
     track_count: usize,

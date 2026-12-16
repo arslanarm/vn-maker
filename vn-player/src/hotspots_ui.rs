@@ -239,14 +239,19 @@ fn fingerprint(story: &Story) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ArrowDir {
+pub(crate) enum ArrowDir {
     Left,
     Right,
     Up,
     Down,
 }
 
-fn arrow_rect(theme: &Theme, layout: &UiLayout, dir: ArrowDir, fallback_pos: (f64, f64)) -> Rect {
+pub(crate) fn arrow_rect(
+    theme: &Theme,
+    layout: &UiLayout,
+    dir: ArrowDir,
+    fallback_pos: (f64, f64),
+) -> Rect {
     let a = &theme.hotspots.nav_arrows;
     let cfg = match dir {
         ArrowDir::Left => a.left.as_ref(),
@@ -662,7 +667,7 @@ fn clicked_rect(rect: Rect) -> bool {
     rect.contains(mx as f64, my as f64)
 }
 
-fn hint_button_rect(theme: &Theme, layout: &UiLayout) -> Rect {
+pub(crate) fn hint_button_rect(theme: &Theme, layout: &UiLayout) -> Rect {
     let h = &theme.hotspots.hint_button;
     let size = layout.w(h.size) as f64;
     let (sw, sh) = (layout.window_w as f64, layout.window_h as f64);
@@ -902,7 +907,7 @@ fn asset_dims(bundle: &Bundle, textures: &mut Textures, asset: &str) -> Option<(
     textures.get(bundle, asset).map(|t| (t.width(), t.height()))
 }
 
-fn sprite_rect(
+pub(crate) fn sprite_rect(
     story: &Story,
     theme: &Theme,
     layout: &UiLayout,
@@ -940,7 +945,7 @@ fn sprite_rect(
     })
 }
 
-fn insert_rect(
+pub(crate) fn insert_rect(
     story: &Story,
     theme: &Theme,
     layout: &UiLayout,

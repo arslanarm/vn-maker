@@ -1,10 +1,10 @@
 import type { ThemeGroupId } from "../theme/groups";
 
-export type PreviewScreenId = "title" | "settings" | "save" | "load" | "extras" | "help" | "splash" | "game";
-export type PreviewGameState = "normal" | "choice" | "end" | "no_quicksave" | "empty_backlog" | "nothing_to_skip";
+export type PreviewScreenId = "title" | "settings" | "save" | "load" | "extras" | "help" | "splash" | "game" | "pause" | "backlog";
+export type PreviewGameState = "normal" | "choice" | "end" | "no_quicksave" | "empty_backlog" | "nothing_to_skip" | "toast";
 
-export const PREVIEW_SCREENS: PreviewScreenId[] = ["title", "settings", "save", "load", "extras", "help", "splash", "game"];
-export const PREVIEW_GAME_STATES: PreviewGameState[] = ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip"];
+export const PREVIEW_SCREENS: PreviewScreenId[] = ["title", "settings", "save", "load", "extras", "help", "splash", "game", "pause", "backlog"];
+export const PREVIEW_GAME_STATES: PreviewGameState[] = ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"];
 // All six in-game preview states are implemented by the player runtime.
 export const SUPPORTED_GAME_STATES: PreviewGameState[] = PREVIEW_GAME_STATES;
 
