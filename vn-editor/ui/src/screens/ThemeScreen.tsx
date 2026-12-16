@@ -16,6 +16,7 @@ import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, Opti
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
+import { AddElementPalette } from "../visual/AddElementPalette";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
@@ -227,13 +228,25 @@ export function ThemeScreen() {
 
   if (workspaceMode === "content") {
     return (
-      <div>
-        <div className="view-toggle" style={{ marginBottom: 8 }}>
-          <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-          <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-          <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+      <div className="theme-layout">
+        <div className="theme-content-column">
+          <div className="view-toggle" style={{ marginBottom: 8 }}>
+            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+          </div>
+          <ScreensContentScreen />
         </div>
-        <ScreensContentScreen />
+        <div className="theme-preview-column">
+          <AddElementPalette screen={previewScreen} />
+          <ScreenPreview
+            theme={previewTheme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+          />
+        </div>
       </div>
     );
   }
@@ -257,13 +270,16 @@ export function ThemeScreen() {
             onApply={applyStyle}
           />
         </section>
-        <ScreenPreview
-          theme={stylePreviewTheme ?? theme}
-          screen={previewScreen}
-          gameState={gameState}
-          onScreen={setPreviewScreen}
-          onGameState={setGameState}
-        />
+        <div className="theme-preview-column">
+          <AddElementPalette screen={previewScreen} />
+          <ScreenPreview
+            theme={stylePreviewTheme ?? theme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+          />
+        </div>
       </div>
     );
   }
@@ -602,13 +618,16 @@ export function ThemeScreen() {
           );
         })}
       </section>
-      <ScreenPreview
-        theme={previewTheme}
-        screen={previewScreen}
-        gameState={gameState}
-        onScreen={setPreviewScreen}
-        onGameState={setGameState}
-      />
+      <div className="theme-preview-column">
+        <AddElementPalette screen={previewScreen} />
+        <ScreenPreview
+          theme={previewTheme}
+          screen={previewScreen}
+          gameState={gameState}
+          onScreen={setPreviewScreen}
+          onGameState={setGameState}
+        />
+      </div>
     </div>
   );
 }

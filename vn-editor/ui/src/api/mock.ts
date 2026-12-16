@@ -334,7 +334,11 @@ function parseStyleJson<T>(text: string): T {
     throw localizeStyleError({ message: text });
   }
   if (value && typeof value === "object" && !Array.isArray(value) && "error" in value) {
-    throw localizeStyleError({ message: String((value as { error: unknown }).error) });
+    const failure = value as { error: unknown; code?: unknown };
+    throw localizeStyleError({
+      ...(typeof failure.code === "string" ? { code: failure.code } : {}),
+      message: String(failure.error),
+    });
   }
   return value as T;
 }
