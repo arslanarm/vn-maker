@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import type { Project } from "../gen/Project";
+import type { Theme } from "../api/types";
+import type { Screens } from "../gen/Screens";
+import { assetReferences, expressionReferences, formatAssetReference } from "./references";
+
+const project = {
+  meta: { format_version: 7, title: "Test", game_id: "test", start_scene: "rooftop", variables: [] },
+  characters: {
+    anna: {
+      id: "anna",
+      display_name: "Анна",
+      expressions: {
+        neutral: "assets/images/anna_neutral.png",
+        smile: "assets/images/anna_smile.png",
+      },
+      talk: { neutral: "assets/images/anna_talk.anim.json" },
+    },
+  },
+  scenes: {
+    rooftop: {
+      id: "rooftop",
+      title: "Rooftop",
+      graph_pos: { x: 0, y: 0 },
+      steps: [{ type: "background", id: "s1", asset: "assets/images/bg_rooftop.png" }],
+      exit: { type: "end" },
+    },
+    talk: {
+      id: "talk",
+      title: "Talk",
+      graph_pos: { x: 0, y: 0 },
+      steps: [
+        { type: "show", id: "s2", character: "anna", expression: "neutral", position: "center" },
+        { type: "show", id: "s3", character: "anna", expression: "smile", position: "center" },
+      ],
+      exit: { type: "end" },
+    },
+  },
+} as unknown as Project;
+
+const theme = {
+  title: { background: "assets/images/bg_rooftop.png" },
+  dialogue: { box: { image: "assets/images/theme_panel.png" } },
+} as unknown as Theme;
+
+const screens = {
+  achievements: [{ id: "a", icon: "assets/images/anna_neutral.png" }],
+} as unknown as Screens;
+
+describe("references", () => {
+  it("finds scene steps that use an expression", () => {
+    expect(expressionReferences(project, "anna", "smile")).toEqual([
+      { scene: "talk", step: 2, type: "show" },
+    ]);
+    expect(expressionReferences(project, "anna", "neutral")).toHaveLength(1);
+    expect(expressionReferences(project, "anna", "missing")).toEqual([]);
+  });
+
+  it("collects character, scene, theme and screen asset references", () => {
+    expect(assetReferences(project, theme, screens, "assets/images/bg_rooftop.png")).toEqual([
+      { kind: "scene", scene: "rooftop", step: 1, type: "background" },
+      { kind: "theme", path: "title.background" },
+    ]);
+    const smile = assetReferences(project, theme, screens, "assets/images/anna_smile.png");
+    expect(smile).toContainEqual({ kind: "character.expression", character: "anna", expression: "smile" });
+    expect(smile).toContainEqual({ kind: "scene", scene: "talk", step: 2, type: "show" });
+    const neutral = assetReferences(project, theme, screens, "assets/images/anna_neutral.png");
+    expect(neutral).toContainEqual({ kind: "screens", path: "achievements[0].icon" });
+    const talk = assetReferences(project, theme, screens, "assets/images/anna_talk.anim.json");
+    expect(talk).toContainEqual({ kind: "character.talk", character: "anna", expression: "neutral" });
+    expect(assetReferences(project, theme, screens, "assets/images/unused.png")).toEqual([]);
+  });
+
+  it("formats references for the warning list", () => {
+    expect(formatAssetReference({ kind: "scene", scene: "rooftop", step: 1, type: "background" })).toContain("rooftop");
+    expect(formatAssetReference({ kind: "theme", path: "title.background" })).toContain("title.background");
+  });
+});

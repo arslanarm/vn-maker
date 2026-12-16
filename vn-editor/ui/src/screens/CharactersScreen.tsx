@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 import type { Character } from "../gen/Character";
 import type { AssetEntry } from "../api/types";
 import { AssetPicker } from "../components/AssetPicker";
 import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
 import { useEditor } from "../store";
-
-function slug(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "character";
-}
+import { uniqueSlug } from "../project/slug";
+import { expressionReferences } from "../project/references";
 
 function characterReferences(project: import("../gen/Project").Project, id: string): string[] {
   const refs: string[] = [];
@@ -47,6 +45,7 @@ export function CharactersScreen() {
   const { snapshot, mutateProject, api } = useEditor();
   const [selected, setSelected] = useState<string | null>(null);
   const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
+  const [pendingExpression, setPendingExpression] = useState<{ id: string; name: string; refs: string[] } | null>(null);
 
   if (!snapshot) return null;
   const project = snapshot.project;
@@ -107,6 +106,7 @@ export function CharactersScreen() {
 
   function renameExpression(id: string, from: string, to: string) {
     if (!to || from === to) return;
+    if (project.characters[id]?.expressions[to] !== undefined) return;
     update(id, (character) => {
       const entries = Object.entries(character.expressions).map(([name, path]) =>
         name === from ? [to, path] : [name, path],
@@ -128,6 +128,14 @@ export function CharactersScreen() {
       if (talk) delete talk[name];
       return { ...character, expressions, talk };
     });
+    setPendingExpression(null);
+  }
+
+  function askRemoveExpression(id: string, name: string) {
+    const refs = expressionReferences(project, id, name).map((ref) =>
+      t("characters.reference", { scene: ref.scene, step: ref.step, type: ref.type }),
+    );
+    setPendingExpression({ id, name, refs });
   }
 
   function setTalk(id: string, expression: string, path: string) {
@@ -231,13 +239,19 @@ export function CharactersScreen() {
                             <AnimatedImage asset={current.talk[name]} className="talk-preview" />
                           )}
                         </td>
-                        <td><button className="small danger" onClick={() => removeExpression(current.id, name)}>{t("characters.removeExpression")}</button></td>
+                        <td><button className="small danger" onClick={() => askRemoveExpression(current.id, name)}>{t("characters.removeExpression")}</button></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 <ExpressionAdder
-                  onAdd={(name, path) => setExpression(current.id, name, path)}
+                  onAdd={(name, path) =>
+                    setExpression(
+                      current.id,
+                      uniqueSlug(name, Object.keys(current.expressions), "character"),
+                      path,
+                    )
+                  }
                   assets={snapshot.assets}
                 />
                 {pendingDelete?.id === current.id && (
@@ -264,6 +278,46 @@ export function CharactersScreen() {
           </>
         )}
       </section>
+      {pendingExpression && (
+        <div className="modal" role="presentation">
+          <div
+            className="panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("characters.removeExpressionTitle", { name: pendingExpression.name })}
+            data-testid="expression-remove-dialog"
+          >
+            <h3>{t("characters.removeExpressionTitle", { name: pendingExpression.name })}</h3>
+            {pendingExpression.refs.length > 0 ? (
+              <>
+                <p>
+                  {t("characters.expressionInUse", {
+                    count: tp("assets.referenceCount", pendingExpression.refs.length),
+                  })}
+                </p>
+                <p>{t("characters.usedBy")}</p>
+                <ul>{pendingExpression.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
+              </>
+            ) : (
+              <p>{t("characters.expressionUnused")}</p>
+            )}
+            <div className="row">
+              {pendingExpression.refs.length === 0 && (
+                <button
+                  className="danger"
+                  data-testid="expression-remove-confirm"
+                  onClick={() => removeExpression(pendingExpression.id, pendingExpression.name)}
+                >
+                  {t("common.remove")}
+                </button>
+              )}
+              <button data-testid="expression-remove-close" onClick={() => setPendingExpression(null)}>
+                {pendingExpression.refs.length > 0 ? t("common.close") : t("common.cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -296,7 +350,7 @@ function ExpressionAdder({
         className="small"
         disabled={!name || !path}
         onClick={() => {
-          onAdd(slug(name), path);
+          onAdd(name, path);
           setName("");
           setPath("");
         }}

@@ -302,7 +302,13 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
           <span className="muted style-card-desc">{presetDisplayDescription(preset, !local)}</span>
           <span className="muted style-card-meta">
             {t("visual.styleLicense")}: {preset.license}
-            {preset.author ? ` · ${preset.author}` : ""}
+            {preset.author ? (
+              <>
+                {" "}· <span className="style-card-author">{preset.author}</span>
+              </>
+            ) : (
+              ""
+            )}
           </span>
         </button>
         {local && (

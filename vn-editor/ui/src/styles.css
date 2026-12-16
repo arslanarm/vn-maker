@@ -725,6 +725,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .style-swatch-accent { flex: 1; }
 .style-card-desc { font-size: 0.8rem; line-height: 1.25; }
 .style-card-meta { font-size: 0.72rem; overflow-wrap: anywhere; }
+.style-card-author { white-space: nowrap; }
 .style-card-actions { justify-content: flex-end; gap: 0.3rem; }
 .style-detail { display: grid; gap: 0.45rem; border: 1px solid #33415c; border-radius: 8px; padding: 0.6rem; background: #101622; }
 .style-issues { margin: 0; padding-left: 1.1rem; font-size: 0.82rem; color: #f1d5a1; }
