@@ -2975,7 +2975,7 @@ fn slot_pages_input(
     *page = (*page).min(pages.len() - 1);
     let page_kind = pages[*page];
     let slot_count = page_slot_count(theme, page_kind);
-    let geom = crate::ui_blocks::save_pages_geometry(
+    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
         layout.area,
         layout,
         theme.save_slots.columns,
@@ -2983,6 +2983,7 @@ fn slot_pages_input(
         &theme.save_slots.grid,
         pages.len(),
         slot_count,
+        theme.save_slots.grid_positioning.as_ref(),
     );
 
     let mut target_page = *page as isize;
@@ -3107,7 +3108,7 @@ fn page_hover_target(
     }
     let page_kind = pages[page.min(pages.len() - 1)];
     let slot_count = page_slot_count(theme, page_kind);
-    let geom = crate::ui_blocks::save_pages_geometry(
+    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
         layout.area,
         layout,
         theme.save_slots.columns,
@@ -3115,6 +3116,7 @@ fn page_hover_target(
         &theme.save_slots.grid,
         pages.len(),
         slot_count,
+        theme.save_slots.grid_positioning.as_ref(),
     );
     let (mx, my) = mouse_position();
     match crate::ui_blocks::save_pages_hit(&geom, mx, my)? {
@@ -3168,20 +3170,20 @@ pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) 
     };
     let gy = layout.h(spec.gap_y);
     let grid_h = rows as f32 * card_h + rows.saturating_sub(1) as f32 * gy;
-    crate::ui_blocks::grid_rects(
+    let grid_area = if let Some(positioning) = &theme.save_slots.grid_positioning {
+        crate::layout::placed_rect(layout, positioning, grid_w, grid_h)
+    } else {
         Area {
             x: x0,
             y: y0,
             w: grid_w,
             h: grid_h,
-        },
-        spec,
-        visible,
-        layout,
-    )
-    .into_iter()
-    .map(to_mq_rect)
-    .collect()
+        }
+    };
+    crate::ui_blocks::grid_rects(grid_area, spec, visible, layout)
+        .into_iter()
+        .map(to_mq_rect)
+        .collect()
 }
 
 fn set_menu(ui: &mut Ui, next: Option<Menu>) {
@@ -10367,7 +10369,7 @@ fn draw_save_pages_body(
     let page_index = page.min(pages.len() - 1);
     let page_kind = pages[page_index];
     let slot_count = page_slot_count(theme, page_kind);
-    let geom = crate::ui_blocks::save_pages_geometry(
+    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
         layout.area,
         layout,
         theme.save_slots.columns,
@@ -10375,6 +10377,7 @@ fn draw_save_pages_body(
         &theme.save_slots.grid,
         pages.len(),
         slot_count,
+        theme.save_slots.grid_positioning.as_ref(),
     );
     let arrow_style = &theme.save_slots.pages.page_arrows;
     let (mx, my) = mouse_position();

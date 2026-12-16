@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::layout::{Area, UiLayout};
+use crate::layout::{placed_rect, Area, UiLayout};
 use crate::preview_states::{PreviewFrame, PreviewGameState};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
@@ -120,6 +120,9 @@ pub fn title_logo_area(theme: &Theme, layout: &UiLayout, dims: (f32, f32)) -> Op
     let scale = (max_h / th).min((area.w * 0.7) / tw);
     let w = tw * scale;
     let h = th * scale;
+    if let Some(positioning) = &theme.title.logo_positioning {
+        return Some(placed_rect(layout, positioning, w, h));
+    }
     Some(Area {
         x: area.x + (area.w - w) * 0.5,
         y: area.y + area.h * 0.06,
@@ -130,19 +133,24 @@ pub fn title_logo_area(theme: &Theme, layout: &UiLayout, dims: (f32, f32)) -> Op
 
 /// Title text rectangle used when no logo is drawn.
 pub fn title_text_area(
-    _theme: &Theme,
+    theme: &Theme,
     project_title: &str,
     layout: &UiLayout,
     text_w: f32,
     font_size: f32,
 ) -> Area {
+    let w = text_w.max(1.0);
+    let h = font_size.max(1.0);
+    if let Some(positioning) = &theme.title.title_positioning {
+        return placed_rect(layout, positioning, w, h);
+    }
     let area = layout.area;
     let _ = project_title;
     Area {
-        x: area.x + (area.w - text_w) * 0.5,
+        x: area.x + (area.w - w) * 0.5,
         y: area.y + area.h * 0.2 - font_size,
-        w: text_w.max(1.0),
-        h: font_size.max(1.0),
+        w,
+        h,
     }
 }
 
@@ -154,6 +162,11 @@ pub fn title_subtitle_area(
     text_w: f32,
     font_size: f32,
 ) -> Area {
+    let w = text_w.max(1.0);
+    let h = font_size.max(1.0);
+    if let Some(positioning) = &theme.title.subtitle_positioning {
+        return placed_rect(layout, positioning, w, h);
+    }
     let area = layout.area;
     let baseline = if let Some(bottom) = logo_bottom {
         bottom
@@ -167,10 +180,10 @@ pub fn title_subtitle_area(
         area.y + area.h * 0.25
     };
     Area {
-        x: area.x + (area.w - text_w) * 0.5,
+        x: area.x + (area.w - w) * 0.5,
         y: baseline - font_size,
-        w: text_w.max(1.0),
-        h: font_size.max(1.0),
+        w,
+        h,
     }
 }
 
@@ -1138,7 +1151,7 @@ fn save_screen(
     if pages.is_empty() || slot_count == 0 {
         return;
     }
-    let geom = crate::ui_blocks::save_pages_geometry(
+    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
         layout.area,
         layout,
         theme.save_slots.columns,
@@ -1146,6 +1159,7 @@ fn save_screen(
         &theme.save_slots.grid,
         pages.len(),
         slot_count,
+        theme.save_slots.grid_positioning.as_ref(),
     );
     if !geom.cards.is_empty() {
         push(
@@ -1991,6 +2005,284 @@ mod tests {
         assert!((sub.y + 24.0 - (layout.area.y + layout.area.h * 0.25)).abs() < 0.01);
         let version = title_version_area(&theme, &layout, 42.0, 14.0).unwrap();
         assert!(version.w > 0.0 && version.h > 0.0);
+    }
+
+    #[test]
+    fn title_positioning_uses_placed_rect_for_all_anchors_and_scaling_and_query_matches() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let anchors = [
+            vn_core::theme::DecorationAnchor::TopLeft,
+            vn_core::theme::DecorationAnchor::TopCenter,
+            vn_core::theme::DecorationAnchor::TopRight,
+            vn_core::theme::DecorationAnchor::CenterLeft,
+            vn_core::theme::DecorationAnchor::Center,
+            vn_core::theme::DecorationAnchor::CenterRight,
+            vn_core::theme::DecorationAnchor::BottomLeft,
+            vn_core::theme::DecorationAnchor::BottomCenter,
+            vn_core::theme::DecorationAnchor::BottomRight,
+        ];
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1000.0, 1000.0)] {
+                let mut base = Theme::default();
+                base.screen.scaling = scaling;
+                base.title.logo = Some("assets/logo.png".into());
+                let base_layout = UiLayout::new(&base, viewport.0, viewport.1);
+                let base_logo = title_logo_area(&base, &base_layout, (4.0, 3.0)).unwrap();
+                let title_size = base_layout.font_size(base.title.title_text.size) as f32;
+                let sub_size = base_layout.font_size(base.title.subtitle_text.size) as f32;
+                let title_w = label_width(&project.meta.title, title_size);
+                let sub_w = label_width(&base.strings.title.subtitle, sub_size);
+                let base_title = title_text_area(
+                    &base,
+                    &project.meta.title,
+                    &base_layout,
+                    title_w,
+                    title_size,
+                );
+                let base_sub = title_subtitle_area(
+                    &base,
+                    &base_layout,
+                    Some(base_logo.y + base_logo.h),
+                    sub_w,
+                    sub_size,
+                );
+                for anchor in anchors {
+                    let positioning = vn_core::theme::Positioning {
+                        anchor,
+                        offset: vn_core::theme::Point { x: 12.0, y: -8.0 },
+                    };
+                    let mut theme = base.clone();
+                    theme.title.logo_positioning = Some(positioning.clone());
+                    theme.title.title_positioning = Some(positioning.clone());
+                    theme.title.subtitle_positioning = Some(positioning.clone());
+                    let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+                    let logo = title_logo_area(&theme, &layout, (4.0, 3.0)).unwrap();
+                    let title =
+                        title_text_area(&theme, &project.meta.title, &layout, title_w, title_size);
+                    let sub = title_subtitle_area(
+                        &theme,
+                        &layout,
+                        Some(base_logo.y + base_logo.h),
+                        sub_w,
+                        sub_size,
+                    );
+                    assert_eq!(
+                        logo,
+                        placed_rect(&layout, &positioning, base_logo.w, base_logo.h)
+                    );
+                    assert_eq!(
+                        title,
+                        placed_rect(&layout, &positioning, base_title.w, base_title.h)
+                    );
+                    assert_eq!(
+                        sub,
+                        placed_rect(&layout, &positioning, base_sub.w, base_sub.h)
+                    );
+                    let snap = visual_query(
+                        &theme,
+                        &project,
+                        Some(&screens),
+                        "title",
+                        "title",
+                        viewport,
+                        VisualOp::Rects,
+                        None,
+                        None,
+                    );
+                    let by_id = |id: &str| snap.elements.iter().find(|e| e.id == id).unwrap().rect;
+                    assert_eq!(by_id("title.logo"), logo);
+                    assert_eq!(by_id("title.subtitle"), sub);
+                    // With a logo the title text is not drawn; without one it is.
+                    let mut no_logo = theme.clone();
+                    no_logo.title.logo = None;
+                    let no_logo_snap = visual_query(
+                        &no_logo,
+                        &project,
+                        Some(&screens),
+                        "title",
+                        "title",
+                        viewport,
+                        VisualOp::Rects,
+                        None,
+                        None,
+                    );
+                    let no_logo_title = no_logo_snap
+                        .elements
+                        .iter()
+                        .find(|e| e.id == "title.title")
+                        .unwrap()
+                        .rect;
+                    assert_eq!(no_logo_title, title);
+                    for rect in [logo, title, sub] {
+                        assert!(rect.x >= layout.area.x - 0.01 && rect.y >= layout.area.y - 0.01);
+                        assert!(rect.x + rect.w <= layout.area.x + layout.area.w + 0.01);
+                        assert!(rect.y + rect.h <= layout.area.y + layout.area.h + 0.01);
+                    }
+                }
+                // Offsets outside the area clamp inside the content area.
+                let mut clamped = base.clone();
+                clamped.title.title_positioning = Some(vn_core::theme::Positioning {
+                    anchor: vn_core::theme::DecorationAnchor::BottomRight,
+                    offset: vn_core::theme::Point {
+                        x: 10_000.0,
+                        y: 10_000.0,
+                    },
+                });
+                let layout = UiLayout::new(&clamped, viewport.0, viewport.1);
+                let rect =
+                    title_text_area(&clamped, &project.meta.title, &layout, title_w, title_size);
+                assert!((rect.x + rect.w - (layout.area.x + layout.area.w)).abs() < 0.01);
+                assert!((rect.y + rect.h - (layout.area.y + layout.area.h)).abs() < 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn save_grid_positioning_moves_cards_and_query_uses_the_same_geometry() {
+        let project = demo_project();
+        let screens = demo_screens();
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            let mut base = Theme::default();
+            base.screen.scaling = scaling;
+            base.save_slots.pages.enabled = true;
+            let viewport = (1280.0, 720.0);
+            let layout = UiLayout::new(&base, viewport.0, viewport.1);
+            let pages = crate::runtime::save_pages(&base);
+            let page = crate::runtime::default_save_page(&base);
+            let page_kind = pages[page.min(pages.len() - 1)];
+            let slot_count = crate::runtime::page_slot_count(&base, page_kind);
+            let default_geom = crate::ui_blocks::save_pages_geometry(
+                layout.area,
+                &layout,
+                base.save_slots.columns,
+                base.save_slots.rows,
+                &base.save_slots.grid,
+                pages.len(),
+                slot_count,
+            );
+            let base_snap = visual_query(
+                &base,
+                &project,
+                Some(&screens),
+                "save",
+                "save",
+                viewport,
+                VisualOp::Rects,
+                None,
+                None,
+            );
+            let base_slots = base_snap
+                .elements
+                .iter()
+                .find(|e| e.id == "save.slots")
+                .unwrap()
+                .rect;
+            assert_eq!(base_slots, union(&default_geom.cards));
+
+            for (anchor, offset) in [
+                (vn_core::theme::DecorationAnchor::TopLeft, (10.0, 20.0)),
+                (vn_core::theme::DecorationAnchor::TopCenter, (0.0, 30.0)),
+                (vn_core::theme::DecorationAnchor::TopRight, (-15.0, 25.0)),
+                (vn_core::theme::DecorationAnchor::CenterLeft, (20.0, 0.0)),
+                (vn_core::theme::DecorationAnchor::Center, (0.0, 0.0)),
+                (vn_core::theme::DecorationAnchor::CenterRight, (-20.0, 10.0)),
+                (vn_core::theme::DecorationAnchor::BottomLeft, (5.0, -25.0)),
+                (vn_core::theme::DecorationAnchor::BottomCenter, (0.0, -15.0)),
+                (
+                    vn_core::theme::DecorationAnchor::BottomRight,
+                    (-10.0, -20.0),
+                ),
+            ] {
+                let positioning = vn_core::theme::Positioning {
+                    anchor,
+                    offset: vn_core::theme::Point {
+                        x: offset.0,
+                        y: offset.1,
+                    },
+                };
+                let mut theme = base.clone();
+                theme.save_slots.grid_positioning = Some(positioning.clone());
+                let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+                let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
+                    layout.area,
+                    &layout,
+                    theme.save_slots.columns,
+                    theme.save_slots.rows,
+                    &theme.save_slots.grid,
+                    pages.len(),
+                    slot_count,
+                    theme.save_slots.grid_positioning.as_ref(),
+                );
+                assert_eq!(
+                    geom.grid_area,
+                    placed_rect(
+                        &layout,
+                        &positioning,
+                        default_geom.grid_area.w,
+                        default_geom.grid_area.h
+                    ),
+                    "anchor {anchor:?}"
+                );
+                let snap = visual_query(
+                    &theme,
+                    &project,
+                    Some(&screens),
+                    "save",
+                    "save",
+                    viewport,
+                    VisualOp::Rects,
+                    None,
+                    None,
+                );
+                let slots = snap
+                    .elements
+                    .iter()
+                    .find(|e| e.id == "save.slots")
+                    .unwrap()
+                    .rect;
+                assert_eq!(slots, union(&geom.cards));
+                assert!(slots.x >= layout.area.x - 0.01 && slots.y >= layout.area.y - 0.01);
+                assert!(slots.x + slots.w <= layout.area.x + layout.area.w + 0.01);
+                assert!(slots.y + slots.h <= layout.area.y + layout.area.h + 0.01);
+            }
+            // Clamp outside offset.
+            let mut clamped = base.clone();
+            clamped.save_slots.grid_positioning = Some(vn_core::theme::Positioning {
+                anchor: vn_core::theme::DecorationAnchor::BottomRight,
+                offset: vn_core::theme::Point {
+                    x: 10_000.0,
+                    y: 10_000.0,
+                },
+            });
+            let layout = UiLayout::new(&clamped, viewport.0, viewport.1);
+            let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
+                layout.area,
+                &layout,
+                clamped.save_slots.columns,
+                clamped.save_slots.rows,
+                &clamped.save_slots.grid,
+                pages.len(),
+                slot_count,
+                clamped.save_slots.grid_positioning.as_ref(),
+            );
+            assert!(
+                (geom.grid_area.x + geom.grid_area.w - (layout.area.x + layout.area.w)).abs()
+                    < 0.01
+            );
+            assert!(
+                (geom.grid_area.y + geom.grid_area.h - (layout.area.y + layout.area.h)).abs()
+                    < 0.01
+            );
+        }
     }
 
     #[test]
