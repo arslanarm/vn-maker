@@ -114,7 +114,8 @@
       "expected": "a yes/no variable",
       "field": "variables[1].default",
       "reason": "default",
-      "variable": "flag"
+      "variable": "flag",
+      "variable_name": "flag"
     },
     "target": {
       "kind": "project_field",
@@ -133,6 +134,80 @@
     "target": {
       "kind": "project_field",
       "field": "variables[2].id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "variable_name",
+    "reason": "empty",
+    "field": "variables[3].name",
+    "message": "Variable \"named_empty\" has an empty name. Give it a name or remove the name.",
+    "params": {
+      "field": "variables[3].name",
+      "reason": "empty",
+      "variable": "named_empty",
+      "variable_name": "named_empty"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[3].name"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "variable_name",
+    "reason": "too_long",
+    "field": "variables[4].name",
+    "message": "Variable \"named_long\" name is 61 characters; use at most 60.",
+    "params": {
+      "field": "variables[4].name",
+      "length": "61",
+      "max": "60",
+      "name": "1234567890123456789012345678901234567890123456789012345678901",
+      "reason": "too_long",
+      "variable": "named_long",
+      "variable_name": "1234567890123456789012345678901234567890123456789012345678901"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[4].name"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "variable_name",
+    "reason": "duplicate",
+    "field": "variables[6].name",
+    "message": "Variable \"named_two\" uses the name \"Trust\" more than once. Give each variable a unique name.",
+    "params": {
+      "field": "variables[6].name",
+      "name": "Trust",
+      "reason": "duplicate",
+      "variable": "named_two",
+      "variable_name": "Trust"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[6].name"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "type_mismatch",
+    "reason": "default",
+    "field": "variables[7].default",
+    "message": "Variable \"named_bad\" is a yes/no variable, but its default is text. Use a matching default value.",
+    "params": {
+      "actual": "text",
+      "expected": "a yes/no variable",
+      "field": "variables[7].default",
+      "reason": "default",
+      "variable": "named_bad",
+      "variable_name": "Trusted"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[7].default"
     }
   },
   {
@@ -196,7 +271,8 @@
       "scene": "loop",
       "scene_title": "Петля",
       "step": "3",
-      "variable": "flag"
+      "variable": "flag",
+      "variable_name": "flag"
     },
     "target": {
       "kind": "story_field",
@@ -359,7 +435,8 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "5",
-      "variable": "ghost"
+      "variable": "ghost",
+      "variable_name": "ghost"
     },
     "target": {
       "kind": "story_field",
@@ -498,7 +575,8 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "10",
-      "variable": "flag"
+      "variable": "flag",
+      "variable_name": "flag"
     },
     "target": {
       "kind": "story_field",
@@ -524,7 +602,8 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "10",
-      "variable": "flag"
+      "variable": "flag",
+      "variable_name": "flag"
     },
     "target": {
       "kind": "story_field",

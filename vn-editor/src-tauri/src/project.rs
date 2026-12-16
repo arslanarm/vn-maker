@@ -799,12 +799,12 @@ mod tests {
 
         std::fs::write(
             root.join("project.json"),
-            r#"{"format_version":9,"title":"Future","start_scene":"start","variables":[]}"#,
+            r#"{"format_version":10,"title":"Future","start_scene":"start","variables":[]}"#,
         )
         .unwrap();
         let error = read_project_dir(&root).unwrap_err().to_app_error();
         assert_eq!(error.code, "format.unsupported_version");
-        assert_eq!(error.params.get("found").map(String::as_str), Some("9"));
+        assert_eq!(error.params.get("found").map(String::as_str), Some("10"));
         assert_eq!(
             error.target.as_deref(),
             Some(&vn_core::FixTarget::ProjectFolder)

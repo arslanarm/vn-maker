@@ -27,6 +27,12 @@ pub use vn_core::bundle::{
     MANIFEST_PATH,
 };
 
+/// Player-facing project format written into `game.vnb`. Format 9 only adds
+/// editor-only variable display names, which the player never reads; the
+/// bundle strips them and keeps format 8 so existing player templates stay
+/// valid without a rebuild.
+pub const PLAYER_PROJECT_FORMAT: u32 = 8;
+
 /// Pinned full font cached by `scripts/fetch-font.sh` (gitignored).
 pub const FULL_FONT_PATH: &str = "assets-cache/fonts/NotoSansCJKsc-Regular.otf";
 /// SIL OFL 1.1 text for [`FULL_FONT_PATH`].
@@ -102,13 +108,29 @@ pub fn pack_project_with(
 ) -> Result<Vec<u8>, BundleError> {
     let renamed = transcode_mp3s(&mut files)?;
     let mut project = load_project(&files)?;
+    let player_project_changed = project.meta.format_version > PLAYER_PROJECT_FORMAT
+        || project
+            .meta
+            .variables
+            .iter()
+            .any(|variable| variable.name.is_some());
+    if player_project_changed {
+        project.meta.format_version = project.meta.format_version.min(PLAYER_PROJECT_FORMAT);
+        for variable in &mut project.meta.variables {
+            variable.name = None;
+        }
+    }
 
-    if !renamed.is_empty() {
-        rewrite_audio_paths(&mut project, &renamed);
+    if player_project_changed || !renamed.is_empty() {
+        if !renamed.is_empty() {
+            rewrite_audio_paths(&mut project, &renamed);
+        }
         for (path, text) in project.to_files().map_err(BundleError::from)? {
             files.insert(path, text.into_bytes());
         }
-        rewrite_screens_audio_paths(&mut files, &renamed)?;
+        if !renamed.is_empty() {
+            rewrite_screens_audio_paths(&mut files, &renamed)?;
+        }
     }
 
     let theme = match files.get(vn_core::theme::THEME_FILE) {

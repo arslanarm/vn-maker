@@ -212,6 +212,7 @@ export interface EditorState {
   deleteVariable(id: string): void;
   reorderVariables(from: number, to: number): void;
   setVariableDefault(id: string, value: boolean | number | string): void;
+  setVariableName(id: string, name: string | null): void;
   updateTheme(theme: Theme): void;
   refreshTutorial(): Promise<void>;
   startTutorial(): Promise<void>;
@@ -1212,6 +1213,24 @@ export function createEditorStore(api: EditorApi) {
           variables: project.meta.variables.map((variable) =>
             variable.id === id ? { ...variable, default: value } : variable,
           ),
+        },
+      }));
+    },
+    setVariableName(id, name) {
+      const trimmed = (name ?? "").trim();
+      get().mutateProject((project) => ({
+        ...project,
+        meta: {
+          ...project.meta,
+          variables: project.meta.variables.map((variable) => {
+            if (variable.id !== id) return variable;
+            if (!trimmed) {
+              const next = { ...variable };
+              delete next.name;
+              return next;
+            }
+            return { ...variable, name: trimmed };
+          }),
         },
       }));
     },

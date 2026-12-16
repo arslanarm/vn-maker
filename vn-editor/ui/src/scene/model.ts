@@ -12,6 +12,7 @@ import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
+import { variableLabel } from "../project/variables";
 import { t, tp, type MessageKey } from "../i18n";
 import { clampSpriteY, SPRITE_DEFAULT_Y, SPRITE_X_MAX, SPRITE_X_MIN } from "./spriteLimits";
 
@@ -374,7 +375,7 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
     case "choice":
       return `? ${tp("scene.optionCount", step.options.length)}`;
     case "jump": {
-      const condition = formatCondition(step.when);
+      const condition = formatCondition(step.when, { meta: { variables } });
       return `→ ${step.to}${condition ? ` ${t("summary.if", { condition })}` : ""}`;
     }
     case "camera": {
@@ -426,7 +427,10 @@ export function stepSummary(step: Step, variables: Variable[] = []): string {
               ? t("project.yes")
               : t("project.no")
             : String(step.value);
-        return `${step.variable || "?"} = ${value}`;
+        const label = step.variable
+          ? variableLabel({ meta: { variables } }, step.variable)
+          : "?";
+        return `${label} = ${value}`;
       }
     default:
       return "";

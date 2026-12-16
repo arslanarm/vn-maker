@@ -91,6 +91,11 @@ addFamily("unknown_expression", "A character expression used here isn’t define
   ["insert_expression", "An insert uses a character expression that isn’t defined. Choose an existing expression.", "Вставка использует неопределённую эмоцию персонажа. Выберите существующую эмоцию."],
 ]);
 add("unknown_variable", "A condition uses variable “{variable}”, which isn’t defined. Choose an existing variable or create it.", "Условие использует переменную «{variable}», которой нет. Выберите существующую переменную или создайте её.");
+addFamily("variable_name", "A variable has an invalid name. Give it a name from 1 to 60 characters.", "У переменной недопустимое имя. Укажите имя длиной от 1 до 60 символов.", [
+  ["empty", "The variable “{variable}” has an empty name. Give it a name or remove the name.", "У переменной «{variable}» пустое имя. Укажите имя или уберите его."],
+  ["too_long", "The name of variable “{variable}” is too long ({length} characters; limit {max}). Shorten it.", "Имя переменной «{variable}» слишком длинное ({length} символов; предел {max}). Сократите его."],
+  ["duplicate", "The name “{name}” is used for more than one variable. Give each variable a unique name.", "Имя «{name}» используется у нескольких переменных. Дайте каждой переменной уникальное имя."],
+]);
 addFamily("type_mismatch", "A value has the wrong type for its variable. Choose a value that matches the variable type.", "Значение не подходит по типу к переменной. Выберите значение нужного типа.", [
   ["default", "The default value of variable “{variable}” has the wrong type. Change it to match the variable type.", "Значение по умолчанию переменной «{variable}» не того типа. Измените его под тип переменной."],
   ["bool_ordering", "Variable “{variable}” is yes/no and can only be compared with “is” or “is not”.", "Переменная «{variable}» имеет тип «да/нет», с ней можно использовать только «равно» или «не равно»."],
@@ -400,7 +405,7 @@ function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
     id: raw.id ?? "",
     character: raw.character_name ?? raw.character ?? "",
     expression: raw.expression ?? "",
-    variable: raw.variable ?? "",
+    variable: raw.variable_name ?? raw.variable ?? "",
     target: raw.target ?? "",
     value: raw.value ?? "",
     actual: raw.actual ?? "",

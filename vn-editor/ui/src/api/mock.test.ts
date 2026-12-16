@@ -159,10 +159,10 @@ describe("mock plain host errors", () => {
       code: "format.parse",
       target: { kind: "project_folder" },
     });
-    mockSetProjectDisk("future", JSON.stringify({ meta: { format_version: 9 } }));
+    mockSetProjectDisk("future", JSON.stringify({ meta: { format_version: 10 } }));
     await expect(mockApi.projectOpen("future")).rejects.toMatchObject({
       code: "format.unsupported_version",
-      params: { found: "9", supported: "8" },
+      params: { found: "10", supported: "9" },
       target: { kind: "project_folder" },
     });
     mockSetProjectDisk("broken", null);
@@ -234,7 +234,7 @@ describe("mock plain host errors", () => {
     mockSetProjectMissing("missing-folder", false);
     mockSetProjectDisk("broken", "{ not json");
     check(await capture(mockApi.projectOpen("broken")), "isn’t valid JSON", "некорректный JSON", "Open project folder");
-    mockSetProjectDisk("future", JSON.stringify({ meta: { format_version: 9 } }));
+    mockSetProjectDisk("future", JSON.stringify({ meta: { format_version: 10 } }));
     check(await capture(mockApi.projectOpen("future")), "newer version of VN-Maker", "более новой версии VN-Maker", "Open project folder");
     mockSetProjectDisk("broken", null);
     mockSetProjectDisk("future", null);

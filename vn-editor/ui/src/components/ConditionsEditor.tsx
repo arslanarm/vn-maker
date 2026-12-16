@@ -4,6 +4,7 @@ import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
+import { variableLabel } from "../project/variables";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { COMPARE_OPS, coerceValue, defaultComparison, defaultFor, type Value } from "../scene/model";
@@ -58,7 +59,7 @@ export function VariableSelect({
         {variables.length === 0 && <option value="">{t("scene.noVariables")}</option>}
         {variables.map((variable) => (
           <option key={variable.id} value={variable.id}>
-            {variable.id} ({variableKindLabel(variable.kind)})
+            {variableLabel({ meta: { variables } }, variable.id)} ({variableKindLabel(variable.kind)})
           </option>
         ))}
       </select>

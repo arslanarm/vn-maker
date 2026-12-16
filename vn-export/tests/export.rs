@@ -2606,3 +2606,54 @@ fn character_placement_gate_is_narrow_and_old_format_templates_are_refused() {
     assert!(text.contains("project is v8"), "{text}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn v9_projects_export_against_format_8_templates_without_variable_names() {
+    let dir = temp_dir("v9-names");
+    let project = dir.join("project");
+    write(
+    &project.join("project.json"),
+    br#"{"format_version":9,"title":"Named Game","game_id":"named_game","start_scene":"s","variables":[
+        {"id":"met_anna","name":"Met Anna","kind":"bool","default":false},
+        {"id":"trust","kind":"int","default":0}
+    ]}"#,
+);
+    write(
+        &project.join("scenes/s.json"),
+        br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#,
+    );
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    assert_eq!(
+        vn_export::TemplateMeta::current().format_version,
+        vn_core::FORMAT_VERSION
+    );
+    let out = dir.join("out");
+    let report = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .expect("v9 project with names exports against format-8 template");
+    assert!(report.bundle_size > 0);
+    let entries = tar_entries(Path::new(&report.output));
+    let bundle = Bundle::open(&find_entry(&entries, "Named_Game-linux/game.vnb").2).unwrap();
+    let bundled = bundle
+        .read("project.json")
+        .unwrap()
+        .expect("project.json in bundle");
+    let text = String::from_utf8(bundled).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["format_version"], 8);
+    assert_eq!(value["variables"][0]["id"], "met_anna");
+    assert!(value["variables"][0].get("name").is_none());
+    assert!(value["variables"][1].get("name").is_none());
+    assert_eq!(bundle.manifest().format_version, 8);
+    // The editor's own v9 file keeps the readable names.
+    let disk = std::fs::read_to_string(project.join("project.json")).unwrap();
+    assert!(disk.contains("\"name\":\"Met Anna\""));
+    assert!(disk.contains("\"format_version\":9"));
+    std::fs::remove_dir_all(dir).ok();
+}

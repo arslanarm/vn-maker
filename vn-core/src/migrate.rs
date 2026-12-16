@@ -33,6 +33,7 @@ pub fn migrate(value: Value, from: u32) -> Result<Value> {
             5 => migrate_5_to_6(value)?,
             6 => migrate_6_to_7(value)?,
             7 => migrate_7_to_8(value)?,
+            8 => migrate_8_to_9(value)?,
             other => {
                 return Err(FormatError::Migration {
                     message: format!("no migration step from format version {other}"),
@@ -70,6 +71,18 @@ fn migrate_0_to_1(value: Value) -> Result<Value> {
         map.insert("format_version".into(), Value::from(1u32));
     }
 
+    Ok(Value::Object(map))
+}
+
+/// v8 → v9 adds optional readable variable `name`; existing files need no
+/// field rewrite and only the version marker changes.
+fn migrate_8_to_9(value: Value) -> Result<Value> {
+    let Value::Object(mut map) = value else {
+        return Ok(value);
+    };
+    if map.contains_key("title") && map.contains_key("start_scene") {
+        map.insert("format_version".into(), Value::from(9));
+    }
     Ok(Value::Object(map))
 }
 

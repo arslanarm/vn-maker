@@ -60,6 +60,8 @@ pub enum IssueKind {
     UnknownCharacter,
     UnknownExpression,
     UnknownVariable,
+    /// Variable display `name` is empty, too long or duplicated.
+    VariableName,
     TypeMismatch,
     UnrenderableCharacters,
     /// Assets exist but the project has no CREDITS.md/ASSETS.md.
@@ -129,6 +131,7 @@ impl IssueKind {
             IssueKind::UnknownCharacter => "unknown_character",
             IssueKind::UnknownExpression => "unknown_expression",
             IssueKind::UnknownVariable => "unknown_variable",
+            IssueKind::VariableName => "variable_name",
             IssueKind::TypeMismatch => "type_mismatch",
             IssueKind::UnrenderableCharacters => "unrenderable_characters",
             IssueKind::MissingCredits => "missing_credits",
@@ -600,6 +603,20 @@ impl<'a> Validator<'a> {
                 params.insert("character_name".to_string(), name);
             }
         }
+        if let Some(variable) = params.get("variable").cloned() {
+            let label = self
+                .project
+                .meta
+                .variables
+                .iter()
+                .find(|candidate| candidate.id == variable)
+                .and_then(|candidate| candidate.name.as_deref())
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(variable.as_str())
+                .to_string();
+            params.insert("variable_name".to_string(), label);
+        }
         let reason = params.get("reason").cloned();
         let step_id = match (scene, step) {
             (Some(scene_id), Some(step_index)) => self
@@ -698,6 +715,8 @@ impl<'a> Validator<'a> {
         }
 
         let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut seen_names: std::collections::BTreeMap<&str, &str> =
+            std::collections::BTreeMap::new();
         for (index, variable) in self.project.meta.variables.iter().enumerate() {
             if !is_valid_id(&variable.id) {
                 self.push(
@@ -726,6 +745,64 @@ impl<'a> Validator<'a> {
                 &[("id", &variable.id)]);
             } else {
                 self.variables.insert(variable.id.as_str(), variable.kind);
+            }
+            if let Some(name) = variable.name.as_deref() {
+                let trimmed = name.trim();
+                let length = trimmed.chars().count();
+                if trimmed.is_empty() {
+                    self.push(
+                        Severity::Error,
+                        IssueKind::VariableName,
+                        None,
+                        None,
+                        format!("variables[{index}].name"),
+                        format!(
+                            "Variable \"{}\" has an empty name. Give it a name or remove the name.",
+                            variable.id
+                        ),
+                        &[("variable", &variable.id), ("reason", "empty")],
+                    );
+                } else if length > 60 {
+                    let length_text = length.to_string();
+                    self.push(
+                        Severity::Error,
+                        IssueKind::VariableName,
+                        None,
+                        None,
+                        format!("variables[{index}].name"),
+                        format!(
+                            "Variable \"{}\" name is {length} characters; use at most 60.",
+                            variable.id
+                        ),
+                        &[
+                            ("variable", &variable.id),
+                            ("name", trimmed),
+                            ("length", &length_text),
+                            ("max", "60"),
+                            ("reason", "too_long"),
+                        ],
+                    );
+                } else if let Some(other) = seen_names.get(trimmed).copied() {
+                    let _ = other;
+                    self.push(
+                        Severity::Warning,
+                        IssueKind::VariableName,
+                        None,
+                        None,
+                        format!("variables[{index}].name"),
+                        format!(
+                            "Variable \"{}\" uses the name \"{trimmed}\" more than once. Give each variable a unique name.",
+                            variable.id
+                        ),
+                        &[
+                            ("variable", &variable.id),
+                            ("name", trimmed),
+                            ("reason", "duplicate"),
+                        ],
+                    );
+                } else {
+                    seen_names.insert(trimmed, variable.id.as_str());
+                }
             }
             if !value_matches(&variable.default, variable.kind) {
                 self.push(
