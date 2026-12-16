@@ -300,6 +300,15 @@ describe("settings catalog wording", () => {
     for (const entry of SETTINGS.filter((item) => item.path.endsWith("opacity"))) expect(entry.show).toBe("see_through");
   });
 
+  it("names the disabled state the same way everywhere", () => {
+    const disabled = SETTINGS.filter((entry) => /\.disabled\./.test(entry.path));
+    expect(disabled.length).toBeGreaterThan(100);
+    const wrong = disabled.filter((entry) => !/not available/i.test(entry.part?.en ?? "") || !/когда недоступно/i.test(entry.part?.ru ?? ""));
+    expect(wrong.map((entry) => entry.path)).toEqual([]);
+    const sections = new Set(disabled.filter((entry) => !entry.path.startsWith("hotspots.hint_button.")).map((entry) => `${entry.part!.en} / ${entry.part!.ru}`.replace(/^Buttons: |(?<=\/ )Кнопки: /g, "")));
+    expect([...sections]).toEqual(["Not available / Когда недоступно"]);
+  });
+
   it("keeps labels and hints short", () => {
     const long = SETTINGS.filter((entry) => entry.label.en.length > 34 || entry.label.ru.length > 34 || entry.hint.en.length > 130 || entry.hint.ru.length > 150);
     expect(long.map((entry) => `${entry.path}: ${entry.label.ru} / ${entry.hint.ru}`)).toEqual([]);
@@ -353,6 +362,10 @@ describe("lookup and shown values", () => {
   });
 
   it("shows opacity as see-through, fractions as percent and ms as seconds, and back", () => {
+    const opacity = settingFor("title.logo_reflection.opacity")!;
+    expect(opacity.show).toBe("see_through");
+    expect(shownValue(opacity.show, 0.7)).toBe(30);
+    expect(storedValue(opacity.show, 30)).toBe(0.7);
     expect(shownValue("see_through", 0.88)).toBe(12);
     expect(storedValue("see_through", 12)).toBe(0.88);
     expect(shownValue("percent", 0.62)).toBe(62);

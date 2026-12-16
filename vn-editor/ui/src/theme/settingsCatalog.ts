@@ -35,7 +35,11 @@ export type SettingControl =
 /** Where a setting lives when nothing on the stage owns it. */
 export type SettingArea = "window" | "fonts" | "transitions" | "words" | "content";
 
-/** How a stored value is shown: 0..1 as percent, opacity as see-through, ms as seconds. */
+/**
+ * How a stored value is shown: 0..1 as percent, ms as seconds. `see_through` inverts
+ * the stored opacity (stored 0.7 is shown as 30 %), so a form must never show it as it
+ * is. Convert with `shownValue` and `storedValue`.
+ */
 export type SettingShow = "percent" | "see_through" | "seconds";
 
 export interface Setting {
@@ -298,8 +302,8 @@ function sticks(s: { at: Scope }, key: string, of: Of) {
   add("anchor", tx("Sticks to", "Где стоит"), tx(`The corner, edge or centre that holds ${of.en} on any screen size`, `Угол, край или центр, у которого ${of.ru} остаётся на любом экране`),
     { control: "anchor", options: PLACES, search: W.place }, { whenEmpty: USUAL_PLACE });
   const shift: Kind = { control: "place", unit: PX, min: -10000, max: 10000, search: W.place };
-  add("offset.x", tx("Shift sideways", "Сдвиг вбок"), tx("How far it is moved from that spot. Less than 0 moves it left", "Насколько сдвинуто от этого места. Меньше 0 сдвигает влево"), shift, { join: `${add.at.root}.offset`, whenEmpty: USUAL_PLACE });
-  add("offset.y", tx("Shift up or down", "Сдвиг по высоте"), tx("How far it is moved from that spot. Less than 0 moves it up", "Насколько сдвинуто от этого места. Меньше 0 сдвигает вверх"), shift, { join: `${add.at.root}.offset`, whenEmpty: USUAL_PLACE });
+  add("offset.x", tx("Shift sideways", "Сдвиг вбок"), tx("Counted from the place chosen in “Sticks to”. More than 0 moves it right, less than 0 left", "Считается от места, выбранного в «Где стоит». Больше 0: вправо, меньше 0: влево"), shift, { join: `${add.at.root}.offset`, whenEmpty: USUAL_PLACE });
+  add("offset.y", tx("Shift up or down", "Сдвиг по высоте"), tx("Counted from the place chosen in “Sticks to”. More than 0 moves it down, less than 0 up", "Считается от места, выбранного в «Где стоит». Больше 0: вниз, меньше 0: вверх"), shift, { join: `${add.at.root}.offset`, whenEmpty: USUAL_PLACE });
 }
 
 const STATES: [string, Text, Text][] = [
@@ -316,9 +320,10 @@ const STATES: [string, Text, Text][] = [
 function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; sounds?: "both" | "hover"; states?: string[]; inactive?: Text } = {}) {
   const name = (text: Text) => (o.prefix ? tx(`${o.prefix.en}: ${text.en}`, `${o.prefix.ru}: ${text.ru}`) : text);
   const from = ALL.length;
-  for (const [state, title, when] of STATES) {
+  for (const [state, title, whenState] of STATES) {
     const start = ALL.length;
     const add = scope(`${root}.${state}`, owner, name(title));
+    const when = root.endsWith(".disabled") ? tx("", "") : whenState;
     add("color", tx("Colour", "Цвет"), tx(`The fill of ${of.en}${when.en}`, `Заливка ${of.ru}${when.ru}`), color);
     add("opacity", tx("See-through", "Прозрачность"), tx(`How much of the picture behind shows through ${of.en}${when.en}`, `Насколько сквозь заливку ${of.ru} видно то, что позади${when.ru}`), seeThrough);
     add("image", tx("Picture", "Картинка"), tx(`Your own drawing instead of a plain box for ${of.en}${when.en}`, `Ваш рисунок вместо простого прямоугольника для ${of.ru}${when.ru}`), picture, { whenEmpty: tx("Plain box", "Простой прямоугольник") });
@@ -351,8 +356,8 @@ function slider(root: string, owner: string, part: Text | undefined, o: { hoverA
   add("knob_color", tx("Knob colour", "Цвет бегунка"), tx("The round knob the player drags", "Круглый бегунок, который тянет игрок"), color);
   add("knob_size", tx("Knob size", "Размер бегунка"), tx("A bigger knob is easier to grab", "Крупный бегунок легче схватить"), px(6, 60));
   add("knob_image", tx("Knob picture", "Картинка бегунка"), tx("Your own drawing instead of the round knob", "Ваш рисунок вместо круглого бегунка"), picture, { whenEmpty: plain });
-  add("knob_hover_image", tx("Knob picture, pointed at", "Бегунок при наведении"), tx("The knob while the slider is chosen", "Бегунок, пока ползунок выбран"), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
-  add("knob_active_image", tx("Knob picture, dragged", "Бегунок при движении"), tx("The knob while the player drags it", "Бегунок, пока игрок его тянет"), picture, { whenEmpty: tx("Same as pointed at", "Как при наведении"), ...unused });
+  add("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the slider is chosen", "Бегунок, пока ползунок выбран"), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
+  add("knob_active_image", tx("Knob picture, dragged", "Картинка бегунка при движении"), tx("The knob while the player drags it", "Бегунок, пока игрок его тянет"), picture, { whenEmpty: tx("Same as pointed at", "Как при наведении"), ...unused });
   add("track_image", tx("Line picture", "Картинка линии"), tx("Your own drawing for the empty part", "Ваш рисунок для пустой части"), picture, { whenEmpty: plain });
   pictureEdges(add, "track_slice");
   add("fill_image", tx("Filled part picture", "Картинка заполнения"), tx("Your own drawing for the part before the knob", "Ваш рисунок для части до бегунка"), picture, { whenEmpty: plain, ...unused });
@@ -642,9 +647,9 @@ check("height", tx("Height", "Высота"), tx("How tall a switch is", "Выс
 const drawn = { whenEmpty: tx("Drawn with the colours", "Рисуется цветами") };
 check("on_image", tx("Picture when on", "Картинка, когда включено"), tx("Your own drawing of a switch that is on", "Ваш рисунок включённого переключателя"), picture, drawn);
 check("off_image", tx("Picture when off", "Картинка, когда выключено"), tx("Your own drawing of a switch that is off", "Ваш рисунок выключенного переключателя"), picture, drawn);
-check("knob_on_image", tx("Knob picture when on", "Бегунок, когда включено"), tx("Draw the knob as part of the switch picture instead", "Нарисуйте бегунок на самой картинке переключателя"), picture, { ...drawn, inactive: NOT_YET });
-check("knob_off_image", tx("Knob picture when off", "Бегунок, когда выключено"), tx("Draw the knob as part of the switch picture instead", "Нарисуйте бегунок на самой картинке переключателя"), picture, { ...drawn, inactive: NOT_YET });
-check("knob_hover_image", tx("Knob picture, pointed at", "Бегунок при наведении"), tx("The knob while the pointer is on the switch", "Бегунок, пока указатель на переключателе"), picture, { ...drawn, inactive: NOT_YET });
+check("knob_on_image", tx("Knob picture when on", "Картинка бегунка, когда включено"), tx("Draw the knob as part of the switch picture instead", "Нарисуйте бегунок на самой картинке переключателя"), picture, { ...drawn, inactive: NOT_YET });
+check("knob_off_image", tx("Knob picture when off", "Картинка бегунка, когда выключено"), tx("Draw the knob as part of the switch picture instead", "Нарисуйте бегунок на самой картинке переключателя"), picture, { ...drawn, inactive: NOT_YET });
+check("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the pointer is on the switch", "Бегунок, пока указатель на переключателе"), picture, { ...drawn, inactive: NOT_YET });
 
 decoration("menus.chrome.decorations", "menus.chrome.decoration.*");
 const frozen = scope("menus.chrome.backdrop", "menus.chrome.backdrop");
@@ -918,7 +923,7 @@ for (const entry of ALL.filter((item) => item.path.startsWith("hotspots.hint_but
   if (entry.path !== "hotspots.hint_button.style.normal.color") entry.inactive = NOT_YET;
 }
 button("hotspots.hint_button.hover", ZONES, tx("the hint button", "кнопки подсказки"), { prefix: tx("Hint button pointed at", "Подсказка при наведении"), inactive: NOT_YET });
-button("hotspots.hint_button.disabled", ZONES, tx("the resting hint button", "отдыхающей кнопки подсказки"), { prefix: tx("Hint button at rest", "Подсказка на паузе"), inactive: NOT_YET });
+button("hotspots.hint_button.disabled", ZONES, tx("the hint button when not available", "недоступной кнопки подсказки"), { prefix: tx("Hint button, not available", "Кнопка подсказки, когда недоступно"), inactive: NOT_YET });
 const found = scope("hotspots.progress", ZONES, tx("How many are found", "Сколько найдено"));
 found("show", tx("Show the count", "Показывать счёт"), tx("Only in a search that ends when everything is found", "Только в поиске, который кончается, когда найдено всё"), toggle);
 found("format", tx("Words of the count", "Текст счёта"), tx("{done} is how many are found, {total} is how many there are", "{done} это сколько найдено, {total} это сколько всего"), typed(80));
