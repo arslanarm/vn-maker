@@ -7,6 +7,7 @@ pub mod commands;
 pub mod export;
 pub mod preview;
 pub mod project;
+pub mod recovery;
 pub mod templates;
 
 use commands::AppState;
@@ -46,7 +47,9 @@ pub fn run() {
             asset_protocol::spawn_response(app.app_handle(), request, responder)
         })
         .setup(|_app| {
-            let _ = std::fs::remove_dir_all(commands::data_dir().join("preview-still"));
+            let data_dir = commands::data_dir();
+            let _ = std::fs::remove_dir_all(data_dir.join("preview-still"));
+            recovery::prune_stale_recoveries(&data_dir, recovery::now_ms());
             Ok(())
         })
         .manage(AppState::default())
@@ -59,6 +62,9 @@ pub fn run() {
             commands::project_open,
             commands::project_save,
             commands::project_reveal,
+            commands::recovery_read,
+            commands::recovery_write,
+            commands::recovery_clear,
             commands::assets_list,
             commands::assets_import,
             commands::animation_import,

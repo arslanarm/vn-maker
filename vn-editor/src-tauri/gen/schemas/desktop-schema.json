@@ -357,6 +357,24 @@
           "markdownDescription": "Enables the recent_remove command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-clear",
+          "markdownDescription": "Enables the recovery_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-read",
+          "markdownDescription": "Enables the recovery_read command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_write command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-write",
+          "markdownDescription": "Enables the recovery_write command without any pre-configured scope."
+        },
+        {
           "description": "Enables the validate_project command without any pre-configured scope.",
           "type": "string",
           "const": "allow-validate-project",
@@ -541,6 +559,24 @@
           "type": "string",
           "const": "deny-recent-remove",
           "markdownDescription": "Denies the recent_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-clear",
+          "markdownDescription": "Denies the recovery_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-read",
+          "markdownDescription": "Denies the recovery_read command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_write command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-write",
+          "markdownDescription": "Denies the recovery_write command without any pre-configured scope."
         },
         {
           "description": "Denies the validate_project command without any pre-configured scope.",

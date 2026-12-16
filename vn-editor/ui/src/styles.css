@@ -665,3 +665,12 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   width: 100%;
   box-sizing: border-box;
 }
+
+.recovery-modal { z-index: 70; }
+.recovery-panel { display: grid; gap: 0.9rem; max-width: 620px; }
+.recovery-warning {
+  display: grid; gap: 0.35rem; padding: 0.7rem 0.8rem;
+  background: #2b2314; border: 1px solid #8a6a1f; border-radius: 8px;
+  color: #f0d9a6; margin: 0;
+}
+.recovery-actions { display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; }

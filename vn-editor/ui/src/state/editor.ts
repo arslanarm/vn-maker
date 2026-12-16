@@ -14,6 +14,7 @@ import type {
   PreviewInfo,
   ProjectSnapshot,
   RecentProject,
+  RecoverySlices,
   Theme,
 } from "../api/types";
 import type { Project } from "../gen/Project";
@@ -48,6 +49,19 @@ import type { SplashEntry } from "../gen/SplashEntry";
 export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
 
+export const RECOVERY_FIRST_DELAY_MS = 2000;
+export const RECOVERY_INTERVAL_MS = 10000;
+
+export interface RecoveryPromptState {
+  savedAtMs: number;
+  projectTitle: string;
+  snapshot: RecoverySlices;
+  diskChanged: boolean;
+  otherInstanceAlive: boolean;
+  otherInstanceId: string | null;
+  otherPid: number | null;
+}
+
 export interface EditorState {
   api: EditorApi;
   snapshot: ProjectSnapshot | null;
@@ -63,6 +77,8 @@ export interface EditorState {
   /// Incremented when undo/redo/open replaces snapshots so mirrored local
   /// form state can resync deterministically.
   historyRevision: number;
+  /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
+  recoveryPrompt: RecoveryPromptState | null;
   saving: boolean;
   error: string | null;
   errorProblems: boolean;
@@ -100,6 +116,9 @@ export interface EditorState {
   redo(): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
+  flushRecovery(): Promise<void>;
+  restoreRecovery(): void;
+  discardRecovery(): Promise<void>;
   selectScene(id: string): void;
   openSceneInEditor(id: string): void;
   showSceneOnGraph(id: string): void;
@@ -214,7 +233,7 @@ export function createEditorStore(api: EditorApi) {
     });
     const commit = (next: SnapshotSlices, extra: Partial<EditorState> = {}) => {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       const before = sliceOf(snapshot);
       history.push(before, next, Date.now());
       set({
@@ -234,10 +253,11 @@ export function createEditorStore(api: EditorApi) {
         ...extra,
       });
       scheduleValidation(get);
+      syncRecoveryAfterEdit();
     };
     const restore = (next: SnapshotSlices) => {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       set({
         snapshot: {
           ...snapshot,
@@ -260,7 +280,145 @@ export function createEditorStore(api: EditorApi) {
         errorPreviewSource: null,
       });
       scheduleValidation(get);
+      syncRecoveryAfterEdit();
     };
+    let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+    let recoveryWritten: SnapshotSlices | null = null;
+    let recoveryInFlight: Promise<void> | null = null;
+    let recoveryNoticeShown = false;
+    let recoveryFailed = false;
+    let recoveryNeedsEditAfterFailure = false;
+    let projectGeneration = 0;
+    const refsEqual = (a: SnapshotSlices, b: SnapshotSlices) =>
+      a.project === b.project && a.theme === b.theme && a.screens === b.screens;
+    const clearRecoveryTimer = () => {
+      if (recoveryTimer) {
+        clearTimeout(recoveryTimer);
+        recoveryTimer = null;
+      }
+    };
+    const resetRecoveryTracking = () => {
+      clearRecoveryTimer();
+      recoveryWritten = null;
+      recoveryInFlight = null;
+      recoveryFailed = false;
+      recoveryNeedsEditAfterFailure = false;
+    };
+    const scheduleRecovery = (delayMs: number) => {
+      clearRecoveryTimer();
+      recoveryTimer = setTimeout(() => {
+        recoveryTimer = null;
+        void recoveryTick();
+      }, delayMs);
+    };
+    async function performRecoveryWrite(): Promise<void> {
+      const state = get();
+      if (!state.snapshot || !state.dirty || state.recoveryPrompt || state.saving) return;
+      if (recoveryInFlight) {
+        await recoveryInFlight;
+        return;
+      }
+      const slices = sliceOf(state.snapshot);
+      if (recoveryWritten && refsEqual(recoveryWritten, slices)) return;
+      if (recoveryFailed && recoveryNeedsEditAfterFailure) return;
+      const request: RecoverySlices = {
+        project: slices.project,
+        theme: slices.theme,
+        screens: slices.screens,
+      };
+      const write = (async () => {
+        try {
+          await state.api.recoveryWrite(request);
+          recoveryWritten = slices;
+          recoveryFailed = false;
+          recoveryNeedsEditAfterFailure = false;
+        } catch (error) {
+          recoveryFailed = true;
+          recoveryNeedsEditAfterFailure = true;
+          if (!recoveryNoticeShown) {
+            recoveryNoticeShown = true;
+            const code = (error as { code?: string } | null)?.code;
+            set({
+              notice:
+                code === "too_large" ? t("recovery.tooLarge") : t("recovery.writeFailed"),
+            });
+          }
+        }
+      })();
+      recoveryInFlight = write;
+      await write;
+      recoveryInFlight = null;
+    }
+    async function recoveryTick(): Promise<void> {
+      const state = get();
+      if (!state.snapshot || !state.dirty || state.recoveryPrompt) return;
+      if (state.saving) {
+        scheduleRecovery(1000);
+        return;
+      }
+      await performRecoveryWrite();
+      const after = get();
+      if (after.snapshot && after.dirty && !after.recoveryPrompt) {
+        scheduleRecovery(RECOVERY_INTERVAL_MS);
+      }
+    }
+    const syncRecoveryAfterEdit = () => {
+      const state = get();
+      if (!state.snapshot || state.recoveryPrompt) return;
+      if (!state.dirty) {
+        resetRecoveryTracking();
+        void state.api.recoveryClear().catch(() => undefined);
+        return;
+      }
+      recoveryNeedsEditAfterFailure = false;
+      if (!recoveryTimer) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
+    };
+    const clearRecoveryCopy = async () => {
+      resetRecoveryTracking();
+      try {
+        await get().api.recoveryClear();
+      } catch {
+        /* cleanup is best-effort */
+      }
+    };
+    async function checkRecoveryOnOpen(generation: number): Promise<void> {
+      let result;
+      try {
+        result = await get().api.recoveryRead();
+      } catch {
+        return;
+      }
+      if (generation !== projectGeneration) return;
+      const state = get();
+      if (!state.snapshot) return;
+      if (!result) {
+        if (state.recoveryPrompt) set({ recoveryPrompt: null });
+        return;
+      }
+      const recovered: RecoverySlices = {
+        project: result.recovery.snapshot.project,
+        theme: result.recovery.snapshot.theme,
+        screens: result.recovery.snapshot.screens,
+      };
+      const disk = sliceOf(state.snapshot);
+      if (slicesEqual(disk, recovered)) {
+        set({ recoveryPrompt: null });
+        void state.api.recoveryClear().catch(() => undefined);
+        return;
+      }
+      clearRecoveryTimer();
+      set({
+        recoveryPrompt: {
+          savedAtMs: result.recovery.saved_at_ms,
+          projectTitle: result.recovery.project_title,
+          snapshot: recovered,
+          diskChanged: result.disk_changed,
+          otherInstanceAlive: result.other_instance_alive,
+          otherInstanceId: result.other_instance_id ?? null,
+          otherPid: result.other_pid ?? null,
+        },
+      });
+    }
     return {
     api,
     snapshot: null,
@@ -272,6 +430,7 @@ export function createEditorStore(api: EditorApi) {
     canUndo: false,
     canRedo: false,
     historyRevision: 0,
+    recoveryPrompt: null,
     saving: false,
     error: null,
     errorProblems: false,
@@ -320,6 +479,9 @@ export function createEditorStore(api: EditorApi) {
     },
     async openPath(path) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      const generation = ++projectGeneration;
+      resetRecoveryTracking();
+      set({ recoveryPrompt: null });
       try {
         const snapshot = await api.projectOpen(path);
         history.reset();
@@ -332,17 +494,22 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
+          recoveryPrompt: null,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
           graphFocus: null,
         });
         await get().loadRecent();
+        await checkRecoveryOnOpen(generation);
       } catch (error) {
         set({ saving: false, error: errorMessage(error) });
       }
     },
     async create(req) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      projectGeneration += 1;
+      resetRecoveryTracking();
+      set({ recoveryPrompt: null });
       try {
         const snapshot = await api.projectCreate(req);
         history.reset();
@@ -355,6 +522,7 @@ export function createEditorStore(api: EditorApi) {
           saving: false,
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
+          recoveryPrompt: null,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
           graphFocus: null,
@@ -366,7 +534,7 @@ export function createEditorStore(api: EditorApi) {
     },
     async save() {
       const { snapshot, api } = get();
-      if (!snapshot) return false;
+      if (!snapshot || get().recoveryPrompt) return false;
       history.endGroup();
       const savedSlices = sliceOf(snapshot);
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
@@ -378,11 +546,19 @@ export function createEditorStore(api: EditorApi) {
         });
         savedBaseline = savedSlices;
         const current = currentSlices();
+        const dirtyNow = current ? dirtyFor(current) : false;
+        resetRecoveryTracking();
+        try {
+          await api.recoveryClear();
+        } catch {
+          /* cleanup is best-effort */
+        }
         set({
           saving: false,
-          dirty: current ? dirtyFor(current) : false,
+          dirty: dirtyNow,
           notice: t("notice.saved"),
         });
+        if (dirtyNow) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
         return true;
       } catch (error) {
         set({ saving: false, error: errorMessage(error) });
@@ -391,15 +567,16 @@ export function createEditorStore(api: EditorApi) {
     },
     async saveIfDirty() {
       const { dirty } = get();
+      if (get().recoveryPrompt) return false;
       return dirty ? get().save() : true;
     },
     undo() {
-      if (get().saving) return;
+      if (get().saving || get().recoveryPrompt) return;
       const previous = history.undo();
       if (previous) restore(previous);
     },
     redo() {
-      if (get().saving) return;
+      if (get().saving || get().recoveryPrompt) return;
       const next = history.redo();
       if (next) restore(next);
     },
@@ -409,9 +586,59 @@ export function createEditorStore(api: EditorApi) {
     endHistoryGroup() {
       history.endGroup();
     },
+    async flushRecovery() {
+      await performRecoveryWrite();
+    },
+    restoreRecovery() {
+      const state = get();
+      const prompt = state.recoveryPrompt;
+      if (!prompt || !state.snapshot) return;
+      const disk = sliceOf(state.snapshot);
+      const recovered = prompt.snapshot;
+      history.reset();
+      savedBaseline = disk;
+      resetRecoveryTracking();
+      set({
+        snapshot: {
+          ...state.snapshot,
+          project: recovered.project,
+          theme: recovered.theme,
+          screens: recovered.screens,
+        },
+        screens: recovered.screens,
+        sceneId: clampSceneId(recovered.project, state.sceneId),
+        requestedStep: null,
+        requestedField: null,
+        requestedScreensField: null,
+        requestedThemeField: null,
+        dirty: !slicesEqual(recovered, disk),
+        ...historyFlags(),
+        historyRevision: state.historyRevision + 1,
+        recoveryPrompt: null,
+        notice: null,
+        error: null,
+        errorProblems: false,
+        errorPreviewSource: null,
+      });
+      scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
+      scheduleValidation(get);
+    },
+    async discardRecovery() {
+      if (!get().recoveryPrompt) return;
+      await clearRecoveryCopy();
+      history.reset();
+      set({
+        recoveryPrompt: null,
+        ...historyFlags(),
+        notice: null,
+        error: null,
+        errorProblems: false,
+        errorPreviewSource: null,
+      });
+    },
     mutateProject(mutator) {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       const project = mutator(snapshot.project);
       if (project === snapshot.project) return;
       commit({ project, theme: snapshot.theme, screens: snapshot.screens });
@@ -421,13 +648,13 @@ export function createEditorStore(api: EditorApi) {
     },
     setScreens(screens) {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       const next = screens === null ? null : cloneScreens(screens);
       commit({ project: snapshot.project, theme: snapshot.theme, screens: next });
     },
     patchScreens(patch) {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       const next = patchScreensData(snapshot.screens ?? get().screens ?? null, patch);
       commit({ project: snapshot.project, theme: snapshot.theme, screens: next });
     },
@@ -519,6 +746,7 @@ export function createEditorStore(api: EditorApi) {
       get().setScreens(screensEdit.moveAchievement(get().snapshot?.screens ?? emptyScreens(), from, to));
     },
     renameAchievement(index, id) {
+      if (get().recoveryPrompt) return false;
       const current = get().snapshot?.screens ?? emptyScreens();
       const result = screensEdit.renameAchievement(current, index, id);
       if (result.error) {
@@ -575,7 +803,7 @@ export function createEditorStore(api: EditorApi) {
     },
     addScene() {
       const snapshot = get().snapshot;
-      if (!snapshot) return "";
+      if (!snapshot || get().recoveryPrompt) return "";
       const scene = createScene(snapshot.project);
       const project = {
         ...snapshot.project,
@@ -589,7 +817,7 @@ export function createEditorStore(api: EditorApi) {
     },
     deleteScene(sceneId) {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       if (sceneId === snapshot.project.meta.start_scene) {
         set({ error: t("error.chooseStart"), errorProblems: false, errorPreviewSource: null });
         return;
@@ -739,12 +967,12 @@ export function createEditorStore(api: EditorApi) {
     },
     updateTheme(theme) {
       const snapshot = get().snapshot;
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       commit({ project: snapshot.project, theme, screens: snapshot.screens });
     },
     async startPreview() {
       const { snapshot, sceneId } = get();
-      if (!snapshot) return;
+      if (!snapshot || get().recoveryPrompt) return;
       const scene = sceneId ?? snapshot.project.meta.start_scene;
       try {
         const info = await get().api.previewStart({
