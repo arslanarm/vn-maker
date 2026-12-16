@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
@@ -13,7 +13,10 @@ import {
   applyPaletteInsertion,
   defaultPaletteAction,
   insertPaletteEntry,
+  isPaletteActionShown,
+  paletteInsertionIndex,
   paletteKindsForScreen,
+  parseScreensFocusTarget,
   type PaletteSupportedKind,
   type PaletteUnsupportedKind,
 } from "./palette";
@@ -48,11 +51,35 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
   const theme = snapshot?.theme ?? null;
   const screens = snapshot?.screens ?? null;
   const assets = snapshot?.assets ?? [];
+  const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [audioAsset, setAudioAsset] = useState<string | null>(null);
   const [titleAction, setTitleAction] = useState("");
   const [quickAction, setQuickAction] = useState("");
+  const focusedScreensPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    focusedScreensPath.current = null;
+  }, [visualSelectedId]);
+
+  useEffect(() => {
+    const onFocusPath = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; path?: string | null } | null>).detail;
+      if (!detail || detail.kind !== "screens") return;
+      const path = detail.path ?? null;
+      focusedScreensPath.current = path && parseScreensFocusTarget(path) ? path : null;
+    };
+    window.addEventListener("vn-visual-focus-path", onFocusPath);
+    return () => window.removeEventListener("vn-visual-focus-path", onFocusPath);
+  }, []);
+
+  function captureFocusedField() {
+    const active = document.activeElement as HTMLElement | null;
+    const scope = active?.closest<HTMLElement>("[data-screens-field]");
+    const path = scope?.dataset.screensField ?? null;
+    if (path && parseScreensFocusTarget(path)) focusedScreensPath.current = path;
+  }
 
   const kinds = paletteKindsForScreen(screen);
   const titleValue =
@@ -70,11 +97,19 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
     setError(null);
     try {
       const state = useEditor.getState();
+      const screensNow = state.snapshot?.screens ?? null;
+      const index = paletteInsertionIndex(
+        kind,
+        screensNow,
+        focusedScreensPath.current,
+        state.visualSelectedId,
+      );
       const insertion = await insertPaletteEntry({
         kind,
         theme: state.snapshot?.theme ?? null,
-        screens: state.snapshot?.screens ?? null,
+        screens: screensNow,
         ...extra,
+        ...(index != null ? { index } : {}),
       });
       if (!useEditor.getState().snapshot) return;
       applyPaletteInsertion(useEditor, insertion, kind);
@@ -101,7 +136,11 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
   }
 
   return (
-    <section className="panel add-element-palette" data-testid="add-element-palette">
+    <section
+      className="panel add-element-palette"
+      data-testid="add-element-palette"
+      onPointerDownCapture={captureFocusedField}
+    >
       <h3>{t("visual.addElement")}</h3>
       <p className="muted">{t("visual.addElementTitle")}</p>
       <div className="palette-list">
@@ -120,11 +159,20 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
                     disabled={busy}
                     onChange={(event) => setValue(event.target.value)}
                   >
-                    {actions.map((action) => (
-                      <option key={action} value={action}>
-                        {themeWord(action)}
-                      </option>
-                    ))}
+                    {actions.map((action) => {
+                      const shown = isPaletteActionShown(kind, action, theme);
+                      return (
+                        <option
+                          key={action}
+                          value={action}
+                          disabled={shown}
+                          title={shown ? t("visual.alreadyShownTitle") : undefined}
+                        >
+                          {themeWord(action)}
+                          {shown ? ` — ${t("visual.alreadyShown")}` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </label>
                 <button
