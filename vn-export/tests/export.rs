@@ -2347,6 +2347,46 @@ fn examples_demo_exports_as_is_and_player_sees_all_screens() {
 }
 
 #[test]
+fn examples_tutorial_variants_export_as_is_to_web() {
+    let dir = temp_dir("tutorial-export");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let tutorial = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/tutorial");
+    for (lang, title) in [("en", "Your First VN"), ("ru", "Твоя первая новелла")] {
+        let project = tutorial.join(lang);
+        let report = export(
+            &project,
+            ExportTarget::Web,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap_or_else(|error| panic!("tutorial/{lang} must export as-is: {error:?}"));
+        assert!(report.bundle_size > 0);
+        let bundle = Bundle::open(&bundle_from_zip(Path::new(&report.output))).unwrap();
+        assert_eq!(bundle.project().meta.title, title, "tutorial/{lang} title");
+        assert!(
+            bundle.screens().is_none(),
+            "tutorial/{lang} has no screens.json"
+        );
+        assert!(bundle
+            .asset("assets/images/bg_rooftop.png")
+            .unwrap()
+            .is_some());
+        assert!(bundle
+            .asset("assets/images/bg_hallway.png")
+            .unwrap()
+            .is_some());
+        assert!(bundle
+            .asset("assets/fonts/LiberationSerif-Regular.ttf")
+            .unwrap()
+            .is_some());
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn screens_gate_refuses_full_demo_on_v0_template_and_accepts_v1() {
     let dir = temp_dir("demo-screens-gate");
     let templates = dir.join("templates");
