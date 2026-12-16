@@ -258,11 +258,18 @@ pub fn default_target(
     }
 }
 
-/// Documented codes whose target is intentionally `none` (runtime/global only).
-pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[(
-    "missing_asset.runtime_warning",
-    "runtime warnings are shown in Problems → Runtime and have no single form target",
-)];
+/// Documented codes whose target may fall back to `none` when the player did
+/// not report a concrete asset path (runtime/global warnings only).
+pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[
+    (
+        "missing_asset.runtime_warning",
+        "generic runtime warnings have no concrete asset path",
+    ),
+    (
+        "missing_asset.runtime_audio_missing",
+        "audio decoder warnings may have no single failed asset",
+    ),
+];
 
 /// Every stable issue code (`kind` and `kind.reason`) with its target kind.
 /// Guard tests assert uniqueness and that every code has en/ru text + a target.
@@ -1489,7 +1496,19 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::MissingAsset,
         "missing_asset.runtime_warning",
         "runtime_warning",
-        FixTargetKind::None,
+        FixTargetKind::Asset,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingAsset,
+        "missing_asset.runtime_image_failed",
+        "runtime_image_failed",
+        FixTargetKind::Asset,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingAsset,
+        "missing_asset.runtime_audio_missing",
+        "runtime_audio_missing",
+        FixTargetKind::Asset,
     ),
 ];
 
@@ -1554,7 +1573,7 @@ mod tests {
                 .iter()
                 .find(|entry| entry.code == *code)
                 .unwrap_or_else(|| panic!("none-target exception `{code}` is not in the manifest"));
-            assert_eq!(entry.target_kind, FixTargetKind::None);
+            let _ = entry;
         }
         for kind in ALL_ISSUE_KINDS {
             let base = kind.as_str().to_string();

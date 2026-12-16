@@ -1,4 +1,5 @@
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
+import { presentError, toAppError } from "./problems/present";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -183,6 +184,14 @@ export function previewErrorInfo(error: unknown): PreviewErrorInfo {
       message: t(`preview.validation.${source}` as Parameters<typeof t>[0]),
       openProblems: true,
       source,
+    };
+  }
+  const app = toAppError(error);
+  if (app.code !== "app.unknown" && app.code !== "validation" && app.code.includes(".")) {
+    return {
+      message: presentError(app, getLocale()).message,
+      openProblems: false,
+      source: null,
     };
   }
   const text = collected.text;

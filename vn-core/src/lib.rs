@@ -9,6 +9,7 @@
 //! and serialise a project as an in-memory map of relative path → text.
 
 pub mod animation;
+pub mod app_error;
 pub mod bundle;
 pub mod error;
 pub mod files;

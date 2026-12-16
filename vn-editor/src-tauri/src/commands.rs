@@ -161,6 +161,14 @@ fn recovery_error(error: RecoveryError) -> CommandError {
 pub struct CommandError {
     pub code: String,
     pub message: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub params: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<vn_core::issues::FixTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 impl CommandError {
@@ -168,7 +176,33 @@ impl CommandError {
         CommandError {
             code: code.into(),
             message: message.into(),
+            params: Default::default(),
+            target: None,
+            raw: None,
+            path: None,
         }
+    }
+
+    fn from_app_error(error: vn_core::app_error::AppError) -> Self {
+        let message = error
+            .raw
+            .clone()
+            .or_else(|| error.message.clone())
+            .unwrap_or_else(|| error.code.clone());
+        CommandError {
+            code: error.code,
+            message,
+            params: error.params,
+            target: error.target,
+            raw: error.raw.or(error.message),
+            path: error.path,
+        }
+    }
+}
+
+impl From<vn_core::app_error::AppError> for CommandError {
+    fn from(error: vn_core::app_error::AppError) -> Self {
+        CommandError::from_app_error(error)
     }
 }
 
@@ -712,14 +746,29 @@ pub fn bundled_style_presets() -> Vec<vn_core::style::StylePreset> {
 pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
     match crate::templates::for_app_or_error(&app) {
         Ok(templates) => export::target_infos(&templates),
-        Err(error) => export::target_infos(&templates_dir(&app))
-            .into_iter()
-            .map(|mut info| {
-                info.available = false;
-                info.reason = Some(error.clone());
-                info
-            })
-            .collect(),
+        Err(error) => {
+            let action = if cfg!(debug_assertions) {
+                "build_templates"
+            } else {
+                "reinstall"
+            };
+            export::target_infos(&templates_dir(&app))
+                .into_iter()
+                .map(|mut info| {
+                    info.available = false;
+                    info.reason = Some(error.clone());
+                    info.problem = Some(
+                        vn_core::app_error::AppError::new("export.missing_templates")
+                            .with_target(vn_core::issues::FixTarget::export_target(
+                                &info.target,
+                                Some(action),
+                            ))
+                            .with_raw(error.clone()),
+                    );
+                    info
+                })
+                .collect()
+        }
     }
 }
 
@@ -849,11 +898,25 @@ pub fn export_project(
     out_dir: String,
 ) -> CommandResult<ExportReportDto> {
     let root = active_root(&state)?;
-    let templates = crate::templates::for_app_or_error(&app)
-        .map_err(|error| CommandError::new("not_found", error))?;
-    let target = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
+    let target_parsed = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
         CommandError::new("unsupported", format!("Unknown export target `{target}`."))
     })?;
+    let templates = crate::templates::for_app_or_error(&app).map_err(|error| {
+        let action = if cfg!(debug_assertions) {
+            "build_templates"
+        } else {
+            "reinstall"
+        };
+        CommandError::from_app_error(
+            vn_core::app_error::AppError::new("export.missing_templates")
+                .with_target(vn_core::issues::FixTarget::export_target(
+                    &target,
+                    Some(action),
+                ))
+                .with_raw(error),
+        )
+    })?;
+    let target = target_parsed;
     let exporting = state
         .exporting
         .try_lock()
@@ -886,14 +949,7 @@ pub fn export_project(
         licence.as_deref(),
         Some(&progress),
     )
-    .map_err(|error| {
-        let code = if matches!(error, vn_export::ExportError::Validation { .. }) {
-            "validation"
-        } else {
-            "export"
-        };
-        CommandError::new(code, error.to_string())
-    })?;
+    .map_err(|error| CommandError::from_app_error(error.to_app_error()))?;
     *state.last_export.lock().unwrap() = Some(PathBuf::from(&report.output));
     Ok(report)
 }
@@ -946,8 +1002,21 @@ pub fn preview_start(
     screens_json: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
-    let templates = crate::templates::for_app_or_error(&app)
-        .map_err(|error| CommandError::new("not_found", error))?;
+    let action = if cfg!(debug_assertions) {
+        "build_templates"
+    } else {
+        "reinstall"
+    };
+    let templates = crate::templates::for_app_or_error(&app).map_err(|error| {
+        CommandError::from_app_error(
+            vn_core::app_error::AppError::new("preview.template_missing")
+                .with_target(vn_core::issues::FixTarget::export_target(
+                    "web",
+                    Some(action),
+                ))
+                .with_raw(error),
+        )
+    })?;
     let cache = data_dir().join("preview");
     let existing = app.get_webview_window("preview");
     if let Some(window) = &existing {
@@ -958,26 +1027,44 @@ pub fn preview_start(
         let message = audio.reason.clone().unwrap_or_else(|| {
             "Preview audio is unavailable: install the GStreamer base and good plugins.".to_string()
         });
-        let _ = app.emit("preview://warning", PreviewWarningPayload { message });
+        let _ = app.emit(
+            "preview://warning",
+            PreviewWarningPayload {
+                message,
+                code: Some("missing_asset.runtime_audio_missing".into()),
+                asset_path: None,
+            },
+        );
     }
     // Pack the editor's current (possibly unsaved) snapshot, exactly like the
     // Screens preview: nothing is written to the project folder.
     let project: Project = serde_json::from_str(&project_json).map_err(|error| {
         CommandError::new("validation", format!("invalid project snapshot: {error}"))
     })?;
+    crate::preview::check_preview_target(&project, &start_scene, None)
+        .map_err(CommandError::from_app_error)?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
         screens_json.as_deref(),
     )
     .map_err(|error| CommandError::new("validation", error))?;
-    let prepared = crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
-        .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene, audio.available));
-    if let Err(error) = prepared {
+    if let Err(error) = crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
+    {
         if let Some(window) = &existing {
             let _ = window.show();
         }
-        return Err(CommandError::from(error));
+        return Err(CommandError::from_app_error(error));
+    }
+    if let Err(error) = crate::preview::write_wrapper(&cache, &start_scene, audio.available) {
+        if let Some(window) = &existing {
+            let _ = window.show();
+        }
+        return Err(CommandError::from_app_error(
+            vn_core::app_error::AppError::new("preview.start")
+                .with_raw(error.clone())
+                .with_message(error),
+        ));
     }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1041,11 +1128,26 @@ pub fn preview_still(
         ));
     }
     let root = active_root(&state)?;
-    let templates = crate::templates::for_app_or_error(&app)
-        .map_err(|error| CommandError::new("not_found", error))?;
+    let action = if cfg!(debug_assertions) {
+        "build_templates"
+    } else {
+        "reinstall"
+    };
+    let templates = crate::templates::for_app_or_error(&app).map_err(|error| {
+        CommandError::from_app_error(
+            vn_core::app_error::AppError::new("preview.template_missing")
+                .with_target(vn_core::issues::FixTarget::export_target(
+                    "web",
+                    Some(action),
+                ))
+                .with_raw(error),
+        )
+    })?;
     let project: vn_core::Project = serde_json::from_str(&project_json).map_err(|error| {
         CommandError::new("validation", format!("invalid project snapshot: {error}"))
     })?;
+    crate::preview::check_preview_target(&project, &scene, step_id.as_deref())
+        .map_err(CommandError::from_app_error)?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
@@ -1054,7 +1156,7 @@ pub fn preview_still(
     .map_err(|error| CommandError::new("validation", error))?;
     let cache = data_dir().join("preview-still").join(&generation);
     crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
-        .map_err(CommandError::from)?;
+        .map_err(CommandError::from_app_error)?;
     let url = crate::preview::still_url(
         &generation,
         &scene,
@@ -1096,14 +1198,30 @@ pub fn preview_error(app: tauri::AppHandle, message: String) -> CommandResult<()
 #[derive(Clone, Debug, Serialize)]
 pub struct PreviewWarningPayload {
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_path: Option<String>,
 }
 
 /// A non-fatal preview problem (for example missing system audio decoders).
 /// Shown in Problems → Runtime; it never replaces the preview window.
 #[tauri::command(rename_all = "snake_case")]
-pub fn preview_warning(app: tauri::AppHandle, message: String) -> CommandResult<()> {
-    app.emit("preview://warning", PreviewWarningPayload { message })
-        .map_err(|error| CommandError::new("internal", error.to_string()))
+pub fn preview_warning(
+    app: tauri::AppHandle,
+    message: String,
+    code: Option<String>,
+    asset_path: Option<String>,
+) -> CommandResult<()> {
+    app.emit(
+        "preview://warning",
+        PreviewWarningPayload {
+            message,
+            code,
+            asset_path,
+        },
+    )
+    .map_err(|error| CommandError::new("internal", error.to_string()))
 }
 
 #[cfg(test)]

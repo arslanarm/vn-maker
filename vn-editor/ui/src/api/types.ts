@@ -4,6 +4,7 @@ import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
 
 import type { Theme } from "../theme/defaults";
+import type { AppError } from "../problems/present";
 export type { Theme, StylePreset };
 
 export interface PreviewInfo {
@@ -158,6 +159,7 @@ export interface TargetInfo {
   target: "linux" | "windows" | "web" | "macos";
   available: boolean;
   reason?: string;
+  problem?: AppError;
 }
 
 export interface FontStatus {

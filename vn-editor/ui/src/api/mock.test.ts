@@ -130,8 +130,9 @@ describe("mock assets", () => {
     await expect(
       mockApi.previewStart({ start_scene: "missing" }),
     ).rejects.toMatchObject({
-      code: "validation",
-      message: expect.stringContaining('scene "missing"'),
+      code: "preview.start",
+      target: { kind: "project_field", field: "start_scene" },
+      raw: expect.stringContaining('scene "missing"'),
     });
   });
 });

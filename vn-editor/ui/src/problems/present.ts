@@ -80,6 +80,8 @@ addFamily("cycle", "This path loops forever without dialogue or a choice. Add a 
 ]);
 addFamily("missing_asset", "A needed image or sound is missing from the project. Import it or choose another one.", "В проекте не хватает нужного изображения или звука. Импортируйте его или выберите другой.", [
   ["runtime_warning", "The preview reported a warning. Check the details below and try the preview again.", "Превью сообщило о предупреждении. Проверьте подробности ниже и повторите превью."],
+  ["runtime_image_failed", "An image in the game couldn’t be loaded, so it is missing from the preview. Import it again or choose another image.", "Изображение в игре не удалось загрузить, поэтому его нет в превью. Импортируйте его заново или выберите другое изображение."],
+  ["runtime_audio_missing", "Audio can’t play in this preview because the system has no OGG decoder or audio output. The preview continues without sound.", "Звук в превью не воспроизводится: в системе нет декодера OGG или аудиовыхода. Превью продолжает работать без звука."],
 ]);
 add("invalid_asset_path", "A file path is invalid. Choose a file from the project’s assets.", "Некорректный путь к файлу. Выберите файл из ресурсов проекта.");
 addFamily("unknown_character", "A character used here isn’t defined. Choose an existing character.", "Персонаж, указанный здесь, не определён. Выберите существующего персонажа.", [
@@ -314,12 +316,13 @@ addError("format.missing_project", "This folder doesn’t contain a VN-Maker pro
 addError("format.parse", "A project file couldn’t be read because it isn’t valid JSON. Restore it from a backup.", "Файл проекта не удалось прочитать: это некорректный JSON. Восстановите его из резервной копии.");
 addError("format.unsupported_version", "This project was made with a newer version of VN-Maker. Update VN-Maker and open it again.", "Проект создан в более новой версии VN-Maker. Обновите VN-Maker и откройте его снова.");
 addError("format.migration", "The project couldn’t be upgraded to the current format. Restore a backup and try again.", "Проект не удалось обновить до текущего формата. Восстановите резервную копию и попробуйте снова.");
-addError("export.validation", "The game can’t be exported yet because the project has problems. Open Problems to review them.", "Игру пока нельзя экспортировать: в проекте есть проблемы. Откройте «Проблемы», чтобы посмотреть их.");
+addError("export.validation", "The game can’t be exported yet: {problems} to fix. Open Problems to review them.", "Игру пока нельзя экспортировать: нужно исправить {problems}. Откройте «Проблемы», чтобы посмотреть их.");
 addError("export.outdated_template", "The player files are older than this project. Update the player templates, then export again.", "Файлы плеера устарели по сравнению с проектом. Обновите шаблоны плеера и повторите экспорт.");
 addError("export.missing_templates", "The player files couldn’t be found. Reinstall VN-Maker or build the player templates, then export again.", "Файлы плеера не найдены. Переустановите VN-Maker или соберите шаблоны плеера и повторите экспорт.");
+addError("export.write", "The game couldn’t be written to the export folder. Choose another folder you can write to and try again.", "Игру не удалось записать в папку экспорта. Выберите другую доступную для записи папку и попробуйте снова.");
 addError("export.io", "The export folder couldn’t be written. Choose another folder you can write to and try again.", "Папку экспорта не удалось записать. Выберите другую доступную для записи папку и попробуйте снова.");
-addError("preview.start", "The preview couldn’t start. Check the details below and try again.", "Превью не запустилось. Проверьте подробности ниже и попробуйте снова.");
-addError("preview.template_missing", "The preview player files are missing. Reinstall VN-Maker or build the player templates.", "Файлы плеера для превью отсутствуют. Переустановите VN-Maker или соберите шаблоны плеера.");
+addError("preview.start", "The preview couldn’t start because the story’s start scene is missing or can’t be opened. Open Project → Start scene and choose an existing scene.", "Превью не запустилось: стартовая сцена истории не найдена или не открывается. Откройте «Проект» → «Стартовая сцена» и выберите существующую сцену.");
+addError("preview.template_missing", "The preview player files are missing. Build the player templates or reinstall VN-Maker, then try again.", "Файлы плеера для превью отсутствуют. Соберите шаблоны плеера или переустановите VN-Maker и попробуйте снова.");
 addError("io.open", "The project folder couldn’t be opened. It may have been moved or deleted. Locate the folder again or open another project.", "Папку проекта не удалось открыть. Возможно, её перенесли или удалили. Укажите папку заново или откройте другой проект.");
 addError("io.save", "The project couldn’t be saved. Check that the project folder is writable and try again.", "Проект не удалось сохранить. Проверьте, доступна ли папка проекта для записи, и попробуйте снова.");
 addError("asset.import.not_kind", "This file doesn’t match the chosen asset type. Choose a file of the right type.", "Файл не подходит к выбранному типу ресурса. Выберите файл нужного типа.");
@@ -381,11 +384,26 @@ function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
 
 function actionFor(target: FixTarget | undefined, locale: PlainLocale): PresentedError["action"] {
   if (!target || target.kind === "none") return undefined;
-  const entry = TARGET_ACTIONS[target.kind];
   return {
-    label: locale === "ru" ? entry.ru : entry.en,
+    label: errorTargetLabel(target, locale),
     target,
   };
+}
+
+function errorTargetLabel(target: FixTarget, locale: PlainLocale): string {
+  if (target.kind === "export_target") {
+    if (target.action === "build_templates") {
+      return locale === "ru" ? "Собрать шаблоны" : "Build templates";
+    }
+    if (target.action === "reinstall") {
+      return locale === "ru" ? "Переустановить VN-Maker" : "Reinstall VN-Maker";
+    }
+  }
+  if (target.kind === "project_field" && target.field === "start_scene") {
+    return locale === "ru" ? "Открыть «Проект» → «Стартовая сцена»" : "Open Project → Start scene";
+  }
+  const entry = TARGET_ACTIONS[target.kind];
+  return locale === "ru" ? entry.ru : entry.en;
 }
 
 function issueAction(issue: Issue, locale: PlainLocale): PresentedError["action"] {
@@ -423,7 +441,11 @@ export function presentIssue(issue: Issue, locale: PlainLocale): PresentedError 
 
 /** Map a structured host/export/preview/io error to plain en/ru text. */
 export function presentError(error: AppError, locale: PlainLocale): PresentedError {
-  const params = error.params ?? {};
+  const params: Record<string, string> = { ...(error.params ?? {}) };
+  const count = Number(params.count);
+  if (error.code === "export.validation" && Number.isFinite(count) && count > 0) {
+    params.problems = tp("problems.count", count, {}, locale);
+  }
   const issueTemplate = error.code.includes(".") ? undefined : MESSAGES[error.code];
   const errorTemplate = ERROR_MESSAGES[error.code];
   const template = issueTemplate ?? errorTemplate;
@@ -439,17 +461,55 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
     ...(error.line != null ? { line: error.line } : {}),
     ...(error.column != null ? { column: error.column } : {}),
   };
+  const action =
+    error.code === "export.validation"
+      ? {
+          label: locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
+          target: error.target ?? ({ kind: "none", reason: "global" } as FixTarget),
+        }
+      : actionFor(error.target, locale);
   return {
     severity: error.severity ?? "error",
     code: error.code,
     message,
-    ...(actionFor(error.target, locale) ? { action: actionFor(error.target, locale) } : {}),
+    ...(action ? { action } : {}),
     details,
   };
 }
 
+/** Normalize a thrown Tauri/bridge/mock error into the structured presenter input. */
+export function toAppError(error: unknown): AppError {
+  if (typeof error === "string") {
+    return { code: "app.unknown", raw: error, message: error };
+  }
+  if (error instanceof Error) {
+    return { code: "app.unknown", raw: error.message, message: error.message };
+  }
+  if (error && typeof error === "object" && !Array.isArray(error)) {
+    const record = error as Record<string, unknown>;
+    const code = typeof record.code === "string" && record.code.trim() ? record.code : "app.unknown";
+    const params: Record<string, string> = {};
+    if (record.params && typeof record.params === "object" && !Array.isArray(record.params)) {
+      for (const [key, value] of Object.entries(record.params as Record<string, unknown>)) {
+        if (value !== undefined && value !== null) params[key] = String(value);
+      }
+    }
+    return {
+      code,
+      ...(Object.keys(params).length > 0 ? { params } : {}),
+      ...(record.target && typeof record.target === "object"
+        ? { target: record.target as FixTarget }
+        : {}),
+      ...(typeof record.raw === "string" ? { raw: record.raw } : {}),
+      ...(typeof record.path === "string" ? { path: record.path } : {}),
+      ...(typeof record.message === "string" ? { message: record.message } : {}),
+      ...(typeof record.severity === "string" ? { severity: record.severity as Severity } : {}),
+    };
+  }
+  return { code: "app.unknown" };
+}
+
 /** En/ru target labels and handler names are exported for P3 navigation. */
 export function targetActionLabel(target: FixTarget, locale: PlainLocale): string {
-  const entry = TARGET_ACTIONS[target.kind];
-  return locale === "ru" ? entry.ru : entry.en;
+  return errorTargetLabel(target, locale);
 }

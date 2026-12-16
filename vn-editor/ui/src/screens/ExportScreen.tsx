@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
 import { t, tp } from "../i18n";
-import { errorMessage } from "../errors";
+import { useI18n } from "../I18nProvider";
+import { presentError, toAppError, type AppError } from "../problems/present";
 import { useEditor } from "../store";
 
 const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
@@ -18,7 +19,8 @@ function formatSize(bytes: number): string {
 }
 
 export function ExportScreen() {
-  const { api, snapshot, addIssues, saveIfDirty } = useEditor();
+  const { api, snapshot, addIssues, saveIfDirty, setTab } = useEditor();
+  const { locale } = useI18n();
   const [targets, setTargets] = useState<TargetInfo[]>([]);
   const [font, setFont] = useState<FontStatus | null>(null);
   const [target, setTarget] = useState<TargetInfo["target"] | null>(null);
@@ -26,7 +28,7 @@ export function ExportScreen() {
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [report, setReport] = useState<ExportReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState(false);
 
@@ -43,7 +45,7 @@ export function ExportScreen() {
         setFont(status);
         setTarget(list.find((item) => item.available)?.target ?? list[0]?.target ?? null);
       } catch (cause) {
-        setError(errorMessage(cause));
+        setError(toAppError(cause));
       }
     })();
   }, [api]);
@@ -55,6 +57,24 @@ export function ExportScreen() {
   const staleTargets = targets
     .filter((item) => !item.available && item.target !== "macos")
     .map((item) => item.target);
+
+  const presented =
+    error && !(error instanceof Error) ? presentError(toAppError(error), locale) : null;
+  const plainError = error instanceof Error ? error.message : null;
+
+  async function runErrorAction(app: AppError) {
+    if (app.code === "export.validation") {
+      setTab("problems");
+      return;
+    }
+    if (
+      app.target?.kind === "export_target" &&
+      app.target.action === "build_templates" &&
+      canBuild
+    ) {
+      await buildTemplates();
+    }
+  }
 
   async function pickFolder() {
     const picked = await api.pickSaveFolder(t("export.pickFolder"));
@@ -73,7 +93,7 @@ export function ExportScreen() {
       setTargets(list);
       setTarget((current) => current ?? list.find((item) => item.available)?.target ?? null);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(toAppError(cause));
     } finally {
       setBuilding(false);
     }
@@ -98,7 +118,7 @@ export function ExportScreen() {
       addIssues(result.warnings);
       if (target === "web") void useEditor.getState().recordTutorialAction("export_web");
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause instanceof Error ? cause : toAppError(cause));
     } finally {
       setRunning(false);
     }
@@ -124,7 +144,15 @@ export function ExportScreen() {
               onChange={() => setTarget(item.target)}
             />
             <span>{t(LABELS[item.target])}</span>
-            {!item.available && <span className="muted"> — {item.reason}</span>}
+            {!item.available && (
+              <span className="muted">
+                {" "}
+                —{" "}
+                {item.problem
+                  ? presentError(item.problem, locale).message
+                  : item.reason}
+              </span>
+            )}
           </label>
         ))}
       </fieldset>
@@ -174,9 +202,32 @@ export function ExportScreen() {
         </ol>
       )}
 
-      {error && (
-        <div className="error" role="alert">
-          {error}
+      {error !== null && (
+        <div className="error" role="alert" data-testid="export-error">
+          <span>{presented ? presented.message : plainError ?? t("error.unknown")}</span>
+          {presented?.action && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => void runErrorAction(toAppError(error))}
+              >
+                {presented.action.label}
+              </button>
+            </>
+          )}
+          {presented && (presented.details.raw || presented.details.path) && (
+            <details className="error-details">
+              <summary>
+                {locale === "ru" ? "Подробности для сообщения об ошибке" : "Details for bug reports"}
+              </summary>
+              <code>{presented.details.code}</code>
+              {(presented.details.path || presented.details.raw) && (
+                <pre>{presented.details.raw ?? presented.details.path}</pre>
+              )}
+            </details>
+          )}
         </div>
       )}
 

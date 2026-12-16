@@ -1,4 +1,5 @@
 //! VN-Maker editor host: Tauri commands over `vn-core`.
+#![allow(clippy::result_large_err)]
 
 pub mod asset_protocol;
 pub mod assets;

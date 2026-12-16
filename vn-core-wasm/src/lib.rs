@@ -443,6 +443,18 @@ pub fn issue_code_manifest() -> String {
     serde_json::to_string(&vn_core::issues::issue_code_manifest()).unwrap_or_else(error_json)
 }
 
+/// Stable non-issue application error codes for the P4/P5 editor catalog guard.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn app_error_manifest() -> String {
+    serde_json::to_string(&vn_core::app_error::app_error_manifest()).unwrap_or_else(error_json)
+}
+
+/// Codes allowed to fall back to a `none` target when no concrete path exists.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn none_target_exceptions() -> String {
+    serde_json::to_string(vn_core::issues::NONE_TARGET_EXCEPTIONS).unwrap_or_else(error_json)
+}
+
 fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
     json!({
         "kind": resolved.kind,
@@ -805,12 +817,17 @@ mod tests {
         assert!(entries
             .iter()
             .all(|entry| entry["target_kind"].as_str().is_some()));
-        let none_codes: Vec<&str> = entries
+        assert!(none_target_exceptions().contains("missing_asset.runtime_warning"));
+        // Runtime warnings may fall back to `none`, but their primary target is asset.
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "missing_asset.runtime_warning" && entry["target_kind"] == "asset"
+        }));
+        let app: serde_json::Value = serde_json::from_str(&app_error_manifest()).unwrap();
+        assert!(app
+            .as_array()
+            .unwrap()
             .iter()
-            .filter(|entry| entry["target_kind"] == "none")
-            .filter_map(|entry| entry["code"].as_str())
-            .collect();
-        assert_eq!(none_codes, vec!["missing_asset.runtime_warning"]);
+            .any(|entry| entry["code"] == "export.outdated_template"));
         assert!(entries.iter().any(|entry| {
             entry["code"] == "theme_value.range"
                 && entry["kind"] == "theme_value"
