@@ -64,6 +64,7 @@ export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
   const path = useEditor((state) => state.path);
   const updateTheme = useEditor((state) => state.updateTheme);
+  const historyRevision = useEditor((state) => state.historyRevision);
   const requestedThemeField = useEditor((state) => state.requestedThemeField);
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
@@ -126,7 +127,7 @@ export function ThemeScreen() {
     const next = themeForEditing(useEditor.getState().snapshot?.theme ?? null);
     themeRef.current = next;
     setTheme(next);
-  }, [path]);
+  }, [path, historyRevision]);
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -538,7 +539,21 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
   }
 
   if (composite.kind === "padding") {
-    return <PaddingControl composite={composite} values={values} issues={ctx.issues} onChange={set} />;
+    const setPadding = (index: number, value: unknown, linked: boolean) => {
+      if (!linked) {
+        set(index, value);
+        return;
+      }
+      const current = (getPath(ctx.theme, composite.root) ?? {}) as Record<string, unknown>;
+      ctx.change(composite.root, {
+        ...current,
+        left: value,
+        top: value,
+        right: value,
+        bottom: value,
+      });
+    };
+    return <PaddingControl composite={composite} values={values} issues={ctx.issues} onChange={setPadding} />;
   }
 
   if (composite.kind === "colorOpacity") {
@@ -615,7 +630,7 @@ function PaddingControl({
   composite: Composite;
   values: unknown[];
   issues: Issue[];
-  onChange: (index: number, value: unknown) => void;
+  onChange: (index: number, value: unknown, linked: boolean) => void;
 }) {
   const [locked, setLocked] = useState(() => paddingLocked(values));
   const sides = ["left", "top", "right", "bottom"];
@@ -637,11 +652,7 @@ function PaddingControl({
                 type="number"
                 data-theme-subfield={composite.paths[index]}
                 value={Number(values[index] ?? 0)}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (locked) sides.forEach((_, other) => onChange(other, value));
-                  else onChange(index, value);
-                }}
+                onChange={(event) => onChange(index, Number(event.target.value), locked)}
               />
             </label>
           ))}

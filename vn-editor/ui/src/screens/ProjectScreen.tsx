@@ -51,12 +51,14 @@ export function ProjectScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [gameId, setGameId] = useState(snapshot?.project.meta.game_id ?? "");
   const [gameIdError, setGameIdError] = useState<string | null>(null);
+  const historyRevision = useEditor((state) => state.historyRevision);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
   );
   useEffect(() => {
     setGameId(snapshot?.project.meta.game_id ?? "");
-  }, [snapshot?.project.meta.game_id]);
+    setGameIdError(null);
+  }, [snapshot?.project.meta.game_id, historyRevision]);
 
   if (!snapshot) return null;
   const project = snapshot.project;

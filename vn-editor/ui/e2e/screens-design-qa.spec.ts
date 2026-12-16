@@ -54,17 +54,27 @@ test("linked padding writes all four sides in one tick", async ({ page }) => {
   const link = group.locator("label.checkbox input");
   if (!(await link.isChecked())) await link.check();
   const left = group.locator('[data-theme-subfield="dialogue.box.padding.left"]');
+  const readPadding = () =>
+    page.evaluate(() => {
+      const store = (
+        window as unknown as {
+          __VN_EDITOR_STORE__: { getState(): { snapshot: { theme: { dialogue: { box: { padding: Record<string, number> } } } } } };
+        }
+      ).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.theme.dialogue.box.padding;
+    });
+  const original = await readPadding();
   await left.fill("37");
   for (const side of ["left", "top", "right", "bottom"]) {
     await expect(group.locator(`[data-theme-subfield="dialogue.box.padding.${side}"]`)).toHaveValue("37");
   }
-  const padding = await page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __VN_EDITOR_STORE__: { getState(): { snapshot: { theme: { dialogue: { box: { padding: Record<string, number> } } } } } };
-      }
-    ).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.theme.dialogue.box.padding;
-  });
-  expect(padding).toEqual({ left: 37, top: 37, right: 37, bottom: 37 });
+  expect(await readPadding()).toEqual({ left: 37, top: 37, right: 37, bottom: 37 });
+  // One linked change is one undo step for all four sides.
+  await page.getByTestId("history-undo").click();
+  for (const side of ["left", "top", "right", "bottom"]) {
+    await expect(group.locator(`[data-theme-subfield="dialogue.box.padding.${side}"]`)).toHaveValue(String(original[side]));
+  }
+  expect(await readPadding()).toEqual(original);
+  await page.getByTestId("history-redo").click();
+  expect(await readPadding()).toEqual({ left: 37, top: 37, right: 37, bottom: 37 });
 });

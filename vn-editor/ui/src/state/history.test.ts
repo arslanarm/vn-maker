@@ -214,6 +214,39 @@ describe("History engine", () => {
     expect(structural.undo()).toBe(p0);
   });
 
+  it("coalesces the first character typed into a missing optional field as one step", () => {
+    const history = new History();
+    const start = slices(projectWith("Start"), { theme_version: 3 } as unknown as SnapshotSlices["theme"]);
+    const typedOne = {
+      ...start,
+      theme: { ...(start.theme as object), logo: "a" },
+    } as SnapshotSlices;
+    const typedTwo = {
+      ...typedOne,
+      theme: { ...(typedOne.theme as object), logo: "ab" },
+    } as SnapshotSlices;
+    history.push(start, typedOne, 0);
+    history.push(typedOne, typedTwo, 100);
+    expect(history.undo()).toBe(start);
+    expect(history.canUndo()).toBe(false);
+    expect(history.redo()).toBe(typedTwo);
+  });
+
+  it("drops a coalesced entry when typing is deleted back to the group start", () => {
+    const history = new History();
+    const start = slices(projectWith("Start"));
+    const earlier = setThemeColor(start, "#123456");
+    const typed = setText(earlier, "a");
+    const deleted = setText(typed, "");
+    history.push(start, earlier, 0);
+    history.push(earlier, typed, 1000);
+    history.push(typed, deleted, 1100);
+    // The empty typing group is gone; only the earlier theme edit remains.
+    expect(history.canUndo()).toBe(true);
+    expect(history.undo()).toBe(start);
+    expect(history.canUndo()).toBe(false);
+  });
+
   it("resets and caps history at 100 (oldest evicted)", () => {
     const history = new History();
     let state = slices(projectWith("Start"));

@@ -43,7 +43,8 @@ export function HotspotEditOverlay({
   const snapshot = useEditor((state) => state.snapshot);
   const stage = useRef<HTMLDivElement | null>(null);
   const drag = useRef<DragState | null>(null);
-  const undoStack = useRef<Step[]>([]);
+  const canUndo = useEditor((state) => state.canUndo);
+  const undo = useEditor((state) => state.undo);
   const [preview, setPreview] = useState<{ index: number; area: HotspotAreaData } | null>(null);
   const previewRef = useRef<{ index: number; area: HotspotAreaData } | null>(null);
   const suppressClick = useRef(false);
@@ -81,15 +82,7 @@ export function HotspotEditOverlay({
   const commit = (index: number, patch: Record<string, unknown>) => {
     const current = currentStep();
     if (!current) return;
-    undoStack.current.push(current);
-    if (undoStack.current.length > 100) undoStack.current.shift();
     useEditor.getState().updateStep(scene.id, stepIndex, updateHotspotInStep(current, listPrefix, index, patch));
-    updatePreview(null);
-  };
-  const undo = () => {
-    const previous = undoStack.current.pop();
-    if (!previous) return;
-    useEditor.getState().updateStep(scene.id, stepIndex, previous);
     updatePreview(null);
   };
 
@@ -100,10 +93,7 @@ export function HotspotEditOverlay({
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        undo();
-      } else if (event.key === "Enter" && tool === "polygon") {
+      if (event.key === "Enter" && tool === "polygon") {
         setTool("select");
       } else if (event.key === "Escape") {
         setTool("select");
@@ -274,7 +264,7 @@ export function HotspotEditOverlay({
     >
       {active && (
         <div className="hotspot-edit-controls hotspot-edit-control">
-          <button type="button" className="small" data-testid="hotspot-undo" disabled={undoStack.current.length === 0} onClick={undo}>
+          <button type="button" className="small" data-testid="hotspot-undo" disabled={!canUndo} onClick={() => { updatePreview(null); undo(); }}>
             ↶
           </button>
           {(tool === "sprite" || tool === "insert") && (
