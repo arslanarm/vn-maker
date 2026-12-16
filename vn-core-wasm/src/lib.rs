@@ -168,27 +168,32 @@ pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> St
     }
 }
 
-/// Resolve the editor's visual element registry for a theme and optional
-/// `screens.json` (`""`/`"null"` means no screens file). Returns a JSON array.
-#[wasm_bindgen::prelude::wasm_bindgen]
-pub fn visual_elements(theme_json: &str, screens_json: &str) -> String {
+fn parse_theme_and_screens(
+    theme_json: &str,
+    screens_json: &str,
+) -> Result<(theme::Theme, Option<Screens>), String> {
     let theme_text = theme_json.trim();
     let theme = if theme_text.is_empty() || theme_text == "null" {
         theme::Theme::default()
     } else {
-        match theme::Theme::from_json(theme_text) {
-            Ok(theme) => theme,
-            Err(error) => return error_json(error),
-        }
+        theme::Theme::from_json(theme_text).map_err(|error| error.to_string())?
     };
     let screens_text = screens_json.trim();
     let screens = if screens_text.is_empty() || screens_text == "null" {
         None
     } else {
-        match Screens::from_json(screens_text) {
-            Ok(screens) => Some(screens),
-            Err(error) => return error_json(error),
-        }
+        Some(Screens::from_json(screens_text).map_err(|error| error.to_string())?)
+    };
+    Ok((theme, screens))
+}
+
+/// Resolve the editor's visual element registry for a theme and optional
+/// `screens.json` (`""`/`"null"` means no screens file). Returns a JSON array.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn visual_elements(theme_json: &str, screens_json: &str) -> String {
+    let (theme, screens) = match parse_theme_and_screens(theme_json, screens_json) {
+        Ok(parsed) => parsed,
+        Err(error) => return error_json(error),
     };
     match serde_json::to_string(&vn_core::visual_elements::visual_elements(
         &theme,
@@ -202,23 +207,9 @@ pub fn visual_elements(theme_json: &str, screens_json: &str) -> String {
 /// Resolve one visual element by its stable id, or `"null"` when unknown.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn visual_element(element_id: &str, theme_json: &str, screens_json: &str) -> String {
-    let theme_text = theme_json.trim();
-    let theme = if theme_text.is_empty() || theme_text == "null" {
-        theme::Theme::default()
-    } else {
-        match theme::Theme::from_json(theme_text) {
-            Ok(theme) => theme,
-            Err(error) => return error_json(error),
-        }
-    };
-    let screens_text = screens_json.trim();
-    let screens = if screens_text.is_empty() || screens_text == "null" {
-        None
-    } else {
-        match Screens::from_json(screens_text) {
-            Ok(screens) => Some(screens),
-            Err(error) => return error_json(error),
-        }
+    let (theme, screens) = match parse_theme_and_screens(theme_json, screens_json) {
+        Ok(parsed) => parsed,
+        Err(error) => return error_json(error),
     };
     match vn_core::visual_elements::visual_element(element_id, &theme, screens.as_ref()) {
         Some(element) => match serde_json::to_string(&element) {

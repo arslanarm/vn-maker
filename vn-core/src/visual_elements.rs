@@ -8,6 +8,9 @@
 //! Tab-bar `position` (`options.tabs.position`, `help.tabs.position`,
 //! `extras.tabs.position`) is a `{x, y}` fraction of the screen content area
 //! (`0..1`), not theme units; it is exposed as an available move field when set.
+//! `screens_paths` use the editor's `screens.json` field paths (`splash[i].text`,
+//! `jukebox.tracks[i]`, `achievements[i]`, ...), with ids resolved to indices;
+//! collection-wide base records use the `name[]` pattern.
 
 use std::collections::BTreeSet;
 
@@ -90,6 +93,31 @@ fn element(
 }
 
 fn path_owns(owned: &str, path: &str) -> bool {
+    if let Some(index) = owned.find("[]") {
+        let prefix = &owned[..index];
+        let suffix = &owned[index + 2..];
+        let Some(after) = path.strip_prefix(prefix) else {
+            return false;
+        };
+        let Some(after) = after.strip_prefix('[') else {
+            return false;
+        };
+        let Some(close) = after.find(']') else {
+            return false;
+        };
+        if close == 0 || !after[..close].chars().all(|c| c.is_ascii_digit()) {
+            return false;
+        }
+        let rest = &after[close + 1..];
+        return if suffix.is_empty() {
+            rest.is_empty() || rest.starts_with('.') || rest.starts_with('[')
+        } else {
+            rest == suffix
+                || rest
+                    .strip_prefix(suffix)
+                    .is_some_and(|tail| tail.starts_with('.') || tail.starts_with('['))
+        };
+    }
     path == owned
         || path
             .strip_prefix(owned)
@@ -628,7 +656,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "splash",
         "text",
         &["splash.text", "splash.position"],
-        &["screens.splash"],
+        &["splash[]"],
         &[
             "splash.text.font",
             "splash.text.size",
@@ -786,8 +814,8 @@ pub fn base_elements() -> Vec<VisualElement> {
         &[
             "save_slots.thumbnail",
             "save_slots.layout",
-            "save_slots.columns",
-            "save_slots.rows",
+            "save_slots.grid.columns",
+            "save_slots.grid.rows",
             "save_slots.card.background",
             "save_slots.card.opacity",
             "save_slots.card.border.color",
@@ -795,8 +823,8 @@ pub fn base_elements() -> Vec<VisualElement> {
         ],
         vec![planned("save_slots.grid_positioning")],
         vec![
-            field("save_slots.columns"),
-            field("save_slots.rows"),
+            field("save_slots.grid.columns"),
+            field("save_slots.grid.rows"),
             field("save_slots.grid.gap_x"),
             field("save_slots.grid.gap_y"),
         ],
@@ -844,7 +872,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "help",
         "tabs",
         &["help.tabs"],
-        &["screens.help"],
+        &["help[]"],
         &[
             "help.tabs.orientation",
             "help.tabs.gap",
@@ -875,7 +903,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "help",
         "rows",
         &["help.row"],
-        &["screens.help"],
+        &["help[]"],
         &[
             "help.row.key_style.font",
             "help.row.key_style.color",
@@ -907,7 +935,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "extras",
         "tabs",
         &["extras.tabs"],
-        &["screens.extras_order"],
+        &["extras_order"],
         &[
             "extras.tabs.orientation",
             "extras.tabs.gap",
@@ -938,7 +966,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "extras",
         "jukebox",
         &["extras.jukebox"],
-        &["screens.jukebox"],
+        &["jukebox.tracks[]"],
         &[
             "extras.jukebox.transport_style.normal.color",
             "extras.jukebox.transport_style.text.color",
@@ -954,7 +982,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "extras",
         "achievements",
         &["extras.achievements"],
-        &["screens.achievements"],
+        &["achievements[]"],
         &[
             "extras.achievements.grid.columns",
             "extras.achievements.grid.rows",
@@ -978,7 +1006,7 @@ pub fn base_elements() -> Vec<VisualElement> {
         "extras",
         "credits",
         &["extras.credits"],
-        &["screens.credits"],
+        &["credits[]"],
         &[
             "extras.credits.heading_style.font",
             "extras.credits.heading_style.color",
@@ -1375,7 +1403,7 @@ pub fn chrome_elements(theme: &Theme) -> Vec<VisualElement> {
                 field("menus.chrome.close_button.position.x"),
                 field("menus.chrome.close_button.position.y"),
             ],
-            vec![planned("menus.chrome.close_button.width")],
+            vec![],
             "close_button_rect",
         ));
     }
@@ -1384,8 +1412,19 @@ pub fn chrome_elements(theme: &Theme) -> Vec<VisualElement> {
 
 /// Save slot cards keyed by index within one grid page.
 pub fn save_slot_elements(theme: &Theme) -> Vec<VisualElement> {
-    let columns = theme.save_slots.columns.max(1) as usize;
-    let rows = theme.save_slots.rows.max(1) as usize;
+    let grid = &theme.save_slots.grid;
+    let columns = if grid.columns > 0 {
+        grid.columns
+    } else {
+        theme.save_slots.columns
+    }
+    .max(1) as usize;
+    let rows = if grid.rows > 0 {
+        grid.rows
+    } else {
+        theme.save_slots.rows
+    }
+    .max(1) as usize;
     (0..columns * rows)
         .map(|index| {
             element(
@@ -1412,9 +1451,9 @@ pub fn save_slot_elements(theme: &Theme) -> Vec<VisualElement> {
 /// Content elements keyed by `screens.json` ids.
 pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
     let mut out = Vec::new();
-    for entry in &screens.splash {
+    for (index, entry) in screens.splash.iter().enumerate() {
         let id = entry.id.as_str();
-        let root = format!("screens.splash.{id}");
+        let root = format!("splash[{index}]");
         out.push(VisualElement {
             id: format!("splash.text.{id}"),
             screen: "splash".into(),
@@ -1427,9 +1466,9 @@ pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
             geometry: "splash_text_area".into(),
         });
     }
-    for section in &screens.help {
+    for (index, section) in screens.help.iter().enumerate() {
         let id = section.id.as_str();
-        let root = format!("screens.help.{id}");
+        let root = format!("help[{index}]");
         out.push(VisualElement {
             id: format!("help.section.{id}"),
             screen: "help".into(),
@@ -1442,9 +1481,9 @@ pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
             geometry: "help_geometry.tab".into(),
         });
     }
-    for page in &screens.credits {
+    for (index, page) in screens.credits.iter().enumerate() {
         let id = page.id.as_str();
-        let root = format!("screens.credits.{id}");
+        let root = format!("credits[{index}]");
         out.push(VisualElement {
             id: format!("extras.credits.{id}"),
             screen: "extras".into(),
@@ -1457,9 +1496,9 @@ pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
             geometry: "credits_geometry.page".into(),
         });
     }
-    for track in &screens.jukebox.tracks {
+    for (index, track) in screens.jukebox.tracks.iter().enumerate() {
         let id = track.id.as_str();
-        let root = format!("screens.jukebox.track.{id}");
+        let root = format!("jukebox.tracks[{index}]");
         out.push(VisualElement {
             id: format!("extras.jukebox.track.{id}"),
             screen: "extras".into(),
@@ -1476,9 +1515,9 @@ pub fn screen_id_elements(screens: &Screens) -> Vec<VisualElement> {
             geometry: "jukebox_geometry.track".into(),
         });
     }
-    for achievement in &screens.achievements {
+    for (index, achievement) in screens.achievements.iter().enumerate() {
         let id = achievement.id.as_str();
-        let root = format!("screens.achievement.{id}");
+        let root = format!("achievements[{index}]");
         out.push(VisualElement {
             id: format!("extras.achievement.{id}"),
             screen: "extras".into(),
@@ -1611,7 +1650,7 @@ pub fn visual_element(id: &str, theme: &Theme, screens: Option<&Screens>) -> Opt
 mod tests {
     use super::*;
     use crate::screens::Screens;
-    use crate::theme::ThemeFieldPaths;
+    use crate::theme::{ThemeFieldPaths, PROBE_THEME_JSON};
     use serde_json::Value;
     use std::collections::{BTreeSet, HashSet};
 
@@ -1621,6 +1660,10 @@ mod tests {
 
     fn demo_screens() -> Screens {
         Screens::from_json(include_str!("../../examples/demo/screens.json")).unwrap()
+    }
+
+    fn full_probe_theme() -> Theme {
+        Theme::from_json(PROBE_THEME_JSON).unwrap()
     }
 
     fn probe_theme() -> Theme {
@@ -1683,6 +1726,24 @@ mod tests {
             }
         }
         Some(current)
+    }
+
+    fn screens_path_resolves(value: &Value, path: &str) -> bool {
+        if let Some(index) = path.find("[]") {
+            let base = &path[..index];
+            let suffix = &path[index + 2..];
+            if let Some(found) = value_at(value, base) {
+                return suffix.is_empty() && found.is_array()
+                    || (found.is_array()
+                        && found.as_array().is_some_and(|items| {
+                            items.iter().all(|item| {
+                                value_at(item, suffix.trim_start_matches('.')).is_some()
+                            })
+                        }));
+            }
+            return false;
+        }
+        value_at(value, path).is_some()
     }
 
     fn assert_paths_resolve(label: &str, theme: &Theme, screens: Option<&Screens>) {
@@ -1821,6 +1882,110 @@ mod tests {
                 "fixture path `{path}` gained an owner; remove the allow-list entry"
             );
         }
+    }
+
+    #[test]
+    fn every_non_planned_theme_path_and_popover_resolves_on_probe() {
+        let theme = full_probe_theme();
+        let screens = demo_screens();
+        let theme_value = serde_json::to_value(&theme).unwrap();
+        let screens_value = serde_json::to_value(&screens).unwrap();
+        let mut elements = visual_elements(&theme, Some(&screens));
+        elements.extend(choice_elements(2));
+        elements.extend(menu_button_elements(1));
+        elements.push(hotspot_shape_element("x"));
+        for element in elements {
+            for path in &element.theme_paths {
+                assert!(
+                    value_at(&theme_value, path).is_some(),
+                    "{} theme_path `{path}` does not resolve on probe",
+                    element.id
+                );
+            }
+            for path in &element.popover {
+                if owns_theme_path(&element, path) {
+                    assert!(
+                        value_at(&theme_value, path).is_some(),
+                        "{} popover theme path `{path}` does not resolve on probe",
+                        element.id
+                    );
+                } else if owns_screens_path(&element, path) {
+                    assert!(
+                        value_at(&screens_value, path).is_some(),
+                        "{} popover screens path `{path}` does not resolve",
+                        element.id
+                    );
+                } else {
+                    panic!("{} popover path `{path}` has no owner", element.id);
+                }
+            }
+            for field in element
+                .move_fields
+                .iter()
+                .chain(element.resize_fields.iter())
+                .filter(|field| !field.planned)
+            {
+                assert!(
+                    value_at(&theme_value, &field.path).is_some(),
+                    "{} placement field `{}` does not resolve on probe",
+                    element.id,
+                    field.path
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_screens_path_resolves_on_demo_screens() {
+        let theme = demo_theme();
+        let screens = demo_screens();
+        let screens_value = serde_json::to_value(&screens).unwrap();
+        for element in visual_elements(&theme, Some(&screens)) {
+            for path in &element.screens_paths {
+                assert!(
+                    screens_path_resolves(&screens_value, path),
+                    "{} screens_path `{path}` does not resolve on demo screens",
+                    element.id
+                );
+            }
+            for path in element
+                .popover
+                .iter()
+                .filter(|path| owns_screens_path(&element, path))
+            {
+                assert!(
+                    value_at(&screens_value, path).is_some(),
+                    "{} screens popover `{path}` does not resolve on demo screens",
+                    element.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn save_slots_use_effective_grid_and_close_button_is_move_only() {
+        let mut theme = Theme::default();
+        theme.save_slots.columns = 1;
+        theme.save_slots.rows = 1;
+        theme.save_slots.grid.columns = 3;
+        theme.save_slots.grid.rows = 1;
+        assert_eq!(save_slot_elements(&theme).len(), 3);
+        theme.save_slots.grid.columns = 0;
+        theme.save_slots.grid.rows = 0;
+        theme.save_slots.columns = 2;
+        theme.save_slots.rows = 2;
+        assert_eq!(save_slot_elements(&theme).len(), 4);
+        let close = visual_element("menus.chrome.close_button", &probe_theme(), None).unwrap();
+        assert!(close.resize_fields.is_empty());
+        let slots = visual_element("save.slots", &probe_theme(), None).unwrap();
+        assert!(slots
+            .resize_fields
+            .iter()
+            .any(|field| field.path == "save_slots.grid.columns"));
+        assert!(!slots
+            .resize_fields
+            .iter()
+            .any(|field| field.path == "save_slots.columns"));
     }
 
     #[test]

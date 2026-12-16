@@ -2925,7 +2925,7 @@ pub struct ThemeFieldPaths {
     pub colors: Vec<String>,
 }
 
-const PROBE_THEME_JSON: &str = r##"{
+pub(crate) const PROBE_THEME_JSON: &str = r##"{
   "theme_version": 3,
   "screen": { "icon": "assets/probe.png" },
   "dialogue": {
@@ -2950,6 +2950,16 @@ const PROBE_THEME_JSON: &str = r##"{
       "pause": "assets/probe.png", "save": "assets/probe.png", "load": "assets/probe.png",
       "settings": "assets/probe.png", "backlog": "assets/probe.png"
     },
+    "slider": {
+      "knob_image": "assets/probe.png", "track_image": "assets/probe.png",
+      "fill_image": "assets/probe.png", "knob_hover_image": "assets/probe.png",
+      "knob_active_image": "assets/probe.png"
+    },
+    "checkbox": {
+      "off_image": "assets/probe.png", "on_image": "assets/probe.png",
+      "knob_off_image": "assets/probe.png", "knob_on_image": "assets/probe.png",
+      "knob_hover_image": "assets/probe.png"
+    },
     "chrome": {
       "decorations": [
         { "image": "assets/probe.png", "color": "#ffffff", "anchor": "center",
@@ -2962,14 +2972,21 @@ const PROBE_THEME_JSON: &str = r##"{
     }
   },
   "quick_bar": { "drawer": { "frame": { "image": "assets/probe.png" } } },
-  "options": {},
+  "save_slots": { "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png", "frame_slice": { "left": 0, "right": 0, "top": 0, "bottom": 0, "scale": 1 } } } },
+  "options": { "tabs": { "position": { "x": 0.5, "y": 0.5 } } },
+  "help": { "tabs": { "position": { "x": 0.5, "y": 0.5 } } },
   "extras": {
+    "tabs": { "position": { "x": 0.5, "y": 0.5 } },
     "divider": { "image": "assets/probe.png" },
     "achievements": { "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png" } } }
   },
   "hotspots": {
+    "highlight": { "fill": "#ffffff", "outline": "#ffffff", "glow": "#ffffff", "image": "assets/probe.png", "opacity": 0.4 },
+    "focus": { "fill": "#ffffff", "outline": "#ffffff", "glow": "#ffffff", "image": "assets/probe.png", "opacity": 0.4 },
     "hover_image": "assets/probe.png",
     "visited": { "tint": "#ffffff", "mark": "assets/probe.png" },
+    "tooltip": { "background": "#ffffff" },
+    "outline": { "fill": "#ffffff" },
     "nav_arrows": {
       "left": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
       "right": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
@@ -2995,6 +3012,7 @@ const PROBE_THEME_JSON: &str = r##"{
   },
   "inserts": {
     "styles": {
+      "default": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } },
       "plain": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } }
     }
   }
