@@ -132,9 +132,11 @@ describe("style gallery helpers", () => {
     const merged = await mergeStylePreset(preset, themeForEditing(null), []);
     expect(styleMissingAssetsFromIssues(merged.issues)).toContain("assets/images/missing.png");
     setCurrentLocale("en");
-    expect(styleIssueMessages(merged.issues).join(" ")).toContain("assets/images/missing.png");
+    expect(styleIssueMessages(merged.issues).join(" ")).toContain("A theme image or sound is missing");
+    expect(styleIssueMessages(merged.issues).join(" ")).not.toContain("assets/images/missing.png");
     setCurrentLocale("ru");
-    expect(styleIssueMessages(merged.issues).join(" ")).toContain("assets/images/missing.png");
+    expect(styleIssueMessages(merged.issues).join(" ")).toContain("не хватает изображения или звука темы");
+    expect(styleIssueMessages(merged.issues).join(" ")).not.toContain("assets/images/missing.png");
   });
 
   it("applies a merged preset as exactly one undo step in the editor store", async () => {

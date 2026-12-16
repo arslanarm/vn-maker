@@ -32,11 +32,11 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await input.fill("0");
   const inline = page.locator('[data-theme-issues="screen.base_width"]');
   await expect(inline).toBeVisible({ timeout: 5000 });
-  await expect(inline).toContainText(/base_width/);
+  await expect(inline).toContainText(/between 640 and 3840/);
   await expect(inline).not.toContainText("[object Object]");
 
   await page.locator(".rail").getByRole("button", { name: /^Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "screen.base_width" }).first().click();
+  await page.locator(".issue-row", { hasText: "between 640 and 3840" }).first().click();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   await expect(input).toBeFocused();
   await expect(inline).toBeVisible();
