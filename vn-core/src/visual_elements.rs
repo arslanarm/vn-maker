@@ -1,7 +1,7 @@
 //! Stable registry of visual elements selectable in the editor preview.
 //!
-//! The ids, owned theme/screens paths, curated popover subset, planned C
-//! placement fields and geometry key live here in one table shared by the
+//! The ids, owned theme/screens paths, curated popover subset, move/resize
+//! fields and geometry key live here in one table shared by the
 //! player query, the editor and tests. This module is pure metadata: it does
 //! not add theme fields or a format version.
 //!
@@ -21,14 +21,12 @@ use crate::screens::Screens;
 use crate::theme::{QuickAction, Theme, TitleAction, BUILTIN_OPTION_SETTINGS};
 use crate::Project;
 
-/// One C placement field. `planned` marks fields that only arrive with the
-/// optional theme v4 placement format (C-core); available fields exist today.
+/// One move/resize theme field owned by an element.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct VisualField {
     pub path: String,
-    pub planned: bool,
 }
 
 /// One selectable element record from `spec/editor-visual-customize` §1.
@@ -56,7 +54,6 @@ pub struct VisualElement {
 fn field(path: &str) -> VisualField {
     VisualField {
         path: path.to_string(),
-        planned: false,
     }
 }
 
@@ -1887,7 +1884,7 @@ mod tests {
     }
 
     #[test]
-    fn every_non_planned_theme_path_and_popover_resolves_on_probe() {
+    fn every_theme_path_and_popover_resolves_on_probe() {
         let theme = full_probe_theme();
         let screens = demo_screens();
         let theme_value = serde_json::to_value(&theme).unwrap();
@@ -1925,7 +1922,6 @@ mod tests {
                 .move_fields
                 .iter()
                 .chain(element.resize_fields.iter())
-                .filter(|field| !field.planned)
             {
                 assert!(
                     value_at(&theme_value, &field.path).is_some(),
