@@ -601,65 +601,43 @@ pub fn toast_layout(
     remaining: f64,
 ) -> ToastLayout {
     let toasts = &theme.toasts;
+    let area = layout.area;
     let slide = if reduce_motion {
         0.0
     } else {
         ((remaining - (TOAST_SECONDS - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
     };
-    let legacy = *toasts == vn_core::theme::ToastsStyle::default() && toasts.positioning.is_none();
-    if legacy {
-        let icon_w = if has_icon { 32.0 + 10.0 } else { 0.0 };
-        let width = content_w + icon_w;
-        let pad = 18.0;
-        let x = (layout.window_w - width) / 2.0 - pad;
-        let box_top = layout.window_h - BOX_HEIGHT - BOX_MARGIN;
-        let y = (box_top - 52.0).max(56.0) + slide;
-        let rect = Area {
-            x,
-            y: y - 26.0,
-            w: width + pad * 2.0,
-            h: 40.0,
-        };
-        return ToastLayout {
-            rect,
-            text_x: x + pad + icon_w,
-            text_baseline: y,
-            icon: has_icon.then_some(Area {
-                x: x + pad,
-                y: y - 22.0,
-                w: 32.0,
-                h: 32.0,
-            }),
-            font_size: 22,
-        };
-    }
+    // All toast geometry is in UiLayout / theme units, so it scales with
+    // native, stretch and fit (and stays readable in a small preview canvas).
     let pad = layout.h(toasts.padding.max(0.0));
-    let size = layout.h(toasts.size.max(1.0));
+    let size = layout.font_size(toasts.size.max(1.0)) as f32;
     let icon_size = layout.h(toasts.icon_size.max(0.0));
     let gap = layout.h(toasts.gap.max(0.0));
     let icon_w = if has_icon { icon_size + gap } else { 0.0 };
     let width = content_w + icon_w + pad * 2.0;
     let height = icon_size.max(size) + layout.h(8.0);
-    let rect = if let Some(positioning) = &toasts.positioning {
-        placed_rect(layout, positioning, width, height)
+    let box_top = area.y + area.h - layout.h(BOX_HEIGHT as f64) - layout.h(BOX_MARGIN as f64);
+    let default_baseline = (box_top - layout.h(52.0)).max(area.y + layout.h(56.0)) + slide;
+    let (rect, text_baseline) = if let Some(positioning) = &toasts.positioning {
+        let rect = placed_rect(layout, positioning, width, height);
+        (rect, rect.y + rect.h * 0.5 + size * 0.35)
     } else {
-        let area = layout.area;
         let x =
             (area.x + (area.w - width) * 0.5).clamp(area.x, (area.x + area.w - width).max(area.x));
-        let box_top = area.y + area.h - layout.h(BOX_HEIGHT as f64) - layout.h(BOX_MARGIN as f64);
-        let y = (box_top - layout.h(52.0)).max(area.y + layout.h(56.0)) + slide;
-        let y = y.clamp(area.y, (area.y + area.h - height).max(area.y));
-        Area {
+        let top = default_baseline - size - layout.h(4.0);
+        let y = top.clamp(area.y, (area.y + area.h - height).max(area.y));
+        let rect = Area {
             x,
             y,
             w: width,
             h: height,
-        }
+        };
+        (rect, rect.y + size + layout.h(4.0))
     };
     ToastLayout {
         rect,
         text_x: rect.x + pad + icon_w,
-        text_baseline: rect.y + rect.h * 0.5 + size * 0.35,
+        text_baseline,
         icon: has_icon.then_some(Area {
             x: rect.x + pad,
             y: rect.y + (rect.h - icon_size) * 0.5,
@@ -1282,6 +1260,57 @@ mod theme_layout_tests {
                 w: 300.0,
                 h: 64.0
             }
+        );
+
+        // Small native canvas (Tauri preview): theme units stay 1:1, the toast
+        // is clamped on screen instead of rendering at raw window coordinates.
+        theme.toasts = vn_core::theme::ToastsStyle::default();
+        theme.screen.scaling = Scaling::Native;
+        let small = UiLayout::new(&theme, 320.0, 180.0);
+        let tiny = toast_layout(&theme, &small, 100.0, true, true, 3.0);
+        assert_eq!(
+            tiny.rect,
+            Area {
+                x: 71.0,
+                y: 30.0,
+                w: 178.0,
+                h: 40.0
+            }
+        );
+        assert_eq!(tiny.text_baseline, 56.0);
+        assert_eq!(
+            tiny.icon,
+            Some(Area {
+                x: 89.0,
+                y: 34.0,
+                w: 32.0,
+                h: 32.0
+            })
+        );
+
+        // Fit scaling halves the default toast with the canvas (640×360).
+        theme.toasts = vn_core::theme::ToastsStyle::default();
+        theme.screen.scaling = Scaling::Fit;
+        let fit = UiLayout::new(&theme, 640.0, 360.0);
+        let fitted = toast_layout(&theme, &fit, 50.0, true, true, 3.0);
+        assert_eq!(
+            fitted.rect,
+            Area {
+                x: 275.5,
+                y: 184.0,
+                w: 89.0,
+                h: 20.0
+            }
+        );
+        assert_eq!(fitted.font_size, 11);
+        assert_eq!(
+            fitted.icon,
+            Some(Area {
+                x: 284.5,
+                y: 186.0,
+                w: 16.0,
+                h: 16.0
+            })
         );
     }
 }
