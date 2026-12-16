@@ -65,6 +65,7 @@ describe("mock tutorial API", () => {
     const afterStart = await mockApi.tutorialInfo("ru");
     expect(afterStart.locale_variant).toBe("en");
     expect(afterStart.working_project).toBe("tutorial");
+    expect((await mockApi.projectOpen("tutorial")).project.meta.title).toBe("Tutorial");
 
     const floor = { box_color: "#123456", quick_bar: { positioning: null, position: "bottom", align: "center", margin: 16 } };
     await mockApi.tutorialSetProgress(["change_line", "apply_style"], floor);

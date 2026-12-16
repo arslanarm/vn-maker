@@ -500,6 +500,7 @@ export const mockApi: EditorApi = {
     recent = recent.filter((entry) => entry.path !== path);
   },
   async projectOpen(path) {
+    if (path === TUTORIAL_PATH) return mockApi.tutorialStart();
     lastPath = path || DEMO_PATH;
     const override = storageGet(diskOverrideKey(lastPath));
     if (override) {
