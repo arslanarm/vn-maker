@@ -726,6 +726,31 @@ mod tests {
     }
 
     #[test]
+    fn shipped_tutorial_variants_provide_a_complete_baseline() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/tutorial");
+        for variant in TUTORIAL_VARIANTS {
+            let source = root.join(variant);
+            let baseline =
+                read_baseline(&source).unwrap_or_else(|error| panic!("{variant}: {error:?}"));
+            assert!(!baseline.change_line.text.trim().is_empty(), "{variant}");
+            assert_eq!(baseline.add_choice.options, 2, "{variant}");
+            assert!(
+                !baseline.swap_background.asset.trim().is_empty(),
+                "{variant}"
+            );
+            assert!(
+                baseline.change_box_colour.color.starts_with('#'),
+                "{variant}"
+            );
+            assert!(tree_hash(&source).unwrap().starts_with("fnv1a64:"));
+        }
+        let en = read_baseline(&root.join("en")).unwrap();
+        let ru = read_baseline(&root.join("ru")).unwrap();
+        assert_ne!(en.change_line.text, ru.change_line.text);
+        assert_eq!(en.swap_background.asset, ru.swap_background.asset);
+    }
+
+    #[test]
     fn example_copy_uses_temp_and_never_overwrites() {
         let (root, resource, data) = setup();
         let example = root.join("repo/examples/demo");
