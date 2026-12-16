@@ -1803,15 +1803,9 @@ pub fn service_bridge(
         // Lazy + cached: the bundle asset is read only when a visual query is
         // queued in a visual_edit preview, and only when the bundle entry's
         // content hash changes (same path with a replaced image reloads).
-        let entries = &bundle.manifest().entries;
         let logo_dims = cached_logo_dims(
             theme.title.logo.as_deref(),
-            |path| {
-                entries
-                    .binary_search_by(|entry| entry.path.as_str().cmp(path))
-                    .ok()
-                    .map(|index| entries[index].hash.clone())
-            },
+            |path| bundle.entry_hash(path).map(str::to_string),
             logo_cache,
             |path| {
                 bundle
@@ -2429,6 +2423,59 @@ mod tests {
         );
         assert_eq!(calls.get(), 3);
         assert!(cache.is_none());
+    }
+
+    #[test]
+    fn cached_logo_dims_loads_from_an_unsorted_bundle_manifest() {
+        use std::collections::BTreeMap;
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":1,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let logo = std::fs::read(root.join("assets/images/theme_panel.png")).unwrap();
+        let path = "assets/images/logo.png";
+        files.insert(path.to_string(), logo.clone());
+        let packed = vn_core::bundle::pack(&files).unwrap();
+        let mut manifest = vn_core::bundle::read_manifest(&packed).unwrap();
+        manifest.entries.reverse();
+        assert!(manifest
+            .entries
+            .windows(2)
+            .any(|pair| pair[0].path > pair[1].path));
+        let unsorted = vn_core::bundle::write_archive(&manifest, &files).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&unsorted).unwrap();
+        let mut cache = None;
+        let dims = cached_logo_dims(
+            Some(path),
+            |lookup| bundle.entry_hash(lookup).map(str::to_string),
+            &mut cache,
+            |lookup| {
+                bundle
+                    .asset(lookup)
+                    .ok()
+                    .flatten()
+                    .and_then(|bytes| image_dimensions(&bytes))
+            },
+        );
+        assert_eq!(dims, Some((384.0, 384.0)));
+        assert_eq!(
+            bundle.entry_hash(path),
+            Some(vn_core::bundle::content_hash(&logo).as_str())
+        );
+        // The loader is not called again for the same content hash.
+        let repeated = cached_logo_dims(
+            Some(path),
+            |lookup| bundle.entry_hash(lookup).map(str::to_string),
+            &mut cache,
+            |_| panic!("cached logo dims should not reload"),
+        );
+        assert_eq!(repeated, Some((384.0, 384.0)));
     }
 
     #[test]
