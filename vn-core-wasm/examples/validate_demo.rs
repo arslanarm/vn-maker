@@ -60,7 +60,7 @@ fn main() {
             ),
             Err(error) => println!(
                 "{}",
-                serde_json::to_string(&[theme::parse_error_issue(&error.to_string())]).unwrap()
+                serde_json::to_string(&[theme::parse_error_issue_for(&error)]).unwrap()
             ),
         },
         Err(_) => println!("[]"),

@@ -68,6 +68,7 @@ describe("Russian templates use structured params for every kind", () => {
           step: "3",
           field: "demo.field",
           chars: "demo-value",
+          ...(kind === "theme_value" ? { reason: "color", allowed: "#rgb or #rrggbb" } : {}),
         }),
       );
       expect(text, kind).not.toBe("English fallback");
