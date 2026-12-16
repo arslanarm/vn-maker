@@ -174,9 +174,8 @@ fn tutorial_variants_share_ids_and_assets_and_have_distinct_prose() {
     assert_eq!(step_ids(&en_project), step_ids(&ru_project));
     for (scene_id, en_scene) in &en_project.scenes {
         let ru_scene = ru_project.scene(scene_id).unwrap();
-        assert_eq!(
-            en_scene.title == ru_scene.title,
-            false,
+        assert_ne!(
+            en_scene.title, ru_scene.title,
             "{scene_id}: titles should be localized"
         );
         assert_eq!(en_scene.exit, ru_scene.exit, "{scene_id}: exit differs");
