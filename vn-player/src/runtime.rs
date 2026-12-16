@@ -26,7 +26,6 @@ use vn_core::theme::{
     DialogueMode, LayoutDirection, QuickAction, QuickButton, QuickMode, SaveLayout, Theme,
     Thumbnail, TitleAction,
 };
-use vn_core::{Position, PositionPreset};
 
 use crate::animation::{
     parse_manifest, AdvanceTracker, AnimationExt, AnimationsManifest, AtlasQueue, InstantPhase,
@@ -443,6 +442,9 @@ async fn run_loaded(
     let mut preview_ready_sent = false;
     #[cfg(target_arch = "wasm32")]
     let mut visual_logo_cache: Option<(String, Option<(f32, f32)>)> = None;
+    #[cfg(target_arch = "wasm32")]
+    let visual_asset_dims_cache: RefCell<HashMap<String, Option<(f32, f32)>>> =
+        RefCell::new(HashMap::new());
     let mut preview_drawer_opened = false;
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
@@ -1030,6 +1032,7 @@ async fn run_loaded(
                 (sw, sh),
                 &mut visual_logo_cache,
                 &measure_name,
+                &visual_asset_dims_cache,
             );
         }
         next_frame().await;
@@ -4757,6 +4760,7 @@ fn pump(
                 character,
                 expression,
                 position,
+                scale,
                 asset,
                 transition,
                 move_transition,
@@ -4767,6 +4771,7 @@ fn pump(
                     character,
                     expression,
                     position,
+                    scale,
                     asset,
                     &transition,
                     &move_transition,
@@ -5791,20 +5796,12 @@ fn sprite_anims_tick(dt_ms: f64, instant: bool) {
     });
 }
 
-fn position_x(position: vn_core::model::Position) -> f32 {
-    use vn_core::model::{Position, PositionPreset};
-    match position {
-        Position::Preset(PositionPreset::Left) => 0.18,
-        Position::Preset(PositionPreset::Center) => 0.5,
-        Position::Preset(PositionPreset::Right) => 0.82,
-        Position::Free { x } => x as f32,
-    }
-}
-
+#[allow(clippy::too_many_arguments)]
 fn sprite_show(
     character: String,
     expression: String,
     position: vn_core::model::Position,
+    scale: f64,
     asset: Option<String>,
     transition: &vn_core::transitions::ResolvedTransition,
     move_transition: &vn_core::transitions::ResolvedTransition,
@@ -5819,6 +5816,7 @@ fn sprite_show(
     let new_sprite = vn_core::story::SpriteState {
         expression: expression.clone(),
         position: position.clone(),
+        scale,
         asset,
     };
     if prev.is_none() {
@@ -5854,7 +5852,7 @@ fn sprite_show(
         return;
     };
     let expr_changed = prev.expression != expression;
-    let pos_changed = prev.position != position;
+    let pos_changed = prev.position != position || prev.scale != scale;
     LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
     last_order_set_top(&character);
     if !expr_changed && !pos_changed {
@@ -5871,12 +5869,14 @@ fn sprite_show(
     let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
 
     let primary = if pos_changed {
-        let old_x = position_x(prev.position);
-        let new_x = position_x(position);
+        let (old_x, old_y) = prev.position.point();
+        let (new_x, new_y) = position.point();
+        let old_scale = if prev.scale.is_finite() { prev.scale } else { 1.0 };
+        let new_scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
         let from = ElementState {
-            x: current.x + (old_x - new_x),
-            y: current.y,
-            scale: current.scale,
+            x: current.x + (old_x - new_x) as f32,
+            y: current.y + (old_y - new_y) as f32,
+            scale: current.scale * (old_scale / new_scale) as f32,
             alpha: current.alpha,
         };
         ElementTransition::start(
@@ -8110,30 +8110,20 @@ fn draw_sprites(
         });
         if let Some((texture, def, frame_index)) = anim {
             let (lw, lh) = def.logical_dimensions();
-            let height = sh * 0.8;
-            let scale = frame.scale.max(0.01);
-            let base_x_for = |draw_w: f32| match sprite.position {
-                Position::Preset(PositionPreset::Left) => sw * 0.18 - draw_w / 2.0,
-                Position::Preset(PositionPreset::Center) => sw * 0.5 - draw_w / 2.0,
-                Position::Preset(PositionPreset::Right) => sw * 0.82 - draw_w / 2.0,
-                Position::Free { x } => sw * x as f32 - draw_w / 2.0,
-            };
-            let zoom = camera.zoom;
             let screen_pos = |aspect: f32| {
-                let draw_w = height * aspect * scale;
-                let draw_h = height * scale;
-                let bx = base_x_for(draw_w) + frame.x * sw;
-                let by = sh * 0.92 - height / 2.0 - draw_h / 2.0 + frame.y * sh;
-                let wx = bx as f64 + (world_w - sw) as f64 * 0.5;
-                let wy = by as f64 + (world_h - sh) as f64 * 0.5;
-                let sx = sw as f64 * 0.5 + (wx - camera.x * world_w as f64) * zoom;
-                let sy = sh as f64 * 0.5 + (wy - camera.y * world_h as f64) * zoom;
-                (
-                    sx as f32,
-                    sy as f32,
-                    draw_w * zoom as f32,
-                    draw_h * zoom as f32,
-                )
+                let base = crate::layout::sprite_stage_rect(
+                    sw,
+                    sh,
+                    aspect,
+                    &sprite.position,
+                    sprite.scale,
+                );
+                let staged =
+                    crate::layout::sprite_frame_rect(base, frame.x, frame.y, frame.scale, sw, sh);
+                let rect = crate::layout::sprite_camera_rect(
+                    staged, sw, sh, world_w, world_h, camera,
+                );
+                (rect.x, rect.y, rect.w, rect.h)
             };
             let new_asset = sprite.asset.as_deref().unwrap_or_default();
             for layer in sprite_anim_layers(&id, new_asset, old_asset.as_deref(), &frame) {
@@ -8230,33 +8220,27 @@ fn draw_sprite_frame(
     let Some(asset) = &sprite.asset else {
         return;
     };
-    let height = sh * 0.8;
-    let x = match sprite.position {
-        Position::Preset(PositionPreset::Left) => sw * 0.18,
-        Position::Preset(PositionPreset::Center) => sw * 0.5,
-        Position::Preset(PositionPreset::Right) => sw * 0.82,
-        Position::Free { x } => sw * x as f32,
-    } + frame.x * sw;
-    let y = sh * 0.92 - height / 2.0 + frame.y * sh;
-    let world_x = x as f64 + (world_w - sw) as f64 * 0.5;
-    let world_y = y as f64 + (world_h - sh) as f64 * 0.5;
-    let zoom = camera.zoom;
-    let cx = sw as f64 * 0.5 + (world_x - camera.x * world_w as f64) * zoom;
-    let cy = sh as f64 * 0.5 + (world_y - camera.y * world_h as f64) * zoom;
     let draw_tex = |texture: &Texture2D, alpha: f32| {
-        let width = height * (texture.width() / texture.height()) * zoom as f32 * frame.scale;
-        let h = height * zoom as f32 * frame.scale;
+        let aspect = if texture.height() > 0.0 {
+            texture.width() / texture.height()
+        } else {
+            0.5
+        };
+        let base = crate::layout::sprite_stage_rect(sw, sh, aspect, &sprite.position, sprite.scale);
+        let staged =
+            crate::layout::sprite_frame_rect(base, frame.x, frame.y, frame.scale, sw, sh);
+        let rect = crate::layout::sprite_camera_rect(staged, sw, sh, world_w, world_h, camera);
         let mut tint = Color::new(1.0, 1.0, 1.0, 0.98 * alpha.clamp(0.0, 1.0));
         if alpha <= 0.001 {
             tint.a = 0.0;
         }
         draw_texture_ex(
             texture,
-            cx as f32 - width / 2.0 + shake_x as f32 * sw,
-            cy as f32 - h / 2.0 + shake_y as f32 * sh,
+            rect.x + shake_x as f32 * sw,
+            rect.y + shake_y as f32 * sh,
             tint,
             DrawTextureParams {
-                dest_size: Some(vec2(width, h)),
+                dest_size: Some(vec2(rect.w, rect.h)),
                 ..Default::default()
             },
         );
@@ -13146,6 +13130,7 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
 
 #[cfg(test)]
 mod tests {
+    use vn_core::{Position, PositionPreset};
     use super::*;
 
     #[test]
@@ -13201,6 +13186,7 @@ mod tests {
                 SpriteState {
                     expression: "neutral".into(),
                     position: Position::Preset(PositionPreset::Center),
+                    scale: 1.0,
                     asset: None,
                 },
             );
@@ -14372,6 +14358,7 @@ mod tests {
         vn_core::story::SpriteState {
             expression: expression.to_string(),
             position,
+            scale: 1.0,
             asset: Some(format!("assets/images/{expression}.png")),
         }
     }
@@ -14391,6 +14378,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Right),
+            1.0,
             None,
             &eres(TransitionKind::Fade, 100.0),
             &move_tr,
@@ -14405,6 +14393,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Left),
+            1.0,
             None,
             &eres(TransitionKind::Fade, 100.0),
             &move_tr,
@@ -14416,6 +14405,41 @@ mod tests {
         let current = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().current());
         // old x offset relative to Right plus (right_x - left_x) = -0.16 + 0.64
         assert!((current.x - 0.48).abs() < 1e-4, "new start x={}", current.x);
+    }
+
+    #[test]
+    fn sprite_move_interpolates_free_xy_and_scale() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(
+                "anna".into(),
+                visible_sprite("neutral", Position::Preset(PositionPreset::Center)),
+            )
+        });
+        let move_tr = eres(TransitionKind::Slide, 1000.0);
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Point { x: 0.7, y: 0.55 },
+            1.5,
+            None,
+            &eres(TransitionKind::Fade, 100.0),
+            &move_tr,
+            &eres(TransitionKind::Dissolve, 200.0),
+            false,
+        );
+        sprite_anims_tick(500.0, false);
+        let mid = SPRITE_ANIMS.with(|c| c.borrow().get("anna").unwrap().current());
+        // Anchor moves from center (0.5, 0.92) to (0.7, 0.55); scale from 1.0
+        // to 1.5 via the relative frame scale 1.0/1.5 * new base 1.5.
+        assert!((mid.x - (-0.1)).abs() < 1e-4, "mid x={}", mid.x);
+        assert!((mid.y - 0.185).abs() < 1e-4, "mid y={}", mid.y);
+        assert!((mid.scale - 0.833_333).abs() < 1e-4, "mid scale={}", mid.scale);
+        assert!(((1.5 * mid.scale) - 1.25).abs() < 1e-4, "absolute mid scale");
+        sprite_anims_tick(500.0, false);
+        let done = SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna"));
+        assert!(!done, "move transition finished");
     }
 
     #[test]
@@ -14432,6 +14456,7 @@ mod tests {
             "anna".into(),
             "smile".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             Some("assets/images/smile.png".into()),
             &eres(TransitionKind::Fade, 100.0),
             &eres(TransitionKind::Slide, 200.0),
@@ -14458,6 +14483,7 @@ mod tests {
             "anna".into(),
             "smile".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             Some("assets/images/smile.png".into()),
             &eres(TransitionKind::Fade, 900.0),
             &eres(TransitionKind::Slide, 900.0),
@@ -14479,6 +14505,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             None,
             &tr,
             &tr,
@@ -14497,6 +14524,7 @@ mod tests {
             "mira".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Right),
+            1.0,
             None,
             &tr,
             &tr,
@@ -14518,6 +14546,7 @@ mod tests {
             "anna".into(),
             "smile".into(),
             Position::Preset(PositionPreset::Left),
+            1.0,
             None,
             &nonblocking,
             &nonblocking,
@@ -14534,6 +14563,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             None,
             &tr,
             &tr,
@@ -14658,6 +14688,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             None,
             &fade,
             &slide,
@@ -14671,6 +14702,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Left),
+            1.0,
             None,
             &fade,
             &slide,
@@ -14729,6 +14761,7 @@ mod tests {
             "anna".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             None,
             &zoom,
             &zoom,
@@ -14784,6 +14817,7 @@ mod tests {
             "mira".into(),
             "neutral".into(),
             Position::Preset(PositionPreset::Center),
+            1.0,
             None,
             &plain,
             &plain,

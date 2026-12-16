@@ -791,6 +791,115 @@ pub fn drawer_item_hit(geometry: &DrawerGeometry, x: f32, y: f32) -> Option<usiz
         .position(|area| point_in_area(area, x, y))
 }
 
+/// Resolved, defensively clamped character placement: `(x, y, scale)` in
+/// stage fractions / uniform scale.
+pub fn character_placement(position: &vn_core::model::Position, scale: f64) -> (f32, f32, f32) {
+    use vn_core::model::{
+        DEFAULT_SPRITE_SCALE, DEFAULT_SPRITE_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN,
+        SPRITE_X_MAX, SPRITE_X_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN,
+    };
+    let (x, y) = position.point();
+    let x = if x.is_finite() {
+        x.clamp(SPRITE_X_MIN, SPRITE_X_MAX)
+    } else {
+        0.5
+    };
+    let y = if y.is_finite() {
+        y.clamp(SPRITE_Y_MIN, SPRITE_Y_MAX)
+    } else {
+        DEFAULT_SPRITE_Y
+    };
+    let scale = if scale.is_finite() {
+        scale.clamp(SPRITE_SCALE_MIN, SPRITE_SCALE_MAX)
+    } else {
+        DEFAULT_SPRITE_SCALE
+    };
+    (x as f32, y as f32, scale as f32)
+}
+
+/// Stage-space sprite rectangle: bottom-centre (feet) anchor at
+/// `(x * stage_w, y * stage_h)`, height `0.8 * stage_h * scale`, width from the
+/// image (or animation logical) aspect ratio. Shared by drawing, hotspot
+/// sprite targets and `visual_query`.
+pub fn sprite_stage_rect(
+    stage_w: f32,
+    stage_h: f32,
+    aspect: f32,
+    position: &vn_core::model::Position,
+    scale: f64,
+) -> Area {
+    let (x, y, scale) = character_placement(position, scale);
+    let h = stage_h * 0.8 * scale;
+    let aspect = if aspect.is_finite() && aspect > 0.0 {
+        aspect
+    } else {
+        0.5
+    };
+    let w = h * aspect;
+    Area {
+        x: x * stage_w - w * 0.5,
+        y: y * stage_h - h,
+        w,
+        h,
+    }
+}
+
+/// Apply an element transition frame to a stage-space sprite rect: offsets are
+/// fractions of the stage, `frame_scale` multiplies around the current centre
+/// (matching the pre-v8 runtime transition geometry).
+pub fn sprite_frame_rect(
+    base: Area,
+    frame_x: f32,
+    frame_y: f32,
+    frame_scale: f32,
+    stage_w: f32,
+    stage_h: f32,
+) -> Area {
+    let cx = base.x + base.w * 0.5 + frame_x * stage_w;
+    let cy = base.y + base.h * 0.5 + frame_y * stage_h;
+    let scale = if frame_scale.is_finite() {
+        frame_scale.max(0.01)
+    } else {
+        1.0
+    };
+    let w = base.w * scale;
+    let h = base.h * scale;
+    Area {
+        x: cx - w * 0.5,
+        y: cy - h * 0.5,
+        w,
+        h,
+    }
+}
+
+/// Camera transform for a stage-space sprite rect: move into the cover-scaled
+/// background world, zoom around the requested camera focus, and keep the
+/// rect centre fixed while scaling (the same transform as background/sprites).
+pub fn sprite_camera_rect(
+    rect: Area,
+    stage_w: f32,
+    stage_h: f32,
+    world_w: f32,
+    world_h: f32,
+    camera: vn_core::story::CameraState,
+) -> Area {
+    let cx = rect.x + rect.w * 0.5;
+    let cy = rect.y + rect.h * 0.5;
+    let wx = cx as f64 + (world_w - stage_w) as f64 * 0.5;
+    let wy = cy as f64 + (world_h - stage_h) as f64 * 0.5;
+    let zoom = camera.zoom;
+    let sx = stage_w as f64 * 0.5 + (wx - camera.x * world_w as f64) * zoom;
+    let sy = stage_h as f64 * 0.5 + (wy - camera.y * world_h as f64) * zoom;
+    let w = rect.w * zoom as f32;
+    let h = rect.h * zoom as f32;
+    Area {
+        x: sx as f32 - w * 0.5,
+        y: sy as f32 - h * 0.5,
+        w,
+        h,
+    }
+}
+
 /// Measured metrics of the speaker name in screen pixels: the advance width
 /// used for layout, and the font's ascent/descent around the draw baseline.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1682,4 +1791,74 @@ mod theme_layout_tests {
             }
         }
     }
+    #[test]
+    fn character_sprite_geometry_matches_legacy_slots_and_supports_close_ups() {
+        use vn_core::{Position, PositionPreset};
+        let (sw, sh) = (1280.0_f32, 720.0_f32);
+        let aspect = 0.5_f32;
+        let center = sprite_stage_rect(sw, sh, aspect, &Position::Preset(PositionPreset::Center), 1.0);
+        // Pixel-identical to the pre-v8 center slot: height 0.8*h, feet at 0.92*h.
+        assert!((center.h - 576.0).abs() < 0.001);
+        assert!((center.w - 288.0).abs() < 0.001);
+        assert!((center.y - 86.4).abs() < 0.001);
+        assert!((center.x - 496.0).abs() < 0.001);
+        let left = sprite_stage_rect(sw, sh, aspect, &Position::Preset(PositionPreset::Left), 1.0);
+        let right = sprite_stage_rect(sw, sh, aspect, &Position::Preset(PositionPreset::Right), 1.0);
+        assert!((left.x - (1280.0 * 0.18 - 144.0)).abs() < 0.001);
+        assert!((right.x - (1280.0 * 0.82 - 144.0)).abs() < 0.001);
+        let free_x = sprite_stage_rect(sw, sh, aspect, &Position::Free { x: 0.3 }, 1.0);
+        assert!((free_x.x - (1280.0 * 0.3 - 144.0)).abs() < 0.001);
+        assert!((free_x.y - 86.4).abs() < 0.001);
+
+        // Free x/y and scale: bottom-centre anchor and uniform scaling.
+        let moved = sprite_stage_rect(
+            sw,
+            sh,
+            aspect,
+            &Position::Point { x: 0.35, y: 0.55 },
+            1.5,
+        );
+        assert!((moved.h - 720.0 * 0.8 * 1.5).abs() < 0.001);
+        assert!((moved.w - moved.h * aspect).abs() < 0.001);
+        assert!((moved.x + moved.w * 0.5 - 1280.0 * 0.35).abs() < 0.001);
+        assert!((moved.y + moved.h - 720.0 * 0.55).abs() < 0.001);
+
+        // Close-up: feet dropped below the frame (y=2.2, scale=2.5) keeps the
+        // upper part of the character visible on stage.
+        let close_up = sprite_stage_rect(
+            sw,
+            sh,
+            aspect,
+            &Position::Point { x: 0.5, y: 2.2 },
+            2.5,
+        );
+        assert!((close_up.h - 1440.0).abs() < 0.001);
+        assert!((close_up.y - 144.0).abs() < 0.001);
+        assert!(close_up.y >= 0.0 && close_up.y < sh, "upper part must be visible");
+        assert!(close_up.y + close_up.h > sh, "feet are below the stage");
+        let visible_top = close_up.y.max(0.0);
+        let visible_bottom = (close_up.y + close_up.h).min(sh);
+        assert!(visible_bottom - visible_top > 400.0);
+
+        // x past the edges and defensive runtime clamping of invalid values.
+        let off_left = sprite_stage_rect(sw, sh, aspect, &Position::Point { x: -0.5, y: 0.92 }, 1.0);
+        assert!((off_left.x + off_left.w * 0.5 - (-640.0)).abs() < 0.001);
+        let clamped = character_placement(
+            &Position::Point { x: 9.0, y: 9.0 },
+            99.0,
+        );
+        assert_eq!(clamped, (1.5, 3.0, 4.0));
+        let clamped_low = character_placement(&Position::Point { x: -9.0, y: -9.0 }, 0.0);
+        assert_eq!(clamped_low, (-0.5, 0.0, 0.1));
+
+        // Transition frame and camera transform stay centered and zoom together.
+        let staged = sprite_frame_rect(center, -0.1, 0.05, 1.25, sw, sh);
+        assert!((staged.w - center.w * 1.25).abs() < 0.001);
+        assert!((staged.y + staged.h * 0.5 - (center.y + center.h * 0.5 + 36.0)).abs() < 0.001);
+        let camera = vn_core::story::CameraState { zoom: 1.5, x: 0.5, y: 0.5 };
+        let zoomed = sprite_camera_rect(center, sw, sh, sw, sh, camera);
+        assert!((zoomed.w - center.w * 1.5).abs() < 0.001);
+        assert!((zoomed.x + zoomed.w * 0.5 - (center.x + center.w * 0.5)).abs() < 0.001);
+    }
+
 }

@@ -332,7 +332,7 @@ fn push(
         .as_ref()
         .map(|e| e.kind.clone())
         .unwrap_or_else(|| id.split('.').skip(1).collect::<Vec<_>>().join("."));
-    let source = if id.starts_with("game.hotspots.shape.") {
+    let source = if id.starts_with("game.hotspots.shape.") || id.starts_with("game.sprite.") {
         "scene"
     } else if element
         .as_ref()
@@ -722,6 +722,7 @@ fn game_screen(
     layout: &UiLayout,
     state: &str,
     measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
+    asset_dims: Option<&dyn Fn(&str) -> Option<(f32, f32)>>,
 ) {
     let screen = "game";
     let game_state = match state {
@@ -735,6 +736,58 @@ fn game_screen(
     };
     let setup = crate::preview_states::setup_for_state(project, game_state).ok();
     let state_name = game_state.id();
+    if let Some(setup) = setup.as_ref() {
+        let visual = &setup.state.visual;
+        let sw = layout.window_w.max(1.0);
+        let sh = layout.window_h.max(1.0);
+        let (bg_w, bg_h) = visual
+            .background
+            .as_deref()
+            .and_then(|path| asset_dims.and_then(|dims| dims(path)))
+            .unwrap_or((sw, sh));
+        let (world_w, world_h) =
+            crate::hotspots::cover_world(bg_w as f64, bg_h as f64, sw as f64, sh as f64);
+        let camera = crate::camera::clamp_to_view(
+            visual.camera,
+            bg_w as f64,
+            bg_h as f64,
+            sw as f64,
+            sh as f64,
+        );
+        for (character, sprite) in visual.sprites_in_draw_order() {
+            let aspect = sprite
+                .asset
+                .as_deref()
+                .and_then(|path| asset_dims.and_then(|dims| dims(path)))
+                .map(|(w, h)| if h > 0.0 { w / h } else { 0.5 })
+                .unwrap_or(0.5);
+            let base = crate::layout::sprite_stage_rect(
+                sw,
+                sh,
+                aspect,
+                &sprite.position,
+                sprite.scale,
+            );
+            let rect = crate::layout::sprite_camera_rect(
+                base,
+                sw,
+                sh,
+                world_w as f32,
+                world_h as f32,
+                camera,
+            );
+            push(
+                out,
+                &format!("game.sprite.{character}"),
+                rect,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+        }
+    }
     let mut speaker = false;
     let mut speaker_name: Option<String> = None;
     let mut line_len = 0usize;
@@ -1556,7 +1609,7 @@ pub fn visual_query(
     logo_dims: Option<(f32, f32)>,
 ) -> VisualSnapshot {
     visual_query_with_name_measure(
-        theme, project, screens, screen, state, viewport, op, x, y, logo_dims, None,
+        theme, project, screens, screen, state, viewport, op, x, y, logo_dims, None, None,
     )
 }
 
@@ -1576,6 +1629,7 @@ pub fn visual_query_with_name_measure(
     y: Option<f32>,
     logo_dims: Option<(f32, f32)>,
     measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
+    asset_dims: Option<&dyn Fn(&str) -> Option<(f32, f32)>>,
 ) -> VisualSnapshot {
     let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
     let normalized_screen = match screen {
@@ -1603,6 +1657,7 @@ pub fn visual_query_with_name_measure(
             &layout,
             state,
             measure_name,
+            asset_dims,
         ),
         "pause" => {
             game_screen(
@@ -1613,6 +1668,7 @@ pub fn visual_query_with_name_measure(
                 &layout,
                 "normal",
                 measure_name,
+                asset_dims,
             );
             let count = if crate::runtime::screens_ui::extras_available(screens) {
                 7 + usize::from(crate::runtime::screens_ui::help_available(screens))
@@ -1638,6 +1694,7 @@ pub fn visual_query_with_name_measure(
                 &layout,
                 "normal",
                 measure_name,
+                asset_dims,
             );
             menus_screen(
                 &mut elements,
@@ -1794,11 +1851,24 @@ pub fn service_bridge(
     viewport: (f32, f32),
     logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
     measure_name: &dyn Fn(&str) -> NameMetrics,
+    asset_dims_cache: &std::cell::RefCell<std::collections::HashMap<String, Option<(f32, f32)>>>,
 ) {
     if !crate::preview::visual_edit_enabled() {
         return;
     }
     let screens = bundle.screens();
+    let asset_dims = |path: &str| -> Option<(f32, f32)> {
+        if let Some(cached) = asset_dims_cache.borrow().get(path) {
+            return *cached;
+        }
+        let dims = bundle
+            .asset(path)
+            .ok()
+            .flatten()
+            .and_then(|bytes| image_dimensions(&bytes));
+        asset_dims_cache.borrow_mut().insert(path.to_string(), dims);
+        dims
+    };
     while let Some(payload) = crate::preview::take_visual_request() {
         // Lazy + cached: the bundle asset is read only when a visual query is
         // queued in a visual_edit preview, and only when the bundle entry's
@@ -1861,6 +1931,7 @@ pub fn service_bridge(
                 Some(-1.0),
                 logo_dims,
                 Some(measure_name),
+                Some(&asset_dims),
             );
             let json = visual_response_json(theme, &snap, seq, op_text, revision());
             crate::preview::emit_visual_result(&json);
@@ -1878,6 +1949,7 @@ pub fn service_bridge(
             point.map(|(_, y)| y),
             logo_dims,
             Some(measure_name),
+            Some(&asset_dims),
         );
         let json = visual_response_json(theme, &snap, seq, op_text, revision());
         crate::preview::emit_visual_result(&json);
@@ -2798,6 +2870,7 @@ mod tests {
                 None,
                 None,
                 Some(&measure),
+                None,
             );
             let queried = snap
                 .elements
@@ -2835,6 +2908,7 @@ mod tests {
                 None,
                 None,
                 Some(&huge),
+                None,
             );
             let wide_rect = wide
                 .elements
@@ -2855,4 +2929,82 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn game_sprite_query_rect_uses_shared_placement_and_camera_geometry() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let project = demo_project();
+        let screens = demo_screens();
+        let theme = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        let setup =
+            crate::preview_states::setup_for_state(&project, PreviewGameState::Normal).unwrap();
+        let sprites = setup.state.visual.sprites_in_draw_order();
+        assert!(!sprites.is_empty(), "demo normal preview has a visible sprite");
+        let dims = |path: &str| -> Option<(f32, f32)> {
+            let bytes = std::fs::read(root.join(path)).ok()?;
+            image_dimensions(&bytes)
+        };
+        for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
+            let snap = visual_query_with_name_measure(
+                &theme,
+                &project,
+                Some(&screens),
+                "game",
+                "normal",
+                viewport,
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+                None,
+                Some(&dims),
+            );
+            let (bg_w, bg_h) = setup
+                .state
+                .visual
+                .background
+                .as_deref()
+                .and_then(dims)
+                .unwrap_or((viewport.0, viewport.1));
+            let (world_w, world_h) = crate::hotspots::cover_world(
+                bg_w as f64,
+                bg_h as f64,
+                viewport.0 as f64,
+                viewport.1 as f64,
+            );
+            let camera = crate::camera::clamp_to_view(
+                setup.state.visual.camera,
+                bg_w as f64,
+                bg_h as f64,
+                viewport.0 as f64,
+                viewport.1 as f64,
+            );
+            for (id, sprite) in &sprites {
+                let asset = sprite.asset.as_deref().unwrap();
+                let (iw, ih) = dims(asset).unwrap();
+                let base = crate::layout::sprite_stage_rect(
+                    viewport.0,
+                    viewport.1,
+                    iw / ih,
+                    &sprite.position,
+                    sprite.scale,
+                );
+                let expected = crate::layout::sprite_camera_rect(
+                    base,
+                    viewport.0,
+                    viewport.1,
+                    world_w as f32,
+                    world_h as f32,
+                    camera,
+                );
+                let queried = snap
+                    .elements
+                    .iter()
+                    .find(|e| e.id == format!("game.sprite.{id}"))
+                    .unwrap_or_else(|| panic!("missing game.sprite.{id}"))
+                    .rect;
+                assert_eq!(queried, expected, "sprite {id} viewport {viewport:?}");
+            }
+        }
+    }
+
 }
