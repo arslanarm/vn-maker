@@ -39,6 +39,7 @@ pub enum Event {
         character: String,
         expression: String,
         position: Position,
+        scale: f64,
         /// Resolved image path from the character library, if known.
         asset: Option<String>,
         transition: crate::transitions::ResolvedTransition,
@@ -306,6 +307,11 @@ pub struct BacklogLine {
 pub struct SpriteState {
     pub expression: String,
     pub position: Position,
+    #[serde(
+        default = "crate::model::default_sprite_scale",
+        skip_serializing_if = "crate::model::is_default_sprite_scale"
+    )]
+    pub scale: f64,
     #[serde(default)]
     pub asset: Option<String>,
 }
@@ -981,6 +987,7 @@ impl<'a> Story<'a> {
                         character,
                         expression,
                         position,
+                        scale,
                         transition: show_transition,
                         move_transition,
                         expression_transition,
@@ -994,6 +1001,7 @@ impl<'a> Story<'a> {
                             SpriteState {
                                 expression: expression.clone(),
                                 position: position.clone(),
+                                scale: *scale,
                                 asset: asset.clone(),
                             },
                         );
@@ -1002,6 +1010,7 @@ impl<'a> Story<'a> {
                             character: character.clone(),
                             expression: expression.clone(),
                             position: position.clone(),
+                            scale: *scale,
                             asset,
                             transition: crate::transitions::resolve(
                                 &[show_transition.as_ref()],
@@ -2421,6 +2430,7 @@ mod tests {
         let sprite = |expression: &str| SpriteState {
             expression: expression.into(),
             position: Position::Free { x: 0.5 },
+            scale: 1.0,
             asset: None,
         };
         visual.show_sprite("anna", sprite("neutral"));
@@ -2458,6 +2468,7 @@ mod tests {
         let sprite = |expression: &str, x: f64| SpriteState {
             expression: expression.into(),
             position: Position::Free { x },
+            scale: 1.0,
             asset: None,
         };
         let ids = |visual: &VisualState| -> Vec<String> {

@@ -922,26 +922,28 @@ pub(crate) fn sprite_rect(
         .as_deref()
         .and_then(|a| asset_dims(bundle, textures, a))
         .unwrap_or((1.0, 2.0));
-    let height = sh * 0.8;
-    let width = height * (tw as f64 / th.max(1.0) as f64);
-    let bx = match sprite.position {
-        Position::Preset(PositionPreset::Left) => sw * 0.18 - width / 2.0,
-        Position::Preset(PositionPreset::Center) => sw * 0.5 - width / 2.0,
-        Position::Preset(PositionPreset::Right) => sw * 0.82 - width / 2.0,
-        Position::Free { x } => sw * x as f64 - width / 2.0,
-    };
-    let by = sh * 0.92 - height;
-    let wx = bx + (world_w - sw) * 0.5;
-    let wy = by + (world_h - sh) * 0.5;
-    let zoom = camera.zoom;
-    let sx = sw * 0.5 + (wx - camera.x * world_w) * zoom;
-    let sy = sh * 0.5 + (wy - camera.y * world_h) * zoom;
     let _ = theme;
+    let aspect = tw as f32 / th.max(1.0) as f32;
+    let base = crate::layout::sprite_stage_rect(
+        sw as f32,
+        sh as f32,
+        aspect,
+        &sprite.position,
+        sprite.scale,
+    );
+    let rect = crate::layout::sprite_camera_rect(
+        base,
+        sw as f32,
+        sh as f32,
+        world_w as f32,
+        world_h as f32,
+        camera,
+    );
     Some(Rect {
-        x: sx,
-        y: sy,
-        w: width * zoom,
-        h: height * zoom,
+        x: rect.x as f64,
+        y: rect.y as f64,
+        w: rect.w as f64,
+        h: rect.h as f64,
     })
 }
 

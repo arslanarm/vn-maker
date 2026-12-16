@@ -49,7 +49,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -148,7 +148,7 @@ fn template_theme_version_is_checked() {
     // A player that only reads theme v1 is refused with the theme reason.
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":1,"player_version":"old"}"#,
+        br#"{"format_version":8,"theme_version":1,"player_version":"old"}"#,
     )
     .unwrap();
     let error = export(
@@ -1479,7 +1479,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     );
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"player_version":"old"}"#,
+        br#"{"format_version":8,"theme_version":3,"player_version":"old"}"#,
     )
     .unwrap();
     let err = export(
@@ -1497,7 +1497,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     assert!(err.to_string().contains("animations v1"), "{err}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"player_version":"old"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":0,"player_version":"old"}"#,
     )
     .unwrap();
     let err = export(
@@ -1511,7 +1511,7 @@ fn export_animation_decode_failure_is_clear_and_template_gate_checks_animations(
     assert!(err.to_string().contains("animations v1"), "{err}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"ok"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"player_version":"ok"}"#,
     )
     .unwrap();
     export(
@@ -1614,7 +1614,7 @@ fn screens_json_is_packed_validated_coverage_and_version_gated() {
     fake_templates(&templates);
     std::fs::write(
         templates.join("web/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"achievements_version":1,"player_version":"new"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":0,"screens_version":1,"achievements_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     let report = export(
@@ -1635,7 +1635,7 @@ fn screens_json_is_packed_validated_coverage_and_version_gated() {
     // Template without screens support rejects non-empty content with a clear message.
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":0,"player_version":"old"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":0,"screens_version":0,"player_version":"old"}"#,
     )
     .unwrap();
     let err = export(
@@ -1707,7 +1707,7 @@ fn screens_text_is_included_in_font_coverage_and_subsetting() {
     fake_templates(&templates);
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":1,"achievements_version":1,"player_version":"new"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":0,"screens_version":1,"achievements_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     let report = export(
@@ -1752,7 +1752,7 @@ fn template_gate_refuses_hotspots_until_player_supports_them() {
     for target in ["linux", "windows", "web", "macos"] {
         write(
             &templates.join(target).join("template.json"),
-            br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":0,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":0,"player_version":"test"}"#,
         );
     }
     let err = export(
@@ -1772,7 +1772,7 @@ fn template_gate_refuses_hotspots_until_player_supports_them() {
     assert!(text.contains("project has hotspots v1"), "{text}");
     std::fs::write(
         templates.join("linux/template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":0,"screens_version":0,"hotspots_version":1,"player_version":"new"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":0,"screens_version":0,"hotspots_version":1,"player_version":"new"}"#,
     )
     .unwrap();
     export(
@@ -2155,7 +2155,7 @@ fn achievements_gate_accepts_only_templates_with_achievements_version() {
     for target in ["linux", "windows", "web", "macos"] {
         write(
         &templates.join(target).join("template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"player_version":"old"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"player_version":"old"}"#,
     );
     }
     let err = export(
@@ -2192,7 +2192,7 @@ fn achievements_gate_accepts_only_templates_with_achievements_version() {
     for target in ["linux", "windows", "web", "macos"] {
         write(
         &templates.join(target).join("template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"new"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"new"}"#,
     );
     }
     export(
@@ -2228,7 +2228,7 @@ fn player_fonts_gate_requires_a_choice_with_a_custom_font() {
     for target in ["linux", "windows", "web", "macos"] {
         write(
         &templates.join(target).join("template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"old"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_version":"old"}"#,
     );
     }
     export(
@@ -2273,7 +2273,7 @@ fn player_fonts_gate_requires_a_choice_with_a_custom_font() {
     for target in ["linux", "windows", "web", "macos"] {
         write(
         &templates.join(target).join("template.json"),
-        br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"new"}"#,
+        br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"new"}"#,
     );
     }
     export(
@@ -2393,8 +2393,8 @@ fn screens_gate_refuses_full_demo_on_v0_template_and_accepts_v1() {
     fake_templates(&templates);
     let out = dir.join("out");
     let demo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
-    let v0 = br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"old"}"#;
-    let v1 = br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"new"}"#;
+    let v0 = br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":0,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"old"}"#;
+    let v1 = br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"new"}"#;
     std::fs::write(templates.join("linux/template.json"), v0).unwrap();
     let err = export(
         &demo,
@@ -2436,7 +2436,7 @@ fn placement_gate_requires_placement_version_only_for_placement_themes() {
             .map(|v| format!(r#","placement_version":{v}"#))
             .unwrap_or_default();
         format!(
-            r#"{{"format_version":7,"theme_version":{theme_version},"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1{placement},"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":{theme_version},"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1{placement},"player_version":"test"}}"#
         )
     };
     // No placement in the theme: a v3 template without placement_version exports.
@@ -2495,4 +2495,114 @@ fn placement_gate_requires_placement_version_only_for_placement_themes() {
     .unwrap_err();
     assert!(err.to_string().contains("theme v2"), "{err}");
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn character_placement_gate_is_narrow_and_old_format_templates_are_refused() {
+    let dir = temp_dir("character-placement-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    write(
+        &project.join("project.json"),
+        br#"{"format_version":8,"title":"Placement","start_scene":"s","variables":[]}"#,
+    );
+    write(
+        &project.join("characters/anna.json"),
+        br#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#,
+    );
+    let demo_asset =
+        std::fs::read(repo_path("examples/demo/assets/images/anna_neutral.png")).unwrap();
+    write(&project.join("assets/images/anna.png"), &demo_asset);
+    let scene = |show: &str| {
+        format!(
+            r#"{{"id":"s","title":"S","graph_pos":{{"x":0.0,"y":0.0}},"steps":[{show}],"exit":{{"type":"end"}}}}"#
+        )
+    };
+    let write_scene = |show: &str| write(&project.join("scenes/s.json"), scene(show).as_bytes());
+    let template = |format_version: u32, placement: Option<u32>| {
+        let placement = placement
+            .map(|v| format!(r#","character_placement_version":{v}"#))
+            .unwrap_or_default();
+        format!(
+            r#"{{"format_version":{format_version},"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1{placement},"player_version":"test"}}"#
+        )
+    };
+    assert_eq!(
+        vn_export::TemplateMeta::current().character_placement_version,
+        1
+    );
+
+    // Legacy slots / {x} / scale 1 require no character_placement_version.
+    write_scene(
+        r#"{"type":"show","id":"s1","character":"anna","expression":"neutral","position":{"x":0.3}}"#,
+    );
+    std::fs::write(templates.join("linux/template.json"), template(8, None)).unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+
+    // Free y or non-unit scale needs character_placement_version 1.
+    for show in [
+        r#"{"type":"show","id":"s1","character":"anna","expression":"neutral","position":{"x":0.35,"y":0.55}}"#,
+        r#"{"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center","scale":1.5}"#,
+    ] {
+        write_scene(show);
+        std::fs::write(templates.join("linux/template.json"), template(8, None)).unwrap();
+        let err = export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, ExportError::OutdatedTemplate { .. }),
+            "{err:?}"
+        );
+        let text = err.to_string();
+        assert!(text.contains("Templates are outdated"), "{text}");
+        assert!(text.contains("character placement v0"), "{text}");
+        assert!(text.contains("character placement v1"), "{text}");
+        std::fs::write(templates.join("linux/template.json"), template(8, Some(1))).unwrap();
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap();
+    }
+
+    // A v7 template is refused for any v8 project by the format gate, with the
+    // same plain outdated-templates message.
+    write_scene(
+        r#"{"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center"}"#,
+    );
+    std::fs::write(templates.join("linux/template.json"), template(7, Some(1))).unwrap();
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    let text = err.to_string();
+    assert!(text.contains("Templates are outdated"), "{text}");
+    assert!(text.contains("supports format v7"), "{text}");
+    assert!(text.contains("project is v8"), "{text}");
+    std::fs::remove_dir_all(&dir).ok();
 }

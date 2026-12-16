@@ -60,11 +60,29 @@ export function isValidRect(value: unknown): value is VisualRect {
   );
 }
 
+function isFiniteRect(value: unknown): value is VisualRect {
+  if (!value || typeof value !== "object") return false;
+  const rect = value as Partial<VisualRect>;
+  return (
+    typeof rect.x === "number" &&
+    Number.isFinite(rect.x) &&
+    typeof rect.y === "number" &&
+    Number.isFinite(rect.y) &&
+    typeof rect.w === "number" &&
+    Number.isFinite(rect.w) &&
+    rect.w >= 0 &&
+    typeof rect.h === "number" &&
+    Number.isFinite(rect.h) &&
+    rect.h >= 0
+  );
+}
+
 function parseElementHit(value: unknown): VisualElementHit | null {
   if (!value || typeof value !== "object") return null;
   const hit = value as Partial<VisualElementHit>;
   if (typeof hit.id !== "string" || hit.id.length === 0) return null;
   if (!isValidRect(hit.rect)) return null;
+  if (hit.visible_rect != null && !isFiniteRect(hit.visible_rect)) return null;
   return hit as VisualElementHit;
 }
 
