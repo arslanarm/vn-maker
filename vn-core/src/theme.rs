@@ -3,7 +3,7 @@
 //! See `spec/theme` for the contract. The theme never changes story behaviour:
 //! saves and the story state machine are untouched. Every field is optional and
 //! layered over built-in defaults; canonical output omits fields equal to their
-//! default, so an all-default theme is exactly `{"theme_version":3}\n`.
+//! default, so an all-default theme is exactly `{"theme_version":4}\n`.
 
 use std::collections::BTreeSet;
 
@@ -13,8 +13,8 @@ use serde_json::{Map, Value};
 use crate::error::{FormatError, Result};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
-/// Current theme format version. v1/v2 themes are read and saved as v3.
-pub const THEME_VERSION: u32 = 3;
+/// Current theme format version. v1/v2/v3 themes are read and saved as v4.
+pub const THEME_VERSION: u32 = 4;
 /// File name inside the project folder and bundle.
 pub const THEME_FILE: &str = "theme.json";
 
@@ -29,6 +29,7 @@ pub struct Theme {
     pub menus: Menus,
     pub quick_bar: QuickBar,
     pub choices: Choices,
+    pub toasts: ToastsStyle,
     pub save_slots: SaveSlots,
     pub transitions: Transitions,
     pub strings: Strings,
@@ -53,6 +54,7 @@ impl Default for Theme {
             menus: Menus::default(),
             quick_bar: QuickBar::default(),
             choices: Choices::default(),
+            toasts: ToastsStyle::default(),
             save_slots: SaveSlots::default(),
             transitions: Transitions::default(),
             strings: Strings::default(),
@@ -96,6 +98,19 @@ impl Theme {
             path: THEME_FILE.into(),
             message: error.to_string(),
         })
+    }
+
+    /// True when the theme uses v4 placement features that need a template's
+    /// `placement_version`: any `positioning` or a non-default `toasts` style.
+    pub fn has_placement(&self) -> bool {
+        self.toasts != ToastsStyle::default()
+            || self.dialogue.r#box.positioning.is_some()
+            || self.dialogue.continue_indicator.positioning.is_some()
+            || self.quick_bar.positioning.is_some()
+            || self.title.logo_positioning.is_some()
+            || self.title.title_positioning.is_some()
+            || self.title.subtitle_positioning.is_some()
+            || self.save_slots.grid_positioning.is_some()
     }
 
     /// Canonical pretty JSON: defaults omitted, stable order, trailing newline.
@@ -613,6 +628,24 @@ pub struct Point {
     pub y: f64,
 }
 
+/// Optional anchored placement (theme v4): the element's matching anchor point
+/// sits on `anchor` of the reference area, moved by `offset` in theme units.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Positioning {
+    pub anchor: DecorationAnchor,
+    pub offset: Point,
+}
+
+impl Default for Positioning {
+    fn default() -> Self {
+        Positioning {
+            anchor: DecorationAnchor::Center,
+            offset: Point { x: 0.0, y: 0.0 },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TextStyle {
@@ -702,6 +735,8 @@ impl Default for BoxLayout {
 #[serde(default, deny_unknown_fields)]
 pub struct BoxStyle {
     pub layout: BoxLayout,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
     pub color: String,
     pub opacity: f64,
     pub image: Option<String>,
@@ -714,6 +749,7 @@ impl Default for BoxStyle {
     fn default() -> Self {
         BoxStyle {
             layout: BoxLayout::default(),
+            positioning: None,
             color: "#080a12".into(),
             opacity: 0.88,
             image: None,
@@ -777,6 +813,8 @@ pub struct ContinueIndicator {
     pub image: Option<String>,
     pub color: String,
     pub size: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
 }
 
 impl Default for ContinueIndicator {
@@ -785,6 +823,7 @@ impl Default for ContinueIndicator {
             image: None,
             color: "#b4c8f0".into(),
             size: 16.0,
+            positioning: None,
         }
     }
 }
@@ -1090,6 +1129,12 @@ pub struct Title {
     pub button_position: Point,
     pub button_width: f64,
     pub button_gap: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo_positioning: Option<Positioning>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_positioning: Option<Positioning>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_positioning: Option<Positioning>,
     pub button: ButtonStyle,
     pub buttons: Vec<TitleButton>,
     pub logo_reflection: LogoReflection,
@@ -1151,6 +1196,9 @@ impl Default for Title {
             button_position: Point { x: 0.5, y: 0.5 },
             button_width: 820.0,
             button_gap: 12.0,
+            logo_positioning: None,
+            title_positioning: None,
+            subtitle_positioning: None,
             button: standard_button("#465a82", FontRole::Ui, 24.0),
             buttons: vec![
                 TitleButton {
@@ -1576,6 +1624,8 @@ pub struct QuickBar {
     pub button: ButtonStyle,
     pub buttons: Vec<QuickButton>,
     pub mode: QuickMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
     pub drawer: QuickDrawer,
 }
 
@@ -1607,6 +1657,7 @@ impl Default for QuickBar {
                 })
                 .collect(),
             mode: QuickMode::Inline,
+            positioning: None,
             drawer: QuickDrawer::default(),
         }
     }
@@ -1754,6 +1805,8 @@ pub struct SaveSlots {
     pub rows: u32,
     #[serde(default)]
     pub grid: GridSpec,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid_positioning: Option<Positioning>,
     pub pages: SavePages,
     pub card: CardStyle,
 }
@@ -1766,6 +1819,7 @@ impl Default for SaveSlots {
             columns: 1,
             rows: 3,
             grid: GridSpec::default(),
+            grid_positioning: None,
             pages: SavePages::default(),
             card: CardStyle::default(),
         }
@@ -1847,6 +1901,42 @@ impl Default for Transition {
             scale_to: None,
             skippable: true,
             wait: false,
+        }
+    }
+}
+
+/// Theme v4 toast style; defaults reproduce the pre-v4 hard-coded toast.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ToastsStyle {
+    pub color: String,
+    pub background: String,
+    pub border_color: String,
+    pub border_width: f64,
+    pub radius: f64,
+    pub padding: f64,
+    pub font: FontRole,
+    pub size: f64,
+    pub gap: f64,
+    pub icon_size: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
+}
+
+impl Default for ToastsStyle {
+    fn default() -> Self {
+        ToastsStyle {
+            color: "#dcebff".into(),
+            background: "#141e32".into(),
+            border_color: "#141e32".into(),
+            border_width: 0.0,
+            radius: 0.0,
+            padding: 18.0,
+            font: FontRole::Ui,
+            size: 22.0,
+            gap: 10.0,
+            icon_size: 32.0,
+            positioning: None,
         }
     }
 }
@@ -2979,6 +3069,8 @@ const PROBE_THEME_JSON: &str = r##"{
       "plain": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } }
     }
   }
+,
+  "toasts": { "color": "#ffffff", "background": "#000000", "border_color": "#ffffff" }
 }"##;
 
 /// Pure export of every theme path `validate` checks through `asset(...)` and
@@ -3031,6 +3123,7 @@ impl<'a> Validator<'a> {
         self.menus(&theme.menus);
         self.quick_bar(&theme.quick_bar);
         self.choices(&theme.choices);
+        self.toasts(&theme.toasts);
         self.save_slots(&theme.save_slots);
         self.transitions(&theme.transitions);
         self.strings(&theme.strings);
@@ -3429,7 +3522,42 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn positioning(&mut self, field: &str, positioning: Option<&Positioning>) {
+        let Some(positioning) = positioning else {
+            return;
+        };
+        self.number(
+            &format!("{field}.offset.x"),
+            positioning.offset.x,
+            -10000.0,
+            10000.0,
+        );
+        self.number(
+            &format!("{field}.offset.y"),
+            positioning.offset.y,
+            -10000.0,
+            10000.0,
+        );
+    }
+
+    fn toasts(&mut self, toasts: &ToastsStyle) {
+        self.color("toasts.color", Some(&toasts.color));
+        self.color("toasts.background", Some(&toasts.background));
+        self.color("toasts.border_color", Some(&toasts.border_color));
+        self.number("toasts.border_width", toasts.border_width, 0.0, 100.0);
+        self.number("toasts.radius", toasts.radius, 0.0, 200.0);
+        self.number("toasts.padding", toasts.padding, 0.0, 200.0);
+        self.number("toasts.size", toasts.size, 8.0, 200.0);
+        self.number("toasts.gap", toasts.gap, 0.0, 200.0);
+        self.number("toasts.icon_size", toasts.icon_size, 0.0, 200.0);
+        self.positioning("toasts.positioning", toasts.positioning.as_ref());
+    }
+
     fn dialogue(&mut self, dialogue: &Dialogue) {
+        self.positioning(
+            "dialogue.box.positioning",
+            dialogue.r#box.positioning.as_ref(),
+        );
         self.color("dialogue.box.color", Some(&dialogue.r#box.color));
         self.unit("dialogue.box.opacity", dialogue.r#box.opacity);
         self.asset("dialogue.box.image", dialogue.r#box.image.as_deref());
@@ -3494,6 +3622,10 @@ impl<'a> Validator<'a> {
         self.asset(
             "dialogue.continue_indicator.image",
             dialogue.continue_indicator.image.as_deref(),
+        );
+        self.positioning(
+            "dialogue.continue_indicator.positioning",
+            dialogue.continue_indicator.positioning.as_ref(),
         );
         if let Some(sound) = &dialogue.typewriter_sound {
             self.asset("dialogue.typewriter_sound.path", Some(&sound.path));
@@ -3565,6 +3697,12 @@ impl<'a> Validator<'a> {
         self.unit("title.button_position.y", title.button_position.y);
         self.number("title.button_width", title.button_width, 80.0, 2000.0);
         self.number("title.button_gap", title.button_gap, 0.0, 100.0);
+        self.positioning("title.logo_positioning", title.logo_positioning.as_ref());
+        self.positioning("title.title_positioning", title.title_positioning.as_ref());
+        self.positioning(
+            "title.subtitle_positioning",
+            title.subtitle_positioning.as_ref(),
+        );
         self.button("title.button", &title.button);
         self.actions(
             "title.buttons",
@@ -3746,6 +3884,7 @@ impl<'a> Validator<'a> {
     }
 
     fn quick_bar(&mut self, quick: &QuickBar) {
+        self.positioning("quick_bar.positioning", quick.positioning.as_ref());
         self.number("quick_bar.margin", quick.margin, 0.0, 100.0);
         self.number("quick_bar.gap", quick.gap, 0.0, 40.0);
         self.button("quick_bar.button", &quick.button);
@@ -3848,6 +3987,10 @@ impl<'a> Validator<'a> {
             }
         }
         self.button("save_slots.pages.page_arrows", &pages.page_arrows);
+        self.positioning(
+            "save_slots.grid_positioning",
+            save_slots.grid_positioning.as_ref(),
+        );
         let card = &save_slots.card;
         self.color("save_slots.card.background", Some(&card.background));
         self.unit("save_slots.card.opacity", card.opacity);
@@ -4710,7 +4853,7 @@ mod tests {
     fn default_theme_is_just_the_version() {
         assert_eq!(
             Theme::default().to_json().unwrap(),
-            "{\"theme_version\": 3}\n"
+            "{\"theme_version\": 4}\n"
         );
     }
 
@@ -4799,7 +4942,7 @@ mod tests {
         }"##;
         let theme = Theme::from_json(input).unwrap();
         let json = theme.to_json().unwrap();
-        assert!(json.starts_with("{\n  \"theme_version\": 3,"), "{json}");
+        assert!(json.starts_with("{\n  \"theme_version\": 4,"), "{json}");
         assert!(json.contains("\"opacity\": 0.9"), "{json}");
         assert!(json.contains("\"x\": 0.3"), "{json}");
         assert!(json.contains("\"width\": 0.7"), "{json}");
@@ -4817,13 +4960,13 @@ mod tests {
     fn v0_theme_is_migrated() {
         let theme =
             Theme::from_json(r#"{"theme_version":0,"screen":{"base_width":1920}}"#).unwrap();
-        assert_eq!(theme.theme_version, 3);
+        assert_eq!(theme.theme_version, 4);
         // v1 themes still load and are saved as v2.
         let old = Theme::from_json(r#"{"theme_version":1,"screen":{"base_width":1600}}"#).unwrap();
         assert_eq!(old.screen.base_width, 1600);
-        assert_eq!(old.theme_version, 3);
+        assert_eq!(old.theme_version, 4);
         let text = old.to_json().unwrap();
-        assert!(text.starts_with("{\n  \"theme_version\": 3,"), "{text}");
+        assert!(text.starts_with("{\n  \"theme_version\": 4,"), "{text}");
         assert_eq!(theme.screen.base_width, 1920);
     }
     #[test]
@@ -4832,7 +4975,7 @@ mod tests {
             r##"{"theme_version":2,"transitions":{"scene_fade_ms":500,"color":"#112233"}}"##,
         )
         .unwrap();
-        assert_eq!(theme.theme_version, 3);
+        assert_eq!(theme.theme_version, 4);
         for t in [&theme.transitions.scene, &theme.transitions.background] {
             assert_eq!(t.kind, TransitionKind::Fade);
             assert_eq!(t.duration_ms, 500.0);
@@ -5045,10 +5188,10 @@ mod tests {
                 "{input_rel}: update expected transitions"
             );
             let theme = Theme::from_json(&input).unwrap();
-            assert_eq!(theme.theme_version, 3, "{input_rel}");
+            assert_eq!(theme.theme_version, 4, "{input_rel}");
             let out = theme.to_json().unwrap();
             let v2 = std::fs::read_to_string(root.join("tests").join(canonical_v2)).unwrap();
-            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 3", 1);
+            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 4", 1);
             assert_eq!(
                 out, expected,
                 "{input_rel}: canonical v3 must equal canonical v2 apart from version"

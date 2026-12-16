@@ -54,6 +54,9 @@ pub struct TemplateMeta {
     /// Narrow gate for theme player font choices with custom font files.
     #[serde(default)]
     pub player_fonts_version: u32,
+    /// Narrow gate for theme v4 placement (`positioning` + `toasts` style).
+    #[serde(default)]
+    pub placement_version: u32,
     pub player_version: String,
 }
 
@@ -67,6 +70,7 @@ impl TemplateMeta {
             hotspots_version: SUPPORTED_HOTSPOTS_VERSION,
             achievements_version: SUPPORTED_ACHIEVEMENTS_VERSION,
             player_fonts_version: SUPPORTED_PLAYER_FONTS_VERSION,
+            placement_version: SUPPORTED_PLACEMENT_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -459,6 +463,11 @@ pub fn export(
     } else {
         0
     };
+    let placement_version = if theme.as_ref().is_some_and(|theme| theme.has_placement()) {
+        SUPPORTED_PLACEMENT_VERSION
+    } else {
+        0
+    };
     let hotspots_version = if project.scenes.values().any(|scene| {
         scene
             .steps
@@ -479,6 +488,7 @@ pub fn export(
         hotspots_version,
         achievements_version,
         player_fonts_version,
+        placement_version,
     )?;
 
     say("Packing the game bundle");
@@ -1003,6 +1013,7 @@ pub fn check_template(
     project_hotspots: u32,
     project_achievements: u32,
     project_player_fonts: u32,
+    project_placement: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1035,6 +1046,10 @@ pub fn check_template(
             Ok(meta) if meta.player_fonts_version < project_player_fonts => Some(format!(
                 "it supports player fonts v{} but the project has player fonts v{}; player {}",
                 meta.player_fonts_version, project_player_fonts, meta.player_version
+            )),
+            Ok(meta) if meta.placement_version < project_placement => Some(format!(
+                "it supports placement v{} but the project uses theme placement v{}; player {}",
+                meta.placement_version, project_placement, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
