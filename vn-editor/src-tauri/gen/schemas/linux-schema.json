@@ -237,6 +237,12 @@
           "markdownDescription": "Enables the build_templates command without any pre-configured scope."
         },
         {
+          "description": "Enables the bundled_style_presets command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-bundled-style-presets",
+          "markdownDescription": "Enables the bundled_style_presets command without any pre-configured scope."
+        },
+        {
           "description": "Enables the dialog_pick_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-dialog-pick-folder",
@@ -375,6 +381,18 @@
           "markdownDescription": "Enables the recovery_write command without any pre-configured scope."
         },
         {
+          "description": "Enables the style_import command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-style-import",
+          "markdownDescription": "Enables the style_import command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the style_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-style-save",
+          "markdownDescription": "Enables the style_save command without any pre-configured scope."
+        },
+        {
           "description": "Enables the validate_project command without any pre-configured scope.",
           "type": "string",
           "const": "allow-validate-project",
@@ -439,6 +457,12 @@
           "type": "string",
           "const": "deny-build-templates",
           "markdownDescription": "Denies the build_templates command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the bundled_style_presets command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-bundled-style-presets",
+          "markdownDescription": "Denies the bundled_style_presets command without any pre-configured scope."
         },
         {
           "description": "Denies the dialog_pick_folder command without any pre-configured scope.",
@@ -577,6 +601,18 @@
           "type": "string",
           "const": "deny-recovery-write",
           "markdownDescription": "Denies the recovery_write command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the style_import command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-style-import",
+          "markdownDescription": "Denies the style_import command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the style_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-style-save",
+          "markdownDescription": "Denies the style_save command without any pre-configured scope."
         },
         {
           "description": "Denies the validate_project command without any pre-configured scope.",

@@ -8,6 +8,7 @@ pub mod export;
 pub mod preview;
 pub mod project;
 pub mod recovery;
+pub mod style_host;
 pub mod templates;
 
 use commands::AppState;
@@ -88,6 +89,9 @@ pub fn run() {
             commands::dialog_pick_folder,
             commands::dialog_pick_import_files,
             commands::dialog_pick_save_folder,
+            commands::style_save,
+            commands::style_import,
+            commands::bundled_style_presets,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the VN-Maker editor");

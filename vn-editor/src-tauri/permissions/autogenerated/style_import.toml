@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-style-import"
+description = "Enables the style_import command without any pre-configured scope."
+commands.allow = ["style_import"]
+
+[[permission]]
+identifier = "deny-style-import"
+description = "Denies the style_import command without any pre-configured scope."
+commands.deny = ["style_import"]

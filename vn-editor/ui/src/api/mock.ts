@@ -5,6 +5,9 @@ import init, {
   validate_screens as wasmValidateScreens,
   validate_theme as wasmValidateTheme,
   canonical_screens as wasmCanonicalScreens,
+  parse_style as wasmParseStyle,
+  validate_style as wasmValidateStyle,
+  bundled_style_presets as wasmBundledStylePresets,
 } from "../wasm/vn_core_wasm.js";
 import { t } from "../i18n";
 import { screensHaveContent } from "../project/screens";
@@ -34,7 +37,10 @@ import type {
   DeleteReport,
   ImportReport,
   RenameReport,
+  StyleImportResult,
+  StylePreset,
 } from "./types";
+import { localizeStyleError, MAX_STYLE_IMPORT_BYTES } from "./style";
 
 const DEMO_PATH = "demo";
 const RECOVERY_PREFIX = "vn-editor-recovery:";
@@ -54,6 +60,7 @@ const animationMeta = new Map<string, AnimationInfo>();
 let savedScreens: string | null = null;
 let diskHash = "";
 let editorInstanceId = newInstanceId();
+let lastStyleDownload: { file_name: string; text: string } | null = null;
 
 function newInstanceId(): string {
   const cryptoApi = globalThis.crypto as { randomUUID?: () => string } | undefined;
@@ -317,6 +324,48 @@ export function projectFileList(
     ...(theme ? ["theme.json"] : []),
     ...(hasScreens ? ["screens.json"] : []),
   ];
+}
+
+function parseStyleJson<T>(text: string): T {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw localizeStyleError({ message: text });
+  }
+  if (value && typeof value === "object" && !Array.isArray(value) && "error" in value) {
+    throw localizeStyleError({ message: String((value as { error: unknown }).error) });
+  }
+  return value as T;
+}
+
+async function readStyleFileText(file: Blob & { text?: () => Promise<string> }): Promise<string> {
+  if (typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("Cannot read style file."));
+    reader.readAsText(file);
+  });
+}
+
+function triggerStyleDownload(fileName: string, text: string) {
+  if (
+    typeof document === "undefined" ||
+    typeof URL === "undefined" ||
+    typeof URL.createObjectURL !== "function"
+  ) {
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 export const mockApi: EditorApi = {
@@ -844,6 +893,90 @@ export const mockApi: EditorApi = {
   async validateProject(req) {
     return validate(req.project, req.theme, req.screens ?? null, snapshot?.assets ?? []);
   },
+  async styleSave(styleJson) {
+    await ensureWasm();
+    if (new TextEncoder().encode(styleJson).length > MAX_STYLE_IMPORT_BYTES) {
+      throw localizeStyleError({ code: "too_large" });
+    }
+    const canonical = wasmParseStyle(styleJson);
+    const parsed = parseStyleJson<StylePreset>(canonical);
+    const file_name = `${parsed.id}.vnstyle.json`;
+    lastStyleDownload = { file_name, text: canonical };
+    triggerStyleDownload(file_name, canonical);
+    return file_name;
+  },
+  async styleImport() {
+    await ensureWasm();
+    if (typeof document === "undefined") return null;
+    return new Promise<StyleImportResult | null>((resolve, reject) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".vnstyle.json,application/json";
+      input.setAttribute("data-style-import", "1");
+      input.style.display = "none";
+      let settled = false;
+      let focusTimer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        if (focusTimer !== undefined) clearTimeout(focusTimer);
+        window.removeEventListener("focus", onFocus);
+        input.remove();
+      };
+      const finish = (value: StyleImportResult | null) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(localizeStyleError(error));
+      };
+      const onFocus = () => {
+        focusTimer = setTimeout(() => finish(null), 250);
+      };
+      input.addEventListener("cancel", () => finish(null));
+      input.addEventListener("change", () => {
+        if (focusTimer !== undefined) clearTimeout(focusTimer);
+        const file = input.files?.[0];
+        if (!file) {
+          finish(null);
+          return;
+        }
+        void (async () => {
+          try {
+            if (typeof file.size === "number" && file.size > MAX_STYLE_IMPORT_BYTES) {
+              throw { code: "too_large" };
+            }
+            const text = await readStyleFileText(file);
+            if (new TextEncoder().encode(text).length > MAX_STYLE_IMPORT_BYTES) {
+              throw { code: "too_large" };
+            }
+            const preset = parseStyleJson<StylePreset>(wasmParseStyle(text));
+            const canonical = JSON.stringify(preset);
+            const assets = [
+              ...(snapshot?.assets.map((asset) => asset.path) ?? []),
+              ...creditsPaths,
+            ];
+            const issuesJson = wasmValidateStyle(canonical, assets);
+            const issues = JSON.parse(issuesJson) as Issue[] | { error?: string };
+            if (!Array.isArray(issues)) throw new Error(issues.error ?? t("error.validator"));
+            finish({ preset, issues });
+          } catch (error) {
+            fail(error);
+          }
+        })();
+      });
+      window.addEventListener("focus", onFocus);
+      document.body.appendChild(input);
+      input.click();
+    });
+  },
+  async bundledStylePresets() {
+    await ensureWasm();
+    return parseStyleJson<StylePreset[]>(wasmBundledStylePresets());
+  },
   async pickFolder() {
     return null;
   },
@@ -984,6 +1117,7 @@ export function resetMock() {
   previews.clear();
   contents.clear();
   animationMeta.clear();
+  lastStyleDownload = null;
   recoveryMemory.clear();
   try {
     if (typeof localStorage !== "undefined") {
@@ -1060,6 +1194,10 @@ export function mockSavedProject(): Project | null {
 
 export function mockSavedScreens(): string | null {
   return savedScreens;
+}
+
+export function mockLastStyleDownload(): { file_name: string; text: string } | null {
+  return lastStyleDownload;
 }
 
 export function mockAssetText(path: string): string | null {
