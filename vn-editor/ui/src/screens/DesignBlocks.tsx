@@ -10,12 +10,14 @@ import { getPath, setPath } from "../theme/defaults";
 export function DecorationList({
   path,
   items,
+  assets,
   issues = [],
   onChange,
   onReset,
 }: {
   path: string;
   items: DecorationValue[];
+  assets: AssetEntry[];
   issues?: Issue[];
   onChange: (next: DecorationValue[]) => void;
   onReset: () => void;
@@ -45,11 +47,18 @@ export function DecorationList({
               <button type="button" className="icon danger" title={t("common.remove")} onClick={() => onChange(removeDecoration(items, index))}>×</button>
             </div>
           </div>
-          <label className="theme-field">
-            <span>{t("design.dImage")}</span>
-            <input value={item.image ?? ""} placeholder="assets/images/..." onChange={(e) => set(index, { image: e.target.value || null })} />
-          </label>
-          <label className="theme-field">
+          <div data-theme-path={`${path}[${index}].image`}>
+            <AssetPicker
+              label={t("design.dImage")}
+              kind="image"
+              assets={assets}
+              value={item.image ?? null}
+              field={`${path}[${index}].image`}
+              allowEmpty
+              onChange={(image) => set(index, { image })}
+            />
+          </div>
+          <label className="theme-field" data-theme-path={`${path}[${index}].color`}>
             <span>{t("design.dColor")}</span>
             <div className="row">
               <input type="color" value={item.color ?? "#000000"} onChange={(e) => set(index, { color: e.target.value })} />
@@ -165,12 +174,14 @@ const STATE_KEYS: Record<ButtonState, string> = {
 export function ButtonStyleEditor({
   path,
   button,
+  assets,
   issues = [],
   onChange,
   onReset,
 }: {
   path: string;
   button: Record<string, any>;
+  assets: AssetEntry[];
   issues?: Issue[];
   onChange: (next: Record<string, any>) => void;
   onReset: () => void;
@@ -214,10 +225,17 @@ export function ButtonStyleEditor({
         <span>{t("theme.opacity")}</span>
         <input type="number" min={0} max={1} step={0.01} value={Number(style.opacity ?? 1)} onChange={(e) => patch({ opacity: Number(e.target.value) })} />
       </label>
-      <label className="theme-field">
-        <span>{t("design.dImage")}</span>
-        <input value={style.image ?? ""} placeholder="assets/images/..." onChange={(e) => patch({ image: e.target.value || null })} />
-      </label>
+      <div data-theme-path={`${path}.${state}.image`}>
+        <AssetPicker
+          label={t("design.dImage")}
+          kind="image"
+          assets={assets}
+          value={style.image ?? null}
+          field={`${path}.${state}.image`}
+          allowEmpty
+          onChange={(image) => patch({ image })}
+        />
+      </div>
       <label className="theme-field">
         <span>{t("design.border")}</span>
         <div className="row">
@@ -247,11 +265,15 @@ const CHECKBOX_ART = ["off_image", "on_image", "knob_off_image", "knob_on_image"
 
 export function ArtExtras({
   kind,
+  path = `menus.${kind}`,
   value,
+  assets,
   onChange,
 }: {
   kind: "slider" | "checkbox";
+  path?: string;
   value: Record<string, any>;
+  assets: AssetEntry[];
   onChange: (next: Record<string, any>) => void;
 }) {
   const keys = kind === "slider" ? SLIDER_ART : CHECKBOX_ART;
@@ -259,13 +281,17 @@ export function ArtExtras({
     <div className="theme-subgroup" data-design-block={`${kind}-art`}>
       <strong>{t(kind === "slider" ? "design.sliderArt" : "design.checkboxArt")}</strong>
       {keys.map((key) => (
-        <label key={key} className="theme-field" data-theme-path={`menus.${kind}.${key}`}>
-          <span>{t(`design.art.${key}` as Parameters<typeof t>[0])}</span>
-          <div className="theme-control">
-            <input value={value[key] ?? ""} placeholder={t("design.art.none")} onChange={(e) => onChange({ ...value, [key]: e.target.value || null })} />
-            <button type="button" className="icon" title={t("design.clear")} onClick={() => onChange({ ...value, [key]: null })}>×</button>
-          </div>
-        </label>
+        <div key={key} data-theme-path={`${path}.${key}`}>
+          <AssetPicker
+            label={t(`design.art.${key}` as Parameters<typeof t>[0])}
+            kind="image"
+            assets={assets}
+            value={value[key] ?? null}
+            field={`${path}.${key}`}
+            allowEmpty
+            onChange={(next) => onChange({ ...value, [key]: next })}
+          />
+        </div>
       ))}
     </div>
   );
@@ -329,6 +355,45 @@ export function OptionalImageField({
         allowEmpty
         onChange={onChange}
       />
+    </div>
+  );
+}
+
+export function OptionalColorField({
+  path,
+  labelKey,
+  value,
+  onChange,
+}: {
+  path: string;
+  labelKey: string;
+  value: string | null;
+  onChange: (next: string | null) => void;
+}) {
+  const label = t(labelKey as Parameters<typeof t>[0]);
+  return (
+    <div data-theme-path={path}>
+      <label className="theme-field">
+        <span>{label}</span>
+        <div className="theme-control">
+          <input
+            type="color"
+            aria-label={label}
+            value={value ?? "#000000"}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <input
+            className="hex"
+            aria-label={label}
+            value={value ?? ""}
+            placeholder="none"
+            onChange={(event) => onChange(event.target.value || null)}
+          />
+          <button type="button" className="small" onClick={() => onChange(null)}>
+            {t("common.none")}
+          </button>
+        </div>
+      </label>
     </div>
   );
 }

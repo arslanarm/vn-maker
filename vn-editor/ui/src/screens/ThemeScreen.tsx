@@ -12,8 +12,8 @@ import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
 import { ThemeIssues } from "../components/ThemeIssues";
-import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
-import { buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
+import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
+import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -54,7 +54,9 @@ function fieldsForGroup(fields: string[], group: ThemeGroupId, theme: Record<str
   const buttonRoots = buttonRootsFromFields(fields, theme);
   return fields.filter((path) => {
     if (root && (path === root || path.startsWith(root + "."))) return false;
+    if (EXPLICIT_OPTIONAL_PATHS.has(path)) return false;
     if (group === "menus" && /^(extras|help)\.tabs\.items(\[|\.|$)/.test(path)) return false;
+    if (group === "menus" && /^extras\.jukebox\.progress\.(track_image|fill_image|knob_image|knob_hover_image|knob_active_image)$/.test(path)) return false;
     if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
     return !isButtonEditorPath(path, buttonRoots);
   });
@@ -144,7 +146,16 @@ export function ThemeScreen() {
       for (const path of paths) if (!list.includes(path)) list.push(path);
       result.set(group, list);
     };
-    append("menus", ["extras.divider.image"]);
+    append("menus", [
+      "extras.divider.image",
+      "extras.achievements.card.image",
+      "extras.achievements.card.thumb.frame_image",
+    ]);
+    append("dialogue", [...OPTIONAL_IMAGE_PATHS].filter((path) => path.startsWith("dialogue.")));
+    append(
+      "hotspots_captions",
+      [...OPTIONAL_IMAGE_PATHS, ...OPTIONAL_COLOR_PATHS].filter((path) => path.startsWith("hotspots.")),
+    );
     append("quick_bar", [
       "quick_bar.drawer.frame.slice.left",
       "quick_bar.drawer.frame.slice.right",
@@ -341,6 +352,113 @@ export function ThemeScreen() {
                 ) : group.id === "hotspots_captions" ? (
                   <>
                     <HotspotThemeExtras theme={theme} assets={assets} onChange={change} />
+                    <OptionalImageField
+                      path="hotspots.highlight.image"
+                      labelKey="design.hotspotHighlightImage"
+                      value={(getPath(theme, "hotspots.highlight.image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("hotspots.highlight.image", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.highlight.fill"
+                      labelKey="design.hotspotHighlightFill"
+                      value={(getPath(theme, "hotspots.highlight.fill") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.highlight.fill", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.highlight.outline"
+                      labelKey="design.hotspotHighlightOutline"
+                      value={(getPath(theme, "hotspots.highlight.outline") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.highlight.outline", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.highlight.glow"
+                      labelKey="design.hotspotHighlightGlow"
+                      value={(getPath(theme, "hotspots.highlight.glow") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.highlight.glow", next)}
+                    />
+                    <OptionalImageField
+                      path="hotspots.focus.image"
+                      labelKey="design.hotspotFocusImage"
+                      value={(getPath(theme, "hotspots.focus.image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("hotspots.focus.image", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.focus.fill"
+                      labelKey="design.hotspotFocusFill"
+                      value={(getPath(theme, "hotspots.focus.fill") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.focus.fill", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.focus.outline"
+                      labelKey="design.hotspotFocusOutline"
+                      value={(getPath(theme, "hotspots.focus.outline") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.focus.outline", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.focus.glow"
+                      labelKey="design.hotspotFocusGlow"
+                      value={(getPath(theme, "hotspots.focus.glow") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.focus.glow", next)}
+                    />
+                    <OptionalImageField
+                      path="hotspots.hover_image"
+                      labelKey="design.hotspotHoverImage"
+                      value={(getPath(theme, "hotspots.hover_image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("hotspots.hover_image", next)}
+                    />
+                    <OptionalImageField
+                      path="hotspots.visited.mark"
+                      labelKey="design.hotspotVisitedMark"
+                      value={(getPath(theme, "hotspots.visited.mark") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("hotspots.visited.mark", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.visited.tint"
+                      labelKey="design.hotspotVisitedTint"
+                      value={(getPath(theme, "hotspots.visited.tint") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.visited.tint", next)}
+                    />
+                    <OptionalImageField
+                      path="hotspots.hint_button.image"
+                      labelKey="design.hintButtonImage"
+                      value={(getPath(theme, "hotspots.hint_button.image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("hotspots.hint_button.image", next)}
+                    />
+                    <OptionalImageField
+                      path="hotspots.hint_button.hover_image"
+                      labelKey="design.hintButtonHoverImage"
+                      value={(getPath(theme, "hotspots.hint_button.hover_image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("hotspots.hint_button.hover_image", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.outline.fill"
+                      labelKey="design.hotspotOutlineFill"
+                      value={(getPath(theme, "hotspots.outline.fill") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.outline.fill", next)}
+                    />
+                    <OptionalColorField
+                      path="hotspots.progress.background"
+                      labelKey="design.hotspotProgressBackground"
+                      value={(getPath(theme, "hotspots.progress.background") as string | null) ?? null}
+                      onChange={(next) => change("hotspots.progress.background", next)}
+                    />
+                    <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
+                  </>
+                ) : group.id === "dialogue" ? (
+                  <>
+                    <OptionalImageField
+                      path="dialogue.adv.continue_indicator.image"
+                      labelKey="design.advContinueImage"
+                      value={(getPath(theme, "dialogue.adv.continue_indicator.image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("dialogue.adv.continue_indicator.image", next)}
+                    />
                     <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
                   </>
                 ) : (
@@ -360,8 +478,8 @@ export function ThemeScreen() {
                 )}
                 {group.id === "controls" && (
                   <>
-                    <ArtExtras kind="slider" value={(theme.menus?.slider as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.slider", next)} />
-                    <ArtExtras kind="checkbox" value={(theme.menus?.checkbox as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.checkbox", next)} />
+                    <ArtExtras kind="slider" value={(theme.menus?.slider as Record<string, any> | undefined) ?? {}} assets={assets} onChange={(next) => change("menus.slider", next)} />
+                    <ArtExtras kind="checkbox" value={(theme.menus?.checkbox as Record<string, any> | undefined) ?? {}} assets={assets} onChange={(next) => change("menus.checkbox", next)} />
                   </>
                 )}
                 {buttonRootsFromFields(fields, theme).map((root) =>
@@ -370,6 +488,7 @@ export function ThemeScreen() {
                       key={root}
                       path={root}
                       button={getPath(theme, root) as Record<string, any>}
+                      assets={assets}
                       issues={issues}
                       onChange={(next) => change(root, next)}
                       onReset={() => reset(root)}
@@ -380,6 +499,7 @@ export function ThemeScreen() {
                   <DecorationList
                     path={decorationRoot(group.id)!}
                     items={(getPath(theme, decorationRoot(group.id)!) as any[] | undefined) ?? []}
+                    assets={assets}
                     issues={issues}
                     onChange={(next) => change(decorationRoot(group.id)!, next)}
                     onReset={() => reset(decorationRoot(group.id)!)}
@@ -390,6 +510,33 @@ export function ThemeScreen() {
                     chrome={(theme.menus?.chrome as Record<string, any> | undefined) ?? {}}
                     buttonBase={theme.menus.button}
                     onChange={(next) => change("menus.chrome", next)}
+                  />
+                )}
+                {group.id === "menus" && (
+                  <>
+                    <OptionalImageField
+                      path="extras.achievements.card.image"
+                      labelKey="design.achievementCardImage"
+                      value={(getPath(theme, "extras.achievements.card.image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("extras.achievements.card.image", next)}
+                    />
+                    <OptionalImageField
+                      path="extras.achievements.card.thumb.frame_image"
+                      labelKey="design.achievementThumbFrame"
+                      value={(getPath(theme, "extras.achievements.card.thumb.frame_image") as string | null) ?? null}
+                      assets={assets}
+                      onChange={(next) => change("extras.achievements.card.thumb.frame_image", next)}
+                    />
+                  </>
+                )}
+                {group.id === "menus" && (
+                  <ArtExtras
+                    kind="slider"
+                    path="extras.jukebox.progress"
+                    value={(theme.extras?.jukebox?.progress as Record<string, any> | undefined) ?? {}}
+                    assets={assets}
+                    onChange={(next) => change("extras.jukebox.progress", next)}
                   />
                 )}
                 <button
@@ -445,6 +592,7 @@ function sectionTitle(path: string): string | null {
     return labelKey ? t(labelKey as Parameters<typeof t>[0]) : null;
   }
   if (path.startsWith("captions.")) return t("hotspots.captionStyles");
+  if (path.startsWith("extras.divider.")) return t("theme.section.divider");
   return null;
 }
 
@@ -592,7 +740,7 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
 
   return (
     <>
-      <div className="theme-composite theme-image-slice">
+      <div className="theme-composite theme-image-slice" data-theme-path={composite.root}>
         <AssetControl
           label={rootLabel}
           kind="image"
@@ -1082,14 +1230,16 @@ function TypewriterEditor({
       </label>
       {value && (
         <>
-          <AssetControl
-            label={t("theme.soundFile")}
-            kind="audio"
-            value={value.path || null}
-            assets={assets}
-            onChange={(path) => onChange({ ...value, path: path ?? "" })}
-            onReset={() => onChange({ ...value, path: "" })}
-          />
+          <div data-theme-path="dialogue.typewriter_sound.path">
+            <AssetControl
+              label={t("theme.soundFile")}
+              kind="audio"
+              value={value.path || null}
+              assets={assets}
+              onChange={(path) => onChange({ ...value, path: path ?? "" })}
+              onReset={() => onChange({ ...value, path: "" })}
+            />
+          </div>
           <label className="theme-field">
             <span>{t("theme.volume")}</span>
             <div className="theme-slider">

@@ -110,6 +110,7 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
   only; narration and captions are never quoted. Box mode is unchanged.
 - `continue_indicator`: `glyph`, `font`, `color`, `size`, `anchor`,
   `position` (fractions of the content area), optional `image`, and `pulse`.
+  The optional image is editable in Theme → Design → Dialogue on a clean theme.
   Reduce motion disables the pulse. Captions and inserts keep their own
   rendering.
 
