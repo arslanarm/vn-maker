@@ -444,7 +444,7 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
   const params: Record<string, string> = { ...(error.params ?? {}) };
   const count = Number(params.count);
   if (error.code === "export.validation" && Number.isFinite(count) && count > 0) {
-    params.problems = tp("problems.count", count, {}, locale);
+    params.problems = tp("plainErrors.exportProblems", count, {}, locale);
   }
   const issueTemplate = error.code.includes(".") ? undefined : MESSAGES[error.code];
   const errorTemplate = ERROR_MESSAGES[error.code];

@@ -2831,6 +2831,7 @@ export const ru: Record<MessageKey, string> = {
 
 const enPlural = {
   "plainErrors.frames": { one: "{count} frame", other: "{count} frames" },
+  "plainErrors.exportProblems": { one: "{count} problem", other: "{count} problems" },
   "problems.count": { one: "{count} problem", other: "{count} problems" },
   "export.errorCount": { one: "{count} error in Problems", other: "{count} errors in Problems" },
   "export.warningCount": {
@@ -2859,6 +2860,12 @@ const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
     few: "{count} кадра",
     many: "{count} кадров",
     other: "{count} кадра",
+  },
+  "plainErrors.exportProblems": {
+    one: "{count} проблему",
+    few: "{count} проблемы",
+    many: "{count} проблем",
+    other: "{count} проблемы",
   },
   "problems.count": {
     one: "{count} проблема",

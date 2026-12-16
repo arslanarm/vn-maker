@@ -197,6 +197,12 @@ describe("plain error catalog coverage", () => {
       "ru",
     );
     expect(ru.message).toContain("2 проблемы");
+    expect(
+      presentError(
+        { code: "export.validation", params: { count: "1" }, target: { kind: "theme_field", path: "x" } },
+        "ru",
+      ).message,
+    ).toContain("1 проблему");
     expect(ru.action?.label).toContain("Проблемы");
 
     const outdated = presentError(
