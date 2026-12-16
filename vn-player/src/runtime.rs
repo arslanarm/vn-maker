@@ -156,6 +156,7 @@ async fn run_loaded(
     };
 
     let bundle: &'static Bundle = Box::leak(Box::new(bundle));
+    crate::visual_query::reset_text_hidden();
     let mut fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
@@ -529,6 +530,10 @@ async fn run_loaded(
                 &layout,
                 persistent.settings.text_scale as f64,
             );
+        }
+        #[cfg(target_arch = "wasm32")]
+        if crate::preview::visual_edit_enabled() {
+            apply_live_patch(&mut theme, &mut layout);
         }
         if crate::preview::still() {
             apply_swap_request(
@@ -4631,8 +4636,55 @@ fn apply_swap_request(
     ui.menu = None;
     ui.auto_wait = 0.0;
     *swaps_used += 1;
+    crate::visual_query::reset_text_hidden();
     crate::visual_query::bump_revision();
     true
+}
+
+/// Apply one preview-only live patch to the running theme/layout (spike).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
+    let Some(text) = crate::preview::take_live_patch() else {
+        return;
+    };
+    let emit_error = |seq: u64, error: &str| {
+        let ack = serde_json::json!({
+            "type": "vn-preview-live-result",
+            "seq": seq,
+            "revision": crate::visual_query::revision(),
+            "error": error,
+        });
+        crate::preview::emit_visual_result(&ack.to_string());
+    };
+    let request: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(error) => {
+            emit_error(0, &format!("invalid live patch JSON: {error}"));
+            return;
+        }
+    };
+    let seq = request
+        .get("seq")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let Some(patch) = request.get("patch") else {
+        emit_error(seq, "live patch is missing `patch`");
+        return;
+    };
+    match crate::visual_query::merge_theme_patch(theme, patch) {
+        Ok(next) => {
+            *theme = next;
+            *layout = UiLayout::new(theme, screen_width(), screen_height());
+            crate::visual_query::bump_revision();
+            let ack = serde_json::json!({
+                "type": "vn-preview-live-result",
+                "seq": seq,
+                "revision": crate::visual_query::revision(),
+            });
+            crate::preview::emit_visual_result(&ack.to_string());
+        }
+        Err(error) => emit_error(seq, &error),
+    }
 }
 
 /// Consume a queued still-frame request in preview (no page reload).
@@ -4671,6 +4723,7 @@ fn apply_still_request<'a>(
             bg_transition_reset();
             scene_transition_finish();
             anim_reset(AnimPhase::Still);
+            crate::visual_query::reset_text_hidden();
             crate::visual_query::bump_revision();
             true
         }
@@ -8833,6 +8886,9 @@ fn draw_dialogue(
         textures,
         layout,
     );
+    if crate::visual_query::text_hidden() {
+        return;
+    }
 
     let name_style = &dialog.name;
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
