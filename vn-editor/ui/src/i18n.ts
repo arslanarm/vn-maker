@@ -772,6 +772,11 @@ export const en = {
   "mock.aria": "Mock preview",
 
   "error.validator": "The validator returned an error.",
+  "visual.styleCancelled": "Style action cancelled.",
+  "visual.styleTooLarge": "Style file is larger than 256 KiB.",
+  "visual.styleInvalid": "This file is not a VN-Maker style.",
+  "visual.styleForbiddenKey": "This style changes project structure or resolution, which style files cannot set.",
+  "visual.styleMissingAsset": "This style needs assets missing from the project: {list}",
   "error.unknown": "Something went wrong.",
   "error.unknownCode": "Something went wrong (code: {code}).",
   "error.openFirst": "Open a project first.",
@@ -1982,6 +1987,11 @@ export const ru: Record<MessageKey, string> = {
   "mock.aria": "Демо-превью",
 
   "error.validator": "Валидатор вернул ошибку.",
+  "visual.styleCancelled": "Действие со стилем отменено.",
+  "visual.styleTooLarge": "Файл стиля больше 256 КиБ.",
+  "visual.styleInvalid": "Это не файл стиля VN-Maker.",
+  "visual.styleForbiddenKey": "Этот стиль меняет структуру проекта или разрешение — файлы стилей этого не умеют.",
+  "visual.styleMissingAsset": "Для стиля не хватает ресурсов проекта: {list}",
   "error.unknown": "Что-то пошло не так.",
   "error.unknownCode": "Что-то пошло не так (код: {code}).",
   "error.openFirst": "Сначала откройте проект.",

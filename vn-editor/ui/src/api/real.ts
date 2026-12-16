@@ -10,7 +10,9 @@ import type {
   ImportReport,
   ProjectSnapshot,
   RenameReport,
+  StyleImportResult,
 } from "./types";
+import { localizeStyleError } from "./style";
 import { assetFingerprints, assetsChanged } from "./asset-fingerprint";
 
 const args = (value: object) => value as Record<string, unknown>;
@@ -132,4 +134,19 @@ export const tauriApi: EditorApi = {
   previewStart: (req) => invoke("preview_start", args(req)),
   previewStill: (req) => invoke("preview_still", args(req)),
   previewStillCleanup: (req) => invoke("preview_still_cleanup", args(req)),
+  async styleSave(patchJson) {
+    try {
+      return await invoke<string>("style_save", { patch_json: patchJson });
+    } catch (error) {
+      throw localizeStyleError(error);
+    }
+  },
+  async styleImport() {
+    try {
+      return await invoke<StyleImportResult | null>("style_import");
+    } catch (error) {
+      throw localizeStyleError(error);
+    }
+  },
+  bundledStylePresets: () => invoke("bundled_style_presets"),
 };
