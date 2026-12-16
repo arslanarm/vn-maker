@@ -18,25 +18,13 @@ describe("runtime issues stay in the issue-code manifest", () => {
     const store = createEditorStore({} as EditorApi);
     store.getState().previewStuck("start");
     store.getState().previewWarning("audio warning");
-    store.getState().previewWarning("audio warning", "assets/audio/theme.ogg");
     const issues = store.getState().runtimeIssues;
-    expect(issues.map((issue) => issue.reason)).toEqual([
-      "runtime_stuck",
-      "runtime_warning",
-      "runtime_warning",
-    ]);
+    expect(issues.map((issue) => issue.reason)).toEqual(["runtime_stuck", "runtime_warning"]);
     for (const issue of issues) {
       const code = issue.reason ? `${issue.kind}.${issue.reason}` : issue.kind;
-      expect(byCode.get(code), `missing manifest code ${code}`).toBeDefined();
+      expect(byCode.get(code), `missing manifest code ${code}`).toBe(issue.target.kind);
     }
-    expect(byCode.get("cycle.runtime_stuck")).toBe("story_scene");
-    expect(byCode.get("missing_asset.runtime_warning")).toBe("asset");
     expect(issues[0].target).toEqual({ kind: "story_scene", sceneId: "start" });
     expect(issues[1].target).toEqual({ kind: "none", reason: "global" });
-    expect(issues[2].target).toEqual({
-      kind: "asset",
-      assetPath: "assets/audio/theme.ogg",
-    });
-    expect(issues[2].target.kind).toBe(byCode.get("missing_asset.runtime_warning"));
   });
 });

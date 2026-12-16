@@ -261,7 +261,7 @@ pub fn default_target(
 /// Documented codes whose target is intentionally `none` (runtime/global only).
 pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[(
     "missing_asset.runtime_warning",
-    "a preview warning without an asset path uses target none/global; with a path it targets Asset",
+    "runtime warnings are shown in Problems → Runtime and have no single form target",
 )];
 
 /// Every stable issue code (`kind` and `kind.reason`) with its target kind.
@@ -1465,7 +1465,7 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::MissingAsset,
         "missing_asset.runtime_warning",
         "runtime_warning",
-        FixTargetKind::Asset,
+        FixTargetKind::None,
     ),
 ];
 
@@ -1526,10 +1526,11 @@ mod tests {
                 !reason.is_empty(),
                 "none-target exception `{code}` needs a reason"
             );
-            assert!(
-                ISSUE_CODE_MANIFEST.iter().any(|entry| entry.code == *code),
-                "none-target exception `{code}` is not in the manifest"
-            );
+            let entry = ISSUE_CODE_MANIFEST
+                .iter()
+                .find(|entry| entry.code == *code)
+                .unwrap_or_else(|| panic!("none-target exception `{code}` is not in the manifest"));
+            assert_eq!(entry.target_kind, FixTargetKind::None);
         }
         for kind in ALL_ISSUE_KINDS {
             let base = kind.as_str().to_string();
