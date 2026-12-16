@@ -135,7 +135,7 @@ export function SaveSlotsEditor({
       <ThemeIssues issues={issues} field="save_slots" />
 
       <div className="design-grid">
-        <label className="theme-field">
+        <label className="theme-field" data-theme-path="save_slots.thumbnail">
           <span>{t("design.save.thumbnail")}</span>
           <select
             value={slots.thumbnail}

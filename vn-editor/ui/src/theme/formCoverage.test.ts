@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../store";
 import type { EditorApi } from "../api/types";
@@ -9,6 +10,15 @@ import { BUTTON_STYLE_ROOTS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS } from "
 import { flattenTheme } from "./groups";
 import { compositeFor } from "./controls";
 import themePaths from "./theme-paths.json";
+import { initSync, visual_elements as wasmVisualElements } from "../wasm/vn_core_wasm.js";
+import { groupForPath } from "./groups";
+import { themeTargetPath } from "./issueFields";
+import { focusTargetForElement } from "../visual/protocol";
+import type { VisualElementInfo } from "../visual/types";
+
+initSync({
+  module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm"),
+});
 
 /// Documented CLEAN_EXCEPTIONS for additive theme v3 toast fields: their
 /// dedicated form arrives in C-editor. Each path is listed explicitly so the
@@ -319,5 +329,31 @@ describe("Design form coverage", () => {
         expect(matchingPaths.length, `stale exception ${entry.pattern} (${entry.reason})`).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("resolves every registry theme focus path to a form node or nearest section", async () => {
+    await act(async () => {
+      root.render(createElement(ThemeScreen));
+    });
+    const available = Array.from(container.querySelectorAll<HTMLElement>("[data-theme-path]"))
+      .map((node) => node.dataset.themePath ?? "")
+      .filter(Boolean);
+    const raw = wasmVisualElements(JSON.stringify(DEFAULT_THEME), "null");
+    const parsed = JSON.parse(raw) as VisualElementInfo[] | { error?: string };
+    if (!Array.isArray(parsed)) throw new Error(raw.slice(0, 400));
+    const elements = parsed;
+    const missing: string[] = [];
+    for (const element of elements) {
+      const target = focusTargetForElement(element);
+      if (!target || target.kind !== "theme") continue;
+      const direct = available.includes(target.path);
+      const ancestor = themeTargetPath(target.path, available);
+      const group = groupForPath(target.path);
+      const section = group
+        ? container.querySelector(`details[data-theme-group="${group}"]`)
+        : null;
+      if (!direct && !ancestor && !section) missing.push(`${element.id} -> ${target.path}`);
+    }
+    expect(missing).toEqual([]);
   });
 });
