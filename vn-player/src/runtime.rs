@@ -37,7 +37,7 @@ use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
 use crate::fullscreen::{self, FullscreenPlatform, FullscreenScreen};
 use crate::ingame::{self, DrawerState, QuickContext, StoryMode};
 use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
-use crate::layout::{AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_MARGIN, QUICK_MENU_HEIGHT};
+use crate::layout::{AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_MARGIN};
 use crate::screenshot::{self, ScreenshotFlow};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
@@ -5602,11 +5602,11 @@ fn draw_all(
             draw_toast(
                 message,
                 toast_icon,
-                &fonts.ui,
+                fonts,
+                theme,
+                layout,
                 bundle,
                 textures,
-                sw,
-                sh,
                 persistent.settings.reduce_motion,
                 until - get_time(),
             );
@@ -8946,22 +8946,18 @@ fn draw_dialogue(
 
     if dialogue.page_fully_revealed() {
         let indicator = &dialog.continue_indicator;
-        let size = layout.w(indicator.size);
-        let center = vec2(
-            geometry.box_rect.x + geometry.box_rect.w - size - layout.w(14.0),
-            geometry.box_rect.y + geometry.box_rect.h
-                - layout.h(QUICK_MENU_HEIGHT as f64)
-                - layout.h(12.0),
-        );
+        let rect = crate::layout::dialogue_continue_rect(theme, layout, geometry.box_rect);
+        let size = rect.w;
+        let center = vec2(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
         if let Some(image) = &indicator.image {
             if let Some(texture) = textures.get(bundle, image) {
                 draw_texture_ex(
                     &texture,
-                    center.x - size * 0.5,
-                    center.y - size * 0.5,
+                    rect.x,
+                    rect.y,
                     WHITE,
                     DrawTextureParams {
-                        dest_size: Some(vec2(size, size)),
+                        dest_size: Some(vec2(size, rect.h)),
                         ..Default::default()
                     },
                 );
@@ -9379,58 +9375,58 @@ fn draw_title(
     );
     let title_size = layout.font_size(theme.title.title_text.size);
     let subtitle_size = layout.font_size(theme.title.subtitle_text.size);
-    let mut logo_bottom = area.y;
+    let mut logo_bottom: Option<f32> = None;
     if let Some(logo) = theme.title.logo.as_deref() {
         if let Some(texture) = textures.get(bundle, logo) {
-            let Some(logo_area) = crate::visual_query::title_logo_area(
+            if let Some(logo_area) = crate::visual_query::title_logo_area(
                 theme,
                 layout,
                 (texture.width(), texture.height()),
-            ) else {
-                return;
-            };
-            let w = logo_area.w;
-            let h = logo_area.h;
-            draw_texture_ex(
-                &texture,
-                logo_area.x,
-                logo_area.y,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(w, h)),
-                    ..Default::default()
-                },
-            );
-            if theme.title.logo_reflection.enabled {
-                let refl = crate::ui_blocks::reflection_rect(
-                    logo_area,
-                    &theme.title.logo_reflection,
-                    layout,
-                );
-                let src_h = (texture.height() * (refl.h / h).clamp(0.0, 1.0)).max(1.0);
+            ) {
+                let w = logo_area.w;
+                let h = logo_area.h;
                 draw_texture_ex(
                     &texture,
-                    refl.x,
-                    refl.y,
-                    with_opacity(WHITE, theme.title.logo_reflection.opacity),
+                    logo_area.x,
+                    logo_area.y,
+                    WHITE,
                     DrawTextureParams {
-                        dest_size: Some(vec2(refl.w, refl.h)),
-                        source: Some(Rect::new(
-                            0.0,
-                            texture.height() - src_h,
-                            texture.width(),
-                            src_h,
-                        )),
-                        flip_y: true,
+                        dest_size: Some(vec2(w, h)),
                         ..Default::default()
                     },
                 );
-                logo_bottom = refl.y + refl.h;
-            } else {
-                logo_bottom = area.y + area.h * 0.06 + h;
+                if theme.title.logo_reflection.enabled {
+                    let refl = crate::ui_blocks::reflection_rect(
+                        logo_area,
+                        &theme.title.logo_reflection,
+                        layout,
+                    );
+                    let src_h = (texture.height() * (refl.h / h).clamp(0.0, 1.0)).max(1.0);
+                    draw_texture_ex(
+                        &texture,
+                        refl.x,
+                        refl.y,
+                        with_opacity(WHITE, theme.title.logo_reflection.opacity),
+                        DrawTextureParams {
+                            dest_size: Some(vec2(refl.w, refl.h)),
+                            source: Some(Rect::new(
+                                0.0,
+                                texture.height() - src_h,
+                                texture.width(),
+                                src_h,
+                            )),
+                            flip_y: true,
+                            ..Default::default()
+                        },
+                    );
+                    logo_bottom = Some(refl.y + refl.h);
+                } else {
+                    logo_bottom = Some(area.y + area.h * 0.06 + h);
+                }
             }
         }
-    } else {
+    }
+    if logo_bottom.is_none() {
         let width = measure_text(project_title, Some(title_font), title_size, 1.0).width;
         let text_area = crate::visual_query::title_text_area(
             theme,
@@ -9450,7 +9446,6 @@ fn draw_title(
                 ..Default::default()
             },
         );
-        logo_bottom = area.y + area.h * 0.2;
     }
 
     let subtitle = &theme.strings.title.subtitle;
@@ -9458,7 +9453,7 @@ fn draw_title(
     let subtitle_area = crate::visual_query::title_subtitle_area(
         theme,
         layout,
-        theme.title.logo.is_some().then_some(logo_bottom),
+        logo_bottom,
         sub_width,
         subtitle_size as f32,
     );
@@ -12275,54 +12270,86 @@ fn draw_backlog(
 fn draw_toast(
     message: &str,
     icon: Option<&str>,
-    font: &Font,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
-    sw: f32,
-    sh: f32,
     reduce_motion: bool,
     remaining: f64,
 ) {
+    use macroquad::shapes::draw_circle;
+    let toasts = &theme.toasts;
     let text = clip(message, 80);
-    let text_w = measure_text(&text, Some(font), 22, 1.0).width;
+    let font = style_font(fonts, Some(toasts.font), vn_core::theme::FontRole::Ui);
+    let probe_size = layout.font_size(toasts.size.max(1.0));
+    let text_w = measure_text(&text, Some(font), probe_size, 1.0).width;
     let icon_tex = icon.and_then(|path| textures.get(bundle, path));
-    // Above the dialogue box (and above the quick-menu tooltip strip), so the
-    // message never covers the line being read.
-    let geo = crate::visual_query::toast_geometry(
-        sw,
-        sh,
+    let geo = crate::layout::toast_layout(
+        theme,
+        layout,
         text_w,
         icon_tex.is_some(),
         reduce_motion,
         remaining,
     );
-    draw_rectangle(
-        geo.rect.x,
-        geo.rect.y,
-        geo.rect.w,
-        geo.rect.h,
-        Color::from_rgba(20, 30, 50, 235),
-    );
-    if let (Some(tex), Some(icon_area)) = (icon_tex, geo.icon) {
+    let rect = geo.rect;
+    let background = with_opacity(theme_color(&toasts.background), 235.0 / 255.0);
+    let border = toasts.border_width.max(0.0) as f32;
+    let radius = toasts.radius.max(0.0) as f32;
+    let draw_round = |x: f32, y: f32, w: f32, h: f32, r: f32, color: Color| {
+        if r <= 0.0 || w <= 0.0 || h <= 0.0 {
+            draw_rectangle(x, y, w, h, color);
+            return;
+        }
+        let r = r.min(w * 0.5).min(h * 0.5);
+        draw_rectangle(x + r, y, w - r * 2.0, h, color);
+        draw_rectangle(x, y + r, w, h - r * 2.0, color);
+        draw_circle(x + r, y + r, r, color);
+        draw_circle(x + w - r, y + r, r, color);
+        draw_circle(x + r, y + h - r, r, color);
+        draw_circle(x + w - r, y + h - r, r, color);
+    };
+    if border > 0.0 {
+        draw_round(
+            rect.x,
+            rect.y,
+            rect.w,
+            rect.h,
+            radius,
+            theme_color(&toasts.border_color),
+        );
+        draw_round(
+            rect.x + border,
+            rect.y + border,
+            (rect.w - border * 2.0).max(0.0),
+            (rect.h - border * 2.0).max(0.0),
+            (radius - border).max(0.0),
+            background,
+        );
+    } else {
+        draw_round(rect.x, rect.y, rect.w, rect.h, radius, background);
+    }
+    if let (Some(tex), Some(icon_rect)) = (icon_tex, geo.icon) {
         draw_texture_ex(
             &tex,
-            icon_area.x,
-            icon_area.y,
+            icon_rect.x,
+            icon_rect.y,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(vec2(icon_area.w, icon_area.h)),
+                dest_size: Some(vec2(icon_rect.w, icon_rect.h)),
                 ..Default::default()
             },
         );
     }
     draw_text_ex(
         &text,
-        geo.text.x,
-        geo.text.y + 22.0,
+        geo.text_x,
+        geo.text_baseline,
         TextParams {
             font: Some(font),
-            font_size: 22,
-            color: Color::from_rgba(220, 235, 255, 255),
+            font_size: geo.font_size,
+            color: theme_color(&toasts.color),
             ..Default::default()
         },
     );

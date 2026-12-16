@@ -137,7 +137,10 @@
     if (!IS_PREVIEW) return;
     try {
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT, visual_query: 1 }, "*");
+        var payload = { type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT };
+        if (VISUAL_EDIT) payload.visual_query = 1;
+        var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
+        window.parent.postMessage(payload, target);
       }
     } catch (e) {}
   }
@@ -261,7 +264,10 @@
       importObject.env.vn_preview_visual_result = function (payloadPtr, payloadLen) {
         if (!VISUAL_EDIT || !IS_PREVIEW || window.parent === window) return;
         try {
-          window.parent.postMessage(JSON.parse(UTF8ToString(payloadPtr, payloadLen)), "*");
+          window.parent.postMessage(
+            JSON.parse(UTF8ToString(payloadPtr, payloadLen)),
+            VISUAL_EXPECTED_ORIGIN || "*",
+          );
         } catch (e) {}
       };
     },
