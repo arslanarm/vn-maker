@@ -1050,10 +1050,12 @@ export function createEditorStore(api: EditorApi) {
       const issue: Issue = {
         severity: "error",
         kind: "cycle",
+        reason: "runtime_stuck",
         scene,
         step: null,
         field: "runtime",
         message: t("error.stuck", { scene }),
+        target: { kind: "story_scene", sceneId: scene },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
@@ -1067,10 +1069,12 @@ export function createEditorStore(api: EditorApi) {
       const issue: Issue = {
         severity: "warning",
         kind: "missing_asset",
+        reason: "runtime_warning",
         scene: null,
         step: null,
         field: "runtime",
         message,
+        target: { kind: "none", reason: "runtime" },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },

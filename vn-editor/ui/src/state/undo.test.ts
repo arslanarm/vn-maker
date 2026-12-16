@@ -491,6 +491,7 @@ describe("saved baseline, dirty and lifecycle", () => {
       step: null,
       field: "scene",
       message: "warn",
+      target: { kind: "story_scene", sceneId: newScene },
     });
     store.getState().setTab("theme");
     store.setState({ requestedScreensField: "help.0.title", requestedThemeField: "title.x" });
@@ -512,7 +513,7 @@ describe("saved baseline, dirty and lifecycle", () => {
     await store.getState().refreshAssets();
     expect(store.getState().snapshot!.assets).toHaveLength(1);
     store.getState().addIssues([
-      { severity: "warning", kind: "missing_credits", scene: null, step: null, field: "credits", message: "Add credits" },
+      { severity: "warning", kind: "missing_credits", scene: null, step: null, field: "credits", message: "Add credits", target: { kind: "project_folder" } },
     ]);
     store.getState().setTab("project");
     store.getState().selectScene("second");
@@ -568,6 +569,7 @@ describe("saved baseline, dirty and lifecycle", () => {
       field: "title.x",
       message: "stale theme issue",
       params: {},
+      target: { kind: "theme_field" as const, path: "title.x" },
     };
     const freshIssue = {
       severity: "error" as const,
@@ -575,6 +577,7 @@ describe("saved baseline, dirty and lifecycle", () => {
       field: "title.y",
       message: "fresh theme issue",
       params: {},
+      target: { kind: "theme_field" as const, path: "title.y" },
     };
     let resolveStale!: (report: ValidationReport) => void;
     let calls = 0;

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use vn_core::animation::{animated_gif_hint, validate_animation_with_dims};
+use vn_core::issues::FixTarget;
 use vn_core::{validate, validate_with_coverage, AssetIndex, Issue, IssueKind, Project, Severity};
 
 fn fixture_issues() -> Vec<Issue> {
@@ -94,11 +95,13 @@ fn fixture_issues() -> Vec<Issue> {
     issues.push(Issue {
         severity: Severity::Warning,
         kind: IssueKind::FontFallback,
+        reason: Some("detail".into()),
         scene: None,
         step: None,
         field: "font".into(),
         message: "No font is available.".into(),
         params: [("field".to_string(), "font".to_string())].into(),
+        target: FixTarget::theme_field("font"),
     });
     let mut faux_params = BTreeMap::new();
     faux_params.insert("field".to_string(), "fonts".to_string());
@@ -108,12 +111,14 @@ fn fixture_issues() -> Vec<Issue> {
     issues.push(Issue {
         severity: Severity::Warning,
         kind: IssueKind::FontFallback,
+        reason: Some("faux".into()),
         scene: None,
         step: None,
         field: "fonts".into(),
         message: "Custom font `assets/fonts/MyFont.otf` has no bold face; faux bold will be used."
             .into(),
         params: faux_params,
+        target: FixTarget::theme_field("fonts"),
     });
     let mut builtin_params = BTreeMap::new();
     builtin_params.insert("field".to_string(), "fonts".to_string());
@@ -123,11 +128,13 @@ fn fixture_issues() -> Vec<Issue> {
     issues.push(Issue {
         severity: Severity::Warning,
         kind: IssueKind::FontFallback,
+        reason: Some("faux_builtin".into()),
         scene: None,
         step: None,
         field: "fonts".into(),
         message: "Built-in dialogue font has no italic face; faux italic will be used.".into(),
         params: builtin_params,
+        target: FixTarget::theme_field("fonts"),
     });
     issues.push(animated_gif_hint("assets/images/raw.gif", 12));
     issues.extend(validate_animation_with_dims(
@@ -181,11 +188,13 @@ fn fixture_issues() -> Vec<Issue> {
                 Severity::Error
             },
             kind: IssueKind::ScreensInvalid,
+            reason: Some((*reason).to_string()),
             scene: None,
             step: None,
             field: "screens".into(),
             message: format!("screens fixture issue `{reason}`"),
             params,
+            target: FixTarget::screens_field("screens", None),
         });
     }
     let mut rich_files: BTreeMap<String, String> = BTreeMap::new();
@@ -275,11 +284,13 @@ fn fixture_issues() -> Vec<Issue> {
                     Severity::Error
                 },
                 kind,
+                reason: Some((*reason).to_string()),
                 scene: None,
                 step: None,
                 field: "v7".into(),
                 message: format!("v7 fixture issue `{reason}`"),
                 params,
+                target: FixTarget::story_field("start", Some(0), Some("s1".into()), "v7"),
             });
         }
     }
@@ -300,6 +311,33 @@ fn editor_issues_fixture_is_current() {
         committed, generated,
         "run UPDATE_FIXTURES=1 cargo test -p vn-core --test issues_fixture"
     );
+}
+
+#[test]
+fn fixture_issues_have_targets_and_manifest_codes() {
+    let manifest: std::collections::BTreeSet<String> = vn_core::ISSUE_CODE_MANIFEST
+        .iter()
+        .map(|entry| entry.code.to_string())
+        .collect();
+    let issues = fixture_issues();
+    assert!(!issues.is_empty());
+    for issue in &issues {
+        assert!(
+            !issue.target.is_none(),
+            "fixture issue `{}` has no target",
+            issue.code()
+        );
+        assert!(
+            manifest.contains(&issue.code()),
+            "fixture issue code `{}` is missing from ISSUE_CODE_MANIFEST",
+            issue.code()
+        );
+        assert!(
+            issue.reason.is_some() || !issue.params.contains_key("reason"),
+            "fixture issue `{}` has params.reason but no structured reason",
+            issue.code()
+        );
+    }
 }
 
 #[test]

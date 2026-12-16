@@ -9,7 +9,7 @@ function issue(
   message: string,
   params?: Record<string, string>,
 ): Issue {
-  return { severity: "warning", kind, field: "asset", message, params };
+  return { severity: "warning", kind, field: "asset", message, params, target: { kind: "none", reason: "test" } };
 }
 
 afterEach(() => setCurrentLocale("en"));

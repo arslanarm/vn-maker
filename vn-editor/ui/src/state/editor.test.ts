@@ -327,6 +327,7 @@ describe("save before export", () => {
       field: "jukebox.tracks[0].asset",
       message: "stale missing jukebox asset",
       params: { reason: "missing_asset", asset: "assets/audio/old.ogg" },
+      target: { kind: "screens_field" as const, path: "jukebox.tracks[0].asset" },
     };
     const freshIssue = {
       severity: "error" as const,
@@ -334,6 +335,7 @@ describe("save before export", () => {
       field: "help.sections[0].title",
       message: "fresh screens issue",
       params: {},
+      target: { kind: "screens_field" as const, path: "help.sections[0].title" },
     };
     let resolveStale!: (report: ValidationReport) => void;
     let calls = 0;
@@ -432,6 +434,7 @@ describe("save before export", () => {
           field: "jukebox.tracks[0].asset",
           message: "missing jukebox asset",
           params: { reason: "missing_asset", asset: "assets/audio/missing.ogg" },
+          target: { kind: "screens_field" as const, path: "jukebox.tracks[0].asset" },
         },
       ],
       runtime_stuck: null,
