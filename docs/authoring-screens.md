@@ -302,6 +302,32 @@ player choices to their defaults); the section reset also clears these blocks.
 - **Title extras** (`title.logo_reflection`, `title.version_label`,
   `title.decorations`): reflection, version label and title decorations
   (same decoration editor as menu chrome).
+
+### Decorations (`title.decorations`, `menus.chrome.decorations`)
+
+A decoration is a picture or flat colour drawn on a screen (behind or in front
+of the content). `anchor` picks the point of the decoration that sticks to the
+screen (`top_left`, `top_center`, `top_right`, `center_left`, `center`,
+`center_right`, `bottom_left`, `bottom_center`, `bottom_right`). `position` is
+in **fractions of the stage** (`0..1`), measured to that anchor point: `x: 0`
+is the left edge, `x: 1` the right edge, `y: 0` the top, `y: 1` the bottom.
+The default is `anchor: "center"` with `position: { "x": 0.5, "y": 0.5 }` —
+the centre of the stage. A `bottom_right` decoration at `{ "x": 0.96, "y":
+0.94 }` sits just inside the bottom-right corner. `width` and `height` are in
+theme units (scaled with the stage), not fractions; `opacity` is `0..1`; `layer`
+is `back` or `front`; `slice` (optional) keeps a nine-slice frame.
+
+```jsonc
+"title": { "decorations": [
+  { "anchor": "bottom_right", "position": { "x": 0.96, "y": 0.94 },
+    "color": "#ffffff", "width": 160, "height": 90, "opacity": 1.0,
+    "layer": "front" }
+] }
+```
+
+Use **Title extras → Decorations** or **Menu chrome → Decorations** to add,
+remove, reorder and preview them; the result is the same `title.decorations`
+or `menus.chrome.decorations` list in `theme.json`.
 - **In-game** (`dialogue.mode` box/adv, `quick_bar.mode` inline/drawer/hidden):
   ADV name/text/gradient/quotes/width/position/continue indicator, and drawer
   side/width/frame + 9-slice/handle/item style/`open_ms`. For `screen=game` a
