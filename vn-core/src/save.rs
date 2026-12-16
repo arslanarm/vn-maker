@@ -19,7 +19,7 @@ use crate::story::{
 };
 
 /// Version of the [`SaveSlot`] JSON.
-pub const SAVE_FORMAT_VERSION: u32 = 3;
+pub const SAVE_FORMAT_VERSION: u32 = 4;
 /// Version of the [`Persistent`] JSON.
 pub const PERSISTENT_FORMAT_VERSION: u32 = 2;
 
@@ -703,6 +703,7 @@ fn migrate_save(value: Value, from: u32) -> Result<Value, SaveError> {
             0 => migrate_save_0_to_1(value)?,
             1 => migrate_save_1_to_2(value)?,
             2 => migrate_save_2_to_3(value)?,
+            3 => migrate_save_3_to_4(value)?,
             other => {
                 return Err(SaveError::Parse {
                     message: format!("no save migration from version {other}"),
@@ -765,6 +766,54 @@ fn migrate_save_2_to_3(value: Value) -> Result<Value, SaveError> {
         });
     };
     map.insert("format_version".into(), Value::from(3));
+    Ok(Value::Object(map))
+}
+
+/// v3 → v4 normalizes each saved sprite's position to the v8 point form
+/// (`{x, y}`, default y 0.92) and adds the default `scale = 1.0`; old slots and
+/// `{x}` therefore restore the same placement/scale.
+fn migrate_save_3_to_4(value: Value) -> Result<Value, SaveError> {
+    let Value::Object(mut map) = value else {
+        return Err(SaveError::Parse {
+            message: "a save slot must be a JSON object".into(),
+        });
+    };
+    map.insert("format_version".into(), Value::from(4));
+    if let Some(Value::Object(state)) = map.get_mut("story_state") {
+        if let Some(Value::Object(visual)) = state.get_mut("visual") {
+            if let Some(Value::Object(sprites)) = visual.get_mut("sprites") {
+                for sprite in sprites.values_mut() {
+                    let Value::Object(sprite) = sprite else {
+                        continue;
+                    };
+                    let (x, y) = match sprite.get("position") {
+                        Some(Value::String(name)) => match name.as_str() {
+                            "left" => (0.18, crate::model::DEFAULT_SPRITE_Y),
+                            "center" => (0.5, crate::model::DEFAULT_SPRITE_Y),
+                            "right" => (0.82, crate::model::DEFAULT_SPRITE_Y),
+                            _ => (0.5, crate::model::DEFAULT_SPRITE_Y),
+                        },
+                        Some(Value::Object(position)) => {
+                            let x = position.get("x").and_then(Value::as_f64).unwrap_or(0.5);
+                            let y = position
+                                .get("y")
+                                .and_then(Value::as_f64)
+                                .unwrap_or(crate::model::DEFAULT_SPRITE_Y);
+                            (x, y)
+                        }
+                        _ => (0.5, crate::model::DEFAULT_SPRITE_Y),
+                    };
+                    let mut position = serde_json::Map::new();
+                    position.insert("x".into(), Value::from(x));
+                    position.insert("y".into(), Value::from(y));
+                    sprite.insert("position".into(), Value::Object(position));
+                    sprite
+                        .entry("scale".to_string())
+                        .or_insert_with(|| Value::from(1.0));
+                }
+            }
+        }
+    }
     Ok(Value::Object(map))
 }
 

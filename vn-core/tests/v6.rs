@@ -28,7 +28,7 @@ fn v5_to_v6_escapes_texts_and_v1_save_round_trips_without_double_escape() {
         ]}
     ],"exit":{"type":"choice","options":[{"text":"Exit {y}","target":"start"}]}}"#;
     let project = Project::from_files(project_files(4, scene)).unwrap();
-    assert_eq!(project.meta.format_version, 7);
+    assert_eq!(project.meta.format_version, 8);
     let Step::Line { text, .. } = &project.scenes["start"].steps[0] else {
         panic!()
     };
@@ -53,7 +53,7 @@ fn v5_to_v6_escapes_texts_and_v1_save_round_trips_without_double_escape() {
     value["story_state"]["visual"]["current_line"]["text"] = serde_json::json!("Hi {sigh}");
     let v1 = serde_json::to_string(&value).unwrap();
     let loaded = SaveSlot::from_json(&v1).unwrap();
-    assert_eq!(loaded.format_version, 3);
+    assert_eq!(loaded.format_version, SAVE_FORMAT_VERSION);
     let backlog_text = &loaded.story_state.backlog[0].text;
     let current_text = &loaded
         .story_state

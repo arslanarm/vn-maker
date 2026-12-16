@@ -94,6 +94,8 @@ pub enum IssueKind {
     CaptionSpeakerForbidden,
     /// Transition value/context is invalid.
     TransitionInvalid,
+    /// Character show placement (`position.x`/`position.y`) or `scale` out of range.
+    CharacterPlacement,
     /// Hotspots step/area/target/views/required invalid.
     HotspotInvalid,
     /// Rich text has malformed braces/nesting.
@@ -145,6 +147,7 @@ impl IssueKind {
             IssueKind::CaptionStyleIgnored => "caption_style_ignored",
             IssueKind::CaptionSpeakerForbidden => "caption_speaker_forbidden",
             IssueKind::TransitionInvalid => "transition_invalid",
+            IssueKind::CharacterPlacement => "character_placement",
             IssueKind::HotspotInvalid => "hotspot_invalid",
             IssueKind::RichTextSyntax => "rich_text_syntax",
             IssueKind::RichTextUnknownTag => "rich_text_unknown_tag",
@@ -890,8 +893,90 @@ impl<'a> Validator<'a> {
                 Step::Show {
                     character,
                     expression,
+                    position,
+                    scale,
                     ..
                 } => {
+                    let (x, y) = position.point();
+                    let finite_range = |value: f64, min: f64, max: f64| {
+                        value.is_finite() && (min..=max).contains(&value)
+                    };
+                    if !finite_range(x, crate::model::SPRITE_X_MIN, crate::model::SPRITE_X_MAX) {
+                        let value = x.to_string();
+                        self.push(
+                            Severity::Error,
+                            IssueKind::CharacterPlacement,
+                            Some(scene_id),
+                            Some(index),
+                            "position.x",
+                            format!(
+                                "Scene \"{}\" places \"{character}\" at x = {x}; x must be between {} and {} (fractions of the stage).",
+                                self.label(scene_id),
+                                crate::model::SPRITE_X_MIN,
+                                crate::model::SPRITE_X_MAX
+                            ),
+                            &[
+                                ("character", character),
+                                ("field", "position.x"),
+                                ("value", &value),
+                                ("min", "-0.5"),
+                                ("max", "1.5"),
+                                ("reason", "x"),
+                            ],
+                        );
+                    }
+                    if !finite_range(y, crate::model::SPRITE_Y_MIN, crate::model::SPRITE_Y_MAX) {
+                        let value = y.to_string();
+                        self.push(
+                            Severity::Error,
+                            IssueKind::CharacterPlacement,
+                            Some(scene_id),
+                            Some(index),
+                            "position.y",
+                            format!(
+                                "Scene \"{}\" places \"{character}\" at y = {y}; y must be between {} and {} (fractions of the stage).",
+                                self.label(scene_id),
+                                crate::model::SPRITE_Y_MIN,
+                                crate::model::SPRITE_Y_MAX
+                            ),
+                            &[
+                                ("character", character),
+                                ("field", "position.y"),
+                                ("value", &value),
+                                ("min", "0"),
+                                ("max", "3.0"),
+                                ("reason", "y"),
+                            ],
+                        );
+                    }
+                    if !finite_range(
+                        *scale,
+                        crate::model::SPRITE_SCALE_MIN,
+                        crate::model::SPRITE_SCALE_MAX,
+                    ) {
+                        let value = scale.to_string();
+                        self.push(
+                            Severity::Error,
+                            IssueKind::CharacterPlacement,
+                            Some(scene_id),
+                            Some(index),
+                            "scale",
+                            format!(
+                                "Scene \"{}\" sets \"{character}\" scale to {scale}; scale must be between {} and {}.",
+                                self.label(scene_id),
+                                crate::model::SPRITE_SCALE_MIN,
+                                crate::model::SPRITE_SCALE_MAX
+                            ),
+                            &[
+                                ("character", character),
+                                ("field", "scale"),
+                                ("value", &value),
+                                ("min", "0.1"),
+                                ("max", "4.0"),
+                                ("reason", "scale"),
+                            ],
+                        );
+                    }
                     let known = self.project.character(character);
                     if known.is_none() {
                         self.push(

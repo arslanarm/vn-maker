@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -29,6 +29,7 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
 
 export function Shell() {
   useI18n();
+  const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
     tab,
@@ -105,8 +106,8 @@ export function Shell() {
       event.preventDefault();
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
+      setPendingDrop(files);
       setTab("assets");
-      window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
@@ -115,6 +116,13 @@ export function Shell() {
       window.removeEventListener("drop", drop);
     };
   }, [setTab]);
+
+  useEffect(() => {
+    if (tab !== "assets" || !pendingDrop) return;
+    const files = pendingDrop;
+    setPendingDrop(null);
+    window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
+  }, [tab, pendingDrop]);
 
   const tutorialInfo = useEditor((state) => state.tutorialInfo);
   const tutorialPath = useEditor((state) => state.path);

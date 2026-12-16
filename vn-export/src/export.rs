@@ -58,6 +58,9 @@ pub struct TemplateMeta {
     /// Narrow gate for theme placement (`positioning` + `toasts` style).
     #[serde(default)]
     pub placement_version: u32,
+    /// Narrow gate for character free placement (position `y`) and `scale`.
+    #[serde(default)]
+    pub character_placement_version: u32,
     pub player_version: String,
 }
 
@@ -72,6 +75,7 @@ impl TemplateMeta {
             achievements_version: SUPPORTED_ACHIEVEMENTS_VERSION,
             player_fonts_version: SUPPORTED_PLAYER_FONTS_VERSION,
             placement_version: SUPPORTED_PLACEMENT_VERSION,
+            character_placement_version: SUPPORTED_CHARACTER_PLACEMENT_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -469,6 +473,18 @@ pub fn export(
     } else {
         0
     };
+    let character_placement_version = if project.scenes.values().any(|scene| {
+        scene.steps.iter().any(|step| match step {
+            vn_core::Step::Show {
+                position, scale, ..
+            } => position.has_custom_y() || *scale != vn_core::model::DEFAULT_SPRITE_SCALE,
+            _ => false,
+        })
+    }) {
+        SUPPORTED_CHARACTER_PLACEMENT_VERSION
+    } else {
+        0
+    };
     let hotspots_version = if project.scenes.values().any(|scene| {
         scene
             .steps
@@ -490,6 +506,7 @@ pub fn export(
         achievements_version,
         player_fonts_version,
         placement_version,
+        character_placement_version,
     )?;
 
     say("Packing the game bundle");
@@ -1019,6 +1036,7 @@ pub fn check_template(
     project_achievements: u32,
     project_player_fonts: u32,
     project_placement: u32,
+    project_character_placement: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1056,6 +1074,14 @@ pub fn check_template(
                 "it supports placement v{} but the project uses theme placement v{}; player {}",
                 meta.placement_version, project_placement, meta.player_version
             )),
+            Ok(meta) if meta.character_placement_version < project_character_placement => {
+                Some(format!(
+                    "it supports character placement v{} but the project uses character placement v{}; player {}",
+                    meta.character_placement_version,
+                    project_character_placement,
+                    meta.player_version
+                ))
+            }
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),
         },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 import { invalidateAllPreviews } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { useEditor } from "../store";
@@ -8,6 +8,7 @@ import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
 import type { AnimationInfo, AnimationImportResult } from "../api/types";
 import { estimateAnimationMemory } from "../assets/animation";
+import { assetReferences, formatAssetReference, type AssetReference } from "../project/references";
 
 const KINDS = [
   { id: "image", labelKey: "assets.kind.image" },
@@ -81,6 +82,7 @@ export function AssetsScreen() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
+  const [renameWarning, setRenameWarning] = useState<{ asset: string; refs: AssetReference[] } | null>(null);
   const [animationOpen, setAnimationOpen] = useState(false);
 
   useEffect(() => {
@@ -181,18 +183,23 @@ export function AssetsScreen() {
   }
 
   async function rename(asset: AssetEntry) {
+    setError(null);
+    setRenameWarning(null);
+    const current = useEditor.getState().snapshot;
+    const refs = current
+      ? assetReferences(current.project, current.theme, current.screens, asset.path)
+      : [];
+    if (refs.length > 0) {
+      setRenaming(null);
+      setNewName("");
+      setRenameWarning({ asset: asset.path, refs });
+      return;
+    }
     try {
-      const result = await api.assetsRename({ asset: asset.path, new_name: newName.trim() });
+      await api.assetsRename({ asset: asset.path, new_name: newName.trim() });
       setRenaming(null);
       setNewName("");
       await refresh();
-      if (result.references.length > 0) {
-        setReport({
-          imported: [],
-          skipped: [],
-          errors: [t("assets.renameWarning", { count: result.references.length })],
-        });
-      }
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -212,6 +219,18 @@ export function AssetsScreen() {
         </div>
       </div>
       <p className="muted">{t("assets.dropHint")}</p>
+      {renameWarning && (
+        <div className="reference-warning" role="status" data-testid="asset-rename-warning">
+          <p>{t("assets.renameBlocked", { count: tp("assets.referenceCount", renameWarning.refs.length) })}</p>
+          <p>{t("assets.usedBy")}</p>
+          <ul>
+            {renameWarning.refs.map((ref, index) => (
+              <li key={`${ref.kind}-${index}`}>{formatAssetReference(ref)}</li>
+            ))}
+          </ul>
+          <button onClick={() => setRenameWarning(null)}>{t("common.close")}</button>
+        </div>
+      )}
       {snapshot.assets.length === 0 ? (
         <p className="placeholder">{t("assets.empty")}</p>
       ) : (
@@ -231,7 +250,7 @@ export function AssetsScreen() {
               {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
               {!asset.animation_source && (
                 <div className="row">
-                  <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); }}>
+                  <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); setRenameWarning(null); }}>
                     {t("common.rename")}
                   </button>
                   <button className="small danger" onClick={() => void remove(asset, false)}>

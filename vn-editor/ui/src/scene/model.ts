@@ -27,8 +27,28 @@ export function positionX(position: ShowPosition): number {
   return typeof position === "string" ? 0.5 : position.x;
 }
 
-export function customPosition(x: number): { x: number } {
-  return { x: Math.min(1, Math.max(0, x)) };
+const DEFAULT_SPRITE_Y = 0.92;
+
+export function positionY(position: ShowPosition): number {
+  return typeof position === "string" ? DEFAULT_SPRITE_Y : position.y ?? DEFAULT_SPRITE_Y;
+}
+
+/// Legacy custom-x helper. Keeps an existing explicit `y` (clamped to the v8
+/// range) so moving x in the form never loses vertical placement; a new y is
+/// clamped to 0..3. `customPosition(x)` without y still returns `{ x }`.
+export function customPosition(x: number, y?: number): { x: number; y?: number } {
+  const out: { x: number; y?: number } = { x: Math.min(1, Math.max(0, x)) };
+  if (y !== undefined) out.y = Math.min(3, Math.max(0, y));
+  return out;
+}
+
+/// Patch a show step while keeping every unrelated field (notably `position.y`
+/// and `scale`) intact before editor-v2 R5 owns the stage form.
+export function showStepWith(
+  step: Extract<Step, { type: "show" }>,
+  patch: Partial<Extract<Step, { type: "show" }>>,
+): Extract<Step, { type: "show" }> {
+  return { ...step, ...patch };
 }
 
 export const STEP_TYPES: { type: StepType; label: string }[] = [
@@ -70,14 +90,6 @@ export const COMPARE_OPS: { op: CompareOp; label: string }[] = [
 ];
 
 let nextId = 1;
-
-function slug(value: string): string {
-  const id = value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return id || "item";
-}
 
 export function freshStepId(scene: Scene): string {
   let id = `step_${nextId++}`;
