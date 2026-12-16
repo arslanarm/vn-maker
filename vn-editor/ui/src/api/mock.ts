@@ -570,8 +570,11 @@ export const mockApi: EditorApi = {
     if (lastPath) {
       storageRemove(recoveryKey(lastPath));
       const overrideKey = diskOverrideKey(lastPath);
-      if (storageGet(overrideKey) !== null) {
+      if (lastPath === TUTORIAL_PATH || storageGet(overrideKey) !== null) {
         storageSet(overrideKey, JSON.stringify({ ...snapshot, assets: [], issues: [] }));
+        if (lastPath === TUTORIAL_PATH) {
+          storageSet(TUTORIAL_COPY_KEY, JSON.stringify({ ...snapshot, assets: [], issues: [] }));
+        }
       }
     }
     return {

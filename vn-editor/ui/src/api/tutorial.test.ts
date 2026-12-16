@@ -84,6 +84,27 @@ describe("mock tutorial API", () => {
     expect(afterReset.baseline?.change_line.text).toBe("Привет RU");
   });
 
+  it("saves edits to the tutorial working copy so reload keeps edits and progress", async () => {
+    await stubTutorialFetch();
+    resetMock();
+    const started = await mockApi.tutorialStart("en");
+    const editedProject = {
+      ...started.project,
+      scenes: {
+        ...started.project.scenes,
+        welcome: { ...started.project.scenes.welcome, title: "Edited Welcome" },
+      },
+    };
+    const floor = { box_color: "#112233", quick_bar: null };
+    await mockApi.tutorialSetProgress(["change_line"] as never, floor);
+    await mockApi.projectSave({ project: editedProject, theme: started.theme, screens: started.screens });
+    const reloaded = await mockApi.tutorialStart("en");
+    expect(reloaded.project.scenes.welcome.title).toBe("Edited Welcome");
+    const info = await mockApi.tutorialInfo("en");
+    expect(info.completed).toEqual(["change_line"]);
+    expect(info.style_floor.box_color).toBe("#112233");
+  });
+
   it("reports missing resources plainly and derives baseline placement", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     resetMock();
