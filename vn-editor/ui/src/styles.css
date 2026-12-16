@@ -862,3 +862,18 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-graph-window .graph-shell { flex: 1; min-height: 420px; height: 100%; }
 .v2-shell .v2-center { position: relative; }
 .v2-shell .v2-stage:has(.v2-graph-window) { background: #1a1a1c; }
+.v2-shell .v2-panel .content { overflow-x: hidden; }
+.v2-shell .v2-panel .content * { min-width: 0; }
+.v2-shell .v2-panel .theme-field { grid-template-columns: minmax(0, 1fr); gap: 3px; align-items: stretch; }
+.v2-shell .v2-panel .theme-field > *, .v2-shell .v2-panel .row > *, .v2-shell .v2-panel .field { max-width: 100%; }
+.v2-shell .v2-panel .theme-forms, .v2-shell .v2-panel .content { overflow-wrap: anywhere; }
+.v2-shell .v2-panel .theme-forms .row, .v2-shell .v2-panel .theme-forms .screens-row-line, .v2-shell .v2-panel .theme-forms .screens-grid { flex-wrap: wrap; }
+.v2-shell .v2-panel .theme-layout > .theme-forms { order: 1; }
+.v2-shell .v2-panel .theme-layout > .add-element-palette { order: 2; max-height: 210px; overflow: auto; }
+.v2-shell .v2-panel .theme-layout > .theme-forms { order: 1; }
+.v2-shell .v2-panel .theme-field input, .v2-shell .v2-panel .theme-field select, .v2-shell .v2-panel .theme-field textarea { width: 100%; }
+@media (max-width: 1360px) {
+  .v2-shell .rail button { font-size: 8px; width: 44px; overflow-wrap: break-word; }
+}
+.v2-shell .v2-panel .theme-layout { height: auto; align-items: start; }
+.v2-shell .v2-panel .theme-forms { max-height: none; overflow: visible; }
