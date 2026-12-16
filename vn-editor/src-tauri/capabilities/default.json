@@ -41,6 +41,9 @@
     "allow-export-reveal",
     "allow-dialog-pick-folder",
     "allow-dialog-pick-import-files",
-    "allow-dialog-pick-save-folder"
+    "allow-dialog-pick-save-folder",
+    "allow-style-save",
+    "allow-style-import",
+    "allow-bundled-style-presets"
   ]
 }

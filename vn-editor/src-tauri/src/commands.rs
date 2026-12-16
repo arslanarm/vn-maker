@@ -564,6 +564,73 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
     dialog_pick_folder(app, title)
 }
 
+fn style_command_error(error: crate::style_host::StyleHostError) -> CommandError {
+    CommandError::new(error.code(), error.message())
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn style_save(app: tauri::AppHandle, patch_json: String) -> CommandResult<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let canonical =
+        crate::style_host::prepare_style_save(&patch_json).map_err(style_command_error)?;
+    let preset = vn_core::style::StylePreset::from_json(&patch_json)
+        .map_err(|error| style_command_error(crate::style_host::classify_format_error(error)))?;
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Save style")
+        .add_filter("VN-Maker style", crate::style_host::STYLE_FILE_FILTER)
+        .set_file_name(format!("{}.vnstyle.json", preset.id))
+        .blocking_save_file()
+    else {
+        return Ok(crate::style_host::STYLE_CANCELLED.to_string());
+    };
+    let path = file_path
+        .into_path()
+        .map_err(|error| CommandError::new("io", format!("Cannot use the chosen path: {error}")))?;
+    let written =
+        crate::style_host::write_style_file(&path, &canonical).map_err(style_command_error)?;
+    Ok(written
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("style.vnstyle.json")
+        .to_string())
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn style_import(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> CommandResult<Option<crate::style_host::StyleImportResult>> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Import style")
+        .add_filter("VN-Maker style", crate::style_host::STYLE_FILE_FILTER)
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file_path
+        .into_path()
+        .map_err(|error| CommandError::new("io", format!("Cannot use the chosen path: {error}")))?;
+    let assets = match state.active_project_root() {
+        Some(root) => {
+            project::asset_paths(&root).map_err(|error| CommandError::new("io", error))?
+        }
+        None => vn_core::validate::AssetIndex::from_paths(std::iter::empty::<&str>()),
+    };
+    crate::style_host::read_style_file(&path, &assets)
+        .map(Some)
+        .map_err(style_command_error)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn bundled_style_presets() -> Vec<vn_core::style::StylePreset> {
+    vn_core::style::bundled_presets()
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
     match crate::templates::for_app_or_error(&app) {
