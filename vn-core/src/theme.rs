@@ -1925,6 +1925,25 @@ pub struct OptionGroup {
     pub items: Vec<String>,
 }
 
+/// Built-in setting ids accepted by the Options layout (and used by the
+/// visual element registry for `options.widget.<setting>` keys).
+pub const BUILTIN_OPTION_SETTINGS: [&str; 14] = [
+    "display.fullscreen",
+    "skip.unread",
+    "skip.after_choices",
+    "accessibility.reduce_motion",
+    "accessibility.text_scale",
+    "text.typeface",
+    "text.speed",
+    "text.auto_advance",
+    "text.auto_delay",
+    "volume.master",
+    "volume.music",
+    "volume.sound",
+    "volume.voice",
+    "volume.mute_all",
+];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OptionsLayout {
@@ -4099,22 +4118,7 @@ impl<'a> Validator<'a> {
         }
         self.button("options.tabs.style", &options.tabs.style);
         self.number("options.tabs.gap", options.tabs.gap, 0.0, 80.0);
-        let known = [
-            "display.fullscreen",
-            "skip.unread",
-            "skip.after_choices",
-            "accessibility.reduce_motion",
-            "accessibility.text_scale",
-            "text.typeface",
-            "text.speed",
-            "text.auto_advance",
-            "text.auto_delay",
-            "volume.master",
-            "volume.music",
-            "volume.sound",
-            "volume.voice",
-            "volume.mute_all",
-        ];
+        let known = BUILTIN_OPTION_SETTINGS;
         let mut seen_settings = BTreeSet::new();
         let mut group_ids = BTreeSet::new();
         let mut used_tabs = BTreeSet::new();
