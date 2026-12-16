@@ -108,7 +108,7 @@ export function OptionsEditor({
       <ThemeIssues issues={issues} field="options" />
 
       <div className="design-row">
-        <label className="theme-field">
+        <label className="theme-field" data-theme-path="options.tabs.orientation">
           <span>{t("design.options.orientation")}</span>
           <select
             value={options.tabs.orientation}

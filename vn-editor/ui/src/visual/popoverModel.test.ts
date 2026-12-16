@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { themeForEditing } from "../theme/defaults";
+import { getLocale, setCurrentLocale } from "../i18n";
 import { getValueAtPath } from "../theme/themeEdit";
 import {
   canResetPopover,
@@ -102,6 +103,38 @@ describe("visual popover field mapping", () => {
     expect((chromeReset as any).menus?.chrome?.close_button).toBeUndefined();
   });
 
+  it("gives button background and text fields contextual labels in en and ru", () => {
+    const original = getLocale();
+    try {
+      const button = element(
+        "game.choices",
+        [
+          "choices.button.normal.color",
+          "choices.button.text.color",
+          "choices.button.normal.image",
+          "choices.button.text.image",
+        ],
+        ["choices.button"],
+      );
+      setCurrentLocale("en");
+      expect(popoverFields(button, themeForEditing(null), null).map((f) => f.label)).toEqual([
+        "Button colour",
+        "Text colour",
+        "Button image",
+        "Text image",
+      ]);
+      setCurrentLocale("ru");
+      expect(popoverFields(button, themeForEditing(null), null).map((f) => f.label)).toEqual([
+        "Цвет кнопки",
+        "Цвет текста",
+        "Изображение кнопки",
+        "Изображение текста",
+      ]);
+    } finally {
+      setCurrentLocale(original);
+    }
+  });
+
   it("computes shared style counts and messages", () => {
     const rects: VisualElementHit[] = [
       { id: "game.choices", rect: { x: 0, y: 0, w: 1, h: 1 } },
@@ -114,9 +147,16 @@ describe("visual popover field mapping", () => {
     expect(sharedStyleCount("game.choice.0", rects)).toBe(2);
     expect(sharedStyleCount("title.buttons", rects)).toBe(1);
     expect(sharedStyleCount("game.dialogue.box", rects)).toBeNull();
-    const t = (key: string, vars: Record<string, string | number>) => `${key}:${vars.count}`;
-    expect(sharedStyleNote("game.choices", rects, t)).toBe("visual.sharedStyle:2");
-    expect(sharedStyleNote("game.dialogue.box", rects, t)).toBeNull();
+    const original = getLocale();
+    try {
+      setCurrentLocale("en");
+      expect(sharedStyleNote("game.choices", rects)).toBe("This style is shared by all 2 items");
+      setCurrentLocale("ru");
+      expect(sharedStyleNote("game.choices", rects)).toBe("Этот стиль общий для всех: 2 элемента");
+      expect(sharedStyleNote("game.dialogue.box", rects)).toBeNull();
+    } finally {
+      setCurrentLocale(original);
+    }
   });
 
   it("places the popover outside the preview frame", () => {

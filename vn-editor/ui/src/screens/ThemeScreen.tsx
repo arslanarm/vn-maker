@@ -120,6 +120,16 @@ export function ThemeScreen() {
           (control ?? focusRoot).focus();
           target?.classList.add("issue-focus");
           window.setTimeout(() => target?.classList.remove("issue-focus"), 1600);
+        } else {
+          const group = groupForPath(requestedThemeField);
+          const section = group
+            ? root.querySelector<HTMLElement>(`details[data-theme-group="${group}"]`)
+            : root.querySelector<HTMLElement>(".theme-section");
+          if (section) {
+            section.scrollIntoView({ block: "center" });
+            section.classList.add("issue-focus");
+            window.setTimeout(() => section.classList.remove("issue-focus"), 1600);
+          }
         }
       }
       clearRequestedThemeField();
@@ -307,6 +317,7 @@ export function ThemeScreen() {
             <details
               className="theme-section"
               key={group.id}
+              data-theme-group={group.id}
               open={open}
               onToggle={(event) => {
                 const isOpen = event.currentTarget.open;

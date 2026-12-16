@@ -167,3 +167,20 @@ test("step preview choice: hover and click select the choices block", async ({ p
     "game.choice.0",
   );
 });
+
+test("title subtitle selection stays visible while the form is highlighted", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  const point = await pointOn(overlay, 0.5, 0.36);
+  await page.mouse.move(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
+    "data-visual-element-id",
+    "title.subtitle",
+  );
+  await page.mouse.click(point.x, point.y);
+  const selected = page.getByTestId("visual-outline-selected");
+  await expect(selected).toHaveAttribute("data-visual-element-id", "title.subtitle");
+  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await expect(page.locator('.theme-forms [data-theme-path^="title.subtitle_text"]').first()).toBeVisible();
+  await expect(selected).toHaveAttribute("data-visual-element-id", "title.subtitle");
+  await expect(selected).toBeVisible();
+});

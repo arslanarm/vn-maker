@@ -127,9 +127,12 @@ pub fn snapshot_overrides(
     }
     if let Some(theme) = theme_json {
         if !theme.trim().is_empty() && theme.trim() != "null" {
+            let parsed =
+                vn_core::theme::Theme::from_json(theme).map_err(|error| error.to_string())?;
+            let canonical = parsed.to_json().map_err(|error| error.to_string())?;
             overrides.insert(
                 vn_core::theme::THEME_FILE.to_string(),
-                theme.as_bytes().to_vec(),
+                canonical.into_bytes(),
             );
         }
     }
@@ -513,6 +516,39 @@ mod tests {
         let full = response_for(&data_dir, "/player.html");
         assert_eq!(full.status(), 200);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn preview_theme_snapshot_is_canonical_without_default_toasts_or_positioning() {
+        let project_json = r#"{"format_version":7,"title":"P","start_scene":"s"}"#;
+        let scene_json =
+            r#"{"id":"s","title":"S","graph_pos":{"x":0,"y":0},"steps":[],"exit":{"type":"end"}}"#;
+        let project = vn_core::files::from_files([
+            ("project.json", project_json),
+            ("scenes/s.json", scene_json),
+        ])
+        .unwrap();
+        let mut theme = vn_core::theme::Theme::default();
+        theme.screen.base_width = 1024;
+        let merged = serde_json::to_string(&theme).unwrap();
+        assert!(merged.contains("\"toasts\""));
+        let overrides = snapshot_overrides(&project, Some(&merged), None).unwrap();
+        let text = String::from_utf8(
+            overrides
+                .get(vn_core::theme::THEME_FILE)
+                .expect("theme override")
+                .clone(),
+        )
+        .unwrap();
+        assert_eq!(
+            text,
+            vn_core::theme::Theme::from_json(&text)
+                .unwrap()
+                .to_json()
+                .unwrap()
+        );
+        assert!(!text.contains("\"toasts\""));
+        assert!(!text.contains("\"positioning\""));
     }
 
     #[test]
