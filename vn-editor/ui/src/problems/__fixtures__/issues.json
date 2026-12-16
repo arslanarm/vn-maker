@@ -7,6 +7,10 @@
     "params": {
       "chars": "\"A\", \"n\", \"a\"",
       "field": "characters/anna.display_name"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "characters/anna.display_name"
     }
   },
   {
@@ -19,6 +23,10 @@
       "character": "anna",
       "character_name": "Anna",
       "expression": "bad",
+      "field": "characters/anna.expressions.bad"
+    },
+    "target": {
+      "kind": "project_field",
       "field": "characters/anna.expressions.bad"
     }
   },
@@ -33,6 +41,10 @@
       "character_name": "Anna",
       "expression": "smile",
       "field": "characters/anna.expressions.smile"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "characters/anna.expressions.smile"
     }
   },
   {
@@ -42,6 +54,9 @@
     "message": "Add CREDITS.md with the source and licence of your images and sounds; CC-BY requires credit in the game.",
     "params": {
       "field": "credits"
+    },
+    "target": {
+      "kind": "project_folder"
     }
   },
   {
@@ -52,6 +67,10 @@
     "params": {
       "field": "game_id",
       "id": "CON"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "game_id"
     }
   },
   {
@@ -62,22 +81,32 @@
     "params": {
       "chars": "\"T\", \"e\", \"s\", \"t\"",
       "field": "title"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "title"
     }
   },
   {
     "severity": "error",
     "kind": "invalid_id",
+    "reason": "variable_id",
     "field": "variables[0].id",
     "message": "Variable id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
     "params": {
       "field": "variables[0].id",
       "id": "Bad",
       "reason": "variable_id"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[0].id"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "default",
     "field": "variables[1].default",
     "message": "Variable \"flag\" is a yes/no variable, but its default is text. Use a matching default value.",
     "params": {
@@ -86,6 +115,10 @@
       "field": "variables[1].default",
       "reason": "default",
       "variable": "flag"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[1].default"
     }
   },
   {
@@ -96,11 +129,16 @@
     "params": {
       "field": "variables[2].id",
       "id": "flag"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[2].id"
     }
   },
   {
     "severity": "warning",
     "kind": "dead_end",
+    "reason": "steps_after_jump",
     "scene": "loop",
     "step": 1,
     "field": "steps",
@@ -111,6 +149,13 @@
       "scene": "loop",
       "scene_title": "Петля",
       "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "stepId": "never",
+      "stepIndex": 1,
+      "field": "steps"
     }
   },
   {
@@ -126,11 +171,19 @@
       "scene": "loop",
       "scene_title": "Петля",
       "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "stepId": "never",
+      "stepIndex": 1,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "value",
     "scene": "loop",
     "step": 2,
     "field": "value",
@@ -144,6 +197,13 @@
       "scene_title": "Петля",
       "step": "3",
       "variable": "flag"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "stepId": "badval",
+      "stepIndex": 2,
+      "field": "value"
     }
   },
   {
@@ -156,6 +216,10 @@
       "field": "exit",
       "scene": "loop",
       "scene_title": "Петля"
+    },
+    "target": {
+      "kind": "story_scene",
+      "sceneId": "loop"
     }
   },
   {
@@ -168,6 +232,10 @@
       "field": "scene",
       "scene": "loop",
       "scene_title": "Петля"
+    },
+    "target": {
+      "kind": "story_scene",
+      "sceneId": "loop"
     }
   },
   {
@@ -181,6 +249,11 @@
       "field": "title",
       "scene": "loop",
       "scene_title": "Петля"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "loop",
+      "field": "title"
     }
   },
   {
@@ -196,6 +269,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 1,
+      "field": "asset"
     }
   },
   {
@@ -211,6 +291,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 1,
+      "field": "id"
     }
   },
   {
@@ -227,6 +314,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "3"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s2",
+      "stepIndex": 2,
+      "field": "character"
     }
   },
   {
@@ -244,6 +338,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "4"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s3",
+      "stepIndex": 3,
+      "field": "expression"
     }
   },
   {
@@ -259,11 +360,19 @@
       "scene_title": "Утро",
       "step": "5",
       "variable": "ghost"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s4",
+      "stepIndex": 4,
+      "field": "variable"
     }
   },
   {
     "severity": "error",
     "kind": "dead_end",
+    "reason": "missing_target",
     "scene": "start",
     "step": 5,
     "field": "to",
@@ -275,11 +384,19 @@
       "scene_title": "Утро",
       "step": "6",
       "target": "nowhere"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s5",
+      "stepIndex": 5,
+      "field": "to"
     }
   },
   {
     "severity": "warning",
     "kind": "dead_end",
+    "reason": "steps_after_jump",
     "scene": "start",
     "step": 6,
     "field": "steps",
@@ -290,6 +407,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "7"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s6",
+      "stepIndex": 6,
+      "field": "steps"
     }
   },
   {
@@ -305,11 +429,19 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "7"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s6",
+      "stepIndex": 6,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "dead_end",
+    "reason": "no_options",
     "scene": "start",
     "step": 7,
     "field": "options",
@@ -320,11 +452,19 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "8"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s7",
+      "stepIndex": 7,
+      "field": "options"
     }
   },
   {
     "severity": "warning",
     "kind": "dead_end",
+    "reason": "only_conditional",
     "scene": "start",
     "step": 8,
     "field": "options",
@@ -335,11 +475,19 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "9"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s8",
+      "stepIndex": 8,
+      "field": "options"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "bool_ordering",
     "scene": "start",
     "step": 9,
     "field": "when.all[0].op",
@@ -351,11 +499,19 @@
       "scene_title": "Утро",
       "step": "10",
       "variable": "flag"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s9",
+      "stepIndex": 9,
+      "field": "when.all[0].op"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "value",
     "scene": "start",
     "step": 9,
     "field": "when.all[0].value",
@@ -369,11 +525,19 @@
       "scene_title": "Утро",
       "step": "10",
       "variable": "flag"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s9",
+      "stepIndex": 9,
+      "field": "when.all[0].value"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "camera_focus",
     "scene": "start",
     "step": 10,
     "field": "x",
@@ -385,11 +549,19 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "11"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "cam1",
+      "stepIndex": 10,
+      "field": "x"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "camera_zoom",
     "scene": "start",
     "step": 10,
     "field": "zoom",
@@ -401,11 +573,19 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "11"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "cam1",
+      "stepIndex": 10,
+      "field": "zoom"
     }
   },
   {
     "severity": "warning",
     "kind": "type_mismatch",
+    "reason": "camera_focus_clamped",
     "scene": "start",
     "step": 11,
     "field": "x",
@@ -418,11 +598,19 @@
       "scene_title": "Утро",
       "step": "12",
       "zoom": "4"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "cam2",
+      "stepIndex": 11,
+      "field": "x"
     }
   },
   {
     "severity": "warning",
     "kind": "type_mismatch",
+    "reason": "shake_duration",
     "scene": "start",
     "step": 12,
     "field": "duration_ms",
@@ -434,11 +622,19 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "13"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "shake",
+      "stepIndex": 12,
+      "field": "duration_ms"
     }
   },
   {
     "severity": "error",
     "kind": "type_mismatch",
+    "reason": "shake_strength",
     "scene": "start",
     "step": 12,
     "field": "strength",
@@ -450,6 +646,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "13"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "shake",
+      "stepIndex": 12,
+      "field": "strength"
     }
   },
   {
@@ -462,6 +665,10 @@
       "field": "exit",
       "scene": "start",
       "scene_title": "Утро"
+    },
+    "target": {
+      "kind": "story_scene",
+      "sceneId": "start"
     }
   },
   {
@@ -475,28 +682,43 @@
       "field": "title",
       "scene": "start",
       "scene_title": "Утро"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "field": "title"
     }
   },
   {
     "severity": "error",
     "kind": "invalid_id",
+    "reason": "character_id",
     "field": "characters/Bad.id",
     "message": "Character id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna\").",
     "params": {
       "field": "characters/Bad.id",
       "id": "Bad",
       "reason": "character_id"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "characters/Bad.id"
     }
   },
   {
     "severity": "error",
     "kind": "invalid_id",
+    "reason": "start_scene",
     "field": "start_scene",
     "message": "The start scene id \"Bad Start\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
     "params": {
       "field": "start_scene",
       "id": "Bad Start",
       "reason": "start_scene"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "start_scene"
     }
   },
   {
@@ -507,22 +729,32 @@
     "params": {
       "field": "start_scene",
       "id": "Bad Start"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "start_scene"
     }
   },
   {
     "severity": "error",
     "kind": "invalid_id",
+    "reason": "variable_id",
     "field": "variables[0].id",
     "message": "Variable id \"Bad\" is invalid. Use lowercase letters, digits and underscores (e.g. \"met_anna\").",
     "params": {
       "field": "variables[0].id",
       "id": "Bad",
       "reason": "variable_id"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "variables[0].id"
     }
   },
   {
     "severity": "error",
     "kind": "invalid_id",
+    "reason": "scene_id",
     "scene": "Bad Scene",
     "field": "id",
     "message": "Scene id \"Bad Scene\" is invalid. Use lowercase letters, digits and underscores (e.g. \"anna_room\").",
@@ -532,11 +764,17 @@
       "reason": "scene_id",
       "scene": "Bad Scene",
       "scene_title": "Петля"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "Bad Scene",
+      "field": "id"
     }
   },
   {
     "severity": "error",
     "kind": "invalid_id",
+    "reason": "step_id",
     "scene": "start",
     "step": 2,
     "field": "id",
@@ -548,6 +786,13 @@
       "scene": "start",
       "scene_title": "Утро",
       "step": "3"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "Bad Id",
+      "stepIndex": 2,
+      "field": "id"
     }
   },
   {
@@ -558,6 +803,10 @@
     "params": {
       "asset": "assets/fonts/missing.otf",
       "field": "fonts.ui.path"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.ui.path"
     }
   },
   {
@@ -568,11 +817,16 @@
     "params": {
       "field": "fonts.ui.license",
       "value": "assets/fonts/nope.txt"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.ui.license"
     }
   },
   {
     "severity": "error",
     "kind": "theme_value",
+    "reason": "color",
     "field": "dialogue.box.color",
     "message": "dialogue.box.color must be #rgb or #rrggbb (got \"red\").",
     "params": {
@@ -580,6 +834,10 @@
       "field": "dialogue.box.color",
       "reason": "color",
       "value": "red"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "dialogue.box.color"
     }
   },
   {
@@ -590,6 +848,10 @@
     "params": {
       "asset": "assets/images/missing.png",
       "field": "dialogue.box.image"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "dialogue.box.image"
     }
   },
   {
@@ -600,20 +862,30 @@
     "params": {
       "asset": "../bad.png",
       "field": "title.background"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "title.background"
     }
   },
   {
     "severity": "warning",
     "kind": "font_fallback",
+    "reason": "detail",
     "field": "font",
     "message": "No font is available.",
     "params": {
       "field": "font"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "font"
     }
   },
   {
     "severity": "warning",
     "kind": "font_fallback",
+    "reason": "faux",
     "field": "fonts",
     "message": "Custom font `assets/fonts/MyFont.otf` has no bold face; faux bold will be used.",
     "params": {
@@ -621,11 +893,16 @@
       "reason": "faux",
       "style": "bold",
       "value": "assets/fonts/MyFont.otf"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts"
     }
   },
   {
     "severity": "warning",
     "kind": "font_fallback",
+    "reason": "faux_builtin",
     "field": "fonts",
     "message": "Built-in dialogue font has no italic face; faux italic will be used.",
     "params": {
@@ -633,11 +910,16 @@
       "reason": "faux_builtin",
       "style": "italic",
       "value": "dialogue"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts"
     }
   },
   {
     "severity": "warning",
     "kind": "animated_gif_raw",
+    "reason": "raw_gif",
     "field": "assets/images/raw.gif",
     "message": "`assets/images/raw.gif` is an animated GIF (12 frames) — import it as an animation asset.",
     "params": {
@@ -645,11 +927,16 @@
       "frames": "12",
       "path": "assets/images/raw.gif",
       "reason": "raw_gif"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/raw.gif"
     }
   },
   {
     "severity": "error",
     "kind": "animation_invalid",
+    "reason": "parse",
     "field": "assets/images/broken.anim.json",
     "message": "Animation sidecar `assets/images/broken.anim.json` is invalid: EOF while parsing an object at line 1 column 1",
     "params": {
@@ -657,11 +944,16 @@
       "field": "assets/images/broken.anim.json",
       "path": "assets/images/broken.anim.json",
       "reason": "parse"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/broken.anim.json"
     }
   },
   {
     "severity": "error",
     "kind": "animation_invalid",
+    "reason": "scale",
     "field": "assets/images/anim.anim.json",
     "message": "Animation `assets/images/anim.anim.json` scale 0.1 must be between 0.25 and 1.",
     "params": {
@@ -669,11 +961,16 @@
       "field": "assets/images/anim.anim.json",
       "path": "assets/images/anim.anim.json",
       "reason": "scale"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/anim.anim.json"
     }
   },
   {
     "severity": "error",
     "kind": "animation_invalid",
+    "reason": "source_path",
     "field": "assets/images/anim.anim.json",
     "message": "Animation `assets/images/anim.anim.json` source `assets/images/other/a.webp` must be an asset next to the sidecar under assets/images/.",
     "params": {
@@ -681,11 +978,16 @@
       "path": "assets/images/anim.anim.json",
       "reason": "source_path",
       "value": "assets/images/other/a.webp"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/anim.anim.json"
     }
   },
   {
     "severity": "error",
     "kind": "animation_invalid",
+    "reason": "fps",
     "field": "assets/images/anim.anim.json",
     "message": "Animation `assets/images/anim.anim.json` fps 0 must be between 1 and 60.",
     "params": {
@@ -693,11 +995,16 @@
       "field": "assets/images/anim.anim.json",
       "path": "assets/images/anim.anim.json",
       "reason": "fps"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/anim.anim.json"
     }
   },
   {
     "severity": "warning",
     "kind": "animation_frames",
+    "reason": "frame_count_warning",
     "field": "assets/images/anim2.anim.json",
     "message": "Animation `assets/images/anim2.anim.json` has 129 frames (more than 128); export may be slow and large.",
     "params": {
@@ -705,11 +1012,16 @@
       "field": "assets/images/anim2.anim.json",
       "path": "assets/images/anim2.anim.json",
       "reason": "frame_count_warning"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/anim2.anim.json"
     }
   },
   {
     "severity": "error",
     "kind": "animation_frames",
+    "reason": "frame_count",
     "field": "assets/images/anim3.anim.json",
     "message": "Animation `assets/images/anim3.anim.json` has 513 frames; it must be between 1 and 512.",
     "params": {
@@ -717,175 +1029,255 @@
       "field": "assets/images/anim3.anim.json",
       "path": "assets/images/anim3.anim.json",
       "reason": "frame_count"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/anim3.anim.json"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "version",
     "field": "screens",
     "message": "screens fixture issue `version`",
     "params": {
       "actual": "1",
       "field": "screens",
       "reason": "version"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "invalid_id",
     "field": "screens",
     "message": "screens fixture issue `invalid_id`",
     "params": {
       "field": "screens",
       "id": "sample_id",
       "reason": "invalid_id"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "duplicate_id",
     "field": "screens",
     "message": "screens fixture issue `duplicate_id`",
     "params": {
       "field": "screens",
       "id": "sample_id",
       "reason": "duplicate_id"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "empty_text",
     "field": "screens",
     "message": "screens fixture issue `empty_text`",
     "params": {
       "field": "screens",
       "reason": "empty_text"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "text_too_long",
     "field": "screens",
     "message": "screens fixture issue `text_too_long`",
     "params": {
       "actual": "1",
       "field": "screens",
       "reason": "text_too_long"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "invalid_path",
     "field": "screens",
     "message": "screens fixture issue `invalid_path`",
     "params": {
       "asset": "assets/images/sample.png",
       "field": "screens",
       "reason": "invalid_path"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "missing_asset",
     "field": "screens",
     "message": "screens fixture issue `missing_asset`",
     "params": {
       "asset": "assets/images/sample.png",
       "field": "screens",
       "reason": "missing_asset"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "unknown_variable",
     "field": "screens",
     "message": "screens fixture issue `unknown_variable`",
     "params": {
       "field": "screens",
       "reason": "unknown_variable",
       "variable": "sample_var"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "bool_ordering",
     "field": "screens",
     "message": "screens fixture issue `bool_ordering`",
     "params": {
       "field": "screens",
       "reason": "bool_ordering",
       "variable": "sample_var"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "value_type",
     "field": "screens",
     "message": "screens fixture issue `value_type`",
     "params": {
       "field": "screens",
       "reason": "value_type",
       "variable": "sample_var"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "warning",
     "kind": "screens_invalid",
+    "reason": "empty_section",
     "field": "screens",
     "message": "screens fixture issue `empty_section`",
     "params": {
       "field": "screens",
       "id": "sample_id",
       "reason": "empty_section"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "warning",
     "kind": "screens_invalid",
+    "reason": "unlocks_immediately",
     "field": "screens",
     "message": "screens fixture issue `unlocks_immediately`",
     "params": {
       "field": "screens",
       "id": "sample_id",
       "reason": "unlocks_immediately"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "unknown_achievement",
     "field": "screens",
     "message": "screens fixture issue `unknown_achievement`",
     "params": {
       "field": "screens",
       "reason": "unknown_achievement",
       "value": "sample_value"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "unknown_extra",
     "field": "screens",
     "message": "screens fixture issue `unknown_extra`",
     "params": {
       "field": "screens",
       "reason": "unknown_extra",
       "value": "sample_value"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "screens_invalid",
+    "reason": "range",
     "field": "screens",
     "message": "screens fixture issue `range`",
     "params": {
       "actual": "1",
       "field": "screens",
       "reason": "range"
+    },
+    "target": {
+      "kind": "screens_field",
+      "path": "screens"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "unmatched_brace",
     "scene": "start",
     "step": 0,
     "field": "text",
@@ -899,11 +1291,19 @@
       "scene_title": "Start",
       "span": "5..6",
       "step": "1"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l0",
+      "stepIndex": 0,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "tag_count",
     "scene": "start",
     "step": 1,
     "field": "text",
@@ -917,11 +1317,19 @@
       "scene_title": "Start",
       "span": "896..899",
       "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l1",
+      "stepIndex": 1,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "invalid_tag",
     "scene": "start",
     "step": 2,
     "field": "text",
@@ -935,11 +1343,19 @@
       "scene_title": "Start",
       "span": "0..2",
       "step": "3"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l2",
+      "stepIndex": 2,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "closing_value",
     "scene": "start",
     "step": 3,
     "field": "text",
@@ -955,11 +1371,19 @@
       "step": "4",
       "tag": "b",
       "value": "1"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l3",
+      "stepIndex": 3,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "unclosed",
     "scene": "start",
     "step": 3,
     "field": "text",
@@ -974,11 +1398,19 @@
       "span": "10..10",
       "step": "4",
       "tag": "b"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l3",
+      "stepIndex": 3,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "unexpected_close",
     "scene": "start",
     "step": 4,
     "field": "text",
@@ -993,11 +1425,19 @@
       "span": "0..4",
       "step": "5",
       "tag": "b"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l4",
+      "stepIndex": 4,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "mismatched_close",
     "scene": "start",
     "step": 5,
     "field": "text",
@@ -1012,11 +1452,19 @@
       "span": "7..11",
       "step": "6",
       "tag": "b"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l5",
+      "stepIndex": 5,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "unclosed",
     "scene": "start",
     "step": 5,
     "field": "text",
@@ -1031,11 +1479,19 @@
       "span": "11..11",
       "step": "6",
       "tag": "i"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l5",
+      "stepIndex": 5,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "depth",
     "scene": "start",
     "step": 6,
     "field": "text",
@@ -1050,11 +1506,19 @@
       "span": "48..51",
       "step": "7",
       "tag": "b"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l6",
+      "stepIndex": 6,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "nested_motion",
     "scene": "start",
     "step": 7,
     "field": "text",
@@ -1069,11 +1533,19 @@
       "span": "7..14",
       "step": "8",
       "tag": "shake"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l7",
+      "stepIndex": 7,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_syntax",
+    "reason": "unclosed",
     "scene": "start",
     "step": 8,
     "field": "text",
@@ -1088,11 +1560,19 @@
       "span": "4..4",
       "step": "9",
       "tag": "b"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l8",
+      "stepIndex": 8,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "unexpected_value",
     "scene": "start",
     "step": 9,
     "field": "text",
@@ -1108,11 +1588,19 @@
       "step": "10",
       "tag": "b",
       "value": "1"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l9",
+      "stepIndex": 9,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_color",
     "scene": "start",
     "step": 10,
     "field": "text",
@@ -1128,11 +1616,19 @@
       "step": "11",
       "tag": "color",
       "value": "red"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l10",
+      "stepIndex": 10,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_size",
     "scene": "start",
     "step": 11,
     "field": "text",
@@ -1148,11 +1644,19 @@
       "step": "12",
       "tag": "size",
       "value": "201%"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l11",
+      "stepIndex": 11,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_font",
     "scene": "start",
     "step": 12,
     "field": "text",
@@ -1168,11 +1672,19 @@
       "step": "13",
       "tag": "font",
       "value": "!"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l12",
+      "stepIndex": 12,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "unknown_font",
     "scene": "start",
     "step": 13,
     "field": "text",
@@ -1188,11 +1700,19 @@
       "step": "14",
       "tag": "font",
       "value": "nope"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l13",
+      "stepIndex": 13,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_wait",
     "scene": "start",
     "step": 14,
     "field": "text",
@@ -1208,11 +1728,19 @@
       "step": "15",
       "tag": "w",
       "value": "11"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l14",
+      "stepIndex": 14,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_speed",
     "scene": "start",
     "step": 15,
     "field": "text",
@@ -1228,11 +1756,19 @@
       "step": "16",
       "tag": "speed",
       "value": "5"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l15",
+      "stepIndex": 15,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_shake",
     "scene": "start",
     "step": 16,
     "field": "text",
@@ -1248,11 +1784,19 @@
       "step": "17",
       "tag": "shake",
       "value": "0"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l16",
+      "stepIndex": 16,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
+    "reason": "invalid_wave",
     "scene": "start",
     "step": 17,
     "field": "text",
@@ -1268,11 +1812,19 @@
       "step": "18",
       "tag": "wave",
       "value": "51"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l17",
+      "stepIndex": 17,
+      "field": "text"
     }
   },
   {
     "severity": "error",
     "kind": "text_control_in_choice",
+    "reason": "control_in_choice",
     "scene": "start",
     "field": "options[0].text",
     "message": "Choice labels cannot use timing control tag {w}.",
@@ -1287,11 +1839,17 @@
       "tag": "w",
       "tag_source": "{w}",
       "value": "1"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "field": "options[0].text"
     }
   },
   {
     "severity": "error",
     "kind": "text_control_in_choice",
+    "reason": "control_in_choice",
     "scene": "start",
     "field": "options[1].text",
     "message": "Choice labels cannot use timing control tag {speed}.",
@@ -1306,11 +1864,17 @@
       "tag": "speed",
       "tag_source": "{speed}",
       "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "field": "options[1].text"
     }
   },
   {
     "severity": "error",
     "kind": "text_control_in_choice",
+    "reason": "control_in_choice",
     "scene": "start",
     "field": "options[1].text",
     "message": "Choice labels cannot use timing control tag {speed}.",
@@ -1324,396 +1888,713 @@
       "span": "15..23",
       "tag": "speed",
       "tag_source": "{speed}"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "field": "options[1].text"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "kind",
     "field": "v7",
     "message": "v7 fixture issue `kind`",
     "params": {
       "field": "v7",
       "reason": "kind"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "duration",
     "field": "v7",
     "message": "v7 fixture issue `duration`",
     "params": {
       "field": "v7",
       "reason": "duration"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "wait",
     "field": "v7",
     "message": "v7 fixture issue `wait`",
     "params": {
       "field": "v7",
       "reason": "wait"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "scale",
     "field": "v7",
     "message": "v7 fixture issue `scale`",
     "params": {
       "field": "v7",
       "reason": "scale"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "phase",
     "field": "v7",
     "message": "v7 fixture issue `phase`",
     "params": {
       "field": "v7",
       "reason": "phase"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "color",
     "field": "v7",
     "message": "v7 fixture issue `color`",
     "params": {
       "field": "v7",
       "reason": "color"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "transition_invalid",
+    "reason": "direction",
     "field": "v7",
     "message": "v7 fixture issue `direction`",
     "params": {
       "field": "v7",
       "reason": "direction"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "transition_invalid",
+    "reason": "continue_transition",
     "field": "v7",
     "message": "v7 fixture issue `continue_transition`",
     "params": {
       "field": "v7",
       "reason": "continue_transition"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "hotspots_and_views",
     "field": "v7",
     "message": "v7 fixture issue `hotspots_and_views`",
     "params": {
       "field": "v7",
       "reason": "hotspots_and_views"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "view_count",
     "field": "v7",
     "message": "v7 fixture issue `view_count`",
     "params": {
       "field": "v7",
       "reason": "view_count"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "view_id",
     "field": "v7",
     "message": "v7 fixture issue `view_id`",
     "params": {
       "field": "v7",
       "reason": "view_id"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "duplicate_view",
     "field": "v7",
     "message": "v7 fixture issue `duplicate_view`",
     "params": {
       "field": "v7",
       "reason": "duplicate_view"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "view_background",
     "field": "v7",
     "message": "v7 fixture issue `view_background`",
     "params": {
       "field": "v7",
       "reason": "view_background"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "view_camera",
     "field": "v7",
     "message": "v7 fixture issue `view_camera`",
     "params": {
       "field": "v7",
       "reason": "view_camera"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "view_nav",
     "field": "v7",
     "message": "v7 fixture issue `view_nav`",
     "params": {
       "field": "v7",
       "reason": "view_nav"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "hotspot_count",
     "field": "v7",
     "message": "v7 fixture issue `hotspot_count`",
     "params": {
       "field": "v7",
       "reason": "hotspot_count"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "hotspot_id",
     "field": "v7",
     "message": "v7 fixture issue `hotspot_id`",
     "params": {
       "field": "v7",
       "reason": "hotspot_id"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "duplicate_hotspot",
     "field": "v7",
     "message": "v7 fixture issue `duplicate_hotspot`",
     "params": {
       "field": "v7",
       "reason": "duplicate_hotspot"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "area_target_xor",
     "field": "v7",
     "message": "v7 fixture issue `area_target_xor`",
     "params": {
       "field": "v7",
       "reason": "area_target_xor"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "rect_bounds",
     "field": "v7",
     "message": "v7 fixture issue `rect_bounds`",
     "params": {
       "field": "v7",
       "reason": "rect_bounds"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "polygon_points",
     "field": "v7",
     "message": "v7 fixture issue `polygon_points`",
     "params": {
       "field": "v7",
       "reason": "polygon_points"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "polygon_bounds",
     "field": "v7",
     "message": "v7 fixture issue `polygon_bounds`",
     "params": {
       "field": "v7",
       "reason": "polygon_bounds"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "polygon_self_intersection",
     "field": "v7",
     "message": "v7 fixture issue `polygon_self_intersection`",
     "params": {
       "field": "v7",
       "reason": "polygon_self_intersection"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "unknown_target",
     "field": "v7",
     "message": "v7 fixture issue `unknown_target`",
     "params": {
       "field": "v7",
       "reason": "unknown_target"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "hover_image",
     "field": "v7",
     "message": "v7 fixture issue `hover_image`",
     "params": {
       "field": "v7",
       "reason": "hover_image"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "required_goto",
     "field": "v7",
     "message": "v7 fixture issue `required_goto`",
     "params": {
       "field": "v7",
       "reason": "required_goto"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "missing_target",
     "field": "v7",
     "message": "v7 fixture issue `missing_target`",
     "params": {
       "field": "v7",
       "reason": "missing_target"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "empty_examine",
     "field": "v7",
     "message": "v7 fixture issue `empty_examine`",
     "params": {
       "field": "v7",
       "reason": "empty_examine"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "examine_step",
     "field": "v7",
     "message": "v7 fixture issue `examine_step`",
     "params": {
       "field": "v7",
       "reason": "examine_step"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "examine_nested",
     "field": "v7",
     "message": "v7 fixture issue `examine_nested`",
     "params": {
       "field": "v7",
       "reason": "examine_nested"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "missing_then",
     "field": "v7",
     "message": "v7 fixture issue `missing_then`",
     "params": {
       "field": "v7",
       "reason": "missing_then"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "empty_hotspots",
     "field": "v7",
     "message": "v7 fixture issue `empty_hotspots`",
     "params": {
       "field": "v7",
       "reason": "empty_hotspots"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "error",
     "kind": "hotspot_invalid",
+    "reason": "no_required",
     "field": "v7",
     "message": "v7 fixture issue `no_required`",
     "params": {
       "field": "v7",
       "reason": "no_required"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "conditional_required",
     "field": "v7",
     "message": "v7 fixture issue `conditional_required`",
     "params": {
       "field": "v7",
       "reason": "conditional_required"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "all_conditional",
     "field": "v7",
     "message": "v7 fixture issue `all_conditional`",
     "params": {
       "field": "v7",
       "reason": "all_conditional"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "all_hidden",
     "field": "v7",
     "message": "v7 fixture issue `all_hidden`",
     "params": {
       "field": "v7",
       "reason": "all_hidden"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "tiny_target",
     "field": "v7",
     "message": "v7 fixture issue `tiny_target`",
     "params": {
       "field": "v7",
       "reason": "tiny_target"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "overlap",
     "field": "v7",
     "message": "v7 fixture issue `overlap`",
     "params": {
       "field": "v7",
       "reason": "overlap"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   },
   {
     "severity": "warning",
     "kind": "hotspot_invalid",
+    "reason": "aspect_outside",
     "field": "v7",
     "message": "v7 fixture issue `aspect_outside`",
     "params": {
       "field": "v7",
       "reason": "aspect_outside"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "s1",
+      "stepIndex": 0,
+      "field": "v7"
     }
   }
 ]

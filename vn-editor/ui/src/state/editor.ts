@@ -5,10 +5,22 @@ import {
   variableDefault,
   withRenamedVariable,
 } from "../project/variables";
-import { t } from "../i18n";
+import { getLocale, t } from "../i18n";
 import { History, slicesEqual, type SnapshotSlices } from "./history";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
+import {
+  completedSteps,
+  sameProgress,
+  styleFloorAfterApply,
+  withAction,
+} from "../tutorial/detection";
+import {
+  tutorialApi,
+  type TutorialInfo,
+  type TutorialStepId,
+  type TutorialStyleFloor,
+} from "../tutorial/types";
 import type {
   EditorApi,
   PreviewInfo,
@@ -102,6 +114,11 @@ export interface EditorState {
   requestedScreensField: string | null;
   /// Theme field path requested by a Problems click (Design form).
   requestedThemeField: string | null;
+  requestedThemeWorkspace: "design" | "content" | "styles" | null;
+  requestedPreviewScreen: string | null;
+  tutorialInfo: TutorialInfo | null;
+  tutorialPanelOpen: boolean;
+  tutorialResetConfirm: boolean;
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
@@ -195,6 +212,18 @@ export interface EditorState {
   reorderVariables(from: number, to: number): void;
   setVariableDefault(id: string, value: boolean | number | string): void;
   updateTheme(theme: Theme): void;
+  refreshTutorial(): Promise<void>;
+  startTutorial(): Promise<void>;
+  resetTutorial(): Promise<void>;
+  openExample(): Promise<void>;
+  syncTutorialProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor): Promise<void>;
+  recordTutorialAction(step: TutorialStepId): Promise<void>;
+  recordTutorialStyle(beforeTheme: Theme, afterTheme: Theme): Promise<void>;
+  setTutorialPanelOpen(open: boolean): void;
+  setTutorialResetConfirm(open: boolean): void;
+  requestThemeView(req: { workspace?: "design" | "content" | "styles"; previewScreen?: string }): void;
+  clearThemeViewRequest(): void;
+  focusTutorialStep(sceneId: string, stepId: string): void;
   startPreview(): Promise<void>;
   closePreview(): void;
   previewStuck(scene: string): void;
@@ -435,6 +464,58 @@ export function createEditorStore(api: EditorApi) {
         },
       });
     }
+    const tutorialLocale = () => getLocale();
+    const tutorialActive = () => {
+      const info = get().tutorialInfo;
+      if (!info?.available || !info.baseline) return null;
+      const path = get().path;
+      if (!path || !info.working_project) return null;
+      const norm = (value: string) => value.replace(/[\\/]+$/, "");
+      return norm(path) === norm(info.working_project) ? info : null;
+    };
+    const adoptTutorialSnapshot = (snapshot: ProjectSnapshot, path: string, info: TutorialInfo | null, panelOpen: boolean) => {
+      history.reset();
+      savedBaseline = sliceOf(snapshot);
+      set({
+        snapshot,
+        screens: snapshot.screens ?? null,
+        path,
+        dirty: false,
+        saving: false,
+        error: null,
+        notice: null,
+        ...historyFlags(),
+        historyRevision: get().historyRevision + 1,
+        visualEditMode: false,
+        visualSelectedId: null,
+        requestedThemeWorkspace: null,
+        requestedPreviewScreen: null,
+        requestedStep: null,
+        requestedField: null,
+        requestedScreensField: null,
+        requestedThemeField: null,
+        recoveryPrompt: null,
+        editingBlocked: false,
+        sceneId: snapshot.project.meta.start_scene,
+        tab: "scenes",
+        sceneView: "editor",
+        graphFocus: null,
+        tutorialInfo: info,
+        tutorialPanelOpen: panelOpen,
+        tutorialResetConfirm: false,
+      });
+    };
+    const persistTutorial = async (completed: TutorialStepId[], floor: TutorialStyleFloor) => {
+      const api = tutorialApi(get().api);
+      if (!api) return;
+      const info = get().tutorialInfo;
+      try {
+        await api.tutorialSetProgress(completed, floor);
+        if (info) set({ tutorialInfo: { ...info, completed, style_floor: floor } });
+      } catch (error) {
+        set({ error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+      }
+    };
     return {
     api,
     snapshot: null,
@@ -463,6 +544,11 @@ export function createEditorStore(api: EditorApi) {
     requestedField: null,
     requestedScreensField: null,
     requestedThemeField: null,
+    requestedThemeWorkspace: null,
+    requestedPreviewScreen: null,
+    tutorialInfo: null,
+    tutorialPanelOpen: false,
+    tutorialResetConfirm: false,
     runtimeIssues: [],
     preview: null,
     previewEnded: false,
@@ -496,6 +582,115 @@ export function createEditorStore(api: EditorApi) {
     async openDemo() {
       await get().openPath("demo");
     },
+    async refreshTutorial() {
+      const api = tutorialApi(get().api);
+      if (!api) return;
+      try {
+        const info = await api.tutorialInfo(tutorialLocale());
+        set({ tutorialInfo: info, tutorialPanelOpen: info.available ? get().tutorialPanelOpen : false });
+      } catch {
+        set({ tutorialInfo: null });
+      }
+    },
+    async startTutorial() {
+      const api = tutorialApi(get().api);
+      if (!api) return;
+      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      try {
+        const snapshot = await api.tutorialStart(tutorialLocale());
+        const info = await api.tutorialInfo(tutorialLocale());
+        adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
+        await get().loadRecent();
+      } catch (error) {
+        set({ saving: false, error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+      }
+    },
+    async resetTutorial() {
+      const api = tutorialApi(get().api);
+      if (!api) return;
+      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      try {
+        const snapshot = await api.tutorialReset(tutorialLocale());
+        const info = await api.tutorialInfo(tutorialLocale());
+        adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
+        set({ notice: t("tutorial.resetDone"), tutorialResetConfirm: false });
+        await get().loadRecent();
+      } catch (error) {
+        set({ saving: false, error: errorMessage(error), errorProblems: false, errorPreviewSource: null, tutorialResetConfirm: false });
+      }
+    },
+    async openExample() {
+      if (get().infoMock) {
+        await get().openDemo();
+        return;
+      }
+      const api = tutorialApi(get().api);
+      if (!api) {
+        await get().openDemo();
+        return;
+      }
+      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      try {
+        const snapshot = await api.exampleOpen();
+        const recents = await get().api.recentProjects().catch(() => []);
+        const match = recents.find((entry: { title: string; path: string }) => entry.title === snapshot.project.meta.title);
+        const path = get().infoMock ? "demo" : match?.path ?? "example";
+        adoptTutorialSnapshot(snapshot, path, get().tutorialInfo, false);
+        await get().loadRecent();
+        void get().refreshTutorial();
+      } catch (error) {
+        set({ saving: false, error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+      }
+    },
+    async syncTutorialProgress(completed, styleFloor) {
+      await persistTutorial(completed, styleFloor);
+    },
+    async recordTutorialAction(step) {
+      const info = tutorialActive();
+      if (!info) return;
+      const next = withAction(info.completed, step);
+      if (sameProgress(next, info.completed)) return;
+      await persistTutorial(next, info.style_floor);
+    },
+    async recordTutorialStyle(beforeTheme, afterTheme) {
+      const info = tutorialActive();
+      if (!info) return;
+      const floor = styleFloorAfterApply(info.style_floor, beforeTheme, afterTheme);
+      const next = withAction(info.completed, "apply_style");
+      set({ tutorialInfo: { ...info, completed: next, style_floor: floor } });
+      await persistTutorial(next, floor);
+    },
+    setTutorialPanelOpen(open) {
+      set({ tutorialPanelOpen: open });
+    },
+    setTutorialResetConfirm(open) {
+      set({ tutorialResetConfirm: open });
+    },
+    requestThemeView(req) {
+      set({
+        tab: "theme",
+        requestedThemeWorkspace: req.workspace ?? null,
+        requestedPreviewScreen: req.previewScreen ?? null,
+      });
+    },
+    clearThemeViewRequest() {
+      set({ requestedThemeWorkspace: null, requestedPreviewScreen: null });
+    },
+    focusTutorialStep(sceneId, stepId) {
+      const project = get().snapshot?.project;
+      const scene = project?.scenes?.[sceneId];
+      if (!scene) return;
+      const index = scene.steps.findIndex((item) => item.id === stepId);
+      set({
+        tab: "scenes",
+        sceneView: "editor",
+        sceneId,
+        requestedStep: { sceneId, step: index >= 0 ? index : 0 },
+        requestedField: null,
+        requestedScreensField: null,
+        requestedThemeField: null,
+      });
+    },
     async openPath(path) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
       const generation = ++projectGeneration;
@@ -515,6 +710,9 @@ export function createEditorStore(api: EditorApi) {
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
           visualSelectedId: null,
+          requestedThemeWorkspace: null,
+          requestedPreviewScreen: null,
+          tutorialResetConfirm: false,
           recoveryPrompt: null,
           editingBlocked: true,
           sceneId: snapshot.project.meta.start_scene,
@@ -523,6 +721,7 @@ export function createEditorStore(api: EditorApi) {
         });
         await checkRecoveryOnOpen(generation);
         await get().loadRecent();
+        void get().refreshTutorial();
       } catch (error) {
         set({ saving: false, error: errorMessage(error) });
       }
@@ -546,6 +745,9 @@ export function createEditorStore(api: EditorApi) {
           historyRevision: get().historyRevision + 1,
           visualEditMode: false,
           visualSelectedId: null,
+          requestedThemeWorkspace: null,
+          requestedPreviewScreen: null,
+          tutorialResetConfirm: false,
           recoveryPrompt: null,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
@@ -1034,6 +1236,7 @@ export function createEditorStore(api: EditorApi) {
             errorPreviewSource: null,
           });
         }
+        void get().recordTutorialAction("press_play");
       } catch (error) {
         const info = previewErrorInfo(error);
         set({
@@ -1050,10 +1253,12 @@ export function createEditorStore(api: EditorApi) {
       const issue: Issue = {
         severity: "error",
         kind: "cycle",
+        reason: "runtime_stuck",
         scene,
         step: null,
         field: "runtime",
         message: t("error.stuck", { scene }),
+        target: { kind: "story_scene", sceneId: scene },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
@@ -1067,10 +1272,12 @@ export function createEditorStore(api: EditorApi) {
       const issue: Issue = {
         severity: "warning",
         kind: "missing_asset",
+        reason: "runtime_warning",
         scene: null,
         step: null,
         field: "runtime",
         message,
+        target: { kind: "none", reason: "global" },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },

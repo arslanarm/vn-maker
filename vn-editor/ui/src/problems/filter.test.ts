@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Issue } from "../gen/Issue";
 import { filterIssues, isScreensIssue, isThemeIssue, problemCounts } from "./filter";
 
+const target = { kind: "none" as const, reason: "test" };
 const issues: Issue[] = [
-  { severity: "warning", kind: "unreachable_scene", scene: "a", field: "id", message: "warn" },
-  { severity: "error", kind: "dead_end", scene: "b", field: "exit", message: "err" },
-  { severity: "error", kind: "theme_value", field: "dialogue.box.color", message: "theme" },
-  { severity: "warning", kind: "screens_invalid", field: "jukebox.tracks[0].asset", message: "screens" },
+  { severity: "warning", kind: "unreachable_scene", scene: "a", field: "id", message: "warn", target },
+  { severity: "error", kind: "dead_end", scene: "b", field: "exit", message: "err", target },
+  { severity: "error", kind: "theme_value", field: "dialogue.box.color", message: "theme", target },
+  { severity: "warning", kind: "screens_invalid", field: "jukebox.tracks[0].asset", message: "screens", target },
 ];
 
 describe("problems filtering", () => {
@@ -21,7 +22,7 @@ describe("problems filtering", () => {
 
   it("accepts a separate runtime issue list", () => {
     const runtime: Issue[] = [
-      { severity: "warning", kind: "cycle", scene: "a", field: "runtime", message: "stuck" },
+      { severity: "warning", kind: "cycle", scene: "a", field: "runtime", message: "stuck", target },
     ];
     expect(problemCounts(issues, runtime)).toEqual({
       all: 5,

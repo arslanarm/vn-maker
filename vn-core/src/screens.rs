@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FormatError, Result};
+use crate::issues::default_target;
 use crate::model::{is_valid_id, CompareOp, Condition, Value, VariableKind};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 use crate::Project;
@@ -250,14 +251,17 @@ fn issue(
     for (key, value) in extra {
         params.insert((*key).to_string(), (*value).to_string());
     }
+    let target = default_target(kind, None, None, None, field, &params);
     Issue {
         severity,
         kind,
+        reason: Some(reason.to_string()),
         scene: None,
         step: None,
         field: field.to_string(),
         message,
         params,
+        target,
     }
 }
 
