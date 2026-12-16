@@ -28,8 +28,8 @@ const project = {
 } as unknown as Project;
 
 const issues: Issue[] = [
-  { severity: "error", kind: "dead_end", scene: "b", step: null, field: "exit", message: "dead" },
-  { severity: "warning", kind: "unreachable_scene", scene: "b", step: null, field: "id", message: "unreachable" },
+  { severity: "error", kind: "dead_end", scene: "b", step: null, field: "exit", message: "dead", target: { kind: "story_scene", sceneId: "b" } },
+  { severity: "warning", kind: "unreachable_scene", scene: "b", step: null, field: "id", message: "unreachable", target: { kind: "story_scene", sceneId: "b" } },
 ];
 
 describe("buildGraph", () => {

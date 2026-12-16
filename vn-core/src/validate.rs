@@ -11,6 +11,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::issues::{default_target, issue_code, FixTarget};
 use crate::model::{
     is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, StepThen, Value,
     VariableKind,
@@ -174,6 +175,10 @@ impl fmt::Display for IssueKind {
 pub struct Issue {
     pub severity: Severity,
     pub kind: IssueKind,
+    /// Stable reason subcode when this kind has one (`theme_value.range`,
+    /// `screens_invalid.missing_asset`, …). Mirrors `params["reason"]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// Scene id, when the issue belongs to a scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
@@ -183,12 +188,23 @@ pub struct Issue {
     /// Field path inside the scene (`asset`, `options[1].target`,
     /// `variables[2].id`, …).
     pub field: String,
-    /// Stable, artist-facing sentence.
+    /// Stable, artist-facing sentence (legacy English/CLI fallback; the
+    /// localized editor reads `code` + `params` through its catalog).
     pub message: String,
     /// Structured values mentioned by the message, for translated UI text.
     /// Keys currently include `field`, `scene`, `step` and `value`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, String>,
+    /// Where the editor should take the artist to fix this issue.
+    #[serde(default)]
+    pub target: FixTarget,
+}
+
+impl Issue {
+    /// Stable dot code: `kind` or `kind.reason`.
+    pub fn code(&self) -> String {
+        issue_code(self.kind, self.reason.as_deref())
+    }
 }
 
 /// The set of asset files that exist in the project folder. The editor lists
@@ -397,6 +413,7 @@ fn check_animation_references(
                 issues.push(Issue {
                     severity: Severity::Error,
                     kind: IssueKind::AnimationInvalid,
+                    reason: Some("missing_sidecar".into()),
                     scene: None,
                     step: None,
                     field: path.to_string(),
@@ -407,6 +424,7 @@ fn check_animation_references(
                         ("reason".to_string(), "missing_sidecar".to_string()),
                     ]
                     .into(),
+                    target: FixTarget::asset(path),
                 });
             }
         }
@@ -582,14 +600,26 @@ impl<'a> Validator<'a> {
                 params.insert("character_name".to_string(), name);
             }
         }
+        let reason = params.get("reason").cloned();
+        let step_id = match (scene, step) {
+            (Some(scene_id), Some(step_index)) => self
+                .project
+                .scene(scene_id)
+                .and_then(|scene| scene.steps.get(step_index))
+                .map(|step| step.id().to_string()),
+            _ => None,
+        };
+        let target = default_target(kind, scene, step_id, step, &field, &params);
         self.issues.push(Issue {
             severity,
             kind,
+            reason,
             scene: scene.map(str::to_string),
             step,
             field,
             message,
             params,
+            target,
         });
     }
 

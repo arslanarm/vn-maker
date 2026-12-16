@@ -113,11 +113,13 @@ fn issue_wire_shape_is_snake_case_and_omits_absent_location() {
     let issue = Issue {
         severity: Severity::Error,
         kind: IssueKind::DuplicateId,
+        reason: None,
         scene: Some("start".into()),
         step: None,
         field: "steps[1].id".into(),
         message: "duplicate step id `s1`".into(),
         params: Default::default(),
+        target: vn_core::issues::FixTarget::story_field("start", None, None, "steps[1].id"),
     };
     assert_eq!(
         serde_json::to_value(&issue).unwrap(),
@@ -126,7 +128,12 @@ fn issue_wire_shape_is_snake_case_and_omits_absent_location() {
             "kind": "duplicate_id",
             "scene": "start",
             "field": "steps[1].id",
-            "message": "duplicate step id `s1`"
+            "message": "duplicate step id `s1`",
+            "target": {
+                "kind": "story_field",
+                "sceneId": "start",
+                "field": "steps[1].id"
+            }
         })
     );
 
