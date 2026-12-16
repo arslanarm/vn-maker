@@ -44,7 +44,7 @@ export function DragHandles({
   const rect = drag.draftRect ?? hit.rect;
   const cssW = frameSize.w > 0 ? rect.w * frameSize.w : rect.w * layout.viewport.w;
   const cssH = frameSize.h > 0 ? rect.h * frameSize.h : rect.h * layout.viewport.h;
-  const showResize = drag.canResize && !(cssW < 96 && cssH < 40);
+  const showResize = drag.canResize && (drag.draftRect !== null || !(cssW < 96 && cssH < 40));
   const style = {
     left: `${rect.x * 100}%`,
     top: `${rect.y * 100}%`,

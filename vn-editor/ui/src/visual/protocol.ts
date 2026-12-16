@@ -207,12 +207,17 @@ function pointInPolygon(points: Array<{ x: number; y: number }>, x: number, y: n
 export function resolveHit(
   hit: VisualElementHit | null,
   elements: VisualElementInfo[],
+  hits?: VisualElementHit[],
 ): { element: VisualElementInfo; hit: VisualElementHit } | null {
   if (!hit) return null;
-  const element =
-    elements.find((item) => item.id === hit.id) ??
-    (hit.child_of ? elements.find((item) => item.id === hit.child_of) : undefined);
+  const direct = elements.find((item) => item.id === hit.id);
+  const parent = direct ? undefined : hit.child_of ? elements.find((item) => item.id === hit.child_of) : undefined;
+  const element = direct ?? parent;
   if (!element) return null;
+  if (parent && hits) {
+    const parentHit = hits.find((item) => item.id === parent.id);
+    if (parentHit) return { element, hit: parentHit };
+  }
   return { element, hit };
 }
 

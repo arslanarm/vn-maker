@@ -260,17 +260,17 @@ export function VisualEditOverlay({
       a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h;
     if (visualSelectedId && (!selected || selected.hit.id !== visualSelectedId)) {
       const hit = rects.find((item) => item.id === visualSelectedId);
-      if (hit) setSelected(resolveHit(hit, registryRef.current));
+      if (hit) setSelected(resolveHit(hit, registryRef.current, rects));
     } else if (selected) {
       const hit = rects.find((item) => item.id === selected.hit.id);
       if (hit && rectChanged(hit.rect, selected.hit.rect)) {
-        setSelected(resolveHit(hit, registryRef.current));
+        setSelected(resolveHit(hit, registryRef.current, rects));
       }
     }
     if (hovered) {
       const hit = rects.find((item) => item.id === hovered.hit.id);
       if (hit && rectChanged(hit.rect, hovered.hit.rect)) {
-        setHovered(resolveHit(hit, registryRef.current));
+        setHovered(resolveHit(hit, registryRef.current, rects));
       }
     }
     if (!selected || rects.length === 0) return;
@@ -364,7 +364,7 @@ export function VisualEditOverlay({
       if (!active || token !== hoverToken.current || !sendRef.current) return;
       void sendRef.current("element_at", point).then((result) => {
         if (cancelledHover(token) || !result || result.op !== "element_at") return;
-        setHovered(resolveHit(result.element ?? null, registryRef.current));
+        setHovered(resolveHit(result.element ?? null, registryRef.current, rectsRef.current));
       });
     });
   }
@@ -391,7 +391,7 @@ export function VisualEditOverlay({
     if (!point || !sendRef.current) return;
     void sendRef.current("element_at", point).then((result) => {
       if (!result || result.op !== "element_at") return;
-      const resolved = resolveHit(result.element ?? null, registryRef.current);
+      const resolved = resolveHit(result.element ?? null, registryRef.current, rectsRef.current);
       selectResolved(resolved);
     });
   }
@@ -412,7 +412,7 @@ export function VisualEditOverlay({
       const currentId = hovered?.hit.id ?? selected?.hit.id ?? null;
       const next = cycleElement(rectsRef.current, currentId, event.shiftKey ? -1 : 1);
       if (!next) return;
-      setHovered(resolveHit(next, registryRef.current));
+      setHovered(resolveHit(next, registryRef.current, rectsRef.current));
       return;
     }
     if ((event.key === "Enter" || event.key === " ") && hovered) {

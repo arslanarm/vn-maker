@@ -174,31 +174,65 @@ export function resizeFieldValue(
   const key = fieldPath.split(".").pop() ?? "";
   const ratioW = draft.w / Math.max(1e-6, start.w);
   const ratioH = draft.h / Math.max(1e-6, start.h);
+  const minRatio = Math.min(ratioW, ratioH);
+  const num = (value: number, min: number, max: number) => round3(clampNumber(value, min, max));
   if (key === "columns" || key === "rows") {
-    return Math.max(1, Math.round(current * (key === "columns" ? ratioW : ratioH)));
+    return Math.max(1, Math.min(8, Math.round(current * (key === "columns" ? ratioW : ratioH))));
   }
   if (key === "gap_x" || key === "gap_y") {
-    return Math.max(0, current * (key === "gap_x" ? ratioW : ratioH));
+    return num(current * (key === "gap_x" ? ratioW : ratioH), 0, 200);
   }
-  if (key === "text_width") {
-    return clampNumber(current * ratioW, 0.1, 1);
+  if (fieldPath === "dialogue.adv.text_width") {
+    return num(current * ratioW, 0.1, 1);
   }
-  if (fieldPath.endsWith(".max_height") || fieldPath.startsWith("captions.") && key === "max_height") {
-    return clampNumber((draft.h - layout.area.y) / layout.area.h, 0, 1);
+  if (fieldPath === "choices.width") {
+    return num(draft.w / layout.area.w, 0.1, 1);
   }
+  if (fieldPath === "choices.height") {
+    return num(draft.h / layout.scale_y, 24, 200);
+  }
+  if (fieldPath.endsWith(".max_height")) {
+    if (fieldPath === "quick_bar.drawer.max_height") return num(draft.h / layout.area.h, 0.1, 1);
+    return num(draft.h / layout.area.h, 0.05, 1);
+  }
+  if (fieldPath === "dialogue.box.layout.width") return num(draft.w / layout.scale_x, 64, 3840);
+  if (fieldPath === "dialogue.box.layout.height") return num(draft.h / layout.scale_y, 60, 2160);
+  if (fieldPath === "title.button_width") return num(draft.w / layout.scale_x, 80, 2000);
+  if (fieldPath === "quick_bar.drawer.width") return num(draft.w / layout.scale_x, 80, 1200);
+  if (fieldPath === "quick_bar.drawer.handle.width") return num(draft.w / layout.scale_x, 8, 200);
+  if (fieldPath === "quick_bar.drawer.handle.height") return num(draft.h / layout.scale_y, 8, 200);
+  if (fieldPath === "toasts.padding") return num(current * minRatio, 0, 200);
+  if (fieldPath === "toasts.size") return num(Math.min(draft.w / layout.scale_x, draft.h / layout.scale_y), 8, 200);
+  if (fieldPath === "toasts.icon_size") return num(Math.min(draft.w / layout.scale_x, draft.h / layout.scale_y), 0, 200);
+  if (fieldPath.endsWith(".size")) {
+    const value = Math.min(draft.w / layout.scale_x, draft.h / layout.scale_y);
+    if (fieldPath === "hotspots.hint_button.size" || fieldPath.startsWith("hotspots.nav_arrows.")) return num(value, 16, 400);
+    return num(value, 6, 64);
+  }
+  if (fieldPath === "dialogue.adv.gradient.height") return num(draft.h / layout.scale_y, 0, 2160);
   if (key === "width" || key === "max_width") {
-    return Math.max(1, draft.w / layout.scale_x);
+    return num(draft.w / layout.scale_x, 1, 100000);
   }
-  if (key === "height" || key === "max_height") {
-    return Math.max(1, draft.h / layout.scale_y);
+  if (key === "height") {
+    return num(draft.h / layout.scale_y, 1, 100000);
   }
-  if (key === "size" || key === "icon_size") {
-    return Math.max(0, Math.min(draft.w / layout.scale_x, draft.h / layout.scale_y));
-  }
-  if (key === "padding") {
-    return Math.max(0, current * Math.min(ratioW, ratioH));
-  }
-  return Math.max(0, current * Math.min(ratioW, ratioH));
+  if (key === "padding") return num(current * minRatio, 0, 100000);
+  return num(current * minRatio, 0, 100000);
+}
+
+/** Nearest quick-drawer side and theme-unit margin for a dragged rect. */
+export function dragRectToDrawer(
+  draftRect: Rect,
+  layout: VisualLayout,
+): { side: "left" | "right"; margin: number } {
+  const rect = clampRect(draftRect, layout.area);
+  const centerX = rect.x + rect.w * 0.5;
+  const side = centerX < layout.area.x + layout.area.w * 0.5 ? "left" : "right";
+  const raw =
+    side === "left"
+      ? rect.x - layout.area.x
+      : layout.area.x + layout.area.w - (rect.x + rect.w);
+  return { side, margin: round3(clampNumber(raw / layout.scale_x, 0, 200)) };
 }
 
 function clampNumber(value: number, min: number, max: number): number {
