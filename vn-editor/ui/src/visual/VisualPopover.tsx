@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import { t } from "../i18n";
 import { useEditor } from "../store";
@@ -11,7 +12,7 @@ import { visualElementLabel } from "./elementLabel";
 import {
   canResetPopover,
   fontRoleLabel,
-  placePopover,
+  placePopoverOutside,
   popoverFields,
   resetPopoverTheme,
   sharedStyleNote,
@@ -47,10 +48,7 @@ export function VisualPopover({
   const beginHistoryGroup = useEditor((state) => state.beginHistoryGroup);
   const endHistoryGroup = useEditor((state) => state.endHistoryGroup);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({
-    width: overlayRef.current?.clientWidth ?? 640,
-    height: overlayRef.current?.clientHeight ?? 360,
-  });
+  const [stage, setStage] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 
   const fields = useMemo(
     () => popoverFields(element, snapshot?.theme ?? null, snapshot?.screens ?? null),
@@ -62,17 +60,34 @@ export function VisualPopover({
     t(key as Parameters<typeof t>[0], vars),
   );
   const resetEnabled = canResetPopover(snapshot?.theme ?? null, element);
-  const placement = placePopover(hit.rect, size.width, size.height);
+  const stageRect = stage ?? overlayRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0 };
+  const anchorTop = stageRect.top + hit.rect.y * stageRect.height;
+  const placement = placePopoverOutside(
+    stageRect,
+    { width: window.innerWidth, height: window.innerHeight },
+    anchorTop,
+  );
 
   useEffect(() => {
     const node = overlayRef.current;
     if (!node) return;
-    const measure = () => setSize({ width: node.clientWidth, height: node.clientHeight });
+    const measure = () => {
+      const rect = node.getBoundingClientRect();
+      setStage({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
-    return () => observer.disconnect();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
   }, [overlayRef]);
+
+  useEffect(() => () => useEditor.getState().endHistoryGroup(), [element.id]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -267,14 +282,19 @@ export function VisualPopover({
     );
   }
 
-  return (
+  return createPortal(
     <div
       ref={rootRef}
       className="visual-popover"
       role="dialog"
       aria-label={t("visual.configure")}
       data-testid="visual-popover"
-      style={{ left: placement.left, top: placement.top, maxHeight: placement.maxHeight }}
+      style={{
+        left: placement.left,
+        top: placement.top,
+        width: placement.width,
+        maxHeight: placement.maxHeight,
+      }}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerMove={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
@@ -325,7 +345,8 @@ export function VisualPopover({
           {t("visual.resetDefault")}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

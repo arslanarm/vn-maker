@@ -22,6 +22,10 @@ function theme(page: Page) {
   });
 }
 
+function overlaps(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
 async function pointOn(overlay: ReturnType<Page["getByTestId"]>, fx: number, fy: number) {
   const box = await overlay.boundingBox();
   if (!box) throw new Error("visual overlay has no box");
@@ -38,10 +42,17 @@ test("dialogue box popover: live colour, undo, reset, all settings and validatio
   await expect(popover).toBeVisible();
   await expect(popover).toContainText("Dialogue box");
   await expect(page.getByTestId("visual-shared-note")).toHaveCount(0);
+  const popupBox = await popover.boundingBox();
+  const selectedBox = await page.getByTestId("visual-outline-selected").boundingBox();
+  if (!popupBox || !selectedBox) throw new Error("popover or selected outline has no box");
+  expect(overlaps(popupBox, selectedBox)).toBe(false);
   const colorField = popover.locator('[data-visual-field="dialogue.box.color"]');
   await expect(colorField).toBeVisible();
   const hex = colorField.locator("input.hex");
   const frame = page.locator('iframe[title="player-preview"]');
+  const frameBox = await frame.boundingBox();
+  if (!frameBox) throw new Error("preview iframe has no box");
+  expect(overlaps(popupBox, frameBox)).toBe(false);
 
   const beforeSrc = await frame.getAttribute("src");
   const originalColor = (await theme(page)).dialogue?.box?.color;
@@ -99,6 +110,10 @@ test("choice popover shows the shared-style note; Esc closes and returns focus",
   const popover = page.getByTestId("visual-popover");
   await expect(popover).toBeVisible();
   await expect(page.getByTestId("visual-shared-note")).toHaveText("This style is shared by all 2 items");
+  const choicePopup = await popover.boundingBox();
+  const choiceSelected = await page.getByTestId("visual-outline-selected").boundingBox();
+  if (!choicePopup || !choiceSelected) throw new Error("choice popover or outline has no box");
+  expect(overlaps(choicePopup, choiceSelected)).toBe(false);
   await expect(popover.locator('[data-visual-field="choices.button.normal.color"]')).toBeVisible();
   await expect(popover).not.toContainText("choices.position");
 

@@ -205,33 +205,52 @@ export function sharedStyleNote(
 export interface PopoverPlacement {
   left: number;
   top: number;
+  width: number;
   maxHeight: number;
+  side: "left" | "right" | "below" | "above";
 }
 
-export function placePopover(
-  rect: VisualRect,
-  overlayWidth: number,
-  overlayHeight: number,
+export interface CssRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Place the popover outside the preview frame, preferring the side with room. */
+export function placePopoverOutside(
+  stage: CssRect,
+  viewport: { width: number; height: number },
+  anchorTop: number,
   popoverWidth = 320,
   margin = 8,
+  idealHeight = 360,
 ): PopoverPlacement {
-  const selectedLeft = rect.x * overlayWidth;
-  const selectedTop = rect.y * overlayHeight;
-  const selectedRight = (rect.x + rect.w) * overlayWidth;
-  const selectedBottom = (rect.y + rect.h) * overlayHeight;
-  let left = selectedRight + margin;
-  if (left + popoverWidth > overlayWidth - margin) left = selectedLeft - popoverWidth - margin;
-  if (left < margin) left = margin;
-  if (left + popoverWidth > overlayWidth - margin) left = Math.max(margin, overlayWidth - popoverWidth - margin);
-  let top = selectedTop;
-  if (top + 220 > overlayHeight - margin) top = selectedBottom - 220;
-  if (top < margin) top = margin;
-  if (top > overlayHeight - margin - 120) top = Math.max(margin, overlayHeight - margin - 120);
-  return {
-    left,
-    top,
-    maxHeight: Math.max(160, overlayHeight - top - margin),
-  };
+  const stageRight = stage.left + stage.width;
+  const stageBottom = stage.top + stage.height;
+  const spaceLeft = stage.left - margin;
+  const spaceRight = viewport.width - stageRight - margin;
+  let left: number;
+  let side: PopoverPlacement["side"];
+  if (spaceLeft >= popoverWidth) {
+    left = stage.left - popoverWidth - margin;
+    side = "left";
+  } else if (spaceRight >= popoverWidth) {
+    left = stageRight + margin;
+    side = "right";
+  } else {
+    left = Math.max(margin, Math.min(stage.left, viewport.width - popoverWidth - margin));
+    side = viewport.height - stageBottom >= 180 ? "below" : "above";
+  }
+  if (left + popoverWidth > viewport.width - margin) left = Math.max(margin, viewport.width - popoverWidth - margin);
+  let top = side === "below"
+    ? stageBottom + margin
+    : side === "above"
+      ? Math.max(margin, stage.top - idealHeight - margin)
+      : Math.max(margin, Math.min(anchorTop - 24, viewport.height - margin - 180));
+  const maxHeight = Math.max(160, viewport.height - top - margin);
+  if (top + 180 > viewport.height - margin) top = Math.max(margin, viewport.height - margin - 180);
+  return { left, top, width: popoverWidth, maxHeight, side };
 }
 
 export function fontRoleLabel(role: string): string {

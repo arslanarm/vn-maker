@@ -5,7 +5,7 @@ import {
   canResetPopover,
   classifyPopoverField,
   isScreensPopoverPath,
-  placePopover,
+  placePopoverOutside,
   popoverFields,
   resetPopoverTheme,
   sharedStyleCount,
@@ -119,13 +119,21 @@ describe("visual popover field mapping", () => {
     expect(sharedStyleNote("game.dialogue.box", rects, t)).toBeNull();
   });
 
-  it("places the popover inside the overlay next to the selected rect", () => {
-    const right = placePopover({ x: 0.1, y: 0.2, w: 0.2, h: 0.1 }, 1000, 600, 320, 8);
-    expect(right.left).toBeCloseTo(308);
-    expect(right.top).toBeCloseTo(120);
-    const flipped = placePopover({ x: 0.7, y: 0.9, w: 0.25, h: 0.08 }, 1000, 600, 320, 8);
-    expect(flipped.left).toBeLessThanOrEqual(1000 - 320 - 8);
-    expect(flipped.left).toBeGreaterThanOrEqual(8);
-    expect(flipped.maxHeight).toBeGreaterThanOrEqual(160);
+  it("places the popover outside the preview frame", () => {
+    const stage = { left: 920, top: 210, width: 318, height: 178 };
+    const left = placePopoverOutside(stage, { width: 1280, height: 900 }, 330, 320, 8);
+    expect(left.side).toBe("left");
+    expect(left.left + left.width).toBeLessThanOrEqual(stage.left);
+    expect(left.top).toBeGreaterThanOrEqual(8);
+    expect(left.maxHeight).toBeGreaterThanOrEqual(160);
+
+    const right = placePopoverOutside({ left: 20, top: 80, width: 300, height: 180 }, { width: 1200, height: 800 }, 120, 320, 8);
+    expect(right.side).toBe("right");
+    expect(right.left).toBeGreaterThanOrEqual(328);
+
+    const below = placePopoverOutside({ left: 200, top: 100, width: 500, height: 180 }, { width: 800, height: 800 }, 150, 320, 8);
+    expect(below.side).toBe("below");
+    expect(below.top).toBeGreaterThanOrEqual(288);
+    expect(below.left + below.width).toBeLessThanOrEqual(792);
   });
 });
