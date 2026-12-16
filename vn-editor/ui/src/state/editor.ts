@@ -1074,7 +1074,7 @@ export function createEditorStore(api: EditorApi) {
         step: null,
         field: "runtime",
         message,
-        target: { kind: "none", reason: "runtime" },
+        target: { kind: "none", reason: "global" },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },

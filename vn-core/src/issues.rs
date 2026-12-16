@@ -258,6 +258,12 @@ pub fn default_target(
     }
 }
 
+/// Documented codes whose target is intentionally `none` (runtime/global only).
+pub const NONE_TARGET_EXCEPTIONS: &[(&str, &str)] = &[(
+    "missing_asset.runtime_warning",
+    "runtime warnings are shown in Problems → Runtime and have no single form target",
+)];
+
 /// Every stable issue code (`kind` and `kind.reason`) with its target kind.
 /// Guard tests assert uniqueness and that every code has en/ru text + a target.
 pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
@@ -1449,6 +1455,18 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         "control_in_choice",
         FixTargetKind::StoryField,
     ),
+    IssueCodeSpec::reason(
+        IssueKind::Cycle,
+        "cycle.runtime_stuck",
+        "runtime_stuck",
+        FixTargetKind::StoryScene,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::MissingAsset,
+        "missing_asset.runtime_warning",
+        "runtime_warning",
+        FixTargetKind::None,
+    ),
 ];
 
 /// Owned manifest for serialization to the editor / tests.
@@ -1493,12 +1511,26 @@ mod tests {
                 "manifest code must match kind/reason for {}",
                 entry.code
             );
-            assert_ne!(
-                entry.target_kind,
-                FixTargetKind::None,
-                "manifest code `{}` must have a target kind",
-                entry.code
+            if entry.target_kind == FixTargetKind::None {
+                assert!(
+                    NONE_TARGET_EXCEPTIONS
+                        .iter()
+                        .any(|(code, reason)| *code == entry.code && !reason.is_empty()),
+                    "manifest code `{}` has no documented none-target exception",
+                    entry.code
+                );
+            }
+        }
+        for (code, reason) in NONE_TARGET_EXCEPTIONS {
+            assert!(
+                !reason.is_empty(),
+                "none-target exception `{code}` needs a reason"
             );
+            let entry = ISSUE_CODE_MANIFEST
+                .iter()
+                .find(|entry| entry.code == *code)
+                .unwrap_or_else(|| panic!("none-target exception `{code}` is not in the manifest"));
+            assert_eq!(entry.target_kind, FixTargetKind::None);
         }
         for kind in ALL_ISSUE_KINDS {
             let base = kind.as_str().to_string();
