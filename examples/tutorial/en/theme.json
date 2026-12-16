@@ -1,0 +1,688 @@
+{
+  "theme_version": 3,
+  "choices": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#6a3a2a",
+        "image": "assets/images/theme_button_hover.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "normal": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#3a1e2a",
+        "image": "assets/images/theme_button.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "pressed": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#4a2a1e",
+        "image": "assets/images/theme_button_pressed.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffe3b0"
+      }
+    }
+  },
+  "dialogue": {
+    "box": {
+      "border": {
+        "color": null,
+        "width": 0.0
+      },
+      "color": "#2a1420",
+      "image": "assets/images/theme_panel.png",
+      "opacity": 0.92,
+      "padding": {
+        "bottom": 60.0,
+        "left": 30.0,
+        "right": 30.0,
+        "top": 22.0
+      },
+      "slice": {
+        "bottom": 24,
+        "left": 24,
+        "right": 24,
+        "scale": 4,
+        "top": 24
+      }
+    },
+    "continue_indicator": {
+      "color": "#ffcf8a",
+      "size": 18.0
+    },
+    "name": {
+      "offset": {
+        "x": 30.0,
+        "y": 22.0
+      },
+      "plate": {
+        "border": {
+          "color": "#e0a060",
+          "width": 2.0
+        },
+        "color": "#3a1e2a",
+        "opacity": 0.95,
+        "padding": {
+          "x": 10.0,
+          "y": 4.0
+        }
+      },
+      "text": {
+        "color": "#ffd27a"
+      }
+    },
+    "text": {
+      "color": "#fbe8d0"
+    },
+    "typewriter_sound": {
+      "every_chars": 10,
+      "min_interval_ms": 120,
+      "path": "assets/audio/door_close.ogg",
+      "volume": 0.12
+    }
+  },
+  "extras": {
+    "achievements": {
+      "card": {
+        "background": "#2a1420",
+        "border": {
+          "color": "#8a5a6a"
+        },
+        "opacity": 0.94,
+        "preview_style": {
+          "color": "#e8c8d4",
+          "size": 15.0
+        },
+        "title_style": {
+          "color": "#fbe8d0",
+          "size": 20.0
+        }
+      },
+      "grid": {
+        "gap_x": 14.0,
+        "gap_y": 14.0,
+        "rows": 2
+      }
+    },
+    "credits": {
+      "body_style": {
+        "color": "#fbe8d0",
+        "size": 21.0
+      },
+      "heading_style": {
+        "color": "#ffcf8a",
+        "size": 32.0
+      }
+    },
+    "divider": {
+      "opacity": 0.7,
+      "width": 2.0
+    },
+    "jukebox": {
+      "now_playing_style": {
+        "color": "#ffcf8a"
+      },
+      "progress": {
+        "fill_color": "#ffcf8a",
+        "knob_color": "#fbe8d0",
+        "knob_size": 16.0,
+        "track_color": "#3a1e2a"
+      },
+      "transport_style": {
+        "disabled": {
+          "border": {
+            "color": "#5a3a44"
+          },
+          "color": "#2a1420"
+        },
+        "hover": {
+          "border": {
+            "color": "#ffcf8a"
+          },
+          "color": "#6a3a2a"
+        },
+        "normal": {
+          "border": {
+            "color": "#8a5a6a"
+          },
+          "color": "#3a1e2a"
+        },
+        "pressed": {
+          "border": {
+            "color": "#ffcf8a"
+          },
+          "color": "#4a2a1e"
+        },
+        "sounds": {
+          "click": "assets/audio/ui_click.ogg"
+        },
+        "text": {
+          "color": "#fbe8d0",
+          "size": 18.0
+        },
+        "variant": "box"
+      }
+    },
+    "tabs": {
+      "gap": 14.0,
+      "style": {
+        "hover": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#6a3a2a"
+        },
+        "normal": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#2a1420"
+        },
+        "pressed": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#4a2a1e"
+        },
+        "text": {
+          "color": "#fbe8d0"
+        },
+        "underline": {
+          "color": "#ffcf8a"
+        }
+      }
+    }
+  },
+  "fonts": {
+    "name": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    },
+    "ui": {
+      "license": "assets/fonts/LiberationSerif-LICENSE.txt",
+      "path": "assets/fonts/LiberationSerif-Regular.ttf"
+    }
+  },
+  "help": {
+    "row": {
+      "action_style": {
+        "color": "#fbe8d0"
+      },
+      "gap": 14.0,
+      "key_style": {
+        "color": "#ffcf8a"
+      },
+      "rule": {
+        "color": "#8a5a6a"
+      }
+    },
+    "tabs": {
+      "gap": 18.0,
+      "style": {
+        "hover": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#6a3a2a"
+        },
+        "normal": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#2a1420"
+        },
+        "pressed": {
+          "border": {
+            "color": null,
+            "width": 0.0
+          },
+          "color": "#4a2a1e"
+        },
+        "text": {
+          "color": "#fbe8d0"
+        },
+        "underline": {
+          "color": "#ffcf8a"
+        }
+      }
+    }
+  },
+  "menus": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#6a3a2a",
+        "image": "assets/images/theme_button_hover.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "normal": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#3a1e2a",
+        "image": "assets/images/theme_button.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "pressed": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#4a2a1e",
+        "image": "assets/images/theme_button_pressed.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffe3b0"
+      }
+    },
+    "checkbox": {
+      "knob_color": "#fff1d0",
+      "off_color": "#4a2a2e",
+      "on_color": "#e0a060"
+    },
+    "slider": {
+      "fill_color": "#ffb060",
+      "knob_color": "#ffe3b0",
+      "track_color": "#4a2a2e"
+    }
+  },
+  "options": {
+    "groups": [
+      {
+        "column": 0,
+        "id": "display",
+        "items": [
+          "display.fullscreen",
+          "skip.unread",
+          "skip.after_choices"
+        ],
+        "tab": "display",
+        "title_key": "options.group.display"
+      },
+      {
+        "column": 1,
+        "id": "display-access",
+        "items": [
+          "accessibility.reduce_motion"
+        ],
+        "tab": "display",
+        "title_key": "options.group.accessibility"
+      },
+      {
+        "column": 0,
+        "id": "text",
+        "items": [
+          "text.typeface",
+          "text.speed",
+          "text.auto_advance",
+          "text.auto_delay",
+          "accessibility.text_scale"
+        ],
+        "tab": "text",
+        "title_key": "options.group.text"
+      },
+      {
+        "column": 0,
+        "id": "sound",
+        "items": [
+          "volume.master",
+          "volume.music"
+        ],
+        "tab": "sound",
+        "title_key": "options.group.volume"
+      },
+      {
+        "column": 1,
+        "id": "sound-b",
+        "items": [
+          "volume.sound",
+          "volume.voice",
+          "volume.mute_all"
+        ],
+        "tab": "sound",
+        "title_key": "options.group.effects_voice"
+      }
+    ],
+    "tabs": {
+      "gap": 12.0,
+      "items": [
+        {
+          "id": "display",
+          "label_key": "options.tab.display"
+        },
+        {
+          "id": "text",
+          "label_key": "options.tab.text"
+        },
+        {
+          "id": "sound",
+          "label_key": "options.tab.sound"
+        }
+      ],
+      "orientation": "horizontal",
+      "style": {
+        "disabled": {
+          "border": {
+            "color": "#465a82",
+            "width": 2.0
+          },
+          "color": "#141a28",
+          "image": null,
+          "opacity": 0.4,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "hover": {
+          "border": {
+            "color": "#aac8ff",
+            "width": 2.0
+          },
+          "color": "#3c5a96",
+          "image": null,
+          "opacity": 1.0,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "normal": {
+          "border": {
+            "color": "#465a82",
+            "width": 2.0
+          },
+          "color": "#141a28",
+          "image": null,
+          "opacity": 1.0,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "pressed": {
+          "border": {
+            "color": "#aac8ff",
+            "width": 2.0
+          },
+          "color": "#2d4678",
+          "image": null,
+          "opacity": 1.0,
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "sounds": {
+          "click": null,
+          "hover": null
+        },
+        "text": {
+          "color": "#ffffff",
+          "font": "ui",
+          "line_spacing": 0.0,
+          "size": 24.0
+        },
+        "underline": {
+          "color": "#ffffff",
+          "width": 2.0
+        },
+        "variant": "text"
+      }
+    }
+  },
+  "quick_bar": {
+    "button": {
+      "hover": {
+        "border": {
+          "color": "#ffd27a"
+        },
+        "color": "#4a2a2e"
+      },
+      "normal": {
+        "border": {
+          "color": "#e0a060"
+        },
+        "color": "#2a1420",
+        "opacity": 0.94
+      },
+      "pressed": {
+        "border": {
+          "color": "#fff1d0"
+        },
+        "color": "#e0a060"
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffcf8a"
+      }
+    }
+  },
+  "save_slots": {
+    "card": {
+      "background": "#2a1420",
+      "border": {
+        "color": "#8a5a6a"
+      },
+      "opacity": 0.94
+    },
+    "columns": 2,
+    "grid": {
+      "gap_x": 14.0,
+      "gap_y": 14.0
+    },
+    "layout": "grid",
+    "pages": {
+      "enabled": true
+    },
+    "thumbnail": "small"
+  },
+  "screen": {
+    "scaling": "fit"
+  },
+  "splash": {
+    "background": {
+      "color": "#120e18"
+    },
+    "text": {
+      "color": "#fbe8d0",
+      "line_spacing": 10.0,
+      "size": 36.0
+    }
+  },
+  "strings": {
+    "title": {
+      "subtitle": "A tiny VN-Maker tutorial"
+    }
+  },
+  "title": {
+    "background": "assets/images/bg_rooftop.png",
+    "background_color": "#1a0e18",
+    "button": {
+      "hover": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#6a3a2a",
+        "image": "assets/images/theme_button_hover.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "normal": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#3a1e2a",
+        "image": "assets/images/theme_button.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "pressed": {
+        "border": {
+          "color": null,
+          "width": 0.0
+        },
+        "color": "#4a2a1e",
+        "image": "assets/images/theme_button_pressed.png",
+        "slice": {
+          "bottom": 16,
+          "left": 16,
+          "right": 16,
+          "scale": 4,
+          "top": 16
+        }
+      },
+      "sounds": {
+        "click": "assets/audio/ui_click.ogg"
+      },
+      "text": {
+        "color": "#ffe3b0"
+      }
+    },
+    "button_gap": 16.0,
+    "button_position": {
+      "y": 0.62
+    },
+    "button_width": 760.0,
+    "buttons": [
+      {
+        "action": "new_game",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "continue",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "load",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "extras",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "help",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "credits",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "settings",
+        "label": null,
+        "show": true
+      },
+      {
+        "action": "quit",
+        "label": null,
+        "show": true
+      }
+    ],
+    "music": "assets/audio/theme.ogg",
+    "subtitle_text": {
+      "color": "#5a2a1e",
+      "size": 26.0
+    },
+    "title_text": {
+      "color": "#2a1420",
+      "size": 72.0
+    }
+  }
+}

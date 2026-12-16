@@ -1,0 +1,62 @@
+{
+  "id": "welcome",
+  "title": "Знакомство",
+  "graph_pos": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "bg",
+      "asset": "assets/images/bg_rooftop.png"
+    },
+    {
+      "type": "music",
+      "id": "music",
+      "asset": "assets/audio/theme.ogg",
+      "loop": true
+    },
+    {
+      "type": "show",
+      "id": "show_anna",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "intro_line",
+      "speaker": "anna",
+      "text": "Привет! Я Анна, и это твоя первая визуальная новелла. Давай сделаем её твоей — вместе."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_2",
+      "speaker": "anna",
+      "text": "Открой «Сцены» слева и выбери эту реплику. Перепиши её своими словами — это задача 1: изменить реплику."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_3",
+      "speaker": "anna",
+      "text": "А теперь посмотри на первый шаг — «фон». Выбери другую картинку, например коридор. Это задача 3: заменить фон."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_4",
+      "speaker": "anna",
+      "text": "Сцена — это просто список шагов: фон, персонажи, реплики, выборы. Их можно добавлять, менять местами и удалять."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_5",
+      "speaker": "anna",
+      "text": "Не бойся ошибок — «Отменить» (Ctrl+Z) вернёт всё как было. Пойдём дальше!"
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "workshop"
+  }
+}

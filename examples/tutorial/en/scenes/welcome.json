@@ -1,0 +1,62 @@
+{
+  "id": "welcome",
+  "title": "Welcome",
+  "graph_pos": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "bg",
+      "asset": "assets/images/bg_rooftop.png"
+    },
+    {
+      "type": "music",
+      "id": "music",
+      "asset": "assets/audio/theme.ogg",
+      "loop": true
+    },
+    {
+      "type": "show",
+      "id": "show_anna",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "intro_line",
+      "speaker": "anna",
+      "text": "Hi! I'm Anna, and this is your first visual novel. Let's make it yours — together."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_2",
+      "speaker": "anna",
+      "text": "Open Scenes on the left and select this line. Rewrite it in your own words — that's task 1: change a line."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_3",
+      "speaker": "anna",
+      "text": "Now look at the first step, 'background'. Pick another picture, like the hallway. That's task 3: swap a background."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_4",
+      "speaker": "anna",
+      "text": "A scene is just a list of steps: background, characters, lines, choices. You can add, reorder and delete them."
+    },
+    {
+      "type": "line",
+      "id": "welcome_line_5",
+      "speaker": "anna",
+      "text": "Don't worry about mistakes — Undo (Ctrl+Z) brings anything back. Let's move on!"
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "workshop"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "id": "workshop",
+  "title": "Выбор",
+  "graph_pos": {
+    "x": 320.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "bg_hallway",
+      "asset": "assets/images/bg_hallway.png"
+    },
+    {
+      "type": "show",
+      "id": "show_anna",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "workshop_line_1",
+      "speaker": "anna",
+      "text": "Здорово! История уже выглядит иначе. Теперь давай дадим читателю выбор."
+    },
+    {
+      "type": "line",
+      "id": "workshop_line_2",
+      "speaker": "anna",
+      "text": "Выбери шаг «выбор» в сцене и добавь третий вариант. Вариант может вести в другую сцену — это задача 2: добавить выбор."
+    },
+    {
+      "type": "line",
+      "id": "workshop_line_3",
+      "speaker": "anna",
+      "text": "Ещё можно открыть граф и увидеть, как сцены связаны между собой. Оба готовых варианта продолжают историю."
+    },
+    {
+      "type": "choice",
+      "id": "branch",
+      "options": [
+        {
+          "label": "Показать вкладку «Экраны»",
+          "then": {
+            "goto": "gallery"
+          }
+        },
+        {
+          "label": "Сразу к финалу",
+          "then": {
+            "goto": "finale"
+          }
+        }
+      ]
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "gallery"
+  }
+}
