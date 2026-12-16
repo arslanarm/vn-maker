@@ -4296,6 +4296,10 @@ impl<'a> Validator<'a> {
         }
         self.button("options.tabs.style", &options.tabs.style);
         self.number("options.tabs.gap", options.tabs.gap, 0.0, 80.0);
+        if let Some(p) = options.tabs.position {
+            self.unit("options.tabs.position.x", p.x);
+            self.unit("options.tabs.position.y", p.y);
+        }
         let known = BUILTIN_OPTION_SETTINGS;
         let mut seen_settings = BTreeSet::new();
         let mut group_ids = BTreeSet::new();
@@ -4589,6 +4593,9 @@ impl<'a> Validator<'a> {
                 self.number(&format!("{f}.size"), a.size, 16.0, 400.0);
                 self.asset(&format!("{f}.hover_image"), a.hover_image.as_deref());
                 self.unit(&format!("{f}.opacity"), a.opacity);
+                if let Some(style) = &a.hover_style {
+                    self.highlight(&format!("{f}.hover_style"), style);
+                }
                 if a.visible != "auto" {
                     self.theme_error(
                         &format!("{f}.visible"),
@@ -4724,6 +4731,7 @@ impl<'a> Validator<'a> {
             ("menu.title", &strings.menu.title),
             ("menu.back", &strings.menu.back),
             ("menu.empty_slot", &strings.menu.empty_slot),
+            ("quick.back", &strings.quick.back),
             ("quick.backlog", &strings.quick.backlog),
             ("quick.skip", &strings.quick.skip),
             ("quick.auto", &strings.quick.auto),
@@ -4764,6 +4772,8 @@ impl<'a> Validator<'a> {
                 &strings.toasts.loaded_quick_save,
             ),
             ("toasts.no_saved_game", &strings.toasts.no_saved_game),
+            ("toasts.fullscreen", &strings.toasts.fullscreen),
+            ("toasts.windowed", &strings.toasts.windowed),
             ("toasts.saved_slot", &strings.toasts.saved_slot),
             ("toasts.empty_slot", &strings.toasts.empty_slot),
             ("toasts.achievement", &strings.toasts.achievement),
@@ -5579,6 +5589,74 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(expected, fixture);
+    }
+
+    #[test]
+    fn unchecked_theme_fields_report_range_and_length_issues() {
+        let assets = AssetIndex::default();
+        let mut theme = Theme {
+            options: Some(OptionsLayout::default()),
+            ..Theme::default()
+        };
+        theme.options.as_mut().unwrap().tabs.position = Some(Point { x: 1.5, y: -0.1 });
+        for (side, arrow) in [
+            ("left", &mut theme.hotspots.nav_arrows.left),
+            ("right", &mut theme.hotspots.nav_arrows.right),
+            ("up", &mut theme.hotspots.nav_arrows.up),
+            ("down", &mut theme.hotspots.nav_arrows.down),
+        ] {
+            *arrow = Some(HotspotNavArrow {
+                hover_style: Some(HotspotHighlight {
+                    opacity: 1.5,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+            let _ = side;
+        }
+        theme.strings.quick.back = "x".repeat(201);
+        theme.strings.toasts.fullscreen = "x".repeat(201);
+        theme.strings.toasts.windowed = "x".repeat(201);
+        let issues = validate(&theme, &assets);
+        let find = |field: &str, reason: &str| {
+            issues
+                .iter()
+                .find(|i| {
+                    i.field == field && i.params.get("reason").map(String::as_str) == Some(reason)
+                })
+                .unwrap_or_else(|| panic!("missing {field} {reason} in {issues:#?}"))
+        };
+        for field in ["options.tabs.position.x", "options.tabs.position.y"] {
+            let issue = find(field, "range");
+            assert_eq!(issue.code(), "theme_value.range");
+            assert_eq!(issue.params.get("min").unwrap(), "0");
+            assert_eq!(issue.params.get("max").unwrap(), "1");
+        }
+        assert_eq!(
+            find("options.tabs.position.x", "range")
+                .params
+                .get("value")
+                .unwrap(),
+            "1.5"
+        );
+        for side in ["left", "right", "up", "down"] {
+            let field = format!("hotspots.nav_arrows.{side}.hover_style.opacity");
+            let issue = find(&field, "range");
+            assert_eq!(issue.code(), "theme_value.range");
+            assert_eq!(issue.params.get("min").unwrap(), "0");
+            assert_eq!(issue.params.get("max").unwrap(), "1");
+            assert_eq!(issue.params.get("value").unwrap(), "1.5");
+        }
+        for field in [
+            "strings.quick.back",
+            "strings.toasts.fullscreen",
+            "strings.toasts.windowed",
+        ] {
+            let issue = find(field, "too_long");
+            assert_eq!(issue.code(), "theme_value.too_long");
+            assert_eq!(issue.params.get("max").unwrap(), "200");
+            assert_eq!(issue.params.get("length").unwrap(), "201");
+        }
     }
 
     #[test]

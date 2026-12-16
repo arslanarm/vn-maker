@@ -153,38 +153,17 @@ pub fn text_spec_rect(layout: &UiLayout, spec: &TextSpec) -> Area {
     Area { x, y, w, h }
 }
 
-/// Anchored decoration rectangle. Position is a theme-unit offset from the
-/// chosen anchor inside the content area.
+/// Anchored decoration rectangle. `position` is the fraction of the content
+/// area where the decoration's matching anchor point sits (0 = left/top,
+/// 1 = right/bottom), the same anchor semantics as theme `positioning`; width
+/// and height are theme units.
 pub fn decoration_rect(layout: &UiLayout, decoration: &Decoration) -> Area {
     let area = layout.area;
     let w = layout.w(decoration.width);
     let h = layout.h(decoration.height);
-    let (ax, ay) = match decoration.anchor {
-        DecorationAnchor::TopLeft => (area.x, area.y),
-        DecorationAnchor::TopCenter => (area.x + area.w * 0.5, area.y),
-        DecorationAnchor::TopRight => (area.x + area.w, area.y),
-        DecorationAnchor::CenterLeft => (area.x, area.y + area.h * 0.5),
-        DecorationAnchor::Center => (area.x + area.w * 0.5, area.y + area.h * 0.5),
-        DecorationAnchor::CenterRight => (area.x + area.w, area.y + area.h * 0.5),
-        DecorationAnchor::BottomLeft => (area.x, area.y + area.h),
-        DecorationAnchor::BottomCenter => (area.x + area.w * 0.5, area.y + area.h),
-        DecorationAnchor::BottomRight => (area.x + area.w, area.y + area.h),
-    };
-    let (ox, oy) = match decoration.anchor {
-        DecorationAnchor::TopLeft | DecorationAnchor::TopCenter | DecorationAnchor::TopRight => {
-            (0.0, 0.0)
-        }
-        DecorationAnchor::CenterLeft | DecorationAnchor::Center | DecorationAnchor::CenterRight => {
-            (-w * 0.5, -h * 0.5)
-        }
-        _ => (-w, -h),
-    };
-    Area {
-        x: ax + ox + layout.w(decoration.position.x),
-        y: ay + oy + layout.h(decoration.position.y),
-        w,
-        h,
-    }
+    let px = area.x + area.w * decoration.position.x as f32;
+    let py = area.y + area.h * decoration.position.y as f32;
+    crate::layout::anchored_rect(decoration.anchor, px, py, w, h)
 }
 
 pub fn watermark_rect(layout: &UiLayout, watermark: &Watermark, aspect: f32) -> Area {
@@ -779,6 +758,7 @@ mod tests {
 
             let dec = Decoration {
                 anchor: DecorationAnchor::BottomRight,
+                position: Point { x: 1.0, y: 1.0 },
                 width: 120.0,
                 height: 80.0,
                 ..Default::default()
@@ -796,6 +776,133 @@ mod tests {
             assert!((wr.x + wr.w * 0.5 - w * 0.5).abs() < 1e-3);
             assert!((wr.y + wr.h * 0.5 - h * 0.5).abs() < 1e-3);
             assert!((wr.h - wr.w * 0.5).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn decoration_rect_anchors_the_rect_at_the_position_fraction() {
+        for scaling in [Scaling::Native, Scaling::Stretch, Scaling::Fit] {
+            for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
+                let lay = layout(w, h, scaling);
+                let area = lay.area;
+                let anchors = [
+                    (
+                        DecorationAnchor::TopLeft,
+                        Point { x: 0.0, y: 0.0 },
+                        (0.0, 0.0),
+                    ),
+                    (
+                        DecorationAnchor::TopCenter,
+                        Point { x: 0.5, y: 0.0 },
+                        (0.5, 0.0),
+                    ),
+                    (
+                        DecorationAnchor::TopRight,
+                        Point { x: 1.0, y: 0.0 },
+                        (1.0, 0.0),
+                    ),
+                    (
+                        DecorationAnchor::CenterLeft,
+                        Point { x: 0.0, y: 0.5 },
+                        (0.0, 0.5),
+                    ),
+                    (
+                        DecorationAnchor::Center,
+                        Point { x: 0.5, y: 0.5 },
+                        (0.5, 0.5),
+                    ),
+                    (
+                        DecorationAnchor::CenterRight,
+                        Point { x: 1.0, y: 0.5 },
+                        (1.0, 0.5),
+                    ),
+                    (
+                        DecorationAnchor::BottomLeft,
+                        Point { x: 0.0, y: 1.0 },
+                        (0.0, 1.0),
+                    ),
+                    (
+                        DecorationAnchor::BottomCenter,
+                        Point { x: 0.5, y: 1.0 },
+                        (0.5, 1.0),
+                    ),
+                    (
+                        DecorationAnchor::BottomRight,
+                        Point { x: 1.0, y: 1.0 },
+                        (1.0, 1.0),
+                    ),
+                ];
+                for (anchor, position, (fx, fy)) in anchors {
+                    for (dw, dh) in [(100.0, 60.0), (240.0, 120.0)] {
+                        let dec = Decoration {
+                            anchor,
+                            position,
+                            width: dw,
+                            height: dh,
+                            ..Default::default()
+                        };
+                        let r = decoration_rect(&lay, &dec);
+                        let pw = lay.w(dw);
+                        let ph = lay.h(dh);
+                        let px = area.x + area.w * position.x as f32;
+                        let py = area.y + area.h * position.y as f32;
+                        let expected = Area {
+                            x: px - pw * fx,
+                            y: py - ph * fy,
+                            w: pw,
+                            h: ph,
+                        };
+                        assert!(
+                            (r.x - expected.x).abs() < 0.01
+                                && (r.y - expected.y).abs() < 0.01
+                                && (r.w - expected.w).abs() < 0.01
+                                && (r.h - expected.h).abs() < 0.01,
+                            "anchor {anchor:?} pos {:?} {dw}x{dh} {scaling:?} {w}x{h}: got {r:?}, expected {expected:?}",
+                            position
+                        );
+                        assert!(r.x >= area.x - 0.01 && r.y >= area.y - 0.01);
+                        assert!(r.x + r.w <= area.x + area.w + 0.01);
+                        assert!(r.y + r.h <= area.y + area.h + 0.01);
+                    }
+                }
+                // Interior fractions move the rect across the whole screen, not by pixels.
+                for anchor in [
+                    DecorationAnchor::TopLeft,
+                    DecorationAnchor::TopCenter,
+                    DecorationAnchor::TopRight,
+                    DecorationAnchor::CenterLeft,
+                    DecorationAnchor::Center,
+                    DecorationAnchor::CenterRight,
+                    DecorationAnchor::BottomLeft,
+                    DecorationAnchor::BottomCenter,
+                    DecorationAnchor::BottomRight,
+                ] {
+                    for (px, py) in [(0.25, 0.25), (0.5, 0.5), (0.75, 0.75)] {
+                        let dec = Decoration {
+                            anchor,
+                            position: Point { x: px, y: py },
+                            width: 100.0,
+                            height: 60.0,
+                            ..Default::default()
+                        };
+                        let r = decoration_rect(&lay, &dec);
+                        assert!(
+                            r.x >= area.x - 0.01
+                                && r.y >= area.y - 0.01
+                                && r.x + r.w <= area.x + area.w + 0.01
+                                && r.y + r.h <= area.y + area.h + 0.01,
+                            "anchor {anchor:?} pos {px},{py} left the screen: {r:?} in {area:?}"
+                        );
+                        let center_anchor = Decoration {
+                            anchor: DecorationAnchor::Center,
+                            ..dec
+                        };
+                        let c = decoration_rect(&lay, &center_anchor);
+                        assert!((c.x + c.w * 0.5 - (area.x + area.w * px as f32)).abs() < 0.01);
+                        assert!((c.y + c.h * 0.5 - (area.y + area.h * py as f32)).abs() < 0.01);
+                    }
+                }
+            }
         }
     }
 

@@ -125,14 +125,6 @@ function coreRange(file: Setting["file"], field: CoreField): [number, number] | 
   return null;
 }
 
-/** Limits the catalog keeps although vn-core does not check them. Remove a line when it does. */
-const UNCHECKED_LIMITS = [
-  "options.tabs.position.x",
-  "options.tabs.position.y",
-  ...["left", "right", "up", "down"].map((side) => `hotspots.nav_arrows.${side}.hover_style.opacity`),
-];
-const UNCHECKED_LENGTHS = ["strings.quick.back", "strings.toasts.fullscreen", "strings.toasts.windowed"];
-
 const isNumber = (field: CoreField) => field.type === "f64" || field.type === "u32";
 
 // ---------------------------------------------------------------------------
@@ -181,9 +173,7 @@ describe("settings catalog matches vn-core", () => {
         const range = coreRange(file, field);
         if (range) ranges += 1;
         const own = entry?.min === undefined && entry?.max === undefined ? null : [entry.min, entry.max];
-        if (UNCHECKED_LIMITS.includes(field.path)) {
-          if (range || !own) wrong.push(`${field.path}: remove it from UNCHECKED_LIMITS`);
-        } else if (JSON.stringify(own) !== JSON.stringify(range)) wrong.push(`${field.path}: catalog ${own}, core ${range}`);
+        if (JSON.stringify(own) !== JSON.stringify(range)) wrong.push(`${field.path}: catalog ${own}, core ${range}`);
       }
     }
     expect(wrong).toEqual([]);
@@ -197,9 +187,7 @@ describe("settings catalog matches vn-core", () => {
         const entry = settingFor(field.path, file);
         const issue = issuesFor(file, field.path, "x".repeat(6000)).find((item) => /too_long/.test(item.reason ?? ""));
         const max = issue && Number(issue.params.max ?? issue.message.match(/at most (\d+)/)?.[1]);
-        if (UNCHECKED_LENGTHS.includes(field.path)) {
-          if (max || !entry?.maxLength) wrong.push(`${field.path}: remove it from UNCHECKED_LENGTHS`);
-        } else if (entry?.maxLength !== max) wrong.push(`${field.path}: catalog ${entry?.maxLength}, core ${max}`);
+        if (entry?.maxLength !== max) wrong.push(`${field.path}: catalog ${entry?.maxLength}, core ${max}`);
       }
     }
     expect(wrong).toEqual([]);

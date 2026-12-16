@@ -546,7 +546,7 @@ impl AdvGeometry {
     }
 }
 
-fn anchored_rect(anchor: DecorationAnchor, px: f32, py: f32, w: f32, h: f32) -> Area {
+pub(crate) fn anchored_rect(anchor: DecorationAnchor, px: f32, py: f32, w: f32, h: f32) -> Area {
     let (x, y) = match anchor {
         DecorationAnchor::TopLeft => (px, py),
         DecorationAnchor::TopCenter => (px - w * 0.5, py),
