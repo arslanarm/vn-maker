@@ -113,10 +113,22 @@ export function useDragGesture(options: DragGestureOptions) {
     if (patches) onDraft?.(patches);
   }
 
+  function swallowNextClick() {
+    const swallow = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      window.removeEventListener("click", swallow, true);
+    };
+    window.addEventListener("click", swallow, true);
+    window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+  }
+
   function finish(event: ReactPointerEvent) {
     const current = gesture.current;
     if (!current || !element) return;
     gesture.current = null;
+    swallowNextClick();
     setGuides([]);
     setDraftRect(null);
     onGuides?.([]);
@@ -133,6 +145,7 @@ export function useDragGesture(options: DragGestureOptions) {
 
   function cancel() {
     const current = gesture.current;
+    if (current) swallowNextClick();
     if (current?.capture) {
       try {
         current.capture.releasePointerCapture(current.pointerId);

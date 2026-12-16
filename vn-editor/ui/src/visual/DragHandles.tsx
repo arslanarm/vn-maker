@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { t } from "../i18n";
 import { RESIZE_HANDLES, useDragGesture } from "./useDragGesture";
 import type { Rect, VisualLayout } from "./geometry";
@@ -25,8 +25,26 @@ export function DragHandles({
   onDraft?: (patches: import("./gesture").ThemePatch[] | null) => void;
 }) {
   const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft });
+  const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const measure = () => {
+      const box = iframeRef.current?.getBoundingClientRect();
+      if (box) setFrameSize({ w: box.width, h: box.height });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver !== "undefined" && iframeRef.current ? new ResizeObserver(measure) : null;
+    if (observer && iframeRef.current) observer.observe(iframeRef.current);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [iframeRef, layout]);
   if (!active || !element || !hit || !layout || !(drag.canMove || drag.canResize)) return null;
   const rect = drag.draftRect ?? hit.rect;
+  const cssW = frameSize.w > 0 ? rect.w * frameSize.w : rect.w * layout.viewport.w;
+  const cssH = frameSize.h > 0 ? rect.h * frameSize.h : rect.h * layout.viewport.h;
+  const showResize = drag.canResize && !(cssW < 96 && cssH < 40);
   const style = {
     left: `${rect.x * 100}%`,
     top: `${rect.y * 100}%`,
@@ -62,7 +80,7 @@ export function DragHandles({
           {t("visual.resetPosition")}
         </button>
       )}
-      {drag.canResize &&
+      {showResize &&
         RESIZE_HANDLES.map((handle) => (
           <div
             key={handle}
@@ -91,7 +109,7 @@ export function DragHandles({
           }
         />
       ))}
-      {!drag.canResize && drag.canMove && <span className="visual-move-only">{t("visual.moveOnly")}</span>}
+      {!showResize && drag.canMove && <span className="visual-move-only">{t("visual.moveOnly")}</span>}
     </div>
   );
 }

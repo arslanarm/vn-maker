@@ -274,3 +274,30 @@ test("arrows outside overlay and Esc during drag keep the theme and selection", 
   expect(await position()).toBeNull();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
 });
+
+test("drop refreshes the preview and swallows the release click", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.96);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  const drag = page.getByTestId("visual-drag-move");
+  const before = await drag.boundingBox();
+  if (!before) throw new Error("no quickbar box");
+  const release = await pointOn(overlay, 0.9, 0.4);
+  const frame = page.locator('iframe[title="player-preview"]');
+  const srcBefore = await frame.getAttribute("src");
+  await page.mouse.move(before.x + before.width * 0.5, before.y + before.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(release.x, release.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  await expect(frame).not.toHaveAttribute("src", srcBefore ?? "");
+  await expect(frame).toHaveAttribute("data-preview-ready", "1");
+  const theme = await page.evaluate(() =>
+    (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.quick_bar.positioning ?? null,
+  );
+  expect(theme).toBeTruthy();
+});
