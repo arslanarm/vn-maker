@@ -5,6 +5,7 @@ import { errorMessage } from "../errors";
 import { t } from "../i18n";
 import { issueText } from "../problems/translate";
 import { useEditor } from "../store";
+import { slugify } from "../project/slug";
 
 interface FileInfo {
   file: File;
@@ -12,10 +13,6 @@ interface FileInfo {
   width: number;
   height: number;
   frameCount: number;
-}
-
-function slugName(name: string): string {
-  return name.trim().toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
 export function AnimationImportDialog({
@@ -93,7 +90,7 @@ export function AnimationImportDialog({
       setFiles(chosen);
       setDelays(nextDelays.slice(0, chosen.length));
       setPreviewIndex(0);
-      if (!name && chosen[0]) setName(slugName(chosen[0].file.name));
+      if (!name && chosen[0]) setName(slugify(chosen[0].file.name.replace(/\.[^.]+$/, ""), "animation"));
       if (kind === "file" && chosen[0]) {
         const first = chosen[0];
         if (first.frameCount > 1) {
@@ -112,7 +109,7 @@ export function AnimationImportDialog({
   const scaledW = dims ? Math.max(1, Math.floor(dims[0] * scale)) : 0;
   const scaledH = dims ? Math.max(1, Math.floor(dims[1] * scale)) : 0;
   const memoryMb = (scaledW * scaledH * Math.max(1, frameCount) * 4) / (1024 * 1024);
-  const logicalName = slugName(name);
+  const logicalName = slugify(name, "animation");
   const previewUrl = urls[previewIndex % Math.max(1, urls.length)] ?? null;
 
   function moveFrame(index: number, delta: number) {

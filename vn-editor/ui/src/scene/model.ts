@@ -71,14 +71,6 @@ export const COMPARE_OPS: { op: CompareOp; label: string }[] = [
 
 let nextId = 1;
 
-function slug(value: string): string {
-  const id = value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return id || "item";
-}
-
 export function freshStepId(scene: Scene): string {
   let id = `step_${nextId++}`;
   const used = new Set(scene.steps.map((step) => step.id));
