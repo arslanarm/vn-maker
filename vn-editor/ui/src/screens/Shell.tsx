@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { HelpMenu, TutorialPanel } from "../tutorial/TutorialUI";
+import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
@@ -122,6 +124,12 @@ export function Shell() {
     window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
   }, [tab, pendingDrop]);
 
+  const tutorialInfo = useEditor((state) => state.tutorialInfo);
+  const tutorialPath = useEditor((state) => state.path);
+  const tutorialPanelOpen = useEditor((state) => state.tutorialPanelOpen);
+  const tutorialDocked = Boolean(
+    tutorialPanelOpen && tutorialInfo?.available && isTutorialProjectPath(tutorialPath, tutorialInfo),
+  );
   if (!snapshot) return null;
   function runHistory(action: "undo" | "redo") {
     const active = document.activeElement;
@@ -139,7 +147,7 @@ export function Shell() {
   const problems = allIssues.length;
 
   return (
-    <div className="shell">
+    <div className={`shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
       <header className="topbar">
         <div>
           <strong>{project.meta.title}</strong>
@@ -147,6 +155,7 @@ export function Shell() {
           {infoMock && <span className="badge">{t("app.mock")}</span>}
         </div>
         <div className="actions">
+          <HelpMenu />
           <LanguageSwitch />
           <button
             data-testid="history-undo"
@@ -253,6 +262,7 @@ export function Shell() {
           {tab === "export" && <ExportScreen />}
         </main>
       </div>
+      <TutorialPanel />
 
       <footer className="status">
         <span>{tp("problems.count", allIssues.length)}</span>
