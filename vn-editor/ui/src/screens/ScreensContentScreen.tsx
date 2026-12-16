@@ -361,11 +361,24 @@ export function ScreensContentScreen() {
               : "extras";
     setOpenSections((current) => ({ ...current, [section]: true }));
     const selectionAtRequest = useEditor.getState().visualSelectedId;
+    const activeAtRequest = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => {
       // A preview selection made after the request wins over the stale form
       // focus target (e.g. the palette inserted an item, then the user picked
       // another section before this frame ran).
       if (useEditor.getState().visualSelectedId !== selectionAtRequest) {
+        clearRequested();
+        return;
+      }
+      // A user focus made after the request (e.g. clicking another form field
+      // right after palette insertion) also wins; never steal it.
+      const activeNow = document.activeElement as HTMLElement | null;
+      if (
+        activeNow &&
+        activeNow !== activeAtRequest &&
+        activeNow !== document.body &&
+        activeNow.closest(".screens-content")
+      ) {
         clearRequested();
         return;
       }
