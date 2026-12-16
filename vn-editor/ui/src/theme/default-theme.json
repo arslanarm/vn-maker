@@ -754,6 +754,18 @@
       }
     }
   },
+  "toasts": {
+    "color": "#dcebff",
+    "background": "#141e32",
+    "border_color": "#141e32",
+    "border_width": 0.0,
+    "radius": 0.0,
+    "padding": 18.0,
+    "font": "ui",
+    "size": 22.0,
+    "gap": 10.0,
+    "icon_size": 32.0
+  },
   "save_slots": {
     "thumbnail": "off",
     "layout": "list",
