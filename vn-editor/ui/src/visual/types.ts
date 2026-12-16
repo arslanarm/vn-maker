@@ -38,6 +38,7 @@ export interface VisualElementHit {
   screen?: string;
   state?: string;
   rect: VisualRect;
+  visible_rect?: VisualRect;
   shape?: string;
   points?: Array<{ x: number; y: number }>;
   z?: number;

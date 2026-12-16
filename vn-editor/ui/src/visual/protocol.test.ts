@@ -242,3 +242,48 @@ describe("visual result validation", () => {
     });
   });
 });
+
+describe("visual sprite visible_rect parsing", () => {
+  it("keeps finite visible_rect even when it extends past the stage", () => {
+    const parsed = parseVisualResult({
+      type: "vn-preview-visual-result",
+      seq: 1,
+      op: "elements",
+      screen: "game",
+      state: "normal",
+      revision: 1,
+      layout,
+      elements: [
+        {
+          id: "game.sprite.anna",
+          rect: { x: 0.1, y: 0.2, w: 0.5, h: 0.7 },
+          visible_rect: { x: -0.1, y: 0.25, w: 0.4, h: 0.6 },
+        },
+      ],
+    });
+    expect(parsed?.elements?.[0]?.visible_rect).toEqual({
+      x: -0.1,
+      y: 0.25,
+      w: 0.4,
+      h: 0.6,
+    });
+    expect(
+      parseVisualResult({
+        type: "vn-preview-visual-result",
+        seq: 1,
+        op: "elements",
+        screen: "game",
+        state: "normal",
+        revision: 1,
+        layout,
+        elements: [
+          {
+            id: "game.sprite.anna",
+            rect: { x: 0.1, y: 0.2, w: 0.5, h: 0.7 },
+            visible_rect: { x: 0, y: 0, w: Number.NaN, h: 1 },
+          },
+        ],
+      }),
+    ).toBeNull();
+  });
+});

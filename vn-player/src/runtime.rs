@@ -1033,6 +1033,7 @@ async fn run_loaded(
                 &mut visual_logo_cache,
                 &measure_name,
                 &visual_asset_dims_cache,
+                &ui.textures,
             );
         }
         next_frame().await;
@@ -6913,6 +6914,7 @@ fn talk_frame_for(
     let def = textures.animation(bundle, &asset)?;
     let frame = TALK.with(|talk| talk.borrow_mut().frame_for(rep, character, &asset, &def))?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
+    textures.cache_animation_bounds(bundle, &asset);
     Some((texture, def, frame))
 }
 
@@ -6953,6 +6955,7 @@ fn animation_frame(
         Some(frame)
     })?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
+    textures.cache_animation_bounds(bundle, asset);
     Some((texture, def, frame))
 }
 
@@ -6966,6 +6969,7 @@ fn frozen_animation_frame(
     let def = textures.animation(bundle, asset)?;
     let index = frame.unwrap_or(0).min(def.frames.len().saturating_sub(1));
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
+    textures.cache_animation_bounds(bundle, asset);
     Some((texture, def, index))
 }
 
@@ -12632,6 +12636,9 @@ enum AnimPhase {
 
 pub(crate) struct Textures {
     cache: HashMap<String, Option<Texture2D>>,
+    /// Opaque-pixel bounds keyed by texture content hash (or animation+atlas
+    /// content hashes); computed once when a texture/atlas is loaded.
+    opaque_cache: HashMap<String, Option<crate::layout::OpaqueBounds>>,
     anim_manifest: Option<AnimationsManifest>,
     anim_checked: bool,
     atlases: HashMap<String, Option<Texture2D>>,
@@ -12643,6 +12650,7 @@ impl Textures {
     fn new() -> Self {
         Textures {
             cache: HashMap::new(),
+            opaque_cache: HashMap::new(),
             anim_manifest: None,
             anim_checked: false,
             atlases: HashMap::new(),
@@ -12741,9 +12749,63 @@ impl Textures {
         }
     }
 
+    fn cache_animation_bounds(&mut self, bundle: &Bundle, path: &str) {
+        let Some(def) = self.animation(bundle, path) else {
+            return;
+        };
+        let Some(anim_hash) = bundle.entry_hash(path) else {
+            return;
+        };
+        let Some(atlas_hash) = bundle.entry_hash(&def.atlas) else {
+            return;
+        };
+        let key = format!("anim:{anim_hash}:{atlas_hash}");
+        if self.opaque_cache.contains_key(&key) {
+            return;
+        }
+        let bounds = match bundle.asset(&def.atlas) {
+            Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, Some(ImageFormat::Png)) {
+                Ok(image) => crate::sprite_bounds::animation_opaque_bounds(
+                    &image.bytes,
+                    image.width as u32,
+                    image.height as u32,
+                    &def.frames,
+                ),
+                Err(_) => None,
+            },
+            _ => None,
+        };
+        self.opaque_cache.insert(key, bounds);
+    }
+
+    /// Cached opaque bounds for a static image or an animation (union across
+    /// frames). Only reads the cache: bounds are filled when the texture/atlas
+    /// is loaded; a missing entry yields None rather than scanning per query.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn opaque_bounds(
+        &self,
+        bundle: &Bundle,
+        path: &str,
+    ) -> Option<crate::layout::OpaqueBounds> {
+        if let Some(def) = self
+            .anim_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.animations.get(path))
+        {
+            let anim_hash = bundle.entry_hash(path)?;
+            let atlas_hash = bundle.entry_hash(&def.atlas)?;
+            return *self
+                .opaque_cache
+                .get(&format!("anim:{anim_hash}:{atlas_hash}"))?;
+        }
+        let hash = bundle.entry_hash(path)?;
+        *self.opaque_cache.get(hash)?
+    }
+
     fn preload_animation(&mut self, bundle: &Bundle, path: &str) {
         if let Some(def) = self.animation(bundle, path) {
             let _ = self.load_atlas_now(bundle, &def.atlas);
+            self.cache_animation_bounds(bundle, path);
         }
     }
 
@@ -12754,6 +12816,13 @@ impl Textures {
         let loaded = match bundle.asset(path) {
             Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, None) {
                 Ok(image) => {
+                    let hash = vn_core::bundle::content_hash(&bytes);
+                    let bounds = crate::sprite_bounds::image_opaque_bounds(
+                        &image.bytes,
+                        image.width as u32,
+                        image.height as u32,
+                    );
+                    self.opaque_cache.insert(hash, bounds);
                     let texture = Texture2D::from_image(&image);
                     // UI art is scaled in fit/stretch modes; nearest would
                     // produce the stepped edges the owner saw.

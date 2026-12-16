@@ -27,6 +27,9 @@ pub struct VisualElementRect {
     pub screen: String,
     pub state: String,
     pub rect: Area,
+    /// Opaque-pixel bounding box of a sprite in screen coordinates (only for
+    /// `game.sprite.<character>` elements).
+    pub visible_rect: Option<Area>,
     pub shape: Option<&'static str>,
     pub points: Option<Vec<(f32, f32)>>,
     pub z: usize,
@@ -364,6 +367,7 @@ fn push(
         screen: screen.to_string(),
         state: state.to_string(),
         rect,
+        visible_rect: None,
         shape: None,
         points: None,
         z,
@@ -723,6 +727,7 @@ fn game_screen(
     state: &str,
     measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
     asset_dims: Option<&dyn Fn(&str) -> Option<(f32, f32)>>,
+    sprite_bounds: Option<&dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
 ) {
     let screen = "game";
     let game_state = match state {
@@ -771,6 +776,11 @@ fn game_screen(
                 world_h as f32,
                 camera,
             );
+            let visible = sprite
+                .asset
+                .as_deref()
+                .and_then(|path| sprite_bounds.and_then(|bounds| bounds(path)))
+                .map(|bounds| crate::layout::sprite_visible_rect(rect, bounds));
             push(
                 out,
                 &format!("game.sprite.{character}"),
@@ -781,6 +791,9 @@ fn game_screen(
                 state_name,
                 None,
             );
+            if let Some(element) = out.last_mut() {
+                element.visible_rect = visible;
+            }
         }
     }
     let mut speaker = false;
@@ -1604,7 +1617,7 @@ pub fn visual_query(
     logo_dims: Option<(f32, f32)>,
 ) -> VisualSnapshot {
     visual_query_with_name_measure(
-        theme, project, screens, screen, state, viewport, op, x, y, logo_dims, None, None,
+        theme, project, screens, screen, state, viewport, op, x, y, logo_dims, None, None, None,
     )
 }
 
@@ -1625,6 +1638,7 @@ pub fn visual_query_with_name_measure(
     logo_dims: Option<(f32, f32)>,
     measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
     asset_dims: Option<&dyn Fn(&str) -> Option<(f32, f32)>>,
+    sprite_bounds: Option<&dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
 ) -> VisualSnapshot {
     let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
     let normalized_screen = match screen {
@@ -1653,6 +1667,7 @@ pub fn visual_query_with_name_measure(
             state,
             measure_name,
             asset_dims,
+            sprite_bounds,
         ),
         "pause" => {
             game_screen(
@@ -1664,6 +1679,7 @@ pub fn visual_query_with_name_measure(
                 "normal",
                 measure_name,
                 asset_dims,
+                sprite_bounds,
             );
             let count = if crate::runtime::screens_ui::extras_available(screens) {
                 7 + usize::from(crate::runtime::screens_ui::help_available(screens))
@@ -1690,6 +1706,7 @@ pub fn visual_query_with_name_measure(
                 "normal",
                 measure_name,
                 asset_dims,
+                sprite_bounds,
             );
             menus_screen(
                 &mut elements,
@@ -1763,6 +1780,9 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
         "move": element.move_kind,
         "resize": element.resize_kind,
     });
+    if let Some(visible_rect) = element.visible_rect {
+        value["visible_rect"] = norm_area(visible_rect, layout);
+    }
     if let Some(shape) = element.shape {
         value["shape"] = serde_json::json!(shape);
     }
@@ -1847,6 +1867,7 @@ pub fn service_bridge(
     logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
     measure_name: &dyn Fn(&str) -> NameMetrics,
     asset_dims_cache: &std::cell::RefCell<std::collections::HashMap<String, Option<(f32, f32)>>>,
+    textures: &crate::runtime::Textures,
 ) {
     if !crate::preview::visual_edit_enabled() {
         return;
@@ -1864,6 +1885,7 @@ pub fn service_bridge(
         asset_dims_cache.borrow_mut().insert(path.to_string(), dims);
         dims
     };
+    let sprite_bounds = |path: &str| textures.opaque_bounds(bundle, path);
     while let Some(payload) = crate::preview::take_visual_request() {
         // Lazy + cached: the bundle asset is read only when a visual query is
         // queued in a visual_edit preview, and only when the bundle entry's
@@ -1927,6 +1949,7 @@ pub fn service_bridge(
                 logo_dims,
                 Some(measure_name),
                 Some(&asset_dims),
+                Some(&sprite_bounds),
             );
             let json = visual_response_json(theme, &snap, seq, op_text, revision());
             crate::preview::emit_visual_result(&json);
@@ -1945,6 +1968,7 @@ pub fn service_bridge(
             logo_dims,
             Some(measure_name),
             Some(&asset_dims),
+            Some(&sprite_bounds),
         );
         let json = visual_response_json(theme, &snap, seq, op_text, revision());
         crate::preview::emit_visual_result(&json);
@@ -2866,6 +2890,7 @@ mod tests {
                 None,
                 Some(&measure),
                 None,
+                None,
             );
             let queried = snap
                 .elements
@@ -2904,6 +2929,7 @@ mod tests {
                 None,
                 Some(&huge),
                 None,
+                None,
             );
             let wide_rect = wide
                 .elements
@@ -2941,6 +2967,15 @@ mod tests {
             let bytes = std::fs::read(root.join(path)).ok()?;
             image_dimensions(&bytes)
         };
+        let bounds = |path: &str| -> Option<crate::layout::OpaqueBounds> {
+            let bytes = std::fs::read(root.join(path)).ok()?;
+            let image = macroquad::texture::Image::from_file_with_format(&bytes, None).ok()?;
+            crate::sprite_bounds::image_opaque_bounds(
+                &image.bytes,
+                image.width as u32,
+                image.height as u32,
+            )
+        };
         for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
             let snap = visual_query_with_name_measure(
                 &theme,
@@ -2955,6 +2990,7 @@ mod tests {
                 None,
                 None,
                 Some(&dims),
+                Some(&bounds),
             );
             let (bg_w, bg_h) = setup
                 .state
@@ -2994,13 +3030,37 @@ mod tests {
                     world_h as f32,
                     camera,
                 );
-                let queried = snap
+                let element = snap
                     .elements
                     .iter()
                     .find(|e| e.id == format!("game.sprite.{id}"))
-                    .unwrap_or_else(|| panic!("missing game.sprite.{id}"))
-                    .rect;
-                assert_eq!(queried, expected, "sprite {id} viewport {viewport:?}");
+                    .unwrap_or_else(|| panic!("missing game.sprite.{id}"));
+                assert_eq!(element.rect, expected, "sprite {id} viewport {viewport:?}");
+                let bounds = bounds(asset).expect("opaque bounds for demo sprite");
+                assert_eq!(
+                    element.visible_rect,
+                    Some(crate::layout::sprite_visible_rect(expected, bounds)),
+                    "visible_rect {id} viewport {viewport:?}"
+                );
+                assert!(element.visible_rect.unwrap().w <= expected.w + 0.001);
+                assert!(element.visible_rect.unwrap().h <= expected.h + 0.001);
+                let json: serde_json::Value =
+                    serde_json::from_str(&visual_response_json(&theme, &snap, 1, "elements", 1))
+                        .unwrap();
+                let json_element = json["elements"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|value| value["id"] == format!("game.sprite.{id}"))
+                    .unwrap();
+                let visible = &json_element["visible_rect"];
+                let full = &json_element["rect"];
+                assert!(visible["x"].as_f64().unwrap() >= full["x"].as_f64().unwrap() - 1e-4);
+                assert!(visible["y"].as_f64().unwrap() >= full["y"].as_f64().unwrap() - 1e-4);
+                assert!(
+                    visible["x"].as_f64().unwrap() + visible["w"].as_f64().unwrap()
+                        <= full["x"].as_f64().unwrap() + full["w"].as_f64().unwrap() + 1e-4
+                );
             }
         }
     }

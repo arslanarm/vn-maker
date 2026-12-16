@@ -791,6 +791,27 @@ pub fn drawer_item_hit(geometry: &DrawerGeometry, x: f32, y: f32) -> Option<usiz
         .position(|area| point_in_area(area, x, y))
 }
 
+/// Opaque pixel bounding box of a sprite image/animation, normalized to the
+/// logical frame (`x/y/w/h` in 0..1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpaqueBounds {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// Map a sprite's opaque bounds onto its final screen rect (same geometry as
+/// the full rect drawn by the player/query).
+pub fn sprite_visible_rect(full: Area, bounds: OpaqueBounds) -> Area {
+    Area {
+        x: full.x + bounds.x * full.w,
+        y: full.y + bounds.y * full.h,
+        w: bounds.w * full.w,
+        h: bounds.h * full.h,
+    }
+}
+
 /// Resolved, defensively clamped character placement: `(x, y, scale)` in
 /// stage fractions / uniform scale.
 pub fn character_placement(position: &vn_core::model::Position, scale: f64) -> (f32, f32, f32) {
@@ -1864,5 +1885,17 @@ mod theme_layout_tests {
         let zoomed = sprite_camera_rect(center, sw, sh, sw, sh, camera);
         assert!((zoomed.w - center.w * 1.5).abs() < 0.001);
         assert!((zoomed.x + zoomed.w * 0.5 - (center.x + center.w * 0.5)).abs() < 0.001);
+        // The visible (opaque) sub-rect uses the same final full rect.
+        let bounds = OpaqueBounds {
+            x: 0.2,
+            y: 0.1,
+            w: 0.5,
+            h: 0.6,
+        };
+        let visible = sprite_visible_rect(moved, bounds);
+        assert!((visible.x - (moved.x + moved.w * 0.2)).abs() < 0.001);
+        assert!((visible.y - (moved.y + moved.h * 0.1)).abs() < 0.001);
+        assert!((visible.w - moved.w * 0.5).abs() < 0.001);
+        assert!((visible.h - moved.h * 0.6).abs() < 0.001);
     }
 }
