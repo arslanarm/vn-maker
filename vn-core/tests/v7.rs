@@ -29,7 +29,7 @@ fn v6_to_v7_keeps_data_and_validates_transition_policy() {
             .into(),
     );
     let project = Project::from_files(files).unwrap();
-    assert_eq!(project.meta.format_version, 7);
+    assert_eq!(project.meta.format_version, 8);
     let assets = AssetIndex::from_paths(["assets/images/bg.png"]);
     let issues = validate(&project, &assets);
     assert!(
