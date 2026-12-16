@@ -361,6 +361,11 @@ export const en = {
   "assets.ref.scene": "scene “{scene}”, step {step} ({type})",
   "assets.ref.theme": "theme setting “{path}”",
   "assets.ref.screens": "screen setting “{path}”",
+  "assets.ref.achievement": "Achievement {number}",
+  "assets.ref.track": "Music track {number}",
+  "assets.ref.splash": "Splash message {number}",
+  "assets.ref.helpSection": "Help section {number}",
+  "assets.ref.creditsPage": "Credits page {number}",
 
   "problems.title": "Problems",
   "problems.tab.all": "All",
@@ -1771,6 +1776,11 @@ export const ru: Record<MessageKey, string> = {
   "assets.ref.scene": "сцена «{scene}», шаг {step} ({type})",
   "assets.ref.theme": "настройка темы «{path}»",
   "assets.ref.screens": "настройка экрана «{path}»",
+  "assets.ref.achievement": "Достижение {number}",
+  "assets.ref.track": "Музыкальная дорожка {number}",
+  "assets.ref.splash": "Сообщение заставки {number}",
+  "assets.ref.helpSection": "Раздел справки {number}",
+  "assets.ref.creditsPage": "Страница титров {number}",
 
   "problems.title": "Проблемы",
   "problems.tab.all": "Все",
