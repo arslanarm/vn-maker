@@ -131,3 +131,31 @@ test("choice popover shows the shared-style note; Esc closes and returns focus",
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choice.0");
   await expect(overlay).toBeFocused();
 });
+
+test("Esc in popover releases the history group so a later form edit undoes separately", async ({ page }) => {
+  const overlay = await openPreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const popover = page.getByTestId("visual-popover");
+  await expect(popover).toBeVisible();
+  const originalColor = (await theme(page)).dialogue?.box?.color;
+  const popHex = popover.locator('[data-visual-field="dialogue.box.color"] input.hex');
+  await popHex.focus();
+  await popHex.fill("#aa1122");
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#aa1122");
+
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(overlay).toBeFocused();
+
+  const formHex = page.locator('.theme-forms [data-theme-path="dialogue.box"] input.hex').first();
+  await formHex.fill("#22aa44");
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#22aa44");
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#aa1122");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe(originalColor);
+});
