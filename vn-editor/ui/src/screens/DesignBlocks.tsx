@@ -1,6 +1,8 @@
 import { t } from "../i18n";
 import type { Issue } from "../gen/Issue";
 import { ThemeIssues } from "../components/ThemeIssues";
+import { AssetPicker } from "../components/AssetPicker";
+import type { AssetEntry } from "../api/types";
 import { addDecoration, buttonStateView, canonicalButton, clearOptionalStyle, customizeOptionalStyle, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, DECORATION_ANCHORS, type ButtonState, type DecorationValue } from "../theme/blockForms";
 import { useState } from "react";
 import { getPath, setPath } from "../theme/defaults";
@@ -298,6 +300,35 @@ export function OptionalStateStyles({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+
+export function OptionalImageField({
+  path,
+  labelKey,
+  value,
+  assets,
+  onChange,
+}: {
+  path: string;
+  labelKey: string;
+  value: string | null;
+  assets: AssetEntry[];
+  onChange: (next: string | null) => void;
+}) {
+  return (
+    <div data-theme-path={path}>
+      <AssetPicker
+        label={t(labelKey as Parameters<typeof t>[0])}
+        kind="image"
+        assets={assets}
+        value={value}
+        field={path}
+        allowEmpty
+        onChange={onChange}
+      />
     </div>
   );
 }

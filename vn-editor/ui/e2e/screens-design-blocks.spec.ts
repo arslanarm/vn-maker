@@ -57,6 +57,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
 
   await pickImage(page, '[data-theme-path^="extras.divider.image"]');
+  await pickImage(page, '[data-theme-path="quick_bar.drawer.frame.image"]');
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(async () =>
@@ -77,6 +78,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   expect(saved.dialogue.mode).toBe("adv");
   expect(saved.quick_bar.mode).toBe("drawer");
   expect(saved.extras.divider.image).toBe("assets/images/theme_panel.png");
+  expect(saved.quick_bar.drawer.frame.image).toBe("assets/images/theme_panel.png");
 
   // Reopen: the edits survive and missing decoration image is reported inline.
   await page.evaluate(async () => {
@@ -90,7 +92,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] [data-decoration-index="0"]')).toBeVisible();
   await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] select').first()).toHaveValue("center_left");
   await expect(page.locator('[data-theme-path="extras.divider.image"]')).toBeVisible();
-  await expect(page.locator('[data-theme-path^="quick_bar.drawer.frame"]').first()).toBeVisible();
+  await expect(page.locator('[data-theme-path="quick_bar.drawer.frame.image"]')).toBeVisible();
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();

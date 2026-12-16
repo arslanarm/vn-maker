@@ -12,7 +12,7 @@ import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
 import { ThemeIssues } from "../components/ThemeIssues";
-import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalStateStyles } from "./DesignBlocks";
+import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
@@ -145,7 +145,6 @@ export function ThemeScreen() {
     };
     append("menus", ["extras.divider.image"]);
     append("quick_bar", [
-      "quick_bar.drawer.frame.image",
       "quick_bar.drawer.frame.slice.left",
       "quick_bar.drawer.frame.slice.right",
       "quick_bar.drawer.frame.slice.top",
@@ -348,6 +347,15 @@ export function ThemeScreen() {
                 )}
                 {group.id === "hotspots_captions" && (
                   <OptionalStateStyles parent="hotspots.hint_button" theme={theme} onTheme={replaceTheme} />
+                )}
+                {group.id === "quick_bar" && (
+                  <OptionalImageField
+                    path="quick_bar.drawer.frame.image"
+                    labelKey="design.drawerFrameImage"
+                    value={(getPath(theme, "quick_bar.drawer.frame.image") as string | null) ?? null}
+                    assets={assets}
+                    onChange={(next) => change("quick_bar.drawer.frame.image", next)}
+                  />
                 )}
                 {group.id === "controls" && (
                   <>
