@@ -74,7 +74,11 @@ export function DragHandles({
           type="button"
           className="small visual-reset-position"
           data-testid="visual-reset-position"
-          style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%` }}
+          style={{
+            left: `${(rect.x + rect.w) * 100}%`,
+            top: `${(rect.y < 0.12 ? rect.y + rect.h : rect.y) * 100}%`,
+            transform: rect.y < 0.12 ? "translate(-100%, 0)" : undefined,
+          }}
           onClick={drag.resetPosition}
         >
           {t("visual.resetPosition")}

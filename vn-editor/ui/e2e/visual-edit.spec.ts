@@ -283,6 +283,10 @@ test("drop refreshes the preview and swallows the release click", async ({ page 
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  const quickLabel = await page.getByTestId("visual-outline-selected-label").boundingBox();
+  const quickReset = await page.getByTestId("visual-reset-position").boundingBox();
+  if (!quickLabel || !quickReset) throw new Error("missing quickbar label/reset");
+  expect(noOverlap(quickLabel, quickReset)).toBe(true);
   const drag = page.getByTestId("visual-drag-move");
   const before = await drag.boundingBox();
   if (!before) throw new Error("no quickbar box");
@@ -366,4 +370,91 @@ test("title subtitle selection stays visible while the form is highlighted", asy
   await expect(page.locator('.theme-forms [data-theme-path^="title.subtitle_text"]').first()).toBeVisible();
   await expect(selected).toHaveAttribute("data-visual-element-id", "title.subtitle");
   await expect(selected).toBeVisible();
+});
+
+function noOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) {
+  return !(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y);
+}
+
+test("C follow-up: title logo, title and subtitle drag/nudge write positioning; label and Reset do not overlap", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  const themePath = (path: string) =>
+    page.evaluate((key) => {
+      const theme = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme;
+      return key.split(".").reduce((value, part) => value?.[part], theme) ?? null;
+    }, path);
+  const undo = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  const cases = [
+    { id: "title.logo", point: [0.5, 0.12], path: "title.logo_positioning" },
+    { id: "title.title", point: [0.5, 0.25], path: "title.title_positioning" },
+    { id: "title.subtitle", point: [0.5, 0.36], path: "title.subtitle_positioning" },
+  ] as const;
+  for (const item of cases) {
+    const point = await pointOn(overlay, item.point[0], item.point[1]);
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.click(point.x, point.y);
+    await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", item.id);
+    const label = await page.getByTestId("visual-outline-selected-label").boundingBox();
+    const reset = await page.getByTestId("visual-reset-position").boundingBox();
+    if (!label || !reset) throw new Error(`missing label/reset for ${item.id}`);
+    expect(noOverlap(label, reset), `${item.id} label/reset overlap`).toBe(true);
+
+    const drag = page.getByTestId("visual-drag-move");
+    const box = await drag.boundingBox();
+    if (!box) throw new Error(`no drag box for ${item.id}`);
+    await page.keyboard.down("Alt");
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5 + 20, box.y + box.height * 0.5 - 12, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    await expect.poll(async () => await themePath(item.path)).toBeTruthy();
+    await undo();
+    await expect.poll(async () => await themePath(item.path)).toBeNull();
+
+    await overlay.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => (await themePath(item.path))?.offset?.x ?? 0).toBeCloseTo(1, 1);
+    await undo();
+    await expect.poll(async () => await themePath(item.path)).toBeNull();
+    await overlay.focus();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("visual-outline-selected")).toHaveCount(0);
+  }
+});
+
+test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positioning", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("save");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.6);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slots");
+  const label = await page.getByTestId("visual-outline-selected-label").boundingBox();
+  const reset = await page.getByTestId("visual-reset-position").boundingBox();
+  if (!label || !reset) throw new Error("missing save grid label/reset");
+  expect(noOverlap(label, reset)).toBe(true);
+  const position = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.save_slots?.grid_positioning ?? null);
+  const drag = page.getByTestId("visual-drag-move");
+  const box = await drag.boundingBox();
+  if (!box) throw new Error("no save grid drag box");
+  await page.keyboard.down("Alt");
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 + 18, box.y + box.height * 0.5 - 12, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await expect.poll(async () => await position()).toBeTruthy();
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  await expect.poll(async () => await position()).toBeNull();
+  await overlay.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await position())?.offset?.x ?? 0).toBeCloseTo(1, 1);
+  await page.getByTestId("visual-reset-position").click();
+  await expect.poll(async () => await position()).toBeNull();
 });

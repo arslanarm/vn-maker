@@ -50,8 +50,8 @@ export function useDragGesture(options: DragGestureOptions) {
   const gesture = useRef<Gesture | null>(null);
   const nudgeGroup = useRef<{ open: boolean; original: unknown; timer?: number }>({ open: false, original: null });
 
-  const canMove = Boolean(element && hit && element.move_fields.some((field) => !field.planned));
-  const canResize = Boolean(element && hit && element.resize_fields.some((field) => !field.planned));
+  const canMove = Boolean(element && hit && element.move_fields.length > 0);
+  const canResize = Boolean(element && hit && element.resize_fields.length > 0);
 
   function start(kind: "move" | "resize", event: ReactPointerEvent, handle?: ResizeHandle) {
     if (!active || !element || !hit || !layout || !layoutPx) return;

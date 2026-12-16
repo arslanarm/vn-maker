@@ -14,16 +14,18 @@ export interface ThemePatch {
 }
 
 function activeFields(element: VisualElementInfo, kind: "move" | "resize"): string[] {
-  return (kind === "move" ? element.move_fields : element.resize_fields)
-    .filter((field) => !field.planned)
-    .map((field) => field.path);
+  return (kind === "move" ? element.move_fields : element.resize_fields).map((field) => field.path);
+}
+
+function isPositioningPath(path: string): boolean {
+  return path.endsWith(".positioning") || path.endsWith("_positioning");
 }
 
 /** Theme patches that move `element` to `draftRect` (canvas pixels). */
 export function movePatch(element: VisualElementInfo, draftRect: Rect, layout: VisualLayout): ThemePatch[] | null {
   const paths = activeFields(element, "move");
   if (paths.length === 0) return null;
-  const placementPath = paths.find((path) => path.endsWith(".positioning"));
+  const placementPath = paths.find(isPositioningPath);
   const placement = dragRectToPlacement(draftRect, layout);
   if (placementPath) return [{ path: placementPath, value: placement }];
   const anchorPath = paths.find((path) => path.endsWith(".anchor"));
@@ -75,7 +77,7 @@ export function nudgePatch(
   const paths = activeFields(element, "move");
   if (paths.length === 0) return null;
   if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return null;
-  const placementPath = paths.find((path) => path.endsWith(".positioning"));
+  const placementPath = paths.find(isPositioningPath);
   if (placementPath) {
     const current = (getPath(theme, placementPath) as Positioning | undefined) ?? {
       anchor: nearestAnchor(rect, layout.area),
