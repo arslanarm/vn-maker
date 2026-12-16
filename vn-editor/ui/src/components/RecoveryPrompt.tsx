@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t } from "../i18n";
+import { presentError } from "../problems/present";
 import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
 
@@ -72,9 +73,15 @@ export function RecoveryPrompt() {
         )}
         {prompt.otherInstanceAlive && (
           <p className="recovery-warning" data-testid="recovery-other-window">
-            {prompt.otherPid != null
-              ? t("recovery.otherWindow", { pid: prompt.otherPid })
-              : t("recovery.otherWindowUnknownPid")}
+            {presentError(
+              {
+                code: "recovery.other_window",
+                params: prompt.otherPid != null ? { pid: String(prompt.otherPid) } : {},
+                details:
+                  prompt.otherPid != null ? `pid ${prompt.otherPid}` : undefined,
+              },
+              locale,
+            ).message}
           </p>
         )}
         <div className="actions recovery-actions">
