@@ -35,6 +35,40 @@ const project = {
       ],
       exit: { type: "end" },
     },
+    search: {
+      id: "search",
+      title: "Search",
+      graph_pos: { x: 0, y: 0 },
+      steps: [
+        {
+          type: "hotspots",
+          id: "s4",
+          complete: "manual",
+          hotspots: [
+            {
+              id: "cat",
+              area: null,
+              target: null,
+              tooltip: null,
+              cursor: "pointer",
+              hover_image: "assets/images/hover_cat.png",
+              condition: null,
+              effects: [],
+              once: false,
+              required: false,
+              then: {
+                examine: {
+                  steps: [
+                    { type: "background", id: "e1", asset: "assets/images/nested_bg.png" },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      exit: { type: "end" },
+    },
   },
 } as unknown as Project;
 
@@ -68,6 +102,12 @@ describe("references", () => {
     expect(neutral).toContainEqual({ kind: "screens", path: "achievements[0].icon" });
     const talk = assetReferences(project, theme, screens, "assets/images/anna_talk.anim.json");
     expect(talk).toContainEqual({ kind: "character.talk", character: "anna", expression: "neutral" });
+    expect(assetReferences(project, theme, screens, "assets/images/hover_cat.png")).toEqual([
+      { kind: "scene", scene: "search", step: 1, type: "hotspots" },
+    ]);
+    expect(assetReferences(project, theme, screens, "assets/images/nested_bg.png")).toEqual([
+      { kind: "scene", scene: "search", step: 1, type: "hotspots" },
+    ]);
     expect(assetReferences(project, theme, screens, "assets/images/unused.png")).toEqual([]);
   });
 

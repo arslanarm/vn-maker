@@ -73,20 +73,30 @@ export function assetReferences(
     }
   }
   for (const [sceneId, scene] of Object.entries(project.scenes)) {
+    const seen = new Set<string>();
+    const addScene = (stepIndex: number) => {
+      const step = scene.steps[stepIndex];
+      if (!step) return;
+      const key = `${stepIndex}:${step.type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      refs.push({ kind: "scene", scene: sceneId, step: stepIndex + 1, type: step.type });
+    };
+    const scenePaths: string[] = [];
+    walkStrings(scene, "", asset, scenePaths);
+    for (const path of scenePaths) {
+      const match = /^steps\[(\d+)\]/.exec(path);
+      if (match) addScene(Number(match[1]));
+    }
     scene.steps.forEach((step, index) => {
-      let used = "asset" in step && step.asset === asset;
       if (
         (step.type === "show" || step.type === "insert_show") &&
         step.character &&
         step.expression &&
         project.characters[step.character]?.expressions[step.expression] === asset
       ) {
-        used = true;
+        addScene(index);
       }
-      if (step.type === "hotspots" && (step.views ?? []).some((view) => view.background === asset)) {
-        used = true;
-      }
-      if (used) refs.push({ kind: "scene", scene: sceneId, step: index + 1, type: step.type });
     });
   }
   if (theme) {
