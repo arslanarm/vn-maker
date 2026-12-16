@@ -511,8 +511,8 @@ export function createEditorStore(api: EditorApi) {
           tab: "scenes",
           graphFocus: null,
         });
-        await get().loadRecent();
         await checkRecoveryOnOpen(generation);
+        await get().loadRecent();
       } catch (error) {
         set({ saving: false, error: errorMessage(error) });
       }

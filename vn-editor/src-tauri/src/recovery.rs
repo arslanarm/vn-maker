@@ -399,6 +399,27 @@ pub fn write_recovery(input: RecoveryWriteInput<'_>) -> Result<RecoveryWriteResu
 /// Read and validate a recovery file. Missing, corrupt, oversized, legacy or
 /// foreign copies return None and are cleaned up; this never touches project
 /// files.
+fn load_valid_recovery(path: &Path, canonical_project_root: &Path) -> Option<RecoverySnapshot> {
+    let metadata = std::fs::metadata(path).ok()?;
+    if metadata.len() > MAX_RECOVERY_BYTES as u64 {
+        let _ = std::fs::remove_file(path);
+        return None;
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    let recovery: RecoverySnapshot = match serde_json::from_str(&text) {
+        Ok(recovery) => recovery,
+        Err(_) => {
+            let _ = std::fs::remove_file(path);
+            return None;
+        }
+    };
+    if validate_recovery(&recovery, canonical_project_root).is_err() {
+        let _ = std::fs::remove_file(path);
+        return None;
+    }
+    Some(recovery)
+}
+
 pub fn read_recovery(
     data_dir: &Path,
     canonical_project_root: &Path,
@@ -406,23 +427,7 @@ pub fn read_recovery(
     current_instance_id: &str,
 ) -> Option<RecoveryReadResult> {
     let path = recovery_path(data_dir, canonical_project_root);
-    let metadata = std::fs::metadata(&path).ok()?;
-    if metadata.len() > MAX_RECOVERY_BYTES as u64 {
-        let _ = std::fs::remove_file(&path);
-        return None;
-    }
-    let text = std::fs::read_to_string(&path).ok()?;
-    let recovery: RecoverySnapshot = match serde_json::from_str(&text) {
-        Ok(recovery) => recovery,
-        Err(_) => {
-            let _ = std::fs::remove_file(&path);
-            return None;
-        }
-    };
-    if validate_recovery(&recovery, canonical_project_root).is_err() {
-        let _ = std::fs::remove_file(&path);
-        return None;
-    }
+    let recovery = load_valid_recovery(&path, canonical_project_root)?;
     let owner = recovery_owner_state(
         current_instance_id,
         &recovery.editor_instance_id,
@@ -443,8 +448,23 @@ pub fn read_recovery(
     })
 }
 
-pub fn clear_recovery(data_dir: &Path, canonical_project_root: &Path) -> Result<(), String> {
+/// Remove the recovery copy unless it belongs to another live editor instance.
+pub fn clear_recovery(
+    data_dir: &Path,
+    canonical_project_root: &Path,
+    current_instance_id: &str,
+) -> Result<(), String> {
     let path = recovery_path(data_dir, canonical_project_root);
+    if let Some(recovery) = load_valid_recovery(&path, canonical_project_root) {
+        let owner = recovery_owner_state(
+            current_instance_id,
+            &recovery.editor_instance_id,
+            recovery.pid.map(pid_is_alive),
+        );
+        if owner == RecoveryOwner::OtherLive {
+            return Ok(());
+        }
+    }
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -707,9 +727,9 @@ mod tests {
                     .contains(".tmp-")),
             "atomic temp file must be renamed away"
         );
-        clear_recovery(&data_dir, &root).unwrap();
+        clear_recovery(&data_dir, &root, &instance).unwrap();
         assert!(!path.exists());
-        clear_recovery(&data_dir, &root).unwrap();
+        clear_recovery(&data_dir, &root, &instance).unwrap();
         assert!(read_recovery(&data_dir, &root, &hash, &instance).is_none());
         assert_eq!(dir_snapshot(&root), before);
     }
@@ -900,6 +920,67 @@ mod tests {
         assert!(!result.other_instance_alive);
         assert_eq!(result.other_instance_id, None);
         assert_eq!(result.other_pid, None);
+    }
+
+    #[test]
+    fn clear_skips_recovery_of_another_live_instance() {
+        let work = temp_root("clear-other");
+        let data_dir = work.join("data");
+        let (root, project, theme, screens) = sample_project(&work);
+        let hash = snapshot_hash(&project, theme.as_ref(), screens.as_ref()).unwrap();
+        let current_instance = "current-instance-5678";
+        let stored_instance = "other-instance-1234";
+        write_sample(
+            &data_dir,
+            &root,
+            &project,
+            None,
+            None,
+            &hash,
+            stored_instance,
+            Some(std::process::id()),
+            5,
+        );
+        clear_recovery(&data_dir, &root, current_instance).unwrap();
+        assert!(
+            recovery_path(&data_dir, &root).exists(),
+            "a live other instance's copy must survive clear"
+        );
+        assert!(
+            read_recovery(&data_dir, &root, &hash, current_instance)
+                .unwrap()
+                .other_instance_alive
+        );
+
+        // Once the instance is gone, clear removes the stale copy.
+        write_sample(
+            &data_dir,
+            &root,
+            &project,
+            None,
+            None,
+            &hash,
+            stored_instance,
+            None,
+            5,
+        );
+        clear_recovery(&data_dir, &root, current_instance).unwrap();
+        assert!(!recovery_path(&data_dir, &root).exists());
+
+        // A copy owned by the current instance is removed normally.
+        write_sample(
+            &data_dir,
+            &root,
+            &project,
+            None,
+            None,
+            &hash,
+            current_instance,
+            None,
+            5,
+        );
+        clear_recovery(&data_dir, &root, current_instance).unwrap();
+        assert!(!recovery_path(&data_dir, &root).exists());
     }
 
     #[test]

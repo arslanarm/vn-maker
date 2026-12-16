@@ -118,8 +118,8 @@ impl AppState {
     }
 
     fn clear_recovery(&self, data_dir: &Path) -> CommandResult<()> {
-        let (root, _, _) = self.recovery_context()?;
-        recovery::clear_recovery(data_dir, &root).map_err(CommandError::from)
+        let (root, _, instance_id) = self.recovery_context()?;
+        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(CommandError::from)
     }
 
     fn save_project(
@@ -143,7 +143,7 @@ impl AppState {
             active.disk_hash = disk_hash;
         }
         drop(active);
-        let _ = recovery::clear_recovery(data_dir, &root);
+        let _ = recovery::clear_recovery(data_dir, &root, &self.editor_instance_id);
         remember(&root, &title);
         Ok(result)
     }
