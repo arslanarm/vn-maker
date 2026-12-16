@@ -54,8 +54,15 @@ describe("gesture → theme patches", () => {
     const decoration = element("title.decoration.0", ["title.decorations[0].anchor", "title.decorations[0].position.x", "title.decorations[0].position.y"]);
     expect(movePatch(decoration, { x: 20, y: 30, w: 100, h: 50 }, layout)).toEqual([
       { path: "title.decorations[0].anchor", value: "top_left" },
-      { path: "title.decorations[0].position.x", value: 20 },
-      { path: "title.decorations[0].position.y", value: 30 },
+      { path: "title.decorations[0].position.x", value: 0.016 },
+      { path: "title.decorations[0].position.y", value: 0.042 },
+    ]);
+    // A centre-anchored decoration keeps its centre at the dragged centre.
+    const centered = movePatch(decoration, { x: 560, y: 320, w: 100, h: 60 }, layout);
+    expect(centered).toEqual([
+      { path: "title.decorations[0].anchor", value: "center" },
+      { path: "title.decorations[0].position.x", value: 0.477 },
+      { path: "title.decorations[0].position.y", value: 0.486 },
     ]);
   });
 
@@ -125,5 +132,16 @@ describe("gesture → theme patches", () => {
       { path: "choices.position.y", value: 0.501389 },
     ]);
     expect(nudgePatch(box, { x: 0, y: 0, w: 10, h: 10 }, "KeyA", false, layout, theme)).toBeNull();
+    const decoration = element("title.decoration.0", ["title.decorations[0].anchor", "title.decorations[0].position.x", "title.decorations[0].position.y"]);
+    const nudgeTheme = applyThemePatches(DEFAULT_THEME, [
+      { path: "title.decorations[0].anchor", value: "center" },
+      { path: "title.decorations[0].position.x", value: 0.5 },
+      { path: "title.decorations[0].position.y", value: 0.5 },
+    ]);
+    const nudgedDecoration = nudgePatch(decoration, { x: 590, y: 360, w: 100, h: 50 }, "ArrowRight", false, layout, nudgeTheme);
+    expect(nudgedDecoration).toEqual([
+      { path: "title.decorations[0].position.x", value: 0.500781 },
+      { path: "title.decorations[0].position.y", value: 0.5 },
+    ]);
   });
 });
