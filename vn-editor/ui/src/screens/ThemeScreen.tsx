@@ -12,8 +12,8 @@ import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
 import { ThemeIssues } from "../components/ThemeIssues";
-import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalStateStyles } from "./DesignBlocks";
-import { buttonRootsFromFields } from "../theme/blockForms";
+import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
+import { buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
@@ -21,10 +21,8 @@ import { compositeFor, paddingLocked, sliderRange, type Composite } from "../the
 import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
 import { themeTargetPath } from "../theme/issueFields";
 
-const IMAGE_KEYS = new Set(["image", "logo", "background", "icon", "knob_image", "off_image", "on_image"]);
-
 function isImagePath(path: string): boolean {
-  return path.startsWith("menus.background_images.") || IMAGE_KEYS.has(path.split(".").pop() ?? "");
+  return isImageThemePath(path);
 }
 
 function isAudioPath(path: string): boolean {
@@ -56,6 +54,7 @@ function fieldsForGroup(fields: string[], group: ThemeGroupId, theme: Record<str
   const buttonRoots = buttonRootsFromFields(fields, theme);
   return fields.filter((path) => {
     if (root && (path === root || path.startsWith(root + "."))) return false;
+    if (group === "menus" && /^(extras|help)\.tabs\.items(\[|\.|$)/.test(path)) return false;
     if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
     return !isButtonEditorPath(path, buttonRoots);
   });
@@ -137,7 +136,23 @@ export function ThemeScreen() {
     };
   }, [theme]);
 
-  const grouped = useMemo(() => groupedFields(theme), [theme]);
+  const grouped = useMemo(() => {
+    const result = groupedFields(theme);
+    const append = (group: ThemeGroupId, paths: string[]) => {
+      const list = result.get(group) ?? [];
+      for (const path of paths) if (!list.includes(path)) list.push(path);
+      result.set(group, list);
+    };
+    append("menus", ["extras.divider.image"]);
+    append("quick_bar", [
+      "quick_bar.drawer.frame.slice.left",
+      "quick_bar.drawer.frame.slice.right",
+      "quick_bar.drawer.frame.slice.top",
+      "quick_bar.drawer.frame.slice.bottom",
+      "quick_bar.drawer.frame.slice.scale",
+    ]);
+    return result;
+  }, [theme]);
 
   function change(path: string, value: unknown) {
     const next = setPath(themeRef.current, path, value) as Theme;
@@ -333,6 +348,15 @@ export function ThemeScreen() {
                 {group.id === "hotspots_captions" && (
                   <OptionalStateStyles parent="hotspots.hint_button" theme={theme} onTheme={replaceTheme} />
                 )}
+                {group.id === "quick_bar" && (
+                  <OptionalImageField
+                    path="quick_bar.drawer.frame.image"
+                    labelKey="design.drawerFrameImage"
+                    value={(getPath(theme, "quick_bar.drawer.frame.image") as string | null) ?? null}
+                    assets={assets}
+                    onChange={(next) => change("quick_bar.drawer.frame.image", next)}
+                  />
+                )}
                 {group.id === "controls" && (
                   <>
                     <ArtExtras kind="slider" value={(theme.menus?.slider as Record<string, any> | undefined) ?? {}} onChange={(next) => change("menus.slider", next)} />
@@ -363,6 +387,7 @@ export function ThemeScreen() {
                 {group.id === "menus" && (
                   <ChromeOptionButtons
                     chrome={(theme.menus?.chrome as Record<string, any> | undefined) ?? {}}
+                    buttonBase={theme.menus.button}
                     onChange={(next) => change("menus.chrome", next)}
                   />
                 )}
@@ -702,7 +727,7 @@ function Field({
         hideLabel
       />
     );
-  } else if (key.endsWith("color")) {
+  } else if (isColorThemePath(path)) {
     control = <ColorControl value={value as string | null} onChange={set} />;
   } else if (key === "window_title") {
     control = (
@@ -754,6 +779,7 @@ const ENUMS: Record<string, string[]> = {
 
 function enumOptions(path: string): string[] | undefined {
   if (path.endsWith(".variant")) return ["box", "text", "image"];
+  if (path === "extras.tabs.orientation" || path === "help.tabs.orientation") return ["horizontal", "vertical"];
   if (path === "dialogue.mode") return ["box", "adv"];
   if (path === "quick_bar.mode") return ["inline", "drawer", "hidden"];
   if (path === "save_slots.layout") return ["list", "grid"];
