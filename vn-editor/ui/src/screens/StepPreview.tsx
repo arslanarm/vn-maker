@@ -484,10 +484,7 @@ export function StepPreview({
               {t("preview.playAnimation")}
             </button>
           )}
-            <button className="small" onClick={() => setVisible((open) => !open)} data-testid="preview-toggle">
-            {visible ? t("preview.hide") : t("preview.show")}
-          </button>
-        </div>
+          </div>
       </div>
       {visible && (
         <>
