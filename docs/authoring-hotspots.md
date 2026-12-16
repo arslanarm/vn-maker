@@ -210,7 +210,10 @@ how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, defau
   The optional `hotspots.hover_image`, `hotspots.visited.tint`/`mark`,
   `hotspots.hint_button.image`/`hover_image`, `hotspots.progress.background`,
   `hotspots.outline.fill` and highlight/focus art are all editable in Theme →
-  Design on a clean theme.
+  Design on a clean theme. `visited.tint` tints the base/highlight style only;
+  hover and focus keep their own fill so keyboard focus stays visible, while
+  `visited.dim` scales marker opacity and `visited.mark` is drawn for visited
+  hotspots.
 - Tooltips are plain text (no rich tags), shown near the hovered/focused
   hotspot, clamped inside the frame and wrapped to the theme's tooltip max
   width. Touch has no hover tooltip or cursor: a tap activates the topmost

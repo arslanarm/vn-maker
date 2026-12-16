@@ -1076,9 +1076,16 @@ pub(super) fn draw(
         } else {
             None
         };
+        let alpha = (appear_frame.alpha * hover_frame.alpha).clamp(0.0, 1.0);
+        let scale = appear_frame.scale * hover_frame.scale;
+        let ox = (appear_frame.x + hover_frame.x) * sw;
+        let oy = (appear_frame.y + hover_frame.y) * sh;
+        let tshape = transformed_shape(&shape, scale, ox, oy);
         if !visible_marker {
             if let Some(mark) = visited_mark {
-                draw_visited_mark(&shape, mark, bundle, textures);
+                if alpha > 0.001 {
+                    draw_visited_mark(&tshape, mark, bundle, textures, alpha);
+                }
             }
             continue;
         }
@@ -1088,20 +1095,17 @@ pub(super) fn draw(
         } else {
             &styles.highlight
         };
-        let alpha = (appear_frame.alpha * hover_frame.alpha).clamp(0.0, 1.0);
         if alpha <= 0.001 {
             continue;
         }
-        let scale = appear_frame.scale * hover_frame.scale;
-        let ox = (appear_frame.x + hover_frame.x) * sw;
-        let oy = (appear_frame.y + hover_frame.y) * sh;
-        let tshape = transformed_shape(&shape, scale, ox, oy);
         let mut fill = style
             .fill
             .as_deref()
             .or(styles.outline.fill.as_deref())
             .map(theme_color);
-        if h.visited {
+        // Visited tint applies to the base/highlight style only; hover and
+        // focus keep their own fill so keyboard focus always stays visible.
+        if h.visited && !highlighted {
             if let Some(tint) = styles.visited.tint.as_deref() {
                 fill = Some(theme_color(tint));
             }
@@ -1161,7 +1165,7 @@ pub(super) fn draw(
             }
         }
         if let Some(mark) = visited_mark {
-            draw_visited_mark(&tshape, mark, bundle, textures);
+            draw_visited_mark(&tshape, mark, bundle, textures, alpha);
         }
     }
     if hint_control_visible(story.hint_target().is_some()) {
@@ -1372,7 +1376,13 @@ fn shape_bounds(shape: &ScreenShape) -> Rect {
     }
 }
 
-fn draw_visited_mark(shape: &ScreenShape, mark: &str, bundle: &Bundle, textures: &mut Textures) {
+fn draw_visited_mark(
+    shape: &ScreenShape,
+    mark: &str,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    alpha: f32,
+) {
     let Some(texture) = textures.get(bundle, mark) else {
         return;
     };
@@ -1391,7 +1401,7 @@ fn draw_visited_mark(shape: &ScreenShape, mark: &str, bundle: &Bundle, textures:
         &texture,
         (bounds.x + bounds.w * 0.5) as f32 - w * 0.5,
         (bounds.y + bounds.h * 0.5) as f32 - h * 0.5,
-        WHITE,
+        with_opacity(WHITE, alpha as f64),
         DrawTextureParams {
             dest_size: Some(vec2(w, h)),
             ..Default::default()

@@ -6,6 +6,7 @@ import { useEditor } from "../store";
 import type { EditorApi } from "../api/types";
 import { DEFAULT_THEME, clone, getPath, setPath } from "./defaults";
 import { BUTTON_STYLE_ROOTS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS } from "./blockForms";
+import { flattenTheme } from "./groups";
 import { compositeFor } from "./controls";
 import themePaths from "./theme-paths.json";
 
@@ -181,7 +182,7 @@ describe("Design form coverage", () => {
     expect(missingColors).toEqual([]);
   });
 
-  it("shows the explicit optional art/colour fields on a clean default theme", async () => {
+  it("renders every core asset/colour path missing from the default theme on a clean theme", async () => {
     useEditor.setState({
       snapshot: { project: project as never, theme: null, screens: null, assets: [], issues: [] },
     });
@@ -196,24 +197,107 @@ describe("Design form coverage", () => {
       list.push(node);
       byPath.set(key, list);
     }
-    const images = [
-      ...OPTIONAL_IMAGE_PATHS.filter((path) => !path.startsWith("menus.chrome.")),
-      "save_slots.card.image",
-      "save_slots.card.thumb.frame_image",
-      ...["track_image", "fill_image", "knob_image", "knob_hover_image", "knob_active_image"].map(
-        (key) => `extras.jukebox.progress.${key}`,
-      ),
+    // Paths whose control only appears after an explicit "Add ..." action are
+    // listed here with the reason, so the clean-theme guard stays exact.
+    const CLEAN_EXCEPTIONS: { pattern: RegExp; reason: string }[] = [
+      {
+        pattern: /^menus\.chrome\.(watermark|side_tab|close_button)\./,
+        reason: "appears after Add watermark / side tab / close button in ChromeOptionButtons",
+      },
+      {
+        pattern: /^(?:menus\.chrome|title)\.decorations\[\d+\]\./,
+        reason: "appears after Add decoration in DecorationList",
+      },
+      {
+        pattern: /^captions\.styles\./,
+        reason: "appears after Add default caption style / Add caption frame in HotspotThemeExtras",
+      },
+      {
+        pattern: /^inserts\.styles\.[^.]+\.shadow\.color$/,
+        reason: "appears after enabling Shadow on an insert style card",
+      },
+      {
+        pattern: /^dialogue\.typewriter_sound\.path$/,
+        reason: "appears after enabling Typewriter sound",
+      },
+      {
+        pattern: /^options\./,
+        reason: "custom options layout fields appear after the layout is edited in OptionsEditor",
+      },
+      {
+        pattern: /^hotspots\.nav_arrows\./,
+        reason: "appears after adding a navigation arrow in HotspotThemeExtras",
+      },
+      {
+        pattern: /^hotspots\.hint_button\.(hover|disabled)\./,
+        reason: "optional hint hover/disabled ButtonStyle appears after Customize style in OptionalStateStyles",
+      },
     ];
-    const missingImages = images.filter(
-      (path) => !(byPath.get(path) ?? []).some((node) => node.querySelector(".asset-picker-field")),
-    );
-    const missingColors = OPTIONAL_COLOR_PATHS.filter(
-      (path) =>
-        !(byPath.get(path) ?? []).some((node) => node.querySelector('input[type="color"]')),
-    );
-    // Composite colour fields (for example dialogue.box.color) do not need a
-    // clean-theme check here; they are in the probe coverage test above.
-    expect(missingImages).toEqual([]);
-    expect(missingColors).toEqual([]);
+    const allowed = (path: string) => CLEAN_EXCEPTIONS.some((entry) => entry.pattern.test(path));
+    const theme = clone(DEFAULT_THEME);
+    const defaultPaths = new Set(flattenTheme(theme));
+    const hasImage = (path: string) => {
+      const decorationRoot = path.match(/^(title\.decorations|menus\.chrome\.decorations)\[\d+\]\.image$/);
+      if (decorationRoot) return (byPath.get(decorationRoot[1]) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      if ((byPath.get(path) ?? []).some((n) => n.querySelector(".asset-picker-field"))) return true;
+      // ButtonStyle, caption and composite roots own their nested fields; the
+      // whole block is checked for an image picker (not each state/path).
+      const buttonRoot = BUTTON_STYLE_ROOTS.find((r) => path.startsWith(`${r}.`));
+      if (buttonRoot) return (byPath.get(buttonRoot) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      const insertRoot = path.match(/^(inserts\.styles\.[^.]+)\.frame$/);
+      if (insertRoot) return (byPath.get(insertRoot[1]) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      const captionRoot = path.match(/^(captions\.styles\.[^.]+)\./);
+      const composite = compositeFor(path, theme);
+      if (captionRoot && (byPath.get(captionRoot[1]) ?? []).some((n) => n.querySelector(".asset-picker-field"))) return true;
+      if (composite) return (byPath.get(composite.root) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      return false;
+    };
+    const hasColor = (path: string) => {
+      const decorationRoot = path.match(/^(title\.decorations|menus\.chrome\.decorations)\[\d+\]\.color$/);
+      if (decorationRoot) return (byPath.get(decorationRoot[1]) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      if ((byPath.get(path) ?? []).some((n) => n.querySelector('input[type="color"]'))) return true;
+      // ButtonStyle, caption, insert and composite roots own nested fields;
+      // checking the root block is sufficient for those grouped editors.
+      const buttonRoot = BUTTON_STYLE_ROOTS.find((r) => path.startsWith(`${r}.`));
+      if (buttonRoot) return (byPath.get(buttonRoot) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      const insertRoot = path.match(/^(inserts\.styles\.[^.]+)\.(?:background|border\.color|shadow\.color)$/);
+      if (insertRoot) return (byPath.get(insertRoot[1]) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      const captionRoot = path.match(/^(captions\.styles\.[^.]+)\./);
+      const composite = compositeFor(path, theme);
+      if (captionRoot && (byPath.get(captionRoot[1]) ?? []).some((n) => n.querySelector('input[type="color"]'))) return true;
+      if (composite) return (byPath.get(composite.root) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      return false;
+    };
+    const missing: string[] = [];
+    const matchedExceptions = new Set<RegExp>();
+    for (const [kind, paths] of [
+      ["image", themePaths.images],
+      ["color", themePaths.colors],
+    ] as const) {
+      for (const path of paths) {
+        if (defaultPaths.has(path)) continue;
+        const ok = kind === "image" ? hasImage(path) : hasColor(path);
+        if (ok) continue;
+        const exception = CLEAN_EXCEPTIONS.find((entry) => entry.pattern.test(path));
+        if (exception) {
+          matchedExceptions.add(exception.pattern);
+          continue;
+        }
+        missing.push(`${kind}: ${path}`);
+      }
+    }
+    expect(missing).toEqual([]);
+    // Keep the allow-list honest: no stale regex may linger after a path gains
+    // a clean-theme control or leaves the core export.
+    for (const entry of CLEAN_EXCEPTIONS) {
+      if (!matchedExceptions.has(entry.pattern)) {
+        // Exceptions are matched against missing-default paths in both kinds.
+        const missingPaths = [
+          ...themePaths.images.map((p) => ["image", p] as const),
+          ...themePaths.colors.map((p) => ["color", p] as const),
+        ].filter(([, p]) => !defaultPaths.has(p) && entry.pattern.test(p));
+        expect(missingPaths.length, `stale exception ${entry.pattern} (${entry.reason})`).toBeGreaterThan(0);
+      }
+    }
   });
 });
