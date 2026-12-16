@@ -284,6 +284,23 @@ describe("v8 sprite placement semantics", () => {
     expect(showPositionForPreset("center", 0.92)).toBe("center");
   });
 
+  it("keeps a valid x outside 0..1 and edits the custom x within the core range", () => {
+    const existing = { x: 1.2 } as const;
+    expect(positionMode(existing)).toBe("custom");
+    expect(positionX(existing)).toBe(1.2);
+    expect(positionY(existing)).toBe(0.92);
+    const moved = customPosition(1.4, positionY(existing));
+    expect(moved).toEqual({ x: 1.4 });
+    expect(positionMode(moved)).toBe("custom");
+    expect(customPosition(9)).toEqual({ x: SPRITE_X_MAX });
+    expect(customPosition(-9)).toEqual({ x: SPRITE_X_MIN });
+    expect(customPosition(1.2, 1.5)).toEqual({ x: 1.2, y: 1.5 });
+    expect(withShowPositionY(existing, 0.92)).toEqual({ x: 1.2 });
+    const sliderOnCustomY = customPosition(1.2, 1.4);
+    expect(positionX(sliderOnCustomY)).toBe(1.2);
+    expect(positionY(sliderOnCustomY)).toBe(1.4);
+  });
+
   it("clamps y and converts size percent to the stored 0.1..4 scale", () => {
     expect(withShowPositionY("center", 9)).toEqual({ x: 0.5, y: SPRITE_Y_MAX });
     expect(withShowPositionY("center", -1)).toEqual({ x: 0.5, y: SPRITE_Y_MIN });

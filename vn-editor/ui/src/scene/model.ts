@@ -54,7 +54,7 @@ export function customPosition(x: number, y?: number): { x: number; y?: number }
   const out: { x: number; y?: number } = {
     x: Math.min(SPRITE_X_MAX, Math.max(SPRITE_X_MIN, x)),
   };
-  if (y !== undefined) out.y = clampSpriteY(y);
+  if (y !== undefined && y !== SPRITE_DEFAULT_Y) out.y = clampSpriteY(y);
   return out;
 }
 

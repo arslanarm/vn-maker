@@ -197,3 +197,41 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
   expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
   expect((await stepState()).scale).toBe(1.5);
 });
+
+test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core −0.5..1.5 range", async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((project: any) => {
+      const scene = project.scenes.rooftop;
+      const steps = scene.steps.map((step: any, index: number) =>
+        index === 2 ? { ...step, position: { x: 1.2 } } : step,
+      );
+      return { ...project, scenes: { ...project.scenes, rooftop: { ...scene, steps } } };
+    });
+  });
+  await page.locator(".steps li button.step").nth(2).click();
+  const position = page.locator('select[data-issue-field="position"]');
+  const slider = page.getByLabel("Custom position", { exact: true });
+  const value = page.getByLabel("Custom position value", { exact: true });
+  await expect(position).toHaveValue("custom");
+  await expect(slider).toHaveValue("1.2");
+  await expect(slider).toHaveAttribute("min", "-0.5");
+  await expect(slider).toHaveAttribute("max", "1.5");
+  await expect(value).toHaveValue("1.2");
+  await slider.fill("1.4");
+  await expect(value).toHaveValue("1.4");
+  const stepPosition = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.project.scenes.rooftop.steps[2].position;
+    });
+  expect((await stepPosition()).x).toBe(1.4);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await page.getByRole("button", { name: /Hallway/ }).click();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".steps li button.step").nth(2).click();
+  await expect(page.getByLabel("Custom position", { exact: true })).toHaveValue("1.4");
+  expect((await stepPosition()).x).toBe(1.4);
+});
