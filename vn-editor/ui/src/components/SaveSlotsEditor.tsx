@@ -18,16 +18,18 @@ const SLICE_SIDES = ["left", "right", "top", "bottom"] as const;
 function ColorField({
   label,
   value,
+  field,
   onChange,
 }: {
   label: string;
   value: unknown;
+  field?: string;
   onChange: (value: string) => void;
 }) {
   const text = String(value ?? "#000000");
   const hex = /^#[0-9a-fA-F]{6}$/.test(text) ? text : "#000000";
   return (
-    <label className="theme-field">
+    <label className="theme-field" data-theme-path={field}>
       <span>{label}</span>
       <div className="theme-control">
         <input type="color" value={hex} onChange={(event) => onChange(event.target.value)} />
@@ -369,6 +371,7 @@ export function SaveSlotsEditor({
           <ColorField
             label={t("design.save.cardBackground")}
             value={card.background}
+            field="save_slots.card.background"
             onChange={(value) => setCard({ background: value })}
           />
           <label className="theme-field">
@@ -387,6 +390,7 @@ export function SaveSlotsEditor({
           <ColorField
             label={t("design.save.borderColor")}
             value={card.border?.color}
+            field="save_slots.card.border.color"
             onChange={(value) => setCard({ border: { ...(card.border ?? {}), color: value } })}
           />
           <label className="theme-field">
@@ -419,15 +423,17 @@ export function SaveSlotsEditor({
           </label>
         </div>
         <div className="design-asset-row">
-          <AssetPicker
-            label={t("design.save.cardImage")}
-            kind="image"
-            assets={assets}
-            value={card.image ?? null}
-            field="save_slots.card.image"
-            allowEmpty
-            onChange={(path) => setCard({ image: path })}
-          />
+          <div data-theme-path="save_slots.card.image">
+            <AssetPicker
+              label={t("design.save.cardImage")}
+              kind="image"
+              assets={assets}
+              value={card.image ?? null}
+              field="save_slots.card.image"
+              allowEmpty
+              onChange={(path) => setCard({ image: path })}
+            />
+          </div>
           <SliceEditor
             label={t("design.save.cardImageSlice")}
             slice={card.slice}
@@ -471,15 +477,17 @@ export function SaveSlotsEditor({
           </label>
         </div>
         <div className="design-asset-row">
-          <AssetPicker
-            label={t("design.save.thumbFrameImage")}
-            kind="image"
-            assets={assets}
-            value={thumb.frame_image ?? null}
-            field="save_slots.card.thumb.frame_image"
-            allowEmpty
-            onChange={(path) => setThumb({ frame_image: path })}
-          />
+          <div data-theme-path="save_slots.card.thumb.frame_image">
+            <AssetPicker
+              label={t("design.save.thumbFrameImage")}
+              kind="image"
+              assets={assets}
+              value={thumb.frame_image ?? null}
+              field="save_slots.card.thumb.frame_image"
+              allowEmpty
+              onChange={(path) => setThumb({ frame_image: path })}
+            />
+          </div>
           <SliceEditor
             label={t("design.save.thumbFrameSlice")}
             slice={thumb.frame_slice}

@@ -2897,38 +2897,152 @@ pub struct Strings {
 // Validation
 // ---------------------------------------------------------------------------
 
+/// Every theme field checked through `asset(...)` or `color(...)`, for the
+/// editor form guard test. Optional blocks are populated in a probe theme so
+/// paths missing from the default theme are included too.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ThemeFieldPaths {
+    pub images: Vec<String>,
+    pub colors: Vec<String>,
+}
+
+const PROBE_THEME_JSON: &str = r##"{
+  "theme_version": 3,
+  "screen": { "icon": "assets/probe.png" },
+  "dialogue": {
+    "box": { "image": "assets/probe.png" },
+    "name": { "plate": { "image": "assets/probe.png", "color": "#ffffff" } },
+    "continue_indicator": { "image": "assets/probe.png" },
+    "typewriter_sound": { "path": "assets/probe.ogg" },
+    "adv": { "continue_indicator": { "image": "assets/probe.png" } }
+  },
+  "title": {
+    "background": "assets/probe.png",
+    "logo": "assets/probe.png",
+    "music": "assets/probe.ogg",
+    "decorations": [
+      { "image": "assets/probe.png", "color": "#ffffff", "anchor": "center",
+        "position": { "x": 0.0, "y": 0.0 }, "width": 10.0, "height": 10.0,
+        "opacity": 1.0, "layer": "back" }
+    ]
+  },
+  "menus": {
+    "background_images": {
+      "pause": "assets/probe.png", "save": "assets/probe.png", "load": "assets/probe.png",
+      "settings": "assets/probe.png", "backlog": "assets/probe.png"
+    },
+    "chrome": {
+      "decorations": [
+        { "image": "assets/probe.png", "color": "#ffffff", "anchor": "center",
+          "position": { "x": 0.0, "y": 0.0 }, "width": 10.0, "height": 10.0,
+          "opacity": 1.0, "layer": "front" }
+      ],
+      "watermark": { "image": "assets/probe.png", "position": { "x": 0.5, "y": 0.5 }, "width": 10.0, "opacity": 1.0 },
+      "side_tab": { "style": {} },
+      "close_button": { "style": {}, "icon": "assets/probe.png" }
+    }
+  },
+  "quick_bar": { "drawer": { "frame": { "image": "assets/probe.png" } } },
+  "options": {},
+  "extras": {
+    "divider": { "image": "assets/probe.png" },
+    "achievements": { "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png" } } }
+  },
+  "hotspots": {
+    "hover_image": "assets/probe.png",
+    "visited": { "tint": "#ffffff", "mark": "assets/probe.png" },
+    "nav_arrows": {
+      "left": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
+      "right": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
+      "up": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
+      "down": { "image": "assets/probe.png", "hover_image": "assets/probe.png" }
+    },
+    "hint_button": {
+      "image": "assets/probe.png",
+      "hover_image": "assets/probe.png",
+      "hover": {},
+      "disabled": {}
+    },
+    "progress": { "background": "#ffffff" }
+  },
+  "captions": {
+    "styles": {
+      "default": {
+        "outline": { "color": "#ffffff", "width": 1.0 },
+        "shadow": { "color": "#ffffff" },
+        "frame": { "image": "assets/probe.png", "color": "#ffffff" }
+      }
+    }
+  },
+  "inserts": {
+    "styles": {
+      "plain": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } }
+    }
+  }
+}"##;
+
+/// Pure export of every theme path `validate` checks through `asset(...)` and
+/// `color(...)`, derived by running the same validator over a probe theme.
+pub fn validated_asset_color_paths() -> ThemeFieldPaths {
+    let theme = Theme::from_json(PROBE_THEME_JSON).expect("probe theme must parse");
+    let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
+    let mut validator = Validator::new(&assets, true);
+    validator.run(&theme);
+    let mut images = validator.asset_paths;
+    images.sort();
+    images.dedup();
+    let mut colors = validator.color_paths;
+    colors.sort();
+    colors.dedup();
+    ThemeFieldPaths { images, colors }
+}
+
 /// Validate a theme against the project's asset index.
 pub fn validate(theme: &Theme, assets: &AssetIndex) -> Vec<Issue> {
-    let mut validator = Validator {
-        assets,
-        issues: Vec::new(),
-    };
-    validator.screen(&theme.screen);
-    validator.fonts(&theme.fonts);
-    validator.dialogue(&theme.dialogue);
-    validator.title(&theme.title);
-    validator.menus(&theme.menus);
-    validator.quick_bar(&theme.quick_bar);
-    validator.choices(&theme.choices);
-    validator.save_slots(&theme.save_slots);
-    validator.transitions(&theme.transitions);
-    validator.strings(&theme.strings);
-    validator.options(theme.options.as_ref());
-    validator.extras(&theme.extras);
-    validator.help(&theme.help);
-    validator.splash(&theme.splash);
-    validator.hotspots(&theme.hotspots);
-    validator.captions(&theme.captions);
-    validator.inserts(&theme.inserts);
+    let mut validator = Validator::new(assets, false);
+    validator.run(theme);
     validator.issues
 }
 
 struct Validator<'a> {
     assets: &'a AssetIndex,
     issues: Vec<Issue>,
+    record_paths: bool,
+    asset_paths: Vec<String>,
+    color_paths: Vec<String>,
 }
 
 impl<'a> Validator<'a> {
+    fn new(assets: &'a AssetIndex, record_paths: bool) -> Self {
+        Validator {
+            assets,
+            issues: Vec::new(),
+            record_paths,
+            asset_paths: Vec::new(),
+            color_paths: Vec::new(),
+        }
+    }
+
+    fn run(&mut self, theme: &Theme) {
+        self.screen(&theme.screen);
+        self.fonts(&theme.fonts);
+        self.dialogue(&theme.dialogue);
+        self.title(&theme.title);
+        self.menus(&theme.menus);
+        self.quick_bar(&theme.quick_bar);
+        self.choices(&theme.choices);
+        self.save_slots(&theme.save_slots);
+        self.transitions(&theme.transitions);
+        self.strings(&theme.strings);
+        self.options(theme.options.as_ref());
+        self.extras(&theme.extras);
+        self.help(&theme.help);
+        self.splash(&theme.splash);
+        self.hotspots(&theme.hotspots);
+        self.captions(&theme.captions);
+        self.inserts(&theme.inserts);
+    }
+
     fn issue_value(
         &mut self,
         severity: Severity,
@@ -3032,6 +3146,9 @@ impl<'a> Validator<'a> {
     }
 
     fn color(&mut self, field: &str, value: Option<&str>) {
+        if self.record_paths {
+            self.color_paths.push(field.to_string());
+        }
         if let Some(value) = value {
             if !is_color(value) {
                 self.theme_error(
@@ -3046,6 +3163,9 @@ impl<'a> Validator<'a> {
     }
 
     fn asset(&mut self, field: &str, path: Option<&str>) {
+        if self.record_paths {
+            self.asset_paths.push(field.to_string());
+        }
         let Some(path) = path else { return };
         self.asset_in(field, path, false);
     }
@@ -5269,6 +5389,16 @@ mod tests {
         .unwrap();
         assert_eq!(names, fixture);
     }
+    #[test]
+    fn editor_theme_path_fixture_matches_core() {
+        let expected = validated_asset_color_paths();
+        let fixture: ThemeFieldPaths = serde_json::from_str(include_str!(
+            "../../vn-editor/ui/src/theme/theme-paths.json"
+        ))
+        .unwrap();
+        assert_eq!(expected, fixture);
+    }
+
     #[test]
     fn theme_value_issues_carry_reason_value_and_data() {
         let assets = AssetIndex::default();
