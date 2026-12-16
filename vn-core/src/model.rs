@@ -889,8 +889,7 @@ impl<'de> Deserialize<'de> for Position {
     where
         D: Deserializer<'de>,
     {
-        const HELP: &str =
-            r#"expected "left", "center", "right" or {"x": number, "y"?: number}"#;
+        const HELP: &str = r#"expected "left", "center", "right" or {"x": number, "y"?: number}"#;
         match serde_json::Value::deserialize(deserializer)? {
             serde_json::Value::String(name) => match name.as_str() {
                 "left" => Ok(Position::Preset(PositionPreset::Left)),

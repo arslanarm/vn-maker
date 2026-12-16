@@ -5871,8 +5871,16 @@ fn sprite_show(
     let primary = if pos_changed {
         let (old_x, old_y) = prev.position.point();
         let (new_x, new_y) = position.point();
-        let old_scale = if prev.scale.is_finite() { prev.scale } else { 1.0 };
-        let new_scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        let old_scale = if prev.scale.is_finite() {
+            prev.scale
+        } else {
+            1.0
+        };
+        let new_scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
         let from = ElementState {
             x: current.x + (old_x - new_x) as f32,
             y: current.y + (old_y - new_y) as f32,
@@ -8120,9 +8128,8 @@ fn draw_sprites(
                 );
                 let staged =
                     crate::layout::sprite_frame_rect(base, frame.x, frame.y, frame.scale, sw, sh);
-                let rect = crate::layout::sprite_camera_rect(
-                    staged, sw, sh, world_w, world_h, camera,
-                );
+                let rect =
+                    crate::layout::sprite_camera_rect(staged, sw, sh, world_w, world_h, camera);
                 (rect.x, rect.y, rect.w, rect.h)
             };
             let new_asset = sprite.asset.as_deref().unwrap_or_default();
@@ -8227,8 +8234,7 @@ fn draw_sprite_frame(
             0.5
         };
         let base = crate::layout::sprite_stage_rect(sw, sh, aspect, &sprite.position, sprite.scale);
-        let staged =
-            crate::layout::sprite_frame_rect(base, frame.x, frame.y, frame.scale, sw, sh);
+        let staged = crate::layout::sprite_frame_rect(base, frame.x, frame.y, frame.scale, sw, sh);
         let rect = crate::layout::sprite_camera_rect(staged, sw, sh, world_w, world_h, camera);
         let mut tint = Color::new(1.0, 1.0, 1.0, 0.98 * alpha.clamp(0.0, 1.0));
         if alpha <= 0.001 {
@@ -13130,8 +13136,8 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
 
 #[cfg(test)]
 mod tests {
-    use vn_core::{Position, PositionPreset};
     use super::*;
+    use vn_core::{Position, PositionPreset};
 
     #[test]
     fn missing_audio_keeps_the_game_running() {
@@ -14435,8 +14441,15 @@ mod tests {
         // to 1.5 via the relative frame scale 1.0/1.5 * new base 1.5.
         assert!((mid.x - (-0.1)).abs() < 1e-4, "mid x={}", mid.x);
         assert!((mid.y - 0.185).abs() < 1e-4, "mid y={}", mid.y);
-        assert!((mid.scale - 0.833_333).abs() < 1e-4, "mid scale={}", mid.scale);
-        assert!(((1.5 * mid.scale) - 1.25).abs() < 1e-4, "absolute mid scale");
+        assert!(
+            (mid.scale - 0.833_333).abs() < 1e-4,
+            "mid scale={}",
+            mid.scale
+        );
+        assert!(
+            ((1.5 * mid.scale) - 1.25).abs() < 1e-4,
+            "absolute mid scale"
+        );
         sprite_anims_tick(500.0, false);
         let done = SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna"));
         assert!(!done, "move transition finished");

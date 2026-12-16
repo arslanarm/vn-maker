@@ -12,9 +12,10 @@ use vn_core::{validate, AssetIndex, FormatError, IssueKind, Project};
 fn v7_demo() -> BTreeMap<String, String> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/v7-demo");
     let mut files = BTreeMap::new();
-    for (path, key) in [("project.json", "project.json")] {
-        files.insert(key.into(), std::fs::read_to_string(root.join(path)).unwrap());
-    }
+    files.insert(
+        "project.json".into(),
+        std::fs::read_to_string(root.join("project.json")).unwrap(),
+    );
     for dir in ["scenes", "characters"] {
         for entry in std::fs::read_dir(root.join(dir)).unwrap() {
             let path = entry.unwrap().path();
@@ -40,7 +41,8 @@ fn base_files(steps: &str) -> BTreeMap<String, String> {
     files.insert("scenes/s.json".into(), scene_with_steps(steps));
     files.insert(
         "characters/anna.json".into(),
-        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#.into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#
+            .into(),
     );
     files
 }
@@ -54,7 +56,10 @@ fn v7_demo_load_to_v8_only_changes_format_version() {
     // Every scene/character document is untouched; project.json only bumps the version.
     for (path, text) in &v7 {
         if path == "project.json" {
-            assert_eq!(text.replace("\"format_version\": 7", "\"format_version\": 8"), saved[path]);
+            assert_eq!(
+                text.replace("\"format_version\": 7", "\"format_version\": 8"),
+                saved[path]
+            );
         } else {
             assert_eq!(text, &saved[path], "{path} must be unchanged");
         }
@@ -83,7 +88,10 @@ fn v7_demo_load_to_v8_only_changes_format_version() {
     assert!(issues.is_empty(), "{issues:?}");
     // Legacy load keeps the old JSON position forms, unchanged.
     let talk = project.scene("talk").unwrap();
-    let Step::Show { position, scale, .. } = &talk.steps[0] else {
+    let Step::Show {
+        position, scale, ..
+    } = &talk.steps[0]
+    else {
         panic!("expected show");
     };
     assert!(matches!(position, Position::Free { x } if (*x - 0.23).abs() < 1e-9));
@@ -104,7 +112,10 @@ fn v8_show_position_and_scale_are_canonical_and_round_trip() {
     let text = &saved["scenes/s.json"];
     assert!(text.contains("\"position\": \"center\""), "{text}");
     // Explicit default y canonicalizes to the existing {x} form.
-    assert!(text.contains("\"position\": {\n        \"x\": 0.3\n      }"), "{text}");
+    assert!(
+        text.contains("\"position\": {\n        \"x\": 0.3\n      }"),
+        "{text}"
+    );
     assert!(!text.contains("\"y\": 0.92"), "{text}");
     assert!(text.contains("\"y\": 0.55"), "{text}");
     assert!(text.contains("\"scale\": 1.5"), "{text}");
@@ -113,13 +124,19 @@ fn v8_show_position_and_scale_are_canonical_and_round_trip() {
     let default_scale = base_files(
         r#"{"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center","scale":1.0}"#,
     );
-    let saved_default = Project::from_files(default_scale).unwrap().to_files().unwrap();
+    let saved_default = Project::from_files(default_scale)
+        .unwrap()
+        .to_files()
+        .unwrap();
     assert!(!saved_default["scenes/s.json"].contains("\"scale\""));
 
     let reparsed = Project::from_files(saved.clone()).unwrap();
     assert_eq!(project, reparsed);
     assert_eq!(saved, reparsed.to_files().unwrap());
-    let Step::Show { position, scale, .. } = &project.scene("s").unwrap().steps[0] else {
+    let Step::Show {
+        position, scale, ..
+    } = &project.scene("s").unwrap().steps[0]
+    else {
         panic!();
     };
     assert_eq!(*position, Position::Preset(vn_core::PositionPreset::Center));
@@ -128,7 +145,10 @@ fn v8_show_position_and_scale_are_canonical_and_round_trip() {
         panic!();
     };
     assert_eq!(*position, Position::Free { x: 0.3 });
-    let Step::Show { position, scale, .. } = &project.scene("s").unwrap().steps[2] else {
+    let Step::Show {
+        position, scale, ..
+    } = &project.scene("s").unwrap().steps[2]
+    else {
         panic!();
     };
     assert_eq!(*position, Position::Point { x: 0.35, y: 0.55 });
@@ -161,7 +181,9 @@ fn v8_character_placement_validation_uses_widened_ranges_and_plain_fields() {
             Some(y) => format!(r#"{{"x":{x},"y":{y}}}"#),
             None => format!(r#"{{"x":{x}}}"#),
         };
-        let scale = scale.map(|s| format!(r#","scale":{s}"#)).unwrap_or_default();
+        let scale = scale
+            .map(|s| format!(r#","scale":{s}"#))
+            .unwrap_or_default();
         format!(
             r#"{{"type":"show","id":"{id}","character":"anna","expression":"neutral","position":{position}{scale}}}"#
         )
@@ -177,7 +199,9 @@ fn v8_character_placement_validation_uses_widened_ranges_and_plain_fields() {
     let index = AssetIndex::from_paths(["assets/images/anna.png"]);
     let issues = validate(&valid, &index);
     assert!(
-        !issues.iter().any(|issue| issue.kind == IssueKind::CharacterPlacement),
+        !issues
+            .iter()
+            .any(|issue| issue.kind == IssueKind::CharacterPlacement),
         "{issues:?}"
     );
 

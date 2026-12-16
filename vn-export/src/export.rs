@@ -475,9 +475,9 @@ pub fn export(
     };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
-            vn_core::Step::Show { position, scale, .. } => {
-                position.has_custom_y() || *scale != vn_core::model::DEFAULT_SPRITE_SCALE
-            }
+            vn_core::Step::Show {
+                position, scale, ..
+            } => position.has_custom_y() || *scale != vn_core::model::DEFAULT_SPRITE_SCALE,
             _ => false,
         })
     }) {

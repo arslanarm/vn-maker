@@ -761,13 +761,8 @@ fn game_screen(
                 .and_then(|path| asset_dims.and_then(|dims| dims(path)))
                 .map(|(w, h)| if h > 0.0 { w / h } else { 0.5 })
                 .unwrap_or(0.5);
-            let base = crate::layout::sprite_stage_rect(
-                sw,
-                sh,
-                aspect,
-                &sprite.position,
-                sprite.scale,
-            );
+            let base =
+                crate::layout::sprite_stage_rect(sw, sh, aspect, &sprite.position, sprite.scale);
             let rect = crate::layout::sprite_camera_rect(
                 base,
                 sw,
@@ -2938,7 +2933,10 @@ mod tests {
         let setup =
             crate::preview_states::setup_for_state(&project, PreviewGameState::Normal).unwrap();
         let sprites = setup.state.visual.sprites_in_draw_order();
-        assert!(!sprites.is_empty(), "demo normal preview has a visible sprite");
+        assert!(
+            !sprites.is_empty(),
+            "demo normal preview has a visible sprite"
+        );
         let dims = |path: &str| -> Option<(f32, f32)> {
             let bytes = std::fs::read(root.join(path)).ok()?;
             image_dimensions(&bytes)
@@ -3006,5 +3004,4 @@ mod tests {
             }
         }
     }
-
 }

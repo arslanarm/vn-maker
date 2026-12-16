@@ -704,9 +704,7 @@ fn v4_save_round_trips_character_position_y_and_scale() {
         .find(|step| matches!(step, vn_core::Step::Show { .. }))
         .unwrap();
     if let vn_core::Step::Show {
-        position,
-        scale,
-        ..
+        position, scale, ..
     } = show
     {
         *position = Position::Point { x: 0.35, y: 0.55 };

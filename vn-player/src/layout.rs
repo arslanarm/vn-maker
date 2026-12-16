@@ -795,8 +795,8 @@ pub fn drawer_item_hit(geometry: &DrawerGeometry, x: f32, y: f32) -> Option<usiz
 /// stage fractions / uniform scale.
 pub fn character_placement(position: &vn_core::model::Position, scale: f64) -> (f32, f32, f32) {
     use vn_core::model::{
-        DEFAULT_SPRITE_SCALE, DEFAULT_SPRITE_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN,
-        SPRITE_X_MAX, SPRITE_X_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN,
+        DEFAULT_SPRITE_SCALE, DEFAULT_SPRITE_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN, SPRITE_X_MAX,
+        SPRITE_X_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN,
     };
     let (x, y) = position.point();
     let x = if x.is_finite() {
@@ -1796,14 +1796,26 @@ mod theme_layout_tests {
         use vn_core::{Position, PositionPreset};
         let (sw, sh) = (1280.0_f32, 720.0_f32);
         let aspect = 0.5_f32;
-        let center = sprite_stage_rect(sw, sh, aspect, &Position::Preset(PositionPreset::Center), 1.0);
+        let center = sprite_stage_rect(
+            sw,
+            sh,
+            aspect,
+            &Position::Preset(PositionPreset::Center),
+            1.0,
+        );
         // Pixel-identical to the pre-v8 center slot: height 0.8*h, feet at 0.92*h.
         assert!((center.h - 576.0).abs() < 0.001);
         assert!((center.w - 288.0).abs() < 0.001);
         assert!((center.y - 86.4).abs() < 0.001);
         assert!((center.x - 496.0).abs() < 0.001);
         let left = sprite_stage_rect(sw, sh, aspect, &Position::Preset(PositionPreset::Left), 1.0);
-        let right = sprite_stage_rect(sw, sh, aspect, &Position::Preset(PositionPreset::Right), 1.0);
+        let right = sprite_stage_rect(
+            sw,
+            sh,
+            aspect,
+            &Position::Preset(PositionPreset::Right),
+            1.0,
+        );
         assert!((left.x - (1280.0 * 0.18 - 144.0)).abs() < 0.001);
         assert!((right.x - (1280.0 * 0.82 - 144.0)).abs() < 0.001);
         let free_x = sprite_stage_rect(sw, sh, aspect, &Position::Free { x: 0.3 }, 1.0);
@@ -1811,13 +1823,7 @@ mod theme_layout_tests {
         assert!((free_x.y - 86.4).abs() < 0.001);
 
         // Free x/y and scale: bottom-centre anchor and uniform scaling.
-        let moved = sprite_stage_rect(
-            sw,
-            sh,
-            aspect,
-            &Position::Point { x: 0.35, y: 0.55 },
-            1.5,
-        );
+        let moved = sprite_stage_rect(sw, sh, aspect, &Position::Point { x: 0.35, y: 0.55 }, 1.5);
         assert!((moved.h - 720.0 * 0.8 * 1.5).abs() < 0.001);
         assert!((moved.w - moved.h * aspect).abs() < 0.001);
         assert!((moved.x + moved.w * 0.5 - 1280.0 * 0.35).abs() < 0.001);
@@ -1825,28 +1831,23 @@ mod theme_layout_tests {
 
         // Close-up: feet dropped below the frame (y=2.2, scale=2.5) keeps the
         // upper part of the character visible on stage.
-        let close_up = sprite_stage_rect(
-            sw,
-            sh,
-            aspect,
-            &Position::Point { x: 0.5, y: 2.2 },
-            2.5,
-        );
+        let close_up = sprite_stage_rect(sw, sh, aspect, &Position::Point { x: 0.5, y: 2.2 }, 2.5);
         assert!((close_up.h - 1440.0).abs() < 0.001);
         assert!((close_up.y - 144.0).abs() < 0.001);
-        assert!(close_up.y >= 0.0 && close_up.y < sh, "upper part must be visible");
+        assert!(
+            close_up.y >= 0.0 && close_up.y < sh,
+            "upper part must be visible"
+        );
         assert!(close_up.y + close_up.h > sh, "feet are below the stage");
         let visible_top = close_up.y.max(0.0);
         let visible_bottom = (close_up.y + close_up.h).min(sh);
         assert!(visible_bottom - visible_top > 400.0);
 
         // x past the edges and defensive runtime clamping of invalid values.
-        let off_left = sprite_stage_rect(sw, sh, aspect, &Position::Point { x: -0.5, y: 0.92 }, 1.0);
+        let off_left =
+            sprite_stage_rect(sw, sh, aspect, &Position::Point { x: -0.5, y: 0.92 }, 1.0);
         assert!((off_left.x + off_left.w * 0.5 - (-640.0)).abs() < 0.001);
-        let clamped = character_placement(
-            &Position::Point { x: 9.0, y: 9.0 },
-            99.0,
-        );
+        let clamped = character_placement(&Position::Point { x: 9.0, y: 9.0 }, 99.0);
         assert_eq!(clamped, (1.5, 3.0, 4.0));
         let clamped_low = character_placement(&Position::Point { x: -9.0, y: -9.0 }, 0.0);
         assert_eq!(clamped_low, (-0.5, 0.0, 0.1));
@@ -1855,10 +1856,13 @@ mod theme_layout_tests {
         let staged = sprite_frame_rect(center, -0.1, 0.05, 1.25, sw, sh);
         assert!((staged.w - center.w * 1.25).abs() < 0.001);
         assert!((staged.y + staged.h * 0.5 - (center.y + center.h * 0.5 + 36.0)).abs() < 0.001);
-        let camera = vn_core::story::CameraState { zoom: 1.5, x: 0.5, y: 0.5 };
+        let camera = vn_core::story::CameraState {
+            zoom: 1.5,
+            x: 0.5,
+            y: 0.5,
+        };
         let zoomed = sprite_camera_rect(center, sw, sh, sw, sh, camera);
         assert!((zoomed.w - center.w * 1.5).abs() < 0.001);
         assert!((zoomed.x + zoomed.w * 0.5 - (center.x + center.w * 0.5)).abs() < 0.001);
     }
-
 }

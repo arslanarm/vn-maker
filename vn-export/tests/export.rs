@@ -2512,7 +2512,8 @@ fn character_placement_gate_is_narrow_and_old_format_templates_are_refused() {
         &project.join("characters/anna.json"),
         br#"{"id":"anna","display_name":"Anna","expressions":{"neutral":"assets/images/anna.png"}}"#,
     );
-    let demo_asset = std::fs::read(repo_path("examples/demo/assets/images/anna_neutral.png")).unwrap();
+    let demo_asset =
+        std::fs::read(repo_path("examples/demo/assets/images/anna_neutral.png")).unwrap();
     write(&project.join("assets/images/anna.png"), &demo_asset);
     let scene = |show: &str| {
         format!(
@@ -2528,7 +2529,10 @@ fn character_placement_gate_is_narrow_and_old_format_templates_are_refused() {
             r#"{{"format_version":{format_version},"theme_version":3,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1{placement},"player_version":"test"}}"#
         )
     };
-    assert_eq!(vn_export::TemplateMeta::current().character_placement_version, 1);
+    assert_eq!(
+        vn_export::TemplateMeta::current().character_placement_version,
+        1
+    );
 
     // Legacy slots / {x} / scale 1 require no character_placement_version.
     write_scene(
@@ -2583,11 +2587,7 @@ fn character_placement_gate_is_narrow_and_old_format_templates_are_refused() {
     write_scene(
         r#"{"type":"show","id":"s1","character":"anna","expression":"neutral","position":"center"}"#,
     );
-    std::fs::write(
-        templates.join("linux/template.json"),
-        template(7, Some(1)),
-    )
-    .unwrap();
+    std::fs::write(templates.join("linux/template.json"), template(7, Some(1))).unwrap();
     let err = export(
         &project,
         ExportTarget::Linux,

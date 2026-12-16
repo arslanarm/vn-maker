@@ -794,10 +794,7 @@ fn migrate_save_3_to_4(value: Value) -> Result<Value, SaveError> {
                             _ => (0.5, crate::model::DEFAULT_SPRITE_Y),
                         },
                         Some(Value::Object(position)) => {
-                            let x = position
-                                .get("x")
-                                .and_then(Value::as_f64)
-                                .unwrap_or(0.5);
+                            let x = position.get("x").and_then(Value::as_f64).unwrap_or(0.5);
                             let y = position
                                 .get("y")
                                 .and_then(Value::as_f64)
