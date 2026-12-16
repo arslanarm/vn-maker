@@ -35,6 +35,12 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
 
   await deco.locator('select').first().selectOption("center_left");
   await deco.locator('input[placeholder="assets/images/..."]').fill("assets/images/missing-deco.png");
+  const chrome = page.locator('[data-design-block="chrome-options"]').first();
+  await chrome.getByRole("button", { name: /Add watermark/ }).click();
+  await expect(page.locator('[data-theme-path="menus.chrome.watermark.image"]').first()).toBeVisible();
+  await chrome.getByRole("button", { name: /Add close button/ }).click();
+  await expect(page.locator('[data-theme-path="menus.chrome.close_button.icon"]').first()).toBeVisible();
+  await expect(page.locator('[data-design-block="button-style"][data-theme-path="menus.chrome.close_button.style"]').first()).toBeVisible();
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
