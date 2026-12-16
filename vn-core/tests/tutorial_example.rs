@@ -134,6 +134,17 @@ fn tutorial_variants_share_ids_and_assets_and_have_distinct_prose() {
     let (en_project, en_theme, en_assets) = load_variant("en");
     let (ru_project, ru_theme, ru_assets) = load_variant("ru");
     assert_eq!(en_assets, ru_assets, "asset sets must match");
+    assert!(
+        !en_assets
+            .iter()
+            .any(|asset| asset == "assets/audio/theme.ogg"),
+        "unused background music must stay out of the tutorial"
+    );
+    assert!(en_assets
+        .iter()
+        .any(|asset| asset == "assets/audio/door_close.ogg"));
+    assert_eq!(en_theme.title.music, None);
+    assert_eq!(ru_theme.title.music, None);
     assert_eq!(
         en_theme.dialogue.name.text.size,
         ru_theme.dialogue.name.text.size

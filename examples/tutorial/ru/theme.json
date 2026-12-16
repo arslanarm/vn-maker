@@ -768,7 +768,6 @@
         "show": true
       }
     ],
-    "music": "assets/audio/theme.ogg",
     "subtitle_text": {
       "color": "#5a2a1e",
       "size": 26.0

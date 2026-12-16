@@ -12,12 +12,6 @@
       "asset": "assets/images/bg_rooftop.png"
     },
     {
-      "type": "music",
-      "id": "music",
-      "asset": "assets/audio/theme.ogg",
-      "loop": true
-    },
-    {
       "type": "show",
       "id": "show_anna",
       "character": "anna",
