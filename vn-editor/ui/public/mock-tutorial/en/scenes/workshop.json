@@ -1,0 +1,62 @@
+{
+  "id": "workshop",
+  "title": "Make a Choice",
+  "graph_pos": {
+    "x": 320.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "bg_hallway",
+      "asset": "assets/images/bg_hallway.png"
+    },
+    {
+      "type": "show",
+      "id": "show_anna",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "workshop_line_1",
+      "speaker": "anna",
+      "text": "Nice! You're already changing how the story looks. Now let's give the reader a choice."
+    },
+    {
+      "type": "line",
+      "id": "workshop_line_2",
+      "speaker": "anna",
+      "text": "Select the choice step in Scenes and add a third option. One option can lead to another scene — that's task 2: add a choice."
+    },
+    {
+      "type": "line",
+      "id": "workshop_line_3",
+      "speaker": "anna",
+      "text": "You can also open the graph view to see how scenes connect. Both existing options continue the story."
+    },
+    {
+      "type": "choice",
+      "id": "branch",
+      "options": [
+        {
+          "label": "Show me the Screens workspace",
+          "then": {
+            "goto": "gallery"
+          }
+        },
+        {
+          "label": "Go straight to the finale",
+          "then": {
+            "goto": "finale"
+          }
+        }
+      ]
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "gallery"
+  }
+}

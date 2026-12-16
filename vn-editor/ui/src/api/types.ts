@@ -192,6 +192,47 @@ export interface AudioSupport {
   reason?: string | null;
 }
 
+export type TutorialStepId =
+  | "change_line"
+  | "add_choice"
+  | "swap_background"
+  | "change_box_colour"
+  | "move_quick_bar"
+  | "apply_style"
+  | "press_play"
+  | "export_web";
+
+export interface TutorialQuickBarPlacement {
+  positioning: unknown;
+  position: string | null;
+  align: string | null;
+  margin: number | null;
+}
+
+export interface TutorialBaseline {
+  change_line: { text: string };
+  add_choice: { options: number };
+  swap_background: { asset: string };
+  change_box_colour: { color: string };
+  move_quick_bar: TutorialQuickBarPlacement;
+}
+
+export interface TutorialStyleFloor {
+  box_color?: string | null;
+  quick_bar?: TutorialQuickBarPlacement | null;
+}
+
+export interface TutorialInfo {
+  available: boolean;
+  reason?: string | null;
+  source_hash: string;
+  working_project: string | null;
+  baseline: TutorialBaseline | null;
+  completed: TutorialStepId[];
+  locale_variant: "en" | "ru";
+  style_floor: TutorialStyleFloor;
+}
+
 export interface EditorApi {
   info(): Promise<EditorInfo>;
   audioPreviewSupport(): Promise<AudioSupport>;
@@ -231,4 +272,9 @@ export interface EditorApi {
   styleSave(styleJson: string): Promise<string>;
   styleImport(): Promise<StyleImportResult | null>;
   bundledStylePresets(): Promise<StylePreset[]>;
+  tutorialInfo(locale?: string): Promise<TutorialInfo>;
+  tutorialStart(locale?: string): Promise<ProjectSnapshot>;
+  tutorialReset(locale?: string): Promise<ProjectSnapshot>;
+  tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor): Promise<void>;
+  exampleOpen(): Promise<ProjectSnapshot>;
 }

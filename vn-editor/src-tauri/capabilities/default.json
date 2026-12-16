@@ -44,6 +44,11 @@
     "allow-dialog-pick-save-folder",
     "allow-style-save",
     "allow-style-import",
-    "allow-bundled-style-presets"
+    "allow-bundled-style-presets",
+    "allow-tutorial-info",
+    "allow-tutorial-start",
+    "allow-tutorial-reset",
+    "allow-tutorial-set-progress",
+    "allow-example-open"
   ]
 }
