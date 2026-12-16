@@ -56,6 +56,9 @@ export const tauriApi: EditorApi = {
   },
   projectSave: (req) => invoke("project_save", args(req)),
   projectReveal: () => invoke("project_reveal"),
+  recoveryRead: () => invoke("recovery_read"),
+  recoveryWrite: (req) => invoke("recovery_write", args(req)),
+  recoveryClear: () => invoke("recovery_clear"),
   async assetsList() {
     const assets = await invoke<AssetEntry[]>("assets_list");
     observeAssets(assets);

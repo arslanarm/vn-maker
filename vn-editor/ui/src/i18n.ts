@@ -1187,6 +1187,18 @@ export const en = {
   "design.setting.volume.sound": "Sound volume",
   "design.setting.volume.voice": "Voice volume",
   "design.setting.volume.mute_all": "Mute all",
+  "recovery.title": "Unsaved changes found",
+  "recovery.foundAt": "Unsaved changes from {time} were found in “{title}”. Restore them?",
+  "recovery.diskChanged": "Project files changed after {time}.",
+  "recovery.diskChangedWarning": "If you restore and then Save, the newer files that changed outside the editor will be overwritten. Discard keeps the newer files.",
+  "recovery.restore": "Restore",
+  "recovery.restoreOverwrite": "Restore and overwrite on next Save",
+  "recovery.discard": "Discard",
+  "recovery.otherWindow": "This recovery was written by another VN-Maker window (pid {pid}). That window may still be editing; restoring can overwrite or duplicate its unsaved work.",
+  "recovery.otherWindowUnknownPid": "This recovery was written by another VN-Maker window. That window may still be editing; restoring can overwrite or duplicate its unsaved work.",
+  "recovery.dialogLabel": "Crash recovery",
+  "recovery.tooLarge": "The unsaved changes are too large for a recovery copy (over 2 MiB). Your project folder is unchanged; use Save.",
+  "recovery.writeFailed": "Could not write the crash-recovery copy. Your project folder is unchanged; use Save.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -2382,6 +2394,18 @@ export const ru: Record<MessageKey, string> = {
   "design.setting.volume.sound": "Громкость звуков",
   "design.setting.volume.voice": "Громкость голоса",
   "design.setting.volume.mute_all": "Выключить звук",
+  "recovery.title": "Найдены несохранённые изменения",
+  "recovery.foundAt": "Найдены несохранённые изменения от {time} в проекте «{title}». Восстановить их?",
+  "recovery.diskChanged": "Файлы проекта изменились после {time}.",
+  "recovery.diskChangedWarning": "Если восстановить изменения и затем сохранить, более новые файлы, изменённые вне редактора, будут перезаписаны. При отказе останутся новые файлы.",
+  "recovery.restore": "Восстановить",
+  "recovery.restoreOverwrite": "Восстановить и перезаписать при следующем сохранении",
+  "recovery.discard": "Отклонить",
+  "recovery.otherWindow": "Этот файл восстановления записан другим окном VN-Maker (pid {pid}). Возможно, в нём всё ещё есть несохранённые изменения; восстановление может перезаписать или продублировать их.",
+  "recovery.otherWindowUnknownPid": "Этот файл восстановления записан другим окном VN-Maker. Возможно, в нём всё ещё есть несохранённые изменения; восстановление может перезаписать или продублировать их.",
+  "recovery.dialogLabel": "Восстановление после сбоя",
+  "recovery.tooLarge": "Несохранённые изменения слишком велики для файла восстановления (больше 2 МиБ). Папка проекта не изменена; используйте «Сохранить».",
+  "recovery.writeFailed": "Не удалось записать файл восстановления после сбоя. Папка проекта не изменена; используйте «Сохранить».",
 };
 
 const enPlural = {

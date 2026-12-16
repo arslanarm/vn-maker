@@ -12,6 +12,9 @@ use vn_core::Project;
 use crate::assets::{self, AssetSource, DeleteReport, ImportReport, RenameReport};
 use crate::export::{self, ExportReportDto, FontStatus, TargetInfo};
 use crate::project::{self, AssetEntry, ProjectSnapshot, SaveResult, ValidationReport};
+use crate::recovery::{
+    self, RecoveryError, RecoveryReadResult, RecoveryWriteInput, RecoveryWriteResult,
+};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AudioSupportDto {
@@ -32,18 +35,32 @@ pub fn audio_preview_support() -> AudioSupportDto {
     }
 }
 
-#[derive(Default)]
 pub struct AppState {
     active: Mutex<Option<ActiveProject>>,
     exporting: Mutex<()>,
     last_export: Mutex<Option<PathBuf>>,
     building_templates: Mutex<()>,
+    pub(crate) editor_instance_id: String,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        AppState {
+            active: Mutex::new(None),
+            exporting: Mutex::new(()),
+            last_export: Mutex::new(None),
+            building_templates: Mutex::new(()),
+            editor_instance_id: recovery::new_editor_instance_id(),
+        }
+    }
 }
 
 struct ActiveProject {
     root: PathBuf,
     project: Project,
     theme: Option<Theme>,
+    screens: Option<Screens>,
+    disk_hash: String,
 }
 
 impl AppState {
@@ -53,6 +70,90 @@ impl AppState {
             .unwrap()
             .as_ref()
             .map(|active| active.root.clone())
+    }
+
+    fn recovery_context(&self) -> CommandResult<(PathBuf, String, String)> {
+        let active = self.active.lock().unwrap();
+        let active = active
+            .as_ref()
+            .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))?;
+        Ok((
+            active.root.clone(),
+            active.disk_hash.clone(),
+            self.editor_instance_id.clone(),
+        ))
+    }
+
+    fn read_recovery(&self, data_dir: &Path) -> CommandResult<Option<RecoveryReadResult>> {
+        let (root, disk_hash, instance_id) = self.recovery_context()?;
+        Ok(recovery::read_recovery(
+            data_dir,
+            &root,
+            &disk_hash,
+            &instance_id,
+        ))
+    }
+
+    fn write_recovery(
+        &self,
+        data_dir: &Path,
+        project: &Project,
+        theme: Option<&Theme>,
+        screens: Option<&Screens>,
+        saved_at_ms: u64,
+    ) -> CommandResult<RecoveryWriteResult> {
+        let (root, disk_hash, instance_id) = self.recovery_context()?;
+        recovery::write_recovery(RecoveryWriteInput {
+            data_dir,
+            project_root: &root,
+            project,
+            theme,
+            screens,
+            base_hash: &disk_hash,
+            editor_instance_id: &instance_id,
+            pid: Some(std::process::id()),
+            saved_at_ms,
+        })
+        .map_err(recovery_error)
+    }
+
+    fn clear_recovery(&self, data_dir: &Path) -> CommandResult<()> {
+        let (root, _, instance_id) = self.recovery_context()?;
+        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(CommandError::from)
+    }
+
+    fn save_project(
+        &self,
+        data_dir: &Path,
+        project: Project,
+        theme: Option<Theme>,
+        screens: Option<Screens>,
+    ) -> CommandResult<SaveResult> {
+        let root = active_root_from(&self.active)?;
+        let title = project.meta.title.clone();
+        let result = project::write_project(&root, &project, &theme, &screens)
+            .map_err(CommandError::from)?;
+        let disk_hash = recovery::snapshot_hash(&project, theme.as_ref(), screens.as_ref())
+            .map_err(CommandError::from)?;
+        let mut active = self.active.lock().unwrap();
+        if let Some(active) = active.as_mut() {
+            active.project = project;
+            active.theme = theme;
+            active.screens = screens;
+            active.disk_hash = disk_hash;
+        }
+        drop(active);
+        let _ = recovery::clear_recovery(data_dir, &root, &self.editor_instance_id);
+        remember(&root, &title);
+        Ok(result)
+    }
+}
+
+fn recovery_error(error: RecoveryError) -> CommandError {
+    match error {
+        RecoveryError::TooLarge => CommandError::new("too_large", error.to_string()),
+        RecoveryError::Invalid(message) => CommandError::new("validation", message),
+        RecoveryError::Io(message) => CommandError::new("io", message),
     }
 }
 
@@ -204,8 +305,11 @@ fn active_project(state: &State<'_, AppState>) -> CommandResult<(PathBuf, Projec
 }
 
 fn active_root(state: &State<'_, AppState>) -> CommandResult<PathBuf> {
-    state
-        .active
+    active_root_from(&state.active)
+}
+
+fn active_root_from(active: &Mutex<Option<ActiveProject>>) -> CommandResult<PathBuf> {
+    active
         .lock()
         .unwrap()
         .as_ref()
@@ -253,6 +357,8 @@ pub fn project_create(
         root: root.clone(),
         project: snapshot.project.clone(),
         theme: snapshot.theme.clone(),
+        screens: snapshot.screens.clone(),
+        disk_hash: snapshot.disk_hash.clone(),
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
@@ -277,6 +383,8 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
         root: root.clone(),
         project,
         theme,
+        screens: snapshot.screens.clone(),
+        disk_hash: snapshot.disk_hash.clone(),
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
@@ -289,17 +397,7 @@ pub fn project_save(
     theme: Option<Theme>,
     screens: Option<Screens>,
 ) -> CommandResult<SaveResult> {
-    let root = active_root(&state)?;
-    let title = project.meta.title.clone();
-    let result =
-        project::write_project(&root, &project, &theme, &screens).map_err(CommandError::from)?;
-    let mut active = state.active.lock().unwrap();
-    if let Some(active) = active.as_mut() {
-        active.project = project;
-        active.theme = theme;
-    }
-    remember(&root, &title);
-    Ok(result)
+    state.save_project(&data_dir(), project, theme, screens)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -316,6 +414,32 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
         .spawn()
         .map(|_| ())
         .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn recovery_read(state: State<'_, AppState>) -> CommandResult<Option<RecoveryReadResult>> {
+    state.read_recovery(&data_dir())
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn recovery_write(
+    state: State<'_, AppState>,
+    project: Project,
+    theme: Option<Theme>,
+    screens: Option<Screens>,
+) -> CommandResult<RecoveryWriteResult> {
+    state.write_recovery(
+        &data_dir(),
+        &project,
+        theme.as_ref(),
+        screens.as_ref(),
+        recovery::now_ms(),
+    )
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn recovery_clear(state: State<'_, AppState>) -> CommandResult<()> {
+    state.clear_recovery(&data_dir())
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -836,4 +960,96 @@ pub struct PreviewWarningPayload {
 pub fn preview_warning(app: tauri::AppHandle, message: String) -> CommandResult<()> {
     app.emit("preview://warning", PreviewWarningPayload { message })
         .map_err(|error| CommandError::new("internal", error.to_string()))
+}
+
+#[cfg(test)]
+mod recovery_command_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "vn-editor-commands-{name}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn state_with_project(root: &Path, snapshot: &ProjectSnapshot) -> AppState {
+        let state = AppState::default();
+        *state.active.lock().unwrap() = Some(ActiveProject {
+            root: root.to_path_buf(),
+            project: snapshot.project.clone(),
+            theme: snapshot.theme.clone(),
+            screens: snapshot.screens.clone(),
+            disk_hash: snapshot.disk_hash.clone(),
+        });
+        state
+    }
+
+    #[test]
+    fn save_updates_active_disk_hash_and_clears_recovery() {
+        let work = temp_dir("save");
+        let parent = work.join("parent");
+        std::fs::create_dir_all(&parent).unwrap();
+        let data_dir = work.join("data");
+        let (root, snapshot) =
+            project::create_project(&parent, "Save Recovery", 1280, 720).unwrap();
+        let root = std::fs::canonicalize(root).unwrap();
+        let state = state_with_project(&root, &snapshot);
+        let mut edited = snapshot.project.clone();
+        edited.meta.title = "Edited".into();
+        state
+            .write_recovery(&data_dir, &edited, None, None, 100)
+            .unwrap();
+        let path = recovery::recovery_path(&data_dir, &root);
+        assert!(path.is_file());
+        assert!(state.read_recovery(&data_dir).unwrap().is_some());
+
+        let result = state
+            .save_project(&data_dir, edited.clone(), None, None)
+            .unwrap();
+        assert!(result.written.contains(&"project.json".to_string()));
+        assert!(!path.exists(), "successful Save removes the recovery copy");
+        assert!(state.read_recovery(&data_dir).unwrap().is_none());
+        let active_hash = state
+            .active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .disk_hash
+            .clone();
+        assert_eq!(
+            active_hash,
+            recovery::snapshot_hash(&edited, None, None).unwrap()
+        );
+        assert_ne!(active_hash, snapshot.disk_hash);
+        std::fs::remove_dir_all(&work).ok();
+    }
+
+    #[test]
+    fn open_and_create_snapshots_carry_disk_hash_and_active_slice_state() {
+        let work = temp_dir("open");
+        let parent = work.join("parent");
+        std::fs::create_dir_all(&parent).unwrap();
+        let (root, created) = project::create_project(&parent, "Active State", 1280, 720).unwrap();
+        assert!(recovery::valid_hash(&created.disk_hash));
+        let root = std::fs::canonicalize(root).unwrap();
+        let (project, theme, screens, assets) = project::read_project_dir(&root).unwrap();
+        let opened = project::snapshot(&root, project, theme, screens, assets).unwrap();
+        assert_eq!(opened.disk_hash, created.disk_hash);
+        let state = state_with_project(&root, &opened);
+        let active = state.active.lock().unwrap();
+        let active = active.as_ref().unwrap();
+        assert_eq!(active.disk_hash, opened.disk_hash);
+        assert_eq!(active.screens, opened.screens);
+        assert!(recovery::valid_instance_id(&state.editor_instance_id));
+        std::fs::remove_dir_all(&work).ok();
+    }
 }

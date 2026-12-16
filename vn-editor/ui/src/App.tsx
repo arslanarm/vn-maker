@@ -4,6 +4,7 @@ import { Shell } from "./screens/Shell";
 import { invalidateAllPreviews } from "./assets/preview";
 import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
+import { RecoveryPrompt } from "./components/RecoveryPrompt";
 
 export function App() {
   const snapshot = useEditor((state) => state.snapshot);
@@ -41,6 +42,22 @@ export function App() {
       unlistenFocus?.();
     };
   }, [refreshAssets]);
+
+  useEffect(() => {
+    const flush = () => {
+      void useEditor.getState().flushRecovery();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const inTauri = "__TAURI_INTERNALS__" in window;
+    if (inTauri) window.addEventListener("blur", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (inTauri) window.removeEventListener("blur", flush);
+    };
+  }, []);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
@@ -97,6 +114,7 @@ export function App() {
   return (
     <>
       {snapshot ? <Shell /> : <Welcome />}
+      <RecoveryPrompt />
       {preview?.mock && <MockPreview />}
     </>
   );

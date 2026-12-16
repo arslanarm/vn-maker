@@ -61,6 +61,9 @@ pub struct ProjectSnapshot {
     pub screens: Option<Screens>,
     pub assets: Vec<AssetEntry>,
     pub issues: Vec<Issue>,
+    /// Canonical hash of the disk snapshot this snapshot was opened/saved from.
+    #[serde(default)]
+    pub disk_hash: String,
 }
 
 /// Project pieces read from disk: project, theme, screens and asset index.
@@ -266,6 +269,8 @@ pub fn snapshot(
     assets: Vec<AssetEntry>,
 ) -> Result<ProjectSnapshot, String> {
     let report = validate_project(root, &project, &theme, screens.as_ref())?;
+    let disk_hash = crate::recovery::snapshot_hash(&project, theme.as_ref(), screens.as_ref())
+        .map_err(|error| format!("cannot hash the project snapshot: {error}"))?;
     Ok(ProjectSnapshot {
         project,
         theme,
@@ -277,6 +282,7 @@ pub fn snapshot(
             .chain(report.theme_issues)
             .chain(report.screens_issues)
             .collect(),
+        disk_hash,
     })
 }
 

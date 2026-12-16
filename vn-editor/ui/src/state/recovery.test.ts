@@ -1,0 +1,424 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+  EditorApi,
+  ProjectSnapshot,
+  RecoveryReadResult,
+  RecoverySlices,
+  SaveResult,
+  ValidationReport,
+} from "../api/types";
+import type { Screens } from "../gen/Screens";
+import {
+  RECOVERY_FIRST_DELAY_MS,
+  RECOVERY_INTERVAL_MS,
+  createEditorStore,
+} from "./editor";
+
+function makeSnapshot(overrides: Partial<ProjectSnapshot> = {}): ProjectSnapshot {
+  return {
+    project: {
+      meta: {
+        format_version: 2,
+        title: "Recovery Test",
+        start_scene: "start",
+        variables: [],
+      },
+      characters: {},
+      scenes: {
+        start: {
+          id: "start",
+          title: "Start",
+          graph_pos: { x: 0, y: 0 },
+          steps: [],
+          exit: { type: "end" },
+        },
+        second: {
+          id: "second",
+          title: "Second",
+          graph_pos: { x: 200, y: 0 },
+          steps: [],
+          exit: { type: "end" },
+        },
+      },
+    },
+    theme: null,
+    screens: null,
+    assets: [],
+    issues: [],
+    ...overrides,
+  };
+}
+
+function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
+  return {
+    info: vi.fn(async () => ({ version: "test", data_dir: "", templates_dir: "", mock: true })),
+    audioPreviewSupport: vi.fn(async () => ({ available: true, reason: null })),
+    recentProjects: vi.fn(async () => []),
+    recentRemove: vi.fn(async () => undefined),
+    projectCreate: vi.fn(async () => snapshot),
+    projectOpen: vi.fn(async () => snapshot),
+    projectSave: vi.fn(async () => ({ written: ["project.json"], removed: [] })),
+    projectReveal: vi.fn(async () => undefined),
+    recoveryRead: vi.fn(async () => null),
+    recoveryWrite: vi.fn(async () => ({
+      saved_at_ms: 1765820000000,
+      base_hash: "fnv1a64:1111111111111111",
+      editor_instance_id: "test-instance-1234",
+    })),
+    recoveryClear: vi.fn(async () => undefined),
+    assetsList: vi.fn(async () => []),
+    assetsImport: vi.fn(async () => ({ imported: [], skipped: [], errors: [] })),
+    animationImport: vi.fn(async () => ({ asset: "", frame_count: 0, width: 0, height: 0, frames: [], issues: [] })),
+    animationFrame: vi.fn(async () => null),
+    animationInfo: vi.fn(async () => ({
+      asset: "",
+      source: { kind: "sequence" as const, frames: [] },
+      fps: 12,
+      delays_ms: null,
+      mode: "once" as const,
+      loop_start: 0,
+      rest_frame: null,
+      scale: 1,
+      frames: [],
+      frame_count: 0,
+      width: 1,
+      height: 1,
+    })),
+    assetsDelete: vi.fn(async () => ({ removed: true, references: [] })),
+    assetsRename: vi.fn(async () => ({ asset: "", references: [] })),
+    assetPreview: vi.fn(async () => null),
+    validateProject: vi.fn(async () => ({
+      issues: [],
+      theme_issues: [],
+      screens_issues: [],
+      runtime_stuck: null,
+    })),
+    pickFolder: vi.fn(async () => null),
+    pickImportFiles: vi.fn(async () => []),
+    pickSaveFolder: vi.fn(async () => null),
+    exportTargets: vi.fn(async () => []),
+    buildTemplates: vi.fn(async () => undefined),
+    fontStatus: vi.fn(async () => ({ source: "missing" as const })),
+    exportProject: vi.fn(async () => ({
+      target: "web" as const,
+      output: "/tmp/out",
+      game_name: "Test",
+      bundle_size: 1,
+      warnings: [],
+    })),
+    revealExport: vi.fn(async () => undefined),
+    previewStart: vi.fn(async () => ({ url: "/?preview=1&scene=start", mock: true })),
+    previewStill: vi.fn(async () => ({ url: "/mock-player/index.html?still=1&audio=0", mock: true })),
+    previewStillCleanup: vi.fn(async () => undefined),
+  };
+}
+
+function recoveryFrom(
+  snapshot: ProjectSnapshot,
+  overrides: Partial<RecoveryReadResult> & { recovery?: Partial<RecoveryReadResult["recovery"]> } = {},
+): RecoveryReadResult {
+  const slices: RecoverySlices = {
+    project: structuredClone(snapshot.project),
+    theme: snapshot.theme,
+    screens: snapshot.screens,
+  };
+  return {
+    recovery: {
+      recovery_version: 1,
+      project_path: "demo",
+      project_title: slices.project.meta.title,
+      saved_at_ms: 1765820000000,
+      base_hash: "fnv1a64:1111111111111111",
+      editor_instance_id: "opened-instance-1234",
+      pid: null,
+      snapshot: slices,
+      ...overrides.recovery,
+    },
+    disk_changed: false,
+    other_instance_alive: false,
+    ...overrides,
+  };
+}
+
+async function open(client: EditorApi) {
+  const store = createEditorStore(client);
+  await store.getState().openPath("demo");
+  return store;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("recovery timer", () => {
+  it("writes 2s after the first dirty edit, then at most every 10s, skipping unchanged", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    const store = await open(client);
+    store.getState().renameScene("start", "A");
+    expect(client.recoveryWrite).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS - 1);
+    expect(client.recoveryWrite).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[0][0].project.meta.title).toBe("Recovery Test");
+    expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[0][0].project.scenes.start.title).toBe("A");
+
+    // Unchanged tick 10s later is skipped.
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+
+    // A newer edit waits for the next 10s tick, then writes.
+    vi.advanceTimersByTime(RECOVERY_INTERVAL_MS - 5000);
+    store.getState().renameScene("start", "B");
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(2);
+    expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[1][0].project.scenes.start.title).toBe("B");
+  });
+
+  it("clears the timer and recovery copy on Save and on returning to the saved baseline", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    const store = await open(client);
+    store.getState().renameScene("start", "A");
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+
+    await expect(store.getState().save()).resolves.toBe(true);
+    expect(client.recoveryClear).toHaveBeenCalledTimes(1);
+    expect(store.getState().dirty).toBe(false);
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS * 2);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+
+    store.getState().renameScene("start", "B");
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(2);
+    store.getState().undo();
+    await Promise.resolve();
+    expect(store.getState().dirty).toBe(false);
+    expect(client.recoveryClear).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS * 2);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips writes when a local save leaves a clean state and restarts for edits made during Save", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    let resolveSave!: () => void;
+    client.projectSave = vi.fn(
+      (): Promise<SaveResult> =>
+        new Promise<SaveResult>((resolve) => {
+          resolveSave = () => resolve({ written: ["project.json"], removed: [] });
+        }),
+    );
+    const store = await open(client);
+    store.getState().renameScene("start", "A");
+    const saving = store.getState().save();
+    store.getState().renameScene("start", "B");
+    resolveSave();
+    await expect(saving).resolves.toBe(true);
+    expect(store.getState().dirty).toBe(true);
+    expect(client.recoveryClear).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS - 1);
+    expect(client.recoveryWrite).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[0][0].project.scenes.start.title).toBe("B");
+  });
+
+  it("flushes immediately on demand and skips unchanged snapshots", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    const store = await open(client);
+    store.getState().renameScene("start", "A");
+    await store.getState().flushRecovery();
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    await store.getState().flushRecovery();
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    store.getState().renameScene("start", "B");
+    await store.getState().flushRecovery();
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows one notice per session on failure and retries only after a new edit", async () => {
+    vi.useFakeTimers();
+    const client = api();
+    client.recoveryWrite = vi.fn(async () => {
+      throw { code: "too_large", message: "too large" };
+    });
+    const store = await open(client);
+    store.getState().renameScene("start", "A");
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    expect(store.getState().notice).toContain("too large");
+    store.getState().clearNotices();
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    expect(store.getState().notice).toBeNull();
+    store.getState().renameScene("start", "B");
+    await vi.advanceTimersByTimeAsync(RECOVERY_INTERVAL_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(2);
+    // The failure notice is shown only once per session.
+    expect(store.getState().notice).toBeNull();
+  });
+});
+
+describe("recovery prompt", () => {
+  it("blocks edits, undo, save and preview while open, then Restore applies recovered slices dirty", async () => {
+    vi.useFakeTimers();
+    const snapshot = makeSnapshot();
+    const recoveredSnapshot = makeSnapshot();
+    recoveredSnapshot.project.scenes.start.title = "Recovered scene";
+    recoveredSnapshot.screens = {
+      screens_version: 1,
+      splash: [{ id: "intro", text: "Recovered splash" }],
+    } satisfies Screens;
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () => recoveryFrom(recoveredSnapshot));
+    const store = await open(client);
+    const prompt = store.getState().recoveryPrompt;
+    expect(prompt).toMatchObject({
+      projectTitle: "Recovery Test",
+      diskChanged: false,
+      otherInstanceAlive: false,
+    });
+    expect(prompt?.snapshot.project.scenes.start.title).toBe("Recovered scene");
+
+    store.getState().renameScene("start", "Blocked edit");
+    store.getState().undo();
+    await expect(store.getState().save()).resolves.toBe(false);
+    await store.getState().startPreview();
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(store.getState().screens).toBeNull();
+    expect(client.projectSave).not.toHaveBeenCalled();
+    expect(client.previewStart).not.toHaveBeenCalled();
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().editingBlocked).toBe(true);
+
+    store.getState().restoreRecovery();
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Recovered scene");
+    expect(store.getState().screens).toEqual(recoveredSnapshot.screens);
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().canRedo).toBe(false);
+    expect(store.getState().editingBlocked).toBe(false);
+    // Restore keeps the recovery file until Save/Discard; it is rewritten after 2s.
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS);
+    expect(client.recoveryWrite).toHaveBeenCalledTimes(1);
+    expect((client.recoveryWrite as ReturnType<typeof vi.fn>).mock.calls[0][0].screens.splash[0].text).toBe("Recovered splash");
+  });
+
+  it("Discard clears the recovery copy and keeps the current disk snapshot clean", async () => {
+    const snapshot = makeSnapshot();
+    const recoveredSnapshot = makeSnapshot();
+    recoveredSnapshot.project.scenes.start.title = "Recovered scene";
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () => recoveryFrom(recoveredSnapshot));
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt).not.toBeNull();
+    await store.getState().discardRecovery();
+    expect(client.recoveryClear).toHaveBeenCalledTimes(1);
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(store.getState().dirty).toBe(false);
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().editingBlocked).toBe(false);
+  });
+
+  it("Discard keeps a live other instance's recovery copy untouched", async () => {
+    const snapshot = makeSnapshot();
+    const recoveredSnapshot = makeSnapshot();
+    recoveredSnapshot.project.scenes.start.title = "Other window edit";
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () =>
+      recoveryFrom(recoveredSnapshot, {
+        other_instance_alive: true,
+        other_instance_id: "other-instance-1234",
+        other_pid: 4321,
+      }),
+    );
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt?.otherInstanceAlive).toBe(true);
+    await store.getState().discardRecovery();
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(store.getState().editingBlocked).toBe(false);
+    expect(store.getState().dirty).toBe(false);
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+  });
+
+  it("blocks edits from project open until recoveryRead completes", async () => {
+    const snapshot = makeSnapshot();
+    const client = api(snapshot);
+    let resolveRead!: (result: RecoveryReadResult | null) => void;
+    client.recoveryRead = vi.fn(
+      () =>
+        new Promise<RecoveryReadResult | null>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    const store = createEditorStore(client);
+    const opening = store.getState().openPath("demo");
+    await vi.waitFor(() => expect(store.getState().snapshot).not.toBeNull());
+    expect(store.getState().editingBlocked).toBe(true);
+    store.getState().renameScene("start", "Blocked during check");
+    store.getState().undo();
+    await expect(store.getState().save()).resolves.toBe(false);
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(client.projectSave).not.toHaveBeenCalled();
+
+    resolveRead(null);
+    await opening;
+    expect(store.getState().editingBlocked).toBe(false);
+    store.getState().renameScene("start", "After check");
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("After check");
+  });
+
+  it("unblocks editing when recoveryRead fails", async () => {
+    const snapshot = makeSnapshot();
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () => {
+      throw new Error("io error");
+    });
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(store.getState().editingBlocked).toBe(false);
+  });
+
+  it("passes disk conflict and other live instance flags to the prompt", async () => {
+    const snapshot = makeSnapshot();
+    const recoveredSnapshot = makeSnapshot();
+    recoveredSnapshot.project.scenes.start.title = "Recovered scene";
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () =>
+      recoveryFrom(recoveredSnapshot, {
+        disk_changed: true,
+        other_instance_alive: true,
+        other_instance_id: "other-instance-1234",
+        other_pid: 4321,
+      }),
+    );
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt).toMatchObject({
+      diskChanged: true,
+      otherInstanceAlive: true,
+      otherInstanceId: "other-instance-1234",
+      otherPid: 4321,
+    });
+  });
+
+  it("clears a recovery copy identical to disk without showing a prompt", async () => {
+    const snapshot = makeSnapshot();
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () => recoveryFrom(snapshot));
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(client.recoveryClear).toHaveBeenCalledTimes(1);
+  });
+});

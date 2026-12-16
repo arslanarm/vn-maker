@@ -63,6 +63,8 @@ export interface ProjectSnapshot {
   screens: Screens | null;
   assets: AssetEntry[];
   issues: Issue[];
+  /** Canonical hash of the disk snapshot this snapshot was opened/saved from. */
+  disk_hash?: string;
 }
 
 export interface AssetSource {
@@ -99,6 +101,37 @@ export interface ValidationReport {
   theme_issues: Issue[];
   screens_issues: Issue[];
   runtime_stuck: { scene: string; at: number } | null;
+}
+
+export interface RecoverySlices {
+  project: Project;
+  theme: Theme | null;
+  screens: Screens | null;
+}
+
+export interface RecoverySnapshot {
+  recovery_version: number;
+  project_path: string;
+  project_title: string;
+  saved_at_ms: number;
+  base_hash: string;
+  editor_instance_id: string;
+  pid: number | null;
+  snapshot: RecoverySlices;
+}
+
+export interface RecoveryWriteResult {
+  saved_at_ms: number;
+  base_hash: string;
+  editor_instance_id: string;
+}
+
+export interface RecoveryReadResult {
+  recovery: RecoverySnapshot;
+  disk_changed: boolean;
+  other_instance_alive: boolean;
+  other_instance_id?: string | null;
+  other_pid?: number | null;
 }
 
 export interface EditorInfo {
@@ -162,6 +195,9 @@ export interface EditorApi {
   projectOpen(path: string): Promise<ProjectSnapshot>;
   projectSave(req: { project: Project; theme: Theme | null; screens: Screens | null }): Promise<SaveResult>;
   projectReveal(): Promise<void>;
+  recoveryRead(): Promise<RecoveryReadResult | null>;
+  recoveryWrite(req: RecoverySlices): Promise<RecoveryWriteResult>;
+  recoveryClear(): Promise<void>;
   assetsList(): Promise<AssetEntry[]>;
   assetsImport(req: { kind: string; sources: AssetSource[] }): Promise<ImportReport>;
   animationImport(req: AnimationImportRequest): Promise<AnimationImportResult>;

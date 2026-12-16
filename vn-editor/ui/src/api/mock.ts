@@ -20,6 +20,10 @@ import type {
   EditorInfo,
   ProjectSnapshot,
   RecentProject,
+  RecoveryReadResult,
+  RecoverySlices,
+  RecoverySnapshot,
+  RecoveryWriteResult,
   SaveResult,
   Theme,
   ValidationReport,
@@ -33,6 +37,10 @@ import type {
 } from "./types";
 
 const DEMO_PATH = "demo";
+const RECOVERY_PREFIX = "vn-editor-recovery:";
+const DISK_OVERRIDE_PREFIX = "vn-editor-mock-disk:";
+const MAX_RECOVERY_BYTES = 2 * 1024 * 1024;
+const recoveryMemory = new Map<string, string>();
 let wasmReady: Promise<unknown> | null = null;
 let snapshot: ProjectSnapshot | null = null;
 let recent: RecentProject[] = [];
@@ -44,6 +52,95 @@ const previews = new Map<string, string>();
 const contents = new Map<string, number[]>();
 const animationMeta = new Map<string, AnimationInfo>();
 let savedScreens: string | null = null;
+let diskHash = "";
+let editorInstanceId = newInstanceId();
+
+function newInstanceId(): string {
+  const cryptoApi = globalThis.crypto as { randomUUID?: () => string } | undefined;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  return `mock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function storageGet(key: string): string | null {
+  try {
+    if (typeof localStorage !== "undefined") return localStorage.getItem(key);
+  } catch {
+    /* fall through to in-memory storage */
+  }
+  return recoveryMemory.get(key) ?? null;
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(key, value);
+      return;
+    }
+  } catch (error) {
+    throw { code: "io", message: errorMessageText(error) };
+  }
+  recoveryMemory.set(key, value);
+}
+
+function storageRemove(key: string): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(key);
+      return;
+    }
+  } catch {
+    /* ignore */
+  }
+  recoveryMemory.delete(key);
+}
+
+function errorMessageText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  return String(error);
+}
+
+function recoveryKey(path: string): string {
+  return `${RECOVERY_PREFIX}${path}`;
+}
+
+function diskOverrideKey(path: string): string {
+  return `${DISK_OVERRIDE_PREFIX}${path}`;
+}
+
+function fnv1a64Hex(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = (1n << 64n) - 1n;
+  for (const byte of bytes) {
+    hash ^= BigInt(byte);
+    hash = (hash * prime) & mask;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+function validHash(value: unknown): value is string {
+  return typeof value === "string" && /^fnv1a64:[0-9a-fA-F]{16}$/.test(value);
+}
+
+function validInstanceId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(value);
+}
+
+export function mockSnapshotHash(
+  project: Project,
+  theme: Theme | null,
+  screens: Screens | null,
+): string {
+  const payload = JSON.stringify({
+    files: projectFileList(project, theme, screens),
+    project,
+    theme,
+    screens: screensHaveContent(screens) ? screens : null,
+  });
+  return `fnv1a64:${fnv1a64Hex(payload)}`;
+}
 
 function fail(code: string, message: string): never {
   throw { code, message };
@@ -147,6 +244,7 @@ async function loadDemo(): Promise<ProjectSnapshot> {
     screens,
     assets,
     issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
+    disk_hash: mockSnapshotHash(project, theme, screens),
   };
 }
 
@@ -194,6 +292,7 @@ async function emptySnapshot(
     screens: null,
     assets: [],
     issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
+    disk_hash: mockSnapshotHash(project, theme, null),
   };
 }
 
@@ -234,8 +333,19 @@ export const mockApi: EditorApi = {
     recent = recent.filter((entry) => entry.path !== path);
   },
   async projectOpen(path) {
-    if (!snapshot) snapshot = await loadDemo();
     lastPath = path || DEMO_PATH;
+    const override = storageGet(diskOverrideKey(lastPath));
+    if (override) {
+      try {
+        const parsed = JSON.parse(override) as ProjectSnapshot;
+        if (parsed?.project) snapshot = parsed;
+      } catch {
+        storageRemove(diskOverrideKey(lastPath));
+      }
+    }
+    if (!snapshot) snapshot = await loadDemo();
+    diskHash = mockSnapshotHash(snapshot.project, snapshot.theme, snapshot.screens);
+    snapshot = { ...snapshot, disk_hash: diskHash };
     if (!recent.some((entry) => entry.path === DEMO_PATH)) {
       recent = [
         {
@@ -251,6 +361,8 @@ export const mockApi: EditorApi = {
   async projectCreate(req) {
     snapshot = await emptySnapshot(req.title, req.base_width, req.base_height);
     lastPath = slug(req.title);
+    diskHash = mockSnapshotHash(snapshot.project, snapshot.theme, snapshot.screens);
+    snapshot = { ...snapshot, disk_hash: diskHash };
     recent = [
       {
         path: lastPath,
@@ -278,17 +390,117 @@ export const mockApi: EditorApi = {
     }
     const removed: string[] = [];
     if (!hasScreens && snapshot.screens !== null) removed.push("screens.json");
+    diskHash = mockSnapshotHash(req.project, req.theme, req.screens);
     snapshot = {
       ...snapshot,
       project: req.project,
       theme: req.theme,
       screens: req.screens,
       issues: snapshot.issues,
+      disk_hash: diskHash,
     };
+    if (lastPath) {
+      storageRemove(recoveryKey(lastPath));
+      const overrideKey = diskOverrideKey(lastPath);
+      if (storageGet(overrideKey) !== null) {
+        storageSet(overrideKey, JSON.stringify({ ...snapshot, assets: [], issues: [] }));
+      }
+    }
     return {
       written: projectFileList(req.project, req.theme, req.screens),
       removed,
     } satisfies SaveResult;
+  },
+  async recoveryRead() {
+    if (!lastPath || !snapshot) return null;
+    const key = recoveryKey(lastPath);
+    const raw = storageGet(key);
+    if (raw === null) return null;
+    if (new TextEncoder().encode(raw).length > MAX_RECOVERY_BYTES) {
+      storageRemove(key);
+      return null;
+    }
+    let parsed: (RecoverySnapshot & { live_instance?: boolean }) | null = null;
+    try {
+      parsed = JSON.parse(raw) as RecoverySnapshot & { live_instance?: boolean };
+    } catch {
+      storageRemove(key);
+      return null;
+    }
+    if (
+      !parsed ||
+      parsed.recovery_version !== 1 ||
+      parsed.project_path !== lastPath ||
+      typeof parsed.project_title !== "string" ||
+      typeof parsed.saved_at_ms !== "number" ||
+      !validHash(parsed.base_hash) ||
+      !validInstanceId(parsed.editor_instance_id) ||
+      !parsed.snapshot ||
+      typeof parsed.snapshot.project !== "object" ||
+      parsed.snapshot.project === null ||
+      parsed.project_title !== parsed.snapshot.project.meta.title
+    ) {
+      storageRemove(key);
+      return null;
+    }
+    const pid = typeof parsed.pid === "number" ? parsed.pid : null;
+    const sameInstance = parsed.editor_instance_id === editorInstanceId;
+    const otherAlive = !sameInstance && parsed.live_instance === true;
+    const result: RecoveryReadResult = {
+      recovery: {
+        recovery_version: parsed.recovery_version,
+        project_path: parsed.project_path,
+        project_title: parsed.project_title,
+        saved_at_ms: parsed.saved_at_ms,
+        base_hash: parsed.base_hash,
+        editor_instance_id: parsed.editor_instance_id,
+        pid,
+        snapshot: parsed.snapshot,
+      },
+      disk_changed: parsed.base_hash !== diskHash,
+      other_instance_alive: otherAlive,
+      ...(otherAlive
+        ? { other_instance_id: parsed.editor_instance_id, other_pid: pid }
+        : {}),
+    };
+    return result;
+  },
+  async recoveryWrite(req: RecoverySlices) {
+    if (!lastPath || !snapshot) fail("not_found", t("error.openFirst"));
+    const recovery: RecoverySnapshot = {
+      recovery_version: 1,
+      project_path: lastPath,
+      project_title: req.project.meta.title,
+      saved_at_ms: Date.now(),
+      base_hash: diskHash,
+      editor_instance_id: editorInstanceId,
+      pid: null,
+      snapshot: {
+        project: req.project,
+        theme: req.theme,
+        screens: req.screens,
+      },
+    };
+    const text = JSON.stringify(recovery, null, 2) + "\n";
+    if (new TextEncoder().encode(text).length > MAX_RECOVERY_BYTES) {
+      fail("too_large", t("recovery.tooLarge"));
+    }
+    try {
+      storageSet(recoveryKey(lastPath), text);
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? "io";
+      if (code === "too_large") fail("too_large", t("recovery.tooLarge"));
+      fail("io", t("recovery.writeFailed"));
+    }
+    return {
+      saved_at_ms: recovery.saved_at_ms,
+      base_hash: recovery.base_hash,
+      editor_instance_id: recovery.editor_instance_id,
+    };
+  },
+  async recoveryClear() {
+    if (!lastPath) return;
+    storageRemove(recoveryKey(lastPath));
   },
   async projectReveal() {
     /* no filesystem in the browser mock */
@@ -749,20 +961,97 @@ export const mockApi: EditorApi = {
 
 /// Test hook: install a snapshot without fetching the demo or starting wasm.
 export function seedMock(value: ProjectSnapshot | null) {
-  snapshot = value;
+  if (!value) {
+    snapshot = null;
+    diskHash = "";
+    return;
+  }
+  diskHash = mockSnapshotHash(value.project, value.theme, value.screens);
+  snapshot = { ...value, disk_hash: diskHash };
 }
 
 /// Test hook: reset the in-memory mock state between vitest cases.
 export function resetMock() {
+  const previousPath = lastPath;
   snapshot = null;
   recent = [];
   lastPath = null;
   creditsPaths = [];
   savedProject = null;
   savedScreens = null;
+  diskHash = "";
+  editorInstanceId = newInstanceId();
   previews.clear();
   contents.clear();
   animationMeta.clear();
+  recoveryMemory.clear();
+  try {
+    if (typeof localStorage !== "undefined") {
+      const keys: string[] = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key?.startsWith(RECOVERY_PREFIX) || key?.startsWith(DISK_OVERRIDE_PREFIX)) {
+          keys.push(key);
+        }
+      }
+      for (const key of keys) localStorage.removeItem(key);
+      if (previousPath) localStorage.removeItem(recoveryKey(previousPath));
+    }
+  } catch {
+    /* no persistent storage in this environment */
+  }
+}
+
+/// Test hook: simulate an external edit to the disk snapshot without touching
+/// the recovery copy (persisted so a page reload still sees the newer disk).
+export function mockSimulateDiskEdit(title = "Changed outside the editor") {
+  if (!snapshot || !lastPath) return;
+  const project = {
+    ...snapshot.project,
+    meta: { ...snapshot.project.meta, title },
+  };
+  diskHash = mockSnapshotHash(project, snapshot.theme, snapshot.screens);
+  snapshot = { ...snapshot, project, disk_hash: diskHash };
+  savedProject = project;
+  storageSet(
+    diskOverrideKey(lastPath),
+    JSON.stringify({ ...snapshot, assets: [], issues: [] }),
+  );
+}
+
+/// Test hook: mark the stored recovery as belonging to another editor window.
+export function mockMarkRecoveryOtherInstance(live: boolean, pid = 4321) {
+  if (!lastPath) return;
+  const key = recoveryKey(lastPath);
+  const raw = storageGet(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw) as RecoverySnapshot & { live_instance?: boolean };
+    parsed.editor_instance_id = "other-instance-4321";
+    parsed.pid = live ? pid : null;
+    parsed.live_instance = live;
+    storageSet(key, JSON.stringify(parsed, null, 2) + "\n");
+  } catch {
+    /* ignore malformed fixtures */
+  }
+}
+
+export function mockDiskHash(): string {
+  return diskHash;
+}
+
+if (typeof window !== "undefined") {
+  (
+    window as unknown as {
+      __VN_EDITOR_MOCK__?: {
+        simulateDiskEdit: (title?: string) => void;
+        markRecoveryOtherInstance: (live: boolean, pid?: number) => void;
+      };
+    }
+  ).__VN_EDITOR_MOCK__ = {
+    simulateDiskEdit: mockSimulateDiskEdit,
+    markRecoveryOtherInstance: mockMarkRecoveryOtherInstance,
+  };
 }
 
 export function mockSavedProject(): Project | null {
