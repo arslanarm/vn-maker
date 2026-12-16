@@ -64,7 +64,7 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
   const tabs = page.locator(".problems-tabs");
   await expect(tabs.getByRole("button", { name: /^Screens/ })).toContainText("1");
-  const issue = page.locator(".issue-row", { hasText: "assets/audio/missing.ogg" });
+  const issue = page.locator(".issue-row", { hasText: "used by Screens is missing" });
   await expect(issue).toBeVisible();
   await expect(issue.locator(".issue-source")).toHaveText("Screens");
   await expectProblemRowGeometry(issue);
@@ -90,7 +90,7 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
     });
     return theme;
   });
-  const themeIssue = page.locator(".issue-row", { hasText: "missing_theme.png" });
+  const themeIssue = page.locator(".issue-row", { hasText: "theme image or sound is missing" });
   await expect(themeIssue).toBeVisible();
   await expect(themeIssue.locator(".issue-source")).toHaveText("Theme");
   await expectProblemRowGeometry(themeIssue);

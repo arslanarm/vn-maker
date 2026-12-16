@@ -25,7 +25,7 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   await expect(group.locator('[data-option-setting="skip.unread"]')).toBeVisible();
   await group.getByRole("button", { name: "Remove: skip.unread" }).click();
   await expect(
-    options.locator(".theme-issue").filter({ hasText: /omits built-in setting/ }).filter({ hasText: "skip.unread" }),
+    options.locator(".theme-issue").filter({ hasText: /omits the built-in setting/ }).filter({ hasText: "skip.unread" }),
   ).toBeVisible();
   await expect(frame).toHaveAttribute("src", /screen=settings/);
 
@@ -124,7 +124,7 @@ test("Screens Design: player font choices show validation issues and cap at 3", 
   // A custom font file without a licence is reported inline by the validator.
   const first = choices.locator('[data-theme-path="fonts.player_choices.0"]');
   await first.locator("select").first().selectOption({ index: 1 });
-  await expect(first.locator(".theme-issue", { hasText: "required for a custom font choice" })).toBeVisible();
+  await expect(first.locator(".theme-issue", { hasText: "missing its licence file" })).toBeVisible();
   await choices.locator('[data-design-action="reset-player-choices"]').click();
   await expect(choices.locator('[data-theme-path="fonts.player_choices.0"]')).toHaveCount(0);
 });
@@ -139,14 +139,14 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   const inline = page.locator('[data-theme-issues="screen.base_width"]');
   await expect(inline).toContainText("between 640 and 3840");
   await expect(inline).toContainText("now 100");
-  await expect(inline).toContainText("neither 16:9 nor 4:3");
+  await expect(inline).toContainText("isn’t 16:9 or 4:3");
   await expect(inline).not.toContainText("«»");
 
   await page.getByRole("button", { name: /Problems/ }).click();
   const problems = page.locator(".problems");
   await expect(problems).toContainText("between 640 and 3840");
   await expect(problems).toContainText("now 100");
-  await expect(problems).toContainText("neither 16:9 nor 4:3");
+  await expect(problems).toContainText("isn’t 16:9 or 4:3");
   await expect(problems).not.toContainText("«»");
 
   await page.locator('[data-testid="language-switch"]').selectOption("ru");

@@ -30,7 +30,7 @@ test("problems: filter tabs and jump-to-scene", async ({ page }) => {
   await expect(tabs.getByRole("button", { name: /^Theme/ })).toBeVisible();
   await expect(tabs.getByRole("button", { name: /^Runtime/ })).toBeVisible();
 
-  const unreachable = page.locator(".issue-row", { hasText: /cannot be reached/i }).first();
+  const unreachable = page.locator(".issue-row", { hasText: /be reached from the start/i }).first();
   await expect(unreachable).toBeVisible();
   await unreachable.click();
 
@@ -83,24 +83,32 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
         step: 3,
         field: "text",
         message: "Step field test",
+        params: { variable: "flag" },
+        target: { kind: "story_field", sceneId: "rooftop", stepIndex: 3, field: "text" },
       },
       {
         severity: "error",
         kind: "theme_value",
+        reason: "color",
         scene: null,
         step: null,
         field: "dialogue.box.color",
         message: "Theme colour test",
+        params: { field: "dialogue.box.color", value: "red", allowed: "#rgb or #rrggbb" },
+        target: { kind: "theme_field", path: "dialogue.box.color" },
       },
     ]);
     store.getState().setRuntimeIssues([
       {
         severity: "warning",
         kind: "cycle",
+        reason: "runtime_stuck",
         scene: "talk",
         step: null,
         field: "runtime",
         message: "Runtime stuck test",
+        params: { scene: "talk", scene_title: "Talking with Anna" },
+        target: { kind: "story_scene", sceneId: "talk" },
       },
     ]);
   });
@@ -111,7 +119,7 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   await expect(tabs.getByRole("button", { name: /^Runtime/ })).toContainText("1");
 
   // Jump to the step's text field.
-  await page.locator(".issue-row", { hasText: "Step field test" }).click();
+  await page.locator(".issue-row", { hasText: "condition uses variable" }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");
   await expect
     .poll(() =>
@@ -123,13 +131,13 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
 
   // Theme issue opens the Theme tab.
   await page.getByRole("button", { name: /Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "Theme colour test" }).click();
+  await page.locator(".issue-row", { hasText: "colour “red” isn’t valid" }).click();
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
 
   // Runtime issue is listed on its own tab and jumps to its scene.
   await page.getByRole("button", { name: /Problems/ }).click();
   await tabs.getByRole("button", { name: /^Runtime/ }).click();
-  await page.locator(".issue-row", { hasText: "Runtime stuck test" }).click();
+  await page.locator(".issue-row", { hasText: "got stuck in scene" }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
@@ -331,8 +339,7 @@ test("jump and choice target errors focus their target selects", async ({ page }
 
   await page.getByRole("button", { name: /Problems/ }).click();
   const jumpIssue = page
-    .locator(".issue-row", { hasText: /jumps to "missing"/ })
-    .filter({ hasNotText: "choice" })
+    .locator('.issue-row[title$="· to"]', { hasText: /missing scene “missing”/ })
     .first();
   await expect(jumpIssue).toBeVisible();
   await jumpIssue.click();
@@ -340,7 +347,7 @@ test("jump and choice target errors focus their target selects", async ({ page }
 
   await page.getByRole("button", { name: /Problems/ }).click();
   const choiceIssue = page
-    .locator(".issue-row", { hasText: /choice jumps to "missing"/ })
+    .locator('.issue-row[title$="· options[0].then.goto"]', { hasText: /missing scene “missing”/ })
     .first();
   await expect(choiceIssue).toBeVisible();
   await choiceIssue.click();

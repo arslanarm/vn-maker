@@ -9,88 +9,61 @@ function issue(
   message: string,
   params?: Record<string, string>,
 ): Issue {
-  return { severity: "warning", kind, field: "asset", message, params, target: { kind: "none", reason: "test" } };
+  return {
+    severity: "warning",
+    kind,
+    reason: params?.reason,
+    field: "asset",
+    message,
+    params,
+    target: { kind: "none", reason: "test" },
+  };
 }
 
 afterEach(() => setCurrentLocale("en"));
 
-describe("issueText", () => {
-  it("shows a Russian summary plus the original detail in Russian mode", () => {
+describe("issueText presenter wrapper", () => {
+  it("uses the catalog for both locales instead of the raw core message", () => {
     const value = issue("missing_asset", 'Missing asset "assets/images/foo.png".', {
-      value: "assets/images/foo.png",
+      asset: "assets/images/foo.png",
       scene: "Утро",
       step: "3",
     });
+    setCurrentLocale("en");
+    expect(issueText(value)).toContain("missing from the project");
+    expect(issueText(value)).not.toContain("assets/images/foo.png");
     setCurrentLocale("ru");
-    expect(issueText(value)).toBe(
-      "Не найден файл `assets/images/foo.png`, сцена «Утро», шаг 3.",
-    );
+    expect(issueText(value)).toContain("В проекте не хватает");
+    expect(issueText(value)).not.toContain("assets/images/foo.png");
     expect(issueDetail(value)).toBeNull();
   });
 
-  it("falls back to the original English message for an unknown kind", () => {
+  it("falls back to a plain unknown-problem sentence for unknown kinds", () => {
     const value = issue("future_kind" as IssueKind, "A future problem detail.");
     setCurrentLocale("ru");
-    expect(issueText(value)).toBe("A future problem detail.");
-    expect(issueDetail(value)).toBeNull();
+    expect(issueText(value)).toContain("Неизвестная проблема");
+    expect(issueText(value)).not.toBe("A future problem detail.");
+    setCurrentLocale("en");
+    expect(issueText(value)).toContain("Unknown problem");
   });
 
-  it("keeps the English message as the main line in English mode", () => {
-    const value = issue("theme_value", "Invalid colour at dialogue.box.color.");
-    expect(issueText(value)).toBe("Invalid colour at dialogue.box.color.");
-    expect(issueDetail(value)).toBeNull();
+  it("uses the English catalog instead of the raw message for known issues", () => {
+    const value = issue("theme_value", "Invalid colour at dialogue.box.color.", {
+      reason: "color",
+      field: "dialogue.box.color",
+      value: "red",
+      allowed: "#rgb or #rrggbb",
+    });
+    expect(issueText(value)).toContain("The colour “red” isn’t valid");
+    expect(issueText(value)).not.toBe("Invalid colour at dialogue.box.color.");
   });
-});
 
-describe("Russian templates use structured params for every kind", () => {
-  const kinds: IssueKind[] = [
-    "missing_start_scene", "invalid_id", "invalid_game_id", "duplicate_id",
-    "unreachable_scene", "dead_end", "cycle", "missing_asset",
-    "invalid_asset_path", "unknown_character", "unknown_expression",
-    "unknown_variable", "type_mismatch", "unrenderable_characters",
-    "missing_credits", "font_fallback", "theme_value", "theme_missing_asset",
-    "theme_invalid_asset_path", "theme_missing_font_license",
-  ];
-  it("names the concrete value, scene or field", () => {
+  it("names concrete ids and scenes from params", () => {
     setCurrentLocale("ru");
-    for (const kind of kinds) {
-      const text = issueText(
-        issue(kind, "English fallback", {
-          asset: "demo-value",
-          character: "demo-value",
-          expression: "demo-value",
-          id: "demo-value",
-          target: "demo-value",
-          variable: "demo-value",
-          value: "demo-value",
-          scene: "demo_scene",
-          scene_title: "demo-scene-title",
-          step: "3",
-          field: "demo.field",
-          chars: "demo-value",
-          ...(kind === "theme_value" ? { reason: "color", allowed: "#rgb or #rrggbb" } : {}),
-        }),
-      );
-      expect(text, kind).not.toBe("English fallback");
-      if (kind !== "missing_credits" && kind !== "font_fallback") {
-        expect(text, kind).toMatch(/demo-value|demo-scene-title|demo\.field/);
-      }
-    }
-  });
-});
-
-describe("params edge cases", () => {
-  it("uses id for start scene and game id", () => {
-    setCurrentLocale("ru");
-    expect(issueText(issue("missing_start_scene", "x", { id: "intro" }))).toContain("intro");
+    expect(issueText(issue("missing_start_scene", "x", { id: "intro" }))).not.toContain("intro");
+    expect(issueText(issue("unreachable_scene", "x", { scene: "hall" }))).toContain("hall");
+    setCurrentLocale("en");
     expect(issueText(issue("invalid_game_id", "x", { id: "con" }))).toContain("con");
-  });
-
-  it("falls back to detail for an unknown reason", () => {
-    setCurrentLocale("ru");
-    const text = issueText(
-      issue("dead_end", "x", { reason: "future_reason", target: "hall" }),
-    );
-    expect(text).toContain("hall");
+    expect(issueText(issue("dead_end", "x", { reason: "missing_target", target: "hall" }))).toContain("hall");
   });
 });

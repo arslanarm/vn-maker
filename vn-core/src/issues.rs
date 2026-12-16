@@ -442,6 +442,12 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         "rich_text_unknown_tag",
         FixTargetKind::StoryField,
     ),
+    IssueCodeSpec::reason(
+        IssueKind::RichTextUnknownTag,
+        "rich_text_unknown_tag.unknown_tag",
+        "unknown_tag",
+        FixTargetKind::StoryField,
+    ),
     IssueCodeSpec::kind(
         IssueKind::RichTextBadValue,
         "rich_text_bad_value",
