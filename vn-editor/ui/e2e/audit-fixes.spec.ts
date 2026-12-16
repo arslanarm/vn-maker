@@ -149,3 +149,43 @@ test("ru: asset rename block and expression usage texts are translated", async (
   await expect(warning).toContainText("Титульный экран › Фон › Картинка");
   await expect(warning).not.toContainText("title.background");
 });
+
+test("v8 Show step: Y and Size edit without rewriting x/Position and survive save → reopen", async ({ page }) => {
+  await openDemo(page);
+  const steps = page.locator(".steps li button.step");
+  await steps.nth(2).click(); // Rooftop: background, music, show
+  const y = page.getByLabel("Vertical position (0..3)", { exact: true });
+  const size = page.getByLabel("Size (10–400%)", { exact: true });
+  const position = page.locator('select[data-issue-field="position"]');
+  await expect(y).toBeVisible();
+  await expect(size).toBeVisible();
+  await expect(position).toHaveValue("center");
+  const yBox = await y.boundingBox();
+  const sizeBox = await size.boundingBox();
+  if (!yBox || !sizeBox) throw new Error("Show placement fields have no box");
+  expect(yBox.x + yBox.width).toBeLessThanOrEqual(sizeBox.x + 1);
+  await expect(y).toHaveValue("0.92");
+  await expect(size).toHaveValue("100");
+
+  await y.fill("1.25");
+  await size.fill("150");
+  await expect(position).toHaveValue("center");
+  const stepState = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.project.scenes.rooftop.steps[2];
+    });
+  expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
+  expect((await stepState()).scale).toBe(1.5);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await page.getByRole("button", { name: /Hallway/ }).click();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".steps li button.step").nth(2).click();
+  await expect(page.locator('select[data-issue-field="position"]')).toHaveValue("center");
+  await expect(page.getByLabel("Vertical position (0..3)", { exact: true })).toHaveValue("1.25");
+  await expect(page.getByLabel("Size (10–400%)", { exact: true })).toHaveValue("150");
+  expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
+  expect((await stepState()).scale).toBe(1.5);
+});

@@ -39,6 +39,14 @@ import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import {
+  SPRITE_SCALE_MAX,
+  SPRITE_SCALE_MIN,
+  SPRITE_Y_MAX,
+  SPRITE_Y_MIN,
+  spritePercentToScale,
+  spriteScaleToPercent,
+} from "../scene/spriteLimits";
+import {
   COMPARE_OPS,
   EXIT_TYPES,
   STEP_TYPES,
@@ -57,6 +65,8 @@ import {
   positionMode,
   positionX,
   positionY,
+  showPositionForPreset,
+  withShowPositionY,
   showStepWith,
   reorderItems,
   sceneIssueCount,
@@ -1148,6 +1158,138 @@ function HotspotEditor({
   );
 }
 
+function ShowPlacementFields({
+  step,
+  onChange,
+}: {
+  step: Extract<Step, { type: "show" }>;
+  onChange: (patch: Partial<Extract<Step, { type: "show" }>>) => void;
+}) {
+  const yLabel = t("scene.positionY", { min: SPRITE_Y_MIN, max: SPRITE_Y_MAX });
+  const sizeLabel = t("scene.scale", {
+    min: spriteScaleToPercent(SPRITE_SCALE_MIN),
+    max: spriteScaleToPercent(SPRITE_SCALE_MAX),
+  });
+  const formatY = (value: number) => String(Number(value.toFixed(3)));
+  const formatSize = (scale: number | undefined) => String(spriteScaleToPercent(scale));
+  const [yText, setYText] = useState(() => formatY(positionY(step.position)));
+  const [sizeText, setSizeText] = useState(() => formatSize(step.scale));
+  const yRef = useRef<HTMLInputElement>(null);
+  const sizeRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (document.activeElement !== yRef.current) setYText(formatY(positionY(step.position)));
+  }, [step.position]);
+  useEffect(() => {
+    if (document.activeElement !== sizeRef.current) setSizeText(formatSize(step.scale));
+  }, [step.scale]);
+
+  function changeY(raw: string) {
+    setYText(raw);
+    if (raw.trim() === "") return;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    onChange({ position: withShowPositionY(step.position, value) });
+  }
+
+  function changeSize(raw: string) {
+    setSizeText(raw);
+    if (raw.trim() === "") return;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    onChange({ scale: spritePercentToScale(value) });
+  }
+
+  const mode = positionMode(step.position);
+  return (
+    <>
+      <label>
+        {t("scene.position")}
+        <select
+          data-issue-field="position"
+          value={mode}
+          onChange={(event) => {
+            const value = event.target.value;
+            onChange({
+              position:
+                value === "left" || value === "center" || value === "right"
+                  ? showPositionForPreset(value, positionY(step.position))
+                  : customPosition(positionX(step.position), positionY(step.position)),
+            });
+          }}
+        >
+          <option value="left">{t("scene.left")}</option>
+          <option value="center">{t("scene.center")}</option>
+          <option value="right">{t("scene.right")}</option>
+          <option value="custom">{t("scene.custom")}</option>
+        </select>
+      </label>
+      {mode === "custom" && (
+        <div className="step-custom-x">
+          <input
+            aria-label={t("scene.customPosition")}
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={positionX(step.position)}
+            onChange={(event) =>
+              onChange({
+                position: customPosition(Number(event.target.value), positionY(step.position)),
+              })
+            }
+          />
+          <input
+            aria-label={t("scene.customPositionValue")}
+            type="number"
+            min={0}
+            max={1}
+            step={0.01}
+            value={positionX(step.position)}
+            onChange={(event) =>
+              onChange({
+                position: customPosition(Number(event.target.value), positionY(step.position)),
+              })
+            }
+          />
+        </div>
+      )}
+      <div className="step-pair">
+        <label className="theme-axis">
+          <span>{yLabel}</span>
+          <input
+            ref={yRef}
+            aria-label={yLabel}
+            type="number"
+            inputMode="decimal"
+            min={SPRITE_Y_MIN}
+            max={SPRITE_Y_MAX}
+            step={0.01}
+            value={yText}
+            onChange={(event) => changeY(event.target.value)}
+            onBlur={() => setYText(formatY(positionY(step.position)))}
+          />
+        </label>
+        <label className="theme-axis">
+          <span>{sizeLabel}</span>
+          <input
+            ref={sizeRef}
+            aria-label={sizeLabel}
+            type="number"
+            inputMode="decimal"
+            min={spriteScaleToPercent(SPRITE_SCALE_MIN)}
+            max={spriteScaleToPercent(SPRITE_SCALE_MAX)}
+            step={5}
+            value={sizeText}
+            onChange={(event) => changeSize(event.target.value)}
+            onBlur={() => setSizeText(formatSize(step.scale))}
+          />
+        </label>
+      </div>
+    </>
+  );
+}
+
 interface StepFormProps {
   project: Project;
   scene: Scene;
@@ -1253,100 +1395,7 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             value={step.expression}
             onChange={(expression) => updateShow({ expression })}
           />
-          <label>
-            {t("scene.position")}
-            <select
-              data-issue-field="position"
-              value={positionMode(step.position)}
-              onChange={(event) => {
-                const value = event.target.value;
-                updateShow({
-                  position:
-                    value === "left" || value === "center" || value === "right"
-                      ? value
-                      : customPosition(positionX(step.position), positionY(step.position)),
-                });
-              }}
-            >
-              <option value="left">{t("scene.left")}</option>
-              <option value="center">{t("scene.center")}</option>
-              <option value="right">{t("scene.right")}</option>
-              <option value="custom">{t("scene.custom")}</option>
-            </select>
-          </label>
-          {positionMode(step.position) === "custom" && (
-            <div className="condition-row">
-              <input
-                aria-label={t("scene.customPosition")}
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={positionX(step.position)}
-                onChange={(event) =>
-                  updateShow({
-                    position: customPosition(
-                      Number(event.target.value),
-                      positionY(step.position),
-                    ),
-                  })
-                }
-              />
-              <input
-                aria-label={t("scene.customPositionValue")}
-                type="number"
-                min={0}
-                max={1}
-                step={0.01}
-                value={positionX(step.position)}
-                onChange={(event) =>
-                  updateShow({
-                    position: customPosition(
-                      Number(event.target.value),
-                      positionY(step.position),
-                    ),
-                  })
-                }
-              />
-            </div>
-          )}
-          <div className="condition-row">
-            <label className="theme-axis">
-              <span>{t("scene.positionY")}</span>
-              <input
-                aria-label={t("scene.positionY")}
-                type="number"
-                min={0}
-                max={3}
-                step={0.01}
-                value={positionY(step.position)}
-                onChange={(event) =>
-                  updateShow({
-                    position: {
-                      x: positionX(step.position),
-                      y: Math.min(3, Math.max(0, Number(event.target.value) || 0)),
-                    },
-                  })
-                }
-              />
-            </label>
-            <label className="theme-axis">
-              <span>{t("scene.scale")}</span>
-              <input
-                aria-label={t("scene.scale")}
-                type="number"
-                min={0.1}
-                max={4}
-                step={0.05}
-                value={Number(step.scale ?? 1)}
-                onChange={(event) =>
-                  updateShow({
-                    scale: Math.min(4, Math.max(0.1, Number(event.target.value) || 1)),
-                  })
-                }
-              />
-            </label>
-          </div>
+          <ShowPlacementFields step={step} onChange={updateShow} />
           <TransitionPatchEditor
             value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
             inherited={inheritedShow}

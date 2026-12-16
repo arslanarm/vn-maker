@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { SPRITE_DEFAULT_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN, spritePercentToScale } from "./spriteLimits";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
@@ -15,6 +17,8 @@ import {
   customPosition,
   positionY,
   showStepWith,
+  showPositionForPreset,
+  withShowPositionY,
   paginationEstimate,
   positionMode,
   positionX,
@@ -255,5 +259,43 @@ describe("scene model", () => {
     expect(stepSummary(step.steps[0])).toBe("? 2 options");
     const withChoice: Project = { ...project, scenes: { ...project.scenes, start: step } };
     expect(sceneReferences(withChoice, "next")).toContain("Start → step 1, option 2");
+  });
+});
+
+describe("v8 sprite placement semantics", () => {
+  it("edits y without rewriting x or flipping a preset to Custom", () => {
+    expect(positionMode("center")).toBe("center");
+    const shown = withShowPositionY("center", 1.25);
+    expect(shown).toEqual({ x: 0.5, y: 1.25 });
+    expect(positionMode(shown)).toBe("center");
+    expect(positionX(shown)).toBe(0.5);
+    expect(positionY(shown)).toBe(1.25);
+    expect(withShowPositionY(shown, 0.92)).toEqual({ x: 0.5 });
+    expect(withShowPositionY("left", 0.92)).toBe("left");
+    expect(withShowPositionY("right", 2.5)).toEqual({ x: 0.82, y: 2.5 });
+    expect(withShowPositionY({ x: 0.35, y: 1.4 }, 1.5)).toEqual({ x: 0.35, y: 1.5 });
+    expect(positionMode({ x: 0.35, y: 1.4 })).toBe("custom");
+    expect(showPositionForPreset("left", 1.25)).toEqual({ x: 0.18, y: 1.25 });
+    expect(showPositionForPreset("center", 0.92)).toBe("center");
+  });
+
+  it("clamps y and converts size percent to the stored 0.1..4 scale", () => {
+    expect(withShowPositionY("center", 9)).toEqual({ x: 0.5, y: SPRITE_Y_MAX });
+    expect(withShowPositionY("center", -1)).toEqual({ x: 0.5, y: SPRITE_Y_MIN });
+    expect(spritePercentToScale(150)).toBeCloseTo(1.5);
+    expect(spritePercentToScale(10)).toBe(SPRITE_SCALE_MIN);
+    expect(spritePercentToScale(400)).toBe(SPRITE_SCALE_MAX);
+    expect(spritePercentToScale(900)).toBe(SPRITE_SCALE_MAX);
+    expect(spritePercentToScale(1)).toBe(SPRITE_SCALE_MIN);
+  });
+
+  it("keeps sprite limits in sync with vn-core/src/model.rs", () => {
+    const source = readFileSync(new URL("../../../../vn-core/src/model.rs", import.meta.url), "utf8");
+    const number = (name: string) => Number(new RegExp(`pub const ${name}: f64 = ([0-9.]+);`).exec(source)?.[1]);
+    expect(SPRITE_Y_MIN).toBe(number("SPRITE_Y_MIN"));
+    expect(SPRITE_Y_MAX).toBe(number("SPRITE_Y_MAX"));
+    expect(SPRITE_DEFAULT_Y).toBe(number("DEFAULT_SPRITE_Y"));
+    expect(SPRITE_SCALE_MIN).toBe(number("SPRITE_SCALE_MIN"));
+    expect(SPRITE_SCALE_MAX).toBe(number("SPRITE_SCALE_MAX"));
   });
 });
