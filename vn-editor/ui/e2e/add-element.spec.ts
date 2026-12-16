@@ -147,3 +147,146 @@ test("a new achievement opens straight at its condition and shows the unlocks_im
   expect(state.visualEditMode).toBe(true);
   expect(state.requestedThemeField).toBeNull();
 });
+
+function screensDetails(page: Page): Promise<{
+  help: Array<{ rows: number }>;
+  credits: Array<{ sections: number }>;
+}> {
+  return page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: {
+        getState: () => {
+          snapshot: {
+            screens: {
+              help?: Array<{ rows?: unknown[] }>;
+              credits?: Array<{ sections?: unknown[] }>;
+            } | null;
+          };
+        };
+      };
+    }).__VN_EDITOR_STORE__;
+    const screens = store.getState().snapshot.screens;
+    return {
+      help: (screens?.help ?? []).map((section) => ({ rows: section.rows?.length ?? 0 })),
+      credits: (screens?.credits ?? []).map((page) => ({ sections: page.sections?.length ?? 0 })),
+    };
+  });
+}
+
+test("already-visible title and quick buttons are marked and choosing one shows the already-shown notice", async ({ page }) => {
+  await openScreens(page);
+
+  const titleSelect = page.getByTestId("palette-action-title_button");
+  const newGame = titleSelect.locator('option[value="new_game"]');
+  await expect(newGame).toBeDisabled();
+  await expect(newGame).toContainText("already shown");
+  await expect(newGame).toHaveAttribute("title", /already shown/);
+
+  const beforeTitle = await snapshotJson(page);
+  await page.getByTestId("palette-add-title_button").click();
+  await expect.poll(() => selectedId(page)).toBe("title.button.new_game");
+  await expect(page.getByRole("status")).toContainText("This button is already shown");
+  expect(await snapshotJson(page)).toBe(beforeTitle);
+  await page.getByRole("status").getByRole("button", { name: "Dismiss" }).click();
+
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => PaletteState } })
+      .__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = state.snapshot.theme as {
+      quick_bar?: { buttons?: Array<{ action: string; label: string | null; show: boolean }> };
+    };
+    state.updateTheme({
+      ...(theme as Record<string, unknown>),
+      quick_bar: {
+        ...(theme.quick_bar ?? {}),
+        buttons: [
+          "back",
+          "backlog",
+          "skip",
+          "auto",
+          "save",
+          "load",
+          "quicksave",
+          "quickload",
+          "settings",
+          "show_hotspots",
+          "hint",
+        ].map((action) => ({ action, label: null, show: true })),
+      },
+    });
+  });
+  await chooseScreen(page, "game");
+  const quickSelect = page.getByTestId("palette-action-quick_button");
+  const backOption = quickSelect.locator('option[value="back"]');
+  const backlogOption = quickSelect.locator('option[value="backlog"]');
+  await expect(backOption).toBeDisabled();
+  await expect(backOption).toContainText("already shown");
+  await expect(backOption).toHaveAttribute("title", /already shown/);
+  await expect(backlogOption).toBeDisabled();
+  await expect(backlogOption).toContainText("already shown");
+
+  const beforeQuick = await snapshotJson(page);
+  await page.getByTestId("palette-add-quick_button").click();
+  await expect.poll(() => selectedId(page)).toBe("game.quick.button.back");
+  await expect(page.getByRole("status")).toContainText("This button is already shown");
+  expect(await snapshotJson(page)).toBe(beforeQuick);
+});
+
+test("help rows and credit blocks go into the focused form section or the preview-selected section", async ({ page }) => {
+  await openScreens(page);
+  await page.getByRole("button", { name: "Content", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  await chooseScreen(page, "help");
+
+  // Focused first help section: new row goes to help[0], not the last section.
+  await page.locator('[data-screens-field="help[0]"]').getByLabel("Tab title").focus();
+  const beforeHelp = await screensDetails(page);
+  await page.getByTestId("palette-add-help_row").click();
+  await expect.poll(async () => (await screensDetails(page)).help[0].rows).toBe(beforeHelp.help[0].rows + 1);
+  expect((await screensDetails(page)).help[1].rows).toBe(beforeHelp.help[1].rows);
+  await expect.poll(() => selectedId(page)).toBe("help.section.keys");
+  await expect(page.locator(`[data-screens-field="help[0].rows[${beforeHelp.help[0].rows}]"]`)).toHaveClass(/focused/);
+  await page.getByTestId("history-undo").click();
+  await expect.poll(async () => (await screensDetails(page)).help[0].rows).toBe(beforeHelp.help[0].rows);
+  expect((await screensDetails(page)).help[1].rows).toBe(beforeHelp.help[1].rows);
+
+  // Focused first credits page after adding a second one: new block goes to credits[0].
+  await chooseScreen(page, "extras");
+  await page.getByTestId("palette-add-credit_page").click();
+  await expect.poll(async () => (await screensDetails(page)).credits.length).toBe(2);
+  await page.locator('[data-screens-field="credits[0]"]').getByLabel("Page title").focus();
+  const beforeCredits = await screensDetails(page);
+  await page.getByTestId("palette-add-credit_block").click();
+  await expect.poll(async () => (await screensDetails(page)).credits[0].sections).toBe(
+    beforeCredits.credits[0].sections + 1,
+  );
+  expect((await screensDetails(page)).credits[1].sections).toBe(beforeCredits.credits[1].sections);
+  await page.getByTestId("history-undo").click();
+  await expect.poll(async () => (await screensDetails(page)).credits[0].sections).toBe(
+    beforeCredits.credits[0].sections,
+  );
+
+  // Preview-selected middle help section (after adding a third section): row goes to help[1].
+  await chooseScreen(page, "help");
+  await page.getByTestId("palette-add-help_section").click();
+  await expect.poll(async () => (await screensDetails(page)).help.length).toBe(3);
+  await page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string | null) => void } };
+    }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId("help.section.tips");
+  });
+  await expect.poll(() => selectedId(page)).toBe("help.section.tips");
+  await page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    active?.blur();
+  });
+  const beforePreview = await screensDetails(page);
+  await page.getByTestId("palette-add-help_row").click();
+  await expect.poll(async () => (await screensDetails(page)).help[1].rows).toBe(beforePreview.help[1].rows + 1);
+  const afterPreview = await screensDetails(page);
+  expect(afterPreview.help[0].rows).toBe(beforePreview.help[0].rows);
+  expect(afterPreview.help[2].rows).toBe(beforePreview.help[2].rows);
+  await expect.poll(() => selectedId(page)).toBe("help.section.tips");
+});
