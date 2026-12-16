@@ -538,7 +538,7 @@ export function StepPreview({
               iframeRef={visibleSlot === "a" ? frameA : frameB}
               frameVersion={`${visibleSlot}:${slotUrls[visibleSlot] ?? ""}:${stateAt?.scene ?? scene.id}:${step?.id ?? ""}`}
               screen="game"
-              state="still"
+              state="normal"
             />
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>

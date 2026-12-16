@@ -643,7 +643,7 @@
         if (params.get("visual_edit") !== "1") return;
         if (!window.parent || window.parent === window) return;
         const screen = params.get("screen") || "game";
-        const state = params.get("state") || (params.get("screen") ? "normal" : "still");
+        const state = params.get("state") || params.get("screen") || "normal";
         const revision = 1;
         const layout = {
           viewport: { w: 1280, h: 720 },

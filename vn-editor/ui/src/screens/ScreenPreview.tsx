@@ -139,7 +139,7 @@ export function ScreenPreview({
           iframeRef={frameRef}
           frameVersion={`${screen}:${gameState}:${url}`}
           screen={screen}
-          state={screen === "game" ? gameState : "normal"}
+          state={screen === "game" ? gameState : screen}
         />
       </div>
       <div className="muted" style={{ fontSize: 11 }}>{width}×{height}</div>
