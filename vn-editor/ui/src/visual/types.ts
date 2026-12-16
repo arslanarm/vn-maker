@@ -1,6 +1,5 @@
 export interface VisualField {
   path: string;
-  planned: boolean;
 }
 
 export interface VisualElementInfo {
