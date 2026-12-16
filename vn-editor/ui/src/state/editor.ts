@@ -72,6 +72,8 @@ export interface EditorState {
   requestedField: string | null;
   /// Field path in screens.json requested by a Problems click (Content form).
   requestedScreensField: string | null;
+  /// Theme field path requested by a Problems click (Design form).
+  requestedThemeField: string | null;
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
@@ -97,6 +99,7 @@ export interface EditorState {
   clearRequestedStep(): void;
   clearRequestedField(): void;
   clearRequestedScreensField(): void;
+  clearRequestedThemeField(): void;
   setRuntimeIssues(issues: Issue[]): void;
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
@@ -193,6 +196,7 @@ export function createEditorStore(api: EditorApi) {
     requestedStep: null,
     requestedField: null,
     requestedScreensField: null,
+    requestedThemeField: null,
     runtimeIssues: [],
     preview: null,
     previewEnded: false,
@@ -750,11 +754,16 @@ export function createEditorStore(api: EditorApi) {
         set({
           tab: "theme",
           requestedScreensField: issue.field || null,
+          requestedThemeField: null,
         });
         return;
       }
       if (issue.kind.startsWith("theme_")) {
-        set({ tab: "theme" });
+        set({
+          tab: "theme",
+          requestedThemeField: issue.field || null,
+          requestedScreensField: null,
+        });
         return;
       }
       if (issue.scene) {
@@ -778,6 +787,9 @@ export function createEditorStore(api: EditorApi) {
     },
     clearRequestedScreensField() {
       set({ requestedScreensField: null });
+    },
+    clearRequestedThemeField() {
+      set({ requestedThemeField: null });
     },
     setRuntimeIssues(issues) {
       set({ runtimeIssues: issues });

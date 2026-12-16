@@ -1,18 +1,11 @@
 import type { Issue } from "../gen/Issue";
 import { issueText } from "../problems/translate";
+import { matchesThemeField, themeIssuesForField } from "../theme/issueFields";
 
-export function matchesThemeField(issue: Issue, field: string): boolean {
-  return (
-    issue.field === field ||
-    issue.field.startsWith(`${field}.`) ||
-    issue.field.startsWith(`${field}[`)
-  );
-}
+export { matchesThemeField };
 
 export function ThemeIssues({ issues, field }: { issues: Issue[]; field: string }) {
-  const list = issues.filter(
-    (issue) => issue.kind.startsWith("theme_") && matchesThemeField(issue, field),
-  );
+  const list = themeIssuesForField(issues, field);
   if (list.length === 0) return null;
   return (
     <div className="theme-issues" data-theme-issues={field}>
