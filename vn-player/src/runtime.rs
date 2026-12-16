@@ -37,7 +37,10 @@ use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
 use crate::fullscreen::{self, FullscreenPlatform, FullscreenScreen};
 use crate::ingame::{self, DrawerState, QuickContext, StoryMode};
 use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
-use crate::layout::{AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_MARGIN};
+use crate::layout::{
+    dialogue_name_geometry, dialogue_name_max_text_w, fit_dialogue_name, AdvGeometry, Area,
+    DialogueGeometry, NameMetrics, UiLayout, BOX_MARGIN,
+};
 use crate::screenshot::{self, ScreenshotFlow};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
@@ -1010,6 +1013,14 @@ async fn run_loaded(
         {
             let (visual_screen, visual_state) =
                 visual_preview_context(preview_screen, &ui.story_screen);
+            let visual_layout = UiLayout::new(&theme, sw, sh);
+            let name_font = style_font(
+                &fonts,
+                theme.dialogue.name.text.font,
+                vn_core::theme::FontRole::Name,
+            );
+            let name_size = visual_layout.font_size(theme.dialogue.name.text.size);
+            let measure_name = |text: &str| measure_name_text(name_font, name_size, text);
             crate::visual_query::service_bridge(
                 &theme,
                 project,
@@ -1018,6 +1029,7 @@ async fn run_loaded(
                 &visual_state,
                 (sw, sh),
                 &mut visual_logo_cache,
+                &measure_name,
             );
         }
         next_frame().await;
@@ -8763,6 +8775,25 @@ fn draw_adv_dialogue(
     }
 }
 
+/// Measure a speaker name for the plate: advance width plus the font's
+/// ascent/descent around the draw baseline (so descenders are inside the
+/// plate even when theme padding is small or zero).
+fn measure_name_text(font: &Font, size: u16, text: &str) -> NameMetrics {
+    let dims = measure_text(text, Some(font), size, 1.0);
+    // Reference glyphs cover ascenders/descenders in Latin and Cyrillic; the
+    // actual name may contain taller/descending glyphs, so take the max.
+    let reference = measure_text("AgjpqyДЦЩЁ", Some(font), size, 1.0);
+    let ascent = reference.offset_y.max(dims.offset_y);
+    let descent = (reference.height - reference.offset_y)
+        .max(dims.height - dims.offset_y)
+        .max(0.0);
+    NameMetrics {
+        width: dims.width.max(0.0),
+        ascent: ascent.max(0.0),
+        descent,
+    }
+}
+
 fn draw_dialogue(
     dialogue: &Dialogue,
     fonts: &FontRoles,
@@ -8819,16 +8850,15 @@ fn draw_dialogue(
             .name_color
             .unwrap_or_else(|| theme_color(&name_style.text.color));
         let plate = &name_style.plate;
+        let max_text_w = dialogue_name_max_text_w(theme, layout, geometry.box_rect);
+        let shown = fit_dialogue_name(speaker, max_text_w, |text| {
+            measure_name_text(name_font, name_size, text).width
+        });
+        let metrics = measure_name_text(name_font, name_size, &shown);
+        let name_geometry = dialogue_name_geometry(theme, layout, geometry.box_rect, metrics);
         if plate.color.is_some() || plate.image.is_some() || plate.border.width > 0.0 {
-            let text_w = measure_text(speaker, Some(name_font), name_size, 1.0).width;
-            let plate_rect = Area {
-                x: geometry.box_rect.x + layout.w(name_style.offset.x),
-                y: geometry.box_rect.y + layout.h(name_style.offset.y),
-                w: text_w + layout.w(plate.padding.x * 2.0),
-                h: name_size as f32 + layout.h(plate.padding.y * 2.0),
-            };
             draw_panel(
-                plate_rect,
+                name_geometry.plate,
                 plate.color.as_deref().unwrap_or("#000000"),
                 plate.opacity,
                 plate.image.as_deref(),
@@ -8840,12 +8870,9 @@ fn draw_dialogue(
             );
         }
         draw_text_ex(
-            speaker,
-            geometry.box_rect.x + layout.w(name_style.offset.x) + layout.w(plate.padding.x),
-            geometry.box_rect.y
-                + layout.h(name_style.offset.y)
-                + layout.h(plate.padding.y)
-                + name_size as f32,
+            &shown,
+            name_geometry.text_x,
+            name_geometry.text_baseline_y,
             TextParams {
                 font: Some(name_font),
                 font_size: name_size,

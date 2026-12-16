@@ -4,7 +4,10 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::layout::{placed_rect, Area, UiLayout};
+use crate::layout::{
+    dialogue_name_geometry, dialogue_name_max_text_w, fit_dialogue_name, placed_rect, Area,
+    NameMetrics, UiLayout,
+};
 use crate::preview_states::{PreviewFrame, PreviewGameState};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
@@ -49,23 +52,6 @@ pub struct ToastGeometry {
     pub rect: Area,
     pub icon: Option<Area>,
     pub text: Area,
-}
-
-/// Dialogue name plate rectangle used by `draw_dialogue` and the query.
-pub fn dialogue_name_area(
-    theme: &Theme,
-    layout: &UiLayout,
-    box_rect: Area,
-    name_text_w: f32,
-) -> Area {
-    let style = &theme.dialogue.name;
-    let size = layout.font_size(style.text.size);
-    Area {
-        x: box_rect.x + layout.w(style.offset.x),
-        y: box_rect.y + layout.h(style.offset.y),
-        w: name_text_w + layout.w(style.plate.padding.x * 2.0),
-        h: size as f32 + layout.h(style.plate.padding.y * 2.0),
-    }
 }
 
 /// Dialogue text block rectangle (below the optional name line).
@@ -720,6 +706,7 @@ fn game_screen(
     screens: Option<&Screens>,
     layout: &UiLayout,
     state: &str,
+    measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
 ) {
     let screen = "game";
     let game_state = match state {
@@ -734,6 +721,7 @@ fn game_screen(
     let setup = crate::preview_states::setup_for_state(project, game_state).ok();
     let state_name = game_state.id();
     let mut speaker = false;
+    let mut speaker_name: Option<String> = None;
     let mut line_len = 0usize;
     let mut choice_count = 0usize;
     let mut is_line = false;
@@ -742,6 +730,7 @@ fn game_screen(
             PreviewFrame::Line(line) => {
                 is_line = true;
                 speaker = line.speaker_name.is_some();
+                speaker_name = line.speaker_name.clone();
                 line_len = 1;
             }
             PreviewFrame::Choice(options) => {
@@ -826,15 +815,33 @@ fn game_screen(
             );
             if speaker {
                 let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
+                let raw = speaker_name.as_deref().unwrap_or("");
+                let fallback = |text: &str| NameMetrics {
+                    width: label_width(text, name_size),
+                    ascent: name_size * 0.75,
+                    descent: name_size * 0.25,
+                };
+                let measure = |text: &str| {
+                    measure_name
+                        .map(|measure| measure(text))
+                        .unwrap_or_else(|| fallback(text))
+                };
+                let max_text_w = dialogue_name_max_text_w(theme, layout, geometry.box_rect);
+                let mut metrics = measure(raw);
+                let shown = if metrics.width > max_text_w {
+                    fit_dialogue_name(raw, max_text_w, |text| measure(text).width)
+                } else {
+                    raw.to_string()
+                };
+                if shown != raw {
+                    metrics = measure(&shown);
+                }
+                let name_geometry =
+                    dialogue_name_geometry(theme, layout, geometry.box_rect, metrics);
                 push(
                     out,
                     "game.dialogue.name",
-                    dialogue_name_area(
-                        theme,
-                        layout,
-                        geometry.box_rect,
-                        label_width("Name", name_size),
-                    ),
+                    name_geometry.plate,
                     theme,
                     screens,
                     screen,
@@ -1533,6 +1540,28 @@ pub fn visual_query(
     y: Option<f32>,
     logo_dims: Option<(f32, f32)>,
 ) -> VisualSnapshot {
+    visual_query_with_name_measure(
+        theme, project, screens, screen, state, viewport, op, x, y, logo_dims, None,
+    )
+}
+
+/// Visual query with the runtime's real name-text metrics (advance width plus
+/// font ascent/descent). `visual_query` uses the deterministic label estimate
+/// when no font context is available (native unit tests).
+#[allow(clippy::too_many_arguments)]
+pub fn visual_query_with_name_measure(
+    theme: &Theme,
+    project: &Project,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+    viewport: (f32, f32),
+    op: VisualOp,
+    x: Option<f32>,
+    y: Option<f32>,
+    logo_dims: Option<(f32, f32)>,
+    measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
+) -> VisualSnapshot {
     let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
     let normalized_screen = match screen {
         "title" | "splash" | "settings" | "save" | "load" | "extras" | "help" | "game"
@@ -1551,9 +1580,25 @@ pub fn visual_query(
     match normalized_screen {
         "title" => title_screen(&mut elements, theme, project, screens, &layout, logo_dims),
         "splash" => splash_screen(&mut elements, theme, screens, &layout),
-        "game" => game_screen(&mut elements, theme, project, screens, &layout, state),
+        "game" => game_screen(
+            &mut elements,
+            theme,
+            project,
+            screens,
+            &layout,
+            state,
+            measure_name,
+        ),
         "pause" => {
-            game_screen(&mut elements, theme, project, screens, &layout, "normal");
+            game_screen(
+                &mut elements,
+                theme,
+                project,
+                screens,
+                &layout,
+                "normal",
+                measure_name,
+            );
             let count = if crate::runtime::screens_ui::extras_available(screens) {
                 7 + usize::from(crate::runtime::screens_ui::help_available(screens))
             } else {
@@ -1570,7 +1615,15 @@ pub fn visual_query(
             );
         }
         "backlog" => {
-            game_screen(&mut elements, theme, project, screens, &layout, "normal");
+            game_screen(
+                &mut elements,
+                theme,
+                project,
+                screens,
+                &layout,
+                "normal",
+                measure_name,
+            );
             menus_screen(
                 &mut elements,
                 theme,
@@ -1725,6 +1778,7 @@ pub fn service_bridge(
     state: &str,
     viewport: (f32, f32),
     logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
+    measure_name: &dyn Fn(&str) -> NameMetrics,
 ) {
     if !crate::preview::visual_edit_enabled() {
         return;
@@ -1774,7 +1828,7 @@ pub fn service_bridge(
             None
         };
         if op == VisualOp::ElementAt && point.is_none() {
-            let snap = visual_query(
+            let snap = visual_query_with_name_measure(
                 theme,
                 project,
                 screens,
@@ -1785,12 +1839,13 @@ pub fn service_bridge(
                 Some(-1.0),
                 Some(-1.0),
                 logo_dims,
+                Some(measure_name),
             );
             let json = visual_response_json(theme, &snap, seq, op_text, revision());
             crate::preview::emit_visual_result(&json);
             continue;
         }
-        let snap = visual_query(
+        let snap = visual_query_with_name_measure(
             theme,
             project,
             screens,
@@ -1801,6 +1856,7 @@ pub fn service_bridge(
             point.map(|(x, _)| x),
             point.map(|(_, y)| y),
             logo_dims,
+            Some(measure_name),
         );
         let json = visual_response_json(theme, &snap, seq, op_text, revision());
         crate::preview::emit_visual_result(&json);
@@ -2542,5 +2598,95 @@ mod tests {
         );
         assert!(snap.layout.area.y > 0.0);
         assert!((snap.layout.area.w / snap.layout.area.h - 16.0 / 9.0).abs() < 0.01);
+    }
+    #[test]
+    fn dialogue_name_query_uses_same_plate_geometry_and_fits_long_names() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let theme = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        let setup =
+            crate::preview_states::setup_for_state(&project, PreviewGameState::Normal).unwrap();
+        let speaker = match &setup.frame {
+            PreviewFrame::Line(line) => line.speaker_name.clone().unwrap_or_default(),
+            _ => panic!("demo preview normal should be a line"),
+        };
+        assert_eq!(speaker, "Анна");
+        for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
+            let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+            let box_rect = DialogueGeometry::new(&theme, &layout, true).box_rect;
+            // Deterministic stand-in for font metrics: Cyrillic glyph advances.
+            let measure = |text: &str| NameMetrics {
+                width: text.chars().count() as f32 * 28.0,
+                ascent: 20.0,
+                descent: 7.0,
+            };
+            let snap = visual_query_with_name_measure(
+                &theme,
+                &project,
+                Some(&screens),
+                "game",
+                "normal",
+                viewport,
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+                Some(&measure),
+            );
+            let queried = snap
+                .elements
+                .iter()
+                .find(|e| e.id == "game.dialogue.name")
+                .expect("name plate rect")
+                .rect;
+            let max_text_w = dialogue_name_max_text_w(&theme, &layout, box_rect);
+            let shown = fit_dialogue_name(&speaker, max_text_w, |text| measure(text).width);
+            let expected = dialogue_name_geometry(&theme, &layout, box_rect, measure(&shown));
+            assert_eq!(queried, expected.plate);
+            assert!(queried.x >= box_rect.x);
+            assert!(queried.x + queried.w <= box_rect.x + box_rect.w + 0.001);
+            assert!(expected.text_x >= queried.x);
+            assert!(expected.text_x + expected.text_w <= queried.x + queried.w + 0.001);
+            assert!(expected.text_baseline_y - 20.0 >= queried.y);
+            assert!(expected.text_baseline_y + 7.0 <= queried.y + queried.h + 0.001);
+
+            // An absurdly wide name is clamped to the box/visible area; query
+            // and draw geometry agree on the fitted (ellipsized) text metrics.
+            let huge = |_text: &str| NameMetrics {
+                width: 5000.0,
+                ascent: 20.0,
+                descent: 7.0,
+            };
+            let wide = visual_query_with_name_measure(
+                &theme,
+                &project,
+                Some(&screens),
+                "game",
+                "normal",
+                viewport,
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+                Some(&huge),
+            );
+            let wide_rect = wide
+                .elements
+                .iter()
+                .find(|e| e.id == "game.dialogue.name")
+                .unwrap()
+                .rect;
+            let shown_huge = fit_dialogue_name(&speaker, max_text_w, |text| huge(text).width);
+            let wide_expected =
+                dialogue_name_geometry(&theme, &layout, box_rect, huge(&shown_huge));
+            assert_eq!(wide_rect, wide_expected.plate);
+            assert!(wide_rect.x + wide_rect.w <= box_rect.x + box_rect.w + 0.001);
+            assert!(
+                wide_rect.w
+                    <= dialogue_name_max_text_w(&theme, &layout, box_rect)
+                        + ((10.0 + 2.0) * 2.0)
+                        + 12.0
+            );
+        }
     }
 }

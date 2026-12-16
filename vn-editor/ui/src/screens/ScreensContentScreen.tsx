@@ -360,7 +360,15 @@ export function ScreensContentScreen() {
               ? "splash"
               : "extras";
     setOpenSections((current) => ({ ...current, [section]: true }));
+    const selectionAtRequest = useEditor.getState().visualSelectedId;
     const frame = requestAnimationFrame(() => {
+      // A preview selection made after the request wins over the stale form
+      // focus target (e.g. the palette inserted an item, then the user picked
+      // another section before this frame ran).
+      if (useEditor.getState().visualSelectedId !== selectionAtRequest) {
+        clearRequested();
+        return;
+      }
       const exact = document.querySelector<HTMLElement>(
         `[data-screens-field="${requested}"]`,
       );

@@ -791,6 +791,128 @@ pub fn drawer_item_hit(geometry: &DrawerGeometry, x: f32, y: f32) -> Option<usiz
         .position(|area| point_in_area(area, x, y))
 }
 
+/// Measured metrics of the speaker name in screen pixels: the advance width
+/// used for layout, and the font's ascent/descent around the draw baseline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NameMetrics {
+    pub width: f32,
+    pub ascent: f32,
+    pub descent: f32,
+}
+
+/// Shared geometry for the dialogue speaker name plate: the drawn plate, text
+/// origin/baseline and the available text width. `draw_dialogue`, hit-testing
+/// and `visual_query` all use this one function.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DialogueNameGeometry {
+    pub plate: Area,
+    pub text_x: f32,
+    pub text_baseline_y: f32,
+    pub text_w: f32,
+    pub max_text_w: f32,
+}
+
+/// Horizontal/vertical inset between the plate edge and the text box: theme
+/// padding plus the border thickness (macroquad draws the border inside the
+/// plate rectangle).
+fn name_plate_insets(theme: &Theme, layout: &UiLayout) -> (f32, f32) {
+    let plate = &theme.dialogue.name.plate;
+    let border = if plate.border.width > 0.0 && plate.border.color.is_some() {
+        layout.h(plate.border.width).max(1.0)
+    } else {
+        0.0
+    };
+    (
+        layout.w(plate.padding.x) + border,
+        layout.h(plate.padding.y) + border,
+    )
+}
+
+fn name_plate_x(theme: &Theme, layout: &UiLayout, box_rect: Area) -> f32 {
+    box_rect.x + layout.w(theme.dialogue.name.offset.x)
+}
+
+/// Maximum width of the name plate so it stays inside the dialogue box and the
+/// visible (letterboxed) area.
+pub fn dialogue_name_max_plate_w(theme: &Theme, layout: &UiLayout, box_rect: Area) -> f32 {
+    let plate_x = name_plate_x(theme, layout, box_rect);
+    let max_right = (box_rect.x + box_rect.w).min(layout.area.x + layout.area.w);
+    (max_right - plate_x).max(1.0)
+}
+
+/// Maximum usable text width inside the name plate.
+pub fn dialogue_name_max_text_w(theme: &Theme, layout: &UiLayout, box_rect: Area) -> f32 {
+    let max_plate_w = dialogue_name_max_plate_w(theme, layout, box_rect);
+    let (inset_x, _) = name_plate_insets(theme, layout);
+    // A theme may set padding larger than a tiny box: keep at least 1 px for
+    // the name instead of letting the text start outside the plate.
+    let inset_x = inset_x.min(((max_plate_w - 1.0) * 0.5).max(0.0));
+    (max_plate_w - inset_x * 2.0).max(1.0)
+}
+
+/// Fit a speaker name into `max_width` by ending it with an ellipsis. The
+/// measure callback is the same one used for drawing (advance width).
+pub fn fit_dialogue_name(
+    text: &str,
+    max_width: f32,
+    mut measure: impl FnMut(&str) -> f32,
+) -> String {
+    if text.is_empty() || measure(text) <= max_width {
+        return text.to_string();
+    }
+    let ellipsis = "…";
+    if measure(ellipsis) > max_width {
+        return String::new();
+    }
+    let mut out = String::new();
+    for character in text.chars() {
+        let mut trial = out.clone();
+        trial.push(character);
+        trial.push_str(ellipsis);
+        if measure(&trial) > max_width {
+            break;
+        }
+        out.push(character);
+    }
+    out.push_str(ellipsis);
+    out
+}
+
+/// Pure name-plate geometry: the plate grows with the measured text plus theme
+/// padding and border, is capped at the dialogue box/visible area, and places
+/// the baseline using the font's ascent/descent so descenders stay inside.
+/// Name text is not affected by `text_scale` (see docs/authoring-screens.md).
+pub fn dialogue_name_geometry(
+    theme: &Theme,
+    layout: &UiLayout,
+    box_rect: Area,
+    metrics: NameMetrics,
+) -> DialogueNameGeometry {
+    let max_plate_w = dialogue_name_max_plate_w(theme, layout, box_rect);
+    let (inset_x, inset_y) = name_plate_insets(theme, layout);
+    let inset_x = inset_x.min(((max_plate_w - 1.0) * 0.5).max(0.0));
+    let max_text_w = (max_plate_w - inset_x * 2.0).max(1.0);
+    let text_w = metrics.width.clamp(0.0, max_text_w);
+    let plate_w = (text_w + inset_x * 2.0).min(max_plate_w).max(1.0);
+    let ascent = metrics.ascent.max(0.0);
+    let descent = metrics.descent.max(0.0);
+    let plate_h = (ascent + descent) + inset_y * 2.0;
+    let plate_x = name_plate_x(theme, layout, box_rect);
+    let plate_y = box_rect.y + layout.h(theme.dialogue.name.offset.y);
+    DialogueNameGeometry {
+        plate: Area {
+            x: plate_x,
+            y: plate_y,
+            w: plate_w,
+            h: plate_h.max(1.0),
+        },
+        text_x: plate_x + inset_x,
+        text_baseline_y: plate_y + inset_y + ascent,
+        text_w,
+        max_text_w,
+    }
+}
+
 #[cfg(test)]
 mod theme_layout_tests {
     use super::*;
@@ -1425,5 +1547,139 @@ mod theme_layout_tests {
         let stretched = UiLayout::new(&theme, 2000.0, 1600.0);
         let stretched_drawer = quick_drawer_geometry(&theme, &stretched, 2, 1.0);
         assert_eq!(stretched_drawer.panel.y, stretched.h(40.0));
+    }
+    #[test]
+    fn dialogue_name_plate_grows_with_text_padding_and_border() {
+        let mut theme = Theme::default();
+        theme.dialogue.name.plate.color = Some("#3a1e2a".into());
+        theme.dialogue.name.plate.border.color = Some("#e0a060".into());
+        theme.dialogue.name.plate.border.width = 2.0;
+        theme.dialogue.name.plate.padding.x = 10.0;
+        theme.dialogue.name.plate.padding.y = 4.0;
+        theme.dialogue.name.offset.x = 30.0;
+        theme.dialogue.name.offset.y = 22.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let box_rect = DialogueGeometry::new(&theme, &layout, true).box_rect;
+        let metrics = NameMetrics {
+            width: 68.0,
+            ascent: 20.0,
+            descent: 7.0,
+        };
+        let geom = dialogue_name_geometry(&theme, &layout, box_rect, metrics);
+        // Border is drawn inside the plate, so it is part of the inset too.
+        assert_eq!(geom.plate.x, box_rect.x + 30.0);
+        assert_eq!(geom.plate.y, box_rect.y + 22.0);
+        assert_eq!(geom.plate.w, 68.0 + (10.0 + 2.0) * 2.0);
+        assert_eq!(geom.plate.h, 20.0 + 7.0 + (4.0 + 2.0) * 2.0);
+        assert_eq!(geom.text_x, geom.plate.x + 12.0);
+        assert_eq!(geom.text_baseline_y, geom.plate.y + 6.0 + 20.0);
+        assert!(geom.text_x >= geom.plate.x);
+        assert!(geom.text_x + geom.text_w <= geom.plate.x + geom.plate.w + 0.001);
+        assert!(geom.text_baseline_y - metrics.ascent >= geom.plate.y);
+        assert!(geom.text_baseline_y + metrics.descent <= geom.plate.y + geom.plate.h + 0.001);
+    }
+
+    #[test]
+    fn dialogue_name_plate_fits_zero_padding_theme_with_border() {
+        // Classic Night over last-sunbeam: plate color/border with default 0 padding.
+        let mut theme = Theme::default();
+        theme.dialogue.name.plate.color = Some("#1c2438".into());
+        theme.dialogue.name.plate.border.color = Some("#7896d2".into());
+        theme.dialogue.name.plate.border.width = 2.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let box_rect = DialogueGeometry::new(&theme, &layout, true).box_rect;
+        for text_w in [56.0, 512.0] {
+            let metrics = NameMetrics {
+                width: text_w,
+                ascent: 20.0,
+                descent: 7.0,
+            };
+            let geom = dialogue_name_geometry(&theme, &layout, box_rect, metrics);
+            assert!(geom.text_x >= geom.plate.x + 2.0);
+            assert!(geom.text_x + geom.text_w <= geom.plate.x + geom.plate.w - 2.0 + 0.001);
+            assert!(geom.text_baseline_y - metrics.ascent >= geom.plate.y + 2.0);
+            assert!(
+                geom.text_baseline_y + metrics.descent <= geom.plate.y + geom.plate.h - 2.0 + 0.001
+            );
+        }
+    }
+
+    #[test]
+    fn long_cyrillic_name_plate_is_clamped_and_ellipsized() {
+        let mut theme = Theme::default();
+        theme.dialogue.name.plate.color = Some("#3a1e2a".into());
+        theme.dialogue.name.plate.border.color = Some("#e0a060".into());
+        theme.dialogue.name.plate.border.width = 2.0;
+        theme.dialogue.name.plate.padding.x = 10.0;
+        theme.dialogue.name.plate.padding.y = 4.0;
+        theme.dialogue.name.offset.x = 30.0;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let box_rect = DialogueGeometry::new(&theme, &layout, true).box_rect;
+        let long_name = "Александра-Мария Воронцова-Дмитриева Александра-Мария Воронцова";
+        let measure = |text: &str| -> f32 { text.chars().count() as f32 * 30.0 };
+        let max_w = dialogue_name_max_text_w(&theme, &layout, box_rect);
+        let fitted = fit_dialogue_name(long_name, max_w, measure);
+        assert!(fitted.ends_with('…'));
+        assert!(measure(&fitted) <= max_w);
+        assert!(fitted.chars().count() < long_name.chars().count());
+        let metrics = NameMetrics {
+            width: measure(long_name),
+            ascent: 20.0,
+            descent: 7.0,
+        };
+        let geom = dialogue_name_geometry(&theme, &layout, box_rect, metrics);
+        assert!(geom.plate.x + geom.plate.w <= box_rect.x + box_rect.w + 0.001);
+        assert!(geom.plate.x + geom.plate.w <= layout.area.x + layout.area.w + 0.001);
+        assert_eq!(geom.text_w, geom.max_text_w);
+        assert!(geom.max_text_w < measure(long_name));
+        // A tiny budget yields just an ellipsis (or empty) and never overflows.
+        assert!(measure(&fit_dialogue_name(long_name, 1.0, measure)) <= 1.0);
+    }
+
+    #[test]
+    fn dialogue_name_geometry_is_inside_plate_for_every_text_scale_and_scaling() {
+        let mut theme = Theme::default();
+        theme.dialogue.name.plate.color = Some("#3a1e2a".into());
+        theme.dialogue.name.plate.border.color = Some("#e0a060".into());
+        theme.dialogue.name.plate.border.width = 2.0;
+        theme.dialogue.name.plate.padding.x = 10.0;
+        theme.dialogue.name.plate.padding.y = 4.0;
+        for scaling in [Scaling::Native, Scaling::Stretch, Scaling::Fit] {
+            theme.screen.scaling = scaling;
+            for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
+                let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+                let mut first: Option<DialogueNameGeometry> = None;
+                for text_scale in [0.5, 1.0, 1.25, 1.5, 2.0] {
+                    let box_rect =
+                        DialogueGeometry::with_text_scale(&theme, &layout, true, text_scale)
+                            .box_rect;
+                    let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
+                    let metrics = NameMetrics {
+                        width: 74.0 * layout.font_size(theme.dialogue.name.text.size) as f32 / 28.0,
+                        ascent: name_size * 0.72,
+                        descent: name_size * 0.26,
+                    };
+                    let geom = dialogue_name_geometry(&theme, &layout, box_rect, metrics);
+                    assert!(geom.text_x >= geom.plate.x - 0.001);
+                    assert!(
+                        geom.text_x + geom.text_w <= geom.plate.x + geom.plate.w + 0.001,
+                        "horizontal overflow scaling={scaling:?} viewport={viewport:?} scale={text_scale}"
+                    );
+                    assert!(geom.text_baseline_y - metrics.ascent >= geom.plate.y - 0.001);
+                    assert!(
+                        geom.text_baseline_y + metrics.descent
+                            <= geom.plate.y + geom.plate.h + 0.001,
+                        "vertical overflow scaling={scaling:?} viewport={viewport:?} scale={text_scale}"
+                    );
+                    assert!(geom.plate.x + geom.plate.w <= layout.area.x + layout.area.w + 0.001);
+                    if let Some(prev) = first {
+                        // Box-mode text_scale changes only dialogue text, not the name plate.
+                        assert_eq!(geom, prev);
+                    } else {
+                        first = Some(geom);
+                    }
+                }
+            }
+        }
     }
 }
