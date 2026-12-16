@@ -6,6 +6,13 @@ type DesignState = {
   snapshot: { theme: any };
 };
 
+async function pickImage(page: import("@playwright/test").Page, selector: string) {
+  const field = page.locator(selector).first();
+  await field.locator("button.small").first().click();
+  await page.locator(".asset-picker-tile", { hasText: "theme_panel" }).first().click();
+  await page.getByRole("button", { name: "Use selected" }).click();
+}
+
 test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save/reopen and invalid asset", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
@@ -49,6 +56,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   const reported = await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string; field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState().snapshot.issues.filter((i) => i.kind === "theme_missing_asset"));
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
 
+  await pickImage(page, '[data-theme-path^="extras.divider.image"]');
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(async () =>
@@ -68,6 +76,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   expect(saved.title.decorations[0].anchor).toBe("center_left");
   expect(saved.dialogue.mode).toBe("adv");
   expect(saved.quick_bar.mode).toBe("drawer");
+  expect(saved.extras.divider.image).toBe("assets/images/theme_panel.png");
 
   // Reopen: the edits survive and missing decoration image is reported inline.
   await page.evaluate(async () => {
