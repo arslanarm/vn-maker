@@ -3,6 +3,14 @@
 //! Style files never carry binary assets or fonts; their theme patch may only
 //! reference project assets/fonts paths, which the project validator checks
 //! when the style is applied.
+//!
+//! A user style that includes `toasts.positioning` or any `*_positioning`
+//! field counts as placement for export: it triggers the narrow
+//! `placement_version` template gate. The six bundled presets use no
+//! positioning fields.
+//!
+//! `merge_theme_patch` merges objects leaf-wise; arrays (such as
+//! `title.decorations` / `menus.chrome.decorations`) are replaced as a whole.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -29,7 +37,7 @@ pub const STYLE_LICENSES: [&str; 6] = [
 
 /// Theme sections that carry look/placement fields. `theme_version` and
 /// `strings` (content words) are deliberately excluded.
-const LOOK_SECTIONS: [&str; 16] = [
+const LOOK_SECTIONS: [&str; 17] = [
     "screen",
     "fonts",
     "dialogue",
@@ -46,6 +54,26 @@ const LOOK_SECTIONS: [&str; 16] = [
     "splash",
     "hotspots",
     "captions",
+    "inserts",
+];
+
+/// Paths that change project-level structure/resolution rather than look.
+const FORBIDDEN_PATHS: [&str; 4] = [
+    "screen.base_width",
+    "screen.base_height",
+    "screen.scaling",
+    "screen.icon",
+];
+
+/// Structural lists (which buttons/options/tabs exist) belong to the project
+/// or to the Add-element palette, not to style patches.
+const FORBIDDEN_PREFIXES: [&str; 6] = [
+    "title.buttons",
+    "quick_bar.buttons",
+    "options.groups",
+    "options.tabs.items",
+    "help.tabs.items",
+    "extras.tabs.items",
 ];
 
 const CONTENT_KEYS: [&str; 6] = [
@@ -213,6 +241,22 @@ impl StylePreset {
     }
 }
 
+fn forbidden_reason(path: &str) -> Option<&'static str> {
+    if FORBIDDEN_PATHS.contains(&path) {
+        return Some("project resolution/window icon is not a style look field");
+    }
+    for prefix in FORBIDDEN_PREFIXES {
+        if path == prefix
+            || path
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('['))
+        {
+            return Some("structural screen/list data is not a style look field");
+        }
+    }
+    None
+}
+
 fn validate_look_patch(patch: &Value) -> Result<()> {
     let object = patch
         .as_object()
@@ -234,6 +278,11 @@ fn validate_look_patch(patch: &Value) -> Result<()> {
 }
 
 fn validate_look_value(value: &Value, path: &str) -> Result<()> {
+    if forbidden_reason(path).is_some() {
+        return Err(parse_error(format!(
+            "`{path}` is not a look field allowed in a style patch"
+        )));
+    }
     let last = path.rsplit('.').next().unwrap_or(path);
     if CONTENT_KEYS.contains(&last) {
         return Err(parse_error(format!(
@@ -289,8 +338,9 @@ fn merge_json(base: &mut Value, patch: Value) {
     }
 }
 
-/// Deterministically merge a look patch over a theme (leaf-wise). The patch
-/// itself is validated for allowed look keys and partial theme shape.
+/// Deterministically merge a look patch over a theme. Objects merge leaf-wise;
+/// arrays (e.g. decorations) are replaced as a whole. The patch itself is
+/// validated for allowed look keys and partial theme shape.
 pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
     validate_look_patch(patch)?;
     validate_patch_shape(patch)?;
@@ -326,7 +376,10 @@ pub fn validate_style_preset(
     apply_style_preset(&Theme::default(), preset, assets)
 }
 
-fn prune_content(value: &mut Value, path: &str) -> bool {
+fn prune_non_look(value: &mut Value, path: &str) -> bool {
+    if forbidden_reason(path).is_some() {
+        return true;
+    }
     let last = path.rsplit('.').next().unwrap_or(path);
     if CONTENT_KEYS.contains(&last) {
         return true;
@@ -337,7 +390,7 @@ fn prune_content(value: &mut Value, path: &str) -> bool {
             for key in keys {
                 let child_path = format!("{path}.{key}");
                 let remove = match map.get_mut(&key) {
-                    Some(child) => prune_content(child, &child_path),
+                    Some(child) => prune_non_look(child, &child_path),
                     None => false,
                 };
                 if remove {
@@ -349,7 +402,7 @@ fn prune_content(value: &mut Value, path: &str) -> bool {
         Value::Array(items) => {
             for (index, item) in items.iter_mut().enumerate() {
                 let child_path = format!("{path}[{index}]");
-                prune_content(item, &child_path);
+                prune_non_look(item, &child_path);
             }
             false
         }
@@ -375,7 +428,7 @@ pub fn style_patch_from_theme(theme: &Theme) -> Result<Value> {
             continue;
         }
         if let Some(child) = object.get_mut(&key) {
-            if prune_content(child, &key) {
+            if prune_non_look(child, &key) {
                 object.remove(&key);
             }
         }
@@ -498,9 +551,18 @@ mod tests {
             json!({ "theme_version": 3 }),
             json!({ "strings": { "menu": { "new_game": "Start" } } }),
             json!({ "screen": { "window_title": "Title" } }),
+            json!({ "screen": { "base_width": 1920 } }),
+            json!({ "screen": { "base_height": 1080 } }),
+            json!({ "screen": { "scaling": "stretch" } }),
+            json!({ "screen": { "icon": "assets/images/theme_panel.png" } }),
+            json!({ "title": { "buttons": [{ "action": "new_game", "show": true }] } }),
             json!({ "title": { "buttons": [{ "action": "new_game", "label": "Start", "show": true }] } }),
             json!({ "quick_bar": { "buttons": [{ "action": "backlog", "label": "Log", "show": true }] } }),
+            json!({ "quick_bar": { "buttons": [{ "action": "backlog", "show": true }] } }),
+            json!({ "options": { "groups": [{ "id": "g", "tab": "toggle", "title_key": "x", "column": 0, "items": [] }] } }),
             json!({ "options": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
+            json!({ "help": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
+            json!({ "extras": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
             json!({ "extras": { "achievements": { "locked_text": "?" } } }),
             json!({ "hotspots": { "progress": { "format": "{done}/{total}" } } }),
             json!({ "bogus": {} }),
@@ -515,6 +577,12 @@ mod tests {
             );
             assert!(merge_theme_patch(&Theme::default(), &theme).is_err());
         }
+        let merged = merge_theme_patch(
+            &Theme::default(),
+            &json!({ "screen": { "letterbox_color": "#112233" } }),
+        )
+        .unwrap();
+        assert_eq!(merged.screen.letterbox_color, "#112233");
     }
 
     #[test]
@@ -653,6 +721,127 @@ mod tests {
                 on_demo.issues
             );
         }
+    }
+
+    #[test]
+    fn style_from_1080p_theme_with_extra_buttons_roundtrips_look_only() {
+        use crate::theme::{
+            OptionGroup, OptionsLayout, QuickAction, QuickButton, Scaling, TabItem, TitleAction,
+            TitleButton,
+        };
+        let base = demo_theme();
+        let mut theme = base.clone();
+        theme.screen.base_width = 1920;
+        theme.screen.base_height = 1080;
+        theme.screen.scaling = Scaling::Stretch;
+        theme.screen.icon = Some("assets/images/bg_rooftop.png".into());
+        theme.title.buttons.push(TitleButton {
+            action: TitleAction::Quit,
+            label: Some("Leave".into()),
+            show: true,
+        });
+        theme.quick_bar.buttons.push(QuickButton {
+            action: QuickAction::Hint,
+            label: Some("Hint".into()),
+            show: true,
+        });
+        let mut options = OptionsLayout::default();
+        options.groups.push(OptionGroup {
+            id: "custom".into(),
+            tab: "toggle".into(),
+            title_key: "options.group.display".into(),
+            column: 0,
+            items: vec!["display.fullscreen".into()],
+        });
+        options.tabs.items.push(TabItem {
+            id: "custom_tab".into(),
+            label_key: "options.tab.text".into(),
+        });
+        theme.options = Some(options);
+        theme.help.tabs.items.push(TabItem {
+            id: "help_extra".into(),
+            label_key: "help.tab.extra".into(),
+        });
+        theme.extras.tabs.items.push(TabItem {
+            id: "extras_extra".into(),
+            label_key: "extras.tab.extra".into(),
+        });
+        theme.dialogue.r#box.color = "#123456".into();
+        theme.toasts.background = "#112233".into();
+        theme.inserts.styles.get_mut("default").unwrap().background = Some("#445566".into());
+
+        let patch = style_patch_from_theme(&theme).unwrap();
+        let text = patch.to_string();
+        for forbidden in [
+            "base_width",
+            "base_height",
+            "scaling",
+            "\"icon\"",
+            "\"buttons\"",
+            "\"groups\"",
+            "options.tabs.items",
+            "help.tabs.items",
+            "extras.tabs.items",
+        ] {
+            assert!(
+                !text.contains(forbidden),
+                "delta leaked {forbidden}: {text}"
+            );
+        }
+        assert_eq!(patch["dialogue"]["box"]["color"], "#123456");
+        assert_eq!(patch["toasts"]["background"], "#112233");
+        assert_eq!(
+            patch["inserts"]["styles"]["default"]["background"],
+            "#445566"
+        );
+
+        let style = StylePreset::from_theme(
+            &theme,
+            "my_1080_style",
+            "My 1080 style",
+            None,
+            Some("Artist"),
+            "CC0-1.0",
+        )
+        .unwrap();
+        let parsed = StylePreset::from_json(&style.to_json().unwrap()).unwrap();
+        assert_eq!(parsed, style);
+        let applied = parsed.apply(&base, &demo_assets()).unwrap();
+        assert_eq!(applied.theme.screen.base_width, base.screen.base_width);
+        assert_eq!(applied.theme.screen.base_height, base.screen.base_height);
+        assert_eq!(applied.theme.screen.scaling, base.screen.scaling);
+        assert_eq!(applied.theme.screen.icon, base.screen.icon);
+        assert_eq!(applied.theme.title.buttons.len(), base.title.buttons.len());
+        assert_eq!(
+            applied
+                .theme
+                .title
+                .buttons
+                .iter()
+                .map(|b| b.action)
+                .collect::<Vec<_>>(),
+            base.title
+                .buttons
+                .iter()
+                .map(|b| b.action)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            applied.theme.quick_bar.buttons.len(),
+            base.quick_bar.buttons.len()
+        );
+        assert_eq!(applied.theme.options, base.options);
+        assert_eq!(applied.theme.help.tabs.items, base.help.tabs.items);
+        assert_eq!(applied.theme.extras.tabs.items, base.extras.tabs.items);
+        assert_eq!(applied.theme.dialogue.r#box.color, "#123456");
+        assert_eq!(applied.theme.toasts.background, "#112233");
+        assert_eq!(
+            applied.theme.inserts.styles["default"]
+                .background
+                .as_deref(),
+            Some("#445566")
+        );
+        assert!(applied.issues.is_empty(), "{:?}", applied.issues);
     }
 
     #[test]
