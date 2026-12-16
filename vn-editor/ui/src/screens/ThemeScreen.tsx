@@ -850,7 +850,7 @@ function HotspotThemeExtras({
                 onChange("hotspots", { ...(theme.hotspots ?? {}), nav_arrows: next });
               }}
             >
-              {present ? "✓ " : "+ "}{side}
+              {present ? "✓ " : "+ "}{t(`hotspots.nav_${side}` as Parameters<typeof t>[0])}
             </button>
           );
         })}
