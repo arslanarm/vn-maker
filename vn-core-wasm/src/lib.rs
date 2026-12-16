@@ -220,6 +220,78 @@ pub fn visual_element(element_id: &str, theme_json: &str, screens_json: &str) ->
     }
 }
 
+fn parse_theme_input(theme_json: &str) -> Result<theme::Theme, String> {
+    let text = theme_json.trim();
+    if text.is_empty() || text == "null" {
+        Ok(theme::Theme::default())
+    } else {
+        theme::Theme::from_json(text).map_err(|error| error.to_string())
+    }
+}
+
+/// Parse and validate a `.vnstyle.json` style preset; returns canonical style
+/// JSON or `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn parse_style(style_json: &str) -> String {
+    match vn_core::style::StylePreset::from_json(style_json) {
+        Ok(preset) => preset.to_json().unwrap_or_else(error_json),
+        Err(error) => error_json(error),
+    }
+}
+
+/// Validate a style preset against project asset paths (merged over the
+/// default theme); returns a JSON array of Issues or `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_style(style_json: &str, assets: Vec<String>) -> String {
+    let preset = match vn_core::style::StylePreset::from_json(style_json) {
+        Ok(preset) => preset,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match vn_core::style::validate_style_preset(&preset, &index) {
+        Ok(applied) => serde_json::to_string(&applied.issues).unwrap_or_else(error_json),
+        Err(error) => error_json(error),
+    }
+}
+
+/// Merge a style preset over a theme and validate the result. Returns
+/// `{"theme": <Theme>, "issues": [Issue, ...]}` or `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn merge_style(style_json: &str, theme_json: &str, assets: Vec<String>) -> String {
+    let preset = match vn_core::style::StylePreset::from_json(style_json) {
+        Ok(preset) => preset,
+        Err(error) => return error_json(error),
+    };
+    let base = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match vn_core::style::apply_style_preset(&base, &preset, &index) {
+        Ok(applied) => json!({ "theme": applied.theme, "issues": applied.issues }).to_string(),
+        Err(error) => error_json(error),
+    }
+}
+
+/// Export a theme's non-default look delta as a style patch object.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn style_patch(theme_json: &str) -> String {
+    let theme = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    match vn_core::style::style_patch_from_theme(&theme) {
+        Ok(patch) => serde_json::to_string(&patch).unwrap_or_else(error_json),
+        Err(error) => error_json(error),
+    }
+}
+
+/// The six bundled CC0 style presets as a JSON array.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn bundled_style_presets() -> String {
+    serde_json::to_string(&vn_core::style::bundled_presets()).unwrap_or_else(error_json)
+}
+
 fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
     json!({
         "kind": resolved.kind,
@@ -573,5 +645,43 @@ mod tests {
         assert!(visual_elements("", "").starts_with('['));
         let bad: serde_json::Value = serde_json::from_str(&visual_elements("{", "")).unwrap();
         assert!(bad["error"].as_str().is_some());
+    }
+    #[test]
+    fn style_wasm_parses_validates_merges_and_lists_presets() {
+        let preset = include_str!("../../presets/paper.vnstyle.json");
+        let canonical: serde_json::Value = serde_json::from_str(&parse_style(preset)).unwrap();
+        assert_eq!(canonical["id"], "paper");
+        assert_eq!(canonical["license"], "CC0-1.0");
+        let issues: serde_json::Value =
+            serde_json::from_str(&validate_style(preset, vec![])).unwrap();
+        assert_eq!(issues.as_array().unwrap().len(), 0);
+        let merged: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, "", vec![])).unwrap();
+        assert_eq!(merged["theme"]["dialogue"]["box"]["color"], "#fffaf0");
+        assert_eq!(merged["issues"].as_array().unwrap().len(), 0);
+        let bundled: serde_json::Value = serde_json::from_str(&bundled_style_presets()).unwrap();
+        assert_eq!(bundled.as_array().unwrap().len(), 6);
+        let patch: serde_json::Value = serde_json::from_str(&style_patch(
+            r##"{"dialogue":{"box":{"color":"#112233"}}}"##,
+        ))
+        .unwrap();
+        assert_eq!(patch["dialogue"]["box"]["color"], "#112233");
+
+        let missing = r#"{"style_version":1,"id":"missing","name":"Missing","license":"MIT","theme":{"dialogue":{"box":{"image":"assets/images/missing.png"}}}}"#;
+        let issues: serde_json::Value =
+            serde_json::from_str(&validate_style(missing, vec![])).unwrap();
+        assert!(issues
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| { i["kind"] == "theme_missing_asset" && i["field"] == "dialogue.box.image" }));
+        let bad: serde_json::Value = serde_json::from_str(&parse_style(
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{},"bogus":1}"#,
+        ))
+        .unwrap();
+        assert!(bad["error"].as_str().is_some());
+        let bad_merge: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, "{", vec![])).unwrap();
+        assert!(bad_merge["error"].as_str().is_some());
     }
 }
