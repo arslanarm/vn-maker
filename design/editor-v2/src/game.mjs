@@ -14,9 +14,15 @@ export const THEMES = {
 const rgba = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, "0");
 export const BOX = { x: 24, y: 446, w: 1232, h: 250 };
 // Visible cat inside the 700x600 sprite, in stage units, for a sprite centred at x (0..1).
-export const catRect = (k, x = 0.5) => {
-  const l = x * 1280 - 336;
-  return k === "proud" ? { x: l + 265, y: 203, w: 156, h: 226 } : { x: l + 218, y: 130, w: 236, h: 276 };
+export const FEET = 662 / 720;
+export const catRect = (k, x = 0.5, y = FEET, s = 1) => {
+  const [dx, dy, w, h] = k === "proud" ? [265, 117, 156, 226] : [218, 44, 236, 276];
+  return { x: x * 1280 + (dx - 336) * s, y: y * 720 + (dy - 576) * s, w: w * s, h: h * s };
+};
+/** Feet point that keeps the visible art's bottom centre still while the size changes. */
+export const catResized = (k, s, x = 0.5, y = FEET) => {
+  const a = catRect(k, x, y), z = catRect(k, x, y, s);
+  return { x: x + (a.x + a.w / 2 - z.x - z.w / 2) / 1280, y: y + (a.y + a.h - z.y - z.h) / 720, s };
 };
 const BGS = {
   morning: ["bg_morning.jpg", ""],
@@ -67,7 +73,7 @@ export function game(g, s) {
   if (!g.bg) return wrap("", "background:#222225");
   const cam = g.cam ? `position:absolute;inset:0;transform-origin:${g.cam.x * 100}% ${g.cam.y * 100}%;transform:scale(${g.cam.zoom})` : "position:absolute;inset:0";
   const fx = g.fx ? `;filter:${g.fx}` : "";
-  const sprites = (g.sprites ?? []).map((p) => `<img class="sp" src="${catImg(p.k)}" style="left:${(p.x ?? 0.5) * 1280 - 336}px;opacity:${p.op ?? 1}">`).join("");
+  const sprites = (g.sprites ?? []).map((p) => `<img class="sp" src="${catImg(p.k)}" style="left:${(p.x ?? 0.5) * 1280 - 336}px;top:${(p.y ?? FEET) * 720 - 576}px;transform:scale(${p.s ?? 1});transform-origin:50% 100%;opacity:${p.op ?? 1}">`).join("");
   const b = { ...BOX, ...(g.box ?? {}) };
   const q = g.quick ?? "box";
   const inner = Math.max(0, b.h - 78);

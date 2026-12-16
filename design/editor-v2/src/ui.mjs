@@ -13,10 +13,10 @@ export const b = (label, o = {}) =>
   `<span class="b ${label ? "" : "i"} ${o.c ?? ""}" style="${o.s ?? ""}">${o.i ? ic(o.i, o.z ?? 16) : ""}${label ? T(label) : ""}${o.a ? ic(o.a, 13) : ""}</span>`;
 export const sec = (title, body, right = "") => `<div class="sec">${title ? `<h4>${T(title)}<span class="sp"></span>${right}</h4>` : ""}${body}</div>`;
 export const row = (label, ctl) => `<div class="row"><label>${T(label)}</label>${ctl}</div>`;
-export const val = (v, o = {}) => `<span class="f ${o.c ?? ""}" style="width:${o.w ?? 76}px;justify-content:space-between">${v}${o.u ? `<em>${T(o.u)}</em>` : ""}</span>`;
+export const val = (v, o = {}) => `<span class="f ${o.c ?? ""}" style="width:${o.w ?? 60}px;justify-content:space-between">${v}${o.u ? `<em>${T(o.u)}</em>` : ""}</span>`;
 export const pick = (v, w = 138) => `<span class="f" style="width:${w}px;justify-content:space-between">${T(v)}${ic("chevron-down", 13)}</span>`;
-export const color = (hex, c = "") => `<span class="f ${c}" style="width:104px"><i class="sw" style="background:${hex}"></i>${hex}</span>`;
-export const slide = (pc, v, u = "") => `<span style="display:flex;align-items:center;gap:10px;width:150px"><span class="sl"><i style="width:${pc}%"></i><b style="left:${pc}%"></b></span><span style="width:40px;text-align:right">${v}${u}</span></span>`;
+export const color = (hex, c = "") => `<span class="f ${c}" style="width:92px;padding-left:3px"><i class="sw" style="background:${hex}"></i>${hex.slice(1).toUpperCase()}</span>`;
+export const slide = (pc, v, u = "", mark) => `<span style="display:flex;align-items:center;gap:10px;width:150px"><span class="sl">${mark ? `<u style="left:${mark}%"></u>` : ""}<i style="width:${pc}%"></i><b style="left:${pc}%"></b></span>${val(v, { u: u.trim() })}</span>`;
 export const seg = (items, on) => `<span class="seg">${items.map((x, i) => `<span class="${i === on ? "on" : ""}">${T(x)}</span>`).join("")}</span>`;
 export const toggle = (on) => `<i class="tg ${on ? "on" : ""}"></i>`;
 export const head = (icon, title, close = true) => `<div class="ph">${ic(icon, 17)}<h3>${T(title)}</h3>${close ? `<span class="mute">${ic("x", 16)}</span>` : ""}</div>`;
@@ -53,8 +53,8 @@ export const overlay = (S) => {
     },
     at: (x, y, html, style = "") => `<div style="position:absolute;left:${p(x)};top:${p(y)};${style}">${html}</div>`,
     bar: (x, y, html, style = "") => `<div class="pop bar" style="left:${p(x)};top:${p(y)};${style}">${html}</div>`,
-    v: (x, label) => `<i class="guide" style="left:${p(x)};top:0;bottom:0;width:1px"></i>${label ? `<span class="gl" style="left:calc(${p(x)} + 5px);top:8px">${T(label)}</span>` : ""}`,
-    h: (y, label) => `<i class="guide" style="top:${p(y)};left:0;right:0;height:1px"></i>${label ? `<span class="gl" style="left:8px;top:calc(${p(y)} + 4px)">${T(label)}</span>` : ""}`,
+    v: (x, label, faint = "") => `<i class="guide ${faint}" style="left:${p(x)};top:0;bottom:0;width:1px"></i>${label ? `<span class="gl ${faint}" style="left:calc(${p(x)} + 5px);top:8px">${T(label)}</span>` : ""}`,
+    h: (y, label, faint = "") => `<i class="guide ${faint}" style="top:${p(y)};left:0;right:0;height:1px"></i>${label ? `<span class="gl ${faint}" style="left:8px;top:calc(${p(y)} + 4px)">${T(label)}</span>` : ""}`,
     cur: (x, y, k) => cursor(x * S, y * S, k),
   };
 };

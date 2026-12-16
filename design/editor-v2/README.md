@@ -26,8 +26,10 @@ without a Russian text in `src/ru.mjs`.
 | `src/ui.mjs` | the shell (top bar, rail, stage, panel, strip) and the parts every frame shares |
 | `src/game.mjs` | a stand-in for the real player at 1280×720, with the default theme geometry |
 | `src/story.mjs` | frames 01–11 |
-| `src/screens.mjs` | frames 12–16 |
+| `src/screens.mjs` | frames 12–15 |
 | `src/other.mjs` | frames 17–24 |
+| `src/controls.mjs` | the control vocabulary: one control per kind of setting |
+| `src/inspector.mjs` | frames 16 and 25–28: all settings, inspector, font picker, search, control sheet |
 | `src/boards.mjs` | storyboards A–D |
 | `src/ru.mjs` | Russian strings |
 

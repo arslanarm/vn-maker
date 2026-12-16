@@ -1,9 +1,10 @@
 // Frames 01-12 and the story data every frame shares.
 import { T } from "./i18n.mjs";
-import { catRect, catImg, game, thumb, THEMES, BOX } from "./game.mjs";
+import { catRect, catResized, catImg, game, thumb, THEMES, BOX } from "./game.mjs";
+import { assetPick, ease, fontPick, hintBar, insetPad, line, posPad, prop, swatch } from "./controls.mjs";
 import { allSettings, b, color, cursor, film, head, ic, pick, row, scopeAll, scopeHere, sec, seg, shell, slide, toggle, val } from "./ui.mjs";
 
-export const cat = (k = "morning", x = 0.5, op = 1) => ({ k, x, op });
+export const cat = (k = "morning", x = 0.5, op = 1, more = {}) => ({ k, x, op, ...more });
 export const L = {
   l1: () => T("Morning light. The house is still asleep."),
   l2: () => T("The sunbeam has moved three centimetres to the left. The day begins with betrayal."),
@@ -40,21 +41,26 @@ export const shelf = (o = {}) => `<div class="ph"><h3>${T("Put on the stage")}</
   ${sec("Backgrounds", `<div class="grid" style="grid-template-columns:122px 122px;gap:10px">${bgTile("morning", "morning")}${bgTile("golden", "golden")}${bgTile("hall", "door")}${bgTile("evening", "evening")}</div>`)}
   ${sec("Characters", `<div style="display:flex;gap:10px">${faceTile("morning", "Mars, calm")}${faceTile("proud", "Mars, proud")}</div>`)}
   <div class="sec hint" style="border:0">${T("Drag onto the picture, or press Enter to add to this moment.")}</div>`;
-export const charPanel = (sel = "morning") => `${head("user-round", "Mars")}${scopeHere("From this moment until Mars leaves")}
+export const charPanel = (sel = "morning", at = { x: 50, y: 56, size: 100 }) => `${head("user-round", "Mars")}${scopeHere("From this moment until Mars leaves")}
   ${sec("Expression", `<div style="display:flex;gap:9px">${faceTile("morning", "calm", sel === "morning")}${faceTile("proud", "proud", sel === "proud")}<div style="width:78px;height:78px;border:1.5px dashed #55555a;border-radius:4px;display:grid;place-items:center;color:var(--mute)">${ic("plus")}</div></div>`)}
-  ${sec("Place", `${seg(["Left", "Centre", "Right", "Free"], sel === "free" ? 3 : 1)}<div style="height:8px"></div>${row("Across the screen", val(sel === "free" ? "64" : "50", { u: "%" }))}`)}
-  ${sec("How Mars enters", `${row("Effect", pick("Fade in"))}${row("Time", slide(38, "0.4", ` ${T("s")}`))}`, `<span class="b" style="height:22px;font-size:12px;padding:0 7px">${ic("play", 12)}${T("Watch")}</span>`)}
-  ${sec("", `${b("Leaves at this moment", { i: "log-out", s: "width:100%;justify-content:flex-start" })}`)}${allSettings()}`;
+  ${sec("Place and size", `${seg(["Left", "Centre", "Right", "Free"], at.x === 50 && at.y === 56 ? 1 : 3)}<div style="height:5px"></div>${prop("Place", posPad(at.x, at.y, at.act === "move" ? "foc" : ""), { on: at.act === "move", here: 1 })}${prop("Size", slide(at.size / 3, String(at.size), "%", 33), { on: at.act === "size", here: 1, changed: at.size !== 100 })}`, `<span class="mute" style="display:inline-flex;gap:4px;align-items:center;font-weight:500">${ic("rotate-ccw", 12)}${T("Usual place")}</span>`)}
+  ${sec("How Mars enters", `${row("Effect", pick("Fade in"))}${row("Time", slide(38, "0.4", " s"))}`, `<span class="b" style="height:22px;font-size:12px;padding:0 7px">${ic("play", 12)}${T("Watch")}</span>`)}
+  ${sec("", `${b("Leaves at this moment", { i: "log-out", s: "width:100%;justify-content:flex-start" })}`)}${at.act === "size" ? hintBar("Size", "100% is the usual height. Drag a corner on the stage, the picture never stretches.", "10 to 300%") : hintBar("Place", "Where the feet are on the screen. Arrow keys move by 1 px, with Shift by 10.")}${allSettings()}`;
 export const textPanel = () => `${head("message-square", "Line")}${scopeHere()}
   ${sec("Who speaks", `<div class="f" style="width:100%;height:36px"><span class="pic" style="width:26px;height:26px;background:#3a3a3f;flex:none"><img src="${catImg("morning")}" style="position:absolute;width:58px;left:-13px;top:-3px"></span><span style="flex:1">${mars()}</span>${ic("chevron-down", 13)}</div>`)}
   ${sec("Shown as", seg(["Dialogue box", "Caption"], 0))}
   ${sec("Selected words", `${row("Size", slide(50, "100", "%"))}${row("Colour", color("#ffcf8a"))}${row("Movement", pick("Wave"))}${row("Typing speed", pick("Normal"))}`)}
   ${sec("", `<div class="hint">${T("The same speaker colour and font are used in every scene.")}<br><span style="color:var(--all);font-weight:500;display:inline-flex;gap:5px;align-items:center;margin-top:5px">${ic("globe", 13)}${T("Style the dialogue box")}</span></div>`)}${allSettings()}`;
+const boxHint = (o) => o.inset ? hintBar("Space inside", "Gap between the edge and the words. More at the bottom leaves room for the quick bar.", "0 to 200 px")
+  : o.font ? hintBar("Font", "Used for every line a character says. Names and buttons can have their own.")
+    : o.foc ? hintBar("Colour", "The fill behind the words.")
+      : hintBar("Width", "How far the box reaches across the screen. You can also drag its sides on the stage.", "200 to 1280 px");
+/** The 12 settings of the dialogue box; the one in use is explained at the bottom. */
 export const boxPanel = (o = {}) => `${head("square", "Dialogue box")}${scopeAll()}
-  ${sec("Look", `${row("Colour", color(o.color ?? "#3a2618", o.foc ? "foca" : ""))}${row("See-through", slide(10, "10", "%"))}${row("Border", color("#8a6238"))}${row("Border width", val("2", { u: "px" }))}${row("Picture frame", pick("None"))}`)}
-  ${sec("Text inside", `${row("Letter size", val(o.size ?? "30", { u: "px" }))}${row("Colour", color("#f6e7cf"))}`)}
-  ${sec("Place", `${row("Width", val(o.w ?? "1232", { u: "px" }))}${row("Height", val("250", { u: "px" }))}`, `<span class="mute" style="display:inline-flex;gap:4px;align-items:center;font-weight:500">${ic("rotate-ccw", 12)}${T("Reset")}</span>`)}
-  ${sec("", `${b("Try a ready-made style", { i: "palette", s: "width:100%" })}`)}${allSettings()}`;
+  ${sec("Look", prop("Colour", swatch(o.color ?? "#3a2618", { c: o.foc ? "foca" : "" }), { changed: !!o.color, on: o.foc }) + prop("See-through", slide(10, "10", "%")) + prop("Border", line(o.bd ?? "#8a6238", "2")) + prop("Picture frame", assetPick(ic("image", 13), "None")))}
+  ${sec("Letters", prop("Font", fontPick("Liberation Serif", "Game,serif", { c: o.font ? "foca" : "" }), { on: o.font }) + prop("Letter size", slide(40, "30", "px")) + prop("Text colour", swatch("#f6e7cf")) + prop("Name colour", swatch(o.nm ?? "#ffcf8a")))}
+  ${sec("Place", prop("Sticks to", `<span style="width:150px">${seg(["Bottom", "Middle"], 0)}</span>`) + prop("Width", slide(o.w ? 78 : 96, o.w ?? "1232", "px"), { changed: !!o.w, on: o.w && !o.inset && !o.font && !o.foc }) + prop("Height", slide(35, "250", "px")) + prop("Space inside", insetPad(22, 30, 60, 30, o.inset ? "b" : ""), { on: o.inset }))}
+  ${boxHint(o)}${allSettings()}`;
 
 export const textBar = (O, x, y) => O.bar(x, y, ["bold", "italic", "underline"].map((i) => b("", { i })).join("") + `<span class="d"></span>${b("", { i: "palette" })}${b("Size", { a: "chevron-down" })}${b("Movement", { i: "waves", a: "chevron-down" })}${b("Pause", { i: "timer" })}`);
 const boxR = { ...BOX };
@@ -62,10 +68,17 @@ const boxR = { ...BOX };
 export const storyFrames = [
   { id: "01-story-overview", html: () => shell({ stage: G.m2(), right: shelf(), dock: storyDock(1), top: { saved: true } }) },
   ...["en", "ru"].map((lang) => ({ id: `02-drag-character${lang === "ru" ? "-ru" : ""}`, lang, html: () => {
-    const g = G.m2({ sprites: [cat("morning", 0.5, 0.28), cat("morning", 0.64)] });
-    return shell({ stage: g, right: charPanel("free"), dock: storyDock(1, { moments: moments().map((m, i) => i === 1 ? { ...m, g: { ...m.g, sprites: [cat("morning", 0.64)] } } : m) }),
-      ov: (O) => { const r = catRect("morning", 0.64);
-        return O.v(1280 * 0.64) + O.v(640, "centre") + O.sel(r, { label: mars(), icon: "user-round" }) + `<span class="gl" style="left:${O.p(1280 * 0.64)};top:${O.p(414)};margin-left:6px;background:#fff;color:#111">64%</span>` + O.cur(r.x + r.w / 2 - 6, 290, "grab"); } });
+    const now = cat("morning", 0.64, 1, { y: 0.84 });
+    const g = G.m2({ sprites: [cat("morning", 0.5, 0.28), now] });
+    return shell({ stage: g, right: charPanel("morning", { x: 64, y: 48, size: 100, act: "move" }), dock: storyDock(1, { moments: moments().map((m, i) => i === 1 ? { ...m, g: { ...m.g, sprites: [now] } } : m) }),
+      ov: (O) => { const r = catRect("morning", 0.64, 0.84), was = catRect("morning", 0.5);
+        return O.v(640, "centre", "faint") + O.h(was.y + was.h, "usual height", "faint") + O.sel(r, { label: mars(), icon: "user-round", handles: "nw ne sw se" }) + `<span class="gl" style="left:${O.p(r.x + r.w)};top:${O.p(r.y + r.h)};margin:8px 0 0 8px;background:#fff;color:#111">↔ 64%&ensp;↕ 48%</span>` + O.cur(r.x + r.w / 2 - 6, r.y + 150, "grab"); } });
+  } })),
+  ...["en", "ru"].map((lang) => ({ id: `02b-resize-character${lang === "ru" ? "-ru" : ""}`, lang, html: () => {
+    const p = catResized("morning", 1.3), now = cat("morning", p.x, 1, { y: p.y, s: p.s });
+    return shell({ stage: G.m2({ sprites: [now] }), right: charPanel("morning", { x: 50, y: 56, size: 130, act: "size" }), dock: storyDock(1, { moments: moments().map((m, i) => i === 1 ? { ...m, g: { ...m.g, sprites: [now] } } : m) }),
+      ov: (O) => { const r = catRect("morning", p.x, p.y, p.s), was = catRect("morning");
+        return O.h(was.y + was.h, "feet stay here") + O.sel(was, { dash: true }) + O.sel(r, { label: mars(), icon: "user-round", handles: "nw ne sw se", below: true }) + `<span class="gl" style="left:${O.p(r.x + r.w)};top:${O.p(r.y)};margin:-4px 0 0 26px;background:#fff;color:#111">130%</span>` + O.cur(r.x + r.w - 4, r.y - 2); } });
   } })),
   ...["en", "ru"].map((lang) => ({ id: `03-edit-text-in-place${lang === "ru" ? "-ru" : ""}`, lang, html: () => {
     const full = L.l2(), w = T("betrayal");
@@ -96,12 +109,12 @@ export const storyFrames = [
       .map(([h, items], c) => `<div><div class="mh">${T(h)}</div>${items.map(([i, l], k) => `<div class="mi ${c === 0 && k === 0 ? "on" : ""}">${ic(i, 15)}${T(l)}</div>`).join("")}</div>`).join("")}</div></div>` }) },
   { id: "08-how-it-appears", html: () => shell({ stage: G.m2({ sprites: [cat("morning", 0.46, 0.55)], text: undefined }), dock: storyDock(1, { moments: moments({ sel: 1 }) }),
     right: `${head("log-in", "Mars enters")}${scopeHere("Plays once, when this moment starts")}${sec("Effect", `<div class="grid" style="grid-template-columns:repeat(3,78px);gap:9px">${["Cut", "Fade", "Slide left", "Slide right", "Zoom", "Wipe"].map((n, i) => `<div><div class="pic ${i === 2 ? "sel" : ""}" style="height:52px;background:#3a3a3f">${[1, 2, 3].map((k) => `<img src="${catImg("morning")}" style="position:absolute;width:92px;top:2px;left:${i === 2 ? -26 + k * 7 : i === 3 ? 2 - k * 7 : -10}px;opacity:${i === 0 ? (k === 3 ? 1 : 0) : k / 3};${i === 4 ? `transform:scale(${0.6 + k * 0.13})` : ""}${i === 5 && k === 3 ? "clip-path:inset(0 45% 0 0)" : i === 5 ? "opacity:.12" : ""}">`).join("")}</div><div class="cap">${T(n)}</div></div>`).join("")}</div>`)}
-      ${sec("", `${row("Time", slide(42, "0.6", " s"))}${row("Pace", pick("Smooth"))}${row("A click can skip it", toggle(true))}`)}
+      ${sec("", `${row("Time", slide(42, "0.6", " s"))}${row("Pace", ease(1))}${row("A click can skip it", toggle(true))}`)}
       ${sec("", `${b("Use for every entrance", { i: "globe", s: "width:100%" })}`)}${allSettings()}`,
     ov: (O) => O.sel(catRect("morning", 0.5), { dash: true }) + O.sel(catRect("morning", 0.46), { label: mars(), icon: "log-in" })
       + `<div class="pop" style="left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;display:flex;align-items:center;gap:12px;width:430px">${ic("pause", 16)}<span class="sl"><i style="width:55%"></i><b style="left:55%"></b></span><span style="font-variant-numeric:tabular-nums">0.33 / 0.60 s</span>${ic("repeat", 15)}</div>` }) },
   { id: "09-camera", html: () => shell({ stage: G.m3({ sprites: [cat("proud")], text: undefined }), dock: storyDock(2), top: { tool: "Camera" },
-    right: `${head("video", "Camera")}${scopeHere("From this moment until the next camera move")}${sec("Player will see", `<div style="display:flex;justify-content:center">${thumb(G.m3({ cam: { zoom: 1.75, x: 0.55, y: 0.42 } }), 254)}</div>`)}${sec("", `${row("Zoom", slide(50, "175", "%"))}${row("Move takes", slide(40, "0.6", " s"))}${row("Pace", pick("Smooth"))}${row("Wait until it stops", toggle(false))}`)}
+    right: `${head("video", "Camera")}${scopeHere("From this moment until the next camera move")}${sec("Player will see", `<div style="display:flex;justify-content:center">${thumb(G.m3({ cam: { zoom: 1.75, x: 0.55, y: 0.42 } }), 254)}</div>`)}${sec("", `${row("Zoom", slide(50, "175", "%"))}${row("Move takes", slide(40, "0.6", " s"))}${row("Pace", ease(1))}${row("Wait until it stops", toggle(false))}`)}
       ${sec("", `<div style="display:flex;gap:8px">${b("Shake", { i: "vibrate", s: "flex:1" })}${b("Full view", { i: "maximize", s: "flex:1" })}</div>`)}${allSettings()}`,
     ov: (O) => { const r = { x: 302, y: 130, w: 731, h: 411 }; return `<div style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;${O.box(r)};box-shadow:0 0 0 2000px #000a"></div></div>` + O.sel(r, { label: T("Camera ends here"), icon: "video", handles: "nw ne sw se" }) + O.cur(1028, 536); } }) },
   { id: "10-hotspots", html: () => shell({ stage: G.m3({ text: undefined, sprites: [cat("proud", 0.36)] }), dock: storyDock(2), top: { tool: "Hotspots" },
