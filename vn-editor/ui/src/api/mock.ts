@@ -46,6 +46,7 @@ import type {
   TutorialStyleFloor,
 } from "./types";
 import { localizeStyleError, MAX_STYLE_IMPORT_BYTES } from "./style";
+import { localizeTutorialError } from "./tutorial";
 
 const DEMO_PATH = "demo";
 const TUTORIAL_PATH = "tutorial";
@@ -1264,7 +1265,7 @@ export const mockApi: EditorApi = {
     try {
       source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
     } catch {
-      fail("not_found", "The tutorial files are missing from this installation.");
+      throw localizeTutorialError({ code: "not_found" });
     }
     const nextState: MockTutorialState = {
       tutorial_state_version: 1,
@@ -1287,7 +1288,7 @@ export const mockApi: EditorApi = {
     try {
       source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
     } catch {
-      fail("not_found", "The tutorial files are missing from this installation.");
+      throw localizeTutorialError({ code: "not_found" });
     }
     storageRemove(diskOverrideKey(TUTORIAL_PATH));
     storageRemove(TUTORIAL_COPY_KEY);
@@ -1309,12 +1310,12 @@ export const mockApi: EditorApi = {
   async tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor) {
     if (!Array.isArray(completed)) fail("validation", "Tutorial progress must be a list of step ids.");
     for (const id of completed) {
-      if (!TUTORIAL_STEPS.includes(id)) fail("validation", `Unknown tutorial step id \`${String(id)}\`.`);
+      if (!TUTORIAL_STEPS.includes(id)) throw localizeTutorialError({ code: "validation" });
     }
-    if (new Set(completed).size !== completed.length) fail("validation", "Duplicate tutorial step id.");
-    if (!styleFloor || typeof styleFloor !== "object") fail("validation", "Tutorial style floor is invalid.");
+    if (new Set(completed).size !== completed.length) throw localizeTutorialError({ code: "validation" });
+    if (!styleFloor || typeof styleFloor !== "object") throw localizeTutorialError({ code: "validation" });
     const state = readTutorialState();
-    if (!state) fail("validation", "Start the tutorial before saving progress.");
+    if (!state) throw localizeTutorialError({ code: "validation" });
     writeTutorialState({ ...state, completed: [...completed], style_floor: styleFloor });
   },
   async exampleOpen() {
