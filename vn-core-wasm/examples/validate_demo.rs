@@ -52,20 +52,19 @@ fn main() {
         "{}",
         serde_json::to_string(&validate(&project, &index)).unwrap()
     );
-    let theme = match std::fs::read_to_string(root.join("theme.json")) {
+    match std::fs::read_to_string(root.join("theme.json")) {
         Ok(text) => match theme::Theme::from_json(&text) {
-            Ok(theme) => theme::validate(&theme, &index),
-            Err(error) => {
-                println!(
-                    "{}",
-                    serde_json::to_string(&[theme::parse_error_issue(&error.to_string())]).unwrap()
-                );
-                return;
-            }
+            Ok(theme) => println!(
+                "{}",
+                serde_json::to_string(&theme::validate(&theme, &index)).unwrap()
+            ),
+            Err(error) => println!(
+                "{}",
+                serde_json::to_string(&[theme::parse_error_issue(&error.to_string())]).unwrap()
+            ),
         },
-        Err(_) => Vec::new(),
-    };
-    println!("{}", serde_json::to_string(&theme).unwrap());
+        Err(_) => println!("[]"),
+    }
     let screens_text = std::fs::read_to_string(root.join("screens.json")).ok();
     let screens = match screens_text.as_deref() {
         Some(text) if !text.trim().is_empty() => match Screens::from_json(text) {
