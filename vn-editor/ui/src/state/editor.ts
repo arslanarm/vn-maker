@@ -657,6 +657,7 @@ export function createEditorStore(api: EditorApi) {
       if (!info) return;
       const floor = styleFloorAfterApply(info.style_floor, beforeTheme, afterTheme);
       const next = withAction(info.completed, "apply_style");
+      set({ tutorialInfo: { ...info, completed: next, style_floor: floor } });
       await persistTutorial(next, floor);
     },
     setTutorialPanelOpen(open) {

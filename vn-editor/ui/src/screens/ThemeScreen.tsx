@@ -249,11 +249,11 @@ export function ThemeScreen() {
 
   function applyStyle(merged: Theme) {
     const before = themeRef.current;
+    void recordTutorialStyle(before, merged);
     themeRef.current = merged;
     setTheme(merged);
     setStylePreviewTheme(null);
     updateTheme(merged);
-    void recordTutorialStyle(before, merged);
   }
 
   if (workspaceMode === "content") {
