@@ -139,6 +139,20 @@ export function dragRectToFraction(draftRect: Rect, layout: VisualLayout): Point
   };
 }
 
+/** Small-element rule: handles are hidden only when the element genuinely
+ * starts below the CSS size threshold, and stay mounted during an active
+ * resize gesture (never during a move gesture). */
+export function shouldShowResizeHandles(
+  canResize: boolean,
+  resizing: boolean,
+  cssWidth: number,
+  cssHeight: number,
+): boolean {
+  if (!canResize) return false;
+  if (resizing) return true;
+  return !(cssWidth < 96 && cssHeight < 40);
+}
+
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 export const RESIZE_HANDLES: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];

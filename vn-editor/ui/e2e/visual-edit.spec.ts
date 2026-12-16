@@ -385,6 +385,7 @@ test("choice selection uses the whole block rect and resize writes valid fractio
   const frame = await page.getByTestId("visual-drag-move").boundingBox();
   const overlayBox = await overlay.boundingBox();
   if (!frame || !overlayBox) throw new Error("no boxes");
+  const frameWidth = frame.width;
   expect(frame.width).toBeGreaterThan(overlayBox.width * 0.5);
   const handle = await page.getByTestId("visual-handle-se").boundingBox();
   if (!handle) throw new Error("no handle");
@@ -400,6 +401,8 @@ test("choice selection uses the whole block rect and resize writes valid fractio
   expect(values.width).toBeLessThanOrEqual(1);
   expect(values.height).toBeGreaterThanOrEqual(24);
   expect(values.height).toBeLessThanOrEqual(200);
+  const afterResize = await page.getByTestId("visual-drag-move").boundingBox();
+  expect(afterResize?.width ?? 0).toBeCloseTo(frameWidth, 1);
 });
 
 test("small-element resize keeps handles mounted and commits a clamped width", async ({ page }) => {
@@ -437,18 +440,39 @@ test("drawer drag writes side and margin", async ({ page }) => {
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.drawer");
+  const store = () => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+  const drawer = () => page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    return s.snapshot.theme.quick_bar.drawer;
+  });
+  const rawBefore = await drawer();
+  const before = rawBefore ?? { side: "right", margin: 0 };
   const drag = page.getByTestId("visual-drag-move");
+  const dragBy = async (dx: number) => {
+    const box = await drag.boundingBox();
+    if (!box) throw new Error("no drawer box");
+    await page.keyboard.down("Alt");
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5 + dx, box.y + box.height * 0.5, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+  };
+  await dragBy(-80);
+  const moved = await drawer();
+  expect(moved.margin).toBeGreaterThan(before.margin);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  expect(await drawer() ?? null).toEqual(rawBefore ?? null);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().redo());
   const box = await drag.boundingBox();
-  if (!box) throw new Error("no drawer box");
+  const overlayBox = await overlay.boundingBox();
+  if (!box || !overlayBox) throw new Error("no boxes");
+  const target = await pointOn(overlay, 0.2, 0.5);
   await page.keyboard.down("Alt");
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.5 - 80, box.y + box.height * 0.5, { steps: 4 });
+  await page.mouse.move(target.x, target.y, { steps: 5 });
   await page.mouse.up();
   await page.keyboard.up("Alt");
-  const drawer = await page.evaluate(() =>
-    (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.quick_bar.drawer,
-  );
-  expect(["left", "right"]).toContain(drawer.side);
-  expect(typeof drawer.margin).toBe("number");
+  expect((await drawer()).side).toBe("left");
 });

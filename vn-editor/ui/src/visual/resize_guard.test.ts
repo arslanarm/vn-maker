@@ -4,7 +4,7 @@ import { initSync, validate_theme, visual_elements } from "../wasm/vn_core_wasm.
 import { DEFAULT_THEME, clone, getPath } from "../theme/defaults";
 import { applyThemePatches, resizePatch } from "./gesture";
 import type { VisualElementInfo } from "./types";
-import type { VisualLayout } from "./geometry";
+import { shouldShowResizeHandles, type VisualLayout } from "./geometry";
 
 const layout: VisualLayout = {
   viewport: { w: 1280, h: 720 },
@@ -32,5 +32,12 @@ describe("resize patches pass theme validation", () => {
         expect(validate_theme(JSON.stringify(next), []), `${element.id} ${JSON.stringify(patches)}`).toBe("[]");
       }
     }
+  });
+
+  it("small-element resize handles stay only during a resize gesture", () => {
+    expect(shouldShowResizeHandles(true, false, 47, 9)).toBe(false);
+    expect(shouldShowResizeHandles(true, true, 47, 9)).toBe(true);
+    expect(shouldShowResizeHandles(true, false, 114, 39)).toBe(true);
+    expect(shouldShowResizeHandles(false, true, 114, 39)).toBe(false);
   });
 });
