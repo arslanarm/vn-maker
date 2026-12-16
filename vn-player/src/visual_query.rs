@@ -262,29 +262,44 @@ fn union(areas: &[Area]) -> Area {
     }
 }
 
+/// Cache key for the logo dimensions: the bundle entry's content hash when
+/// the path exists in the manifest, otherwise `missing:<path>` so a missing
+/// entry is still negatively cached without confusing two absent paths.
+fn logo_cache_key(path: &str, entry_hash: Option<&str>) -> String {
+    match entry_hash {
+        Some(hash) => hash.to_string(),
+        None => format!("missing:{path}"),
+    }
+}
+
 #[allow(dead_code)]
-/// Resolve and cache the logo's image dimensions per logo path. The loader is
-/// called only when the path changes (or was never resolved), never for a
-/// missing logo, and the bridge only reaches this after a request arrives.
-fn cached_logo_dims<F>(
+/// Resolve and cache the logo's image dimensions by the bundle entry's content
+/// hash (not just its path): replacing the image bytes at the same path must
+/// refresh the geometry. The loader is called only when the content key changes
+/// (or was never resolved), never for a missing logo, and the bridge only
+/// reaches this after a request arrives.
+fn cached_logo_dims<F, H>(
     logo: Option<&str>,
+    entry_hash: H,
     cache: &mut Option<(String, Option<(f32, f32)>)>,
     load: F,
 ) -> Option<(f32, f32)>
 where
     F: FnOnce(&str) -> Option<(f32, f32)>,
+    H: FnOnce(&str) -> Option<String>,
 {
     let Some(path) = logo else {
         *cache = None;
         return None;
     };
-    if let Some((cached_path, dims)) = cache {
-        if cached_path == path {
+    let key = logo_cache_key(path, entry_hash(path).as_deref());
+    if let Some((cached_key, dims)) = cache {
+        if cached_key == &key {
             return *dims;
         }
     }
     let dims = load(path);
-    *cache = Some((path.to_string(), dims));
+    *cache = Some((key, dims));
     dims
 }
 
@@ -1786,14 +1801,26 @@ pub fn service_bridge(
     let screens = bundle.screens();
     while let Some(payload) = crate::preview::take_visual_request() {
         // Lazy + cached: the bundle asset is read only when a visual query is
-        // queued in a visual_edit preview, and only when the logo path changes.
-        let logo_dims = cached_logo_dims(theme.title.logo.as_deref(), logo_cache, |path| {
-            bundle
-                .asset(path)
-                .ok()
-                .flatten()
-                .and_then(|bytes| image_dimensions(&bytes))
-        });
+        // queued in a visual_edit preview, and only when the bundle entry's
+        // content hash changes (same path with a replaced image reloads).
+        let entries = &bundle.manifest().entries;
+        let logo_dims = cached_logo_dims(
+            theme.title.logo.as_deref(),
+            |path| {
+                entries
+                    .binary_search_by(|entry| entry.path.as_str().cmp(path))
+                    .ok()
+                    .map(|index| entries[index].hash.clone())
+            },
+            logo_cache,
+            |path| {
+                bundle
+                    .asset(path)
+                    .ok()
+                    .flatten()
+                    .and_then(|bytes| image_dimensions(&bytes))
+            },
+        );
         let request: serde_json::Value = match serde_json::from_str(&payload) {
             Ok(value) => value,
             Err(_) => continue,
@@ -2309,7 +2336,7 @@ mod tests {
     }
 
     #[test]
-    fn cached_logo_dims_loads_once_per_logo_path_and_never_without_logo() {
+    fn cached_logo_dims_loads_once_per_content_hash_and_never_without_logo() {
         let mut cache = None;
         let calls = std::cell::Cell::new(0);
         let mut load = |path: &str| {
@@ -2317,34 +2344,126 @@ mod tests {
             assert_eq!(path, "a.png");
             Some((10.0, 20.0))
         };
+        let hash = |_path: &str| Some("hash-a".to_string());
         assert_eq!(
-            cached_logo_dims(Some("a.png"), &mut cache, &mut load),
+            cached_logo_dims(Some("a.png"), hash, &mut cache, &mut load),
             Some((10.0, 20.0))
         );
         assert_eq!(calls.get(), 1);
         assert_eq!(
-            cached_logo_dims(Some("a.png"), &mut cache, &mut load),
+            cached_logo_dims(Some("a.png"), hash, &mut cache, &mut load),
             Some((10.0, 20.0))
         );
         assert_eq!(calls.get(), 1);
-        // A different path reloads once.
-        let mut other = |_path: &str| {
-            calls.set(calls.get() + 1);
-            Some((30.0, 40.0))
-        };
+        // The same content hash under another path reuses the cached dims.
         assert_eq!(
-            cached_logo_dims(Some("b.png"), &mut cache, &mut other),
+            cached_logo_dims(
+                Some("copy.png"),
+                |_path| Some("hash-a".to_string()),
+                &mut cache,
+                |_path| {
+                    calls.set(calls.get() + 1);
+                    Some((99.0, 99.0))
+                }
+            ),
+            Some((10.0, 20.0))
+        );
+        assert_eq!(calls.get(), 1);
+        // A different content hash reloads even at the same path.
+        assert_eq!(
+            cached_logo_dims(
+                Some("a.png"),
+                |_path| Some("hash-b".to_string()),
+                &mut cache,
+                |path| {
+                    calls.set(calls.get() + 1);
+                    assert_eq!(path, "a.png");
+                    Some((30.0, 40.0))
+                }
+            ),
             Some((30.0, 40.0))
         );
         assert_eq!(calls.get(), 2);
-        // No logo: no load, cache cleared.
-        let mut no_load = |_path: &str| -> Option<(f32, f32)> {
-            calls.set(calls.get() + 1);
+        // A missing entry uses a path-scoped negative key; repeated misses don't reload.
+        assert_eq!(
+            cached_logo_dims(
+                Some("absent.png"),
+                |_path| None,
+                &mut cache,
+                |_path| {
+                    calls.set(calls.get() + 1);
+                    None
+                }
+            ),
             None
-        };
-        assert_eq!(cached_logo_dims(None, &mut cache, &mut no_load), None);
-        assert_eq!(calls.get(), 2);
+        );
+        assert_eq!(calls.get(), 3);
+        assert_eq!(
+            cached_logo_dims(
+                Some("absent.png"),
+                |_path| None,
+                &mut cache,
+                |_path| {
+                    calls.set(calls.get() + 1);
+                    None
+                }
+            ),
+            None
+        );
+        assert_eq!(calls.get(), 3);
+        // No logo: no load, cache cleared.
+        assert_eq!(
+            cached_logo_dims(
+                None,
+                |_path| {
+                    calls.set(calls.get() + 100);
+                    Some("unused".to_string())
+                },
+                &mut cache,
+                |_path| {
+                    calls.set(calls.get() + 1);
+                    None
+                }
+            ),
+            None
+        );
+        assert_eq!(calls.get(), 3);
         assert!(cache.is_none());
+    }
+
+    #[test]
+    fn cached_logo_dims_reloads_when_the_same_path_image_is_replaced() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let square = std::fs::read(root.join("assets/images/theme_panel.png")).unwrap();
+        let wide = std::fs::read(root.join("assets/images/theme_button.png")).unwrap();
+        assert_eq!(image_dimensions(&square), Some((384.0, 384.0)));
+        assert_eq!(image_dimensions(&wide), Some((384.0, 224.0)));
+        let path = "assets/images/logo.png";
+        let mut cache = None;
+        let before = cached_logo_dims(
+            Some(path),
+            |_| Some("hash-square".to_string()),
+            &mut cache,
+            |_| image_dimensions(&square),
+        );
+        assert_eq!(before, Some((384.0, 384.0)));
+        // Same cache and same path, different image bytes/manifest hash.
+        let after = cached_logo_dims(
+            Some(path),
+            |_| Some("hash-wide".to_string()),
+            &mut cache,
+            |_| image_dimensions(&wide),
+        );
+        assert_eq!(after, Some((384.0, 224.0)));
+        assert_ne!(before, after);
+        // The new content is now cached, so the loader is not called again.
+        let repeated = cached_logo_dims(
+            Some(path),
+            |_| Some("hash-wide".to_string()),
+            &mut cache,
+            |_| panic!("cached logo dims should not reload"),
+        );
+        assert_eq!(repeated, Some((384.0, 224.0)));
     }
 
     #[test]
