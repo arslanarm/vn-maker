@@ -128,18 +128,22 @@ describe("editor store", () => {
     expect(store.getState().error).toContain("disk full");
   });
 
-  it("keeps the original project open error text instead of classifying it as preview validation", async () => {
+  it("presents a project open error instead of classifying it as preview validation", async () => {
     const client = api();
     client.projectOpen = vi.fn(async () => {
       throw {
-        code: "validation",
+        code: "format.parse",
         message: "theme.json: unknown field `foo` at line 3",
+        details: "theme.json: unknown field `foo` at line 3",
       };
     });
     const store = createEditorStore(client);
     await store.getState().openPath("/tmp/broken");
     expect(store.getState().snapshot).toBeNull();
-    expect(store.getState().error).toBe("theme.json: unknown field `foo` at line 3");
+    expect(store.getState().error).toBe(
+      "A project file couldn’t be read because it isn’t valid JSON. Restore it from a backup.",
+    );
+    expect(store.getState().error).not.toContain("theme.json");
     expect(store.getState().errorProblems).toBe(false);
     expect(store.getState().errorPreviewSource).toBeNull();
   });

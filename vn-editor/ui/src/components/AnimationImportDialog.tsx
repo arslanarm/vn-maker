@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnimationImportResult, AssetSource } from "../api/types";
 import { readImageBytes } from "../assets/animation";
-import { errorMessage } from "../errors";
+import { errorMessage, errorPresentation } from "../errors";
 import { t } from "../i18n";
 import { issueText } from "../problems/translate";
 import { useEditor } from "../store";
@@ -37,6 +37,7 @@ export function AnimationImportDialog({
   const [delays, setDelays] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorAction, setErrorAction] = useState<string | null>(null);
   const [issues, setIssues] = useState<Awaited<ReturnType<typeof api.animationImport>>["issues"]>([]);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -99,7 +100,11 @@ export function AnimationImportDialog({
         }
       }
     } catch (cause) {
-      setError(errorMessage(cause));
+      {
+        const presented = errorPresentation(cause);
+        setError(presented?.message ?? errorMessage(cause));
+        setErrorAction(presented?.action?.label ?? null);
+      }
       setFiles([]);
     }
   }
@@ -170,7 +175,11 @@ export function AnimationImportDialog({
       }
       onImported(result);
     } catch (cause) {
-      setError(errorMessage(cause));
+      {
+        const presented = errorPresentation(cause);
+        setError(presented?.message ?? errorMessage(cause));
+        setErrorAction(presented?.action?.label ?? null);
+      }
     } finally {
       setBusy(false);
     }
@@ -291,7 +300,7 @@ export function AnimationImportDialog({
           </p>
         )}
         <p className="warning-text">{t("animation.fullscreenWarning")}</p>
-        {error && <div className="error" role="alert">{error}</div>}
+        {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
         {issues.length > 0 && (
           <ul className="rich-problems" role="alert">
             {issues.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}

@@ -201,7 +201,8 @@ test("another live instance is named in the prompt; a dead one is not", async ({
   await reopenDemo(page);
   const prompt = page.getByTestId("recovery-prompt");
   await expect(prompt).toBeVisible();
-  await expect(page.getByTestId("recovery-other-window")).toContainText("pid 4321");
+  await expect(page.getByTestId("recovery-other-window")).toContainText("another VN-Maker window");
+  await expect(page.getByTestId("recovery-other-window")).not.toContainText("4321");
   await page.getByTestId("recovery-discard").click();
   await expect(prompt).toHaveCount(0);
   // Discard only closes the prompt: the other live window's recovery stays.

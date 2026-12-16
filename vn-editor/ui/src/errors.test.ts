@@ -8,19 +8,49 @@ describe("errorMessage", () => {
   it("reads Error, string and Tauri CommandError forms", () => {
     expect(errorMessage(new Error("disk full"))).toBe("disk full");
     expect(errorMessage("plain text")).toBe("plain text");
-    expect(errorMessage({ code: "validation", message: "Scene missing" })).toBe(
-      "Scene missing",
+    expect(errorMessage({ code: "io.open", message: "raw backend message", details: "/tmp/missing" })).toBe(
+      "The project folder couldn’t be opened. It may have been moved or deleted. Locate the folder again and try opening it.",
     );
     expect(errorMessage({ error: "wrapped failure" })).toBe("wrapped failure");
+  });
+
+  it("keeps legacy/unknown CommandError messages instead of mapping them to another catalog text", () => {
+    expect(errorMessage({ code: "conflict", message: "An export is already running." })).toBe(
+      "An export is already running.",
+    );
+    expect(errorMessage({ code: "not_found", message: "No export has run yet." })).toBe(
+      "No export has run yet.",
+    );
+    expect(errorMessage({ code: "io", message: "Cannot start the build: denied" })).toBe(
+      "Cannot start the build: denied",
+    );
+    expect(errorMessage({ code: "unsupported", message: "Unknown template target." })).toBe(
+      "Unknown template target.",
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(errorMessage({ code: "legacy_code" })).toBe(
+        "Something went wrong (code: legacy_code).",
+      );
+      expect(logged).toHaveBeenCalledWith({ code: "legacy_code" });
+    } finally {
+      logged.mockRestore();
+    }
+    setCurrentLocale("ru");
+    expect(errorMessage({ code: "conflict", message: "An export is already running." })).toBe(
+      "An export is already running.",
+    );
   });
 
   it("never shows JSON or [object Object] for unknown objects", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const coded = { code: "io", details: { path: "/tmp/x" } };
-      expect(errorMessage(coded)).toBe("Something went wrong (code: io).");
-      expect(logged).toHaveBeenCalledWith(coded);
+      const coded = { code: "io.save", details: { path: "/tmp/x" } };
+      expect(errorMessage(coded)).toBe(
+        "The project couldn’t be saved. Check that the project folder is writable and try again.",
+      );
       expect(errorMessage({})).toBe("Something went wrong.");
+      expect(logged).toHaveBeenLastCalledWith({});
       const cyclic: Record<string, unknown> = {};
       cyclic.self = cyclic;
       expect(errorMessage(cyclic)).toBe("Something went wrong.");
@@ -29,7 +59,9 @@ describe("errorMessage", () => {
       expect(errorMessage(42)).toBe("42");
       expect(errorMessage(null)).toBe("null");
       setCurrentLocale("ru");
-      expect(errorMessage({ code: "io" })).toBe("Что-то пошло не так (код: io).");
+      expect(errorMessage({ code: "io.save" })).toBe(
+        "Проект не удалось сохранить. Проверьте, доступна ли папка проекта для записи, и попробуйте снова.",
+      );
       expect(errorMessage({})).toBe("Что-то пошло не так.");
     } finally {
       logged.mockRestore();

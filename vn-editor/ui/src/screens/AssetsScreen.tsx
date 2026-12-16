@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
 import { t, tp } from "../i18n";
 import { invalidateAllPreviews } from "../assets/preview";
-import { errorMessage } from "../errors";
+import { errorMessage, errorPresentation } from "../errors";
+import { getLocale } from "../i18n";
+import { presentError } from "../problems/present";
+import { issueText } from "../problems/translate";
 import { useEditor } from "../store";
 import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
@@ -79,6 +82,7 @@ export function AssetsScreen() {
   const [licences, setLicences] = useState<File[]>([]);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorAction, setErrorAction] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
@@ -164,7 +168,11 @@ export function AssetsScreen() {
         setLicences([]);
       }
     } catch (cause) {
-      setError(errorMessage(cause));
+      {
+        const presented = errorPresentation(cause);
+        setError(presented?.message ?? errorMessage(cause));
+        setErrorAction(presented?.action?.label ?? null);
+      }
     }
   }
 
@@ -178,7 +186,11 @@ export function AssetsScreen() {
       setPendingDelete(null);
       await refresh();
     } catch (cause) {
-      setError(errorMessage(cause));
+      {
+        const presented = errorPresentation(cause);
+        setError(presented?.message ?? errorMessage(cause));
+        setErrorAction(presented?.action?.label ?? null);
+      }
     }
   }
 
@@ -201,7 +213,11 @@ export function AssetsScreen() {
       setNewName("");
       await refresh();
     } catch (cause) {
-      setError(errorMessage(cause));
+      {
+        const presented = errorPresentation(cause);
+        setError(presented?.message ?? errorMessage(cause));
+        setErrorAction(presented?.action?.label ?? null);
+      }
     }
   }
 
@@ -286,7 +302,7 @@ export function AssetsScreen() {
             setReport({
               imported: [result.asset],
               skipped: [],
-              errors: result.issues.map((issue) => issue.message),
+              errors: [],
             });
             void refresh();
           }}
@@ -320,12 +336,24 @@ export function AssetsScreen() {
                 />
               </label>
             )}
-            {error && <div className="error" role="alert">{error}</div>}
+            {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
             {report && (
               <div className="notice" role="status">
                 {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
                 {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
-                {report.errors.length > 0 && <ul>{report.errors.map((item) => <li key={item}>{item}</li>)}</ul>}
+                {report.errors.length > 0 && (
+                  <ul>
+                    {report.errors.map((item, index) => {
+                      const presented = presentError(item, getLocale());
+                      return (
+                        <li key={`${item.code}-${index}`} title={presented.details.raw}>
+                          {presented.message}
+                          {presented.action ? ` — ${presented.action.label}` : ""}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
               </div>
             )}
