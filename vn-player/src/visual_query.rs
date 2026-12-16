@@ -276,6 +276,32 @@ fn union(areas: &[Area]) -> Area {
     }
 }
 
+#[allow(dead_code)]
+/// Resolve and cache the logo's image dimensions per logo path. The loader is
+/// called only when the path changes (or was never resolved), never for a
+/// missing logo, and the bridge only reaches this after a request arrives.
+fn cached_logo_dims<F>(
+    logo: Option<&str>,
+    cache: &mut Option<(String, Option<(f32, f32)>)>,
+    load: F,
+) -> Option<(f32, f32)>
+where
+    F: FnOnce(&str) -> Option<(f32, f32)>,
+{
+    let Some(path) = logo else {
+        *cache = None;
+        return None;
+    };
+    if let Some((cached_path, dims)) = cache {
+        if cached_path == path {
+            return *dims;
+        }
+    }
+    let dims = load(path);
+    *cache = Some((path.to_string(), dims));
+    dims
+}
+
 /// Read only an image's header to get its pixel dimensions (PNG/JPEG/WebP/
 /// GIF through the player's image dependency; no full decode).
 pub fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
@@ -1694,16 +1720,26 @@ pub fn visual_response_json(
 pub fn service_bridge(
     theme: &Theme,
     project: &Project,
-    screens: Option<&Screens>,
+    bundle: &vn_core::bundle::Bundle,
     screen: &str,
     state: &str,
     viewport: (f32, f32),
-    logo_dims: Option<(f32, f32)>,
+    logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
 ) {
     if !crate::preview::visual_edit_enabled() {
         return;
     }
+    let screens = bundle.screens();
     while let Some(payload) = crate::preview::take_visual_request() {
+        // Lazy + cached: the bundle asset is read only when a visual query is
+        // queued in a visual_edit preview, and only when the logo path changes.
+        let logo_dims = cached_logo_dims(theme.title.logo.as_deref(), logo_cache, |path| {
+            bundle
+                .asset(path)
+                .ok()
+                .flatten()
+                .and_then(|bytes| image_dimensions(&bytes))
+        });
         let request: serde_json::Value = match serde_json::from_str(&payload) {
             Ok(value) => value,
             Err(_) => continue,
@@ -2214,6 +2250,45 @@ mod tests {
                 .rect;
             assert_eq!(query_sub, expected);
         }
+    }
+
+    #[test]
+    fn cached_logo_dims_loads_once_per_logo_path_and_never_without_logo() {
+        let mut cache = None;
+        let calls = std::cell::Cell::new(0);
+        let mut load = |path: &str| {
+            calls.set(calls.get() + 1);
+            assert_eq!(path, "a.png");
+            Some((10.0, 20.0))
+        };
+        assert_eq!(
+            cached_logo_dims(Some("a.png"), &mut cache, &mut load),
+            Some((10.0, 20.0))
+        );
+        assert_eq!(calls.get(), 1);
+        assert_eq!(
+            cached_logo_dims(Some("a.png"), &mut cache, &mut load),
+            Some((10.0, 20.0))
+        );
+        assert_eq!(calls.get(), 1);
+        // A different path reloads once.
+        let mut other = |_path: &str| {
+            calls.set(calls.get() + 1);
+            Some((30.0, 40.0))
+        };
+        assert_eq!(
+            cached_logo_dims(Some("b.png"), &mut cache, &mut other),
+            Some((30.0, 40.0))
+        );
+        assert_eq!(calls.get(), 2);
+        // No logo: no load, cache cleared.
+        let mut no_load = |_path: &str| -> Option<(f32, f32)> {
+            calls.set(calls.get() + 1);
+            None
+        };
+        assert_eq!(cached_logo_dims(None, &mut cache, &mut no_load), None);
+        assert_eq!(calls.get(), 2);
+        assert!(cache.is_none());
     }
 
     #[test]

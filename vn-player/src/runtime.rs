@@ -438,6 +438,8 @@ async fn run_loaded(
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
     let mut swap_count = 0usize;
     let mut preview_ready_sent = false;
+    #[cfg(target_arch = "wasm32")]
+    let mut visual_logo_cache: Option<(String, Option<(f32, f32)>)> = None;
     let mut preview_drawer_opened = false;
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
@@ -1008,20 +1010,14 @@ async fn run_loaded(
         {
             let (visual_screen, visual_state) =
                 visual_preview_context(preview_screen, &ui.story_screen);
-            let logo_dims = theme
-                .title
-                .logo
-                .as_deref()
-                .and_then(|path| bundle.asset(path).ok().flatten())
-                .and_then(|bytes| crate::visual_query::image_dimensions(&bytes));
             crate::visual_query::service_bridge(
                 &theme,
                 project,
-                bundle.screens(),
+                &bundle,
                 &visual_screen,
                 &visual_state,
                 (sw, sh),
-                logo_dims,
+                &mut visual_logo_cache,
             );
         }
         next_frame().await;
