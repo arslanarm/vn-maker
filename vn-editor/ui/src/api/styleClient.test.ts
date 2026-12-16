@@ -22,7 +22,7 @@ describe("style client wrappers", () => {
     await expect(tauriApi.styleSave('{"style_version":1}')).resolves.toBe(
       "night.vnstyle.json",
     );
-    expect(invoke).toHaveBeenCalledWith("style_save", { patch_json: '{"style_version":1}' });
+    expect(invoke).toHaveBeenCalledWith("style_save", { style_json: '{"style_version":1}' });
     invoke.mockResolvedValueOnce("cancelled");
     await expect(tauriApi.styleSave("{}")).resolves.toBe("cancelled");
   });
@@ -43,7 +43,7 @@ describe("style client wrappers", () => {
   });
 
   it("localizes every failure code in en and ru and never throws raw objects", async () => {
-    for (const code of ["too_large", "parse", "forbidden_key", "cancelled"]) {
+    for (const code of ["too_large", "parse", "forbidden_key", "cancelled", "exists"]) {
       setCurrentLocale("en");
       invoke.mockRejectedValueOnce({ code, message: "raw host message" });
       let err = await tauriApi.styleSave("{}").catch((error: unknown) => error);

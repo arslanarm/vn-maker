@@ -893,12 +893,12 @@ export const mockApi: EditorApi = {
   async validateProject(req) {
     return validate(req.project, req.theme, req.screens ?? null, snapshot?.assets ?? []);
   },
-  async styleSave(patchJson) {
+  async styleSave(styleJson) {
     await ensureWasm();
-    if (new TextEncoder().encode(patchJson).length > MAX_STYLE_IMPORT_BYTES) {
+    if (new TextEncoder().encode(styleJson).length > MAX_STYLE_IMPORT_BYTES) {
       throw localizeStyleError({ code: "too_large" });
     }
-    const canonical = wasmParseStyle(patchJson);
+    const canonical = wasmParseStyle(styleJson);
     const parsed = parseStyleJson<StylePreset>(canonical);
     const file_name = `${parsed.id}.vnstyle.json`;
     lastStyleDownload = { file_name, text: canonical };

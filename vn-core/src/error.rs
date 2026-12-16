@@ -31,6 +31,10 @@ pub enum FormatError {
     UnsupportedVersion { found: u32, supported: u32 },
     /// A migration step failed.
     Migration { message: String },
+    /// A `.vnstyle.json` file exceeds the style format size cap.
+    StyleTooLarge { bytes: usize, max_bytes: usize },
+    /// A `.vnstyle.json` theme patch contains a path that is not a look field.
+    StyleForbiddenKey { key: String },
 }
 
 impl fmt::Display for FormatError {
@@ -59,6 +63,14 @@ impl fmt::Display for FormatError {
                 "project format version {found} is newer than supported version {supported}"
             ),
             FormatError::Migration { message } => write!(f, "migration failed: {message}"),
+            FormatError::StyleTooLarge { bytes, max_bytes } => write!(
+                f,
+                "style file is larger than {} KiB (got {bytes} bytes)",
+                max_bytes / 1024
+            ),
+            FormatError::StyleForbiddenKey { key } => {
+                write!(f, "`{key}` is not a look field allowed in a style patch")
+            }
         }
     }
 }

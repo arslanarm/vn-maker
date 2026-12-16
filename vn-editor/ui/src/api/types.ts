@@ -227,7 +227,8 @@ export interface EditorApi {
   previewStart(req: { start_scene: string; start_step?: string; project_json?: string; theme_json?: string | null; screens_json?: string | null }): Promise<PreviewInfo>;
   previewStill(req: { scene: string; step_id?: string; play?: boolean; project_json?: string; theme_json?: string | null; screens_json?: string | null; generation?: string }): Promise<PreviewInfo>;
   previewStillCleanup(req: { keep: string[] }): Promise<void>;
-  styleSave(patchJson: string): Promise<string>;
+  /** Save a full StylePreset document (metadata plus `theme` patch) as canonical `.vnstyle.json`; resolves the chosen file name or `"cancelled"`. */
+  styleSave(styleJson: string): Promise<string>;
   styleImport(): Promise<StyleImportResult | null>;
   bundledStylePresets(): Promise<StylePreset[]>;
 }

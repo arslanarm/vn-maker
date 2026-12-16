@@ -141,6 +141,7 @@ describe("mock style API", () => {
       { code: "too_large" },
       { code: "parse" },
       { code: "forbidden_key" },
+      { code: "exists" },
       {
         issues: [
           {
