@@ -4645,50 +4645,44 @@ fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
     let Some(text) = crate::preview::take_live_patch() else {
         return;
     };
+    let emit_error = |seq: u64, error: &str| {
+        let ack = serde_json::json!({
+            "type": "vn-preview-live-result",
+            "seq": seq,
+            "revision": crate::visual_query::revision(),
+            "error": error,
+        });
+        crate::preview::emit_visual_result(&ack.to_string());
+    };
     let request: serde_json::Value = match serde_json::from_str(&text) {
         Ok(value) => value,
-        Err(_) => return,
-    };
-    let Some(seq) = request.get("seq").and_then(serde_json::Value::as_u64) else {
-        return;
-    };
-    let Some(patch) = request.get("patch") else {
-        return;
-    };
-    let mut value = match serde_json::to_value(&*theme) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    fn merge(target: &mut serde_json::Value, patch: &serde_json::Value) {
-        match (target, patch) {
-            (serde_json::Value::Object(target), serde_json::Value::Object(patch)) => {
-                for (key, value) in patch {
-                    if value.is_null() {
-                        target.remove(key);
-                    } else {
-                        merge(
-                            target.entry(key.clone()).or_insert(serde_json::Value::Null),
-                            value,
-                        );
-                    }
-                }
-            }
-            (target, patch) => *target = patch.clone(),
+        Err(error) => {
+            emit_error(0, &format!("invalid live patch JSON: {error}"));
+            return;
         }
-    }
-    merge(&mut value, patch);
-    let Ok(next) = Theme::from_json(&value.to_string()) else {
+    };
+    let seq = request
+        .get("seq")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let Some(patch) = request.get("patch") else {
+        emit_error(seq, "live patch is missing `patch`");
         return;
     };
-    *theme = next;
-    *layout = UiLayout::new(theme, screen_width(), screen_height());
-    crate::visual_query::bump_revision();
-    let ack = serde_json::json!({
-        "type": "vn-preview-live-result",
-        "seq": seq,
-        "revision": crate::visual_query::revision(),
-    });
-    crate::preview::emit_visual_result(&ack.to_string());
+    match crate::visual_query::merge_theme_patch(theme, patch) {
+        Ok(next) => {
+            *theme = next;
+            *layout = UiLayout::new(theme, screen_width(), screen_height());
+            crate::visual_query::bump_revision();
+            let ack = serde_json::json!({
+                "type": "vn-preview-live-result",
+                "seq": seq,
+                "revision": crate::visual_query::revision(),
+            });
+            crate::preview::emit_visual_result(&ack.to_string());
+        }
+        Err(error) => emit_error(seq, &error),
+    }
 }
 
 /// Consume a queued still-frame request in preview (no page reload).

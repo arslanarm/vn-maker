@@ -21,9 +21,39 @@ pub fn text_hidden() -> bool {
     TEXT_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Reset the preview-only text-hide flag (tests).
+/// Reset the preview-only text-hide flag (tests / preview reload).
 pub fn set_text_hidden(hidden: bool) {
     TEXT_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Reset the hide-text flag for a fresh preview load.
+pub fn reset_text_hidden() {
+    set_text_hidden(false);
+}
+
+/// Merge a preview-only JSON theme patch into `theme` and parse/validate the
+/// result. On any error the caller's theme stays untouched.
+pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<Theme, String> {
+    let mut value = serde_json::to_value(theme).map_err(|error| error.to_string())?;
+    fn merge(target: &mut serde_json::Value, patch: &serde_json::Value) {
+        match (target, patch) {
+            (serde_json::Value::Object(target), serde_json::Value::Object(patch)) => {
+                for (key, value) in patch {
+                    if value.is_null() {
+                        target.remove(key);
+                    } else {
+                        merge(
+                            target.entry(key.clone()).or_insert(serde_json::Value::Null),
+                            value,
+                        );
+                    }
+                }
+            }
+            (target, patch) => *target = patch.clone(),
+        }
+    }
+    merge(&mut value, patch);
+    Theme::from_json(&value.to_string()).map_err(|error| error.to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2916,5 +2946,39 @@ mod tests {
                         + 12.0
             );
         }
+    }
+    #[test]
+    fn live_theme_patch_applies_and_rejects_bad_patches_without_mutating() {
+        let theme = Theme::default();
+        let base_color = theme.dialogue.r#box.color.clone();
+        let next = merge_theme_patch(
+            &theme,
+            &serde_json::json!({"dialogue": {"box": {"color": "#112233"}}}),
+        )
+        .unwrap();
+        assert_eq!(next.dialogue.r#box.color, "#112233");
+        assert_eq!(theme.dialogue.r#box.color, base_color);
+        assert!(merge_theme_patch(
+            &theme,
+            &serde_json::json!({"dialogue": {"box": {"color": 42}}})
+        )
+        .is_err());
+        assert!(
+            merge_theme_patch(&theme, &serde_json::json!({"unknown_section": {"x": 1}})).is_err()
+        );
+        assert!(merge_theme_patch(&theme, &serde_json::json!("not-an-object")).is_err());
+        assert_eq!(theme.dialogue.r#box.color, base_color);
+    }
+
+    #[test]
+    fn hide_text_resets_for_a_fresh_preview_load() {
+        reset_text_hidden();
+        assert!(!text_hidden());
+        set_text_hidden(true);
+        assert!(text_hidden());
+        // A preview reload re-instantiates wasm (the atomic starts false) and
+        // the bridge calls this reset on fresh load.
+        reset_text_hidden();
+        assert!(!text_hidden());
     }
 }
