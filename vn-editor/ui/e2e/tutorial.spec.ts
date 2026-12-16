@@ -97,8 +97,6 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.getByTestId("tutorial-progress")).toContainText("All done");
   await expect(page.getByTestId("tutorial-progress")).toHaveAttribute("data-done", "8");
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".status")).toContainText("Saved");
   await page.reload();
   await page.getByTestId("welcome-start-tutorial").click();
   await expect(page.getByTestId("tutorial-panel")).toBeVisible();

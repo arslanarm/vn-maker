@@ -69,7 +69,14 @@ export function detectSnapshotSteps(input: TutorialSnapshotInput): Record<Tutori
   const baselineColor = baseline.change_box_colour.color;
   const floorColor = styleFloor.box_color;
   const placement = quickBarPlacement(merged);
-  const baselinePlacement = quickBarPlacement({ quick_bar: baseline.move_quick_bar } as Theme);
+  const defaultQuick = (DEFAULT_THEME.quick_bar ?? {}) as Record<string, unknown>;
+  const rawBaseline = baseline.move_quick_bar;
+  const baselinePlacement: TutorialQuickBarPlacement = {
+    positioning: rawBaseline.positioning ?? null,
+    position: rawBaseline.position ?? (typeof defaultQuick.position === "string" ? defaultQuick.position : null),
+    align: rawBaseline.align ?? (typeof defaultQuick.align === "string" ? defaultQuick.align : null),
+    margin: rawBaseline.margin ?? (typeof defaultQuick.margin === "number" ? defaultQuick.margin : null),
+  };
   const floorPlacement = styleFloor.quick_bar ?? null;
   const previous = new Set(input.previous ?? []);
   return {
