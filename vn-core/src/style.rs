@@ -29,7 +29,7 @@ pub const STYLE_LICENSES: [&str; 6] = [
 
 /// Theme sections that carry look/placement fields. `theme_version` and
 /// `strings` (content words) are deliberately excluded.
-const LOOK_SECTIONS: [&str; 15] = [
+const LOOK_SECTIONS: [&str; 16] = [
     "screen",
     "fonts",
     "dialogue",
@@ -37,6 +37,7 @@ const LOOK_SECTIONS: [&str; 15] = [
     "menus",
     "quick_bar",
     "choices",
+    "toasts",
     "save_slots",
     "transitions",
     "options",
@@ -552,7 +553,8 @@ mod tests {
         let base = Theme::default();
         let patch = json!({
             "dialogue": { "box": { "color": "#112233" } },
-            "menus": { "slider": { "fill_color": "#445566" } }
+            "menus": { "slider": { "fill_color": "#445566" } },
+            "toasts": { "background": "#334455" }
         });
         let first = merge_theme_patch(&base, &patch).unwrap();
         let second = merge_theme_patch(&base, &patch).unwrap();
@@ -561,6 +563,7 @@ mod tests {
         assert_eq!(first.dialogue.r#box.opacity, base.dialogue.r#box.opacity);
         assert_eq!(first.menus.slider.fill_color, "#445566");
         assert_eq!(first.menus.slider.knob_color, base.menus.slider.knob_color);
+        assert_eq!(first.toasts.background, "#334455");
         let demo = demo_theme();
         let merged = merge_theme_patch(&demo, &patch).unwrap();
         assert_eq!(merged.dialogue.r#box.image, demo.dialogue.r#box.image);
