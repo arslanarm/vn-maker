@@ -28,6 +28,9 @@ const COMMANDS: &[&str] = &[
     "dialog_pick_folder",
     "dialog_pick_import_files",
     "dialog_pick_save_folder",
+    "style_save",
+    "style_import",
+    "bundled_style_presets",
 ];
 
 fn main() {
