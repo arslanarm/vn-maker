@@ -155,6 +155,7 @@ async fn run_loaded(
     };
 
     let bundle: &'static Bundle = Box::leak(Box::new(bundle));
+    crate::visual_query::reset_text_hidden();
     let mut fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
@@ -531,6 +532,10 @@ async fn run_loaded(
                 &layout,
                 persistent.settings.text_scale as f64,
             );
+        }
+        #[cfg(target_arch = "wasm32")]
+        if crate::preview::visual_edit_enabled() {
+            apply_live_patch(&mut theme, &mut layout);
         }
         if crate::preview::still() {
             apply_swap_request(
@@ -4635,8 +4640,55 @@ fn apply_swap_request(
     ui.menu = None;
     ui.auto_wait = 0.0;
     *swaps_used += 1;
+    crate::visual_query::reset_text_hidden();
     crate::visual_query::bump_revision();
     true
+}
+
+/// Apply one preview-only live patch to the running theme/layout (spike).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
+    let Some(text) = crate::preview::take_live_patch() else {
+        return;
+    };
+    let emit_error = |seq: u64, error: &str| {
+        let ack = serde_json::json!({
+            "type": "vn-preview-live-result",
+            "seq": seq,
+            "revision": crate::visual_query::revision(),
+            "error": error,
+        });
+        crate::preview::emit_visual_result(&ack.to_string());
+    };
+    let request: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(error) => {
+            emit_error(0, &format!("invalid live patch JSON: {error}"));
+            return;
+        }
+    };
+    let seq = request
+        .get("seq")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let Some(patch) = request.get("patch") else {
+        emit_error(seq, "live patch is missing `patch`");
+        return;
+    };
+    match crate::visual_query::merge_theme_patch(theme, patch) {
+        Ok(next) => {
+            *theme = next;
+            *layout = UiLayout::new(theme, screen_width(), screen_height());
+            crate::visual_query::bump_revision();
+            let ack = serde_json::json!({
+                "type": "vn-preview-live-result",
+                "seq": seq,
+                "revision": crate::visual_query::revision(),
+            });
+            crate::preview::emit_visual_result(&ack.to_string());
+        }
+        Err(error) => emit_error(seq, &error),
+    }
 }
 
 /// Consume a queued still-frame request in preview (no page reload).
@@ -4675,6 +4727,7 @@ fn apply_still_request<'a>(
             bg_transition_reset();
             scene_transition_finish();
             anim_reset(AnimPhase::Still);
+            crate::visual_query::reset_text_hidden();
             crate::visual_query::bump_revision();
             true
         }
@@ -6914,7 +6967,6 @@ fn talk_frame_for(
     let def = textures.animation(bundle, &asset)?;
     let frame = TALK.with(|talk| talk.borrow_mut().frame_for(rep, character, &asset, &def))?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
-    textures.cache_animation_bounds(bundle, &asset);
     Some((texture, def, frame))
 }
 
@@ -6955,7 +7007,6 @@ fn animation_frame(
         Some(frame)
     })?;
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
-    textures.cache_animation_bounds(bundle, asset);
     Some((texture, def, frame))
 }
 
@@ -6969,7 +7020,6 @@ fn frozen_animation_frame(
     let def = textures.animation(bundle, asset)?;
     let index = frame.unwrap_or(0).min(def.frames.len().saturating_sub(1));
     let texture = textures.ensure_atlas(bundle, &def.atlas)?;
-    textures.cache_animation_bounds(bundle, asset);
     Some((texture, def, index))
 }
 
@@ -8827,6 +8877,9 @@ fn draw_dialogue(
         textures,
         layout,
     );
+    if crate::visual_query::text_hidden() {
+        return;
+    }
 
     let name_style = &dialog.name;
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
@@ -12637,8 +12690,9 @@ enum AnimPhase {
 pub(crate) struct Textures {
     cache: HashMap<String, Option<Texture2D>>,
     /// Opaque-pixel bounds keyed by texture content hash (or animation+atlas
-    /// content hashes); computed once when a texture/atlas is loaded.
-    opaque_cache: HashMap<String, Option<crate::layout::OpaqueBounds>>,
+    /// content hashes). Filled lazily only for editor visual queries; exports
+    /// never pay for the pixel scan.
+    opaque_cache: std::cell::RefCell<HashMap<String, Option<crate::layout::OpaqueBounds>>>,
     anim_manifest: Option<AnimationsManifest>,
     anim_checked: bool,
     atlases: HashMap<String, Option<Texture2D>>,
@@ -12650,7 +12704,7 @@ impl Textures {
     fn new() -> Self {
         Textures {
             cache: HashMap::new(),
-            opaque_cache: HashMap::new(),
+            opaque_cache: std::cell::RefCell::new(HashMap::new()),
             anim_manifest: None,
             anim_checked: false,
             atlases: HashMap::new(),
@@ -12749,63 +12803,80 @@ impl Textures {
         }
     }
 
-    fn cache_animation_bounds(&mut self, bundle: &Bundle, path: &str) {
-        let Some(def) = self.animation(bundle, path) else {
-            return;
-        };
-        let Some(anim_hash) = bundle.entry_hash(path) else {
-            return;
-        };
-        let Some(atlas_hash) = bundle.entry_hash(&def.atlas) else {
-            return;
-        };
-        let key = format!("anim:{anim_hash}:{atlas_hash}");
-        if self.opaque_cache.contains_key(&key) {
-            return;
+    /// Lazily compute and cache opaque bounds for a static image or animation
+    /// (union over frames). Only called for editor visual queries: the pixel
+    /// scan/atlas decode is skipped completely in exported games.
+    fn opaque_bounds_when(
+        &self,
+        bundle: &Bundle,
+        path: &str,
+        enabled: bool,
+    ) -> Option<crate::layout::OpaqueBounds> {
+        if !enabled {
+            return None;
         }
-        let bounds = match bundle.asset(&def.atlas) {
-            Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, Some(ImageFormat::Png)) {
-                Ok(image) => crate::sprite_bounds::animation_opaque_bounds(
-                    &image.bytes,
-                    image.width as u32,
-                    image.height as u32,
-                    &def.frames,
-                ),
-                Err(_) => None,
-            },
-            _ => None,
+        let animation = self
+            .anim_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.animations.get(path));
+        let key = if let Some(def) = animation {
+            let anim_hash = bundle.entry_hash(path)?;
+            let atlas_hash = bundle.entry_hash(&def.atlas)?;
+            format!("anim:{anim_hash}:{atlas_hash}")
+        } else {
+            bundle.entry_hash(path)?.to_string()
         };
-        self.opaque_cache.insert(key, bounds);
+        if let Some(cached) = self.opaque_cache.borrow().get(&key) {
+            return *cached;
+        }
+        let bounds = if let Some(def) = animation {
+            match bundle.asset(&def.atlas) {
+                Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, None) {
+                    Ok(image) => crate::sprite_bounds::animation_opaque_bounds(
+                        &image.bytes,
+                        image.width as u32,
+                        image.height as u32,
+                        &def.frames,
+                    ),
+                    Err(_) => None,
+                },
+                _ => None,
+            }
+        } else {
+            match bundle.asset(path) {
+                Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, None) {
+                    Ok(image) => crate::sprite_bounds::image_opaque_bounds(
+                        &image.bytes,
+                        image.width as u32,
+                        image.height as u32,
+                    ),
+                    Err(_) => None,
+                },
+                _ => None,
+            }
+        };
+        self.opaque_cache.borrow_mut().insert(key, bounds);
+        bounds
     }
 
-    /// Cached opaque bounds for a static image or an animation (union across
-    /// frames). Only reads the cache: bounds are filled when the texture/atlas
-    /// is loaded; a missing entry yields None rather than scanning per query.
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    /// Cached opaque bounds for `visual_query`; disabled (and never computed)
+    /// unless the editor visual-edit channel is explicitly enabled.
     pub(crate) fn opaque_bounds(
         &self,
         bundle: &Bundle,
         path: &str,
     ) -> Option<crate::layout::OpaqueBounds> {
-        if let Some(def) = self
-            .anim_manifest
-            .as_ref()
-            .and_then(|manifest| manifest.animations.get(path))
-        {
-            let anim_hash = bundle.entry_hash(path)?;
-            let atlas_hash = bundle.entry_hash(&def.atlas)?;
-            return *self
-                .opaque_cache
-                .get(&format!("anim:{anim_hash}:{atlas_hash}"))?;
-        }
-        let hash = bundle.entry_hash(path)?;
-        *self.opaque_cache.get(hash)?
+        self.opaque_bounds_when(bundle, path, crate::preview::visual_edit_enabled())
+    }
+
+    #[cfg(test)]
+    fn opaque_cache_len(&self) -> usize {
+        self.opaque_cache.borrow().len()
     }
 
     fn preload_animation(&mut self, bundle: &Bundle, path: &str) {
         if let Some(def) = self.animation(bundle, path) {
             let _ = self.load_atlas_now(bundle, &def.atlas);
-            self.cache_animation_bounds(bundle, path);
         }
     }
 
@@ -12816,13 +12887,6 @@ impl Textures {
         let loaded = match bundle.asset(path) {
             Ok(Some(bytes)) => match Image::from_file_with_format(&bytes, None) {
                 Ok(image) => {
-                    let hash = vn_core::bundle::content_hash(&bytes);
-                    let bounds = crate::sprite_bounds::image_opaque_bounds(
-                        &image.bytes,
-                        image.width as u32,
-                        image.height as u32,
-                    );
-                    self.opaque_cache.insert(hash, bounds);
                     let texture = Texture2D::from_image(&image);
                     // UI art is scaled in fit/stretch modes; nearest would
                     // produce the stepped edges the owner saw.
@@ -13658,6 +13722,33 @@ mod tests {
         }
         assert_eq!(sounds, vec![Some("hover"), Some("click"), None]);
         assert_eq!(last, target);
+    }
+
+    #[test]
+    fn opaque_bounds_are_lazy_only_for_visual_edit() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/demo");
+        let packed = vn_export::pack_project_dir(root).expect("demo packs");
+        let bundle = Bundle::open(&packed).expect("demo bundle opens");
+        let textures = Textures::new();
+        let path = "assets/images/anna_neutral.png";
+        assert_eq!(textures.opaque_cache_len(), 0, "loading scans nothing");
+        // Normal (non-visual-edit / export) mode never computes or stores it.
+        assert_eq!(textures.opaque_bounds(&bundle, path), None);
+        assert_eq!(textures.opaque_cache_len(), 0);
+        assert_eq!(textures.opaque_bounds_when(&bundle, path, false), None);
+        assert_eq!(textures.opaque_cache_len(), 0);
+        // Visual edit computes on first request and caches by content hash.
+        let bounds = textures
+            .opaque_bounds_when(&bundle, path, true)
+            .expect("sprite has opaque pixels");
+        assert!(bounds.w > 0.0 && bounds.w <= 1.0);
+        assert!(bounds.h > 0.0 && bounds.h <= 1.0);
+        assert_eq!(textures.opaque_cache_len(), 1);
+        assert_eq!(
+            textures.opaque_bounds_when(&bundle, path, true),
+            Some(bounds)
+        );
+        assert_eq!(textures.opaque_cache_len(), 1);
     }
 
     #[test]

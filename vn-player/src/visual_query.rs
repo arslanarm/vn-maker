@@ -13,6 +13,49 @@ use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::Project;
 
+static TEXT_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the editor asked the preview player to hide its own dialogue text
+/// (spike for text editing over the stage; preview-only).
+pub fn text_hidden() -> bool {
+    TEXT_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Reset the preview-only text-hide flag (tests / preview reload).
+pub fn set_text_hidden(hidden: bool) {
+    TEXT_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Reset the hide-text flag for a fresh preview load.
+pub fn reset_text_hidden() {
+    set_text_hidden(false);
+}
+
+/// Merge a preview-only JSON theme patch into `theme` and parse/validate the
+/// result. On any error the caller's theme stays untouched.
+pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<Theme, String> {
+    let mut value = serde_json::to_value(theme).map_err(|error| error.to_string())?;
+    fn merge(target: &mut serde_json::Value, patch: &serde_json::Value) {
+        match (target, patch) {
+            (serde_json::Value::Object(target), serde_json::Value::Object(patch)) => {
+                for (key, value) in patch {
+                    if value.is_null() {
+                        target.remove(key);
+                    } else {
+                        merge(
+                            target.entry(key.clone()).or_insert(serde_json::Value::Null),
+                            value,
+                        );
+                    }
+                }
+            }
+            (target, patch) => *target = patch.clone(),
+        }
+    }
+    merge(&mut value, patch);
+    Theme::from_json(&value.to_string()).map_err(|error| error.to_string())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VisualOp {
     Layout,
@@ -1870,6 +1913,7 @@ pub fn service_bridge(
     textures: &crate::runtime::Textures,
 ) {
     if !crate::preview::visual_edit_enabled() {
+        reset_text_hidden();
         return;
     }
     let screens = bundle.screens();
@@ -1913,11 +1957,20 @@ pub fn service_bridge(
             continue;
         };
         let op = match op_text {
+            "text" => VisualOp::Rects,
             "element_at" => VisualOp::ElementAt,
             "elements" => VisualOp::Rects,
             "layout" => VisualOp::Layout,
             _ => continue,
         };
+        if op_text == "text" {
+            if let Some(hide) = request
+                .get("hide_text")
+                .and_then(serde_json::Value::as_bool)
+            {
+                set_text_hidden(hide);
+            }
+        }
         let point = if op == VisualOp::ElementAt {
             let x = request.get("x").and_then(serde_json::Value::as_f64);
             let y = request.get("y").and_then(serde_json::Value::as_f64);
@@ -1970,7 +2023,49 @@ pub fn service_bridge(
             Some(&asset_dims),
             Some(&sprite_bounds),
         );
-        let json = visual_response_json(theme, &snap, seq, op_text, revision());
+        let mut json = visual_response_json(theme, &snap, seq, op_text, revision());
+        if op_text == "text" {
+            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) {
+                let text_rect = snap
+                    .elements
+                    .iter()
+                    .find(|element| element.id == "game.dialogue.text")
+                    .map(|element| norm_area(element.rect, &snap.layout));
+                let name_rect = snap
+                    .elements
+                    .iter()
+                    .find(|element| element.id == "game.dialogue.name")
+                    .map(|element| norm_area(element.rect, &snap.layout));
+                let wrap_width = snap
+                    .elements
+                    .iter()
+                    .find(|element| element.id == "game.dialogue.text")
+                    .map(|element| element.rect.w);
+                let font_size = snap.layout.font_size(theme.dialogue.text.size);
+                let line_height = snap
+                    .layout
+                    .line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing);
+                let name_size = snap.layout.font_size(theme.dialogue.name.text.size);
+                let name_line_height = snap.layout.line_height(
+                    theme.dialogue.name.text.size,
+                    theme.dialogue.name.text.line_spacing,
+                );
+                value["text"] = serde_json::json!({
+                    "rect": text_rect,
+                    "name_rect": name_rect,
+                    "wrap_width": wrap_width,
+                    "font": {
+                        "family": theme.dialogue.text.font,
+                        "size": font_size,
+                        "line_height": line_height,
+                        "name_size": name_size,
+                        "name_line_height": name_line_height,
+                    },
+                    "hidden": text_hidden(),
+                });
+                json = value.to_string();
+            }
+        }
         crate::preview::emit_visual_result(&json);
     }
 }
@@ -3063,5 +3158,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn live_theme_patch_applies_and_rejects_bad_patches_without_mutating() {
+        let theme = Theme::default();
+        let base_color = theme.dialogue.r#box.color.clone();
+        let next = merge_theme_patch(
+            &theme,
+            &serde_json::json!({"dialogue": {"box": {"color": "#112233"}}}),
+        )
+        .unwrap();
+        assert_eq!(next.dialogue.r#box.color, "#112233");
+        assert_eq!(theme.dialogue.r#box.color, base_color);
+        assert!(merge_theme_patch(
+            &theme,
+            &serde_json::json!({"dialogue": {"box": {"color": 42}}})
+        )
+        .is_err());
+        assert!(
+            merge_theme_patch(&theme, &serde_json::json!({"unknown_section": {"x": 1}})).is_err()
+        );
+        assert!(merge_theme_patch(&theme, &serde_json::json!("not-an-object")).is_err());
+        assert_eq!(theme.dialogue.r#box.color, base_color);
+    }
+
+    #[test]
+    fn hide_text_resets_for_a_fresh_preview_load() {
+        reset_text_hidden();
+        assert!(!text_hidden());
+        set_text_hidden(true);
+        assert!(text_hidden());
+        // A preview reload re-instantiates wasm (the atomic starts false);
+        // bundle swap / still-swap call this reset without a reload.
+        reset_text_hidden();
+        assert!(!text_hidden());
     }
 }
