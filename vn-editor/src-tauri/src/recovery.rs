@@ -261,7 +261,7 @@ pub fn pid_is_alive(pid: u32) -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        return Path::new("/proc").join(pid.to_string()).exists();
+        Path::new("/proc").join(pid.to_string()).exists()
     }
     #[cfg(all(unix, not(target_os = "linux")))]
     {
@@ -543,6 +543,7 @@ mod tests {
         out
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn write_sample(
         data_dir: &Path,
         root: &Path,
