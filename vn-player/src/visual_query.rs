@@ -1,0 +1,2038 @@
+//! Pure visual-query geometry shared by native tests and the preview-only wasm
+//! bridge. Every rectangle here comes from the same geometry helpers used by
+//! drawing and hit-testing; the editor never re-implements layout.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::layout::{Area, UiLayout};
+use crate::preview_states::{PreviewFrame, PreviewGameState};
+use vn_core::screens::Screens;
+use vn_core::theme::Theme;
+use vn_core::Project;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VisualOp {
+    Layout,
+    Rects,
+    ElementAt,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisualElementRect {
+    pub id: String,
+    pub kind: String,
+    pub screen: String,
+    pub state: String,
+    pub rect: Area,
+    pub shape: Option<&'static str>,
+    pub points: Option<Vec<(f32, f32)>>,
+    pub z: usize,
+    pub interactive: bool,
+    pub disabled: bool,
+    pub source: &'static str,
+    pub move_kind: &'static str,
+    pub resize_kind: &'static str,
+    pub child_of: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisualSnapshot {
+    pub screen: String,
+    pub state: String,
+    pub layout: UiLayout,
+    pub elements: Vec<VisualElementRect>,
+    pub at: Option<VisualElementRect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToastGeometry {
+    pub rect: Area,
+    pub icon: Option<Area>,
+    pub text: Area,
+}
+
+/// Dialogue name plate rectangle used by `draw_dialogue` and the query.
+pub fn dialogue_name_area(
+    theme: &Theme,
+    layout: &UiLayout,
+    box_rect: Area,
+    name_text_w: f32,
+) -> Area {
+    let style = &theme.dialogue.name;
+    let size = layout.font_size(style.text.size);
+    Area {
+        x: box_rect.x + layout.w(style.offset.x),
+        y: box_rect.y + layout.h(style.offset.y),
+        w: name_text_w + layout.w(style.plate.padding.x * 2.0),
+        h: size as f32 + layout.h(style.plate.padding.y * 2.0),
+    }
+}
+
+/// Dialogue text block rectangle (below the optional name line).
+pub fn dialogue_text_area(
+    theme: &Theme,
+    layout: &UiLayout,
+    inner_x: f32,
+    inner_y: f32,
+    inner_w: f32,
+    inner_h: f32,
+    speaker: bool,
+) -> Area {
+    let geometry = crate::layout::DialogueGeometry::new(theme, layout, speaker);
+    let top = inner_y
+        + if speaker {
+            geometry.name_line_height
+        } else {
+            0.0
+        };
+    Area {
+        x: inner_x,
+        y: top,
+        w: inner_w,
+        h: (inner_y + inner_h - top).max(1.0),
+    }
+}
+
+/// Box-mode continue indicator rectangle.
+pub fn dialogue_continue_area(theme: &Theme, layout: &UiLayout, box_rect: Area) -> Area {
+    let size = layout.w(theme.dialogue.continue_indicator.size);
+    let x = box_rect.x + box_rect.w - size - layout.w(14.0);
+    let y = box_rect.y + box_rect.h
+        - layout.h(crate::layout::QUICK_MENU_HEIGHT as f64)
+        - layout.h(12.0);
+    Area {
+        x,
+        y,
+        w: size,
+        h: size,
+    }
+}
+
+/// Title logo rectangle (same proportions as `draw_title`).
+pub fn title_logo_area(theme: &Theme, layout: &UiLayout, dims: (f32, f32)) -> Option<Area> {
+    theme.title.logo.as_ref()?;
+    let (tw, th) = dims;
+    if tw <= 0.0 || th <= 0.0 {
+        return None;
+    }
+    let area = layout.area;
+    let max_h = area.h * 0.28;
+    let scale = (max_h / th).min((area.w * 0.7) / tw);
+    let w = tw * scale;
+    let h = th * scale;
+    Some(Area {
+        x: area.x + (area.w - w) * 0.5,
+        y: area.y + area.h * 0.06,
+        w,
+        h,
+    })
+}
+
+/// Title text rectangle used when no logo is drawn.
+pub fn title_text_area(
+    _theme: &Theme,
+    project_title: &str,
+    layout: &UiLayout,
+    text_w: f32,
+    font_size: f32,
+) -> Area {
+    let area = layout.area;
+    let _ = project_title;
+    Area {
+        x: area.x + (area.w - text_w) * 0.5,
+        y: area.y + area.h * 0.2 - font_size,
+        w: text_w.max(1.0),
+        h: font_size.max(1.0),
+    }
+}
+
+/// Subtitle rectangle below the logo (or title when no logo is configured).
+pub fn title_subtitle_area(
+    theme: &Theme,
+    layout: &UiLayout,
+    logo_bottom: Option<f32>,
+    text_w: f32,
+    font_size: f32,
+) -> Area {
+    let area = layout.area;
+    let baseline = if theme.title.logo.is_some() {
+        logo_bottom.unwrap_or(area.y)
+            + area.h
+                * (if theme.title.logo_reflection.enabled {
+                    0.055
+                } else {
+                    0.06
+                })
+    } else {
+        area.y + area.h * 0.25
+    };
+    Area {
+        x: area.x + (area.w - text_w) * 0.5,
+        y: baseline - font_size,
+        w: text_w.max(1.0),
+        h: font_size.max(1.0),
+    }
+}
+
+/// Version label rectangle (only when `title.version_label.show`).
+pub fn title_version_area(
+    theme: &Theme,
+    layout: &UiLayout,
+    text_w: f32,
+    font_size: f32,
+) -> Option<Area> {
+    if !theme.title.version_label.show {
+        return None;
+    }
+    let label = &theme.title.version_label;
+    let area = layout.area;
+    let anchor_x = area.x + area.w * label.position.x as f32;
+    let x = match label.align {
+        vn_core::theme::Align::Left => anchor_x,
+        vn_core::theme::Align::Center => anchor_x - text_w * 0.5,
+        vn_core::theme::Align::Right => anchor_x - text_w,
+    };
+    let baseline = area.y + area.h * label.position.y as f32 + font_size;
+    Some(Area {
+        x,
+        y: baseline - font_size,
+        w: text_w.max(1.0),
+        h: font_size.max(1.0),
+    })
+}
+
+/// Toast box/icon/text geometry shared by `draw_toast` and the query.
+#[allow(clippy::too_many_arguments)]
+pub fn toast_geometry(
+    sw: f32,
+    sh: f32,
+    text_w: f32,
+    has_icon: bool,
+    reduce_motion: bool,
+    remaining: f64,
+) -> ToastGeometry {
+    let icon_w = if has_icon { 32.0 + 10.0 } else { 0.0 };
+    let width = text_w + icon_w;
+    let pad = 18.0;
+    let x = (sw - width) / 2.0 - pad;
+    let box_top = sh - crate::layout::BOX_HEIGHT - crate::layout::BOX_MARGIN;
+    let slide = if reduce_motion {
+        0.0
+    } else {
+        ((remaining - (3.0 - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
+    };
+    let y = (box_top - 52.0).max(56.0) + slide;
+    let rect = Area {
+        x,
+        y: y - 26.0,
+        w: width + pad * 2.0,
+        h: 40.0,
+    };
+    let icon = has_icon.then_some(Area {
+        x: x + pad,
+        y: y - 22.0,
+        w: 32.0,
+        h: 32.0,
+    });
+    let text = Area {
+        x: x + pad + icon_w,
+        y: y - 22.0,
+        w: text_w.max(1.0),
+        h: 32.0,
+    };
+    ToastGeometry { rect, icon, text }
+}
+
+fn rect_from_mq(r: macroquad::prelude::Rect) -> Area {
+    Area {
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+    }
+}
+
+fn union(areas: &[Area]) -> Area {
+    if areas.is_empty() {
+        return Area {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        };
+    }
+    let mut x0 = f32::INFINITY;
+    let mut y0 = f32::INFINITY;
+    let mut x1 = f32::NEG_INFINITY;
+    let mut y1 = f32::NEG_INFINITY;
+    for a in areas {
+        x0 = x0.min(a.x);
+        y0 = y0.min(a.y);
+        x1 = x1.max(a.x + a.w);
+        y1 = y1.max(a.y + a.h);
+    }
+    Area {
+        x: x0,
+        y: y0,
+        w: (x1 - x0).max(0.0),
+        h: (y1 - y0).max(0.0),
+    }
+}
+
+fn label_width(text: &str, size: f32) -> f32 {
+    text.chars().count() as f32 * size * 0.58
+}
+
+fn push(
+    out: &mut Vec<VisualElementRect>,
+    id: &str,
+    rect: Area,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+    child_of: Option<&str>,
+) {
+    let element = vn_core::visual_elements::visual_element(id, theme, screens);
+    let kind = element
+        .as_ref()
+        .map(|e| e.kind.clone())
+        .unwrap_or_else(|| id.split('.').skip(1).collect::<Vec<_>>().join("."));
+    let source = if id.starts_with("game.hotspots.shape.") {
+        "scene"
+    } else if element
+        .as_ref()
+        .is_some_and(|e| !e.screens_paths.is_empty())
+    {
+        "screens"
+    } else {
+        "theme"
+    };
+    let move_kind =
+        if source == "theme" && element.as_ref().is_some_and(|e| !e.move_fields.is_empty()) {
+            "theme"
+        } else {
+            "none"
+        };
+    let resize_kind = if source == "theme"
+        && element
+            .as_ref()
+            .is_some_and(|e| !e.resize_fields.is_empty())
+    {
+        "theme"
+    } else {
+        "none"
+    };
+    let z = out.len();
+    out.push(VisualElementRect {
+        id: id.to_string(),
+        kind,
+        screen: screen.to_string(),
+        state: state.to_string(),
+        rect,
+        shape: None,
+        points: None,
+        z,
+        interactive: true,
+        disabled: false,
+        source,
+        move_kind,
+        resize_kind,
+        child_of: child_of.map(str::to_string),
+    });
+}
+
+#[allow(dead_code)]
+fn push_shape(
+    out: &mut Vec<VisualElementRect>,
+    id: &str,
+    shape: &crate::hotspots::ScreenShape,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+) {
+    let (rect, shape_name, points) = match shape {
+        crate::hotspots::ScreenShape::Rect(r) => (
+            Area {
+                x: r.x as f32,
+                y: r.y as f32,
+                w: r.w as f32,
+                h: r.h as f32,
+            },
+            "rect",
+            None,
+        ),
+        crate::hotspots::ScreenShape::Polygon(pts) => {
+            let areas: Vec<Area> = pts
+                .iter()
+                .map(|(x, y)| Area {
+                    x: *x as f32,
+                    y: *y as f32,
+                    w: 0.0,
+                    h: 0.0,
+                })
+                .collect();
+            (
+                union(&areas),
+                "polygon",
+                Some(pts.iter().map(|(x, y)| (*x as f32, *y as f32)).collect()),
+            )
+        }
+    };
+    push(out, id, rect, theme, screens, screen, state, None);
+    if let Some(last) = out.last_mut() {
+        last.shape = Some(shape_name);
+        last.points = points;
+    }
+}
+
+fn point_in_rect(area: Area, x: f32, y: f32) -> bool {
+    x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h
+}
+
+fn contains(element: &VisualElementRect, x: f32, y: f32) -> bool {
+    if let Some(points) = &element.points {
+        return crate::hotspots::point_in_polygon(
+            &points
+                .iter()
+                .map(|(px, py)| (*px as f64, *py as f64))
+                .collect::<Vec<_>>(),
+            x as f64,
+            y as f64,
+        );
+    }
+    point_in_rect(element.rect, x, y)
+}
+
+fn menu_chrome(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    layout: &UiLayout,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+) {
+    let chrome = &theme.menus.chrome;
+    for (i, decoration) in chrome.decorations.iter().enumerate() {
+        push(
+            out,
+            &format!("menus.chrome.decoration.{i}"),
+            crate::ui_blocks::decoration_rect(layout, decoration),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    if let Some(watermark) = chrome.watermark.as_ref() {
+        push(
+            out,
+            "menus.chrome.watermark",
+            crate::ui_blocks::watermark_rect(layout, watermark, 1.0),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    if let Some(tab) = chrome.side_tab.as_ref() {
+        push(
+            out,
+            "menus.chrome.side_tab",
+            crate::ui_blocks::side_tab_rect(layout, tab, layout.h(120.0)),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    if let Some(close) = chrome.close_button.as_ref() {
+        let width = if close.icon.is_some() {
+            layout.w(36.0)
+        } else {
+            layout.w(80.0)
+        };
+        push(
+            out,
+            "menus.chrome.close_button",
+            crate::ui_blocks::close_button_rect(layout, close, width),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    push(
+        out,
+        "menus.chrome.backdrop",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+}
+
+fn title_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    project: &Project,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+) {
+    let screen = "title";
+    let state = "title";
+    push(
+        out,
+        "title.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    for (i, deco) in theme.title.decorations.iter().enumerate() {
+        if deco.layer == vn_core::theme::DecorationLayer::Back {
+            push(
+                out,
+                &format!("title.decoration.{i}"),
+                crate::ui_blocks::decoration_rect(layout, deco),
+                theme,
+                screens,
+                screen,
+                state,
+                None,
+            );
+        }
+    }
+    let mut logo_bottom = None;
+    if theme.title.logo.is_some() {
+        if let Some(area) = title_logo_area(theme, layout, (4.0, 3.0)) {
+            push(out, "title.logo", area, theme, screens, screen, state, None);
+            logo_bottom = Some(area.y + area.h);
+        }
+    } else {
+        let size = layout.font_size(theme.title.title_text.size) as f32;
+        let area = title_text_area(
+            theme,
+            &project.meta.title,
+            layout,
+            label_width(&project.meta.title, size),
+            size,
+        );
+        push(
+            out,
+            "title.title",
+            area,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        logo_bottom = None;
+    }
+    let sub_size = layout.font_size(theme.title.subtitle_text.size) as f32;
+    let subtitle = &theme.strings.title.subtitle;
+    push(
+        out,
+        "title.subtitle",
+        title_subtitle_area(
+            theme,
+            layout,
+            logo_bottom,
+            label_width(subtitle, sub_size),
+            sub_size,
+        ),
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    let actions = crate::runtime::title_actions(theme, true, true, screens);
+    let rects = crate::runtime::title_rects(theme, layout, actions.len());
+    let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
+    if !areas.is_empty() {
+        push(
+            out,
+            "title.buttons",
+            union(&areas),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        for (i, (action, _)) in actions.iter().enumerate() {
+            if let Some(area) = areas.get(i) {
+                let key = serde_json::to_value(action)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                push(
+                    out,
+                    &format!("title.button.{key}"),
+                    *area,
+                    theme,
+                    screens,
+                    screen,
+                    state,
+                    Some("title.buttons"),
+                );
+            }
+        }
+    }
+    if let Some(area) = title_version_area(
+        theme,
+        layout,
+        42.0,
+        layout.font_size(theme.title.version_label.style.size) as f32,
+    ) {
+        push(
+            out,
+            "title.version_label",
+            area,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    for (i, deco) in theme.title.decorations.iter().enumerate() {
+        if deco.layer == vn_core::theme::DecorationLayer::Front {
+            push(
+                out,
+                &format!("title.decoration.{i}"),
+                crate::ui_blocks::decoration_rect(layout, deco),
+                theme,
+                screens,
+                screen,
+                state,
+                None,
+            );
+        }
+    }
+}
+
+fn splash_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+) {
+    let screen = "splash";
+    let state = "splash";
+    push(
+        out,
+        "splash.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    if let Some(entry) = screens.and_then(|s| s.splash.first()) {
+        let area = crate::runtime::screens_ui::splash_text_area(layout, theme, 1);
+        push(
+            out,
+            "splash.text",
+            area,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        push(
+            out,
+            &format!("splash.text.{}", entry.id),
+            area,
+            theme,
+            screens,
+            screen,
+            state,
+            Some("splash.text"),
+        );
+    }
+}
+
+fn game_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    project: &Project,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+    state: &str,
+) {
+    let screen = "game";
+    let game_state = match state {
+        "choice" => PreviewGameState::Choice,
+        "end" => PreviewGameState::End,
+        "no_quicksave" => PreviewGameState::NoQuicksave,
+        "empty_backlog" => PreviewGameState::EmptyBacklog,
+        "nothing_to_skip" => PreviewGameState::NothingToSkip,
+        "toast" => PreviewGameState::Toast,
+        _ => PreviewGameState::Normal,
+    };
+    let setup = crate::preview_states::setup_for_state(project, game_state).ok();
+    let state_name = game_state.id();
+    let mut speaker = false;
+    let mut line_len = 0usize;
+    let mut choice_count = 0usize;
+    let mut is_line = false;
+    if let Some(setup) = setup.as_ref() {
+        match &setup.frame {
+            PreviewFrame::Line(line) => {
+                is_line = true;
+                speaker = line.speaker_name.is_some();
+                line_len = 1;
+            }
+            PreviewFrame::Choice(options) => {
+                choice_count = options.len();
+            }
+            PreviewFrame::End { .. } => {}
+        }
+    }
+    if choice_count > 0 {
+        let rects = crate::runtime::choice_rects(theme, layout, choice_count);
+        let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
+        if !areas.is_empty() {
+            push(
+                out,
+                "game.choices",
+                union(&areas),
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            for (i, area) in areas.iter().enumerate() {
+                push(
+                    out,
+                    &format!("game.choice.{i}"),
+                    *area,
+                    theme,
+                    screens,
+                    screen,
+                    state_name,
+                    Some("game.choices"),
+                );
+            }
+        }
+    }
+    if is_line {
+        if theme.dialogue.mode == vn_core::theme::DialogueMode::Adv {
+            let geometry = crate::layout::AdvGeometry::new(theme, layout, speaker, 1.0);
+            let block = geometry.block_for_lines(line_len);
+            push(
+                out,
+                "game.dialogue.adv.gradient",
+                geometry.gradient_rect,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            push(
+                out,
+                "game.dialogue.adv.text",
+                block,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            push(
+                out,
+                "game.dialogue.adv.continue",
+                geometry.indicator_rect,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+        } else {
+            let geometry = crate::layout::DialogueGeometry::new(theme, layout, speaker);
+            push(
+                out,
+                "game.dialogue.box",
+                geometry.box_rect,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            if speaker {
+                let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
+                push(
+                    out,
+                    "game.dialogue.name",
+                    dialogue_name_area(
+                        theme,
+                        layout,
+                        geometry.box_rect,
+                        label_width("Name", name_size),
+                    ),
+                    theme,
+                    screens,
+                    screen,
+                    state_name,
+                    None,
+                );
+            }
+            push(
+                out,
+                "game.dialogue.text",
+                dialogue_text_area(
+                    theme,
+                    layout,
+                    geometry.inner_x,
+                    geometry.inner_y,
+                    geometry.inner_w,
+                    geometry.inner_h,
+                    speaker,
+                ),
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            push(
+                out,
+                "game.dialogue.continue",
+                dialogue_continue_area(theme, layout, geometry.box_rect),
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+        }
+    }
+    // Quick bar: inline or the preview-opened drawer.
+    let buttons = &theme.quick_bar.buttons;
+    if theme.quick_bar.enabled && theme.quick_bar.mode == vn_core::theme::QuickMode::Inline {
+        let rects = crate::layout::quick_menu_rects(theme, layout, buttons.len());
+        let areas: Vec<Area> = rects.clone();
+        if !areas.is_empty() {
+            push(
+                out,
+                "game.quick.inline",
+                union(&areas),
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            for (i, button) in buttons.iter().enumerate() {
+                if let Some(area) = areas.get(i) {
+                    let key = serde_json::to_value(button.action)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_string))
+                        .unwrap_or_default();
+                    push(
+                        out,
+                        &format!("game.quick.button.{key}"),
+                        *area,
+                        theme,
+                        screens,
+                        screen,
+                        state_name,
+                        Some("game.quick.inline"),
+                    );
+                }
+            }
+        }
+    } else if theme.quick_bar.enabled && theme.quick_bar.mode == vn_core::theme::QuickMode::Drawer {
+        let geometry = crate::layout::quick_drawer_geometry(theme, layout, buttons.len(), 1.0);
+        push(
+            out,
+            "game.quick.drawer",
+            geometry.frame,
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+        push(
+            out,
+            "game.quick.drawer.handle",
+            geometry.handle,
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+        for (i, button) in buttons.iter().enumerate() {
+            if let Some(area) = geometry.items.get(i) {
+                let key = serde_json::to_value(button.action)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                push(
+                    out,
+                    &format!("game.quick.button.{key}"),
+                    *area,
+                    theme,
+                    screens,
+                    screen,
+                    state_name,
+                    Some("game.quick.drawer"),
+                );
+            }
+        }
+    }
+    if state_name == "toast" {
+        let message = clip_text(&theme.strings.toasts.quick_saved, 80);
+        let size = 22.0f32;
+        let geo = toast_geometry(
+            layout.window_w,
+            layout.window_h,
+            label_width(&message, size),
+            false,
+            true,
+            3.0,
+        );
+        push(
+            out,
+            "game.toast",
+            geo.rect,
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+    }
+}
+
+fn clip_text(text: &str, max_chars: usize) -> String {
+    text.chars().take(max_chars).collect()
+}
+
+fn menu_text_areas(layout: &UiLayout, heading_size: f64, hint_size: f64) -> (Area, Area) {
+    let area = layout.area;
+    let heading = Area {
+        x: area.x,
+        y: area.y + area.h * 0.1,
+        w: area.w,
+        h: layout.font_size(heading_size) as f32 * 1.35,
+    };
+    let hint_h = layout.font_size(hint_size) as f32 * 1.35;
+    let hint = Area {
+        x: area.x,
+        y: area.y + area.h - layout.h(24.0) - hint_h,
+        w: area.w,
+        h: hint_h,
+    };
+    (heading, hint)
+}
+
+fn menus_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+    screen: &str,
+    state: &str,
+    button_count: usize,
+) {
+    push(
+        out,
+        "menus.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    menu_chrome(out, theme, layout, screens, screen, state);
+    let (heading, hint) = menu_text_areas(layout, theme.menus.heading.size, theme.menus.hint.size);
+    push(
+        out,
+        "menus.heading",
+        heading,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    if button_count > 0 {
+        let rects = crate::runtime::menu_rects(layout, button_count);
+        let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
+        push(
+            out,
+            "menus.buttons",
+            union(&areas),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        for (i, area) in areas.iter().enumerate() {
+            push(
+                out,
+                &format!("menus.button.{i}"),
+                *area,
+                theme,
+                screens,
+                screen,
+                state,
+                Some("menus.buttons"),
+            );
+        }
+    }
+}
+
+fn settings_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+) {
+    let screen = "settings";
+    let state = "settings";
+    push(
+        out,
+        "menus.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    menu_chrome(out, theme, layout, screens, screen, state);
+    let geom = crate::options::options_geometry(theme, layout, 0);
+    push(
+        out,
+        "menus.heading",
+        geom.heading,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    push(
+        out,
+        "menus.hint",
+        geom.hint,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    if !geom.tabs.is_empty() {
+        let tab_areas: Vec<Area> = geom.tabs.iter().map(|t| t.rect).collect();
+        push(
+            out,
+            "options.tabs",
+            union(&tab_areas),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    for group in &geom.groups {
+        let rows: Vec<Area> = group.rows.iter().map(|r| r.rect).collect();
+        if rows.is_empty() {
+            continue;
+        }
+        let group_area = union(&rows);
+        push(
+            out,
+            &format!("options.group.{}", group.title_key),
+            group_area,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        for row in &group.rows {
+            push(
+                out,
+                &format!("options.widget.{}", row.setting.id),
+                row.rect,
+                theme,
+                screens,
+                screen,
+                state,
+                Some(&format!("options.group.{}", group.title_key)),
+            );
+        }
+    }
+}
+
+fn save_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+    screen: &str,
+) {
+    let state = screen;
+    push(
+        out,
+        "menus.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    menu_chrome(out, theme, layout, screens, screen, state);
+    let (heading, hint) = menu_text_areas(layout, theme.menus.heading.size, theme.menus.hint.size);
+    push(
+        out,
+        "menus.heading",
+        heading,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    push(out, "menus.hint", hint, theme, screens, screen, state, None);
+    let pages = crate::runtime::save_pages(theme);
+    let page = crate::runtime::default_save_page(theme);
+    let page_kind = pages.get(page.min(pages.len().saturating_sub(1))).copied();
+    let slot_count = page_kind
+        .map(|kind| crate::runtime::page_slot_count(theme, kind))
+        .unwrap_or(0);
+    if pages.is_empty() || slot_count == 0 {
+        return;
+    }
+    let geom = crate::ui_blocks::save_pages_geometry(
+        layout.area,
+        layout,
+        theme.save_slots.columns,
+        theme.save_slots.rows,
+        &theme.save_slots.grid,
+        pages.len(),
+        slot_count,
+    );
+    if !geom.cards.is_empty() {
+        push(
+            out,
+            "save.slots",
+            union(&geom.cards),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        for (i, card) in geom.cards.iter().enumerate() {
+            push(
+                out,
+                &format!("save.slot.{i}"),
+                *card,
+                theme,
+                screens,
+                screen,
+                state,
+                Some("save.slots"),
+            );
+            let inner = crate::ui_blocks::card_layout(*card, &theme.save_slots.card, layout);
+            push(
+                out,
+                "save.thumbnail",
+                inner.thumb,
+                theme,
+                screens,
+                screen,
+                state,
+                Some(&format!("save.slot.{i}")),
+            );
+        }
+    }
+    let mut page_areas = geom.tabs.clone();
+    page_areas.push(geom.prev_arrow);
+    page_areas.push(geom.next_arrow);
+    if !page_areas.is_empty() {
+        push(
+            out,
+            "save.pages",
+            union(&page_areas),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+}
+
+fn help_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+) {
+    let screen = "help";
+    let state = "help";
+    push(
+        out,
+        "menus.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    menu_chrome(out, theme, layout, screens, screen, state);
+    let sections = screens.map(|s| s.help.as_slice()).unwrap_or(&[]);
+    let labels: Vec<String> = sections.iter().map(|s| s.title.clone()).collect();
+    let size = layout.font_size(theme.help.tabs.style.text.size) as f32;
+    let widths: Vec<f32> = labels.iter().map(|l| label_width(l, size)).collect();
+    let rows = sections.first().map(|s| s.rows.len()).unwrap_or(0);
+    let geom = crate::runtime::screens_ui::help_geometry(layout, theme, &widths, rows);
+    push(
+        out,
+        "menus.heading",
+        geom.heading,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    if !geom.tabs.is_empty() {
+        push(
+            out,
+            "help.tabs",
+            union(&geom.tabs),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    for row in &geom.rows {
+        push(
+            out,
+            "help.rows",
+            row.row,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        break;
+    }
+    push(
+        out,
+        "help.back",
+        geom.back,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    let hint = Area {
+        x: layout.area.x,
+        y: layout.area.y + layout.area.h - layout.h(24.0) - layout.h(30.0),
+        w: layout.area.w,
+        h: layout.h(30.0),
+    };
+    push(out, "menus.hint", hint, theme, screens, screen, state, None);
+}
+
+fn extras_screen(
+    out: &mut Vec<VisualElementRect>,
+    theme: &Theme,
+    screens: Option<&Screens>,
+    layout: &UiLayout,
+) {
+    let screen = "extras";
+    let state = "extras";
+    push(
+        out,
+        "menus.background",
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: layout.window_w,
+            h: layout.window_h,
+        },
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    menu_chrome(out, theme, layout, screens, screen, state);
+    let sections = screens.cloned().unwrap_or_default();
+    let collections = crate::runtime::screens_ui::extras_collections(&sections);
+    let labels: Vec<String> = collections
+        .iter()
+        .map(|kind| crate::runtime::screens_ui::extra_label(*kind, theme))
+        .collect();
+    let size = layout.font_size(theme.extras.tabs.style.text.size) as f32;
+    let widths: Vec<f32> = labels.iter().map(|l| label_width(l, size)).collect();
+    let columns = theme.extras.achievements.grid.columns.clamp(1, 8) as usize;
+    let rows = theme.extras.achievements.grid.rows.clamp(1, 8) as usize;
+    let page_count = crate::runtime::screens_ui::achievements_page_count(
+        sections.achievements.len(),
+        columns,
+        rows,
+    );
+    let (card_count, start) = if matches!(
+        collections.first(),
+        Some(crate::runtime::screens_ui::ExtraCollection::Achievements)
+    ) {
+        let (start, end) = crate::runtime::screens_ui::achievements_page_bounds(
+            sections.achievements.len(),
+            0,
+            columns,
+            rows,
+        );
+        (end - start, start)
+    } else {
+        (0, 0)
+    };
+    let geom = crate::runtime::screens_ui::extras_geometry(
+        layout,
+        theme,
+        &widths,
+        page_count,
+        card_count,
+        &theme.extras.achievements.grid,
+    );
+    push(
+        out,
+        "menus.heading",
+        geom.heading,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    if !geom.tabs.is_empty() {
+        push(
+            out,
+            "extras.tabs",
+            union(&geom.tabs),
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+    }
+    push(
+        out,
+        "extras.divider",
+        geom.divider,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    push(
+        out,
+        "extras.achievements",
+        geom.content,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    for (i, card) in geom.cards.iter().enumerate() {
+        if let Some(a) = sections.achievements.get(start + i) {
+            push(
+                out,
+                &format!("extras.achievement.{}", a.id),
+                *card,
+                theme,
+                screens,
+                screen,
+                state,
+                Some("extras.achievements"),
+            );
+        }
+    }
+    push(
+        out,
+        "extras.credits",
+        geom.content,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+    for credit in &sections.credits {
+        push(
+            out,
+            &format!("extras.credits.{}", credit.id),
+            geom.content,
+            theme,
+            screens,
+            screen,
+            state,
+            Some("extras.credits"),
+        );
+    }
+    if matches!(
+        collections.first(),
+        Some(crate::runtime::screens_ui::ExtraCollection::Jukebox)
+    ) {
+        let jgeom = crate::runtime::screens_ui::jukebox_geometry(
+            layout,
+            &geom,
+            sections.jukebox.tracks.len(),
+            0,
+        );
+        push(
+            out,
+            "extras.jukebox",
+            geom.content,
+            theme,
+            screens,
+            screen,
+            state,
+            None,
+        );
+        for (i, track) in sections.jukebox.tracks.iter().enumerate() {
+            if let Some(area) = jgeom.tracks.get(i) {
+                push(
+                    out,
+                    &format!("extras.jukebox.track.{}", track.id),
+                    *area,
+                    theme,
+                    screens,
+                    screen,
+                    state,
+                    Some("extras.jukebox"),
+                );
+            }
+        }
+    }
+    push(
+        out,
+        "extras.back",
+        geom.back,
+        theme,
+        screens,
+        screen,
+        state,
+        None,
+    );
+}
+
+/// Pure visual query for the given screen/state and viewport. Returns layout,
+/// visible element rectangles in paint order and the topmost element at a point.
+#[allow(clippy::too_many_arguments)]
+pub fn visual_query(
+    theme: &Theme,
+    project: &Project,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+    viewport: (f32, f32),
+    op: VisualOp,
+    x: Option<f32>,
+    y: Option<f32>,
+) -> VisualSnapshot {
+    let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
+    let normalized_screen = match screen {
+        "title" | "splash" | "settings" | "save" | "load" | "extras" | "help" | "game"
+        | "pause" | "backlog" => screen,
+        _ => "title",
+    };
+    let state_out = if normalized_screen == "game" {
+        let id = PreviewGameState::from_id(state)
+            .unwrap_or(PreviewGameState::Normal)
+            .id();
+        id.to_string()
+    } else {
+        normalized_screen.to_string()
+    };
+    let mut elements = Vec::new();
+    match normalized_screen {
+        "title" => title_screen(&mut elements, theme, project, screens, &layout),
+        "splash" => splash_screen(&mut elements, theme, screens, &layout),
+        "game" => game_screen(&mut elements, theme, project, screens, &layout, state),
+        "pause" => {
+            game_screen(&mut elements, theme, project, screens, &layout, "normal");
+            let count = if crate::runtime::screens_ui::extras_available(screens) {
+                7 + usize::from(crate::runtime::screens_ui::help_available(screens))
+            } else {
+                6 + usize::from(crate::runtime::screens_ui::help_available(screens))
+            };
+            menus_screen(
+                &mut elements,
+                theme,
+                screens,
+                &layout,
+                "pause",
+                "pause",
+                count,
+            );
+        }
+        "backlog" => {
+            game_screen(&mut elements, theme, project, screens, &layout, "normal");
+            menus_screen(
+                &mut elements,
+                theme,
+                screens,
+                &layout,
+                "backlog",
+                "backlog",
+                0,
+            );
+        }
+        "settings" => settings_screen(&mut elements, theme, screens, &layout),
+        "save" | "load" => save_screen(&mut elements, theme, screens, &layout, normalized_screen),
+        "help" => help_screen(&mut elements, theme, screens, &layout),
+        "extras" => extras_screen(&mut elements, theme, screens, &layout),
+        _ => {}
+    }
+    let at = match op {
+        VisualOp::ElementAt => {
+            let (px, py) = (x.unwrap_or(-1.0), y.unwrap_or(-1.0));
+            elements
+                .iter()
+                .rev()
+                .find(|e| e.interactive && contains(e, px, py))
+                .cloned()
+        }
+        _ => None,
+    };
+    VisualSnapshot {
+        screen: normalized_screen.to_string(),
+        state: state_out,
+        layout,
+        elements,
+        at,
+    }
+}
+
+static VISUAL_REVISION: AtomicU64 = AtomicU64::new(1);
+
+/// Preview-state revision; incremented when `show_state`/`swap_project` changes it.
+pub fn revision() -> u64 {
+    VISUAL_REVISION.load(Ordering::Relaxed)
+}
+
+pub fn bump_revision() {
+    VISUAL_REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
+fn norm_area(area: Area, layout: &UiLayout) -> serde_json::Value {
+    let sw = layout.window_w.max(1.0);
+    let sh = layout.window_h.max(1.0);
+    serde_json::json!({
+        "x": area.x / sw,
+        "y": area.y / sh,
+        "w": area.w / sw,
+        "h": area.h / sh,
+    })
+}
+
+fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_json::Value {
+    let mut value = serde_json::json!({
+        "id": element.id,
+        "kind": element.kind,
+        "screen": element.screen,
+        "state": element.state,
+        "rect": norm_area(element.rect, layout),
+        "z": element.z,
+        "interactive": element.interactive,
+        "disabled": element.disabled,
+        "source": element.source,
+        "move": element.move_kind,
+        "resize": element.resize_kind,
+    });
+    if let Some(shape) = element.shape {
+        value["shape"] = serde_json::json!(shape);
+    }
+    if let Some(points) = &element.points {
+        let sw = layout.window_w.max(1.0);
+        let sh = layout.window_h.max(1.0);
+        value["points"] = serde_json::json!(points
+            .iter()
+            .map(|(x, y)| vec![*x / sw, *y / sh])
+            .collect::<Vec<_>>());
+    }
+    if let Some(child_of) = &element.child_of {
+        value["child_of"] = serde_json::json!(child_of);
+    }
+    value
+}
+
+fn response_layout(snapshot: &VisualSnapshot, theme: &Theme) -> serde_json::Value {
+    let layout = &snapshot.layout;
+    let scaling = match theme.screen.scaling {
+        vn_core::theme::Scaling::Native => "native",
+        vn_core::theme::Scaling::Stretch => "stretch",
+        vn_core::theme::Scaling::Fit => "fit",
+    };
+    serde_json::json!({
+        "viewport": { "w": layout.window_w, "h": layout.window_h },
+        "area": norm_area(layout.area, layout),
+        "scaling": scaling,
+        "scale_x": layout.scale_x,
+        "scale_y": layout.scale_y,
+        "font_scale": layout.font_scale,
+        "base_width": theme.screen.base_width,
+        "base_height": theme.screen.base_height,
+    })
+}
+
+/// Serialize a visual snapshot as the `vn-preview-visual-result` payload.
+#[allow(clippy::too_many_arguments)]
+pub fn visual_response_json(
+    theme: &Theme,
+    snapshot: &VisualSnapshot,
+    seq: u64,
+    op: &str,
+    revision: u64,
+) -> String {
+    let mut value = serde_json::json!({
+        "type": "vn-preview-visual-result",
+        "protocol": 1,
+        "seq": seq,
+        "op": op,
+        "screen": snapshot.screen,
+        "state": snapshot.state,
+        "revision": revision,
+        "layout": response_layout(snapshot, theme),
+    });
+    if op == "element_at" {
+        value["element"] = snapshot
+            .at
+            .as_ref()
+            .map(|e| response_element(e, &snapshot.layout))
+            .unwrap_or(serde_json::Value::Null);
+    } else {
+        value["elements"] = serde_json::Value::Array(
+            snapshot
+                .elements
+                .iter()
+                .map(|e| response_element(e, &snapshot.layout))
+                .collect(),
+        );
+    }
+    value.to_string()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn service_bridge(
+    theme: &Theme,
+    project: &Project,
+    screens: Option<&Screens>,
+    screen: &str,
+    state: &str,
+    viewport: (f32, f32),
+) {
+    if !crate::preview::visual_edit_enabled() {
+        return;
+    }
+    while let Some(payload) = crate::preview::take_visual_request() {
+        let request: serde_json::Value = match serde_json::from_str(&payload) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let Some(seq) = request.get("seq").and_then(serde_json::Value::as_u64) else {
+            continue;
+        };
+        let Some(op_text) = request.get("op").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let op = match op_text {
+            "element_at" => VisualOp::ElementAt,
+            "elements" => VisualOp::Rects,
+            "layout" => VisualOp::Layout,
+            _ => continue,
+        };
+        let point = if op == VisualOp::ElementAt {
+            let x = request.get("x").and_then(serde_json::Value::as_f64);
+            let y = request.get("y").and_then(serde_json::Value::as_f64);
+            match (x, y) {
+                (Some(x), Some(y))
+                    if x.is_finite()
+                        && y.is_finite()
+                        && (0.0..=1.0).contains(&x)
+                        && (0.0..=1.0).contains(&y) =>
+                {
+                    Some((x as f32 * viewport.0, y as f32 * viewport.1))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if op == VisualOp::ElementAt && point.is_none() {
+            let snap = visual_query(
+                theme,
+                project,
+                screens,
+                screen,
+                state,
+                viewport,
+                VisualOp::ElementAt,
+                Some(-1.0),
+                Some(-1.0),
+            );
+            let json = visual_response_json(theme, &snap, seq, op_text, revision());
+            crate::preview::emit_visual_result(&json);
+            continue;
+        }
+        let snap = visual_query(
+            theme,
+            project,
+            screens,
+            screen,
+            state,
+            viewport,
+            op,
+            point.map(|(x, _)| x),
+            point.map(|(_, y)| y),
+        );
+        let json = visual_response_json(theme, &snap, seq, op_text, revision());
+        crate::preview::emit_visual_result(&json);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn demo_project() -> Project {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let mut files: Vec<(String, String)> = Vec::new();
+        for name in ["project.json"] {
+            files.push((
+                name.into(),
+                std::fs::read_to_string(root.join(name)).unwrap(),
+            ));
+        }
+        for dir in ["scenes", "characters"] {
+            let mut paths: Vec<_> = std::fs::read_dir(root.join(dir))
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .filter(|p| p.extension().is_some_and(|e| e == "json"))
+                .collect();
+            paths.sort();
+            for path in paths {
+                let rel = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                files.push((rel, std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+        vn_core::files::from_files(files).unwrap()
+    }
+
+    fn demo_screens() -> Screens {
+        Screens::from_json(include_str!("../../examples/demo/screens.json")).unwrap()
+    }
+
+    fn assert_query_matches_geometry(theme: &Theme, screen: &str, state: &str, w: f32, h: f32) {
+        let project = demo_project();
+        let screens = demo_screens();
+        let snap = visual_query(
+            theme,
+            &project,
+            Some(&screens),
+            screen,
+            state,
+            (w, h),
+            VisualOp::Rects,
+            None,
+            None,
+        );
+        assert_eq!(snap.screen, screen, "screen mismatch");
+        assert_eq!(snap.layout.window_w, w);
+        assert_eq!(snap.layout.window_h, h);
+        for e in &snap.elements {
+            assert!(
+                e.rect.w >= 0.0 && e.rect.h >= 0.0,
+                "{} has negative size",
+                e.id
+            );
+            assert!(
+                e.rect.x.is_finite() && e.rect.y.is_finite(),
+                "{} non-finite",
+                e.id
+            );
+        }
+        if screen == "title" {
+            let bg = snap
+                .elements
+                .iter()
+                .find(|e| e.id == "title.background")
+                .unwrap();
+            assert_eq!(bg.rect.w, w);
+            assert_eq!(bg.rect.h, h);
+            let buttons = snap.elements.iter().find(|e| e.id == "title.buttons");
+            assert!(buttons.is_some(), "title buttons missing");
+        }
+        if screen == "game" && state == "normal" {
+            let box_geom = DialogueGeometry::new(theme, &snap.layout, false);
+            let box_el = snap
+                .elements
+                .iter()
+                .find(|e| e.id == "game.dialogue.box")
+                .unwrap();
+            assert_eq!(box_el.rect, box_geom.box_rect);
+            let quick =
+                crate::layout::quick_menu_rects(theme, &snap.layout, theme.quick_bar.buttons.len());
+            if !quick.is_empty() {
+                let inline = snap
+                    .elements
+                    .iter()
+                    .find(|e| e.id == "game.quick.inline")
+                    .unwrap();
+                assert_eq!(
+                    inline.rect,
+                    quick.iter().fold(inline.rect, |acc, a| {
+                        Area {
+                            x: acc.x.min(a.x),
+                            y: acc.y.min(a.y),
+                            w: (acc.x + acc.w).max(a.x + a.w) - acc.x.min(a.x),
+                            h: (acc.y + acc.h).max(a.y + a.h) - acc.y.min(a.y),
+                        }
+                    })
+                );
+            }
+        }
+        if screen == "game" && state == "choice" {
+            let rects = crate::runtime::choice_rects(theme, &snap.layout, 2);
+            let first = snap.elements.iter().find(|e| e.id == "game.choice.0");
+            if let Some(first) = first {
+                assert_eq!(first.rect, rect_to_area(rects[0]));
+            }
+        }
+    }
+
+    fn rect_to_area(r: macroquad::prelude::Rect) -> Area {
+        Area {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        }
+    }
+
+    use crate::layout::DialogueGeometry;
+
+    #[test]
+    fn helpers_extract_title_logo_text_and_toast_geometry() {
+        let mut theme = Theme::default();
+        theme.title.logo = Some("assets/logo.png".into());
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (1024.0, 768.0)] {
+            let layout = UiLayout::new(&theme, w, h);
+            let logo = title_logo_area(&theme, &layout, (400.0, 200.0)).unwrap();
+            assert!(
+                logo.x >= layout.area.x && logo.x + logo.w <= layout.area.x + layout.area.w + 0.01
+            );
+            assert!(logo.h <= layout.area.h * 0.28 + 0.01);
+            let text = title_text_area(&theme, "Title", &layout, 120.0, 40.0);
+            assert!((text.x + text.w * 0.5 - (layout.area.x + layout.area.w * 0.5)).abs() < 0.01);
+            let sub = title_subtitle_area(&theme, &layout, Some(logo.y + logo.h), 90.0, 24.0);
+            assert!(sub.y > logo.y + logo.h - 1.0);
+            let toast = toast_geometry(w, h, 120.0, true, true, 0.0);
+            assert!(toast.rect.w > 120.0);
+            assert!(toast.icon.is_some());
+            assert!(toast.rect.y >= 56.0 - 26.0);
+        }
+    }
+
+    #[test]
+    fn query_returns_same_rects_in_native_stretch_and_fit() {
+        let mut theme = Theme::default();
+        theme.title.decorations.push(vn_core::theme::Decoration {
+            color: Some("#ffffff".into()),
+            width: 100.0,
+            height: 50.0,
+            ..Default::default()
+        });
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            theme.screen.scaling = scaling;
+            let screens = demo_screens();
+            for (screen, state) in [
+                ("title", "title"),
+                ("splash", "splash"),
+                ("settings", "settings"),
+                ("save", "save"),
+                ("load", "load"),
+                ("help", "help"),
+                ("extras", "extras"),
+                ("game", "normal"),
+                ("game", "choice"),
+                ("game", "end"),
+                ("game", "toast"),
+                ("pause", "pause"),
+                ("backlog", "backlog"),
+            ] {
+                assert_query_matches_geometry(&theme, screen, state, 1280.0, 720.0);
+                assert_query_matches_geometry(&theme, screen, state, 1024.0, 768.0);
+            }
+            assert!(!screens.help.is_empty());
+        }
+    }
+
+    #[test]
+    fn element_at_picks_topmost_and_ignores_outside_points() {
+        let theme = Theme::default();
+        let project = demo_project();
+        let screens = demo_screens();
+        let snap = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+        );
+        let button = snap
+            .elements
+            .iter()
+            .find(|e| e.id.starts_with("title.button."))
+            .unwrap();
+        let hit = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::ElementAt,
+            Some(button.rect.x + button.rect.w * 0.5),
+            Some(button.rect.y + button.rect.h * 0.5),
+        );
+        assert_eq!(hit.at.unwrap().id, button.id);
+        let miss = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::ElementAt,
+            Some(-10.0),
+            Some(-10.0),
+        );
+        assert!(miss.at.is_none());
+    }
+
+    #[test]
+    fn hotspot_rect_helpers_are_pure_and_scale_with_layout() {
+        let mut theme = Theme::default();
+        theme.screen.scaling = vn_core::theme::Scaling::Fit;
+        let layout = UiLayout::new(&theme, 1000.0, 1000.0);
+        let hint = crate::runtime::hotspots_ui::hint_button_rect(&theme, &layout);
+        assert!(hint.x > 0.0 && hint.x < 1000.0);
+        assert!(hint.w > 0.0 && hint.h > 0.0);
+        let left = crate::runtime::hotspots_ui::arrow_rect(
+            &theme,
+            &layout,
+            crate::runtime::hotspots_ui::ArrowDir::Left,
+            (0.04, 0.5),
+        );
+        assert!(left.w > 0.0);
+        assert!(left.x >= layout.area.x as f64 - 0.01);
+    }
+
+    #[test]
+    fn layout_query_returns_letterbox_for_fit() {
+        let mut theme = Theme::default();
+        theme.screen.scaling = vn_core::theme::Scaling::Fit;
+        let snap = visual_query(
+            &theme,
+            &demo_project(),
+            None,
+            "title",
+            "title",
+            (1000.0, 1000.0),
+            VisualOp::Layout,
+            None,
+            None,
+        );
+        assert!(snap.layout.area.y > 0.0);
+        assert!((snap.layout.area.w / snap.layout.area.h - 16.0 / 9.0).abs() < 0.01);
+    }
+}

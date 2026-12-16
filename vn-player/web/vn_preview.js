@@ -87,6 +87,28 @@
   var pendingStill = [];
   var pendingSwaps = [];
   var IS_PREVIEW = /[?&](scene|still|step)=/.test(window.location.search);
+  var VISUAL_EDIT = (function () {
+    try {
+      return new URLSearchParams(window.location.search).get("visual_edit") === "1";
+    } catch (e) {
+      return false;
+    }
+  })();
+  var VISUAL_EXPECTED_ORIGIN = (function () {
+    try {
+      return document.referrer ? new URL(document.referrer).origin : "";
+    } catch (e) {
+      return "";
+    }
+  })();
+  var pendingVisual = [];
+  function visualParentAllowed(event) {
+    if (!VISUAL_EDIT || !IS_PREVIEW) return false;
+    if (window.parent === window) return false;
+    if (event.source !== window.parent) return false;
+    if (VISUAL_EXPECTED_ORIGIN && event.origin !== VISUAL_EXPECTED_ORIGIN) return false;
+    return true;
+  }
   var DEBUG_STATE = (function () {
     try {
       var value = new URLSearchParams(window.location.search).get("debug_state");
@@ -115,12 +137,26 @@
     if (!IS_PREVIEW) return;
     try {
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT }, "*");
+        window.parent.postMessage({ type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT, visual_query: 1 }, "*");
       }
     } catch (e) {}
   }
   if (IS_PREVIEW) window.addEventListener("message", function (event) {
     var data = event.data || {};
+    if (data.type === "vn-preview-visual") {
+      if (!visualParentAllowed(event)) return;
+      var op = data.op === "element_at" || data.op === "elements" || data.op === "layout" ? data.op : "";
+      if (!op || typeof data.seq !== "number" || !isFinite(data.seq)) return;
+      var req = { seq: data.seq, op: op };
+      if (op === "element_at") {
+        if (typeof data.x !== "number" || typeof data.y !== "number" || !isFinite(data.x) || !isFinite(data.y)) return;
+        req.x = data.x;
+        req.y = data.y;
+      }
+      pendingVisual.push(JSON.stringify(req));
+      if (pendingVisual.length > 8) pendingVisual.shift();
+      return;
+    }
     if (data.type === "preview_capabilities_request") {
       postCapabilities();
       return;
@@ -209,6 +245,24 @@
       };
       importObject.env.vn_preview_debug_state = function (statePtr, stateLen) {
         emitDebugState(statePtr, stateLen);
+      };
+      importObject.env.vn_preview_visual_len = function () {
+        if (!pendingVisual.length) return 0;
+        return new TextEncoder().encode(pendingVisual[0]).length;
+      };
+      importObject.env.vn_preview_visual_read = function (outPtr, outCap) {
+        if (!pendingVisual.length) return -1;
+        var bytes = new TextEncoder().encode(pendingVisual[0]);
+        if (bytes.length > outCap) return -1;
+        new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
+        pendingVisual.shift();
+        return bytes.length;
+      };
+      importObject.env.vn_preview_visual_result = function (payloadPtr, payloadLen) {
+        if (!VISUAL_EDIT || !IS_PREVIEW || window.parent === window) return;
+        try {
+          window.parent.postMessage(JSON.parse(UTF8ToString(payloadPtr, payloadLen)), "*");
+        } catch (e) {}
       };
     },
     name: "vn_preview",
