@@ -302,3 +302,51 @@ test("drop refreshes the preview and swallows the release click", async ({ page 
   expect(theme).toBeTruthy();
 });
 
+
+test("frame and second drag follow refreshed hit rect after a drop", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const drag = page.getByTestId("visual-drag-move");
+  await expect(drag).toBeVisible();
+  const before = await drag.boundingBox();
+  const frame = page.locator('iframe[title="player-preview"]');
+  const frameBox = await frame.boundingBox();
+  const overlayBox = await overlay.boundingBox();
+  if (!before || !frameBox || !overlayBox) throw new Error("missing boxes");
+  const position = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.dialogue.box.positioning);
+  const dragBy = async (dx: number, dy: number) => {
+    const box = await drag.boundingBox();
+    if (!box) throw new Error("no drag box");
+    await page.keyboard.down("Alt");
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5 + dx, box.y + box.height * 0.5 + dy, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+  };
+  const firstSrc = await frame.getAttribute("src");
+  await dragBy(8, -16);
+  await expect(frame).not.toHaveAttribute("src", firstSrc ?? "");
+  const expectedShift = 8 * (overlayBox.width / frameBox.width);
+  await expect
+    .poll(async () => {
+      const box = await drag.boundingBox();
+      return box ? Math.abs(box.x - (before.x + expectedShift)) : 999;
+    })
+    .toBeLessThan(3);
+  const first = await position();
+  const secondSrc = await frame.getAttribute("src");
+  await dragBy(8, -16);
+  await expect(frame).not.toHaveAttribute("src", secondSrc ?? "");
+  await expect.poll(async () => (await position())?.offset.x ?? 0).toBeGreaterThan(first.offset.x * 1.5);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.undo();
+    store.undo();
+  });
+  await expect.poll(async () => (await position()) ?? null).toBeNull();
+});

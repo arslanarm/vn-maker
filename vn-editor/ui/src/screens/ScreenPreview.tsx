@@ -85,11 +85,20 @@ export function ScreenPreview({
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; screen?: string } | null;
-      if (data?.type === "vn-preview-ready") setReady(data.screen === screen);
+      if (data?.type === "vn-preview-ready") {
+        setReady(data.screen === screen);
+        const win = frameRef.current?.contentWindow;
+        if (win && event.source === win) {
+          win.postMessage(
+            { type: "swap_project", project_json: projectJson, theme_json: themeJson, screens_json: screensJson },
+            "*",
+          );
+        }
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [screen]);
+  }, [screen, projectJson, themeJson, screensJson]);
 
   const width = size === "1280x720" ? 1280 : 1920;
   const height = size === "1280x720" ? 720 : 1080;
