@@ -1,7 +1,11 @@
 import type { Project } from "../gen/Project";
+import type { Step } from "../gen/Step";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
-import { t } from "../i18n";
+import { getLocale, t } from "../i18n";
+import { settingFor } from "../theme/settingsCatalog";
+import { visualElementLabel } from "../visual/elementLabel";
+import type { VisualElementInfo } from "../visual/types";
 
 export interface ExpressionReference {
   scene: string;
@@ -17,20 +21,56 @@ export function expressionReferences(
 ): ExpressionReference[] {
   const refs: ExpressionReference[] = [];
   for (const [sceneId, scene] of Object.entries(project.scenes)) {
+    const seen = new Set<string>();
+    const add = (index: number, type: string) => {
+      const key = `${index}:${type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      refs.push({ scene: sceneId, step: index + 1, type });
+    };
     scene.steps.forEach((step, index) => {
-      if (step.type === "show" && step.character === characterId && step.expression === expression) {
-        refs.push({ scene: sceneId, step: index + 1, type: "show" });
-      }
-      if (
-        step.type === "insert_show" &&
-        step.character === characterId &&
-        step.expression === expression
-      ) {
-        refs.push({ scene: sceneId, step: index + 1, type: "insert_show" });
-      }
+      const direct = expressionStepType(step, characterId, expression);
+      if (direct) add(index, direct);
+      collectNestedExpressionSteps(step, index, characterId, expression, add, new Set());
     });
   }
   return refs;
+}
+
+function expressionStepType(step: Step, characterId: string, expression: string): string | null {
+  if (
+    (step.type === "show" || step.type === "insert_show") &&
+    step.character === characterId &&
+    step.expression === expression
+  ) {
+    return step.type;
+  }
+  return null;
+}
+
+function collectNestedExpressionSteps(
+  step: Step,
+  topIndex: number,
+  characterId: string,
+  expression: string,
+  add: (index: number, type: string) => void,
+  visited: Set<unknown>,
+): void {
+  if (step.type !== "hotspots") return;
+  const hotspots = [
+    ...(step.hotspots ?? []),
+    ...(step.views ?? []).flatMap((view) => view.hotspots ?? []),
+  ];
+  for (const hotspot of hotspots) {
+    if (visited.has(hotspot)) continue;
+    visited.add(hotspot);
+    const then = hotspot.then as unknown as { examine?: { steps?: Step[] } } | null;
+    for (const nested of then?.examine?.steps ?? []) {
+      const type = expressionStepType(nested, characterId, expression);
+      if (type) add(topIndex, type);
+      collectNestedExpressionSteps(nested, topIndex, characterId, expression, add, visited);
+    }
+  }
 }
 
 export type AssetReference =
@@ -112,6 +152,16 @@ export function assetReferences(
   return refs;
 }
 
+function readableSettingLabel(path: string, file: "theme" | "screens"): string | null {
+  const entry = settingFor(path, file);
+  if (!entry) return null;
+  const label = getLocale() === "ru" ? entry.label.ru : entry.label.en;
+  const owner = entry.owner
+    ? visualElementLabel({ id: entry.owner } as VisualElementInfo)
+    : null;
+  return owner ? `${owner} › ${label}` : label;
+}
+
 export function formatAssetReference(ref: AssetReference): string {
   switch (ref.kind) {
     case "character.expression":
@@ -121,8 +171,8 @@ export function formatAssetReference(ref: AssetReference): string {
     case "scene":
       return t("assets.ref.scene", { scene: ref.scene, step: ref.step, type: ref.type });
     case "theme":
-      return t("assets.ref.theme", { path: ref.path });
+      return readableSettingLabel(ref.path, "theme") ?? t("assets.ref.theme", { path: ref.path });
     case "screens":
-      return t("assets.ref.screens", { path: ref.path });
+      return readableSettingLabel(ref.path, "screens") ?? t("assets.ref.screens", { path: ref.path });
   }
 }
