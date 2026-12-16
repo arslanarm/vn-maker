@@ -14,6 +14,7 @@ pub enum PreviewGameState {
     NoQuicksave,
     EmptyBacklog,
     NothingToSkip,
+    Toast,
 }
 
 impl From<crate::preview::PreviewState> for PreviewGameState {
@@ -26,18 +27,20 @@ impl From<crate::preview::PreviewState> for PreviewGameState {
             S::NoQuicksave => Self::NoQuicksave,
             S::EmptyBacklog => Self::EmptyBacklog,
             S::NothingToSkip => Self::NothingToSkip,
+            S::Toast => Self::Toast,
         }
     }
 }
 
 impl PreviewGameState {
-    pub const ALL: [PreviewGameState; 6] = [
+    pub const ALL: [PreviewGameState; 7] = [
         PreviewGameState::Normal,
         PreviewGameState::Choice,
         PreviewGameState::End,
         PreviewGameState::NoQuicksave,
         PreviewGameState::EmptyBacklog,
         PreviewGameState::NothingToSkip,
+        PreviewGameState::Toast,
     ];
 
     pub fn from_id(id: &str) -> Option<Self> {
@@ -48,6 +51,7 @@ impl PreviewGameState {
             "no_quicksave" => Some(Self::NoQuicksave),
             "empty_backlog" => Some(Self::EmptyBacklog),
             "nothing_to_skip" => Some(Self::NothingToSkip),
+            "toast" => Some(Self::Toast),
             _ => None,
         }
     }
@@ -60,6 +64,7 @@ impl PreviewGameState {
             Self::NoQuicksave => "no_quicksave",
             Self::EmptyBacklog => "empty_backlog",
             Self::NothingToSkip => "nothing_to_skip",
+            Self::Toast => "toast",
         }
     }
 }
@@ -83,6 +88,8 @@ pub struct PreviewStorySetup {
     pub line_seen: bool,
     /// Skip-unread setting used for the real `quick_action_available` check.
     pub skip_unread: bool,
+    /// Preview-only: show a normal toast (used by the `game/toast` state).
+    pub toast: bool,
 }
 
 const MAX_PREVIEW_STEPS: usize = 10_000;
@@ -165,7 +172,8 @@ pub fn setup_for_state(
         PreviewGameState::Normal
         | PreviewGameState::NoQuicksave
         | PreviewGameState::EmptyBacklog
-        | PreviewGameState::NothingToSkip => {
+        | PreviewGameState::NothingToSkip
+        | PreviewGameState::Toast => {
             let Position::Line(boxed) = find_position(project, Goal::Line)? else {
                 unreachable!("line goal returned another position");
             };
@@ -181,6 +189,7 @@ pub fn setup_for_state(
                 quick_save_exists: state != PreviewGameState::NoQuicksave,
                 line_seen: !nothing_to_skip,
                 skip_unread: false,
+                toast: state == PreviewGameState::Toast,
             })
         }
         PreviewGameState::Choice => {
@@ -194,6 +203,7 @@ pub fn setup_for_state(
                 quick_save_exists: true,
                 line_seen: false,
                 skip_unread: false,
+                toast: false,
             })
         }
         PreviewGameState::End => {
@@ -207,6 +217,7 @@ pub fn setup_for_state(
                 quick_save_exists: true,
                 line_seen: false,
                 skip_unread: false,
+                toast: false,
             })
         }
     }
@@ -298,9 +309,19 @@ mod tests {
                 "end",
                 "no_quicksave",
                 "empty_backlog",
-                "nothing_to_skip"
+                "nothing_to_skip",
+                "toast"
             ]
         );
+    }
+
+    #[test]
+    fn toast_state_keeps_the_line_and_flags_a_toast() {
+        let setup = setup_for_state(&line_project(), PreviewGameState::Toast).unwrap();
+        assert!(setup.toast);
+        assert!(matches!(&setup.frame, PreviewFrame::Line(line) if line.text == "First line"));
+        let normal = setup_for_state(&line_project(), PreviewGameState::Normal).unwrap();
+        assert!(!normal.toast);
     }
 
     #[test]

@@ -17,7 +17,7 @@ describe("theme group -> player preview screen", () => {
 });
 
 import { SUPPORTED_GAME_STATES } from "./preview-intent";
-it("offers all six in-game preview states in the editor selector", () => {
+it("offers the in-game preview states including the preview-only toast", () => {
   expect(SUPPORTED_GAME_STATES).toEqual([
     "normal",
     "choice",
@@ -25,6 +25,7 @@ it("offers all six in-game preview states in the editor selector", () => {
     "no_quicksave",
     "empty_backlog",
     "nothing_to_skip",
+    "toast",
   ]);
 });
 

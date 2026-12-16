@@ -11,9 +11,9 @@ use std::collections::HashMap;
 mod rollback;
 
 #[path = "hotspots_ui.rs"]
-mod hotspots_ui;
+pub(crate) mod hotspots_ui;
 #[path = "screens_ui.rs"]
-mod screens_ui;
+pub(crate) mod screens_ui;
 
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
@@ -37,9 +37,7 @@ use crate::camera::{clamp_to_view, ease, interpolate, shake_offset};
 use crate::fullscreen::{self, FullscreenPlatform, FullscreenScreen};
 use crate::ingame::{self, DrawerState, QuickContext, StoryMode};
 use crate::jukebox::{self, JukeboxMusicSession, JukeboxState, MusicSnapshot};
-use crate::layout::{
-    AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_HEIGHT, BOX_MARGIN, QUICK_MENU_HEIGHT,
-};
+use crate::layout::{AdvGeometry, Area, DialogueGeometry, UiLayout, BOX_MARGIN, QUICK_MENU_HEIGHT};
 use crate::screenshot::{self, ScreenshotFlow};
 use crate::storage::{self, Store, SLOT_COUNT};
 use vn_core::model::Easing;
@@ -217,11 +215,20 @@ async fn run_loaded(
         Some((crate::preview::PreviewScreen::Game, _)) => {
             start_scene.or_else(|| Some(project.meta.start_scene.clone()))
         }
+        Some((
+            crate::preview::PreviewScreen::Pause | crate::preview::PreviewScreen::Backlog,
+            _,
+        )) => Some(project.meta.start_scene.clone()),
         Some(_) => None,
         None => start_scene,
     };
     let start_step = match preview_screen {
-        Some((crate::preview::PreviewScreen::Game, _)) if start_step.is_none() => start_scene
+        Some((
+            crate::preview::PreviewScreen::Game
+            | crate::preview::PreviewScreen::Pause
+            | crate::preview::PreviewScreen::Backlog,
+            _,
+        )) if start_step.is_none() => start_scene
             .as_deref()
             .and_then(|scene| crate::preview::first_narrative_step_id(project, scene)),
         _ => start_step,
@@ -264,6 +271,11 @@ async fn run_loaded(
             Ok((next, screen)) => {
                 story = next;
                 ui.story_screen = screen;
+                if setup.toast {
+                    ui.toasts
+                        .push_normal(theme.strings.toasts.quick_saved.clone(), None);
+                    ui.toasts.tick(get_time(), TOAST_SECONDS, 1.0, false);
+                }
             }
             Err(error) => {
                 error_screen(&error).await;
@@ -406,6 +418,21 @@ async fn run_loaded(
                 .unwrap_or_else(|| open_title(&store)),
         };
         ui.menu = Some(initial);
+    }
+
+    if let Some((screen, _)) = preview_screen {
+        match screen {
+            crate::preview::PreviewScreen::Pause => {
+                ui.menu = Some(Menu::Pause { selected: 0 });
+            }
+            crate::preview::PreviewScreen::Backlog => {
+                ui.menu = Some(Menu::Backlog {
+                    scroll: 0,
+                    back: Back::Title,
+                });
+            }
+            _ => {}
+        }
     }
 
     preload_scene_animations(&bundle, project, story.current_scene(), &mut ui.textures);
@@ -864,7 +891,7 @@ async fn run_loaded(
             ui.fade = None;
         }
 
-        {
+        if !crate::preview::still() {
             let shorten = ui.skip_mode
                 || is_key_down(KeyCode::LeftControl)
                 || is_key_down(KeyCode::RightControl);
@@ -977,6 +1004,19 @@ async fn run_loaded(
                 preview_ready_sent = true;
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (visual_screen, visual_state) =
+                visual_preview_context(preview_screen, &ui.story_screen);
+            crate::visual_query::service_bridge(
+                &theme,
+                project,
+                bundle.screens(),
+                &visual_screen,
+                &visual_state,
+                (sw, sh),
+            );
+        }
         next_frame().await;
         if !loader_ready_sent {
             loader_ready_sent = true;
@@ -984,6 +1024,44 @@ async fn run_loaded(
             unsafe {
                 vn_loader_ready();
             }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn visual_preview_context(
+    preview_screen: Option<(
+        crate::preview::PreviewScreen,
+        Option<crate::preview::PreviewState>,
+    )>,
+    story_screen: &StoryScreen,
+) -> (String, String) {
+    match preview_screen {
+        Some((screen, state)) => {
+            let id = screen.id().to_string();
+            let state = match screen {
+                crate::preview::PreviewScreen::Game => match state {
+                    Some(crate::preview::PreviewState::Choice) => "choice".to_string(),
+                    Some(crate::preview::PreviewState::End) => "end".to_string(),
+                    Some(crate::preview::PreviewState::NoQuicksave) => "no_quicksave".to_string(),
+                    Some(crate::preview::PreviewState::EmptyBacklog) => "empty_backlog".to_string(),
+                    Some(crate::preview::PreviewState::NothingToSkip) => {
+                        "nothing_to_skip".to_string()
+                    }
+                    Some(crate::preview::PreviewState::Toast) => "toast".to_string(),
+                    _ => "normal".to_string(),
+                },
+                _ => id.clone(),
+            };
+            (id, state)
+        }
+        None => {
+            let state = match story_screen {
+                StoryScreen::Choice { .. } => "choice",
+                StoryScreen::End { .. } => "end",
+                _ => "normal",
+            };
+            ("game".to_string(), state.to_string())
         }
     }
 }
@@ -1507,7 +1585,7 @@ impl Menu {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum SavePage {
+pub(crate) enum SavePage {
     Auto,
     Quick,
     Manual(u32),
@@ -2223,7 +2301,7 @@ fn menu_input(
 }
 
 /// The visible title-screen actions in theme order, with resolved labels.
-fn title_actions(
+pub(crate) fn title_actions(
     theme: &Theme,
     has_continue: bool,
     has_load: bool,
@@ -2261,7 +2339,7 @@ fn title_actions(
     actions
 }
 
-fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
+pub(crate) fn title_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     let area = layout.area;
     let h = layout.h(MENU_ITEM_H as f64);
     let gap = layout.h(theme.title.button_gap);
@@ -2530,7 +2608,7 @@ fn take_auto_save_error() -> Option<String> {
 
 /// Pages in the save/load screen: A (auto), Q (quick) and 1..manual_pages,
 /// ordered by `save_slots.pages.include`.
-fn save_pages(theme: &Theme) -> Vec<SavePage> {
+pub(crate) fn save_pages(theme: &Theme) -> Vec<SavePage> {
     let pages = &theme.save_slots.pages;
     if !pages.enabled {
         return Vec::new();
@@ -2576,7 +2654,7 @@ fn save_per_page(theme: &Theme) -> usize {
 }
 
 /// Size of the manual slot vector used by the save/load menu.
-fn manual_slot_count(theme: &Theme) -> usize {
+pub(crate) fn manual_slot_count(theme: &Theme) -> usize {
     if theme.save_slots.pages.enabled {
         (save_per_page(theme) * theme.save_slots.pages.manual_pages.clamp(1, 10) as usize)
             .min(storage::MAX_MANUAL_SLOTS)
@@ -2585,7 +2663,7 @@ fn manual_slot_count(theme: &Theme) -> usize {
     }
 }
 
-fn page_slot_count(theme: &Theme, page: SavePage) -> usize {
+pub(crate) fn page_slot_count(theme: &Theme, page: SavePage) -> usize {
     match page {
         SavePage::Auto | SavePage::Quick => 1,
         SavePage::Manual(_) => save_per_page(theme),
@@ -2659,7 +2737,7 @@ fn page_slot_enabled(
     }
 }
 
-fn default_save_page(theme: &Theme) -> usize {
+pub(crate) fn default_save_page(theme: &Theme) -> usize {
     let pages = save_pages(theme);
     pages
         .iter()
@@ -3071,7 +3149,7 @@ fn slot_visible_rows(theme: &Theme, layout: &UiLayout) -> usize {
         .max(1.0) as usize
 }
 
-fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect> {
+pub(crate) fn slot_grid_rects(theme: &Theme, layout: &UiLayout, visible: usize) -> Vec<Rect> {
     let spec = &theme.save_slots.grid;
     let columns = if spec.columns > 0 {
         spec.columns
@@ -4536,6 +4614,7 @@ fn apply_swap_request(
     ui.menu = None;
     ui.auto_wait = 0.0;
     *swaps_used += 1;
+    crate::visual_query::bump_revision();
     true
 }
 
@@ -4575,6 +4654,7 @@ fn apply_still_request<'a>(
             bg_transition_reset();
             scene_transition_finish();
             anim_reset(AnimPhase::Still);
+            crate::visual_query::bump_revision();
             true
         }
         Err(error) => {
@@ -9023,7 +9103,7 @@ fn draw_choice(
 
 /// Destination of a caption frame image inside the padded caption rect.
 /// Nine-slice and stretch fill the rect; fit contains and centres the image.
-fn caption_frame_rect(
+pub(crate) fn caption_frame_rect(
     rect: Area,
     tex_w: f32,
     tex_h: f32,
@@ -9302,16 +9382,15 @@ fn draw_title(
     let mut logo_bottom = area.y;
     if let Some(logo) = theme.title.logo.as_deref() {
         if let Some(texture) = textures.get(bundle, logo) {
-            let max_h = area.h * 0.28;
-            let scale = (max_h / texture.height()).min((area.w * 0.7) / texture.width());
-            let w = texture.width() * scale;
-            let h = texture.height() * scale;
-            let logo_area = Area {
-                x: area.x + (area.w - w) * 0.5,
-                y: area.y + area.h * 0.06,
-                w,
-                h,
+            let Some(logo_area) = crate::visual_query::title_logo_area(
+                theme,
+                layout,
+                (texture.width(), texture.height()),
+            ) else {
+                return;
             };
+            let w = logo_area.w;
+            let h = logo_area.h;
             draw_texture_ex(
                 &texture,
                 logo_area.x,
@@ -9353,10 +9432,17 @@ fn draw_title(
         }
     } else {
         let width = measure_text(project_title, Some(title_font), title_size, 1.0).width;
+        let text_area = crate::visual_query::title_text_area(
+            theme,
+            project_title,
+            layout,
+            width,
+            title_size as f32,
+        );
         draw_text_ex(
             project_title,
-            area.x + (area.w - width) * 0.5,
-            area.y + area.h * 0.2,
+            text_area.x,
+            text_area.y + title_size as f32,
             TextParams {
                 font: Some(title_font),
                 font_size: title_size,
@@ -9368,22 +9454,18 @@ fn draw_title(
     }
 
     let subtitle = &theme.strings.title.subtitle;
-    let subtitle_y = if theme.title.logo.is_some() {
-        logo_bottom
-            + area.h
-                * (if theme.title.logo_reflection.enabled {
-                    0.055
-                } else {
-                    0.06
-                })
-    } else {
-        area.y + area.h * 0.25
-    };
     let sub_width = measure_text(subtitle, Some(subtitle_font), subtitle_size, 1.0).width;
+    let subtitle_area = crate::visual_query::title_subtitle_area(
+        theme,
+        layout,
+        theme.title.logo.is_some().then_some(logo_bottom),
+        sub_width,
+        subtitle_size as f32,
+    );
     draw_text_ex(
         subtitle,
-        area.x + (area.w - sub_width) * 0.5,
-        subtitle_y,
+        subtitle_area.x,
+        subtitle_area.y + subtitle_size as f32,
         TextParams {
             font: Some(subtitle_font),
             font_size: subtitle_size,
@@ -9430,23 +9512,21 @@ fn draw_title(
         let font = style_font(fonts, label.style.font, vn_core::theme::FontRole::Ui);
         let size = layout.font_size(label.style.size);
         let text_w = measure_text(&version, Some(font), size, 1.0).width;
-        let anchor_x = area.x + area.w * label.position.x as f32;
-        let x = match label.align {
-            vn_core::theme::Align::Left => anchor_x,
-            vn_core::theme::Align::Center => anchor_x - text_w * 0.5,
-            vn_core::theme::Align::Right => anchor_x - text_w,
-        };
-        draw_text_ex(
-            &version,
-            x,
-            area.y + area.h * label.position.y as f32 + size as f32,
-            TextParams {
-                font: Some(font),
-                font_size: size,
-                color: theme_color(&label.style.color),
-                ..Default::default()
-            },
-        );
+        if let Some(version_area) =
+            crate::visual_query::title_version_area(theme, layout, text_w, size as f32)
+        {
+            draw_text_ex(
+                &version,
+                version_area.x,
+                version_area.y + size as f32,
+                TextParams {
+                    font: Some(font),
+                    font_size: size,
+                    color: theme_color(&label.style.color),
+                    ..Default::default()
+                },
+            );
+        }
     }
     for decoration in &theme.title.decorations {
         if decoration.layer == vn_core::theme::DecorationLayer::Front {
@@ -9621,7 +9701,7 @@ fn draw_list_item(
     );
 }
 
-fn menu_rects(layout: &UiLayout, count: usize) -> Vec<Rect> {
+pub(crate) fn menu_rects(layout: &UiLayout, count: usize) -> Vec<Rect> {
     let area = layout.area;
     let w = (area.w * 0.7).min(layout.w(820.0));
     let h = layout.h(MENU_ITEM_H as f64);
@@ -12206,42 +12286,39 @@ fn draw_toast(
     let text = clip(message, 80);
     let text_w = measure_text(&text, Some(font), 22, 1.0).width;
     let icon_tex = icon.and_then(|path| textures.get(bundle, path));
-    let icon_w = if icon_tex.is_some() { 32.0 + 10.0 } else { 0.0 };
-    let width = text_w + icon_w;
-    let pad = 18.0;
-    let x = (sw - width) / 2.0 - pad;
     // Above the dialogue box (and above the quick-menu tooltip strip), so the
     // message never covers the line being read.
-    let box_top = sh - BOX_HEIGHT - BOX_MARGIN;
-    let slide = if reduce_motion {
-        0.0
-    } else {
-        ((remaining - (TOAST_SECONDS - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
-    };
-    let y = (box_top - 52.0).max(56.0) + slide;
+    let geo = crate::visual_query::toast_geometry(
+        sw,
+        sh,
+        text_w,
+        icon_tex.is_some(),
+        reduce_motion,
+        remaining,
+    );
     draw_rectangle(
-        x,
-        y - 26.0,
-        width + pad * 2.0,
-        40.0,
+        geo.rect.x,
+        geo.rect.y,
+        geo.rect.w,
+        geo.rect.h,
         Color::from_rgba(20, 30, 50, 235),
     );
-    if let Some(tex) = icon_tex {
+    if let (Some(tex), Some(icon_area)) = (icon_tex, geo.icon) {
         draw_texture_ex(
             &tex,
-            x + pad,
-            y - 22.0,
+            icon_area.x,
+            icon_area.y,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(vec2(32.0, 32.0)),
+                dest_size: Some(vec2(icon_area.w, icon_area.h)),
                 ..Default::default()
             },
         );
     }
     draw_text_ex(
         &text,
-        x + pad + icon_w,
-        y,
+        geo.text.x,
+        geo.text.y + 22.0,
         TextParams {
             font: Some(font),
             font_size: 22,
@@ -12251,7 +12328,7 @@ fn draw_toast(
     );
 }
 
-fn choice_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
+pub(crate) fn choice_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<Rect> {
     let choices = &theme.choices;
     let area = layout.area;
     let h = layout.h(choices.height);
@@ -12503,7 +12580,7 @@ enum AnimPhase {
     Still,
 }
 
-struct Textures {
+pub(crate) struct Textures {
     cache: HashMap<String, Option<Texture2D>>,
     anim_manifest: Option<AnimationsManifest>,
     anim_checked: bool,
