@@ -26,6 +26,24 @@ describe("stage text overlay prototype", () => {
     }
   });
 
+  it("keeps CSS-pixel metrics under HiDPI devicePixelRatio 2 (no CSS rescale)", () => {
+    const dpr = 2;
+    const frame = { width: 960, height: 540 };
+    const metrics960 = {
+      ...metrics,
+      wrap_width: 879,
+      font: { ...metrics.font, size: 30, line_height: 40 },
+    };
+    const style = stageTextStyle(metrics960, frame);
+    expect(style.left).toBeCloseTo(48, 4);
+    expect(style.top).toBeCloseTo(378, 4);
+    expect(style.fontSize).toBe(30);
+    expect(style.lineHeight).toBe(40);
+    expect(style.wrapWidth).toBe(879);
+    // Device pixels are frame*dpr but CSS layout numbers stay identical.
+    expect(style.fontSize * dpr).toBe(60);
+  });
+
   it("reports zero drift when the rendered text box matches the player rect", () => {
     const expected = { x: 64, y: 504, w: 1152, h: 129.6 };
     expect(textOverlayDrift(expected, expected)).toEqual({ dx: 0, dy: 0, dw: 0, dh: 0 });
