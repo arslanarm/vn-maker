@@ -1,0 +1,190 @@
+// Pure drag/resize/nudge → theme patch mapping for Wave 8 C-editor.
+import type { VisualElement } from "../gen/VisualElement";
+
+export type VisualElementInfo = VisualElement;
+import type { Rect, VisualLayout } from "./geometry";
+import { dragRectToFraction, dragRectToPlacement, nearestAnchor, resizeFieldValue } from "./geometry";
+import { nudgeFraction, nudgePositioning } from "./nudge";
+import { DEFAULT_THEME, clone, defaultAt, getPath, setPath, type Theme } from "../theme/defaults";
+import type { Positioning } from "./geometry";
+
+export interface ThemePatch {
+  path: string;
+  value: unknown;
+}
+
+function activeFields(element: VisualElementInfo, kind: "move" | "resize"): string[] {
+  return (kind === "move" ? element.move_fields : element.resize_fields)
+    .filter((field) => !field.planned)
+    .map((field) => field.path);
+}
+
+/** Theme patches that move `element` to `draftRect` (canvas pixels). */
+export function movePatch(element: VisualElementInfo, draftRect: Rect, layout: VisualLayout): ThemePatch[] | null {
+  const paths = activeFields(element, "move");
+  if (paths.length === 0) return null;
+  const placementPath = paths.find((path) => path.endsWith(".positioning"));
+  const placement = dragRectToPlacement(draftRect, layout);
+  if (placementPath) return [{ path: placementPath, value: placement }];
+  const anchorPath = paths.find((path) => path.endsWith(".anchor"));
+  if (anchorPath) {
+    const out: ThemePatch[] = [{ path: anchorPath, value: placement.anchor }];
+    const xPath = paths.find((path) => path.endsWith(".position.x"));
+    const yPath = paths.find((path) => path.endsWith(".position.y"));
+    if (xPath) out.push({ path: xPath, value: placement.offset.x });
+    if (yPath) out.push({ path: yPath, value: placement.offset.y });
+    return out;
+  }
+  const fraction = dragRectToFraction(draftRect, layout);
+  const out: ThemePatch[] = [];
+  for (const path of paths) {
+    if (path.endsWith(".position.x") || path.endsWith(".button_position.x")) {
+      out.push({ path, value: fraction.x });
+    } else if (path.endsWith(".position.y") || path.endsWith(".button_position.y")) {
+      out.push({ path, value: fraction.y });
+    }
+  }
+  return out.length > 0 ? out : null;
+}
+
+/** Theme patches for resizing `element` from `startRect` to `draftRect`. */
+export function resizePatch(
+  element: VisualElementInfo,
+  startRect: Rect,
+  draftRect: Rect,
+  layout: VisualLayout,
+  theme: Theme,
+): ThemePatch[] | null {
+  const paths = activeFields(element, "resize");
+  if (paths.length === 0) return null;
+  return paths.map((path) => {
+    const current = Number(getPath(theme, path) ?? 0);
+    return { path, value: resizeFieldValue(path, current, startRect, draftRect, layout) };
+  });
+}
+
+/** Keyboard nudge patches for a positioning or fraction-based element. */
+export function nudgePatch(
+  element: VisualElementInfo,
+  rect: Rect,
+  key: string,
+  shiftKey: boolean,
+  layout: VisualLayout,
+  theme: Theme,
+): ThemePatch[] | null {
+  const paths = activeFields(element, "move");
+  if (paths.length === 0) return null;
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return null;
+  const placementPath = paths.find((path) => path.endsWith(".positioning"));
+  if (placementPath) {
+    const current = (getPath(theme, placementPath) as Positioning | undefined) ?? {
+      anchor: nearestAnchor(rect, layout.area),
+      offset: { x: 0, y: 0 },
+    };
+    return [
+      {
+        path: placementPath,
+        value: nudgePositioning(current, { w: rect.w, h: rect.h }, key, shiftKey, layout),
+      },
+    ];
+  }
+  const anchorPath = paths.find((path) => path.endsWith(".anchor"));
+  const posX = paths.find((path) => path.endsWith(".position.x"));
+  const posY = paths.find((path) => path.endsWith(".position.y"));
+  if (anchorPath && posX && posY) {
+    const current = { x: Number(getPath(theme, posX) ?? 0), y: Number(getPath(theme, posY) ?? 0) };
+    const moved = nudgeOffsetPair(current, key, shiftKey);
+    return [{ path: posX, value: moved.x }, { path: posY, value: moved.y }];
+  }
+  const fractionX = paths.find((path) => path.endsWith(".position.x") || path.endsWith(".button_position.x"));
+  const fractionY = paths.find((path) => path.endsWith(".position.y") || path.endsWith(".button_position.y"));
+  if (fractionX && fractionY) {
+    const current = {
+      x: Number(getPath(theme, fractionX) ?? 0.5),
+      y: Number(getPath(theme, fractionY) ?? 0.5),
+    };
+    const moved = nudgeFraction(current, key, shiftKey, layout);
+    return [
+      { path: fractionX, value: moved.x },
+      { path: fractionY, value: moved.y },
+    ];
+  }
+  return null;
+}
+
+function nudgeOffsetPair(
+  current: { x: number; y: number },
+  key: string,
+  shiftKey: boolean,
+): { x: number; y: number } {
+  const step = shiftKey ? 10 : 1;
+  switch (key) {
+    case "ArrowLeft":
+      return { x: current.x - step, y: current.y };
+    case "ArrowRight":
+      return { x: current.x + step, y: current.y };
+    case "ArrowUp":
+      return { x: current.x, y: current.y - step };
+    case "ArrowDown":
+      return { x: current.x, y: current.y + step };
+    default:
+      return current;
+  }
+}
+
+/** Apply patches to a theme without mutating the original. */
+export function applyThemePatches(theme: Theme, patches: ThemePatch[]): Theme {
+  let next = clone(theme);
+  for (const patch of patches) next = setPath(next, patch.path, patch.value) as Theme;
+  return next;
+}
+
+/** Reset-position patches: optional positioning fields are removed (undefined),
+ * while existing position fields return to their theme defaults. */
+export function resetMovePatches(element: VisualElementInfo, theme: Theme): ThemePatch[] {
+  const out: ThemePatch[] = [];
+  for (const path of activeFields(element, "move")) {
+    const fallback = defaultAt(path);
+    out.push({ path, value: fallback === undefined ? undefined : fallback });
+  }
+  if (out.length === 0) return out;
+  // Keep the function pure w.r.t. theme and avoid unused-parameter warnings.
+  void theme;
+  return out;
+}
+
+/** Store helper: commit all patches as one undo step. */
+export function commitThemePatches(
+  store: {
+    snapshot: { theme: Theme | null } | null;
+    beginHistoryGroup(): void;
+    endHistoryGroup(): void;
+    updateTheme(theme: Theme): void;
+  },
+  patches: ThemePatch[],
+): void {
+  if (patches.length === 0) return;
+  const base = store.snapshot?.theme ?? clone(DEFAULT_THEME);
+  store.beginHistoryGroup();
+  try {
+    const next = applyThemePatches(base, patches);
+    for (const patch of patches) {
+      if (patch.value === undefined) {
+        const keys = patch.path.split(".");
+        const remove = (value: any, index: number): void => {
+          if (index === keys.length - 1) {
+            if (value && typeof value === "object") delete value[keys[index]];
+            return;
+          }
+          remove(value?.[keys[index]], index + 1);
+        };
+        remove(next, 0);
+      }
+    }
+    // Remove optional keys in a fresh clone so undefined never enters theme JSON.
+    const cleaned = JSON.parse(JSON.stringify(next)) as Theme;
+    store.updateTheme(cleaned);
+  } finally {
+    store.endHistoryGroup();
+  }
+}

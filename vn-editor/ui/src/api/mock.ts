@@ -1052,7 +1052,10 @@ export const mockApi: EditorApi = {
       };
     }
     const typedProject = project as unknown as { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> };
-    const typedTheme = theme as unknown as { dialogue?: { mode?: string }; quick_bar?: { mode?: string } } | null;
+    const typedTheme = theme as unknown as {
+      dialogue?: { mode?: string; box?: { positioning?: { offset?: { x?: number; y?: number } } } };
+      quick_bar?: { mode?: string; positioning?: { offset?: { x?: number; y?: number } } };
+    } | null;
     const scenes = Object.values(typedProject.scenes ?? {});
     const hasChoice = scenes.some(
       (scene) =>
@@ -1064,11 +1067,19 @@ export const mockApi: EditorApi = {
     );
     const adv = typedTheme?.dialogue?.mode === "adv";
     const drawer = typedTheme?.quick_bar?.mode === "drawer";
+    const offsetParam = (offset: { x?: number; y?: number } | undefined) => {
+      const x = Number(offset?.x ?? 0);
+      const y = Number(offset?.y ?? 0);
+      return Number.isFinite(x) && Number.isFinite(y) ? `&off=${x},${y}` : "";
+    };
+    const dlgOff = offsetParam(typedTheme?.dialogue?.box?.positioning?.offset);
+    const qbOff = offsetParam(typedTheme?.quick_bar?.positioning?.offset);
     return {
       url:
         `/mock-player/index.html?still=1&audio=0${gen}` +
         `&has_choice=${hasChoice ? 1 : 0}&has_end=${hasEnd ? 1 : 0}` +
-        `&adv=${adv ? 1 : 0}&drawer=${drawer ? 1 : 0}`,
+        `&adv=${adv ? 1 : 0}&drawer=${drawer ? 1 : 0}` +
+        `${dlgOff ? `&dlg_off=${dlgOff.slice(5)}` : ""}${qbOff ? `&qb_off=${qbOff.slice(5)}` : ""}`,
       mock: true,
     };
   },
