@@ -21,6 +21,7 @@ pub mod story;
 pub mod theme;
 pub mod transitions;
 pub mod validate;
+pub mod visual_elements;
 
 pub use bundle::*;
 pub use error::{FormatError, Result};
