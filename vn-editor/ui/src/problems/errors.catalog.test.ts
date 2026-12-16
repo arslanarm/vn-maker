@@ -9,7 +9,7 @@ import {
   targetActionLabel,
   type PlainLocale,
 } from "./present";
-import { initSync, issue_code_manifest } from "../wasm/vn_core_wasm.js";
+import { app_error_code_manifest, initSync, issue_code_manifest } from "../wasm/vn_core_wasm.js";
 import type { Issue } from "../gen/Issue";
 import type { FixTarget } from "../gen/FixTarget";
 import type { FixTargetKind } from "../gen/FixTargetKind";
@@ -27,6 +27,10 @@ interface ManifestEntry {
 }
 
 const manifest = JSON.parse(issue_code_manifest()) as ManifestEntry[];
+const appManifest = JSON.parse(app_error_code_manifest()) as Array<{
+  code: string;
+  target_kind: FixTargetKind;
+}>;
 const kinds: FixTargetKind[] = [
   "story_field",
   "story_scene",
@@ -62,6 +66,8 @@ const sampleValues: Record<string, string> = {
   zoom: "2",
   detail: "sample",
   frames: "7 frames",
+  name: "cover.png",
+  kind_text: "an audio file",
 };
 
 function placeholders(text: string): string[] {
@@ -248,13 +254,63 @@ describe("plain error catalog coverage", () => {
     expect(presentIssue(future, "ru").message).toBe("Недопустимое значение темы. Проверьте выделенную настройку.");
   });
 
-  it("presents non-issue AppErrors and keeps en/ru parity in the error catalog", () => {
-    expect(Object.keys(APP_ERROR_MESSAGES).length).toBeGreaterThan(0);
-    for (const [code, template] of Object.entries(APP_ERROR_MESSAGES)) {
-      expect(template.en.trim().length, code).toBeGreaterThan(0);
-      expect(template.ru.trim().length, code).toBeGreaterThan(0);
-      expect(placeholders(template.en), code).toEqual(placeholders(template.ru));
+  it("names the character in character placement messages", () => {
+    const placement = (fixtureIssues as unknown as Issue[]).find(
+      (issue) => issue.kind === "character_placement",
+    );
+    expect(placement).toBeDefined();
+    for (const locale of ["en", "ru"] as const) {
+      expect(presentIssue(placement!, locale).message).toContain("Anna");
     }
+  });
+
+  it("presents non-issue AppErrors and keeps en/ru parity in the error catalog", () => {
+    expect(Object.keys(APP_ERROR_MESSAGES).sort()).toEqual(
+      appManifest.map((entry) => entry.code).sort(),
+    );
+    for (const entry of appManifest) {
+      const template = APP_ERROR_MESSAGES[entry.code];
+      expect(template, entry.code).toBeDefined();
+      expect(template.en.trim().length, entry.code).toBeGreaterThan(0);
+      expect(template.ru.trim().length, entry.code).toBeGreaterThan(0);
+      expect(placeholders(template.en), entry.code).toEqual(placeholders(template.ru));
+      for (const locale of ["en", "ru"] as const) {
+        const text = locale === "ru" ? template.ru : template.en;
+        const params: Record<string, string> = {};
+        for (const key of placeholders(text)) params[key] = sampleValues[key] ?? "sample";
+        if (entry.code === "asset.import.not_kind") {
+          params.name = "cover.png";
+          params.kind = "audio";
+        }
+        const target = sampleTarget(entry.target_kind);
+        const presented = presentError(
+          { code: entry.code, message: "raw backend message", params, target },
+          locale,
+        );
+        expect(presented.message.trim().length, `${entry.code} ${locale}`).toBeGreaterThan(0);
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain("undefined");
+        expect(presented.message, `${entry.code} ${locale}`).not.toMatch(/\{[a-zA-Z_]\w*\}/);
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain("“”");
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain("«»");
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain('""');
+        expect(presented.message, `${entry.code} ${locale}`).not.toMatch(/ {2,}/);
+        expect(presented.message, `${entry.code} ${locale}`).not.toMatch(
+          /\/tmp\/|assets\/|theme\.json|screens\.json|project\.json|serde|os error|pid \d/i,
+        );
+        if (entry.target_kind === "none") {
+          expect(presented.action, entry.code).toBeUndefined();
+        } else {
+          expect(presented.action?.label, entry.code).toBe(targetActionLabel(target, locale));
+        }
+        expect(presented.details.raw).toBe("raw backend message");
+      }
+    }
+    expect(presentError({ code: "asset.import.not_kind", params: { name: "cover.png", kind: "audio" } }, "en").message)
+      .toBe("“cover.png” isn’t an audio file. Choose another file.");
+    expect(presentError({ code: "asset.import.not_kind", params: { name: "cover.png", kind: "audio" } }, "ru").message)
+      .toBe("«cover.png» не является аудиофайлом. Выберите другой файл.");
+    expect(presentError({ code: "recovery.other_window", params: { pid: "4321" } }, "en").message)
+      .not.toContain("4321");
     const exportError = presentError(
       {
         code: "export.outdated_template",

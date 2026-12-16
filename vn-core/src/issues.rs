@@ -1397,12 +1397,6 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     ),
     IssueCodeSpec::reason(
         IssueKind::InsertValue,
-        "insert_value.wait",
-        "wait",
-        FixTargetKind::StoryField,
-    ),
-    IssueCodeSpec::reason(
-        IssueKind::InsertValue,
         "insert_value.scale",
         "scale",
         FixTargetKind::StoryField,
@@ -1423,12 +1417,6 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         IssueKind::InsertValue,
         "insert_value.direction",
         "direction",
-        FixTargetKind::StoryField,
-    ),
-    IssueCodeSpec::reason(
-        IssueKind::InsertValue,
-        "insert_value.continue_transition",
-        "continue_transition",
         FixTargetKind::StoryField,
     ),
     IssueCodeSpec::reason(
@@ -1493,6 +1481,275 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     ),
 ];
 
+/// One non-issue host/editor error code in the stable manifest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppErrorCodeManifestEntry {
+    pub code: String,
+    pub target_kind: FixTargetKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppErrorCodeSpec {
+    pub code: &'static str,
+    pub target_kind: FixTargetKind,
+}
+
+/// Stable codes for host/format/asset/recovery/style errors rendered by
+/// `presentError` in the editor catalog. Kept beside `ISSUE_CODE_MANIFEST`
+/// (same guard tests) because these codes have no `IssueKind`.
+pub const APP_ERROR_CODE_MANIFEST: &[AppErrorCodeSpec] = &[
+    AppErrorCodeSpec {
+        code: "format.missing_project",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.parse",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.serialize",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.unexpected_file",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.id_mismatch",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.invalid_id",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.unsupported_version",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "format.migration",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "io.open",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "io.save",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "io.read",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "io.write",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "io.reveal",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "style.too_large",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "style.parse",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "style.forbidden_key",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "style.exists",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "style.io",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "style.missing_asset",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "style.cancelled",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.not_kind",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.not_font_or_licence",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.exists",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.unsafe_path",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.empty",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.font_required",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.licence_required",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.invalid_name",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.unsupported_source",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.bad_frame",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.mixed_frames",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.too_many_files",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.invalid_animation",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.failed",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.import.source_unreadable",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "asset.rename.exists",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.rename.invalid_name",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.rename.not_kind",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.rename.unsafe_path",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.delete.unsafe_path",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.delete.failed",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "asset.read.failed",
+        target_kind: FixTargetKind::Asset,
+    },
+    AppErrorCodeSpec {
+        code: "recovery.too_large",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "recovery.write_failed",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "recovery.other_window",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "recovery.invalid",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "recovery.clear_failed",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "project.create.exists",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "project.create.invalid_title",
+        target_kind: FixTargetKind::ProjectFolder,
+    },
+    AppErrorCodeSpec {
+        code: "project.open_first",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "preview.start",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "preview.template_missing",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "preview.invalid_snapshot",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "preview.invalid_generation",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "preview.internal",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "export.validation",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "export.outdated_template",
+        target_kind: FixTargetKind::ExportTarget,
+    },
+    AppErrorCodeSpec {
+        code: "export.missing_templates",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "export.io",
+        target_kind: FixTargetKind::None,
+    },
+    AppErrorCodeSpec {
+        code: "app.unknown",
+        target_kind: FixTargetKind::None,
+    },
+];
+
+pub fn app_error_code_manifest() -> Vec<AppErrorCodeManifestEntry> {
+    APP_ERROR_CODE_MANIFEST
+        .iter()
+        .map(|spec| AppErrorCodeManifestEntry {
+            code: spec.code.to_string(),
+            target_kind: spec.target_kind,
+        })
+        .collect()
+}
+
 /// Owned manifest for serialization to the editor / tests.
 pub fn issue_code_manifest() -> Vec<IssueCodeManifestEntry> {
     ISSUE_CODE_MANIFEST
@@ -1519,6 +1776,31 @@ mod tests {
     use super::*;
     use crate::validate::Severity;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn insert_family_does_not_claim_unreachable_transition_reasons() {
+        // Insert transitions use TransitionContext::Insert; wait/continue_transition
+        // are only emitted for scene/background/choice transitions.
+        for reason in ["wait", "continue_transition"] {
+            let code = format!("insert_value.{reason}");
+            assert!(
+                ISSUE_CODE_MANIFEST.iter().all(|entry| entry.code != code),
+                "`{code}` must not be in the manifest until insert validation can emit it"
+            );
+        }
+    }
+
+    #[test]
+    fn app_error_manifest_has_unique_codes() {
+        let mut seen = BTreeSet::new();
+        for entry in APP_ERROR_CODE_MANIFEST {
+            assert!(
+                seen.insert(entry.code),
+                "duplicate app error code `{}`",
+                entry.code
+            );
+        }
+    }
 
     #[test]
     fn issue_code_manifest_has_unique_codes_and_target_kinds() {

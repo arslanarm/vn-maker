@@ -1,4 +1,5 @@
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
+import { presentError, type AppError, type PresentedError } from "./problems/present";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -8,8 +9,58 @@ function plainObject(value: unknown): Record<string, unknown> | null {
   return isRecord(value) && !Array.isArray(value) ? value : null;
 }
 
-/// Tauri commands reject with `CommandError { code, message }`, not an Error.
+const LEGACY_ERROR_CODES: Record<string, string> = {
+  too_large: "recovery.too_large",
+  io: "io.save",
+  not_found: "project.open_first",
+};
+
+function structuredAppError(error: unknown): AppError | null {
+  const record = plainObject(error);
+  if (!record) return null;
+  const rawCode = typeof record.code === "string" ? record.code.trim() : "";
+  if (!rawCode) return null;
+  const code = LEGACY_ERROR_CODES[rawCode] ?? rawCode;
+  const params: Record<string, string> = {};
+  const rawParams = plainObject(record.params);
+  if (rawParams) {
+    for (const [key, value] of Object.entries(rawParams)) {
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        params[key] = String(value);
+      }
+    }
+  }
+  const target =
+    plainObject(record.target) && typeof (record.target as { kind?: unknown }).kind === "string"
+      ? (record.target as unknown as AppError["target"])
+      : undefined;
+  const app: AppError = {
+    code,
+    message: typeof record.message === "string" ? record.message : undefined,
+    ...(Object.keys(params).length ? { params } : {}),
+    ...(target ? { target } : {}),
+    ...(typeof record.details === "string" ? { details: record.details } : {}),
+    ...(typeof record.raw === "string" ? { raw: record.raw } : {}),
+    ...(typeof record.path === "string" ? { path: record.path } : {}),
+    ...(typeof record.line === "number" ? { line: record.line } : {}),
+    ...(typeof record.column === "number" ? { column: record.column } : {}),
+    ...(record.severity === "warning" ? { severity: "warning" as const } : {}),
+  };
+  return app;
+}
+
+/// Structured Tauri `CommandError` / host errors presented in the current locale.
+export function errorPresentation(error: unknown): PresentedError | null {
+  const app = structuredAppError(error);
+  return app ? presentError(app, getLocale()) : null;
+}
+
+/// Tauri commands reject with `CommandError { code, message, params, target, details }`,
+/// not an Error. Structured codes render through the shared presenter; plain
+/// strings/Errors (already localized call-site input) stay as-is.
 export function errorMessage(error: unknown): string {
+  const presented = errorPresentation(error);
+  if (presented) return presented.message;
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
   const record = plainObject(error);
@@ -23,12 +74,7 @@ export function errorMessage(error: unknown): string {
     // Unknown command errors stay out of the artist's way: log the full
     // object for diagnostics and show a plain translated message.
     console.error(error);
-    const code = typeof record.code === "string" && record.code.trim() !== ""
-      ? record.code.trim()
-      : null;
-    return code
-      ? t("error.unknownCode", { code })
-      : t("error.unknown");
+    return t("error.unknown");
   }
   if (error === null) return "null";
   if (typeof error === "object") {

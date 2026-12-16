@@ -43,7 +43,7 @@ describe("style client wrappers", () => {
   });
 
   it("localizes every failure code in en and ru and never throws raw objects", async () => {
-    for (const code of ["too_large", "parse", "forbidden_key", "cancelled", "exists"]) {
+    for (const code of ["style.too_large", "style.parse", "style.forbidden_key", "style.cancelled", "style.exists"]) {
       setCurrentLocale("en");
       invoke.mockRejectedValueOnce({ code, message: "raw host message" });
       let err = await tauriApi.styleSave("{}").catch((error: unknown) => error);
@@ -60,7 +60,7 @@ describe("style client wrappers", () => {
     }
     setCurrentLocale("en");
     invoke.mockRejectedValueOnce({
-      code: "missing_asset",
+      code: "style.missing_asset",
       issues: [
         {
           kind: "theme_missing_asset",
@@ -71,8 +71,9 @@ describe("style client wrappers", () => {
     });
     const err = await tauriApi.styleImport().catch((error: unknown) => error);
     expect(err).toMatchObject({
-      code: "missing_asset",
-      message: expect.stringContaining("assets/images/missing.png"),
+      code: "style.missing_asset",
+      message: expect.stringContaining("This style uses an image or sound"),
     });
+    expect((err as { message: string }).message).not.toContain("assets/images/missing.png");
   });
 });

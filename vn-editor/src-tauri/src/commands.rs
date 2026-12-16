@@ -5,9 +5,10 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
+use vn_core::error::{AppError, FormatError};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
-use vn_core::Project;
+use vn_core::{FixTarget, Project};
 
 use crate::assets::{self, AssetSource, DeleteReport, ImportReport, RenameReport};
 use crate::export::{self, ExportReportDto, FontStatus, TargetInfo};
@@ -74,9 +75,12 @@ impl AppState {
 
     fn recovery_context(&self) -> CommandResult<(PathBuf, String, String)> {
         let active = self.active.lock().unwrap();
-        let active = active
-            .as_ref()
-            .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))?;
+        let active = active.as_ref().ok_or_else(|| {
+            CommandError::from(
+                AppError::new("project.open_first", "Open or create a project first.")
+                    .with_target(FixTarget::none("global")),
+            )
+        })?;
         Ok((
             active.root.clone(),
             active.disk_hash.clone(),
@@ -119,7 +123,13 @@ impl AppState {
 
     fn clear_recovery(&self, data_dir: &Path) -> CommandResult<()> {
         let (root, _, instance_id) = self.recovery_context()?;
-        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(CommandError::from)
+        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(|raw| {
+            CommandError::from(
+                AppError::new("recovery.clear_failed", raw.clone())
+                    .with_target(FixTarget::none("global"))
+                    .with_details(raw),
+            )
+        })
     }
 
     fn save_project(
@@ -132,9 +142,9 @@ impl AppState {
         let root = active_root_from(&self.active)?;
         let title = project.meta.title.clone();
         let result = project::write_project(&root, &project, &theme, &screens)
-            .map_err(CommandError::from)?;
+            .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
         let disk_hash = recovery::snapshot_hash(&project, theme.as_ref(), screens.as_ref())
-            .map_err(CommandError::from)?;
+            .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
         let mut active = self.active.lock().unwrap();
         if let Some(active) = active.as_mut() {
             active.project = project;
@@ -149,18 +159,27 @@ impl AppState {
     }
 }
 
+fn io_app_error(code: &str, raw: impl Into<String>) -> AppError {
+    let raw = raw.into();
+    AppError::new(code, raw.clone())
+        .with_target(FixTarget::ProjectFolder)
+        .with_details(raw)
+}
+
 fn recovery_error(error: RecoveryError) -> CommandError {
-    match error {
-        RecoveryError::TooLarge => CommandError::new("too_large", error.to_string()),
-        RecoveryError::Invalid(message) => CommandError::new("validation", message),
-        RecoveryError::Io(message) => CommandError::new("io", message),
-    }
+    CommandError::from(error.to_app_error())
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CommandError {
     pub code: String,
     pub message: String,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub params: std::collections::BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<Box<FixTarget>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<String>,
 }
 
 impl CommandError {
@@ -168,13 +187,41 @@ impl CommandError {
         CommandError {
             code: code.into(),
             message: message.into(),
+            params: Default::default(),
+            target: None,
+            details: None,
         }
+    }
+}
+
+impl From<AppError> for CommandError {
+    fn from(error: AppError) -> Self {
+        CommandError {
+            code: error.code,
+            message: error
+                .details
+                .clone()
+                .unwrap_or_else(|| error.message.clone()),
+            params: error.params,
+            target: error.target,
+            details: error.details,
+        }
+    }
+}
+
+impl From<FormatError> for CommandError {
+    fn from(error: FormatError) -> Self {
+        CommandError::from(error.to_app_error())
     }
 }
 
 impl From<String> for CommandError {
     fn from(message: String) -> Self {
-        CommandError::new("internal", message)
+        CommandError::from(
+            AppError::new("app.unknown", message.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(message),
+        )
     }
 }
 
@@ -301,7 +348,12 @@ fn active_project(state: &State<'_, AppState>) -> CommandResult<(PathBuf, Projec
         .unwrap()
         .as_ref()
         .map(|active| (active.root.clone(), active.project.clone()))
-        .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))
+        .ok_or_else(|| {
+            CommandError::from(
+                AppError::new("project.open_first", "Open or create a project first.")
+                    .with_target(FixTarget::none("global")),
+            )
+        })
 }
 
 fn active_root(state: &State<'_, AppState>) -> CommandResult<PathBuf> {
@@ -314,7 +366,12 @@ fn active_root_from(active: &Mutex<Option<ActiveProject>>) -> CommandResult<Path
         .unwrap()
         .as_ref()
         .map(|active| active.root.clone())
-        .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))
+        .ok_or_else(|| {
+            CommandError::from(
+                AppError::new("project.open_first", "Open or create a project first.")
+                    .with_target(FixTarget::none("global")),
+            )
+        })
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -349,10 +406,24 @@ pub fn project_create(
     base_height: u32,
 ) -> CommandResult<ProjectSnapshot> {
     let (root, snapshot) =
-        project::create_project(Path::new(&parent_dir), &title, base_width, base_height)
-            .map_err(CommandError::from)?;
-    let root = std::fs::canonicalize(&root)
-        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))?;
+        project::create_project(Path::new(&parent_dir), &title, base_width, base_height).map_err(
+            |raw| {
+                let code = if raw.contains("Give the project a title") {
+                    "project.create.invalid_title"
+                } else if raw.contains("already exists") {
+                    "project.create.exists"
+                } else {
+                    "io.open"
+                };
+                CommandError::from(io_app_error(code, raw))
+            },
+        )?;
+    let root = std::fs::canonicalize(&root).map_err(|error| {
+        CommandError::from(io_app_error(
+            "io.open",
+            format!("Cannot open `{}`: {error}", root.display()),
+        ))
+    })?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
         project: snapshot.project.clone(),
@@ -364,23 +435,29 @@ pub fn project_create(
     Ok(snapshot)
 }
 
-fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+fn canonical_project_root(root: PathBuf) -> CommandResult<PathBuf> {
+    let display = root.display().to_string();
     let root = std::fs::canonicalize(&root).map_err(|error| {
-        CommandError::new(
-            "not_found",
-            format!("Cannot open `{}`: {error}", root.display()),
-        )
+        CommandError::from(io_app_error(
+            "io.open",
+            format!("Cannot open `{display}`: {error}"),
+        ))
     })?;
     if !root.is_dir() {
-        return Err(CommandError::new(
-            "not_found",
-            format!("`{}` is not a project folder.", root.display()),
-        ));
+        return Err(CommandError::from(io_app_error(
+            "io.open",
+            format!("`{display}` is not a project folder."),
+        )));
     }
+    Ok(root)
+}
+
+fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+    let root = canonical_project_root(root)?;
     let (project, theme, screens, assets) =
         project::read_project_dir(&root).map_err(CommandError::from)?;
     let snapshot = project::snapshot(&root, project.clone(), theme.clone(), screens, assets)
-        .map_err(CommandError::from)?;
+        .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
         project,
@@ -416,11 +493,12 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     let mut command = std::process::Command::new("xdg-open");
-    command
-        .arg(&root)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
+    command.arg(&root).spawn().map(|_| ()).map_err(|error| {
+        CommandError::from(io_app_error(
+            "io.reveal",
+            format!("Cannot open the folder: {error}"),
+        ))
+    })
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -452,7 +530,7 @@ pub fn recovery_clear(state: State<'_, AppState>) -> CommandResult<()> {
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn assets_list(state: State<'_, AppState>) -> CommandResult<Vec<AssetEntry>> {
     let root = active_root(&state)?;
-    project::list_assets(&root).map_err(CommandError::from)
+    project::list_assets(&root).map_err(|raw| CommandError::from(io_app_error("io.read", raw)))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -517,12 +595,14 @@ pub fn assets_rename(
 pub fn asset_preview(state: State<'_, AppState>, asset: String) -> CommandResult<Vec<u8>> {
     let (root, _) = active_project(&state)?;
     if !vn_core::bundle::validate_entry_path(&asset).is_ok() || !asset.starts_with("assets/") {
-        return Err(CommandError::new(
-            "invalid_project",
-            format!("`{asset}` is not a safe asset path."),
+        let raw = format!("`{asset}` is not a safe asset path.");
+        return Err(CommandError::from(
+            AppError::new("asset.import.unsafe_path", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
         ));
     }
-    assets::preview(&root, &asset).map_err(|error| CommandError::new("not_found", error))
+    assets::preview(&root, &asset).map_err(CommandError::from)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -533,7 +613,8 @@ pub fn validate_project(
     screens: Option<Screens>,
 ) -> CommandResult<ValidationReport> {
     let root = active_root(&state)?;
-    project::validate_project(&root, &project, &theme, screens.as_ref()).map_err(CommandError::from)
+    project::validate_project(&root, &project, &theme, screens.as_ref())
+        .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -639,7 +720,7 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
 }
 
 fn style_command_error(error: crate::style_host::StyleHostError) -> CommandError {
-    CommandError::new(error.code(), error.message())
+    CommandError::from(error.to_app_error())
 }
 
 /// Save a full StylePreset document (metadata plus `theme`) as a canonical
@@ -662,9 +743,12 @@ pub fn style_save(app: tauri::AppHandle, style_json: String) -> CommandResult<St
     else {
         return Ok(crate::style_host::STYLE_CANCELLED.to_string());
     };
-    let path = file_path
-        .into_path()
-        .map_err(|error| CommandError::new("io", format!("Cannot use the chosen path: {error}")))?;
+    let path = file_path.into_path().map_err(|error| {
+        CommandError::from(
+            AppError::new("style.io", format!("Cannot use the chosen path: {error}"))
+                .with_target(FixTarget::none("global")),
+        )
+    })?;
     let written =
         crate::style_host::write_style_file(&path, &canonical).map_err(style_command_error)?;
     Ok(written
@@ -689,13 +773,15 @@ pub fn style_import(
     else {
         return Ok(None);
     };
-    let path = file_path
-        .into_path()
-        .map_err(|error| CommandError::new("io", format!("Cannot use the chosen path: {error}")))?;
+    let path = file_path.into_path().map_err(|error| {
+        CommandError::from(
+            AppError::new("style.io", format!("Cannot use the chosen path: {error}"))
+                .with_target(FixTarget::none("global")),
+        )
+    })?;
     let assets = match state.active_project_root() {
-        Some(root) => {
-            project::asset_paths(&root).map_err(|error| CommandError::new("io", error))?
-        }
+        Some(root) => project::asset_paths(&root)
+            .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))?,
         None => vn_core::validate::AssetIndex::from_paths(std::iter::empty::<&str>()),
     };
     crate::style_host::read_style_file(&path, &assets)
@@ -923,11 +1009,12 @@ pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     let mut command = std::process::Command::new("xdg-open");
-    command
-        .arg(&target)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
+    command.arg(&target).spawn().map(|_| ()).map_err(|error| {
+        CommandError::from(io_app_error(
+            "io.reveal",
+            format!("Cannot open the folder: {error}"),
+        ))
+    })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -946,8 +1033,13 @@ pub fn preview_start(
     screens_json: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
-    let templates = crate::templates::for_app_or_error(&app)
-        .map_err(|error| CommandError::new("not_found", error))?;
+    let templates = crate::templates::for_app_or_error(&app).map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.template_missing", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
+    })?;
     let cache = data_dir().join("preview");
     let existing = app.get_webview_window("preview");
     if let Some(window) = &existing {
@@ -963,14 +1055,25 @@ pub fn preview_start(
     // Pack the editor's current (possibly unsaved) snapshot, exactly like the
     // Screens preview: nothing is written to the project folder.
     let project: Project = serde_json::from_str(&project_json).map_err(|error| {
-        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+        let raw = format!("invalid project snapshot: {error}");
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
     })?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
         screens_json.as_deref(),
     )
-    .map_err(|error| CommandError::new("validation", error))?;
+    .map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
+    })?;
     let prepared = crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
         .and_then(|_| crate::preview::write_wrapper(&cache, &start_scene, audio.available));
     if let Err(error) = prepared {
@@ -1035,23 +1138,42 @@ pub fn preview_still(
         .unwrap_or(0);
     let generation = generation.unwrap_or_else(|| format!("g{stamp}"));
     if !crate::preview::valid_generation(&generation) {
-        return Err(CommandError::new(
-            "validation",
-            "invalid preview generation id",
+        return Err(CommandError::from(
+            AppError::new(
+                "preview.invalid_generation",
+                "invalid preview generation id",
+            )
+            .with_target(FixTarget::none("global")),
         ));
     }
     let root = active_root(&state)?;
-    let templates = crate::templates::for_app_or_error(&app)
-        .map_err(|error| CommandError::new("not_found", error))?;
+    let templates = crate::templates::for_app_or_error(&app).map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.template_missing", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
+    })?;
     let project: vn_core::Project = serde_json::from_str(&project_json).map_err(|error| {
-        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+        let raw = format!("invalid project snapshot: {error}");
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
     })?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
         screens_json.as_deref(),
     )
-    .map_err(|error| CommandError::new("validation", error))?;
+    .map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
+    })?;
     let cache = data_dir().join("preview-still").join(&generation);
     crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
         .map_err(CommandError::from)?;
@@ -1194,6 +1316,26 @@ mod recovery_command_tests {
         assert_eq!(active.disk_hash, opened.disk_hash);
         assert_eq!(active.screens, opened.screens);
         assert!(recovery::valid_instance_id(&state.editor_instance_id));
+        std::fs::remove_dir_all(&work).ok();
+    }
+
+    #[test]
+    fn missing_project_folder_is_an_io_open_error_with_folder_target() {
+        let work = temp_dir("missing-open");
+        let missing = work.join("gone");
+        let error = canonical_project_root(missing.clone()).unwrap_err();
+        assert_eq!(error.code, "io.open");
+        assert!(matches!(
+            error.target.as_deref(),
+            Some(FixTarget::ProjectFolder)
+        ));
+        assert!(
+            error
+                .details
+                .as_deref()
+                .is_some_and(|details| details.contains(&missing.display().to_string())),
+            "raw path stays in details: {error:?}"
+        );
         std::fs::remove_dir_all(&work).ok();
     }
 }
