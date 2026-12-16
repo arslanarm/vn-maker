@@ -39,10 +39,28 @@ import type {
   RenameReport,
   StyleImportResult,
   StylePreset,
+  TutorialBaseline,
+  TutorialInfo,
+  TutorialQuickBarPlacement,
+  TutorialStepId,
+  TutorialStyleFloor,
 } from "./types";
 import { localizeStyleError, MAX_STYLE_IMPORT_BYTES } from "./style";
 
 const DEMO_PATH = "demo";
+const TUTORIAL_PATH = "tutorial";
+const TUTORIAL_STATE_KEY = "vn-editor-mock-tutorial-state";
+const TUTORIAL_COPY_KEY = "vn-editor-mock-tutorial-copy";
+const TUTORIAL_STEPS: TutorialStepId[] = [
+  "change_line",
+  "add_choice",
+  "swap_background",
+  "change_box_colour",
+  "move_quick_bar",
+  "apply_style",
+  "press_play",
+  "export_web",
+];
 const RECOVERY_PREFIX = "vn-editor-recovery:";
 const DISK_OVERRIDE_PREFIX = "vn-editor-mock-disk:";
 const MAX_RECOVERY_BYTES = 2 * 1024 * 1024;
@@ -214,12 +232,9 @@ async function validate(
   };
 }
 
-async function loadDemo(): Promise<ProjectSnapshot> {
-  const index = (await (
-    await fetch("/mock-demo/index.json")
-  ).json()) as { files: string[] };
-  const read = async (path: string) =>
-    (await fetch(`/mock-demo/${path}`)).text();
+async function loadSnapshotFrom(prefix: string): Promise<ProjectSnapshot> {
+  const index = (await (await fetch(`${prefix}/index.json`)).json()) as { files: string[] };
+  const read = async (path: string) => (await fetch(`${prefix}/${path}`)).text();
   const meta = JSON.parse(await read("project.json"));
   const characters: Project["characters"] = {};
   const scenes: Project["scenes"] = {};
@@ -253,6 +268,10 @@ async function loadDemo(): Promise<ProjectSnapshot> {
     issues: [...report.issues, ...report.theme_issues, ...report.screens_issues],
     disk_hash: mockSnapshotHash(project, theme, screens),
   };
+}
+
+async function loadDemo(): Promise<ProjectSnapshot> {
+  return loadSnapshotFrom("/mock-demo");
 }
 
 function slug(title: string): string {
@@ -370,6 +389,100 @@ function triggerStyleDownload(fileName: string, text: string) {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function normalizeTutorialLocale(locale?: string): "en" | "ru" {
+  return locale === "ru" || locale?.startsWith("ru-") || locale === "ru_RU" ? "ru" : "en";
+}
+
+function tutorialPlacement(theme: Theme | null): TutorialQuickBarPlacement {
+  const qb = (theme as unknown as { quick_bar?: Record<string, unknown> } | null)?.quick_bar ?? {};
+  const positioning = qb.positioning ?? null;
+  const position = typeof qb.position === "string" ? qb.position : null;
+  const align = typeof qb.align === "string" ? qb.align : null;
+  const margin = typeof qb.margin === "number" ? qb.margin : null;
+  return { positioning, position, align, margin };
+}
+
+/** Baseline values derived from a pristine tutorial snapshot (mock equivalent of host read_baseline). */
+export function mockTutorialBaseline(snapshot: ProjectSnapshot): TutorialBaseline {
+  const scenes = (snapshot.project as unknown as { scenes?: Record<string, { steps?: Array<Record<string, unknown>> }> }).scenes ?? {};
+  const steps = (scene: string) => scenes[scene]?.steps ?? [];
+  const find = (scene: string, type: string, id: string) =>
+    steps(scene).find((step) => step.type === type && step.id === id) ?? {};
+  const intro = find("welcome", "line", "intro_line");
+  const bg = find("welcome", "background", "bg");
+  const branch = find("workshop", "choice", "branch");
+  const theme = (snapshot.theme as unknown as { dialogue?: { box?: { color?: string } } } | null);
+  return {
+    change_line: { text: String(intro.text ?? "") },
+    add_choice: { options: Array.isArray(branch.options) ? branch.options.length : 0 },
+    swap_background: { asset: String(bg.asset ?? "") },
+    change_box_colour: { color: String(theme?.dialogue?.box?.color ?? "") },
+    move_quick_bar: tutorialPlacement(snapshot.theme),
+  };
+}
+
+interface MockTutorialState {
+  tutorial_state_version: 1;
+  locale_variant: "en" | "ru";
+  source_hash: string;
+  completed: TutorialStepId[];
+  style_floor: TutorialStyleFloor;
+}
+
+function parseTutorialState(raw: string | null): MockTutorialState | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<MockTutorialState>;
+    if (!value || value.tutorial_state_version !== 1) return null;
+    if (value.locale_variant !== "en" && value.locale_variant !== "ru") return null;
+    if (typeof value.source_hash !== "string") return null;
+    if (!Array.isArray(value.completed)) return null;
+    const completed = value.completed.filter((id): id is TutorialStepId => typeof id === "string" && TUTORIAL_STEPS.includes(id as TutorialStepId));
+    if (completed.length !== value.completed.length || new Set(completed).size !== completed.length) return null;
+    const floor = value.style_floor as Partial<TutorialStyleFloor> | undefined;
+    if (!floor || typeof floor !== "object") return null;
+    const style_floor: TutorialStyleFloor = {
+      box_color: typeof floor.box_color === "string" ? floor.box_color : null,
+      quick_bar: floor.quick_bar ?? null,
+    };
+    return {
+      tutorial_state_version: 1,
+      locale_variant: value.locale_variant,
+      source_hash: value.source_hash,
+      completed,
+      style_floor,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readTutorialState(): MockTutorialState | null {
+  return parseTutorialState(storageGet(TUTORIAL_STATE_KEY));
+}
+
+function writeTutorialState(state: MockTutorialState): void {
+  storageSet(TUTORIAL_STATE_KEY, JSON.stringify(state));
+}
+
+function tutorialWorkingSnapshot(): ProjectSnapshot | null {
+  const raw = storageGet(diskOverrideKey(TUTORIAL_PATH)) ?? storageGet(TUTORIAL_COPY_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as ProjectSnapshot;
+    return parsed?.project ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberRecent(path: string, title: string): void {
+  recent = [
+    { path, title, last_opened: Math.floor(Date.now() / 1000) },
+    ...recent.filter((entry) => entry.path !== path),
+  ];
 }
 
 export const mockApi: EditorApi = {
@@ -1105,6 +1218,108 @@ export const mockApi: EditorApi = {
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";
     return { url: `/mock-player/index.html?scene=${scene}${step}`, mock: true };
   },
+  async tutorialInfo(locale?: string) {
+    const working = tutorialWorkingSnapshot();
+    const state = readTutorialState();
+    const variant = working && state ? state.locale_variant : normalizeTutorialLocale(locale);
+    try {
+      const source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
+      const baseline = mockTutorialBaseline(source);
+      const source_hash = mockSnapshotHash(source.project, source.theme, source.screens);
+      return {
+        available: true,
+        reason: null,
+        source_hash,
+        working_project: working ? TUTORIAL_PATH : null,
+        baseline,
+        completed: state?.completed ?? [],
+        locale_variant: variant,
+        style_floor: state?.style_floor ?? { box_color: null, quick_bar: null },
+      } satisfies TutorialInfo;
+    } catch {
+      return {
+        available: false,
+        reason: "The tutorial files are missing from this installation.",
+        source_hash: "",
+        working_project: working ? TUTORIAL_PATH : null,
+        baseline: null,
+        completed: state?.completed ?? [],
+        locale_variant: variant,
+        style_floor: state?.style_floor ?? { box_color: null, quick_bar: null },
+      } satisfies TutorialInfo;
+    }
+  },
+  async tutorialStart(locale?: string) {
+    const existing = tutorialWorkingSnapshot();
+    const state = readTutorialState();
+    if (existing && state) {
+      snapshot = { ...existing, disk_hash: mockSnapshotHash(existing.project, existing.theme, existing.screens) };
+      diskHash = snapshot.disk_hash ?? "";
+      lastPath = TUTORIAL_PATH;
+      rememberRecent(TUTORIAL_PATH, snapshot.project.meta.title);
+      return snapshot;
+    }
+    const variant = normalizeTutorialLocale(locale);
+    let source: ProjectSnapshot;
+    try {
+      source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
+    } catch {
+      fail("not_found", "The tutorial files are missing from this installation.");
+    }
+    const nextState: MockTutorialState = {
+      tutorial_state_version: 1,
+      locale_variant: variant,
+      source_hash: mockSnapshotHash(source.project, source.theme, source.screens),
+      completed: [],
+      style_floor: { box_color: null, quick_bar: null },
+    };
+    writeTutorialState(nextState);
+    snapshot = { ...source };
+    diskHash = snapshot.disk_hash ?? "";
+    storageSet(TUTORIAL_COPY_KEY, JSON.stringify({ ...snapshot, assets: [], issues: [] }));
+    lastPath = TUTORIAL_PATH;
+    rememberRecent(TUTORIAL_PATH, snapshot.project.meta.title);
+    return snapshot;
+  },
+  async tutorialReset(locale?: string) {
+    const variant = normalizeTutorialLocale(locale);
+    let source: ProjectSnapshot;
+    try {
+      source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
+    } catch {
+      fail("not_found", "The tutorial files are missing from this installation.");
+    }
+    storageRemove(diskOverrideKey(TUTORIAL_PATH));
+    storageRemove(TUTORIAL_COPY_KEY);
+    const nextState: MockTutorialState = {
+      tutorial_state_version: 1,
+      locale_variant: variant,
+      source_hash: mockSnapshotHash(source.project, source.theme, source.screens),
+      completed: [],
+      style_floor: { box_color: null, quick_bar: null },
+    };
+    writeTutorialState(nextState);
+    snapshot = { ...source };
+    diskHash = snapshot.disk_hash ?? "";
+    storageSet(TUTORIAL_COPY_KEY, JSON.stringify({ ...snapshot, assets: [], issues: [] }));
+    lastPath = TUTORIAL_PATH;
+    rememberRecent(TUTORIAL_PATH, snapshot.project.meta.title);
+    return snapshot;
+  },
+  async tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor) {
+    if (!Array.isArray(completed)) fail("validation", "Tutorial progress must be a list of step ids.");
+    for (const id of completed) {
+      if (!TUTORIAL_STEPS.includes(id)) fail("validation", `Unknown tutorial step id \`${String(id)}\`.`);
+    }
+    if (new Set(completed).size !== completed.length) fail("validation", "Duplicate tutorial step id.");
+    if (!styleFloor || typeof styleFloor !== "object") fail("validation", "Tutorial style floor is invalid.");
+    const state = readTutorialState();
+    if (!state) fail("validation", "Start the tutorial before saving progress.");
+    writeTutorialState({ ...state, completed: [...completed], style_floor: styleFloor });
+  },
+  async exampleOpen() {
+    return mockApi.projectOpen(DEMO_PATH);
+  },
 };
 
 /// Test hook: install a snapshot without fetching the demo or starting wasm.
@@ -1139,7 +1354,12 @@ export function resetMock() {
       const keys: string[] = [];
       for (let index = 0; index < localStorage.length; index += 1) {
         const key = localStorage.key(index);
-        if (key?.startsWith(RECOVERY_PREFIX) || key?.startsWith(DISK_OVERRIDE_PREFIX)) {
+        if (
+          key?.startsWith(RECOVERY_PREFIX) ||
+          key?.startsWith(DISK_OVERRIDE_PREFIX) ||
+          key === TUTORIAL_STATE_KEY ||
+          key === TUTORIAL_COPY_KEY
+        ) {
           keys.push(key);
         }
       }

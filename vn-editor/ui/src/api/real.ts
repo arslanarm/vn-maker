@@ -149,4 +149,10 @@ export const tauriApi: EditorApi = {
     }
   },
   bundledStylePresets: () => invoke("bundled_style_presets"),
+  tutorialInfo: (locale?: string) => invoke("tutorial_info", { locale: locale ?? null }),
+  tutorialStart: (locale?: string) => invoke("tutorial_start", { locale: locale ?? null }),
+  tutorialReset: (locale?: string) => invoke("tutorial_reset", { locale: locale ?? null }),
+  tutorialSetProgress: (completed, style_floor) =>
+    invoke("tutorial_set_progress", { completed, style_floor }),
+  exampleOpen: () => invoke("example_open"),
 };

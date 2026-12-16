@@ -10,6 +10,7 @@ pub mod project;
 pub mod recovery;
 pub mod style_host;
 pub mod templates;
+pub mod tutorial;
 
 use commands::AppState;
 
@@ -92,6 +93,11 @@ pub fn run() {
             commands::style_save,
             commands::style_import,
             commands::bundled_style_presets,
+            commands::tutorial_info,
+            commands::tutorial_start,
+            commands::tutorial_reset,
+            commands::tutorial_set_progress,
+            commands::example_open,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the VN-Maker editor");

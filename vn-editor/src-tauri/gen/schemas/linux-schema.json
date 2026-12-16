@@ -267,6 +267,12 @@
           "markdownDescription": "Enables the editor_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the example_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-example-open",
+          "markdownDescription": "Enables the example_open command without any pre-configured scope."
+        },
+        {
           "description": "Enables the export_project command without any pre-configured scope.",
           "type": "string",
           "const": "allow-export-project",
@@ -393,6 +399,30 @@
           "markdownDescription": "Enables the style_save command without any pre-configured scope."
         },
         {
+          "description": "Enables the tutorial_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tutorial-info",
+          "markdownDescription": "Enables the tutorial_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tutorial_reset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tutorial-reset",
+          "markdownDescription": "Enables the tutorial_reset command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tutorial_set_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tutorial-set-progress",
+          "markdownDescription": "Enables the tutorial_set_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tutorial_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tutorial-start",
+          "markdownDescription": "Enables the tutorial_start command without any pre-configured scope."
+        },
+        {
           "description": "Enables the validate_project command without any pre-configured scope.",
           "type": "string",
           "const": "allow-validate-project",
@@ -487,6 +517,12 @@
           "type": "string",
           "const": "deny-editor-info",
           "markdownDescription": "Denies the editor_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the example_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-example-open",
+          "markdownDescription": "Denies the example_open command without any pre-configured scope."
         },
         {
           "description": "Denies the export_project command without any pre-configured scope.",
@@ -613,6 +649,30 @@
           "type": "string",
           "const": "deny-style-save",
           "markdownDescription": "Denies the style_save command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tutorial_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tutorial-info",
+          "markdownDescription": "Denies the tutorial_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tutorial_reset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tutorial-reset",
+          "markdownDescription": "Denies the tutorial_reset command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tutorial_set_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tutorial-set-progress",
+          "markdownDescription": "Denies the tutorial_set_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tutorial_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tutorial-start",
+          "markdownDescription": "Denies the tutorial_start command without any pre-configured scope."
         },
         {
           "description": "Denies the validate_project command without any pre-configured scope.",
