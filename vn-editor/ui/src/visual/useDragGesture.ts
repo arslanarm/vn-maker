@@ -139,9 +139,10 @@ export function useDragGesture(options: DragGestureOptions) {
       return Boolean(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable));
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isTyping(event.target)) return;
+      if (isTyping(event.target)) return;
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
+      event.stopPropagation();
       const store = useEditor.getState();
       const theme = store.snapshot?.theme;
       if (!theme) return;
@@ -167,12 +168,12 @@ export function useDragGesture(options: DragGestureOptions) {
       if (nudgeGroup.current.timer) window.clearTimeout(nudgeGroup.current.timer);
       useEditor.getState().endHistoryGroup();
     }
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
     return () => {
       closeNudge();
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
     };
   }, [active, element, hit, layout, canMove]);
 
