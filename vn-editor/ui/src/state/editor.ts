@@ -64,6 +64,8 @@ export interface EditorState {
   /// form state can resync deterministically.
   historyRevision: number;
   saving: boolean;
+  /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
+  editingBlocked: boolean;
   error: string | null;
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
@@ -98,6 +100,7 @@ export interface EditorState {
   saveIfDirty(): Promise<boolean>;
   undo(): void;
   redo(): void;
+  setEditingBlocked(blocked: boolean): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
   selectScene(id: string): void;
@@ -273,6 +276,7 @@ export function createEditorStore(api: EditorApi) {
     canRedo: false,
     historyRevision: 0,
     saving: false,
+    editingBlocked: false,
     error: null,
     errorProblems: false,
     errorPreviewSource: null,
@@ -394,14 +398,17 @@ export function createEditorStore(api: EditorApi) {
       return dirty ? get().save() : true;
     },
     undo() {
-      if (get().saving) return;
+      if (get().saving || get().editingBlocked) return;
       const previous = history.undo();
       if (previous) restore(previous);
     },
     redo() {
-      if (get().saving) return;
+      if (get().saving || get().editingBlocked) return;
       const next = history.redo();
       if (next) restore(next);
+    },
+    setEditingBlocked(blocked) {
+      set({ editingBlocked: blocked });
     },
     beginHistoryGroup() {
       history.beginGroup();
