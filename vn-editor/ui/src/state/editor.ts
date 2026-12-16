@@ -6,6 +6,7 @@ import {
   withRenamedVariable,
 } from "../project/variables";
 import { t } from "../i18n";
+import { History, slicesEqual, type SnapshotSlices } from "./history";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
 import type {
@@ -57,6 +58,11 @@ export interface EditorState {
   recent: RecentProject[];
   infoMock: boolean;
   dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  /// Incremented when undo/redo/open replaces snapshots so mirrored local
+  /// form state can resync deterministically.
+  historyRevision: number;
   saving: boolean;
   error: string | null;
   errorProblems: boolean;
@@ -90,6 +96,10 @@ export interface EditorState {
   }): Promise<void>;
   save(): Promise<boolean>;
   saveIfDirty(): Promise<boolean>;
+  undo(): void;
+  redo(): void;
+  beginHistoryGroup(): void;
+  endHistoryGroup(): void;
   selectScene(id: string): void;
   openSceneInEditor(id: string): void;
   showSceneOnGraph(id: string): void;
@@ -175,8 +185,83 @@ function scheduleValidation(get: () => EditorState) {
   }, 300);
 }
 
+function clampSceneId(project: Project, current: string | null): string | null {
+  if (current && project.scenes[current]) return current;
+  if (project.meta.start_scene && project.scenes[project.meta.start_scene]) {
+    return project.meta.start_scene;
+  }
+  return Object.keys(project.scenes)[0] ?? null;
+}
+
 export function createEditorStore(api: EditorApi) {
-  return create<EditorState>((set, get) => ({
+  return create<EditorState>((set, get) => {
+    const history = new History();
+    let savedBaseline: SnapshotSlices | null = null;
+    const sliceOf = (snapshot: ProjectSnapshot): SnapshotSlices => ({
+      project: snapshot.project,
+      theme: snapshot.theme,
+      screens: snapshot.screens,
+    });
+    const currentSlices = (): SnapshotSlices | null => {
+      const snapshot = get().snapshot;
+      return snapshot ? sliceOf(snapshot) : null;
+    };
+    const dirtyFor = (slices: SnapshotSlices): boolean =>
+      savedBaseline ? !slicesEqual(slices, savedBaseline) : true;
+    const historyFlags = () => ({
+      canUndo: history.canUndo(),
+      canRedo: history.canRedo(),
+    });
+    const commit = (next: SnapshotSlices, extra: Partial<EditorState> = {}) => {
+      const snapshot = get().snapshot;
+      if (!snapshot) return;
+      const before = sliceOf(snapshot);
+      history.push(before, next, Date.now());
+      set({
+        snapshot: {
+          ...snapshot,
+          project: next.project,
+          theme: next.theme,
+          screens: next.screens,
+        },
+        screens: next.screens,
+        dirty: dirtyFor(next),
+        ...historyFlags(),
+        notice: null,
+        error: null,
+        errorProblems: false,
+        errorPreviewSource: null,
+        ...extra,
+      });
+      scheduleValidation(get);
+    };
+    const restore = (next: SnapshotSlices) => {
+      const snapshot = get().snapshot;
+      if (!snapshot) return;
+      set({
+        snapshot: {
+          ...snapshot,
+          project: next.project,
+          theme: next.theme,
+          screens: next.screens,
+        },
+        screens: next.screens,
+        sceneId: clampSceneId(next.project, get().sceneId),
+        requestedStep: null,
+        requestedField: null,
+        requestedScreensField: null,
+        requestedThemeField: null,
+        dirty: dirtyFor(next),
+        ...historyFlags(),
+        historyRevision: get().historyRevision + 1,
+        notice: null,
+        error: null,
+        errorProblems: false,
+        errorPreviewSource: null,
+      });
+      scheduleValidation(get);
+    };
+    return {
     api,
     snapshot: null,
     screens: null,
@@ -184,6 +269,9 @@ export function createEditorStore(api: EditorApi) {
     recent: [],
     infoMock: true,
     dirty: false,
+    canUndo: false,
+    canRedo: false,
+    historyRevision: 0,
     saving: false,
     error: null,
     errorProblems: false,
@@ -234,12 +322,16 @@ export function createEditorStore(api: EditorApi) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.projectOpen(path);
+        history.reset();
+        savedBaseline = sliceOf(snapshot);
         set({
           snapshot,
           screens: snapshot.screens ?? null,
           path,
           dirty: false,
           saving: false,
+          ...historyFlags(),
+          historyRevision: get().historyRevision + 1,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
           graphFocus: null,
@@ -253,12 +345,16 @@ export function createEditorStore(api: EditorApi) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.projectCreate(req);
+        history.reset();
+        savedBaseline = sliceOf(snapshot);
         set({
           snapshot,
           screens: snapshot.screens ?? null,
           path: req.parent_dir,
           dirty: false,
           saving: false,
+          ...historyFlags(),
+          historyRevision: get().historyRevision + 1,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
           graphFocus: null,
@@ -271,6 +367,8 @@ export function createEditorStore(api: EditorApi) {
     async save() {
       const { snapshot, api } = get();
       if (!snapshot) return false;
+      history.endGroup();
+      const savedSlices = sliceOf(snapshot);
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         await api.projectSave({
@@ -278,7 +376,13 @@ export function createEditorStore(api: EditorApi) {
           theme: snapshot.theme,
           screens: snapshot.screens,
         });
-        set({ saving: false, dirty: false, notice: t("notice.saved") });
+        savedBaseline = savedSlices;
+        const current = currentSlices();
+        set({
+          saving: false,
+          dirty: current ? dirtyFor(current) : false,
+          notice: t("notice.saved"),
+        });
         return true;
       } catch (error) {
         set({ saving: false, error: errorMessage(error) });
@@ -289,20 +393,28 @@ export function createEditorStore(api: EditorApi) {
       const { dirty } = get();
       return dirty ? get().save() : true;
     },
+    undo() {
+      if (get().saving) return;
+      const previous = history.undo();
+      if (previous) restore(previous);
+    },
+    redo() {
+      if (get().saving) return;
+      const next = history.redo();
+      if (next) restore(next);
+    },
+    beginHistoryGroup() {
+      history.beginGroup();
+    },
+    endHistoryGroup() {
+      history.endGroup();
+    },
     mutateProject(mutator) {
-      const { snapshot } = get();
+      const snapshot = get().snapshot;
       if (!snapshot) return;
       const project = mutator(snapshot.project);
       if (project === snapshot.project) return;
-      set({
-        snapshot: { ...snapshot, project },
-        dirty: true,
-        notice: null,
-        error: null,
-        errorProblems: false,
-        errorPreviewSource: null,
-      });
-      scheduleValidation(get);
+      commit({ project, theme: snapshot.theme, screens: snapshot.screens });
     },
     getScreens() {
       return get().snapshot?.screens ?? get().screens;
@@ -311,31 +423,13 @@ export function createEditorStore(api: EditorApi) {
       const snapshot = get().snapshot;
       if (!snapshot) return;
       const next = screens === null ? null : cloneScreens(screens);
-      set({
-        screens: next,
-        snapshot: { ...snapshot, screens: next },
-        dirty: true,
-        notice: null,
-        error: null,
-        errorProblems: false,
-        errorPreviewSource: null,
-      });
-      scheduleValidation(get);
+      commit({ project: snapshot.project, theme: snapshot.theme, screens: next });
     },
     patchScreens(patch) {
       const snapshot = get().snapshot;
       if (!snapshot) return;
       const next = patchScreensData(snapshot.screens ?? get().screens ?? null, patch);
-      set({
-        screens: next,
-        snapshot: { ...snapshot, screens: next },
-        dirty: true,
-        notice: null,
-        error: null,
-        errorProblems: false,
-        errorPreviewSource: null,
-      });
-      scheduleValidation(get);
+      commit({ project: snapshot.project, theme: snapshot.theme, screens: next });
     },
     updateScreens(screens) {
       get().setScreens(screens);
@@ -460,6 +554,7 @@ export function createEditorStore(api: EditorApi) {
         if (
           !current ||
           current.project !== snapshot.project ||
+          current.theme !== snapshot.theme ||
           current.screens !== snapshot.screens
         ) {
           return;
@@ -479,26 +574,21 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     addScene() {
-      const { snapshot } = get();
+      const snapshot = get().snapshot;
       if (!snapshot) return "";
       const scene = createScene(snapshot.project);
-      set({
-        snapshot: {
-          ...snapshot,
-          project: {
-            ...snapshot.project,
-            scenes: { ...snapshot.project.scenes, [scene.id]: scene },
-          },
-        },
-        sceneId: scene.id,
-        dirty: true,
-        notice: null,
-      });
-      scheduleValidation(get);
+      const project = {
+        ...snapshot.project,
+        scenes: { ...snapshot.project.scenes, [scene.id]: scene },
+      };
+      commit(
+        { project, theme: snapshot.theme, screens: snapshot.screens },
+        { sceneId: scene.id },
+      );
       return scene.id;
     },
     deleteScene(sceneId) {
-      const { snapshot } = get();
+      const snapshot = get().snapshot;
       if (!snapshot) return;
       if (sceneId === snapshot.project.meta.start_scene) {
         set({ error: t("error.chooseStart"), errorProblems: false, errorPreviewSource: null });
@@ -510,13 +600,10 @@ export function createEditorStore(api: EditorApi) {
         return;
       }
       const nextScene = Object.keys(project.scenes)[0] ?? null;
-      set({
-        snapshot: { ...snapshot, project },
-        sceneId: get().sceneId === sceneId ? nextScene : get().sceneId,
-        dirty: true,
-        notice: null,
-      });
-      scheduleValidation(get);
+      commit(
+        { project, theme: snapshot.theme, screens: snapshot.screens },
+        { sceneId: get().sceneId === sceneId ? nextScene : get().sceneId },
+      );
     },
     renameScene(sceneId, title) {
       get().mutateProject((project) =>
@@ -651,17 +738,9 @@ export function createEditorStore(api: EditorApi) {
       }));
     },
     updateTheme(theme) {
-      const { snapshot } = get();
+      const snapshot = get().snapshot;
       if (!snapshot) return;
-      set({
-        snapshot: { ...snapshot, theme },
-        dirty: true,
-        notice: null,
-        error: null,
-        errorProblems: false,
-        errorPreviewSource: null,
-      });
-      scheduleValidation(get);
+      commit({ project: snapshot.project, theme, screens: snapshot.screens });
     },
     async startPreview() {
       const { snapshot, sceneId } = get();
@@ -820,5 +899,6 @@ export function createEditorStore(api: EditorApi) {
     clearNotices() {
       set({ error: null, errorProblems: false, errorPreviewSource: null, notice: null });
     },
-  }));
+    };
+  });
 }
