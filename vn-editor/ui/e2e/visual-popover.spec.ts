@@ -159,3 +159,22 @@ test("Esc in popover releases the history group so a later form edit undoes sepa
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe(originalColor);
 });
+
+test("form focus finds Options tabs and a save card without missing anchors", async ({ page }) => {
+  const overlay = await openPreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("settings");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const tabsPoint = await pointOn(overlay, 0.5, 0.19);
+  await page.mouse.click(tabsPoint.x, tabsPoint.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "options.tabs");
+  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await expect(page.locator('.theme-forms [data-theme-path="options.tabs.orientation"]')).toBeVisible();
+
+  await page.getByLabel("Screen", { exact: true }).selectOption("save");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const cardPoint = await pointOn(overlay, 0.25, 0.3);
+  await page.mouse.click(cardPoint.x, cardPoint.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slot.0");
+  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await expect(page.locator('.theme-forms [data-theme-path="save_slots.card.background"]')).toBeVisible();
+});
