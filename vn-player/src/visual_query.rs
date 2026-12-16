@@ -2138,6 +2138,49 @@ pub fn visual_response_json(
     value.to_string()
 }
 
+/// Rich spans for the text overlay (char-index ranges, run styling).
+pub fn text_overlay_spans(text: &str) -> Vec<serde_json::Value> {
+    let rich = vn_core::rich::parse(text);
+    rich.runs
+        .iter()
+        .filter(|run| !run.text.is_empty())
+        .map(|run| {
+            serde_json::json!({
+                "start": run.span.start_char,
+                "end": run.span.end_char,
+                "text": run.text,
+                "bold": run.bold,
+                "italic": run.italic,
+                "color": run.color,
+                "size": run.size,
+                "font": run.font,
+            })
+        })
+        .collect()
+}
+
+/// Font file + baseline metrics for the dialogue text overlay (R2).
+pub fn text_overlay_font(theme: &Theme, viewport: (f32, f32)) -> serde_json::Value {
+    let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
+    let size = layout.font_size(theme.dialogue.text.size) as f32;
+    let line_height =
+        layout.line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing);
+    let spec = theme
+        .fonts
+        .dialogue
+        .as_ref()
+        .or(theme.fonts.name.as_ref())
+        .or(theme.fonts.ui.as_ref());
+    serde_json::json!({
+        "file": spec.map(|font| format!("/vnasset/{}", font.path.trim_start_matches('/'))),
+        "bold_file": spec.and_then(|f| f.bold.as_ref()).map(|face| format!("/vnasset/{}", face.path.trim_start_matches('/'))),
+        "italic_file": spec.and_then(|f| f.italic.as_ref()).map(|face| format!("/vnasset/{}", face.path.trim_start_matches('/'))),
+        "ascent": size * 0.75,
+        "descent": size * 0.25,
+        "baseline": line_height * 0.8,
+    })
+}
+
 #[cfg(target_arch = "wasm32")]
 pub fn service_bridge(
     theme: &Theme,
@@ -2301,6 +2344,16 @@ pub fn service_bridge(
                         "name_line_height": name_line_height,
                     },
                     "hidden": text_hidden(),
+                    "font_file": text_overlay_font(theme, viewport)["file"],
+                    "font_faces": text_overlay_font(theme, viewport),
+                    "spans": preview_states::setup_for_state(project, PreviewGameState::from_id(state).unwrap_or(PreviewGameState::Normal))
+                        .ok()
+                        .and_then(|setup| match setup.frame {
+                            PreviewFrame::Line(line) => Some(line.text.clone()),
+                            _ => None,
+                        })
+                        .map(|line| text_overlay_spans(&line))
+                        .unwrap_or_default(),
                 });
                 json = value.to_string();
             }
@@ -3284,6 +3337,25 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn text_overlay_metrics_include_font_and_rich_spans() {
+        let theme = Theme::default();
+        let font = text_overlay_font(&theme, (960.0, 540.0));
+        assert!(font.get("file").is_some());
+        assert!(font["ascent"].as_f64().unwrap() > 0.0);
+        assert!(font["baseline"].as_f64().unwrap() >= font["ascent"].as_f64().unwrap());
+        let spans = text_overlay_spans("{b}Hi{/b} plain {color=#ff0000}red{/color}");
+        assert!(spans.iter().any(|span| span["bold"] == true));
+        assert!(spans.iter().any(|span| span["color"] == "#ff0000"));
+        assert_eq!(
+            spans
+                .iter()
+                .map(|s| s["text"].as_str().unwrap())
+                .collect::<String>(),
+            "Hi plain red"
+        );
+    }
+
     #[test]
     fn live_scene_sprite_patch_validates_and_applies_atomically() {
         use vn_core::story::{SpriteState, VisualState};
