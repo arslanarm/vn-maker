@@ -175,7 +175,7 @@ const IMAGE_KEYS = new Set([
 /** Explicit image-vs-colour classification (never by `background` suffix alone). */
 export function isImageThemePath(path: string): boolean {
   if (path.startsWith("menus.background_images.")) return true;
-  if (path === "title.background" || path === "hotspots.tooltip.background") return true;
+  if (path === "title.background") return true;
   return IMAGE_KEYS.has(path.split(".").pop() ?? "");
 }
 

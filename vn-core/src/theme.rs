@@ -417,6 +417,21 @@ pub fn parse_error_issue(message: &str) -> crate::validate::Issue {
     use std::collections::BTreeMap;
     let mut params = BTreeMap::new();
     params.insert("field".into(), "theme".into());
+    let enum_value = message
+        .strip_prefix("unknown variant `")
+        .and_then(|rest| rest.split_once('`'));
+    if let Some((value, rest)) = enum_value {
+        params.insert("reason".into(), "enum".into());
+        params.insert("value".into(), value.to_string());
+        let allowed = rest
+            .split_once("expected one of ")
+            .map(|(_, tail)| tail.trim().to_string())
+            .unwrap_or_default();
+        params.insert("allowed".into(), allowed);
+    } else {
+        params.insert("reason".into(), "parse".into());
+        params.insert("detail".into(), message.to_string());
+    }
     Issue {
         severity: Severity::Error,
         kind: IssueKind::ThemeValue,
@@ -5065,7 +5080,7 @@ mod tests {
 
     #[test]
     fn decoration_anchor_names_match_editor_fixture() {
-        let names: Vec<&str> = [
+        let names: Vec<String> = [
             DecorationAnchor::TopLeft,
             DecorationAnchor::TopCenter,
             DecorationAnchor::TopRight,
@@ -5084,10 +5099,6 @@ mod tests {
                 .unwrap()
                 .to_string()
         })
-        .collect::<Vec<_>>()
-        .leak()
-        .iter()
-        .map(|s| s.as_str())
         .collect();
         let fixture: Vec<String> = serde_json::from_str(include_str!(
             "../../vn-editor/ui/src/theme/decoration-anchors.json"

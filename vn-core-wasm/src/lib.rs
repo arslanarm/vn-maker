@@ -375,10 +375,11 @@ mod tests {
         let issues: serde_json::Value = serde_json::from_str(&validate_theme("{", vec![])).unwrap();
         assert_eq!(issues.as_array().unwrap().len(), 1);
         assert_eq!(issues[0]["kind"], "theme_value");
-        assert!(issues[0]["message"]
+        assert_eq!(issues[0]["params"]["reason"], "parse");
+        assert!(issues[0]["params"]["detail"]
             .as_str()
             .unwrap()
-            .contains("could not be parsed"));
+            .contains("expected `"));
     }
     #[test]
     fn screens_validation_and_canonical_writer() {

@@ -60,7 +60,7 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
         : step
           ? t("issue.where.step", whereMap)
           : "";
-  const asset = raw.asset ?? raw.value ?? "";
+  const asset = raw.asset ?? raw.value ?? raw.detail ?? "";
   const reason = raw.reason;
   const specific = reason ? `${key}.${reason}` : null;
   const chosen = specific && hasMessageKey(specific) ? specific : `${key}.detail`;
@@ -82,6 +82,8 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
       target: raw.target ?? "",
       expected: raw.expected ?? "",
       actual: raw.actual ?? "",
+      allowed: raw.allowed ?? "",
+      detail: raw.detail ?? "",
       zoom: raw.zoom ?? "",
       path: raw.path ?? "",
       reason: raw.reason ?? "",

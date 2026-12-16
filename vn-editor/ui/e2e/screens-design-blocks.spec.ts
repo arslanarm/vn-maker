@@ -79,6 +79,9 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(page.locator('[data-theme-path="dialogue.mode"] select')).toHaveValue("adv");
   await expect(page.locator('[data-theme-path="quick_bar.mode"] select')).toHaveValue("drawer");
   await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] [data-decoration-index="0"]')).toBeVisible();
+  await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] select').first()).toHaveValue("center_left");
+  await expect(page.locator('[data-theme-path="extras.divider.image"]')).toBeVisible();
+  await expect(page.locator('[data-theme-path^="quick_bar.drawer.frame"]').first()).toBeVisible();
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();

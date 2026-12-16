@@ -136,7 +136,24 @@ export function ThemeScreen() {
     };
   }, [theme]);
 
-  const grouped = useMemo(() => groupedFields(theme), [theme]);
+  const grouped = useMemo(() => {
+    const result = groupedFields(theme);
+    const append = (group: ThemeGroupId, paths: string[]) => {
+      const list = result.get(group) ?? [];
+      for (const path of paths) if (!list.includes(path)) list.push(path);
+      result.set(group, list);
+    };
+    append("menus", ["extras.divider.image"]);
+    append("quick_bar", [
+      "quick_bar.drawer.frame.image",
+      "quick_bar.drawer.frame.slice.left",
+      "quick_bar.drawer.frame.slice.right",
+      "quick_bar.drawer.frame.slice.top",
+      "quick_bar.drawer.frame.slice.bottom",
+      "quick_bar.drawer.frame.slice.scale",
+    ]);
+    return result;
+  }, [theme]);
 
   function change(path: string, value: unknown) {
     const next = setPath(themeRef.current, path, value) as Theme;

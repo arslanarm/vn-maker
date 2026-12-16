@@ -84,3 +84,18 @@ it("drawer frame background is a colour and image fields are explicit", () => {
   }
   for (const color of paths.filter(isColorThemePath)) expect(isImageThemePath(color)).toBe(false);
 });
+
+it("background paths follow the core type: only title.background is an image", () => {
+  expect(isImageThemePath("title.background")).toBe(true);
+  for (const path of [
+    "quick_bar.drawer.frame.background",
+    "save_slots.card.background",
+    "extras.achievements.card.background",
+    "hotspots.tooltip.background",
+    "hotspots.progress.background",
+    "inserts.styles.plain.background",
+  ]) {
+    expect(isColorThemePath(path)).toBe(true);
+    expect(isImageThemePath(path)).toBe(false);
+  }
+});
