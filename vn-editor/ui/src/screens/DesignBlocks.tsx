@@ -1,7 +1,9 @@
 import { t } from "../i18n";
 import type { Issue } from "../gen/Issue";
 import { ThemeIssues } from "../components/ThemeIssues";
-import { addDecoration, buttonStateView, canonicalButton, clearOptionalStyle, customizeOptionalStyle, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, type ButtonState, type DecorationValue } from "../theme/blockForms";
+import { AssetPicker } from "../components/AssetPicker";
+import type { AssetEntry } from "../api/types";
+import { addDecoration, buttonStateView, canonicalButton, clearOptionalStyle, customizeOptionalStyle, moveDecoration, removeDecoration, setButtonState, BUTTON_STATES, DECORATION_ANCHORS, type ButtonState, type DecorationValue } from "../theme/blockForms";
 import { useState } from "react";
 import { getPath, setPath } from "../theme/defaults";
 
@@ -57,7 +59,7 @@ export function DecorationList({
           <label className="theme-field">
             <span>{t("design.dAnchor")}</span>
             <select value={item.anchor} onChange={(e) => set(index, { anchor: e.target.value })}>
-              {["center", "top_left", "top", "top_right", "left", "right", "bottom_left", "bottom", "bottom_right"].map((v) => (
+              {DECORATION_ANCHORS.map((v) => (
                 <option key={v} value={v}>{t((`design.anchor.${v}`) as Parameters<typeof t>[0])}</option>
               ))}
             </select>
@@ -107,16 +109,18 @@ export function DecorationList({
 }
 
 const CHROME_OPTION_DEFAULTS: Record<string, unknown> = {
-  watermark: { position: { x: 0.5, y: 0.5 }, width: 420, opacity: 0.07 },
+  watermark: { image: null, position: { x: 0.5, y: 0.5 }, width: 420, opacity: 0.07 },
   side_tab: { label_key: "menu.tab", side: "right", width: 34 },
-  close_button: { position: { x: 0.96, y: 0.06 }, label_key: "menu.close" },
+  close_button: { position: { x: 0.96, y: 0.06 }, label_key: "menu.close", icon: null },
 };
 
 export function ChromeOptionButtons({
   chrome,
+  buttonBase,
   onChange,
 }: {
   chrome: Record<string, any>;
+  buttonBase?: Record<string, any>;
   onChange: (next: Record<string, any>) => void;
 }) {
   return (
@@ -129,7 +133,15 @@ export function ChromeOptionButtons({
             type="button"
             className="small"
             onClick={() =>
-              onChange({ ...chrome, [key]: present ? null : structuredClone(CHROME_OPTION_DEFAULTS[key]) })
+              onChange({
+                ...chrome,
+                [key]: present
+                  ? null
+                  : {
+                      ...(structuredClone(CHROME_OPTION_DEFAULTS[key]) as Record<string, unknown>),
+                      ...(key !== "watermark" && buttonBase ? { style: structuredClone(buttonBase) } : {}),
+                    },
+              })
             }
           >
             {present
@@ -288,6 +300,35 @@ export function OptionalStateStyles({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+
+export function OptionalImageField({
+  path,
+  labelKey,
+  value,
+  assets,
+  onChange,
+}: {
+  path: string;
+  labelKey: string;
+  value: string | null;
+  assets: AssetEntry[];
+  onChange: (next: string | null) => void;
+}) {
+  return (
+    <div data-theme-path={path}>
+      <AssetPicker
+        label={t(labelKey as Parameters<typeof t>[0])}
+        kind="image"
+        assets={assets}
+        value={value}
+        field={path}
+        allowEmpty
+        onChange={onChange}
+      />
     </div>
   );
 }

@@ -1,0 +1,6 @@
+{
+  "theme_version": 2,
+  "screen": { "scaling": "native" },
+  "dialogue": { "box": { "opacity": 2.0 } },
+  "extras": { "tabs": { "orientation": "left" } }
+}

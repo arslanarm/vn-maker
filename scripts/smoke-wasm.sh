@@ -33,3 +33,4 @@ smoke() {
 
 smoke examples/demo 0
 smoke vn-core-wasm/fixtures/broken-project 1
+smoke vn-core-wasm/fixtures/broken-theme-enum 1

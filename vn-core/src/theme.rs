@@ -410,6 +410,26 @@ pub enum DecorationAnchor {
     BottomRight,
 }
 
+/// An unparseable theme (unknown enum value, unknown field, bad type) becomes
+/// a normal validation issue so the editor's mock sees it like the host does.
+pub fn parse_error_issue(message: &str) -> crate::validate::Issue {
+    use crate::validate::{Issue, IssueKind, Severity};
+    use std::collections::BTreeMap;
+    let mut params = BTreeMap::new();
+    params.insert("field".into(), "theme".into());
+    params.insert("reason".into(), "parse".into());
+    params.insert("detail".into(), message.to_string());
+    Issue {
+        severity: Severity::Error,
+        kind: IssueKind::ThemeValue,
+        scene: None,
+        step: None,
+        field: "theme".into(),
+        message: format!("theme.json could not be parsed: {message}"),
+        params,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecorationLayer {
@@ -5034,5 +5054,43 @@ mod tests {
         assert!(t.inserts.styles.contains_key("plain"));
         assert_eq!(t.inserts.styles["custom"].opacity, 0.7);
         assert_eq!(t.inserts.styles["plain"].border.width, 0.0);
+    }
+
+    #[test]
+    fn parse_error_becomes_theme_value_issue() {
+        let issue = parse_error_issue("unknown variant `left`");
+        assert_eq!(issue.field, "theme");
+        assert!(issue.message.contains("unknown variant `left`"));
+        assert!(matches!(issue.severity, crate::validate::Severity::Error));
+        assert_eq!(serde_json::to_value(&issue).unwrap()["kind"], "theme_value");
+    }
+
+    #[test]
+    fn decoration_anchor_names_match_editor_fixture() {
+        let names: Vec<String> = [
+            DecorationAnchor::TopLeft,
+            DecorationAnchor::TopCenter,
+            DecorationAnchor::TopRight,
+            DecorationAnchor::CenterLeft,
+            DecorationAnchor::Center,
+            DecorationAnchor::CenterRight,
+            DecorationAnchor::BottomLeft,
+            DecorationAnchor::BottomCenter,
+            DecorationAnchor::BottomRight,
+        ]
+        .into_iter()
+        .map(|a| {
+            serde_json::to_value(a)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+        let fixture: Vec<String> = serde_json::from_str(include_str!(
+            "../../vn-editor/ui/src/theme/decoration-anchors.json"
+        ))
+        .unwrap();
+        assert_eq!(names, fixture);
     }
 }
