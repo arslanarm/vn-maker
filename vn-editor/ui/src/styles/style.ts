@@ -1,0 +1,184 @@
+import init, { merge_style, style_patch } from "../wasm/vn_core_wasm.js";
+import type { StylePreset, Theme } from "../api/types";
+import type { Issue } from "../gen/Issue";
+import { styleMissingAssets } from "../api/style";
+import { hasMessageKey, t } from "../i18n";
+import { issueText } from "../problems/translate";
+
+export const BUNDLED_STYLE_IDS = [
+  "classic_night",
+  "paper",
+  "high_contrast",
+  "warm_ink",
+  "mono",
+  "arcade_blue",
+] as const;
+
+export const STYLE_LICENSES = [
+  "CC0-1.0",
+  "CC-BY-4.0",
+  "CC-BY-SA-4.0",
+  "MIT",
+  "Apache-2.0",
+  "personal",
+] as const;
+
+export interface StyleMetadata {
+  name: string;
+  description: string;
+  author: string;
+  license: string;
+}
+
+export interface MergedStylePreview {
+  theme: Theme;
+  issues: Issue[];
+}
+
+let wasmReady: Promise<unknown> | null = null;
+
+async function ensureStyleWasm(): Promise<void> {
+  if (!wasmReady) wasmReady = init();
+  await wasmReady;
+}
+
+function parseWasmObject(raw: string, action: string): Record<string, unknown> {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error(`${action} returned invalid JSON`);
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${action} returned an unexpected result`);
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.error === "string") throw new Error(record.error);
+  return record;
+}
+
+/// Merge a style preset over the current editing theme with the core rules
+/// (leaf-wise objects, arrays replaced, look keys only) and validate against
+/// the project's asset paths. Nothing is committed.
+export async function mergeStylePreset(
+  preset: StylePreset,
+  baseTheme: Theme,
+  assets: string[],
+): Promise<MergedStylePreview> {
+  await ensureStyleWasm();
+  const raw = merge_style(JSON.stringify(preset), JSON.stringify(baseTheme ?? null), assets);
+  const result = parseWasmObject(raw, "style merge");
+  if (typeof result.theme !== "object" || result.theme === null) {
+    throw new Error("style merge did not return a theme");
+  }
+  return {
+    theme: result.theme as Theme,
+    issues: Array.isArray(result.issues) ? (result.issues as Issue[]) : [],
+  };
+}
+
+/// Build a canonical-style preset from the current theme's non-default look
+/// delta. `style_patch` omits content words, structural lists and version.
+export async function buildStylePresetFromTheme(
+  theme: Theme,
+  meta: StyleMetadata,
+  id?: string,
+): Promise<StylePreset> {
+  await ensureStyleWasm();
+  const patch = parseWasmObject(style_patch(JSON.stringify(theme)), "style patch");
+  const name = meta.name.trim();
+  const description = meta.description.trim();
+  const author = meta.author.trim();
+  return {
+    style_version: 1,
+    id: id ?? styleIdFromName(name),
+    name,
+    ...(description ? { description } : {}),
+    ...(author ? { author } : {}),
+    license: meta.license,
+    theme: patch,
+  };
+}
+
+const CYRILLIC_TO_LATIN: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z",
+  и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r",
+  с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts", ч: "ch", ш: "sh",
+  щ: "shch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya",
+  і: "i", ї: "yi", є: "ye", ґ: "g",
+};
+
+function transliterate(text: string): string {
+  return [...text.toLowerCase()]
+    .map((char) => CYRILLIC_TO_LATIN[char] ?? char)
+    .join("");
+}
+
+export function styleIdFromName(name: string): string {
+  const slug = transliterate(name)
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48)
+    .replace(/_+$/g, "");
+  return slug || "my_style";
+}
+
+/// Pick an id that does not collide with a bundled preset or an existing
+/// "My styles" entry: appends `_2`, `_3`, ... to the base id when needed.
+export function uniqueStyleId(baseId: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const base = baseId || "my_style";
+  if (!used.has(base)) return base;
+  let suffix = 2;
+  while (used.has(`${base}_${suffix}`)) suffix += 1;
+  return `${base}_${suffix}`;
+}
+
+export function uniqueStylePresetId(preset: StylePreset, taken: Iterable<string>): StylePreset {
+  const id = uniqueStyleId(preset.id, taken);
+  return id === preset.id ? preset : { ...preset, id };
+}
+
+/// True when the style patch carries any optional placement field (the narrow
+/// `placement_version: 1` export gate).
+export function styleHasPlacement(preset: StylePreset): boolean {
+  const visit = (value: unknown): boolean => {
+    if (Array.isArray(value)) return value.some(visit);
+    if (typeof value !== "object" || value === null) return false;
+    return Object.entries(value as Record<string, unknown>).some(([key, child]) => {
+      if ((key === "positioning" || key.endsWith("_positioning")) && child !== null && child !== undefined) {
+        return true;
+      }
+      return visit(child);
+    });
+  };
+  return visit(preset.theme);
+}
+
+export function styleMissingAssetsFromIssues(issues: Issue[]): string[] {
+  return styleMissingAssets({ issues });
+}
+
+export function styleIssueMessages(issues: Issue[]): string[] {
+  return issues.map((issue) => issueText(issue));
+}
+
+export function styleHasBlockingIssues(issues: Issue[]): boolean {
+  return (
+    styleMissingAssetsFromIssues(issues).length > 0 ||
+    issues.some((issue) => issue.severity === "error")
+  );
+}
+
+/// Bundled presets use the translated catalogue; user styles always show
+/// their own file name/description, even if the name matches a preset.
+export function presetDisplayName(preset: StylePreset, builtIn: boolean): string {
+  const key = `visual.preset.${preset.id}`;
+  return builtIn && hasMessageKey(key) ? t(key as Parameters<typeof t>[0]) : preset.name;
+}
+
+export function presetDisplayDescription(preset: StylePreset, builtIn: boolean): string {
+  const key = `visual.preset.${preset.id}.desc`;
+  if (builtIn && hasMessageKey(key)) return t(key as Parameters<typeof t>[0]);
+  return preset.description ?? "";
+}
