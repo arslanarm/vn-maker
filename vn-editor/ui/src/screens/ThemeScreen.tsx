@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Theme } from "../api/types";
+import type { Issue } from "../gen/Issue";
 import { t } from "../i18n";
 import { themePathLabel, themeWord } from "../theme/labels";
 import { useEditor } from "../store";
@@ -10,13 +11,15 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
+import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalStateStyles } from "./DesignBlocks";
 import { buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, setPath, themeForEditing } from "../theme/defaults";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
-import { THEME_GROUPS, groupedFields, type ThemeGroupId } from "../theme/groups";
+import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
+import { themeTargetPath } from "../theme/issueFields";
 
 function isImagePath(path: string): boolean {
   return isImageThemePath(path);
@@ -61,8 +64,11 @@ export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
   const path = useEditor((state) => state.path);
   const updateTheme = useEditor((state) => state.updateTheme);
+  const requestedThemeField = useEditor((state) => state.requestedThemeField);
+  const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
+  const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
@@ -80,7 +86,46 @@ export function ThemeScreen() {
   }, [requestedScreensField]);
 
   useEffect(() => {
-    setTheme(themeForEditing(useEditor.getState().snapshot?.theme ?? null));
+    if (requestedThemeField == null) return;
+    if (workspaceMode !== "design") {
+      setWorkspaceMode("design");
+      return;
+    }
+    const group = groupForPath(requestedThemeField);
+    if (group && !openSections[group]) {
+      setOpenSections((current) => ({ ...current, [group]: true }));
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const root = document.querySelector(".theme-forms");
+      if (root) {
+        const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-theme-path]"));
+        const available = nodes.map((node) => node.dataset.themePath ?? "");
+        const targetPath = themeTargetPath(requestedThemeField, available) ?? requestedThemeField;
+        const target = nodes.find((node) => node.dataset.themePath === targetPath) ?? null;
+        const sub = Array.from(root.querySelectorAll<HTMLElement>("[data-theme-subfield]")).find(
+          (node) => node.dataset.themeSubfield === requestedThemeField,
+        ) ?? null;
+        const focusRoot = sub ?? target;
+        if (focusRoot) {
+          const control = focusRoot.matches("input, select, textarea, button")
+            ? focusRoot
+            : focusRoot.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
+          (control ?? focusRoot).scrollIntoView({ block: "center" });
+          (control ?? focusRoot).focus();
+          target?.classList.add("issue-focus");
+          window.setTimeout(() => target?.classList.remove("issue-focus"), 1600);
+        }
+      }
+      clearRequestedThemeField();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedThemeField, workspaceMode, openSections, clearRequestedThemeField]);
+
+  useEffect(() => {
+    const next = themeForEditing(useEditor.getState().snapshot?.theme ?? null);
+    themeRef.current = next;
+    setTheme(next);
   }, [path]);
 
   useEffect(() => {
@@ -94,14 +139,14 @@ export function ThemeScreen() {
   const grouped = useMemo(() => groupedFields(theme), [theme]);
 
   function change(path: string, value: unknown) {
-    setTheme((current) => {
-      const next = setPath(current, path, value) as Theme;
-      updateTheme(next);
-      return next;
-    });
+    const next = setPath(themeRef.current, path, value) as Theme;
+    themeRef.current = next;
+    setTheme(next);
+    updateTheme(next);
   }
 
   function replaceTheme(next: Theme) {
+    themeRef.current = next;
     setTheme(next);
     updateTheme(next);
   }
@@ -111,31 +156,30 @@ export function ThemeScreen() {
   }
 
   function resetGroup(paths: string[]) {
-    setTheme((current) => {
-      let next = current;
-      let optionsReset = false;
-      let savesReset = false;
-      for (const field of paths) {
-        if (field === "options" || field.startsWith("options.")) {
-          if (!optionsReset) next = setPath(next, "options", null) as Theme;
-          optionsReset = true;
-          continue;
-        }
-        if (field === "save_slots" || field.startsWith("save_slots.")) {
-          if (!savesReset) next = setPath(next, "save_slots", defaultAt("save_slots")) as Theme;
-          savesReset = true;
-          continue;
-        }
-        next = setPath(next, field, defaultAt(field)) as Theme;
+    let next = themeRef.current;
+    let optionsReset = false;
+    let savesReset = false;
+    for (const field of paths) {
+      if (field === "options" || field.startsWith("options.")) {
+        if (!optionsReset) next = setPath(next, "options", null) as Theme;
+        optionsReset = true;
+        continue;
       }
-      updateTheme(next);
-      return next;
-    });
+      if (field === "save_slots" || field.startsWith("save_slots.")) {
+        if (!savesReset) next = setPath(next, "save_slots", defaultAt("save_slots")) as Theme;
+        savesReset = true;
+        continue;
+      }
+      next = setPath(next, field, defaultAt(field)) as Theme;
+    }
+    themeRef.current = next;
+    setTheme(next);
+    updateTheme(next);
   }
 
   const issues = snapshot?.issues ?? [];
   const query = search.trim().toLowerCase();
-  const ctx: RenderContext = { theme, assets, change, reset };
+  const ctx: RenderContext = { theme, assets, issues, change, reset };
 
   if (workspaceMode === "content") {
     return (
@@ -163,6 +207,7 @@ export function ThemeScreen() {
             className="small"
             onClick={() => {
               const defaults = themeForEditing(null);
+              themeRef.current = defaults;
               setTheme(defaults);
               updateTheme(defaults);
             }}
@@ -347,6 +392,7 @@ export function ThemeScreen() {
 interface RenderContext {
   theme: Theme;
   assets: AssetEntry[];
+  issues: Issue[];
   change: (path: string, value: unknown) => void;
   reset: (path: string) => void;
 }
@@ -399,6 +445,7 @@ function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
               <TypewriterEditor
                 value={value}
                 assets={ctx.assets}
+                issues={ctx.issues}
                 onChange={(next) => ctx.change(path, next)}
                 onReset={() => ctx.reset(path)}
               />
@@ -442,123 +489,141 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
 
   if (composite.kind === "position") {
     return (
-      <div className="theme-field theme-composite" data-theme-path={composite.root}>
-        <span>{rootLabel}</span>
-        <div className="theme-composite-row">
-          {["X", "Y"].map((label, index) => (
-            <label key={label} className="theme-axis">
-              <span>{label}</span>
+      <>
+        <div className="theme-field theme-composite" data-theme-path={composite.root}>
+          <span>{rootLabel}</span>
+          <div className="theme-composite-row">
+            {["X", "Y"].map((label, index) => (
+              <label key={label} className="theme-axis">
+                <span>{label}</span>
+                <input
+                  type="number"
+                  data-theme-subfield={composite.paths[index]}
+                  value={Number(values[index] ?? 0)}
+                  step={0.01}
+                  onChange={(event) => set(index, Number(event.target.value))}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+        <ThemeIssues issues={ctx.issues} field={composite.root} />
+      </>
+    );
+  }
+
+  if (composite.kind === "padding") {
+    return <PaddingControl composite={composite} values={values} issues={ctx.issues} onChange={set} />;
+  }
+
+  if (composite.kind === "colorOpacity") {
+    return (
+      <>
+        <div className="theme-field theme-composite" data-theme-path={composite.root}>
+          <span>{rootLabel}</span>
+          <div className="theme-composite-row">
+            <ColorControl value={values[0] as string | null} onChange={(next) => set(0, next)} />
+            <label className="theme-axis">
+              <span>{t("theme.opacity")}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={Number(values[1] ?? 1)}
+                onChange={(event) => set(1, Number(event.target.value))}
+              />
               <input
                 type="number"
-                value={Number(values[index] ?? 0)}
+                data-theme-subfield={composite.paths[1]}
+                min={0}
+                max={1}
                 step={0.01}
-                onChange={(event) => set(index, Number(event.target.value))}
+                value={Number(values[1] ?? 1)}
+                onChange={(event) => set(1, Number(event.target.value))}
+              />
+            </label>
+          </div>
+        </div>
+        <ThemeIssues issues={ctx.issues} field={composite.root} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="theme-composite theme-image-slice">
+        <AssetControl
+          label={rootLabel}
+          kind="image"
+          value={values[0] as string | null}
+          assets={ctx.assets}
+          onChange={(next) => set(0, next)}
+          onReset={() => ctx.reset(composite.paths[0])}
+        />
+        <div className="theme-slice">
+          {["left", "right", "top", "bottom"].map((side, index) => (
+            <label key={side} className="theme-axis">
+              <span>{themeWord(side)}</span>
+              <input
+                type="number"
+                data-theme-subfield={composite.paths[index + 1]}
+                min={0}
+                value={Number(values[index + 1] ?? 0)}
+                onChange={(event) => set(index + 1, Number(event.target.value))}
               />
             </label>
           ))}
         </div>
       </div>
-    );
-  }
-
-  if (composite.kind === "padding") {
-    return <PaddingControl composite={composite} values={values} onChange={set} />;
-  }
-
-  if (composite.kind === "colorOpacity") {
-    return (
-      <div className="theme-field theme-composite" data-theme-path={composite.root}>
-        <span>{rootLabel}</span>
-        <div className="theme-composite-row">
-          <ColorControl value={values[0] as string | null} onChange={(next) => set(0, next)} />
-          <label className="theme-axis">
-            <span>{t("theme.opacity")}</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={Number(values[1] ?? 1)}
-              onChange={(event) => set(1, Number(event.target.value))}
-            />
-            <input
-              type="number"
-              min={0}
-              max={1}
-              step={0.01}
-              value={Number(values[1] ?? 1)}
-              onChange={(event) => set(1, Number(event.target.value))}
-            />
-          </label>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="theme-composite theme-image-slice">
-      <AssetControl
-        label={rootLabel}
-        kind="image"
-        value={values[0] as string | null}
-        assets={ctx.assets}
-        onChange={(next) => set(0, next)}
-        onReset={() => ctx.reset(composite.paths[0])}
-      />
-      <div className="theme-slice">
-        {["left", "right", "top", "bottom"].map((side, index) => (
-          <label key={side} className="theme-axis">
-            <span>{themeWord(side)}</span>
-            <input
-              type="number"
-              min={0}
-              value={Number(values[index + 1] ?? 0)}
-              onChange={(event) => set(index + 1, Number(event.target.value))}
-            />
-          </label>
-        ))}
-      </div>
-    </div>
+      <ThemeIssues issues={ctx.issues} field={composite.root} />
+    </>
   );
 }
 
 function PaddingControl({
   composite,
   values,
+  issues,
   onChange,
 }: {
   composite: Composite;
   values: unknown[];
+  issues: Issue[];
   onChange: (index: number, value: unknown) => void;
 }) {
   const [locked, setLocked] = useState(() => paddingLocked(values));
   const sides = ["left", "top", "right", "bottom"];
   return (
-    <div className="theme-field theme-composite" data-theme-path={composite.root}>
-      <span className="theme-composite-title">
-        {themePathLabel(composite.root)}
-        <label className="checkbox">
-          <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
-          {t("theme.link")}
-        </label>
-      </span>
-      <div className="theme-composite-row">
-        {sides.map((side, index) => (
-          <label key={side} className="theme-axis">
-            <span>{themeWord(side)}</span>
-            <input
-              type="number"
-              value={Number(values[index] ?? 0)}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (locked) sides.forEach((_, other) => onChange(other, value));
-                else onChange(index, value);
-              }}
-            />
+    <>
+      <div className="theme-field theme-composite" data-theme-path={composite.root}>
+        <span className="theme-composite-title">
+          {themePathLabel(composite.root)}
+          <label className="checkbox">
+            <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
+            {t("theme.link")}
           </label>
-        ))}
+        </span>
+        <div className="theme-composite-row">
+          {sides.map((side, index) => (
+            <label key={side} className="theme-axis">
+              <span>{themeWord(side)}</span>
+              <input
+                type="number"
+                data-theme-subfield={composite.paths[index]}
+                value={Number(values[index] ?? 0)}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (locked) sides.forEach((_, other) => onChange(other, value));
+                  else onChange(index, value);
+                }}
+              />
+            </label>
+          ))}
+        </div>
       </div>
-    </div>
+      <ThemeIssues issues={issues} field={composite.root} />
+    </>
   );
 }
 
@@ -662,15 +727,18 @@ function Field({
   }
 
   return (
-    <label className="theme-field" data-theme-path={path}>
-      <span>{label}</span>
-      <div className="theme-control">
-        {control}
-        <button type="button" className="icon" title={t("theme.resetField", { label })} onClick={() => ctx.reset(path)}>
-          ↺
-        </button>
-      </div>
-    </label>
+    <>
+      <label className="theme-field" data-theme-path={path}>
+        <span>{label}</span>
+        <div className="theme-control">
+          {control}
+          <button type="button" className="icon" title={t("theme.resetField", { label })} onClick={() => ctx.reset(path)}>
+            ↺
+          </button>
+        </div>
+      </label>
+      <ThemeIssues issues={ctx.issues} field={path} />
+    </>
   );
 }
 
@@ -851,7 +919,7 @@ function HotspotThemeExtras({
                 onChange("hotspots", { ...(theme.hotspots ?? {}), nav_arrows: next });
               }}
             >
-              {present ? "✓ " : "+ "}{side}
+              {present ? "✓ " : "+ "}{t(`hotspots.nav_${side}` as Parameters<typeof t>[0])}
             </button>
           );
         })}
@@ -944,16 +1012,19 @@ function HotspotThemeExtras({
 function TypewriterEditor({
   value,
   assets,
+  issues,
   onChange,
   onReset,
 }: {
   value: any;
   assets: AssetEntry[];
+  issues: Issue[];
   onChange: (next: any) => void;
   onReset: () => void;
 }) {
   return (
     <div className="theme-subgroup">
+      <ThemeIssues issues={issues} field="dialogue.typewriter_sound" />
       <label className="theme-field">
         <span>{t("theme.typewriterSound")}</span>
         <div className="theme-control">
@@ -1054,6 +1125,7 @@ function ButtonsEditor({ path, items, ctx }: { path: string; items: any[]; ctx: 
     ctx.change(path, items.map((item, current) => (current === index ? next : item)));
   return (
     <div className="theme-group">
+      <ThemeIssues issues={ctx.issues} field={path} />
       {items.map((item, index) => (
         <div className="theme-button-row" key={`${item.action}-${index}`}>
           <select

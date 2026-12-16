@@ -47,6 +47,30 @@ describe("i18n", () => {
     );
   });
 
+  it("uses the agreed Russian wording for Extras, manual pages, optional styles and nav arrows", () => {
+    setCurrentLocale("ru");
+    expect(t("preview.screen.extras")).toBe("Дополнительно");
+    expect(t("screens.extrasOrder")).toContain("Дополнительно");
+    expect(t("screens.extrasHint")).toContain("Дополнительно");
+    expect(t("screens.emptyExtras")).toContain("Дополнительно");
+    for (const key of ["screens.extrasOrder", "screens.extrasHint", "screens.emptyExtras"] as const) {
+      expect(t(key)).not.toContain("Экстра");
+    }
+    expect(t("design.save.manualPages")).toBe("Количество ручных страниц (1..10)");
+    expect(t("design.customize", { name: "Наведение" })).toBe("Настроить стиль „Наведение“");
+    expect(t("design.resetState", { name: "Недоступно" })).toBe("Сбросить стиль „Недоступно“");
+    expect(t("design.implicitDisabled")).toBe("Затемнённое обычное (состояние „Недоступно“ не задано)");
+    expect(t("design.canonicalize")).toBe("Убрать неявное состояние „Недоступно“");
+    expect(t("hotspots.nav_left")).toBe("Влево");
+    expect(t("hotspots.nav_right")).toBe("Вправо");
+    expect(t("hotspots.nav_up")).toBe("Вверх");
+    expect(t("hotspots.nav_down")).toBe("Вниз");
+
+    setCurrentLocale("en");
+    expect(t("design.customize", { name: "Hover" })).toBe("Customize style “Hover”");
+    expect(t("design.resetState", { name: "Disabled" })).toBe("Reset style “Disabled”");
+  });
+
   it("has en and ru templates for every screens_invalid reason in the fixture", () => {
     const reasons = new Set(
       (issues as unknown as { kind: string; params?: Record<string, string> }[])
