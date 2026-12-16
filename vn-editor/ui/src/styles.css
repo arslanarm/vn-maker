@@ -704,6 +704,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.6rem; }
 .style-card { display: grid; gap: 0.25rem; background: #141a26; border: 1px solid #2a354b; border-radius: 10px; padding: 0.55rem; align-content: start; min-width: 0; }
 .style-card.active { border-color: #aac8ff; box-shadow: 0 0 0 1px #aac8ff inset; }
+.style-card.applied { border-color: #7ce3b1; box-shadow: 0 0 0 1px #7ce3b1 inset; }
+.style-active-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #1d4d3c; color: #b8f5d6; font-size: 0.72rem; vertical-align: middle; }
 .style-card-main { display: grid; gap: 0.3rem; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; min-width: 0; }
 .style-card-swatch { display: flex; height: 42px; border-radius: 6px; overflow: hidden; border: 1px solid #33415c; }
 .style-swatch-box { flex: 2; }
