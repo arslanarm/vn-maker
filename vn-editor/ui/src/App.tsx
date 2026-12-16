@@ -5,6 +5,7 @@ import { invalidateAllPreviews } from "./assets/preview";
 import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
+import { TutorialController, TutorialResetDialog } from "./tutorial/TutorialUI";
 
 export function App() {
   const snapshot = useEditor((state) => state.snapshot);
@@ -113,8 +114,10 @@ export function App() {
 
   return (
     <>
+      <TutorialController />
       {snapshot ? <Shell /> : <Welcome />}
       <RecoveryPrompt />
+      <TutorialResetDialog />
       {preview?.mock && <MockPreview />}
     </>
   );
