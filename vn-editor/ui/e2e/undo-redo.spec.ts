@@ -122,16 +122,23 @@ test("structural edits undo across tabs, local mirrors resync, selection is not 
   await page.keyboard.press("Control+z");
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   await expect(width).toHaveValue("1280");
-  await redo(page).click();
-  await expect(width).toHaveValue("1200");
+  // Editing another field after the undo must start from the restored theme,
+  // not bring the undone width back.
+  const height = page.locator('[data-theme-path="screen.base_height"] input[type="number"]');
+  await height.fill("800");
+  await height.blur();
+  await expect(width).toHaveValue("1280");
+  await expect(height).toHaveValue("800");
+  expect((await state(page)).snapshot.theme.screen.base_width).toBe(1280);
+  expect((await state(page)).snapshot.theme.screen.base_height).toBe(800);
 
   // Undo of the step add while another scene is selected keeps the selection.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.getByRole("button", { name: /Hallway/ }).click();
   expect((await state(page)).sceneId).toBe("hallway");
-  // Undo chain: step add is below the theme edit and variable edits.
-  await page.keyboard.press("Control+z"); // theme width 1200 -> 1280
-  await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_width).toBe(1280);
+  // Undo chain: theme height, variable rename/add, then the step add.
+  await page.keyboard.press("Control+z"); // theme height 800 -> 720
+  await expect.poll(async () => (await state(page)).snapshot.theme.screen.base_height).toBe(720);
   await page.keyboard.press("Control+z"); // variable rename trust -> variable_1
   await page.keyboard.press("Control+z"); // variable add
   await page.keyboard.press("Control+z"); // step add
