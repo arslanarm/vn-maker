@@ -13,6 +13,19 @@ use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::Project;
 
+static TEXT_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the editor asked the preview player to hide its own dialogue text
+/// (spike for text editing over the stage; preview-only).
+pub fn text_hidden() -> bool {
+    TEXT_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Reset the preview-only text-hide flag (tests).
+pub fn set_text_hidden(hidden: bool) {
+    TEXT_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VisualOp {
     Layout,
@@ -1825,7 +1838,14 @@ pub fn service_bridge(
         let Some(op_text) = request.get("op").and_then(serde_json::Value::as_str) else {
             continue;
         };
+        if let Some(hide) = request
+            .get("hide_text")
+            .and_then(serde_json::Value::as_bool)
+        {
+            set_text_hidden(hide);
+        }
         let op = match op_text {
+            "text" => VisualOp::Rects,
             "element_at" => VisualOp::ElementAt,
             "elements" => VisualOp::Rects,
             "layout" => VisualOp::Layout,
@@ -1879,7 +1899,49 @@ pub fn service_bridge(
             logo_dims,
             Some(measure_name),
         );
-        let json = visual_response_json(theme, &snap, seq, op_text, revision());
+        let mut json = visual_response_json(theme, &snap, seq, op_text, revision());
+        if op_text == "text" {
+            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) {
+                let text_rect = snap
+                    .elements
+                    .iter()
+                    .find(|element| element.id == "game.dialogue.text")
+                    .map(|element| norm_area(element.rect, &snap.layout));
+                let name_rect = snap
+                    .elements
+                    .iter()
+                    .find(|element| element.id == "game.dialogue.name")
+                    .map(|element| norm_area(element.rect, &snap.layout));
+                let wrap_width = snap
+                    .elements
+                    .iter()
+                    .find(|element| element.id == "game.dialogue.text")
+                    .map(|element| element.rect.w);
+                let font_size = snap.layout.font_size(theme.dialogue.text.size);
+                let line_height = snap
+                    .layout
+                    .line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing);
+                let name_size = snap.layout.font_size(theme.dialogue.name.text.size);
+                let name_line_height = snap.layout.line_height(
+                    theme.dialogue.name.text.size,
+                    theme.dialogue.name.text.line_spacing,
+                );
+                value["text"] = serde_json::json!({
+                    "rect": text_rect,
+                    "name_rect": name_rect,
+                    "wrap_width": wrap_width,
+                    "font": {
+                        "family": theme.dialogue.text.font,
+                        "size": font_size,
+                        "line_height": line_height,
+                        "name_size": name_size,
+                        "name_line_height": name_line_height,
+                    },
+                    "hidden": text_hidden(),
+                });
+                json = value.to_string();
+            }
+        }
         crate::preview::emit_visual_result(&json);
     }
 }

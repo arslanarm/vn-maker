@@ -102,6 +102,7 @@
     }
   })();
   var pendingVisual = [];
+  var pendingLive = [];
   function visualParentAllowed(event) {
     if (!VISUAL_EDIT || !IS_PREVIEW) return false;
     if (window.parent === window) return false;
@@ -138,7 +139,13 @@
     try {
       if (window.parent && window.parent !== window) {
         var payload = { type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT };
-        if (VISUAL_EDIT) payload.visual_query = 1;
+        if (VISUAL_EDIT) {
+          payload.visual_query = 1;
+          // Spike capabilities (preview-only, visual_edit=1): text metrics +
+          // hide-text and live theme patches.
+          payload.text_overlay = 1;
+          payload.live_patch = 1;
+        }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
       }
@@ -148,9 +155,10 @@
     var data = event.data || {};
     if (data.type === "vn-preview-visual") {
       if (!visualParentAllowed(event)) return;
-      var op = data.op === "element_at" || data.op === "elements" || data.op === "layout" ? data.op : "";
+      var op = data.op === "element_at" || data.op === "elements" || data.op === "layout" || data.op === "text" ? data.op : "";
       if (!op || typeof data.seq !== "number" || !isFinite(data.seq)) return;
       var req = { seq: data.seq, op: op };
+      if (typeof data.hide_text === "boolean") req.hide_text = data.hide_text;
       if (op === "element_at") {
         if (typeof data.x !== "number" || typeof data.y !== "number" || !isFinite(data.x) || !isFinite(data.y)) return;
         req.x = data.x;
@@ -158,6 +166,15 @@
       }
       pendingVisual.push(JSON.stringify(req));
       if (pendingVisual.length > 8) pendingVisual.shift();
+      return;
+    }
+    if (data.type === "vn-preview-live-patch") {
+      if (!visualParentAllowed(event)) return;
+      if (!data.patch || typeof data.patch !== "object" || typeof data.seq !== "number" || !isFinite(data.seq)) return;
+      var live = JSON.stringify({ seq: data.seq, patch: data.patch });
+      if (new TextEncoder().encode(live).length > 65536) return;
+      pendingLive.push(live);
+      if (pendingLive.length > 8) pendingLive.shift();
       return;
     }
     if (data.type === "preview_capabilities_request") {
@@ -259,6 +276,18 @@
         if (bytes.length > outCap) return -1;
         new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
         pendingVisual.shift();
+        return bytes.length;
+      };
+      importObject.env.vn_preview_live_len = function () {
+        if (!pendingLive.length) return 0;
+        return new TextEncoder().encode(pendingLive[0]).length;
+      };
+      importObject.env.vn_preview_live_read = function (outPtr, outCap) {
+        if (!pendingLive.length) return -1;
+        var bytes = new TextEncoder().encode(pendingLive[0]);
+        if (bytes.length > outCap) return -1;
+        new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
+        pendingLive.shift();
         return bytes.length;
       };
       importObject.env.vn_preview_visual_result = function (payloadPtr, payloadLen) {
