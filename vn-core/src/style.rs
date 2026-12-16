@@ -503,6 +503,191 @@ mod tests {
         Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap()
     }
 
+    fn last_sunbeam_theme() -> Theme {
+        Theme::from_json(include_str!("../../examples/last-sunbeam/theme.json")).unwrap()
+    }
+
+    fn last_sunbeam_assets() -> AssetIndex {
+        AssetIndex::from_paths([
+            "assets/images/bg_hall_light.jpg",
+            "assets/images/bg_hall.jpg",
+            "assets/images/mars_soft.png",
+            "assets/images/bg_morning.jpg",
+            "assets/images/mars_sniff.png",
+            "assets/images/mars_proud.png",
+            "assets/images/mars_morning.png",
+            "assets/images/bg_golden.jpg",
+            "assets/fonts/LiberationSerif-Regular.ttf",
+            "assets/fonts/LiberationSerif-LICENSE.txt",
+        ])
+    }
+
+    fn assert_null_images(value: &Value, path: &str) {
+        match value {
+            Value::Object(map) => {
+                for (key, child) in map {
+                    let child_path = format!("{path}.{key}");
+                    if key == "image" {
+                        assert!(child.is_null(), "{child_path} must be null");
+                    }
+                    assert_null_images(child, &child_path);
+                }
+            }
+            Value::Array(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    assert_null_images(item, &format!("{path}[{index}]"));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn assert_preset_patch_clears_images(preset: &StylePreset) {
+        let theme = &preset.theme;
+        assert_null_images(theme, &preset.id);
+        assert!(theme["title"]["background"].is_null(), "{}", preset.id);
+        assert!(theme["dialogue"]["box"]["image"].is_null(), "{}", preset.id);
+        assert!(
+            theme["dialogue"]["name"]["plate"]["image"].is_null(),
+            "{}",
+            preset.id
+        );
+        for key in ["pause", "save", "load", "settings", "backlog"] {
+            assert!(
+                theme["menus"]["background_images"][key].is_null(),
+                "{}: menus.background_images.{key}",
+                preset.id
+            );
+        }
+        for (path, value) in [
+            ("title", &theme["title"]["button"]),
+            ("menus", &theme["menus"]["button"]),
+            ("quick_bar", &theme["quick_bar"]["button"]),
+            ("choices", &theme["choices"]["button"]),
+            ("save_pages", &theme["save_slots"]["pages"]["page_arrows"]),
+            ("extras_tabs", &theme["extras"]["tabs"]["style"]),
+            ("jukebox", &theme["extras"]["jukebox"]["transport_style"]),
+            ("help_tabs", &theme["help"]["tabs"]["style"]),
+        ] {
+            for state in ["normal", "hover", "pressed", "disabled"] {
+                assert!(
+                    value[state]["image"].is_null(),
+                    "{}: {path}.{state}.image",
+                    preset.id
+                );
+            }
+        }
+        assert!(
+            theme["save_slots"]["card"]["image"].is_null(),
+            "{}",
+            preset.id
+        );
+        assert!(
+            theme["extras"]["achievements"]["card"]["image"].is_null(),
+            "{}",
+            preset.id
+        );
+    }
+
+    fn image_heavy_theme() -> Theme {
+        let mut theme = demo_theme();
+        let image = Some("assets/images/theme_panel.png".to_string());
+        theme.title.background = image.clone();
+        theme.dialogue.r#box.image = image.clone();
+        theme.dialogue.name.plate.image = image.clone();
+        theme.save_slots.card.image = image.clone();
+        theme.extras.achievements.card.image = image.clone();
+        theme.menus.background_images.pause = image.clone();
+        theme.menus.background_images.save = image.clone();
+        theme.menus.background_images.load = image.clone();
+        theme.menus.background_images.settings = image.clone();
+        theme.menus.background_images.backlog = image.clone();
+        fn button(button: &mut crate::theme::ButtonStyle, image: &Option<String>) {
+            button.normal.image = image.clone();
+            button.hover.image = image.clone();
+            button.pressed.image = image.clone();
+            button.disabled.image = image.clone();
+        }
+        button(&mut theme.title.button, &image);
+        button(&mut theme.menus.button, &image);
+        button(&mut theme.quick_bar.button, &image);
+        button(&mut theme.choices.button, &image);
+        button(&mut theme.save_slots.pages.page_arrows, &image);
+        button(&mut theme.extras.tabs.style, &image);
+        button(&mut theme.extras.jukebox.transport_style, &image);
+        button(&mut theme.help.tabs.style, &image);
+        theme
+    }
+
+    fn assert_preset_readable_over_images(
+        preset: &StylePreset,
+        base: &Theme,
+        assets: &AssetIndex,
+        label: &str,
+    ) {
+        let applied = preset.apply(base, assets).unwrap();
+        assert!(
+            applied.issues.is_empty(),
+            "{} on {label}: {:?}",
+            preset.id,
+            applied.issues
+        );
+        let theme = applied.theme;
+        assert!(theme.title.background.is_none(), "{} on {label}", preset.id);
+        assert!(
+            theme.dialogue.r#box.image.is_none(),
+            "{} on {label}",
+            preset.id
+        );
+        assert!(
+            theme.dialogue.name.plate.image.is_none(),
+            "{} on {label}",
+            preset.id
+        );
+        assert!(
+            theme.menus.background_images.pause.is_none()
+                && theme.menus.background_images.save.is_none()
+                && theme.menus.background_images.load.is_none()
+                && theme.menus.background_images.settings.is_none()
+                && theme.menus.background_images.backlog.is_none(),
+            "{} on {label}",
+            preset.id
+        );
+        for (name, button) in [
+            ("title", &theme.title.button),
+            ("menus", &theme.menus.button),
+            ("quick_bar", &theme.quick_bar.button),
+            ("choices", &theme.choices.button),
+            ("save_pages", &theme.save_slots.pages.page_arrows),
+            ("extras_tabs", &theme.extras.tabs.style),
+            ("jukebox", &theme.extras.jukebox.transport_style),
+            ("help_tabs", &theme.help.tabs.style),
+        ] {
+            for (state_name, state) in [
+                ("normal", &button.normal),
+                ("hover", &button.hover),
+                ("pressed", &button.pressed),
+                ("disabled", &button.disabled),
+            ] {
+                assert!(
+                    state.image.is_none(),
+                    "{} on {label}: {name}.{state_name}.image",
+                    preset.id
+                );
+            }
+        }
+        assert!(
+            theme.save_slots.card.image.is_none(),
+            "{} on {label}",
+            preset.id
+        );
+        assert!(
+            theme.extras.achievements.card.image.is_none(),
+            "{} on {label}",
+            preset.id
+        );
+    }
+
     fn sample_preset() -> StylePreset {
         StylePreset {
             style_version: 1,
@@ -727,9 +912,9 @@ mod tests {
             assert_eq!(StylePreset::from_json(&canonical).unwrap(), *preset);
             assert!(preset.description.as_deref().is_some_and(|d| !d.is_empty()));
             assert!(preset.author.as_deref().is_some_and(|a| !a.is_empty()));
+            assert_preset_patch_clears_images(preset);
             assert!(!preset.theme.to_string().contains("assets/"));
             assert!(!preset.theme.to_string().contains("\"fonts\""));
-            assert!(!preset.theme.to_string().contains("\"image\""));
             assert!(!preset.theme.to_string().contains("\"positioning\""));
             let on_default = preset.apply(&Theme::default(), &empty_assets).unwrap();
             assert!(
@@ -745,6 +930,29 @@ mod tests {
                 preset.id,
                 on_demo.issues
             );
+        }
+    }
+
+    #[test]
+    fn bundled_presets_clear_inherited_images_under_preset_text_colours() {
+        let heavy = image_heavy_theme();
+        let demo = demo_theme();
+        let sunbeam = last_sunbeam_theme();
+        let presets = bundled_presets();
+        assert_eq!(presets.len(), 6);
+        for preset in &presets {
+            assert_preset_readable_over_images(preset, &heavy, &demo_assets(), "image-heavy demo");
+            assert_preset_readable_over_images(preset, &demo, &demo_assets(), "demo");
+            assert_preset_readable_over_images(
+                preset,
+                &sunbeam,
+                &last_sunbeam_assets(),
+                "last-sunbeam",
+            );
+            assert!(preset.theme["title"]["background_color"].is_string());
+            assert!(preset.theme["title"]["title_text"]["color"].is_string());
+            assert!(preset.theme["dialogue"]["box"]["color"].is_string());
+            assert!(preset.theme["menus"]["background_color"].is_string());
         }
     }
 

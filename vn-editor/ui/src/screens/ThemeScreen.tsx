@@ -15,6 +15,7 @@ import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
+import { StyleGallery } from "../styles/StyleGallery";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
@@ -77,7 +78,8 @@ export function ThemeScreen() {
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
-  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content">("design");
+  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
+  const [stylePreviewTheme, setStylePreviewTheme] = useState<Theme | null>(null);
   const [previewScreen, setPreviewScreen] = useState<PreviewScreenId>("title");
   const [gameState, setGameState] = useState<PreviewGameState>("normal");
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
@@ -93,6 +95,7 @@ export function ThemeScreen() {
   useEffect(() => {
     if (requestedThemeField == null) return;
     if (workspaceMode !== "design") {
+      setStylePreviewTheme(null);
       setWorkspaceMode("design");
       return;
     }
@@ -120,6 +123,16 @@ export function ThemeScreen() {
           (control ?? focusRoot).focus();
           target?.classList.add("issue-focus");
           window.setTimeout(() => target?.classList.remove("issue-focus"), 1600);
+        } else {
+          const group = groupForPath(requestedThemeField);
+          const section = group
+            ? root.querySelector<HTMLElement>(`details[data-theme-group="${group}"]`)
+            : root.querySelector<HTMLElement>(".theme-section");
+          if (section) {
+            section.scrollIntoView({ block: "center" });
+            section.classList.add("issue-focus");
+            window.setTimeout(() => section.classList.remove("issue-focus"), 1600);
+          }
         }
       }
       clearRequestedThemeField();
@@ -211,13 +224,27 @@ export function ThemeScreen() {
   const query = search.trim().toLowerCase();
   const ctx: RenderContext = { theme, assets, issues, change, reset };
 
+  function switchWorkspace(mode: "design" | "content" | "styles") {
+    if (mode !== "styles") setStylePreviewTheme(null);
+    if (mode === "styles") setPreviewScreen("title");
+    setWorkspaceMode(mode);
+  }
+
+  function applyStyle(merged: Theme) {
+    themeRef.current = merged;
+    setTheme(merged);
+    setStylePreviewTheme(null);
+    updateTheme(merged);
+  }
+
   if (workspaceMode === "content") {
     return (
       <div className="theme-layout">
         <div className="theme-content-column">
           <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
-            <button className="active" onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
           <ScreensContentScreen />
         </div>
@@ -225,6 +252,39 @@ export function ThemeScreen() {
           <AddElementPalette screen={previewScreen} />
           <ScreenPreview
             theme={previewTheme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (workspaceMode === "styles") {
+    return (
+      <div className="theme-layout">
+        <section className="panel theme-forms style-panel">
+          <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
+            <div className="view-toggle" style={{ marginBottom: 0 }}>
+              <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+              <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+              <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+            </div>
+            <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
+          </div>
+          <StyleGallery
+            theme={theme}
+            assets={assets}
+            onPreview={setStylePreviewTheme}
+            onApply={applyStyle}
+          />
+        </section>
+        <div className="theme-preview-column">
+          <AddElementPalette screen={previewScreen} />
+          <ScreenPreview
+            theme={stylePreviewTheme ?? theme}
             screen={previewScreen}
             gameState={gameState}
             onScreen={setPreviewScreen}
@@ -254,8 +314,9 @@ export function ThemeScreen() {
       >
         <div className="row spread">
           <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button className={workspaceMode === "design" ? "active" : ""} onClick={() => setWorkspaceMode("design")}>{t("preview.mode.design")}</button>
-            <button className={String(workspaceMode) === "content" ? "active" : ""} onClick={() => setWorkspaceMode("content")}>{t("preview.mode.content")}</button>
+            <button className={workspaceMode === "design" ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
           <h2>{t("shell.tab.theme")}</h2>
           <h3 style={{ marginTop: 0 }}>{t("theme.title")}</h3>
@@ -307,6 +368,7 @@ export function ThemeScreen() {
             <details
               className="theme-section"
               key={group.id}
+              data-theme-group={group.id}
               open={open}
               onToggle={(event) => {
                 const isOpen = event.currentTarget.open;

@@ -4,6 +4,7 @@ import { DEFAULT_THEME, themeForEditing } from "../theme/defaults";
 import { isColorThemePath, isImageThemePath, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS } from "../theme/blockForms";
 import { sliderRange } from "../theme/controls";
 import { themePathLabel, themeWord } from "../theme/labels";
+import { t, tp, type PluralKey } from "../i18n";
 import { deleteValueAtPath, getValueAtPath, removeThemePaths } from "../theme/themeEdit";
 import { emptyScreens } from "../project/screens";
 import type { VisualElementHit, VisualElementInfo, VisualRect } from "./types";
@@ -125,6 +126,17 @@ export function classifyPopoverField(path: string, value: unknown, screens: bool
   return { kind: "text" };
 }
 
+function popoverFieldLabel(path: string, isScreens: boolean): string {
+  if (!isScreens) {
+    if (path.endsWith(".normal.color")) return t("visual.field.buttonColor");
+    if (path.endsWith(".text.color")) return t("visual.field.textColor");
+    if (path.endsWith(".normal.image")) return t("visual.field.buttonImage");
+    if (path.endsWith(".text.image")) return t("visual.field.textImage");
+    if (path.endsWith(".normal.opacity")) return t("visual.field.buttonOpacity");
+  }
+  return themePathLabel(path);
+}
+
 export function popoverFields(
   element: VisualElementInfo,
   theme: Theme | null,
@@ -132,19 +144,27 @@ export function popoverFields(
 ): PopoverField[] {
   const merged = themeForEditing(theme);
   const currentScreens = screens ?? emptyScreens();
-  return element.popover.map((path) => {
+  const fields = element.popover.map((path) => {
     const isScreens = isScreensPopoverPath(element, path);
     const value = isScreens ? getValueAtPath(currentScreens, path) : getValueAtPath(merged, path);
     const model = classifyPopoverField(path, value, isScreens);
     return {
       path,
-      label: themePathLabel(path),
+      label: popoverFieldLabel(path, isScreens),
       kind: model.kind,
       value,
       screens: isScreens,
       options: model.options,
       range: model.range,
     };
+  });
+  const counts = new Map<string, number>();
+  for (const field of fields) counts.set(field.label, (counts.get(field.label) ?? 0) + 1);
+  return fields.map((field) => {
+    if ((counts.get(field.label) ?? 0) < 2) return field;
+    const parts = field.path.split(".");
+    const context = parts.length > 1 ? themeWord(parts[parts.length - 2]) : "";
+    return context ? { ...field, label: `${context} — ${field.label}` } : field;
   });
 }
 
@@ -195,11 +215,11 @@ export function sharedStyleCount(elementId: string, rects: VisualElementHit[]): 
 export function sharedStyleNote(
   elementId: string,
   rects: VisualElementHit[],
-  translate: (key: string, vars: Record<string, string | number>) => string,
+  plural: (key: PluralKey, count: number) => string = tp,
 ): string | null {
   const count = sharedStyleCount(elementId, rects);
   if (count == null) return null;
-  return translate("visual.sharedStyle", { count });
+  return plural("visual.sharedStyle", count);
 }
 
 export interface PopoverPlacement {

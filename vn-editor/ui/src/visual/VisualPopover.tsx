@@ -56,9 +56,7 @@ export function VisualPopover({
   );
   const issues = snapshot?.issues ?? [];
   const assets = snapshot?.assets ?? [];
-  const shared = sharedStyleNote(element.id, rects, (key, vars) =>
-    t(key as Parameters<typeof t>[0], vars),
-  );
+  const shared = sharedStyleNote(element.id, rects);
   const resetEnabled = canResetPopover(snapshot?.theme ?? null, element);
   const stageRect = stage ?? overlayRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0 };
   const anchorTop = stageRect.top + hit.rect.y * stageRect.height;
