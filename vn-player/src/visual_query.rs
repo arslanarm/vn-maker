@@ -31,7 +31,54 @@ pub fn reset_text_hidden() {
     set_text_hidden(false);
 }
 
-/// Merge a preview-only JSON theme patch into `theme` and parse/validate the
+/// Validate that a live theme patch only touches allow-listed stage fields.
+/// R2 typed patch scope: dialogue box, quick-bar/overlay positioning and the
+/// other positioning elements; unknown paths are rejected before any mutation.
+pub fn validate_live_theme_patch(patch: &serde_json::Value) -> Result<(), String> {
+    fn paths(value: &serde_json::Value, prefix: &str, out: &mut Vec<String>) -> Result<(), String> {
+        let Some(object) = value.as_object() else {
+            return Err(format!("live patch `{prefix}` must be an object"));
+        };
+        for (key, child) in object {
+            let next = if prefix.is_empty() {
+                key.clone()
+            } else {
+                format!("{prefix}.{key}")
+            };
+            if child.is_object() {
+                paths(child, &next, out)?;
+            } else if child.is_array() {
+                return Err(format!("live patch `{next}` must not be an array"));
+            } else {
+                out.push(next);
+            }
+        }
+        Ok(())
+    }
+    let mut leaves = Vec::new();
+    paths(patch, "", &mut leaves)?;
+    if leaves.is_empty() {
+        return Err("live patch is empty".into());
+    }
+    for leaf in &leaves {
+        let positioning = |path: &str| leaf == path || leaf.starts_with(&format!("{path}."));
+        let allowed = leaf.starts_with("dialogue.box.")
+            || positioning("quick_bar.positioning")
+            || leaf == "quick_bar.mode"
+            || positioning("toasts.positioning")
+            || positioning("title.logo_positioning")
+            || positioning("title.title_positioning")
+            || positioning("title.subtitle_positioning")
+            || positioning("save_slots.grid_positioning")
+            || leaf == "menus.chrome.side_tab.side";
+        if !allowed {
+            return Err(format!("live patch field `{leaf}` is not supported"));
+        }
+    }
+    Ok(())
+}
+
+/// Validate + merge a preview-only JSON theme patch into `theme` and parse the
 /// result. On any error the caller's theme stays untouched.
 pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<Theme, String> {
     let mut value = serde_json::to_value(theme).map_err(|error| error.to_string())?;
@@ -2950,6 +2997,25 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn live_theme_patch_scope_rejects_unknown_paths() {
+        assert!(validate_live_theme_patch(&serde_json::json!({"dialogue":{"box":{"positioning":{"anchor":"center","offset":{"x":2,"y":0}}}}})) .is_ok());
+        assert!(validate_live_theme_patch(&serde_json::json!({"quick_bar":{"positioning":{"anchor":"bottom_center","offset":{"x":0,"y":0}}}})).is_ok());
+        assert!(validate_live_theme_patch(
+            &serde_json::json!({"dialogue":{"box":{"color":"#fff"}}})
+        )
+        .is_ok());
+        assert!(
+            validate_live_theme_patch(&serde_json::json!({"dialogue":{"text":{"size":99}}}))
+                .is_err()
+        );
+        assert!(
+            validate_live_theme_patch(&serde_json::json!({"strings":{"title":"hack"}})).is_err()
+        );
+        assert!(validate_live_theme_patch(&serde_json::json!({})).is_err());
+        assert!(validate_live_theme_patch(&serde_json::json!({"dialogue":{"box":[1,2]}})).is_err());
+    }
+
     #[test]
     fn live_theme_patch_applies_and_rejects_bad_patches_without_mutating() {
         let theme = Theme::default();

@@ -4671,6 +4671,11 @@ fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
         emit_error(seq, "live patch is missing `patch`");
         return;
     };
+    if let Err(error) = crate::visual_query::validate_live_theme_patch(patch) {
+        emit_error(seq, &error);
+        return;
+    }
+    let started = get_time();
     match crate::visual_query::merge_theme_patch(theme, patch) {
         Ok(next) => {
             *theme = next;
@@ -4680,6 +4685,7 @@ fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
                 "type": "vn-preview-live-result",
                 "seq": seq,
                 "revision": crate::visual_query::revision(),
+                "frame_ms": (get_time() - started) * 1000.0,
             });
             crate::preview::emit_visual_result(&ack.to_string());
         }
