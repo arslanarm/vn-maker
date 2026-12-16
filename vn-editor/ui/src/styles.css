@@ -745,3 +745,34 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .palette-unsupported { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--border, #2a3348); }
 .palette-unsupported button { opacity: 0.65; text-align: left; }
 @media (max-width: 1100px) { .theme-preview-column { position: static; } }
+
+/* First-run tutorial and Help */
+.welcome-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.welcome-card { display: grid; gap: 0.4rem; align-content: start; padding: 0.85rem; border: 1px solid #2a354b; border-radius: 8px; background: #171e2e; }
+.welcome-card.primary-card { border-color: #7fb2ff; box-shadow: 0 0 0 1px #7fb2ff inset; order: -1; }
+.welcome-card h2 { margin: 0; font-size: 1rem; }
+.welcome-card p { margin: 0; min-height: 2.4em; }
+.help-menu-wrap { position: relative; display: inline-block; }
+.help-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 70; width: 280px; display: grid; gap: 0.4rem; text-align: left; }
+.help-checklist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.help-checklist .link { text-align: left; }
+.shell.with-tutorial-panel .body { margin-right: 312px; }
+.tutorial-panel { position: fixed; right: 12px; top: 72px; bottom: 48px; width: 300px; z-index: 40; overflow: auto; display: grid; gap: 0.5rem; align-content: start; padding: 0.75rem; border: 1px solid #3a4d70; border-radius: 10px; background: #141c2b; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); }
+.tutorial-expand { position: fixed; right: 12px; top: 72px; z-index: 40; }
+.tutorial-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.tutorial-step { width: 100%; display: flex; gap: 0.45rem; align-items: flex-start; text-align: left; padding: 0.4rem; background: #192235; border: 1px solid #2a354b; border-radius: 6px; }
+.tutorial-step > span:last-child { display: grid; gap: 0.15rem; }
+.tutorial-step .muted { font-size: 0.78rem; line-height: 1.25; }
+.tutorial-step .tutorial-check { font-weight: 700; color: #7ce3b1; }
+.tutorial-step[data-done="0"] .tutorial-check { color: #8fa3c4; }
+.tutorial-progress { margin: 0; font-weight: 600; }
+.tutorial-reset-dialog { width: min(480px, calc(100vw - 32px)); display: grid; gap: 0.75rem; }
+.help-menu button { justify-self: start; }
+@media (max-width: 1100px) {
+  .shell.with-tutorial-panel .body { margin-right: 0; }
+  .tutorial-panel { left: 8px; right: 8px; width: auto; top: 60px; bottom: 44px; }
+}
+@media (max-width: 900px) {
+  .welcome-cards { grid-template-columns: 1fr; }
+  .tutorial-panel { left: 8px; right: 8px; width: auto; top: 60px; bottom: 44px; }
+}
