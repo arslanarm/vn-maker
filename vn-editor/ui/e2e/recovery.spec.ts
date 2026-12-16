@@ -204,6 +204,8 @@ test("another live instance is named in the prompt; a dead one is not", async ({
   await expect(page.getByTestId("recovery-other-window")).toContainText("pid 4321");
   await page.getByTestId("recovery-discard").click();
   await expect(prompt).toHaveCount(0);
+  // Discard only closes the prompt: the other live window's recovery stays.
+  await expect.poll(() => recoveryRaw(page)).not.toBeNull();
 
   await editAndFlush(page, "Dead window edit");
   await page.evaluate(() => {

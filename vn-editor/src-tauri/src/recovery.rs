@@ -461,9 +461,10 @@ pub fn prune_stale_recoveries(data_dir: &Path, now_ms: u64) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+        if !path.is_file() {
             continue;
         }
+        let name = entry.file_name().to_string_lossy().to_string();
         let stale_by_age = entry
             .metadata()
             .ok()
@@ -471,6 +472,15 @@ pub fn prune_stale_recoveries(data_dir: &Path, now_ms: u64) {
             .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
             .map(|duration| duration.as_millis() as u64)
             .is_some_and(|modified_ms| now_ms.saturating_sub(modified_ms) > STALE_AFTER_MS);
+        if name.contains(".json.tmp-") {
+            if stale_by_age {
+                let _ = std::fs::remove_file(&path);
+            }
+            continue;
+        }
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
         let missing_project = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
@@ -493,7 +503,23 @@ mod tests {
     use vn_core::screens::Screens;
     use vn_core::theme::Theme;
 
-    fn temp_root(name: &str) -> PathBuf {
+    struct TempRoot(PathBuf);
+
+    impl std::ops::Deref for TempRoot {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp_root(name: &str) -> TempRoot {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -503,7 +529,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&path).unwrap();
-        std::fs::canonicalize(path).unwrap()
+        TempRoot(std::fs::canonicalize(path).unwrap())
     }
 
     fn sample_project(root: &Path) -> (PathBuf, Project, Option<Theme>, Option<Screens>) {
@@ -954,11 +980,19 @@ mod tests {
             None,
             now_ms(),
         );
+        let tmp = recoveries_dir(&data_dir).join("0000000000000000.json.tmp-123-1");
+        std::fs::write(&tmp, b"partial").unwrap();
+        let outside = data_dir.join("outside.json");
+        std::fs::write(&outside, b"keep").unwrap();
         prune_stale_recoveries(&data_dir, now_ms());
         assert!(recovery_path(&data_dir, &root).exists());
+        assert!(tmp.exists(), "fresh temp file is left alone");
+        assert!(outside.exists(), "prune only touches the recoveries folder");
 
         prune_stale_recoveries(&data_dir, now_ms() + STALE_AFTER_MS + 1);
         assert!(!recovery_path(&data_dir, &root).exists());
+        assert!(!tmp.exists(), "stale temp file is removed");
+        assert!(outside.exists());
 
         write_sample(
             &data_dir,

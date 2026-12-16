@@ -391,13 +391,17 @@ export function createEditorStore(api: EditorApi) {
       try {
         result = await get().api.recoveryRead();
       } catch {
+        if (generation === projectGeneration) set({ editingBlocked: false });
         return;
       }
       if (generation !== projectGeneration) return;
       const state = get();
-      if (!state.snapshot) return;
+      if (!state.snapshot) {
+        set({ editingBlocked: false });
+        return;
+      }
       if (!result) {
-        if (state.recoveryPrompt) set({ recoveryPrompt: null, editingBlocked: false });
+        set({ recoveryPrompt: null, editingBlocked: false });
         return;
       }
       const recovered: RecoverySlices = {
@@ -502,6 +506,7 @@ export function createEditorStore(api: EditorApi) {
           ...historyFlags(),
           historyRevision: get().historyRevision + 1,
           recoveryPrompt: null,
+          editingBlocked: true,
           sceneId: snapshot.project.meta.start_scene,
           tab: "scenes",
           graphFocus: null,
@@ -635,8 +640,15 @@ export function createEditorStore(api: EditorApi) {
       scheduleValidation(get);
     },
     async discardRecovery() {
-      if (!get().recoveryPrompt) return;
-      await clearRecoveryCopy();
+      const prompt = get().recoveryPrompt;
+      if (!prompt) return;
+      if (prompt.otherInstanceAlive) {
+        // The recovery copy belongs to another live editor window; closing the
+        // prompt must not delete its unsaved work.
+        resetRecoveryTracking();
+      } else {
+        await clearRecoveryCopy();
+      }
       history.reset();
       set({
         recoveryPrompt: null,

@@ -331,6 +331,66 @@ describe("recovery prompt", () => {
     expect(store.getState().editingBlocked).toBe(false);
   });
 
+  it("Discard keeps a live other instance's recovery copy untouched", async () => {
+    const snapshot = makeSnapshot();
+    const recoveredSnapshot = makeSnapshot();
+    recoveredSnapshot.project.scenes.start.title = "Other window edit";
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () =>
+      recoveryFrom(recoveredSnapshot, {
+        other_instance_alive: true,
+        other_instance_id: "other-instance-1234",
+        other_pid: 4321,
+      }),
+    );
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt?.otherInstanceAlive).toBe(true);
+    await store.getState().discardRecovery();
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(store.getState().editingBlocked).toBe(false);
+    expect(store.getState().dirty).toBe(false);
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(client.recoveryClear).not.toHaveBeenCalled();
+  });
+
+  it("blocks edits from project open until recoveryRead completes", async () => {
+    const snapshot = makeSnapshot();
+    const client = api(snapshot);
+    let resolveRead!: (result: RecoveryReadResult | null) => void;
+    client.recoveryRead = vi.fn(
+      () =>
+        new Promise<RecoveryReadResult | null>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    const store = createEditorStore(client);
+    const opening = store.getState().openPath("demo");
+    await vi.waitFor(() => expect(store.getState().snapshot).not.toBeNull());
+    expect(store.getState().editingBlocked).toBe(true);
+    store.getState().renameScene("start", "Blocked during check");
+    store.getState().undo();
+    await expect(store.getState().save()).resolves.toBe(false);
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
+    expect(client.projectSave).not.toHaveBeenCalled();
+
+    resolveRead(null);
+    await opening;
+    expect(store.getState().editingBlocked).toBe(false);
+    store.getState().renameScene("start", "After check");
+    expect(store.getState().snapshot!.project.scenes.start.title).toBe("After check");
+  });
+
+  it("unblocks editing when recoveryRead fails", async () => {
+    const snapshot = makeSnapshot();
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () => {
+      throw new Error("io error");
+    });
+    const store = await open(client);
+    expect(store.getState().recoveryPrompt).toBeNull();
+    expect(store.getState().editingBlocked).toBe(false);
+  });
+
   it("passes disk conflict and other live instance flags to the prompt", async () => {
     const snapshot = makeSnapshot();
     const recoveredSnapshot = makeSnapshot();
