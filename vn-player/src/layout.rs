@@ -581,8 +581,11 @@ pub fn dialogue_continue_rect(theme: &Theme, layout: &UiLayout, box_rect: Area) 
         return placed_rect(layout, positioning, size, size);
     }
     Area {
-        x: box_rect.x + box_rect.w - size - layout.w(14.0),
-        y: box_rect.y + box_rect.h - layout.h(QUICK_MENU_HEIGHT as f64) - layout.h(12.0),
+        x: box_rect.x + box_rect.w - size - layout.w(14.0) - size * 0.5,
+        y: box_rect.y + box_rect.h
+            - layout.h(QUICK_MENU_HEIGHT as f64)
+            - layout.h(12.0)
+            - size * 0.5,
         w: size,
         h: size,
     }
@@ -1227,8 +1230,11 @@ mod theme_layout_tests {
         assert_eq!(
             legacy,
             Area {
-                x: box_rect.x + box_rect.w - size - layout.w(14.0),
-                y: box_rect.y + box_rect.h - layout.h(QUICK_MENU_HEIGHT as f64) - layout.h(12.0),
+                x: box_rect.x + box_rect.w - size - layout.w(14.0) - size * 0.5,
+                y: box_rect.y + box_rect.h
+                    - layout.h(QUICK_MENU_HEIGHT as f64)
+                    - layout.h(12.0)
+                    - size * 0.5,
                 w: size,
                 h: size,
             }
