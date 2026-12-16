@@ -199,7 +199,7 @@ export interface EditorState {
   closePreview(): void;
   previewStuck(scene: string): void;
   previewFailed(message: string): void;
-  previewWarning(message: string): void;
+  previewWarning(message: string, assetPath?: string | null): void;
   markPreviewEnded(): void;
 }
 
@@ -1065,7 +1065,7 @@ export function createEditorStore(api: EditorApi) {
         error: state.preview ? state.error : t("error.previewFailed", { message }),
       }));
     },
-    previewWarning(message) {
+    previewWarning(message, assetPath = null) {
       const issue: Issue = {
         severity: "warning",
         kind: "missing_asset",
@@ -1074,7 +1074,9 @@ export function createEditorStore(api: EditorApi) {
         step: null,
         field: "runtime",
         message,
-        target: { kind: "none", reason: "global" },
+        target: assetPath
+          ? { kind: "asset", assetPath }
+          : { kind: "none", reason: "global" },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
