@@ -906,6 +906,22 @@ mod tests {
     }
 
     #[test]
+    fn decoration_without_position_defaults_to_centre_anchor() {
+        let decoration: Decoration =
+            serde_json::from_str(r##"{"color":"#ffffff","width":100,"height":60}"##).unwrap();
+        assert_eq!(decoration.anchor, DecorationAnchor::Center);
+        assert_eq!(decoration.position, Point { x: 0.5, y: 0.5 });
+        for scaling in [Scaling::Native, Scaling::Stretch, Scaling::Fit] {
+            let lay = layout(1024.0, 768.0, scaling);
+            let r = decoration_rect(&lay, &decoration);
+            assert!((r.x + r.w * 0.5 - (lay.area.x + lay.area.w * 0.5)).abs() < 0.01);
+            assert!((r.y + r.h * 0.5 - (lay.area.y + lay.area.h * 0.5)).abs() < 0.01);
+            assert!(r.x >= lay.area.x && r.x + r.w <= lay.area.x + lay.area.w);
+            assert!(r.y >= lay.area.y && r.y + r.h <= lay.area.y + lay.area.h);
+        }
+    }
+
+    #[test]
     fn disabled_buttons_are_never_focused_and_tab_order_skips_them() {
         let enabled = [true, false, true, false, true];
         assert_eq!(focus_next(&enabled, 0, true), Some(2));
