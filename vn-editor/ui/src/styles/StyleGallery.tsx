@@ -1,0 +1,454 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AssetEntry, StylePreset, Theme } from "../api/types";
+import type { Issue } from "../gen/Issue";
+import { styleErrorMessage } from "../api/style";
+import { useEditor } from "../store";
+import { t } from "../i18n";
+import {
+  STYLE_LICENSES,
+  buildStylePresetFromTheme,
+  mergeStylePreset,
+  presetDisplayDescription,
+  presetDisplayName,
+  styleHasBlockingIssues,
+  styleHasPlacement,
+  styleIdFromName,
+  styleIssueMessages,
+  styleMissingAssetsFromIssues,
+  type StyleMetadata,
+} from "./style";
+
+interface StyleGalleryProps {
+  theme: Theme;
+  assets: AssetEntry[];
+  onPreview: (theme: Theme | null) => void;
+  onApply: (theme: Theme) => void;
+}
+
+const EMPTY_META: StyleMetadata = {
+  name: "",
+  description: "",
+  author: "",
+  license: "CC0-1.0",
+};
+
+export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGalleryProps) {
+  const api = useEditor((state) => state.api);
+  const snapshotTheme = useEditor((state) => state.snapshot?.theme ?? null);
+  const [bundled, setBundled] = useState<StylePreset[]>([]);
+  const [myStyles, setMyStyles] = useState<StylePreset[]>([]);
+  const [selected, setSelected] = useState<StylePreset | null>(null);
+  const [hovered, setHovered] = useState<StylePreset | null>(null);
+  const [merged, setMerged] = useState<{ id: string; theme: Theme; issues: Issue[] } | null>(null);
+  const [previewError, setPreviewError] = useState<unknown>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [meta, setMeta] = useState<StyleMetadata>(EMPTY_META);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const [saving, setSaving] = useState(false);
+  const token = useRef(0);
+  const assetPaths = useMemo(() => assets.map((asset) => asset.path), [assets]);
+  const active = hovered ?? selected;
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .bundledStylePresets()
+      .then((presets) => {
+        if (!cancelled) setBundled(presets);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  useEffect(() => {
+    const current = ++token.current;
+    if (!active) {
+      setMerged(null);
+      setPreviewError(null);
+      onPreview(null);
+      return;
+    }
+    let cancelled = false;
+    void mergeStylePreset(active, theme, assetPaths)
+      .then((result) => {
+        if (cancelled || current !== token.current) return;
+        const mergedTheme = { ...result.theme } as Theme;
+        // Styles never carry content words: keep the project's strings exactly.
+        const rawStrings = snapshotTheme?.strings;
+        if (rawStrings !== undefined) mergedTheme.strings = rawStrings;
+        else if (snapshotTheme !== null) delete mergedTheme.strings;
+        setMerged({ id: active.id, theme: mergedTheme, issues: result.issues });
+        setPreviewError(null);
+        onPreview(mergedTheme);
+      })
+      .catch((err: unknown) => {
+        if (cancelled || current !== token.current) return;
+        setMerged(null);
+        setPreviewError(err);
+        onPreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, theme, assetPaths, onPreview, snapshotTheme]);
+
+  useEffect(() => () => onPreview(null), [onPreview]);
+
+  const cancelDraft = useCallback(() => {
+    setSelected(null);
+    setHovered(null);
+    setMerged(null);
+    setPreviewError(null);
+    onPreview(null);
+    setStatus(t("visual.styleCancelled"));
+  }, [onPreview]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || saveOpen) return;
+      if (!selected && !hovered) return;
+      event.preventDefault();
+      cancelDraft();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cancelDraft, hovered, saveOpen, selected]);
+
+  function upsertMyStyle(preset: StylePreset) {
+    setMyStyles((current) => {
+      const rest = current.filter((item) => item.id !== preset.id);
+      return [...rest, preset];
+    });
+  }
+
+  const activeIssues = merged && active && merged.id === active.id ? merged.issues : [];
+  const activeBlocked = activeIssues.length > 0 && styleHasBlockingIssues(activeIssues);
+  const selectedReady = Boolean(
+    selected && merged && merged.id === selected.id && !previewError && !activeBlocked,
+  );
+
+  function applySelected() {
+    if (!selected || !merged || merged.id !== selected.id) return;
+    onApply(merged.theme);
+    setSelected(null);
+    setHovered(null);
+    setMerged(null);
+    setPreviewError(null);
+    onPreview(null);
+    setStatus(t("visual.styleApplied"));
+    setError(null);
+  }
+
+  async function exportPreset(preset: StylePreset) {
+    setError(null);
+    try {
+      const result = await api.styleSave(JSON.stringify(preset));
+      if (result === "cancelled") setStatus(t("visual.styleCancelled"));
+      else setStatus(`${t("visual.styleSaved")}: ${result}`);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function importStyle() {
+    setError(null);
+    setLoadError(null);
+    try {
+      const result = await api.styleImport();
+      if (!result) {
+        setStatus(t("visual.styleCancelled"));
+        return;
+      }
+      upsertMyStyle(result.preset);
+      setSelected(result.preset);
+      setHovered(null);
+      setStatus(t("visual.styleImported"));
+    } catch (err) {
+      setError(err);
+      setStatus(null);
+    }
+  }
+
+  async function saveMyStyle(event: React.FormEvent) {
+    event.preventDefault();
+    setSaveError(null);
+    setSaving(true);
+    try {
+      const preset = await buildStylePresetFromTheme(theme, meta);
+      const result = await api.styleSave(JSON.stringify(preset));
+      if (result === "cancelled") {
+        setStatus(t("visual.styleCancelled"));
+        setSaveOpen(false);
+        return;
+      }
+      upsertMyStyle(preset);
+      setSelected(preset);
+      setHovered(null);
+      setSaveOpen(false);
+      setMeta(EMPTY_META);
+      setStatus(`${t("visual.styleSaved")}: ${result}`);
+      setError(null);
+    } catch (err) {
+      setSaveError(err);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function deleteLocal(preset: StylePreset) {
+    setMyStyles((current) => current.filter((item) => item.id !== preset.id));
+    if (selected?.id === preset.id) {
+      setSelected(null);
+      setHovered(null);
+      onPreview(null);
+    }
+    setStatus(t("visual.styleDeleted", { name: presetDisplayName(preset) }));
+  }
+
+  function renderCard(preset: StylePreset, local: boolean) {
+    const isActive = active?.id === preset.id;
+    return (
+      <div
+        key={preset.id}
+        className={`style-card${isActive ? " active" : ""}`}
+        data-testid={`style-card-${preset.id}`}
+        data-style-id={preset.id}
+        data-style-local={local ? "1" : "0"}
+      >
+        <button
+          type="button"
+          className="style-card-main"
+          aria-pressed={selected?.id === preset.id}
+          onClick={() => {
+            setSelected(preset);
+            setHovered(null);
+            setStatus(null);
+            setError(null);
+          }}
+          onMouseEnter={() => setHovered(preset)}
+          onMouseLeave={() => setHovered((current) => (current?.id === preset.id ? null : current))}
+          onFocus={() => setHovered(preset)}
+          onBlur={() => setHovered((current) => (current?.id === preset.id ? null : current))}
+        >
+          <span className="style-card-swatch" aria-hidden="true">
+            <span
+              className="style-swatch-box"
+              style={{ background: swatchColor(preset, "dialogue.box.color", "#080a12") }}
+            />
+            <span
+              className="style-swatch-accent"
+              style={{ background: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
+            />
+          </span>
+          <strong>{presetDisplayName(preset)}</strong>
+          <span className="muted style-card-desc">{presetDisplayDescription(preset)}</span>
+          <span className="muted style-card-meta">
+            {t("visual.styleLicense")}: {preset.license}
+            {preset.author ? ` · ${preset.author}` : ""}
+          </span>
+        </button>
+        {local && (
+          <div className="row style-card-actions">
+            <button
+              type="button"
+              className="small"
+              data-testid={`style-export-${preset.id}`}
+              onClick={() => void exportPreset(preset)}
+            >
+              {t("visual.exportStyle")}
+            </button>
+            <button
+              type="button"
+              className="small danger"
+              data-testid={`style-delete-${preset.id}`}
+              onClick={() => deleteLocal(preset)}
+            >
+              {t("common.delete")}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const detail = selected;
+  const detailIssues = detail && merged && merged.id === detail.id ? merged.issues : [];
+  const detailMissing = styleMissingAssetsFromIssues(detailIssues);
+  const detailMessages = styleIssueMessages(detailIssues);
+  const showPlacement = detail ? styleHasPlacement(detail) : false;
+
+  return (
+    <div className="style-gallery" data-testid="style-gallery">
+      <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
+        <h3 style={{ margin: 0 }}>{t("visual.styleGallery")}</h3>
+        <div className="row">
+          <button
+            type="button"
+            className="small"
+            data-testid="style-save-open"
+            onClick={() => {
+              setSaveError(null);
+              setSaveOpen(true);
+            }}
+          >
+            {t("visual.saveMyStyle")}
+          </button>
+          <button
+            type="button"
+            className="small"
+            data-testid="style-import"
+            onClick={() => void importStyle()}
+          >
+            {t("visual.importStyle")}
+          </button>
+        </div>
+      </div>
+
+      {loadError !== null && <div className="error" role="alert">{styleErrorMessage(loadError)}</div>}
+      {error !== null && <div className="error" role="alert" data-testid="style-error">{styleErrorMessage(error)}</div>}
+      {status && <div className="notice" role="status" data-testid="style-status">{status}</div>}
+
+      <div className="style-grid" data-testid="style-presets">
+        {bundled.map((preset) => renderCard(preset, false))}
+      </div>
+
+      <h3 style={{ margin: "0.6rem 0 0" }}>{t("visual.myStyles")}</h3>
+      {myStyles.length === 0 ? (
+        <p className="muted" data-testid="style-my-empty">{t("visual.myStylesEmpty")}</p>
+      ) : (
+        <div className="style-grid" data-testid="style-my-styles">
+          {myStyles.map((preset) => renderCard(preset, true))}
+        </div>
+      )}
+
+      {detail && (
+        <section className="style-detail" data-testid="style-detail" data-style-id={detail.id}>
+          <div className="row spread">
+            <strong>{presetDisplayName(detail)}</strong>
+            <div className="row">
+              <button
+                type="button"
+                className="primary small"
+                data-testid="style-apply"
+                disabled={!selectedReady}
+                onClick={applySelected}
+              >
+                {t("visual.applyStyle")}
+              </button>
+              <button type="button" className="small" data-testid="style-cancel" onClick={cancelDraft}>
+                {t("common.cancel")}
+              </button>
+            </div>
+          </div>
+          <p className="muted" style={{ margin: 0 }} data-testid="style-detail-meta">
+            {t("visual.styleLicense")}: {detail.license}
+            {detail.author ? ` · ${detail.author}` : ""}
+          </p>
+          {showPlacement && (
+            <p className="notice" data-testid="style-placement-note" style={{ margin: 0 }}>
+              {t("visual.stylePlacementNote")}
+            </p>
+          )}
+          {previewError !== null && <div className="error" role="alert">{styleErrorMessage(previewError)}</div>}
+          {detailMissing.length > 0 && (
+            <div className="error" role="alert" data-testid="style-missing-assets">
+              {t("visual.styleMissingAsset", { list: detailMissing.join(", ") })}
+            </div>
+          )}
+          {detailMessages.length > 0 && (
+            <ul className="style-issues" data-testid="style-issues">
+              {detailMessages.map((message, index) => (
+                <li key={index}>{message}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {saveOpen && (
+        <div className="modal" role="presentation">
+          <form
+            className="panel style-save-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("visual.saveMyStyle")}
+            onSubmit={(event) => void saveMyStyle(event)}
+          >
+            <h3 style={{ margin: 0 }}>{t("visual.saveMyStyle")}</h3>
+            <label className="theme-field">
+              <span>{t("visual.styleName")}</span>
+              <input
+                data-testid="style-save-name"
+                value={meta.name}
+                required
+                maxLength={80}
+                autoFocus
+                onChange={(event) => setMeta({ ...meta, name: event.target.value })}
+              />
+            </label>
+            <label className="theme-field">
+              <span>{t("visual.styleDescription")}</span>
+              <input
+                data-testid="style-save-description"
+                value={meta.description}
+                maxLength={200}
+                onChange={(event) => setMeta({ ...meta, description: event.target.value })}
+              />
+            </label>
+            <label className="theme-field">
+              <span>{t("visual.styleAuthor")}</span>
+              <input
+                data-testid="style-save-author"
+                value={meta.author}
+                maxLength={80}
+                onChange={(event) => setMeta({ ...meta, author: event.target.value })}
+              />
+            </label>
+            <label className="theme-field">
+              <span>{t("visual.styleLicense")}</span>
+              <select
+                data-testid="style-save-license"
+                value={meta.license}
+                onChange={(event) => setMeta({ ...meta, license: event.target.value })}
+              >
+                {STYLE_LICENSES.map((license) => (
+                  <option key={license} value={license}>{license}</option>
+                ))}
+              </select>
+            </label>
+            {saveError !== null && <div className="error" role="alert" data-testid="style-save-error">{styleErrorMessage(saveError)}</div>}
+            <div className="row spread">
+              <span className="muted" data-testid="style-save-id">
+                id: {styleIdFromName(meta.name)}
+              </span>
+              <div className="row">
+                <button type="button" className="small" onClick={() => setSaveOpen(false)}>
+                  {t("common.cancel")}
+                </button>
+                <button type="submit" className="primary small" data-testid="style-save-submit" disabled={saving}>
+                  {t("common.save")}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function swatchColor(preset: StylePreset, path: string, fallback: string): string {
+  let value: unknown = preset.theme;
+  for (const key of path.split(".")) {
+    if (typeof value !== "object" || value === null) return fallback;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return typeof value === "string" ? value : fallback;
+}

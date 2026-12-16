@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import fs from "node:fs";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
+import { initSync } from "../wasm/vn_core_wasm.js";
+import type { ProjectSnapshot } from "../api/types";
+import { mockApi, mockLastStyleDownload, resetMock, seedMock } from "../api/mock";
+import { styleErrorMessage } from "../api/style";
+import { setCurrentLocale, t } from "../i18n";
+import { createEditorStore } from "../state/editor";
+import { DEFAULT_THEME, setPath, themeForEditing } from "../theme/defaults";
+import {
+  buildStylePresetFromTheme,
+  mergeStylePreset,
+  presetDisplayName,
+  styleHasPlacement,
+  styleIdFromName,
+  styleIssueMessages,
+  styleMissingAssetsFromIssues,
+} from "./style";
+
+initSync({
+  module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm"),
+});
+
+const snapshot: ProjectSnapshot = {
+  project: {
+    meta: {
+      format_version: 7,
+      title: "Style test",
+      game_id: "style_test",
+      start_scene: "start",
+      variables: [],
+    },
+    characters: {},
+    scenes: {
+      start: {
+        id: "start",
+        title: "Start",
+        graph_pos: { x: 0, y: 0 },
+        steps: [],
+        exit: { type: "end" },
+      },
+    },
+  },
+  theme: null,
+  screens: null,
+  assets: [],
+  issues: [],
+};
+
+async function openStore() {
+  resetMock();
+  seedMock(snapshot);
+  const store = createEditorStore(mockApi);
+  await store.getState().openPath("demo");
+  return store;
+}
+
+describe("style gallery helpers", () => {
+  beforeEach(() => {
+    resetMock();
+    seedMock(snapshot);
+    setCurrentLocale("en");
+  });
+  afterEach(() => setCurrentLocale("en"));
+
+  it("merges a bundled preset over the current theme leaf-wise without committing", async () => {
+    const presets = await mockApi.bundledStylePresets();
+    const paper = presets.find((preset) => preset.id === "paper")!;
+    const base = setPath(themeForEditing(null), "hotspots.highlight.fill", "#123456");
+    const before = JSON.stringify(base);
+    const merged = await mergeStylePreset(paper, base, []);
+    expect(merged.issues).toEqual([]);
+    expect(merged.theme.dialogue.box.color).toBe("#fffaf0");
+    expect(merged.theme.dialogue.text.color).toBe("#2b241d");
+    // Unspecified keys and project content stay as they were.
+    expect(merged.theme.hotspots.highlight.fill).toBe("#123456");
+    expect(merged.theme.fonts).toEqual(base.fonts);
+    expect(merged.theme.strings).toEqual(base.strings);
+    expect(JSON.stringify(base)).toBe(before);
+    expect(presetDisplayName(paper)).toBe("Paper");
+    setCurrentLocale("ru");
+    expect(presetDisplayName(paper)).toBe("Бумага");
+  });
+
+  it("previews a preset with missing assets as plain issues and detects placement", async () => {
+    const preset = {
+      style_version: 1,
+      id: "needs_art",
+      name: "Needs art",
+      license: "MIT",
+      theme: {
+        dialogue: { box: { image: "assets/images/missing.png" } },
+        title: { logo_positioning: { anchor: "top_left", offset: { x: 1, y: 2 } } },
+      },
+    };
+    expect(styleHasPlacement(preset)).toBe(true);
+    expect(styleHasPlacement({ ...preset, theme: { dialogue: { box: { color: "#000000" } } } })).toBe(false);
+    const merged = await mergeStylePreset(preset, themeForEditing(null), []);
+    expect(styleMissingAssetsFromIssues(merged.issues)).toContain("assets/images/missing.png");
+    setCurrentLocale("en");
+    expect(styleIssueMessages(merged.issues).join(" ")).toContain("assets/images/missing.png");
+    setCurrentLocale("ru");
+    expect(styleIssueMessages(merged.issues).join(" ")).toContain("assets/images/missing.png");
+  });
+
+  it("applies a merged preset as exactly one undo step in the editor store", async () => {
+    const store = await openStore();
+    const presets = await mockApi.bundledStylePresets();
+    const paper = presets.find((preset) => preset.id === "paper")!;
+    const base = themeForEditing(store.getState().snapshot?.theme ?? null);
+    const before = JSON.stringify(store.getState().snapshot?.theme ?? null);
+    const merged = await mergeStylePreset(paper, base, []);
+    store.getState().updateTheme(merged.theme);
+    expect(store.getState().canUndo).toBe(true);
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().snapshot?.theme?.dialogue?.box?.color).toBe("#fffaf0");
+    expect(store.getState().canRedo).toBe(false);
+    store.getState().undo();
+    expect(JSON.stringify(store.getState().snapshot?.theme ?? null)).toBe(before);
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().dirty).toBe(false);
+    store.getState().redo();
+    expect(store.getState().snapshot?.theme?.dialogue?.box?.color).toBe("#fffaf0");
+    store.getState().undo();
+  });
+
+  it("builds a look-only save payload with metadata and canonical style validation", async () => {
+    let theme = themeForEditing(DEFAULT_THEME);
+    theme = setPath(theme, "dialogue.box.color", "#112233") as typeof theme;
+    theme = setPath(theme, "strings.menu.new_game", "Start") as typeof theme;
+    theme = setPath(theme, "title.buttons", [{ action: "new_game", label: "Play" }]) as typeof theme;
+    const preset = await buildStylePresetFromTheme(theme, {
+      name: "  My Night  ",
+      description: "  Cozy  ",
+      author: " Artist ",
+      license: "CC0-1.0",
+    });
+    expect(preset.id).toBe("my_night");
+    expect(preset.name).toBe("My Night");
+    expect(preset.description).toBe("Cozy");
+    expect(preset.author).toBe("Artist");
+    expect(preset.license).toBe("CC0-1.0");
+    const patch = preset.theme as Record<string, any>;
+    expect(patch.dialogue.box.color).toBe("#112233");
+    expect(patch.theme_version).toBeUndefined();
+    expect(patch.strings).toBeUndefined();
+    expect(patch.title?.buttons).toBeUndefined();
+    expect(patch.options?.groups).toBeUndefined();
+    expect(styleIdFromName("Мой стиль")).toBe("my_style");
+
+    const saved = await mockApi.styleSave(JSON.stringify(preset));
+    expect(saved).toBe("my_night.vnstyle.json");
+    const download = mockLastStyleDownload();
+    expect(download?.text).toBe(
+      `${JSON.stringify(JSON.parse(download!.text), null, 2)}\n`,
+    );
+    expect(download?.text).toContain('"style_version": 1');
+    expect(download?.text).not.toContain("Start");
+  });
+
+  it("maps style save/import errors to plain en and ru messages", async () => {
+    const preset = {
+      style_version: 1,
+      id: "a",
+      name: "A",
+      license: "MIT",
+      theme: { strings: { menu: { new_game: "Start" } } },
+    };
+    const forbidden = await mockApi.styleSave(JSON.stringify(preset)).catch((error: unknown) => error);
+    setCurrentLocale("en");
+    expect(styleErrorMessage(forbidden)).toContain("structure or resolution");
+    setCurrentLocale("ru");
+    expect(styleErrorMessage(forbidden)).toMatch(/[А-Яа-яЁё]/);
+    expect(styleErrorMessage(forbidden)).toBe(t("visual.styleForbiddenKey"));
+    const invalid = await mockApi.styleSave("{not json").catch((error: unknown) => error);
+    expect(styleErrorMessage(invalid)).toBe(t("visual.styleInvalid"));
+  });
+});
