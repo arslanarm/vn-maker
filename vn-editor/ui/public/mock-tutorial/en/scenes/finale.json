@@ -1,0 +1,61 @@
+{
+  "id": "finale",
+  "title": "Show It Off",
+  "graph_pos": {
+    "x": 960.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "bg_finale",
+      "asset": "assets/images/bg_rooftop.png"
+    },
+    {
+      "type": "show",
+      "id": "show_anna",
+      "character": "anna",
+      "expression": "smile",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "finale_line_1",
+      "speaker": "anna",
+      "text": "Look at what you made! Time to play it like a real game: press 'Play from here'. Task 7: press Play."
+    },
+    {
+      "type": "line",
+      "id": "finale_line_2",
+      "speaker": "anna",
+      "text": "Play a few lines and see how your changes feel in the exported player."
+    },
+    {
+      "type": "line",
+      "id": "finale_line_3",
+      "speaker": "anna",
+      "text": "When you're happy, open Export, choose Web and export. Task 8: export a web build!"
+    },
+    {
+      "type": "line",
+      "id": "finale_line_4",
+      "speaker": "anna",
+      "text": "That's all eight tasks — congratulations! Keep experimenting, or open the full demo for more ideas."
+    },
+    {
+      "type": "line",
+      "id": "finale_line_5",
+      "speaker": "anna",
+      "text": "You can also reset the tutorial from the Help panel to start over with a clean project."
+    },
+    {
+      "type": "line",
+      "id": "finale_line_6",
+      "speaker": "anna",
+      "text": "I knew you could make your first visual novel! See you on the next page."
+    }
+  ],
+  "exit": {
+    "type": "end"
+  }
+}

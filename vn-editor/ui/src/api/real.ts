@@ -13,6 +13,7 @@ import type {
   StyleImportResult,
 } from "./types";
 import { localizeStyleError } from "./style";
+import { localizeTutorialError } from "./tutorial";
 import { assetFingerprints, assetsChanged } from "./asset-fingerprint";
 
 const args = (value: object) => value as Record<string, unknown>;
@@ -149,4 +150,33 @@ export const tauriApi: EditorApi = {
     }
   },
   bundledStylePresets: () => invoke("bundled_style_presets"),
+  tutorialInfo: (locale?: string) => invoke("tutorial_info", { locale: locale ?? null }),
+  async tutorialStart(locale?: string) {
+    try {
+      return await invoke("tutorial_start", { locale: locale ?? null });
+    } catch (error) {
+      throw localizeTutorialError(error);
+    }
+  },
+  async tutorialReset(locale?: string) {
+    try {
+      return await invoke("tutorial_reset", { locale: locale ?? null });
+    } catch (error) {
+      throw localizeTutorialError(error);
+    }
+  },
+  async tutorialSetProgress(completed, style_floor) {
+    try {
+      await invoke("tutorial_set_progress", { completed, style_floor });
+    } catch (error) {
+      throw localizeTutorialError(error);
+    }
+  },
+  async exampleOpen() {
+    try {
+      return await invoke("example_open");
+    } catch (error) {
+      throw localizeTutorialError(error);
+    }
+  },
 };
