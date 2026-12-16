@@ -2,7 +2,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
-import { HelpMenu } from "../tutorial/TutorialUI";
+import { HelpMenu } from "../components/TutorialUI";
 import { useEditor } from "../store";
 
 const RESOLUTIONS = [

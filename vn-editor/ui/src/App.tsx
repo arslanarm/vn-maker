@@ -5,7 +5,7 @@ import { invalidateAllPreviews } from "./assets/preview";
 import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
-import { TutorialController, TutorialResetDialog } from "./tutorial/TutorialUI";
+import { TutorialController, TutorialResetDialog } from "./components/TutorialUI";
 import { ControlsSheet } from "./v2/ControlsSheet";
 
 function AppInner() {

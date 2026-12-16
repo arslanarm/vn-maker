@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
-import { HelpMenu, TutorialPanel } from "../tutorial/TutorialUI";
+import { HelpMenu, TutorialPanel } from "../components/TutorialUI";
 import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
