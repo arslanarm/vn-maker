@@ -389,7 +389,21 @@ export function ScreensContentScreen() {
   });
 
   return (
-    <div className="screens-content">
+    <div
+      className="screens-content"
+      onFocusCapture={(event) => {
+        const node = (event.target as HTMLElement).closest<HTMLElement>("[data-screens-field]");
+        const path = node?.dataset.screensField;
+        if (path) {
+          window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: { kind: "screens", path } }));
+        }
+      }}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget as HTMLElement | null;
+        if (next && event.currentTarget.contains(next)) return;
+        window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: null }));
+      }}
+    >
       <div className="panel">
         <h2>{t("screens.title")}</h2>
         <p className="muted">{t("screens.hint")}</p>

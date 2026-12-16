@@ -3,6 +3,7 @@ import type { Theme } from "../api/types";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
+import { VisualEditOverlay, VisualEditToggle } from "../visual/VisualEditOverlay";
 import {
   PREVIEW_GAME_STATES,
   SUPPORTED_GAME_STATES,
@@ -34,6 +35,8 @@ export function ScreenPreview({
 }) {
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
+  const visualEditMode = useEditor((state) => state.visualEditMode);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -65,7 +68,7 @@ export function ScreenPreview({
           const sep = info.url.includes("?") ? "&" : "?";
           setReady(false);
           setMock(Boolean(info.mock));
-          setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0`);
+          setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0&visual_edit=1`);
           setError(null);
         } catch (err) {
           if (!cancelled) setError(err);
@@ -93,6 +96,7 @@ export function ScreenPreview({
   return (
     <section className="panel theme-preview" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+        <VisualEditToggle />
         <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
           {PREVIEW_SCREENS.map((id) => (
             <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>
@@ -119,6 +123,7 @@ export function ScreenPreview({
       <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", position: "relative", background: "#000", borderRadius: 6 }}>
         {url && (
           <iframe
+            ref={frameRef}
             title="player-preview"
             src={url}
             data-preview-screen={screen}
@@ -128,6 +133,14 @@ export function ScreenPreview({
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
         )}
+        <VisualEditOverlay
+          key={`${screen}:${gameState}`}
+          active={visualEditMode}
+          iframeRef={frameRef}
+          frameVersion={`${screen}:${gameState}:${url}`}
+          screen={screen}
+          state={screen === "game" ? gameState : screen}
+        />
       </div>
       <div className="muted" style={{ fontSize: 11 }}>{width}×{height}</div>
     </section>
