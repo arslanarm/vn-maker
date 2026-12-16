@@ -7,7 +7,7 @@ import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
 import { useEditor } from "../store";
 import { uniqueSlug } from "../project/slug";
-import { expressionReferences } from "../project/references";
+import { expressionReferences, formatExpressionReference } from "../project/references";
 
 function characterReferences(project: import("../gen/Project").Project, id: string): string[] {
   const refs: string[] = [];
@@ -132,9 +132,7 @@ export function CharactersScreen() {
   }
 
   function askRemoveExpression(id: string, name: string) {
-    const refs = expressionReferences(project, id, name).map((ref) =>
-      t("characters.reference", { scene: ref.scene, step: ref.step, type: ref.type }),
-    );
+    const refs = expressionReferences(project, id, name).map(formatExpressionReference);
     setPendingExpression({ id, name, refs });
   }
 

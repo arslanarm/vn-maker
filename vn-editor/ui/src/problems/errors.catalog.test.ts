@@ -9,12 +9,7 @@ import {
   targetActionLabel,
   type PlainLocale,
 } from "./present";
-import {
-  app_error_manifest,
-  initSync,
-  issue_code_manifest,
-  none_target_exceptions,
-} from "../wasm/vn_core_wasm.js";
+import { initSync, issue_code_manifest } from "../wasm/vn_core_wasm.js";
 import type { Issue } from "../gen/Issue";
 import type { FixTarget } from "../gen/FixTarget";
 import type { FixTargetKind } from "../gen/FixTargetKind";
@@ -26,14 +21,18 @@ initSync({
 
 interface ManifestEntry {
   code: string;
-  kind: string;
+  kind?: string | null;
   reason?: string | null;
   target_kind: FixTargetKind;
 }
 
-const manifest = JSON.parse(issue_code_manifest()) as ManifestEntry[];
-const appManifest = JSON.parse(app_error_manifest()) as Array<{ code: string }>;
-const noneExceptions = JSON.parse(none_target_exceptions()) as Array<[string, string]>;
+const fullManifest = JSON.parse(issue_code_manifest()) as ManifestEntry[];
+const manifest = fullManifest.filter(
+  (entry): entry is ManifestEntry & { kind: string } => typeof entry.kind === "string",
+);
+const appManifest = fullManifest
+  .filter((entry) => !entry.kind)
+  .map((entry) => ({ code: entry.code, target_kind: entry.target_kind }));
 const kinds: FixTargetKind[] = [
   "story_field",
   "story_scene",
@@ -69,6 +68,8 @@ const sampleValues: Record<string, string> = {
   zoom: "2",
   detail: "sample",
   frames: "7 frames",
+  name: "cover.png",
+  kind_text: "an audio file",
 };
 
 function placeholders(text: string): string[] {
@@ -173,67 +174,57 @@ describe("plain error catalog coverage", () => {
     expect(TARGET_ACTIONS.none.handler).toBe("ignoreTarget");
   });
 
-  it("presents export/preview app errors with plain counts, actions and raw details", () => {
-    const validation = presentError(
-      {
-        code: "export.validation",
-        params: { count: "2" },
-        target: { kind: "theme_field", path: "screen.base_width" },
-        raw: "theme has 2 blocking problem(s): raw path",
-      },
+  it("presents P4 export/preview app errors with plain counts and actions", () => {
+    const en = presentError(
+      { code: "export.validation", params: { count: "2" }, raw: "raw backend" },
       "en",
     );
-    expect(validation.message).toContain("2 problems");
-    expect(validation.action?.label).toBe("Open Problems");
-    expect(validation.details.raw).toContain("raw path");
-    expect(validation.message).not.toContain("raw path");
+    expect(en.message).toContain("2 problems");
+    expect(en.action?.label).toBe("Open Problems");
+    expect(en.details.raw).toBe("raw backend");
 
-    const ru = presentError(
-      {
-        code: "export.validation",
-        params: { count: "2" },
-        target: { kind: "theme_field", path: "screen.base_width" },
-      },
-      "ru",
-    );
-    expect(ru.message).toContain("2 проблемы");
     expect(
-      presentError(
-        { code: "export.validation", params: { count: "1" }, target: { kind: "theme_field", path: "x" } },
-        "ru",
-      ).message,
+      presentError({ code: "export.validation", params: { count: "1" } }, "ru").message,
     ).toContain("1 проблему");
-    expect(ru.action?.label).toContain("Проблемы");
 
-    const outdated = presentError(
+    const build = presentError(
       {
         code: "export.outdated_template",
         target: { kind: "export_target", target: "linux", action: "build_templates" },
-        raw: "supports format v7, project v8",
+        details: "supports format v7, project v8",
       },
       "en",
     );
-    expect(outdated.action?.label).toBe("Build templates");
-    expect(outdated.details.raw).toContain("format v7");
-    expect(outdated.message).not.toContain("format v7");
+    expect(build.action?.label).toBe("Build templates");
+    expect(build.details.raw).toContain("format v7");
 
-    const release = presentError(
-      { code: "export.outdated_template", target: { kind: "export_target", target: "web", action: "reinstall" } },
-      "ru",
-    );
-    expect(release.action?.label).toContain("Переустановить");
-
-    const preview = presentError(
+    const reinstall = presentError(
       {
-        code: "preview.start",
-        target: { kind: "project_field", field: "start_scene" },
-        raw: "unknown scene `start`",
+        code: "export.outdated_template",
+        target: { kind: "export_target", target: "web", action: "reinstall" },
       },
       "ru",
     );
-    expect(preview.action?.label).toContain("Стартовая сцена");
-    expect(preview.message).toContain("стартовая сцена");
-    expect(preview.message).not.toContain("unknown scene");
+    expect(reinstall.action?.label).toContain("Переустановить");
+
+    const start = presentError(
+      {
+        code: "preview.start",
+        target: { kind: "project_field", field: "start_scene" },
+        details: "unknown scene `start`",
+      },
+      "ru",
+    );
+    expect(start.action?.label).toContain("Стартовая сцена");
+    expect(start.message).toContain("стартовая сцена");
+
+    for (const [code, enText, ruText] of [
+      ["export.busy", "already running", "уже выполняется"],
+      ["export.none_yet", "No export has run", "Экспорт ещё не выполнялся"],
+    ] as const) {
+      expect(presentError({ code }, "en").message).toContain(enText);
+      expect(presentError({ code }, "ru").message).toContain(ruText);
+    }
   });
 
   it("formats Russian frame counts with proper plurals for 1/2/5/21", () => {
@@ -318,36 +309,67 @@ describe("plain error catalog coverage", () => {
     expect(presentIssue(future, "ru").message).toBe("Недопустимое значение темы. Проверьте выделенную настройку.");
   });
 
-  it("registers every non-issue AppError code in the manifest and keeps en/ru parity", () => {
-    expect(appManifest.map((entry) => entry.code).sort()).toEqual(
-      Object.keys(APP_ERROR_MESSAGES).sort(),
+  it("names the character in character placement messages", () => {
+    const placement = (fixtureIssues as unknown as Issue[]).find(
+      (issue) => issue.kind === "character_placement",
     );
-    for (const [code, template] of Object.entries(APP_ERROR_MESSAGES)) {
-      expect(template.en.trim().length, code).toBeGreaterThan(0);
-      expect(template.ru.trim().length, code).toBeGreaterThan(0);
-      expect(placeholders(template.en), code).toEqual(placeholders(template.ru));
-      const sampleParams: Record<string, string> = { count: "2", problems: "2 problems" };
-      for (const key of placeholders(template.en)) {
-        sampleParams[key] ??= sampleValues[key] ?? "sample";
-      }
+    expect(placement).toBeDefined();
+    for (const locale of ["en", "ru"] as const) {
+      expect(presentIssue(placement!, locale).message).toContain("Anna");
+    }
+  });
+
+  it("presents non-issue AppErrors and keeps en/ru parity in the error catalog", () => {
+    expect(Object.keys(APP_ERROR_MESSAGES).sort()).toEqual(
+      appManifest.map((entry) => entry.code).sort(),
+    );
+    for (const entry of appManifest) {
+      const template = APP_ERROR_MESSAGES[entry.code];
+      expect(template, entry.code).toBeDefined();
+      expect(template.en.trim().length, entry.code).toBeGreaterThan(0);
+      expect(template.ru.trim().length, entry.code).toBeGreaterThan(0);
+      expect(placeholders(template.en), entry.code).toEqual(placeholders(template.ru));
       for (const locale of ["en", "ru"] as const) {
-        const presented = presentError({ code, params: sampleParams }, locale);
-        forbiddenCheck(presented.message, {
-          severity: "error",
-          kind: "missing_asset",
-          scene: null,
-          step: null,
-          field: "unused",
-          message: "",
-          params: {},
-          target: { kind: "none", reason: "global" },
-        }, code);
+        const text = locale === "ru" ? template.ru : template.en;
+        const params: Record<string, string> = {};
+        for (const key of placeholders(text)) params[key] = sampleValues[key] ?? "sample";
+        if (entry.code === "asset.import.not_kind") {
+          params.name = "cover.png";
+          params.kind = "audio";
+        }
+        const target = sampleTarget(entry.target_kind);
+        const presented = presentError(
+          { code: entry.code, message: "raw backend message", params, target },
+          locale,
+        );
+        expect(presented.message.trim().length, `${entry.code} ${locale}`).toBeGreaterThan(0);
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain("undefined");
+        expect(presented.message, `${entry.code} ${locale}`).not.toMatch(/\{[a-zA-Z_]\w*\}/);
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain("“”");
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain("«»");
+        expect(presented.message, `${entry.code} ${locale}`).not.toContain('""');
+        expect(presented.message, `${entry.code} ${locale}`).not.toMatch(/ {2,}/);
+        expect(presented.message, `${entry.code} ${locale}`).not.toMatch(
+          /\/tmp\/|assets\/|theme\.json|screens\.json|project\.json|serde|os error|pid \d/i,
+        );
+        if (entry.code === "export.validation") {
+          expect(presented.action?.label, entry.code).toBe(
+            locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
+          );
+        } else if (entry.target_kind === "none") {
+          expect(presented.action, entry.code).toBeUndefined();
+        } else {
+          expect(presented.action?.label, entry.code).toBe(targetActionLabel(target, locale));
+        }
+        expect(presented.details.raw).toBe("raw backend message");
       }
     }
-    for (const [code, reason] of noneExceptions) {
-      expect(manifest.some((entry) => entry.code === code), code).toBe(true);
-      expect(reason.trim().length, code).toBeGreaterThan(0);
-    }
+    expect(presentError({ code: "asset.import.not_kind", params: { name: "cover.png", kind: "audio" } }, "en").message)
+      .toBe("“cover.png” isn’t an audio file. Choose another file.");
+    expect(presentError({ code: "asset.import.not_kind", params: { name: "cover.png", kind: "audio" } }, "ru").message)
+      .toBe("«cover.png» не является аудиофайлом. Выберите другой файл.");
+    expect(presentError({ code: "recovery.other_window", params: { pid: "4321" } }, "en").message)
+      .not.toContain("4321");
     const exportError = presentError(
       {
         code: "export.outdated_template",

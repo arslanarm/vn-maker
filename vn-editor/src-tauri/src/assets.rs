@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use vn_core::{Project, Step};
+use vn_core::{AppError, FixTarget, Project, Step};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AssetSource {
@@ -55,7 +55,7 @@ pub struct AnimationImportResult {
 pub struct ImportReport {
     pub imported: Vec<String>,
     pub skipped: Vec<String>,
-    pub errors: Vec<String>,
+    pub errors: Vec<AppError>,
     /// Number of licence files merged into `assets/fonts/<stem>_LICENSE.txt`.
     #[serde(default)]
     pub licences: usize,
@@ -71,6 +71,67 @@ pub struct DeleteReport {
 pub struct RenameReport {
     pub asset: String,
     pub references: Vec<String>,
+}
+
+fn app_error(code: &str, raw: impl Into<String>, target: FixTarget) -> AppError {
+    let raw = raw.into();
+    AppError::new(code, raw.clone())
+        .with_target(target)
+        .with_details(raw)
+}
+
+fn classify_import_error(raw: String) -> AppError {
+    let lower = raw.to_lowercase();
+    let none = FixTarget::none("global");
+    let code = if lower.contains("symlink")
+        || lower.contains("safe asset path")
+        || lower.contains("bare file name")
+        || lower.contains("outside the project")
+        || lower.contains("unsafe")
+    {
+        "asset.import.unsafe_path"
+    } else if lower.contains("cannot read")
+        || lower.contains("not a file")
+        || lower.contains("no file name")
+    {
+        "asset.import.source_unreadable"
+    } else if lower.contains("cannot write")
+        || lower.contains("cannot create")
+        || lower.contains("cannot inspect")
+        || lower.contains("not a folder")
+    {
+        return app_error("io.write", raw, FixTarget::ProjectFolder);
+    } else {
+        "asset.import.failed"
+    };
+    app_error(code, raw, none)
+}
+
+fn asset_target_error(code: &str, raw: String, asset: &str) -> AppError {
+    app_error(code, raw, FixTarget::asset(asset))
+}
+
+fn classify_asset_target_error(raw: String, asset: &str, base_code: &str) -> AppError {
+    let lower = raw.to_lowercase();
+    let code = if lower.contains("symlink")
+        || lower.contains("safe asset path")
+        || lower.contains("outside")
+        || lower.contains("unsafe")
+    {
+        match base_code {
+            "asset.rename" => "asset.rename.unsafe_path",
+            "asset.delete" => "asset.delete.unsafe_path",
+            _ => "asset.import.unsafe_path",
+        }
+    } else {
+        match base_code {
+            "asset.rename" => "asset.rename.invalid_name",
+            "asset.delete" => "asset.delete.failed",
+            "asset.read" => "asset.read.failed",
+            _ => "asset.import.failed",
+        }
+    };
+    asset_target_error(code, raw, asset)
 }
 
 fn extension(path: &str) -> String {
@@ -363,19 +424,24 @@ fn source_bytes(source: &AssetSource) -> Result<(String, Vec<u8>), String> {
     }
 }
 
-pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<ImportReport, String> {
-    let root = canonical_root(root)?;
+pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<ImportReport, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
     let root = root.as_path();
     let folder = folder_for(kind);
     let mut report = ImportReport::default();
     if sources.is_empty() {
-        return Err("Choose at least one file to import.".into());
+        return Err(app_error(
+            "asset.import.empty",
+            "Choose at least one file to import.",
+            FixTarget::none("global"),
+        ));
     }
 
     let mut fonts = Vec::new();
     let mut licences = Vec::new();
     for source in sources {
-        let (name, bytes) = source_bytes(source)?;
+        let (name, bytes) = source_bytes(source).map_err(classify_import_error)?;
         if kind == "font" {
             let ext = extension(&name);
             if ["ttf", "otf"].contains(&ext.as_str()) {
@@ -383,36 +449,57 @@ pub fn import(root: &Path, kind: &str, sources: &[AssetSource]) -> Result<Import
             } else if ["txt", "md"].contains(&ext.as_str()) {
                 licences.push((name, bytes));
             } else {
-                report
-                    .errors
-                    .push(format!("`{name}` is not a font or licence file"));
+                let raw = format!("`{name}` is not a font or licence file");
+                report.errors.push(
+                    app_error(
+                        "asset.import.not_font_or_licence",
+                        raw,
+                        FixTarget::none("global"),
+                    )
+                    .with_param("name", &name),
+                );
             }
         } else if !kind_accepts(kind, &name) {
-            report.errors.push(format!("`{name}` is not a {kind} file"));
+            let raw = format!("`{name}` is not a {kind} file");
+            report.errors.push(
+                app_error("asset.import.not_kind", raw, FixTarget::none("global"))
+                    .with_param("name", &name)
+                    .with_param("kind", kind),
+            );
         } else {
             match write_one(root, folder, &name, &bytes, &mut report) {
                 Ok(_) => {}
-                Err(error) => report.errors.push(error),
+                Err(error) => report.errors.push(classify_import_error(error)),
             }
         }
     }
 
     if kind == "font" {
         if fonts.is_empty() {
-            return Err("A font import needs a .ttf/.otf file.".into());
+            return Err(app_error(
+                "asset.import.font_required",
+                "A font import needs a .ttf/.otf file.",
+                FixTarget::none("global"),
+            ));
         }
         if licences.is_empty() {
-            return Err("A font import needs its licence file (.txt/.md).".into());
+            let name = fonts[0].0.clone();
+            return Err(app_error(
+                "asset.import.licence_required",
+                format!("A font import needs its licence file (.txt/.md) for `{name}`."),
+                FixTarget::none("global"),
+            )
+            .with_param("name", name));
         }
         report.licences = licences.len();
         for (name, bytes) in fonts {
             let stem = safe_stem(&name);
             if let Err(error) = write_licences(root, &stem, &licences) {
-                report.errors.push(error);
+                report.errors.push(classify_import_error(error));
                 continue;
             }
             if let Err(error) = write_one(root, folder, &name, &bytes, &mut report) {
-                report.errors.push(error);
+                report.errors.push(classify_import_error(error));
             }
         }
     }
@@ -440,26 +527,33 @@ pub struct AnimationInfo {
 }
 
 /// Read an animation sidecar and resolve its source frames + dimensions.
-pub fn animation_info(root: &Path, asset: &str) -> Result<AnimationInfo, String> {
-    let root = canonical_root(root)?;
+pub fn animation_info(root: &Path, asset: &str) -> Result<AnimationInfo, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
     let root = root.as_path();
-    let path = safe_existing_file(root, asset)?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read `{asset}`: {e}"))?;
-    let sidecar = vn_core::animation::parse_sidecar(asset, &text).map_err(|e| e.to_string())?;
+    let read_err = |raw: String| classify_asset_target_error(raw, asset, "asset.read");
+    let invalid = |raw: String| asset_target_error("asset.delete.failed", raw, asset);
+    let path = safe_existing_file(root, asset).map_err(read_err)?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| read_err(format!("cannot read `{asset}`: {e}")))?;
+    let sidecar =
+        vn_core::animation::parse_sidecar(asset, &text).map_err(|e| invalid(e.to_string()))?;
     let (frames, width, height, frame_count) = match &sidecar.source {
         vn_core::animation::AnimationSource::File { path: source } => {
-            let source_path = safe_existing_file(root, source)?;
-            let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
-            let (w, h, count) = vn_export::animation_info(source, &bytes)?;
+            let source_path = safe_existing_file(root, source).map_err(read_err)?;
+            let bytes = std::fs::read(&source_path)
+                .map_err(|e| read_err(format!("cannot read `{source}`: {e}")))?;
+            let (w, h, count) = vn_export::animation_info(source, &bytes).map_err(invalid)?;
             (vec![source.clone()], w, h, count)
         }
         vn_core::animation::AnimationSource::Sequence { frames, .. } => {
             let mut width = 0;
             let mut height = 0;
             for frame in frames {
-                let frame_path = safe_existing_file(root, frame)?;
-                let bytes = std::fs::read(&frame_path).map_err(|e| e.to_string())?;
-                let (w, h) = image_dims(&bytes)?;
+                let frame_path = safe_existing_file(root, frame).map_err(read_err)?;
+                let bytes = std::fs::read(&frame_path)
+                    .map_err(|e| read_err(format!("cannot read `{frame}`: {e}")))?;
+                let (w, h) = image_dims(&bytes).map_err(invalid)?;
                 if width == 0 {
                     width = w;
                     height = h;
@@ -470,7 +564,8 @@ pub fn animation_info(root: &Path, asset: &str) -> Result<AnimationInfo, String>
     };
     Ok(AnimationInfo {
         asset: asset.to_string(),
-        source: serde_json::to_value(&sidecar.source).map_err(|e| e.to_string())?,
+        source: serde_json::to_value(&sidecar.source)
+            .map_err(|e| asset_target_error("asset.delete.failed", e.to_string(), asset))?,
         fps: sidecar.fps,
         delays_ms: sidecar.delays_ms,
         mode: sidecar.mode.to_string(),
@@ -504,30 +599,48 @@ fn write_bytes_exact(path: &std::path::Path, bytes: &[u8]) -> Result<(), String>
 pub fn import_animation(
     root: &Path,
     req: &AnimationImportRequest,
-) -> Result<AnimationImportResult, String> {
-    let root = canonical_root(root)?;
+) -> Result<AnimationImportResult, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
     let root = root.as_path();
+    let none = || FixTarget::none("global");
     let name = req.name.trim();
     if !bare_name(name) || name.contains('.') {
-        return Err("Animation name must be a bare name without dots or folders.".into());
+        return Err(app_error(
+            "asset.import.invalid_name",
+            "Animation name must be a bare name without dots or folders.",
+            none(),
+        ));
     }
     if !["file", "sequence"].contains(&req.kind.as_str()) {
-        return Err(format!("Unknown animation import kind `{}`.", req.kind));
+        return Err(app_error(
+            "asset.import.invalid_animation",
+            format!("Unknown animation import kind `{}`.", req.kind),
+            none(),
+        ));
     }
     if req.sources.is_empty() {
-        return Err("Choose an animation file or frame sequence.".into());
+        return Err(app_error(
+            "asset.import.empty",
+            "Choose an animation file or frame sequence.",
+            none(),
+        ));
     }
     let asset = format!("assets/images/{name}.anim.json");
     if root.join(&asset).exists() || root.join(format!("assets/images/{name}")).exists() {
-        return Err(format!("Animation `{name}` already exists."));
+        let raw = format!("Animation `{name}` already exists.");
+        return Err(
+            app_error("asset.import.exists", raw, FixTarget::asset(&asset))
+                .with_param("name", format!("{name}.anim.json")),
+        );
     }
     let mut decoded_sources: Vec<(String, Vec<u8>)> = Vec::new();
     for source in &req.sources {
-        decoded_sources.push(source_bytes(source)?);
+        decoded_sources.push(source_bytes(source).map_err(classify_import_error)?);
     }
     let mut written_files: Vec<std::path::PathBuf> = Vec::new();
     let mut written_dirs: Vec<std::path::PathBuf> = Vec::new();
-    let result = (|| -> Result<AnimationImportResult, String> {
+    let result = (|| -> Result<AnimationImportResult, AppError> {
         let (
             source_json,
             _logical_sources,
@@ -539,23 +652,36 @@ pub fn import_animation(
             bytes_by_path,
         ) = if req.kind == "file" {
             if decoded_sources.len() != 1 {
-                return Err("An animated file import needs exactly one file.".into());
+                return Err(app_error(
+                    "asset.import.too_many_files",
+                    "An animated file import needs exactly one file.",
+                    none(),
+                ));
             }
             let (filename, bytes) = &decoded_sources[0];
             let ext = extension(filename);
             if !["gif", "png", "apng", "webp"].contains(&ext.as_str()) {
-                return Err(format!(
+                let raw = format!(
                         "`{filename}` is not a GIF/APNG/WebP animation or PNG/WebP sequence frame (video is not supported)."
-                    ));
+                    );
+                return Err(app_error("asset.import.unsupported_source", raw, none())
+                    .with_param("name", filename));
             }
-            let (w, h, count) = vn_export::animation_info(filename, bytes)?;
-            let dir = safe_dir(root, "assets/images")?;
+            let (w, h, count) = vn_export::animation_info(filename, bytes)
+                .map_err(|raw| app_error("asset.import.invalid_animation", raw, none()))?;
+            let dir = safe_dir(root, "assets/images").map_err(classify_import_error)?;
             let stored = format!("{name}.{ext}");
             let stored_path = dir.join(&stored);
             if stored_path.exists() {
-                return Err(format!("`assets/images/{stored}` already exists."));
+                let raw = format!("`assets/images/{stored}` already exists.");
+                return Err(app_error(
+                    "asset.import.exists",
+                    raw,
+                    FixTarget::asset(format!("assets/images/{stored}")),
+                )
+                .with_param("name", &stored));
             }
-            write_bytes_exact(&stored_path, bytes)?;
+            write_bytes_exact(&stored_path, bytes).map_err(classify_import_error)?;
             written_files.push(stored_path);
             let source_path = format!("assets/images/{stored}");
             let dims = vec![(w, h)];
@@ -571,7 +697,7 @@ pub fn import_animation(
             )
         } else {
             let folder = format!("assets/images/{name}");
-            let dir = safe_dir(root, &folder)?;
+            let dir = safe_dir(root, &folder).map_err(classify_import_error)?;
             written_dirs.push(dir.clone());
             let mut frames = Vec::new();
             let mut bytes_by_path = Vec::new();
@@ -580,30 +706,42 @@ pub fn import_animation(
             for (index, (filename, bytes)) in decoded_sources.iter().enumerate() {
                 let ext = extension(filename);
                 if !["png", "webp"].contains(&ext.as_str()) {
-                    return Err(format!(
+                    let raw = format!(
                         "Frame `{filename}` must be a PNG or WebP image (video is not supported)."
-                    ));
+                    );
+                    return Err(app_error("asset.import.bad_frame", raw, none())
+                        .with_param("name", filename));
                 }
-                let (w, h) = image_dims(bytes)?;
+                let (w, h) = image_dims(bytes).map_err(|raw| {
+                    app_error("asset.import.bad_frame", raw, none()).with_param("name", filename)
+                })?;
                 if let Some((ew, eh)) = expected {
                     if (ew, eh) != (w, h) {
-                        return Err(format!(
+                        let raw = format!(
                                 "Frame `{filename}` is {w}×{h}; all frames must be the same size ({ew}×{eh})."
-                            ));
+                            );
+                        return Err(app_error("asset.import.mixed_frames", raw, none())
+                            .with_param("name", filename));
                     }
                 } else {
                     expected = Some((w, h));
                 }
                 let stored = format!("{:04}.{}", index + 1, ext);
                 let path = dir.join(&stored);
-                write_bytes_exact(&path, bytes)?;
+                write_bytes_exact(&path, bytes).map_err(classify_import_error)?;
                 written_files.push(path);
                 let relative = format!("{folder}/{stored}");
                 frames.push(relative.clone());
                 bytes_by_path.push((relative, bytes.clone()));
                 dims.push((w, h));
             }
-            let (w, h) = expected.ok_or_else(|| "Frame sequence is empty.".to_string())?;
+            let (w, h) = expected.ok_or_else(|| {
+                app_error(
+                    "asset.import.invalid_animation",
+                    "Frame sequence is empty.",
+                    none(),
+                )
+            })?;
             let fps = req.fps.unwrap_or(vn_core::animation::DEFAULT_FPS);
             (
                 serde_json::json!({"kind": "sequence", "frames": frames, "fps": fps}),
@@ -639,17 +777,21 @@ pub fn import_animation(
         let text = format!(
             "{}\n",
             serde_json::to_string_pretty(&serde_json::Value::Object(sidecar))
-                .map_err(|e| e.to_string())?
+                .map_err(|e| app_error("asset.import.failed", e.to_string(), none()))?
         );
         std::fs::write(root.join(&asset), &text)
-            .map_err(|e| format!("cannot write `{asset}`: {e}"))?;
+            .map_err(|e| classify_import_error(format!("cannot write `{asset}`: {e}")))?;
         written_files.push(root.join(&asset));
         let issues = vn_core::animation::validate_animation_with_dims(&asset, &text, Some(&dims));
         if let Some(error) = issues
             .iter()
             .find(|i| i.severity == vn_core::validate::Severity::Error)
         {
-            return Err(error.message.clone());
+            return Err(app_error(
+                "asset.import.invalid_animation",
+                error.message.clone(),
+                none(),
+            ));
         }
         let mut issues = issues;
         if req.kind == "file" {
@@ -755,25 +897,31 @@ pub fn animation_frame_png(
     root: &Path,
     asset: &str,
     frame: Option<u32>,
-) -> Result<Vec<u8>, String> {
-    let root = canonical_root(root)?;
+) -> Result<Vec<u8>, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
     let root = root.as_path();
-    let path = safe_existing_file(root, asset)?;
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let sidecar = vn_core::animation::parse_sidecar(asset, &text).map_err(|e| e.to_string())?;
+    let read_err = |raw: String| classify_asset_target_error(raw, asset, "asset.read");
+    let invalid = |raw: String| asset_target_error("asset.delete.failed", raw, asset);
+    let path = safe_existing_file(root, asset).map_err(read_err)?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| read_err(format!("cannot read `{asset}`: {e}")))?;
+    let sidecar =
+        vn_core::animation::parse_sidecar(asset, &text).map_err(|e| invalid(e.to_string()))?;
     let index = frame.or(sidecar.rest_frame).unwrap_or(0);
     match &sidecar.source {
         vn_core::animation::AnimationSource::File { path: source } => {
-            let source_path = safe_existing_file(root, source)?;
-            let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
-            vn_export::animation_frame_png(source, &bytes, index)
+            let source_path = safe_existing_file(root, source).map_err(read_err)?;
+            let bytes = std::fs::read(&source_path)
+                .map_err(|e| read_err(format!("cannot read `{source}`: {e}")))?;
+            vn_export::animation_frame_png(source, &bytes, index).map_err(invalid)
         }
         vn_core::animation::AnimationSource::Sequence { frames, .. } => {
             let frame_path = frames
                 .get(index as usize)
-                .ok_or("rest_frame is out of range")?;
-            let path = safe_existing_file(root, frame_path)?;
-            std::fs::read(path).map_err(|e| e.to_string())
+                .ok_or_else(|| invalid("rest_frame is out of range".into()))?;
+            let path = safe_existing_file(root, frame_path).map_err(read_err)?;
+            std::fs::read(path).map_err(|e| read_err(format!("cannot read `{frame_path}`: {e}")))
         }
     }
 }
@@ -783,9 +931,11 @@ pub fn delete(
     project: &Project,
     asset: &str,
     force: bool,
-) -> Result<DeleteReport, String> {
-    let root = canonical_root(root)?;
-    let path = safe_existing_file(&root, asset)?;
+) -> Result<DeleteReport, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
+    let err = |raw: String| classify_asset_target_error(raw, asset, "asset.delete");
+    let path = safe_existing_file(&root, asset).map_err(err)?;
     let references = references(project, asset);
     if !references.is_empty() && !force {
         return Ok(DeleteReport {
@@ -795,16 +945,20 @@ pub fn delete(
     }
     let mut references = references;
     if asset.ends_with(".anim.json") {
-        let text =
-            std::fs::read_to_string(&path).map_err(|e| format!("cannot read `{asset}`: {e}"))?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| err(format!("cannot read `{asset}`: {e}")))?;
         let value: serde_json::Value =
-            serde_json::from_str(&text).map_err(|e| format!("cannot parse `{asset}`: {e}"))?;
+            serde_json::from_str(&text).map_err(|e| err(format!("cannot parse `{asset}`: {e}")))?;
         let stem = asset.strip_suffix(".anim.json").unwrap_or(asset);
         let sources = animation_sources_from_text(&text);
         let _ = value;
         for source_path in &sources {
             if !asset_path_ok(source_path) || !source_path.starts_with("assets/images/") {
-                return Err(format!("Animation `{asset}` references an unsafe source path `{source_path}`; refusing to delete."));
+                return Err(asset_target_error(
+                    "asset.delete.unsafe_path",
+                    format!("Animation `{asset}` references an unsafe source path `{source_path}`; refusing to delete."),
+                    asset,
+                ));
             }
         }
         for source_path in &sources {
@@ -823,14 +977,15 @@ pub fn delete(
             }
         }
     }
-    std::fs::remove_file(&path).map_err(|error| format!("cannot delete `{asset}`: {error}"))?;
+    std::fs::remove_file(&path)
+        .map_err(|error| err(format!("cannot delete `{asset}`: {error}")))?;
     Ok(DeleteReport {
         removed: true,
         references,
     })
 }
 
-pub fn rename(
+fn rename_raw(
     root: &Path,
     project: &Project,
     asset: &str,
@@ -972,10 +1127,49 @@ pub fn rename(
 }
 
 /// Read an asset for a UI thumbnail, refusing symlinks and escapes.
-pub fn preview(root: &Path, asset: &str) -> Result<Vec<u8>, String> {
-    let root = canonical_root(root)?;
-    let path = safe_existing_file(&root, asset)?;
-    std::fs::read(path).map_err(|error| format!("cannot read `{asset}`: {error}"))
+pub fn preview(root: &Path, asset: &str) -> Result<Vec<u8>, AppError> {
+    let root =
+        canonical_root(root).map_err(|raw| app_error("io.open", raw, FixTarget::ProjectFolder))?;
+    let path = safe_existing_file(&root, asset)
+        .map_err(|raw| classify_asset_target_error(raw, asset, "asset.read"))?;
+    std::fs::read(path).map_err(|error| {
+        asset_target_error(
+            "asset.read.failed",
+            format!("cannot read `{asset}`: {error}"),
+            asset,
+        )
+    })
+}
+
+pub fn rename(
+    root: &Path,
+    project: &Project,
+    asset: &str,
+    new_name: &str,
+) -> Result<RenameReport, AppError> {
+    rename_raw(root, project, asset, new_name).map_err(|raw| {
+        let lower = raw.to_lowercase();
+        let target = if lower.contains("already exists") {
+            let folder = Path::new(asset)
+                .parent()
+                .and_then(|path| path.to_str())
+                .unwrap_or("");
+            if folder.is_empty() {
+                FixTarget::asset(asset)
+            } else {
+                FixTarget::asset(format!("{folder}/{new_name}"))
+            }
+        } else {
+            FixTarget::asset(asset)
+        };
+        if lower.contains("already exists") {
+            app_error("asset.rename.exists", raw, target).with_param("name", new_name)
+        } else if lower.contains("does not look like") {
+            app_error("asset.rename.not_kind", raw, target).with_param("name", new_name)
+        } else {
+            app_error("asset.rename.invalid_name", raw, target)
+        }
+    })
 }
 
 #[cfg(test)]
@@ -1039,7 +1233,7 @@ mod tests {
     fn font_import_requires_a_licence() {
         let root = root();
         let error = import(&root, "font", &[byte_source("game.otf", b"font")]).unwrap_err();
-        assert!(error.contains("licence"), "{error}");
+        assert!(error.to_string().contains("licence"), "{error}");
         let report = import(
             &root,
             "font",
@@ -1105,7 +1299,7 @@ mod tests {
         assert!(!root.join("assets/images/anna.png").exists());
 
         let bad = delete(&root, &project, "assets/../secret.png", true).unwrap_err();
-        assert!(bad.contains("safe"));
+        assert!(bad.to_string().contains("safe"));
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -1215,7 +1409,10 @@ mod tests {
         let report = import(&root, "image", &[byte_source("x.png", b"x")]).unwrap();
         assert!(report.imported.is_empty());
         assert!(
-            report.errors.iter().any(|error| error.contains("symlink")),
+            report
+                .errors
+                .iter()
+                .any(|error| error.to_string().contains("symlink")),
             "{report:?}"
         );
         assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
@@ -1251,11 +1448,16 @@ mod tests {
         let asset = "assets/images/anna.png";
         assert!(delete(&root, &project, asset, true)
             .unwrap_err()
+            .to_string()
             .contains("symlink"));
         assert!(rename(&root, &project, asset, "b.png")
             .unwrap_err()
+            .to_string()
             .contains("symlink"));
-        assert!(preview(&root, asset).unwrap_err().contains("symlink"));
+        assert!(preview(&root, asset)
+            .unwrap_err()
+            .to_string()
+            .contains("symlink"));
         assert!(outside.join("anna.png").is_file());
 
         std::fs::remove_file(root.join("assets/images")).unwrap();
@@ -1268,6 +1470,7 @@ mod tests {
         .unwrap();
         assert!(preview(&root, "assets/images/link.png")
             .unwrap_err()
+            .to_string()
             .contains("symlink"));
         std::fs::remove_dir_all(root).ok();
         std::fs::remove_dir_all(outside).ok();
@@ -1294,7 +1497,7 @@ mod tests {
             }],
         )
         .unwrap_err();
-        assert!(error.contains("symlink"), "{error}");
+        assert!(error.to_string().contains("symlink"), "{error}");
         std::fs::remove_dir_all(root).ok();
     }
     #[test]
@@ -1486,6 +1689,68 @@ mod tests {
         assert_eq!(info.frames, vec!["assets/images/renamed.gif"]);
         let png = animation_frame_png(&root, "assets/images/renamed.anim.json", None).unwrap();
         assert!(png.starts_with(b"\x89PNG"));
+        std::fs::remove_dir_all(root).ok();
+    }
+    #[test]
+    fn p5_cases_have_stable_codes_params_and_targets() {
+        let root = root();
+        // Wrong asset kind.
+        let report = import(&root, "audio", &[byte_source("cover.png", b"x")]).unwrap();
+        let error = &report.errors[0];
+        assert_eq!(error.code, "asset.import.not_kind");
+        assert_eq!(
+            error.params.get("name").map(String::as_str),
+            Some("cover.png")
+        );
+        assert_eq!(error.params.get("kind").map(String::as_str), Some("audio"));
+        assert!(matches!(
+            error.target.as_deref(),
+            Some(FixTarget::None { .. })
+        ));
+
+        // Missing font licence.
+        let error = import(&root, "font", &[byte_source("game.otf", b"font")]).unwrap_err();
+        assert_eq!(error.code, "asset.import.licence_required");
+        assert_eq!(
+            error.params.get("name").map(String::as_str),
+            Some("game.otf")
+        );
+        assert!(matches!(
+            error.target.as_deref(),
+            Some(FixTarget::None { .. })
+        ));
+
+        // Duplicate asset (rename target exists), same code/text shape as mock.
+        std::fs::write(root.join("assets/images/a.png"), b"a").unwrap();
+        std::fs::write(root.join("assets/images/b.png"), b"b").unwrap();
+        let project = empty_project();
+        let error = rename(&root, &project, "assets/images/a.png", "b.png").unwrap_err();
+        assert_eq!(error.code, "asset.rename.exists");
+        assert_eq!(error.params.get("name").map(String::as_str), Some("b.png"));
+        assert_eq!(
+            error.target.as_deref(),
+            Some(&FixTarget::asset("assets/images/b.png"))
+        );
+
+        // Animation duplicate.
+        let request = AnimationImportRequest {
+            name: "dup".into(),
+            kind: "file".into(),
+            sources: vec![byte_source("frame.png", b"x")],
+            ..Default::default()
+        };
+        assert!(import_animation(&root, &request).is_err());
+        std::fs::write(root.join("assets/images/dup.anim.json"), "{}").unwrap();
+        let error = import_animation(&root, &request).unwrap_err();
+        assert_eq!(error.code, "asset.import.exists");
+        assert_eq!(
+            error.params.get("name").map(String::as_str),
+            Some("dup.anim.json")
+        );
+        assert_eq!(
+            error.target.as_deref(),
+            Some(&FixTarget::asset("assets/images/dup.anim.json"))
+        );
         std::fs::remove_dir_all(root).ok();
     }
 }

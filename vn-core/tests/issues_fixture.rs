@@ -590,24 +590,6 @@ fn fixture_issues() -> Vec<Issue> {
                 | IssueKind::CharacterPlacement
         )
     }));
-    // Insert transitions share the transition patch validator with scenes;
-    // `wait` and `continue_transition` are listed in the insert family but
-    // only scene/choice validation can currently emit them.
-    for reason in ["wait", "continue_transition"] {
-        let mut params = BTreeMap::new();
-        params.insert("reason".to_string(), reason.to_string());
-        issues.push(Issue {
-            severity: Severity::Warning,
-            kind: IssueKind::InsertValue,
-            reason: Some(reason.to_string()),
-            scene: Some("probe".into()),
-            step: Some(0),
-            field: "transition".into(),
-            message: format!("v7 fixture issue `{reason}`"),
-            params,
-            target: FixTarget::story_field("probe", Some(0), None, "transition"),
-        });
-    }
     // Runtime-only codes are produced by the editor, not the validator.
     issues.push(Issue {
         severity: Severity::Error,
@@ -739,11 +721,11 @@ fn every_reason_code_has_fixture() {
         issues.iter().map(|issue| issue.code()).collect();
     let family_kinds: Vec<IssueKind> = vn_core::ISSUE_CODE_MANIFEST
         .iter()
-        .filter(|entry| entry.reason.is_some())
-        .map(|entry| entry.kind)
+        .filter_map(|entry| entry.kind.filter(|_| entry.reason.is_some()))
         .collect();
     for entry in vn_core::ISSUE_CODE_MANIFEST {
-        if entry.reason.is_none() && family_kinds.contains(&entry.kind) {
+        let Some(kind) = entry.kind else { continue };
+        if entry.reason.is_none() && family_kinds.contains(&kind) {
             continue;
         }
         assert!(

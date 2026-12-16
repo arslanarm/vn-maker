@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { previewErrorInfo } from "../errors";
+import { errorPresentation, previewErrorInfo } from "../errors";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
-import { presentError, toAppError, type AppError } from "../problems/present";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
 
@@ -29,9 +28,7 @@ export function PreviewErrorNotice({
   const setTab = useEditor((state) => state.setTab);
   const hasSnapshot = useEditor((state) => state.snapshot !== null);
   const info = previewErrorInfo(error);
-  const app = toAppError(error);
-  const structured = app.code !== "app.unknown" && app.code !== "validation" && app.code.includes(".");
-  const presented = structured ? presentError(app, locale) : null;
+  const presented = errorPresentation(error);
   const showProblems = hasSnapshot && (info.openProblems || forceProblems);
   const text = presented
     ? presented.message

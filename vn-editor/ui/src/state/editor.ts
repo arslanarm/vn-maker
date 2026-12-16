@@ -1,6 +1,5 @@
 import { create } from "zustand";
-import { errorMessage, previewErrorInfo, type PreviewErrorSource } from "../errors";
-import { toAppError } from "../problems/present";
+import { errorMessage, errorPresentation, previewErrorInfo, type PreviewErrorSource } from "../errors";
 import {
   isValidVariableId,
   variableDefault,
@@ -100,7 +99,7 @@ export interface EditorState {
   /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
   editingBlocked: boolean;
   error: string | null;
-  errorTarget: import("../gen/FixTarget").FixTarget | null;
+  errorAction: string | null;
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
   notice: string | null;
@@ -252,6 +251,14 @@ function clampSceneId(project: Project, current: string | null): string | null {
   return Object.keys(project.scenes)[0] ?? null;
 }
 
+function apiErrorFields(error: unknown): { error: string; errorAction: string | null } {
+  const presented = errorPresentation(error);
+  return {
+    error: presented?.message ?? errorMessage(error),
+    errorAction: presented?.action?.label ?? null,
+  };
+}
+
 export function createEditorStore(api: EditorApi) {
   return create<EditorState>((set, get) => {
     const history = new History();
@@ -290,7 +297,6 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         notice: null,
         error: null,
-        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
         ...extra,
@@ -319,7 +325,6 @@ export function createEditorStore(api: EditorApi) {
         historyRevision: get().historyRevision + 1,
         notice: null,
         error: null,
-        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -381,11 +386,7 @@ export function createEditorStore(api: EditorApi) {
           recoveryNeedsEditAfterFailure = true;
           if (!recoveryNoticeShown) {
             recoveryNoticeShown = true;
-            const code = (error as { code?: string } | null)?.code;
-            set({
-              notice:
-                code === "too_large" ? t("recovery.tooLarge") : t("recovery.writeFailed"),
-            });
+            set({ notice: errorMessage(error) });
           }
         }
       })();
@@ -517,7 +518,7 @@ export function createEditorStore(api: EditorApi) {
         await api.tutorialSetProgress(completed, floor);
         if (info) set({ tutorialInfo: { ...info, completed, style_floor: floor } });
       } catch (error) {
-        set({ error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+        set({ ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     };
     return {
@@ -537,7 +538,7 @@ export function createEditorStore(api: EditorApi) {
     saving: false,
     editingBlocked: false,
     error: null,
-    errorTarget: null,
+    errorAction: null,
     errorProblems: false,
     errorPreviewSource: null,
     notice: null,
@@ -566,7 +567,7 @@ export function createEditorStore(api: EditorApi) {
         ]);
         set({ recent, infoMock: info.mock });
       } catch (error) {
-        set({ error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+        set({ ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
     async refreshAssets() {
@@ -581,7 +582,7 @@ export function createEditorStore(api: EditorApi) {
         }
         set({ snapshot: { ...current, assets } });
       } catch (error) {
-        set({ error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+        set({ ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
     async openDemo() {
@@ -600,20 +601,20 @@ export function createEditorStore(api: EditorApi) {
     async startTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
-      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.tutorialStart(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
         adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
         await get().loadRecent();
       } catch (error) {
-        set({ saving: false, error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+        set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
     async resetTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
-      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
@@ -621,7 +622,7 @@ export function createEditorStore(api: EditorApi) {
         set({ notice: t("tutorial.resetDone"), tutorialResetConfirm: false });
         await get().loadRecent();
       } catch (error) {
-        set({ saving: false, error: errorMessage(error), errorProblems: false, errorPreviewSource: null, tutorialResetConfirm: false });
+        set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null, tutorialResetConfirm: false });
       }
     },
     async openExample() {
@@ -634,7 +635,7 @@ export function createEditorStore(api: EditorApi) {
         await get().openDemo();
         return;
       }
-      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.exampleOpen();
         const recents = await get().api.recentProjects().catch(() => []);
@@ -644,7 +645,7 @@ export function createEditorStore(api: EditorApi) {
         await get().loadRecent();
         void get().refreshTutorial();
       } catch (error) {
-        set({ saving: false, error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+        set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
     async syncTutorialProgress(completed, styleFloor) {
@@ -697,7 +698,7 @@ export function createEditorStore(api: EditorApi) {
       });
     },
     async openPath(path) {
-      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       const generation = ++projectGeneration;
       resetRecoveryTracking();
       set({ recoveryPrompt: null, editingBlocked: false });
@@ -728,11 +729,11 @@ export function createEditorStore(api: EditorApi) {
         await get().loadRecent();
         void get().refreshTutorial();
       } catch (error) {
-        set({ saving: false, error: errorMessage(error) });
+        set({ saving: false, ...apiErrorFields(error) });
       }
     },
     async create(req) {
-      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       projectGeneration += 1;
       resetRecoveryTracking();
       set({ recoveryPrompt: null, editingBlocked: false });
@@ -760,7 +761,7 @@ export function createEditorStore(api: EditorApi) {
         });
         await get().loadRecent();
       } catch (error) {
-        set({ saving: false, error: errorMessage(error) });
+        set({ saving: false, ...apiErrorFields(error) });
       }
     },
     async save() {
@@ -768,7 +769,7 @@ export function createEditorStore(api: EditorApi) {
       if (!snapshot || isEditingBlocked()) return false;
       history.endGroup();
       const savedSlices = sliceOf(snapshot);
-      set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         await api.projectSave({
           project: snapshot.project,
@@ -792,7 +793,7 @@ export function createEditorStore(api: EditorApi) {
         if (dirtyNow) scheduleRecovery(RECOVERY_FIRST_DELAY_MS);
         return true;
       } catch (error) {
-        set({ saving: false, error: errorMessage(error) });
+        set({ saving: false, ...apiErrorFields(error) });
         return false;
       }
     },
@@ -858,7 +859,6 @@ export function createEditorStore(api: EditorApi) {
         editingBlocked: false,
         notice: null,
         error: null,
-        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -882,7 +882,6 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         notice: null,
         error: null,
-        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -1009,7 +1008,7 @@ export function createEditorStore(api: EditorApi) {
         });
         return false;
       }
-      set({ error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       get().setScreens(result.screens);
       return true;
     },
@@ -1049,7 +1048,7 @@ export function createEditorStore(api: EditorApi) {
           },
         });
       } catch (error) {
-        set({ error: errorMessage(error), errorProblems: false, errorPreviewSource: null });
+        set({ ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
       }
     },
     addScene() {
@@ -1246,12 +1245,10 @@ export function createEditorStore(api: EditorApi) {
         void get().recordTutorialAction("press_play");
       } catch (error) {
         const info = previewErrorInfo(error);
-        const app = toAppError(error);
-        const structured =
-          app.code !== "app.unknown" && app.code !== "validation" && app.code.includes(".");
+        const presented = errorPresentation(error);
         set({
-          error: info.message,
-          errorTarget: structured && app.target && app.target.kind !== "none" ? app.target : null,
+          error: presented?.message ?? info.message,
+          errorAction: presented?.action?.label ?? null,
           errorProblems: info.openProblems,
           errorPreviewSource: info.openProblems ? info.source : null,
         });
@@ -1275,13 +1272,14 @@ export function createEditorStore(api: EditorApi) {
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
     previewFailed(error) {
+      const presented = errorPresentation(error);
+      const message =
+        presented?.message ??
+        (typeof error === "string" ? error : errorMessage(error));
       set((state) => ({
         previewError: error,
-        error: state.preview
-          ? state.error
-          : t("error.previewFailed", {
-              message: typeof error === "string" ? error : errorMessage(error),
-            }),
+        errorAction: presented?.action?.label ?? null,
+        error: state.preview ? state.error : t("error.previewFailed", { message }),
       }));
     },
     previewWarning(warning) {
@@ -1403,13 +1401,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({
-        error: null,
-        errorTarget: null,
-        errorProblems: false,
-        errorPreviewSource: null,
-        notice: null,
-      });
+      set({ error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
     },
     };
   });

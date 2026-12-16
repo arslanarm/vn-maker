@@ -4308,42 +4308,6 @@
     }
   },
   {
-    "severity": "warning",
-    "kind": "insert_value",
-    "reason": "wait",
-    "scene": "probe",
-    "step": 0,
-    "field": "transition",
-    "message": "v7 fixture issue `wait`",
-    "params": {
-      "reason": "wait"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "probe",
-      "stepIndex": 0,
-      "field": "transition"
-    }
-  },
-  {
-    "severity": "warning",
-    "kind": "insert_value",
-    "reason": "continue_transition",
-    "scene": "probe",
-    "step": 0,
-    "field": "transition",
-    "message": "v7 fixture issue `continue_transition`",
-    "params": {
-      "reason": "continue_transition"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "probe",
-      "stepIndex": 0,
-      "field": "transition"
-    }
-  },
-  {
     "severity": "error",
     "kind": "cycle",
     "reason": "runtime_stuck",

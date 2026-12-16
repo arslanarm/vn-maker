@@ -230,16 +230,16 @@ fn parse_theme_input(theme_json: &str) -> Result<theme::Theme, String> {
 }
 
 /// Parse and validate a `.vnstyle.json` style preset; returns canonical style
-/// JSON or `{"error": "...", "code": "too_large"|"forbidden_key"|"parse"}`.
+/// JSON or `{"error": "...", "code": "style.too_large"|"style.forbidden_key"|"style.parse"}`.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn parse_style(style_json: &str) -> String {
     match vn_core::style::StylePreset::from_json(style_json) {
         Ok(preset) => preset.to_json().unwrap_or_else(error_json),
         Err(error) => {
             let code = match error {
-                vn_core::FormatError::StyleTooLarge { .. } => "too_large",
-                vn_core::FormatError::StyleForbiddenKey { .. } => "forbidden_key",
-                _ => "parse",
+                vn_core::FormatError::StyleTooLarge { .. } => "style.too_large",
+                vn_core::FormatError::StyleForbiddenKey { .. } => "style.forbidden_key",
+                _ => "style.parse",
             };
             serde_json::to_string(&json!({ "error": error.to_string(), "code": code }))
                 .unwrap_or_else(|_| error_json(error))
@@ -443,10 +443,10 @@ pub fn issue_code_manifest() -> String {
     serde_json::to_string(&vn_core::issues::issue_code_manifest()).unwrap_or_else(error_json)
 }
 
-/// Stable non-issue application error codes for the P4/P5 editor catalog guard.
+/// Stable non-issue host/error code manifest for the presenter parity guard.
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn app_error_manifest() -> String {
-    serde_json::to_string(&vn_core::app_error::app_error_manifest()).unwrap_or_else(error_json)
+pub fn app_error_code_manifest() -> String {
+    serde_json::to_string(&vn_core::issues::app_error_code_manifest()).unwrap_or_else(error_json)
 }
 
 /// Codes allowed to fall back to a `none` target when no concrete path exists.
@@ -818,16 +818,14 @@ mod tests {
             .iter()
             .all(|entry| entry["target_kind"].as_str().is_some()));
         assert!(none_target_exceptions().contains("missing_asset.runtime_warning"));
-        // Runtime warnings may fall back to `none`, but their primary target is asset.
         assert!(entries.iter().any(|entry| {
             entry["code"] == "missing_asset.runtime_warning" && entry["target_kind"] == "asset"
         }));
-        let app: serde_json::Value = serde_json::from_str(&app_error_manifest()).unwrap();
-        assert!(app
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| entry["code"] == "export.outdated_template"));
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "format.parse"
+                && entry.get("kind").is_none()
+                && entry["target_kind"] == "project_folder"
+        }));
         assert!(entries.iter().any(|entry| {
             entry["code"] == "theme_value.range"
                 && entry["kind"] == "theme_value"
@@ -878,12 +876,12 @@ mod tests {
         ))
         .unwrap();
         assert!(bad["error"].as_str().is_some());
-        assert_eq!(bad["code"], "parse");
+        assert_eq!(bad["code"], "style.parse");
         let forbidden: serde_json::Value = serde_json::from_str(&parse_style(
             r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{"screen":{"base_width":1920}}}"#,
         ))
         .unwrap();
-        assert_eq!(forbidden["code"], "forbidden_key");
+        assert_eq!(forbidden["code"], "style.forbidden_key");
         let bad_merge: serde_json::Value =
             serde_json::from_str(&merge_style(preset, "{", vec![])).unwrap();
         assert!(bad_merge["error"].as_str().is_some());

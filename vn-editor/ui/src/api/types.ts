@@ -1,10 +1,10 @@
 import type { Issue } from "../gen/Issue";
+import type { AppError } from "../problems/present";
 import type { StylePreset } from "../gen/StylePreset";
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
 
 import type { Theme } from "../theme/defaults";
-import type { AppError } from "../problems/present";
 export type { Theme, StylePreset };
 
 export interface PreviewInfo {
@@ -79,7 +79,7 @@ export interface AssetSource {
 export interface ImportReport {
   imported: string[];
   skipped: string[];
-  errors: string[];
+  errors: AppError[];
   licences?: number;
 }
 

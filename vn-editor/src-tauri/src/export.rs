@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use vn_core::app_error::AppError;
+use vn_core::error::AppError;
 use vn_core::validate::Issue;
 use vn_export::{ExportError, ExportOptions, ExportTarget};
 
@@ -91,10 +91,9 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
             };
             let reason = problem.as_ref().map(|error| {
                 error
-                    .raw
+                    .details
                     .clone()
-                    .or_else(|| error.message.clone())
-                    .unwrap_or_else(|| error.code.clone())
+                    .unwrap_or_else(|| error.message.clone())
             });
             TargetInfo {
                 target: target.as_str().to_string(),

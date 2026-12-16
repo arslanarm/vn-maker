@@ -210,12 +210,13 @@ describe("style gallery helpers", () => {
     };
     const forbidden = await mockApi.styleSave(JSON.stringify(preset)).catch((error: unknown) => error);
     setCurrentLocale("en");
-    expect(styleErrorMessage(forbidden)).toContain("structure or resolution");
+    expect(styleErrorMessage(forbidden)).toContain("resolution or structure");
     setCurrentLocale("ru");
     expect(styleErrorMessage(forbidden)).toMatch(/[А-Яа-яЁё]/);
-    expect(styleErrorMessage(forbidden)).toBe(t("visual.styleForbiddenKey"));
+    expect(styleErrorMessage(forbidden)).toContain("разрешение или структуру");
+    setCurrentLocale("en");
     const invalid = await mockApi.styleSave("{not json").catch((error: unknown) => error);
-    expect(styleErrorMessage(invalid)).toBe(t("visual.styleInvalid"));
+    expect(styleErrorMessage(invalid)).toContain("isn’t a valid VN-Maker style");
   });
 
   it("detects the active style only while every preset patch leaf matches", () => {

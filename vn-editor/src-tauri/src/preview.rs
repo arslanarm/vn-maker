@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use vn_core::app_error::AppError;
+use vn_core::error::AppError;
 use vn_core::issues::FixTarget;
 
 static PREPARE_LOCK: Mutex<()> = Mutex::new(());
@@ -30,10 +30,10 @@ pub fn check_preview_target(
 ) -> Result<(), AppError> {
     if !project.scenes.contains_key(scene) {
         let raw = format!("unknown scene `{scene}`");
-        return Err(AppError::new("preview.start")
+        let message = format!("Could not start the story: {raw}");
+        return Err(AppError::new("preview.start", message)
             .with_target(FixTarget::project_field("start_scene"))
-            .with_raw(raw.clone())
-            .with_message(format!("Could not start the story: {raw}")));
+            .with_details(raw));
     }
     if let Some(step_id) = step_id {
         let has_step = project
@@ -42,15 +42,15 @@ pub fn check_preview_target(
             .is_some_and(|scene_ref| scene_ref.steps.iter().any(|step| step.id() == step_id));
         if !has_step {
             let raw = format!("unknown step `{step_id}` in scene `{scene}`");
-            return Err(AppError::new("preview.start")
+            let message = format!("Could not start the story: {raw}");
+            return Err(AppError::new("preview.start", message)
                 .with_target(FixTarget::story_field(
                     scene,
                     None,
                     Some(step_id.to_string()),
                     "step_id",
                 ))
-                .with_raw(raw.clone())
-                .with_message(format!("Could not start the story: {raw}")));
+                .with_details(raw));
         }
     }
     Ok(())
@@ -106,11 +106,7 @@ pub fn prepare_from_snapshot(
         "{}.tmp",
         cache_dir.file_name().unwrap_or_default().to_string_lossy()
     ));
-    let start_error = |raw: String| {
-        AppError::new("preview.start")
-            .with_raw(raw.clone())
-            .with_message(raw)
-    };
+    let start_error = |raw: String| AppError::new("preview.start", raw.clone()).with_details(raw);
     if tmp.exists() {
         std::fs::remove_dir_all(&tmp).map_err(|error| start_error(error.to_string()))?;
     }
@@ -127,15 +123,13 @@ pub fn prepare_from_snapshot(
     )
     .map_err(|error| {
         let message = pack_error_message(error);
-        AppError::new("validation")
-            .with_raw(message.clone())
-            .with_message(message)
+        AppError::new("validation", message.clone()).with_details(message)
     })?;
     std::fs::write(tmp.join("game.vnb"), bundle).map_err(|error| start_error(error.to_string()))?;
 
     let web = templates_dir.join("web");
     let template_missing = |raw: String| {
-        AppError::new("preview.template_missing")
+        AppError::new("preview.template_missing", raw.clone())
             .with_target(FixTarget::export_target(
                 "web",
                 Some(if cfg!(debug_assertions) {
@@ -144,8 +138,7 @@ pub fn prepare_from_snapshot(
                     "reinstall"
                 }),
             ))
-            .with_raw(raw.clone())
-            .with_message(raw)
+            .with_details(raw)
     };
     if !web.join("vn-player.wasm").is_file() {
         return Err(template_missing(format!(
@@ -956,11 +949,17 @@ mod tests {
         let project = vn_core::Project::from_files(files).unwrap();
         let error = check_preview_target(&project, "missing", None).unwrap_err();
         assert_eq!(error.code, "preview.start");
-        assert_eq!(error.target, Some(FixTarget::project_field("start_scene")));
-        assert!(error.raw.as_deref().unwrap().contains("missing"));
+        assert_eq!(
+            error.target.as_deref(),
+            Some(&FixTarget::project_field("start_scene"))
+        );
+        assert!(error.details.as_deref().unwrap().contains("missing"));
         let step = check_preview_target(&project, "s", Some("nope")).unwrap_err();
         assert_eq!(step.code, "preview.start");
-        assert!(matches!(step.target, Some(FixTarget::StoryField { .. })));
+        assert!(matches!(
+            step.target.as_deref(),
+            Some(FixTarget::StoryField { .. })
+        ));
     }
 
     #[test]
@@ -984,7 +983,7 @@ mod tests {
         assert_eq!(error.code, "preview.template_missing");
         assert!(
             error
-                .raw
+                .details
                 .as_deref()
                 .unwrap_or("")
                 .contains("vn-player.wasm"),

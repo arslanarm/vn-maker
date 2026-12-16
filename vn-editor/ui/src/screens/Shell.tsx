@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
-import { targetActionLabel } from "../problems/present";
-import type { FixTarget } from "../gen/FixTarget";
 import { HelpMenu, TutorialPanel } from "../tutorial/TutorialUI";
 import { isTutorialProjectPath } from "../tutorial/types";
 import type { Tab } from "../state/editor";
@@ -31,7 +29,6 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
 
 export function Shell() {
   useI18n();
-  const { locale } = useI18n();
   const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
@@ -44,7 +41,7 @@ export function Shell() {
     saving,
     editingBlocked,
     error,
-    errorTarget,
+    errorAction,
     errorProblems,
     errorPreviewSource,
     notice,
@@ -145,38 +142,6 @@ export function Shell() {
   const errorText = errorPreviewSource
     ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
     : error;
-  function applyErrorTarget(target: FixTarget) {
-    const state = useEditor.getState();
-    switch (target.kind) {
-      case "project_field":
-        state.setTab("project");
-        break;
-      case "export_target":
-        state.setTab("export");
-        break;
-      case "story_field":
-        state.selectScene(target.sceneId);
-        state.setTab("scenes");
-        state.setSceneView("editor");
-        break;
-      case "story_scene":
-        state.selectScene(target.sceneId);
-        state.setTab("scenes");
-        break;
-      case "theme_field":
-        state.setTab("theme");
-        break;
-      case "asset":
-        state.setTab("assets");
-        break;
-      case "screens_field":
-      case "screens_element":
-        state.setTab("theme");
-        break;
-      default:
-        break;
-    }
-  }
   const project = snapshot.project;
   const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
   const allIssues = [...snapshot.issues, ...runtimeIssues];
@@ -229,6 +194,7 @@ export function Shell() {
       {error ? (
         <div className="error" role="status">
           {errorText}
+          {errorAction && <span className="error-action"> — {errorAction}</span>}
           {errorProblems && (
             <>
               {" "}
@@ -244,17 +210,6 @@ export function Shell() {
               </a>
             </>
           )}{" "}
-          {!errorProblems && errorTarget && (
-            <>
-              <button
-                type="button"
-                className="link"
-                onClick={() => applyErrorTarget(errorTarget)}
-              >
-                {targetActionLabel(errorTarget, locale)}
-              </button>{" "}
-            </>
-          )}
           <button onClick={clearNotices}>{t("common.dismiss")}</button>
         </div>
       ) : notice ? (

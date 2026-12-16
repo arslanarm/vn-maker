@@ -9,7 +9,6 @@
 //! and serialise a project as an in-memory map of relative path → text.
 
 pub mod animation;
-pub mod app_error;
 pub mod bundle;
 pub mod error;
 pub mod files;
@@ -28,7 +27,7 @@ pub mod validate;
 pub mod visual_elements;
 
 pub use bundle::*;
-pub use error::{FormatError, Result};
+pub use error::{AppError, FormatError, Result};
 pub use files::{from_files, to_files};
 pub use issues::*;
 pub use model::*;

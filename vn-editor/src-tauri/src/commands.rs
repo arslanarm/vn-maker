@@ -5,9 +5,10 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
+use vn_core::error::{AppError, FormatError};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
-use vn_core::Project;
+use vn_core::{FixTarget, Project};
 
 use crate::assets::{self, AssetSource, DeleteReport, ImportReport, RenameReport};
 use crate::export::{self, ExportReportDto, FontStatus, TargetInfo};
@@ -74,9 +75,12 @@ impl AppState {
 
     fn recovery_context(&self) -> CommandResult<(PathBuf, String, String)> {
         let active = self.active.lock().unwrap();
-        let active = active
-            .as_ref()
-            .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))?;
+        let active = active.as_ref().ok_or_else(|| {
+            CommandError::from(
+                AppError::new("project.open_first", "Open or create a project first.")
+                    .with_target(FixTarget::none("global")),
+            )
+        })?;
         Ok((
             active.root.clone(),
             active.disk_hash.clone(),
@@ -119,7 +123,13 @@ impl AppState {
 
     fn clear_recovery(&self, data_dir: &Path) -> CommandResult<()> {
         let (root, _, instance_id) = self.recovery_context()?;
-        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(CommandError::from)
+        recovery::clear_recovery(data_dir, &root, &instance_id).map_err(|raw| {
+            CommandError::from(
+                AppError::new("recovery.clear_failed", raw.clone())
+                    .with_target(FixTarget::none("global"))
+                    .with_details(raw),
+            )
+        })
     }
 
     fn save_project(
@@ -132,9 +142,9 @@ impl AppState {
         let root = active_root_from(&self.active)?;
         let title = project.meta.title.clone();
         let result = project::write_project(&root, &project, &theme, &screens)
-            .map_err(CommandError::from)?;
+            .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
         let disk_hash = recovery::snapshot_hash(&project, theme.as_ref(), screens.as_ref())
-            .map_err(CommandError::from)?;
+            .map_err(|raw| CommandError::from(io_app_error("io.save", raw)))?;
         let mut active = self.active.lock().unwrap();
         if let Some(active) = active.as_mut() {
             active.project = project;
@@ -149,11 +159,35 @@ impl AppState {
     }
 }
 
+fn io_app_error(code: &str, raw: impl Into<String>) -> AppError {
+    let raw = raw.into();
+    AppError::new(code, raw.clone())
+        .with_target(FixTarget::ProjectFolder)
+        .with_details(raw)
+}
+
 fn recovery_error(error: RecoveryError) -> CommandError {
-    match error {
-        RecoveryError::TooLarge => CommandError::new("too_large", error.to_string()),
-        RecoveryError::Invalid(message) => CommandError::new("validation", message),
-        RecoveryError::Io(message) => CommandError::new("io", message),
+    CommandError::from(error.to_app_error())
+}
+
+fn structured_command_error(
+    code: &str,
+    raw: impl Into<String>,
+    target: Option<FixTarget>,
+) -> CommandError {
+    let raw = raw.into();
+    let mut app = AppError::new(code, raw.clone()).with_details(raw);
+    if let Some(target) = target {
+        app = app.with_target(target);
+    }
+    CommandError::from(app)
+}
+
+fn template_build_action() -> &'static str {
+    if cfg!(debug_assertions) {
+        "build_templates"
+    } else {
+        "reinstall"
     }
 }
 
@@ -161,14 +195,12 @@ fn recovery_error(error: RecoveryError) -> CommandError {
 pub struct CommandError {
     pub code: String,
     pub message: String,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub params: std::collections::BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target: Option<vn_core::issues::FixTarget>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub raw: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<Box<FixTarget>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<String>,
 }
 
 impl CommandError {
@@ -178,37 +210,39 @@ impl CommandError {
             message: message.into(),
             params: Default::default(),
             target: None,
-            raw: None,
-            path: None,
-        }
-    }
-
-    fn from_app_error(error: vn_core::app_error::AppError) -> Self {
-        let message = error
-            .raw
-            .clone()
-            .or_else(|| error.message.clone())
-            .unwrap_or_else(|| error.code.clone());
-        CommandError {
-            code: error.code,
-            message,
-            params: error.params,
-            target: error.target,
-            raw: error.raw.or(error.message),
-            path: error.path,
+            details: None,
         }
     }
 }
 
-impl From<vn_core::app_error::AppError> for CommandError {
-    fn from(error: vn_core::app_error::AppError) -> Self {
-        CommandError::from_app_error(error)
+impl From<AppError> for CommandError {
+    fn from(error: AppError) -> Self {
+        CommandError {
+            code: error.code,
+            message: error
+                .details
+                .clone()
+                .unwrap_or_else(|| error.message.clone()),
+            params: error.params,
+            target: error.target,
+            details: error.details,
+        }
+    }
+}
+
+impl From<FormatError> for CommandError {
+    fn from(error: FormatError) -> Self {
+        CommandError::from(error.to_app_error())
     }
 }
 
 impl From<String> for CommandError {
     fn from(message: String) -> Self {
-        CommandError::new("internal", message)
+        CommandError::from(
+            AppError::new("app.unknown", message.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(message),
+        )
     }
 }
 
@@ -335,7 +369,12 @@ fn active_project(state: &State<'_, AppState>) -> CommandResult<(PathBuf, Projec
         .unwrap()
         .as_ref()
         .map(|active| (active.root.clone(), active.project.clone()))
-        .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))
+        .ok_or_else(|| {
+            CommandError::from(
+                AppError::new("project.open_first", "Open or create a project first.")
+                    .with_target(FixTarget::none("global")),
+            )
+        })
 }
 
 fn active_root(state: &State<'_, AppState>) -> CommandResult<PathBuf> {
@@ -348,7 +387,12 @@ fn active_root_from(active: &Mutex<Option<ActiveProject>>) -> CommandResult<Path
         .unwrap()
         .as_ref()
         .map(|active| active.root.clone())
-        .ok_or_else(|| CommandError::new("not_found", "Open or create a project first."))
+        .ok_or_else(|| {
+            CommandError::from(
+                AppError::new("project.open_first", "Open or create a project first.")
+                    .with_target(FixTarget::none("global")),
+            )
+        })
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -384,9 +428,13 @@ pub fn project_create(
 ) -> CommandResult<ProjectSnapshot> {
     let (root, snapshot) =
         project::create_project(Path::new(&parent_dir), &title, base_width, base_height)
-            .map_err(CommandError::from)?;
-    let root = std::fs::canonicalize(&root)
-        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))?;
+            .map_err(|error| CommandError::from(error.to_app_error()))?;
+    let root = std::fs::canonicalize(&root).map_err(|error| {
+        CommandError::from(io_app_error(
+            "io.open",
+            format!("Cannot open `{}`: {error}", root.display()),
+        ))
+    })?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
         project: snapshot.project.clone(),
@@ -398,23 +446,29 @@ pub fn project_create(
     Ok(snapshot)
 }
 
-fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+fn canonical_project_root(root: PathBuf) -> CommandResult<PathBuf> {
+    let display = root.display().to_string();
     let root = std::fs::canonicalize(&root).map_err(|error| {
-        CommandError::new(
-            "not_found",
-            format!("Cannot open `{}`: {error}", root.display()),
-        )
+        CommandError::from(io_app_error(
+            "io.open",
+            format!("Cannot open `{display}`: {error}"),
+        ))
     })?;
     if !root.is_dir() {
-        return Err(CommandError::new(
-            "not_found",
-            format!("`{}` is not a project folder.", root.display()),
-        ));
+        return Err(CommandError::from(io_app_error(
+            "io.open",
+            format!("`{display}` is not a project folder."),
+        )));
     }
+    Ok(root)
+}
+
+fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+    let root = canonical_project_root(root)?;
     let (project, theme, screens, assets) =
         project::read_project_dir(&root).map_err(CommandError::from)?;
     let snapshot = project::snapshot(&root, project.clone(), theme.clone(), screens, assets)
-        .map_err(CommandError::from)?;
+        .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))?;
     *state.active.lock().unwrap() = Some(ActiveProject {
         root: root.clone(),
         project,
@@ -450,11 +504,12 @@ pub fn project_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     let mut command = std::process::Command::new("xdg-open");
-    command
-        .arg(&root)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
+    command.arg(&root).spawn().map(|_| ()).map_err(|error| {
+        CommandError::from(io_app_error(
+            "io.reveal",
+            format!("Cannot open the folder: {error}"),
+        ))
+    })
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -486,7 +541,7 @@ pub fn recovery_clear(state: State<'_, AppState>) -> CommandResult<()> {
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn assets_list(state: State<'_, AppState>) -> CommandResult<Vec<AssetEntry>> {
     let root = active_root(&state)?;
-    project::list_assets(&root).map_err(CommandError::from)
+    project::list_assets(&root).map_err(|raw| CommandError::from(io_app_error("io.read", raw)))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -551,12 +606,14 @@ pub fn assets_rename(
 pub fn asset_preview(state: State<'_, AppState>, asset: String) -> CommandResult<Vec<u8>> {
     let (root, _) = active_project(&state)?;
     if !vn_core::bundle::validate_entry_path(&asset).is_ok() || !asset.starts_with("assets/") {
-        return Err(CommandError::new(
-            "invalid_project",
-            format!("`{asset}` is not a safe asset path."),
+        let raw = format!("`{asset}` is not a safe asset path.");
+        return Err(CommandError::from(
+            AppError::new("asset.import.unsafe_path", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
         ));
     }
-    assets::preview(&root, &asset).map_err(|error| CommandError::new("not_found", error))
+    assets::preview(&root, &asset).map_err(CommandError::from)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -567,7 +624,8 @@ pub fn validate_project(
     screens: Option<Screens>,
 ) -> CommandResult<ValidationReport> {
     let root = active_root(&state)?;
-    project::validate_project(&root, &project, &theme, screens.as_ref()).map_err(CommandError::from)
+    project::validate_project(&root, &project, &theme, screens.as_ref())
+        .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -673,7 +731,7 @@ pub fn dialog_pick_save_folder(app: tauri::AppHandle, title: String) -> Option<S
 }
 
 fn style_command_error(error: crate::style_host::StyleHostError) -> CommandError {
-    CommandError::new(error.code(), error.message())
+    CommandError::from(error.to_app_error())
 }
 
 /// Save a full StylePreset document (metadata plus `theme`) as a canonical
@@ -696,9 +754,12 @@ pub fn style_save(app: tauri::AppHandle, style_json: String) -> CommandResult<St
     else {
         return Ok(crate::style_host::STYLE_CANCELLED.to_string());
     };
-    let path = file_path
-        .into_path()
-        .map_err(|error| CommandError::new("io", format!("Cannot use the chosen path: {error}")))?;
+    let path = file_path.into_path().map_err(|error| {
+        CommandError::from(
+            AppError::new("style.io", format!("Cannot use the chosen path: {error}"))
+                .with_target(FixTarget::none("global")),
+        )
+    })?;
     let written =
         crate::style_host::write_style_file(&path, &canonical).map_err(style_command_error)?;
     Ok(written
@@ -723,13 +784,15 @@ pub fn style_import(
     else {
         return Ok(None);
     };
-    let path = file_path
-        .into_path()
-        .map_err(|error| CommandError::new("io", format!("Cannot use the chosen path: {error}")))?;
+    let path = file_path.into_path().map_err(|error| {
+        CommandError::from(
+            AppError::new("style.io", format!("Cannot use the chosen path: {error}"))
+                .with_target(FixTarget::none("global")),
+        )
+    })?;
     let assets = match state.active_project_root() {
-        Some(root) => {
-            project::asset_paths(&root).map_err(|error| CommandError::new("io", error))?
-        }
+        Some(root) => project::asset_paths(&root)
+            .map_err(|raw| CommandError::from(io_app_error("io.read", raw)))?,
         None => vn_core::validate::AssetIndex::from_paths(std::iter::empty::<&str>()),
     };
     crate::style_host::read_style_file(&path, &assets)
@@ -747,23 +810,16 @@ pub fn export_targets(app: tauri::AppHandle) -> Vec<TargetInfo> {
     match crate::templates::for_app_or_error(&app) {
         Ok(templates) => export::target_infos(&templates),
         Err(error) => {
-            let action = if cfg!(debug_assertions) {
-                "build_templates"
-            } else {
-                "reinstall"
-            };
+            let action = template_build_action();
             export::target_infos(&templates_dir(&app))
                 .into_iter()
                 .map(|mut info| {
                     info.available = false;
                     info.reason = Some(error.clone());
                     info.problem = Some(
-                        vn_core::app_error::AppError::new("export.missing_templates")
-                            .with_target(vn_core::issues::FixTarget::export_target(
-                                &info.target,
-                                Some(action),
-                            ))
-                            .with_raw(error.clone()),
+                        AppError::new("export.missing_templates", error.clone())
+                            .with_target(FixTarget::export_target(&info.target, Some(action)))
+                            .with_details(error.clone()),
                     );
                     info
                 })
@@ -795,9 +851,10 @@ pub fn build_templates(
     targets: Vec<String>,
 ) -> CommandResult<()> {
     if !cfg!(debug_assertions) {
-        return Err(CommandError::new(
-            "unsupported",
+        return Err(structured_command_error(
+            "template.build_unavailable",
             "Building templates is only available when running the editor from source.",
+            Some(FixTarget::none("global")),
         ));
     }
     let allowed = ["linux", "windows", "web", "macos"];
@@ -806,24 +863,33 @@ pub fn build_templates(
             .iter()
             .any(|target| !allowed.contains(&target.as_str()))
     {
-        return Err(CommandError::new("unsupported", "Unknown template target."));
+        return Err(structured_command_error(
+            "template.unknown_target",
+            "Unknown template target.",
+            Some(FixTarget::none("global")),
+        ));
     }
     if targets.iter().any(|target| target == "macos") {
-        return Err(CommandError::new(
-            "unsupported",
+        return Err(structured_command_error(
+            "template.macos_ci",
             "The macOS template is built in CI (universal app), not locally.",
+            Some(FixTarget::none("global")),
         ));
     }
     let root = repo_root().ok_or_else(|| {
-        CommandError::new(
-            "not_found",
+        structured_command_error(
+            "template.build_script_missing",
             "Cannot find scripts/build-player.sh next to the editor sources.",
+            Some(FixTarget::none("global")),
         )
     })?;
-    let _guard = state
-        .building_templates
-        .try_lock()
-        .map_err(|_| CommandError::new("conflict", "A template build is already running."))?;
+    let _guard = state.building_templates.try_lock().map_err(|_| {
+        structured_command_error(
+            "export.build_busy",
+            "A template build is already running.",
+            Some(FixTarget::none("global")),
+        )
+    })?;
 
     let progress = |message: &str| {
         let _ = app.emit(
@@ -840,7 +906,13 @@ pub fn build_templates(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|error| CommandError::new("io", format!("Cannot start the build: {error}")))?;
+        .map_err(|error| {
+            structured_command_error(
+                "export.build_start_failed",
+                format!("Cannot start the build: {error}"),
+                Some(FixTarget::none("global")),
+            )
+        })?;
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
     let emit = |app: &tauri::AppHandle, line: String| {
@@ -853,18 +925,23 @@ pub fn build_templates(
     let out = std::thread::spawn(move || stream_lines(stdout, |line| emit(&app_out, line)));
     let app_err = app.clone();
     let err = std::thread::spawn(move || stream_lines(stderr, |line| emit(&app_err, line)));
-    let status = child
-        .wait()
-        .map_err(|error| CommandError::new("io", format!("Template build failed: {error}")))?;
+    let status = child.wait().map_err(|error| {
+        structured_command_error(
+            "export.build_failed",
+            format!("Template build failed: {error}"),
+            Some(FixTarget::none("global")),
+        )
+    })?;
     let _ = out.join();
     let _ = err.join();
     if !status.success() {
-        return Err(CommandError::new(
-            "export",
+        return Err(structured_command_error(
+            "export.build_failed",
             format!(
                 "Template build failed (exit code {}). See the log above.",
                 status.code().unwrap_or(-1)
             ),
+            Some(FixTarget::none("global")),
         ));
     }
     progress("Templates built.");
@@ -899,37 +976,56 @@ pub fn export_project(
 ) -> CommandResult<ExportReportDto> {
     let root = active_root(&state)?;
     let target_parsed = vn_export::ExportTarget::parse(&target).ok_or_else(|| {
-        CommandError::new("unsupported", format!("Unknown export target `{target}`."))
+        structured_command_error(
+            "export.unknown_target",
+            format!("Unknown export target `{target}`."),
+            Some(FixTarget::none("global")),
+        )
     })?;
     let templates = crate::templates::for_app_or_error(&app).map_err(|error| {
-        let action = if cfg!(debug_assertions) {
-            "build_templates"
-        } else {
-            "reinstall"
-        };
-        CommandError::from_app_error(
-            vn_core::app_error::AppError::new("export.missing_templates")
-                .with_target(vn_core::issues::FixTarget::export_target(
-                    &target,
-                    Some(action),
-                ))
-                .with_raw(error),
+        structured_command_error(
+            "export.missing_templates",
+            error,
+            Some(FixTarget::export_target(
+                &target,
+                Some(template_build_action()),
+            )),
         )
     })?;
     let target = target_parsed;
-    let exporting = state
-        .exporting
-        .try_lock()
-        .map_err(|_| CommandError::new("conflict", "An export is already running."))?;
+    let exporting = state.exporting.try_lock().map_err(|_| {
+        structured_command_error(
+            "export.busy",
+            "An export is already running.",
+            Some(FixTarget::none("global")),
+        )
+    })?;
     let _guard = ExportGuard(exporting);
 
     let discovered = vn_export::discover_font_paths(vn_export::export_root());
-    let font = discovered
-        .as_ref()
-        .and_then(|(_, path, _)| std::fs::read(path).ok());
-    let licence = discovered
-        .as_ref()
-        .and_then(|(_, _, path)| std::fs::read(path).ok());
+    let font = match discovered.as_ref() {
+        Some((_, path, _)) => Some(std::fs::read(path).map_err(|error| {
+            structured_command_error(
+                "export.font_unreadable",
+                format!("cannot read export font `{}`: {error}", path.display()),
+                Some(FixTarget::none("global")),
+            )
+        })?),
+        None => None,
+    };
+    let licence = match discovered.as_ref() {
+        Some((_, _, path)) => Some(std::fs::read(path).map_err(|error| {
+            structured_command_error(
+                "export.font_unreadable",
+                format!(
+                    "cannot read export font licence `{}`: {error}",
+                    path.display()
+                ),
+                Some(FixTarget::none("global")),
+            )
+        })?),
+        None => None,
+    };
     let progress = |message: &str| {
         let _ = app.emit(
             "export://progress",
@@ -949,7 +1045,7 @@ pub fn export_project(
         licence.as_deref(),
         Some(&progress),
     )
-    .map_err(|error| CommandError::from_app_error(error.to_app_error()))?;
+    .map_err(|error| CommandError::from(error.to_app_error()))?;
     *state.last_export.lock().unwrap() = Some(PathBuf::from(&report.output));
     Ok(report)
 }
@@ -957,21 +1053,29 @@ pub fn export_project(
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     let Some(path) = state.last_export.lock().unwrap().clone() else {
-        return Err(CommandError::new("not_found", "No export has run yet."));
+        return Err(structured_command_error(
+            "export.none_yet",
+            "No export has run yet.",
+            Some(FixTarget::none("global")),
+        ));
     };
     let target = std::fs::canonicalize(&path).map_err(|error| {
-        CommandError::new(
-            "not_found",
+        structured_command_error(
+            "export.output_missing",
             format!("Cannot open `{}`: {error}", path.display()),
+            Some(FixTarget::none("global")),
         )
     })?;
     let target = if target.is_dir() {
         target
     } else {
-        target
-            .parent()
-            .map(Path::to_path_buf)
-            .ok_or_else(|| CommandError::new("not_found", "The export has no parent folder."))?
+        target.parent().map(Path::to_path_buf).ok_or_else(|| {
+            structured_command_error(
+                "export.no_parent",
+                "The export has no parent folder.",
+                Some(FixTarget::none("global")),
+            )
+        })?
     };
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer");
@@ -979,11 +1083,13 @@ pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
     let mut command = std::process::Command::new("open");
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     let mut command = std::process::Command::new("xdg-open");
-    command
-        .arg(&target)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| CommandError::new("io", format!("Cannot open the folder: {error}")))
+    command.arg(&target).spawn().map(|_| ()).map_err(|error| {
+        structured_command_error(
+            "export.open_failed",
+            format!("Cannot open the folder: {error}"),
+            Some(FixTarget::none("global")),
+        )
+    })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1002,19 +1108,14 @@ pub fn preview_start(
     screens_json: Option<String>,
 ) -> CommandResult<PreviewInfo> {
     let root = active_root(&state)?;
-    let action = if cfg!(debug_assertions) {
-        "build_templates"
-    } else {
-        "reinstall"
-    };
-    let templates = crate::templates::for_app_or_error(&app).map_err(|error| {
-        CommandError::from_app_error(
-            vn_core::app_error::AppError::new("preview.template_missing")
-                .with_target(vn_core::issues::FixTarget::export_target(
+    let templates = crate::templates::for_app_or_error(&app).map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.template_missing", raw.clone())
+                .with_target(FixTarget::export_target(
                     "web",
-                    Some(action),
+                    Some(template_build_action()),
                 ))
-                .with_raw(error),
+                .with_details(raw),
         )
     })?;
     let cache = data_dir().join("preview");
@@ -1039,31 +1140,42 @@ pub fn preview_start(
     // Pack the editor's current (possibly unsaved) snapshot, exactly like the
     // Screens preview: nothing is written to the project folder.
     let project: Project = serde_json::from_str(&project_json).map_err(|error| {
-        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+        let raw = format!("invalid project snapshot: {error}");
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
     })?;
     crate::preview::check_preview_target(&project, &start_scene, None)
-        .map_err(CommandError::from_app_error)?;
+        .map_err(CommandError::from)?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
         screens_json.as_deref(),
     )
-    .map_err(|error| CommandError::new("validation", error))?;
+    .map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
+    })?;
     if let Err(error) = crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
     {
         if let Some(window) = &existing {
             let _ = window.show();
         }
-        return Err(CommandError::from_app_error(error));
+        return Err(CommandError::from(error));
     }
     if let Err(error) = crate::preview::write_wrapper(&cache, &start_scene, audio.available) {
         if let Some(window) = &existing {
             let _ = window.show();
         }
-        return Err(CommandError::from_app_error(
-            vn_core::app_error::AppError::new("preview.start")
-                .with_raw(error.clone())
-                .with_message(error),
+        return Err(structured_command_error(
+            "preview.internal",
+            error,
+            Some(FixTarget::none("global")),
         ));
     }
     let stamp = std::time::SystemTime::now()
@@ -1071,18 +1183,34 @@ pub fn preview_start(
         .map(|duration| duration.as_millis())
         .unwrap_or(0);
     let url = format!("{}?v={stamp}", crate::preview::url());
-    let parsed = url
-        .parse::<tauri::Url>()
-        .map_err(|error| CommandError::new("internal", format!("invalid preview url: {error}")))?;
+    let parsed = url.parse::<tauri::Url>().map_err(|error| {
+        structured_command_error(
+            "preview.internal",
+            format!("invalid preview url: {error}"),
+            Some(FixTarget::none("global")),
+        )
+    })?;
     if let Some(window) = existing {
         window.navigate(parsed).map_err(|error| {
-            CommandError::new("internal", format!("Cannot reload preview: {error}"))
+            structured_command_error(
+                "preview.internal",
+                format!("Cannot reload preview: {error}"),
+                Some(FixTarget::none("global")),
+            )
         })?;
         window.show().map_err(|error| {
-            CommandError::new("internal", format!("Cannot show preview: {error}"))
+            structured_command_error(
+                "preview.internal",
+                format!("Cannot show preview: {error}"),
+                Some(FixTarget::none("global")),
+            )
         })?;
         window.set_focus().map_err(|error| {
-            CommandError::new("internal", format!("Cannot focus preview: {error}"))
+            structured_command_error(
+                "preview.internal",
+                format!("Cannot focus preview: {error}"),
+                Some(FixTarget::none("global")),
+            )
         })?;
     } else {
         #[cfg(any(windows, target_os = "android"))]
@@ -1094,7 +1222,11 @@ pub fn preview_start(
             .inner_size(1280.0, 720.0)
             .build()
             .map_err(|error| {
-                CommandError::new("internal", format!("Cannot open preview: {error}"))
+                structured_command_error(
+                    "preview.internal",
+                    format!("Cannot open preview: {error}"),
+                    Some(FixTarget::none("global")),
+                )
             })?;
     }
     Ok(PreviewInfo { url, mock: false })
@@ -1122,41 +1254,50 @@ pub fn preview_still(
         .unwrap_or(0);
     let generation = generation.unwrap_or_else(|| format!("g{stamp}"));
     if !crate::preview::valid_generation(&generation) {
-        return Err(CommandError::new(
-            "validation",
-            "invalid preview generation id",
+        return Err(CommandError::from(
+            AppError::new(
+                "preview.invalid_generation",
+                "invalid preview generation id",
+            )
+            .with_target(FixTarget::none("global")),
         ));
     }
     let root = active_root(&state)?;
-    let action = if cfg!(debug_assertions) {
-        "build_templates"
-    } else {
-        "reinstall"
-    };
-    let templates = crate::templates::for_app_or_error(&app).map_err(|error| {
-        CommandError::from_app_error(
-            vn_core::app_error::AppError::new("preview.template_missing")
-                .with_target(vn_core::issues::FixTarget::export_target(
+    let templates = crate::templates::for_app_or_error(&app).map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.template_missing", raw.clone())
+                .with_target(FixTarget::export_target(
                     "web",
-                    Some(action),
+                    Some(template_build_action()),
                 ))
-                .with_raw(error),
+                .with_details(raw),
         )
     })?;
     let project: vn_core::Project = serde_json::from_str(&project_json).map_err(|error| {
-        CommandError::new("validation", format!("invalid project snapshot: {error}"))
+        let raw = format!("invalid project snapshot: {error}");
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
     })?;
     crate::preview::check_preview_target(&project, &scene, step_id.as_deref())
-        .map_err(CommandError::from_app_error)?;
+        .map_err(CommandError::from)?;
     let overrides = crate::preview::snapshot_overrides(
         &project,
         theme_json.as_deref(),
         screens_json.as_deref(),
     )
-    .map_err(|error| CommandError::new("validation", error))?;
+    .map_err(|raw| {
+        CommandError::from(
+            AppError::new("preview.invalid_snapshot", raw.clone())
+                .with_target(FixTarget::none("global"))
+                .with_details(raw),
+        )
+    })?;
     let cache = data_dir().join("preview-still").join(&generation);
     crate::preview::prepare_from_snapshot(&root, &templates, &cache, &overrides)
-        .map_err(CommandError::from_app_error)?;
+        .map_err(CommandError::from)?;
     let url = crate::preview::still_url(
         &generation,
         &scene,
@@ -1181,7 +1322,13 @@ pub struct PreviewStuckPayload {
 #[tauri::command(rename_all = "snake_case")]
 pub fn preview_stuck(app: tauri::AppHandle, scene: String) -> CommandResult<()> {
     app.emit("preview://stuck", PreviewStuckPayload { scene })
-        .map_err(|error| CommandError::new("internal", error.to_string()))
+        .map_err(|error| {
+            structured_command_error(
+                "preview.internal",
+                error.to_string(),
+                Some(FixTarget::none("global")),
+            )
+        })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1192,7 +1339,13 @@ pub struct PreviewErrorPayload {
 #[tauri::command(rename_all = "snake_case")]
 pub fn preview_error(app: tauri::AppHandle, message: String) -> CommandResult<()> {
     app.emit("preview://error", PreviewErrorPayload { message })
-        .map_err(|error| CommandError::new("internal", error.to_string()))
+        .map_err(|error| {
+            structured_command_error(
+                "preview.internal",
+                error.to_string(),
+                Some(FixTarget::none("global")),
+            )
+        })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1221,7 +1374,13 @@ pub fn preview_warning(
             asset_path,
         },
     )
-    .map_err(|error| CommandError::new("internal", error.to_string()))
+    .map_err(|error| {
+        structured_command_error(
+            "preview.internal",
+            error.to_string(),
+            Some(FixTarget::none("global")),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -1313,5 +1472,62 @@ mod recovery_command_tests {
         assert_eq!(active.screens, opened.screens);
         assert!(recovery::valid_instance_id(&state.editor_instance_id));
         std::fs::remove_dir_all(&work).ok();
+    }
+
+    #[test]
+    fn missing_project_folder_is_an_io_open_error_with_folder_target() {
+        let work = temp_dir("missing-open");
+        let missing = work.join("gone");
+        let error = canonical_project_root(missing.clone()).unwrap_err();
+        assert_eq!(error.code, "io.open");
+        assert!(matches!(
+            error.target.as_deref(),
+            Some(FixTarget::ProjectFolder)
+        ));
+        assert!(
+            error
+                .details
+                .as_deref()
+                .is_some_and(|details| details.contains(&missing.display().to_string())),
+            "raw path stays in details: {error:?}"
+        );
+        std::fs::remove_dir_all(&work).ok();
+    }
+}
+
+#[cfg(test)]
+mod p4_error_tests {
+    use super::*;
+
+    #[test]
+    fn converted_export_errors_keep_their_codes_texts_and_details() {
+        let busy = structured_command_error(
+            "export.busy",
+            "An export is already running.",
+            Some(FixTarget::none("global")),
+        );
+        assert_eq!(busy.code, "export.busy");
+        assert_eq!(busy.message, "An export is already running.");
+        assert_eq!(
+            busy.details.as_deref(),
+            Some("An export is already running.")
+        );
+
+        let none_yet = structured_command_error(
+            "export.none_yet",
+            "No export has run yet.",
+            Some(FixTarget::none("global")),
+        );
+        assert_eq!(none_yet.code, "export.none_yet");
+        assert_eq!(none_yet.message, "No export has run yet.");
+        assert!(none_yet.target.is_some());
+
+        let build = structured_command_error(
+            "export.build_failed",
+            "Template build failed (exit code 1). See the log above.",
+            Some(FixTarget::none("global")),
+        );
+        assert_eq!(build.code, "export.build_failed");
+        assert!(build.details.as_deref().unwrap().contains("exit code 1"));
     }
 }

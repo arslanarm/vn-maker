@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import type { ExportReport, FontStatus, TargetInfo } from "../api/types";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
-import { presentError, toAppError, type AppError } from "../problems/present";
+import { errorMessage, errorPresentation } from "../errors";
+import { presentError } from "../problems/present";
+import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
 
 const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
@@ -45,7 +47,7 @@ export function ExportScreen() {
         setFont(status);
         setTarget(list.find((item) => item.available)?.target ?? list[0]?.target ?? null);
       } catch (cause) {
-        setError(toAppError(cause));
+        setError(cause);
       }
     })();
   }, [api]);
@@ -58,18 +60,17 @@ export function ExportScreen() {
     .filter((item) => !item.available && item.target !== "macos")
     .map((item) => item.target);
 
-  const presented =
-    error && !(error instanceof Error) ? presentError(toAppError(error), locale) : null;
-  const plainError = error instanceof Error ? error.message : null;
+  const presented = error !== null ? errorPresentation(error) : null;
+  const plainError = error !== null ? errorMessage(error) : null;
 
-  async function runErrorAction(app: AppError) {
-    if (app.code === "export.validation") {
+  async function runErrorAction(target: FixTarget) {
+    if (presented?.code === "export.validation") {
       setTab("problems");
       return;
     }
     if (
-      app.target?.kind === "export_target" &&
-      app.target.action === "build_templates" &&
+      target.kind === "export_target" &&
+      target.action === "build_templates" &&
       canBuild
     ) {
       await buildTemplates();
@@ -93,7 +94,7 @@ export function ExportScreen() {
       setTargets(list);
       setTarget((current) => current ?? list.find((item) => item.available)?.target ?? null);
     } catch (cause) {
-      setError(toAppError(cause));
+      setError(cause);
     } finally {
       setBuilding(false);
     }
@@ -118,7 +119,7 @@ export function ExportScreen() {
       addIssues(result.warnings);
       if (target === "web") void useEditor.getState().recordTutorialAction("export_web");
     } catch (cause) {
-      setError(cause instanceof Error ? cause : toAppError(cause));
+      setError(cause);
     } finally {
       setRunning(false);
     }
@@ -211,7 +212,7 @@ export function ExportScreen() {
               <button
                 type="button"
                 className="link"
-                onClick={() => void runErrorAction(toAppError(error))}
+                onClick={() => void runErrorAction(presented.action!.target)}
               >
                 {presented.action.label}
               </button>

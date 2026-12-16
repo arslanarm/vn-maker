@@ -182,7 +182,7 @@ pub enum ExportError {
 }
 
 impl ExportError {
-    /// Stable application error code (see `vn_core::app_error`).
+    /// Stable application error code (see `vn_core::error::AppError`).
     pub fn code(&self) -> &'static str {
         match self {
             ExportError::Validation { .. } => "export.validation",
@@ -202,63 +202,71 @@ impl ExportError {
     }
 
     /// Structured editor-facing error: main text comes from the en/ru catalog;
-    /// versions and checked paths stay in `raw`.
-    pub fn to_app_error(&self) -> vn_core::app_error::AppError {
+    /// versions and checked paths stay in `details`.
+    pub fn to_app_error(&self) -> vn_core::error::AppError {
+        use vn_core::error::AppError;
         match self {
             ExportError::Validation { errors } => {
-                let target = errors.first().map(|issue| issue.target.clone());
-                let mut app = vn_core::app_error::AppError::new("export.validation")
+                let raw = self.to_string();
+                let mut app = AppError::new("export.validation", raw.clone())
                     .with_param("count", errors.len().to_string())
-                    .with_raw(self.to_string());
-                if let Some(target) = target {
+                    .with_details(raw);
+                if let Some(target) = errors.first().map(|issue| issue.target.clone()) {
                     app = app.with_target(target);
                 }
                 app
             }
             ExportError::MissingTemplate { target, path } => {
-                let action = template_action();
-                vn_core::app_error::AppError::new("export.missing_templates")
-                    .with_target(FixTarget::export_target(target.as_str(), Some(action)))
-                    .with_raw(format!(
-                        "Export template for {} is missing (expected `{}`).",
-                        target.display_name(),
-                        path.display()
+                let raw = format!(
+                    "Export template for {} is missing (expected `{}`).",
+                    target.display_name(),
+                    path.display()
+                );
+                AppError::new("export.missing_templates", raw.clone())
+                    .with_target(FixTarget::export_target(
+                        target.as_str(),
+                        Some(template_action()),
                     ))
+                    .with_details(raw)
             }
             ExportError::OutdatedTemplate {
                 target,
                 path,
                 message,
             } => {
-                let action = template_action();
-                vn_core::app_error::AppError::new("export.outdated_template")
-                    .with_target(FixTarget::export_target(target.as_str(), Some(action)))
-                    .with_raw(format!(
-                        "{} ({}, player {}): {}",
-                        self,
-                        path.display(),
-                        match self {
-                            ExportError::OutdatedTemplate { .. } => "template metadata",
-                            _ => "",
-                        },
-                        message
+                let raw = format!("{} ({}): {}", self, path.display(), message);
+                AppError::new("export.outdated_template", raw.clone())
+                    .with_target(FixTarget::export_target(
+                        target.as_str(),
+                        Some(template_action()),
                     ))
+                    .with_details(raw)
             }
-            ExportError::Io { path, message } => vn_core::app_error::AppError::new("export.write")
-                .with_raw(format!("cannot write `{}`: {message}", path.display()))
-                .with_path(path.display().to_string()),
-            ExportError::Archive { message } => vn_core::app_error::AppError::new("export.write")
-                .with_raw(format!("cannot create the archive: {message}")),
-            ExportError::Project(error) => vn_core::app_error::format_app_error(error),
-            ExportError::Bundle(error) => vn_core::app_error::AppError::new("export.write")
-                .with_raw(format!("cannot pack the game bundle: {error}")),
+            ExportError::Io { path, message } => {
+                let raw = format!("cannot write `{}`: {message}", path.display());
+                AppError::new("export.write", raw.clone())
+                    .with_param("path", path.display().to_string())
+                    .with_details(raw)
+            }
+            ExportError::Archive { message } => {
+                let raw = format!("cannot create the archive: {message}");
+                AppError::new("export.write", raw.clone()).with_details(raw)
+            }
+            ExportError::Project(error) => error.to_app_error(),
+            ExportError::Bundle(error) => {
+                let raw = format!("cannot pack the game bundle: {error}");
+                AppError::new("export.write", raw.clone()).with_details(raw)
+            }
             ExportError::Font { path, message } => {
-                vn_core::app_error::AppError::new("export.write")
-                    .with_raw(format!("font `{path}`: {message}"))
-                    .with_path(path.clone())
+                let raw = format!("font `{path}`: {message}");
+                AppError::new("export.write", raw.clone())
+                    .with_param("path", path.clone())
+                    .with_details(raw)
             }
-            ExportError::Animation { message } => vn_core::app_error::AppError::new("export.write")
-                .with_raw(format!("animation export failed: {message}")),
+            ExportError::Animation { message } => {
+                let raw = format!("animation export failed: {message}");
+                AppError::new("export.write", raw.clone()).with_details(raw)
+            }
         }
     }
 }
@@ -2285,10 +2293,10 @@ mod app_error_tests {
         assert_eq!(app.code, "export.validation");
         assert_eq!(app.params.get("count").map(String::as_str), Some("1"));
         assert_eq!(
-            app.target,
-            Some(FixTarget::story_field("start", Some(0), None, "asset"))
+            app.target.as_deref(),
+            Some(&FixTarget::story_field("start", Some(0), None, "asset"))
         );
-        assert!(app.raw.as_deref().unwrap().contains("problem"));
+        assert!(app.details.as_deref().unwrap().contains("problem"));
 
         let outdated = ExportError::OutdatedTemplate {
             target: ExportTarget::Linux,
@@ -2298,11 +2306,11 @@ mod app_error_tests {
         let app = outdated.to_app_error();
         assert_eq!(app.code, "export.outdated_template");
         assert!(matches!(
-            app.target,
+            app.target.as_deref(),
             Some(FixTarget::ExportTarget { target: _, action: Some(action) })
                 if action == "build_templates" || action == "reinstall"
         ));
-        assert!(app.raw.as_deref().unwrap().contains("format v7"));
+        assert!(app.details.as_deref().unwrap().contains("format v7"));
 
         let missing = ExportError::MissingTemplate {
             target: ExportTarget::Web,
@@ -2310,7 +2318,7 @@ mod app_error_tests {
         };
         let app = missing.to_app_error();
         assert_eq!(app.code, "export.missing_templates");
-        assert!(app.raw.as_deref().unwrap().contains("vn-player.wasm"));
+        assert!(app.details.as_deref().unwrap().contains("vn-player.wasm"));
 
         let write = ExportError::Io {
             path: PathBuf::from("/tmp/out.zip"),
@@ -2318,6 +2326,6 @@ mod app_error_tests {
         };
         let app = write.to_app_error();
         assert_eq!(app.code, "export.write");
-        assert!(app.raw.as_deref().unwrap().contains("/tmp/out.zip"));
+        assert!(app.details.as_deref().unwrap().contains("/tmp/out.zip"));
     }
 }

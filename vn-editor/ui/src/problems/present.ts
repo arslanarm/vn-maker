@@ -25,6 +25,7 @@ export interface AppError {
   params?: Record<string, string>;
   target?: FixTarget;
   raw?: string;
+  details?: string;
   path?: string;
   line?: number;
   column?: number;
@@ -182,15 +183,15 @@ addFamily("insert_value", "An insert setting is invalid. Check its position, siz
   ["position", "Insert position must be between 0 and 1. Move it back into the frame.", "Положение вставки должно быть от 0 до 1. Верните её в кадр."],
   ["width", "Insert width {value} is outside 0.01–1. Choose a width between 0.01 and 1.", "Ширина вставки {value} вне диапазона 0.01–1. Выберите ширину от 0.01 до 1."],
   ["height", "Insert height {value} is outside 0.01–1. Choose a height between 0.01 and 1.", "Высота вставки {value} вне диапазона 0.01–1. Выберите высоту от 0.01 до 1."],
-  ...insertTransitionReasons,
+  ...insertTransitionReasons.filter(([reason]) => reason !== "wait" && reason !== "continue_transition"),
 ]);
 addMany(["insert_empty_show", "insert_empty_show.empty_show"], "An insert has no image. Choose an image or link a character expression.", "У вставки нет изображения. Выберите изображение или привяжите эмоцию персонажа.");
 addMany(["caption_unknown_style", "caption_unknown_style.unknown_style"], "The caption uses style “{style}”, which isn’t defined in the theme. Choose an existing style.", "Заголовок использует стиль «{style}», которого нет в теме. Выберите существующий стиль.");
 addMany(["caption_style_ignored", "caption_style_ignored.ignored"], "A caption style is set on a dialogue line, where it’s ignored. Remove it or switch the line to a caption.", "Стиль заставки задан у реплики диалога и игнорируется. Уберите его или сделайте строку заставкой.");
 addMany(["caption_speaker_forbidden", "caption_speaker_forbidden.caption_speaker"], "A caption line can’t have a speaker. Remove the speaker or use a dialogue line.", "У строки-заставки не может быть говорящего. Уберите говорящего или используйте реплику диалога.");
-add("character_placement.x", "Character horizontal position {value} is outside the stage. Choose a position between {min} and {max}.", "Горизонтальное положение персонажа {value} вне сцены. Выберите положение от {min} до {max}.");
-add("character_placement.y", "Character vertical position {value} is outside the stage. Choose a position between {min} and {max}.", "Вертикальное положение персонажа {value} вне сцены. Выберите положение от {min} до {max}.");
-add("character_placement.scale", "Character scale {value} must be between {min} and {max}. Choose a scale in that range.", "Масштаб персонажа {value} должен быть от {min} до {max}. Выберите масштаб из этого диапазона.");
+add("character_placement.x", "“{character}” can’t be placed at horizontal position {value} because it’s outside the stage. Choose a position between {min} and {max}.", "Персонажа «{character}» нельзя поставить по горизонтали в положение {value}: это вне сцены. Выберите положение от {min} до {max}.");
+add("character_placement.y", "“{character}” can’t be placed at vertical position {value} because it’s outside the stage. Choose a position between {min} and {max}.", "Персонажа «{character}» нельзя поставить по вертикали в положение {value}: это вне сцены. Выберите положение от {min} до {max}.");
+add("character_placement.scale", "“{character}” scale {value} must be between {min} and {max}. Choose a scale in that range.", "Масштаб персонажа «{character}» {value} должен быть от {min} до {max}. Выберите масштаб из этого диапазона.");
 addFamily("transition_invalid", "This transition isn’t valid here. Choose another transition or check its settings.", "Этот переход здесь недопустим. Выберите другой переход или проверьте настройки.", insertTransitionReasons);
 
 // --- Hotspots -----------------------------------------------------------
@@ -286,7 +287,7 @@ add("theme_missing_asset", "A theme image or sound is missing from the project. 
 add("theme_invalid_asset_path", "A theme file path is invalid. Choose a file from the project’s assets.", "Путь к файлу темы некорректен. Выберите файл из ресурсов проекта.");
 add("theme_missing_font_license", "A custom font is missing its licence file. Add the licence file next to the font and choose it in Theme.", "У пользовательского шрифта нет файла лицензии. Добавьте файл лицензии рядом со шрифтом и выберите его в теме.");
 
-/** Stable plain-language catalog for every code in `issue_code_manifest()`. */
+/** Stable plain-language catalog for every issue kind/reason code in `issue_code_manifest()`. */
 export const ISSUE_MESSAGES: Record<string, Template> = MESSAGES;
 
 // --- Target action labels and handler names -----------------------------
@@ -307,30 +308,93 @@ export const TARGET_ACTIONS: Record<
   none: { en: "No direct fix", ru: "Нет прямого перехода", handler: "ignoreTarget" },
 };
 
-// Non-issue error codes used by the presenter; P4/P5 extend this catalog.
+// Non-issue host/format/asset/recovery/style errors; parity with
+// APP_ERROR_CODE_MANIFEST in vn-core is enforced by errors.catalog.test.ts.
 const ERROR_MESSAGES: Record<string, Template> = {};
 function addError(code: string, en: string, ru: string): void {
   ERROR_MESSAGES[code] = { en, ru };
 }
 addError("format.missing_project", "This folder doesn’t contain a VN-Maker project. Choose the project folder that has a project file.", "В этой папке нет проекта VN-Maker. Выберите папку проекта, в которой есть файл проекта.");
 addError("format.parse", "A project file couldn’t be read because it isn’t valid JSON. Restore it from a backup.", "Файл проекта не удалось прочитать: это некорректный JSON. Восстановите его из резервной копии.");
+addError("format.serialize", "The project couldn’t be prepared for saving. Try saving again or use a different project folder.", "Проект не удалось подготовить к сохранению. Попробуйте сохранить снова или выберите другую папку проекта.");
+addError("format.unexpected_file", "The project folder contains a file that isn’t part of a VN-Maker project. Move or remove the extra file, then open the project again.", "В папке проекта есть файл, который не относится к проекту VN-Maker. Переместите или уберите лишний файл и откройте проект снова.");
+addError("format.id_mismatch", "A character or scene file has a name that doesn’t match its ID. Rename the file or fix its ID, then try again.", "Имя файла персонажа или сцены не совпадает с его ID. Переименуйте файл или исправьте ID и попробуйте снова.");
+addError("format.invalid_id", "A project item has an ID that isn’t allowed. Use lowercase letters, digits and underscores.", "У элемента проекта недопустимый ID. Используйте строчные буквы, цифры и подчёркивания.");
 addError("format.unsupported_version", "This project was made with a newer version of VN-Maker. Update VN-Maker and open it again.", "Проект создан в более новой версии VN-Maker. Обновите VN-Maker и откройте его снова.");
 addError("format.migration", "The project couldn’t be upgraded to the current format. Restore a backup and try again.", "Проект не удалось обновить до текущего формата. Восстановите резервную копию и попробуйте снова.");
+addError("io.open", "The project folder couldn’t be opened. It may have been moved or deleted. Locate the folder again and try opening it.", "Папку проекта не удалось открыть. Возможно, её перенесли или удалили. Укажите папку заново и попробуйте открыть её снова.");
+addError("io.save", "The project couldn’t be saved. Check that the project folder is writable and try again.", "Проект не удалось сохранить. Проверьте, доступна ли папка проекта для записи, и попробуйте снова.");
+addError("io.read", "A project file couldn’t be read. Check that the project folder is still available and try again.", "Файл проекта не удалось прочитать. Проверьте, что папка проекта на месте, и попробуйте снова.");
+addError("io.write", "A file couldn’t be written to the project folder. Check that the folder is writable and try again.", "Не удалось записать файл в папку проекта. Проверьте, что папка доступна для записи, и попробуйте снова.");
+addError("io.reveal", "The project folder couldn’t be shown in the file manager. Open it manually and try again.", "Не удалось показать папку проекта в файловом менеджере. Откройте её вручную и попробуйте снова.");
+addError("style.too_large", "This style file is too large. Choose a smaller style file.", "Файл стиля слишком большой. Выберите файл стиля поменьше.");
+addError("style.parse", "This file isn’t a valid VN-Maker style. Choose a style file exported from VN-Maker.", "Это не корректный файл стиля VN-Maker. Выберите файл стиля, сохранённый из VN-Maker.");
+addError("style.forbidden_key", "This style tries to change the project’s resolution or structure, which styles can’t do. Pick a look-only style or change those settings in Theme.", "Этот стиль пытается изменить разрешение или структуру проекта — стили этого не умеют. Выберите стиль только для оформления или измените эти настройки в «Теме».");
+addError("style.exists", "A style file with that name already exists. Choose another name.", "Файл стиля с таким именем уже существует. Выберите другое имя.");
+addError("style.io", "The style file couldn’t be opened or saved. Check the folder and try again.", "Файл стиля не удалось открыть или сохранить. Проверьте папку и попробуйте снова.");
+addError("style.missing_asset", "This style uses an image or sound that isn’t in the project. Import it or choose another style.", "Этот стиль использует изображение или звук, которых нет в проекте. Импортируйте их или выберите другой стиль.");
+addError("style.cancelled", "Style import was cancelled.", "Импорт стиля отменён.");
+addError("asset.import.not_kind", "“{name}” isn’t {kind_text}. Choose another file.", "«{name}» не является {kind_text}. Выберите другой файл.");
+addError("asset.import.not_font_or_licence", "“{name}” isn’t a font or licence file. Choose a .ttf/.otf font or a .txt/.md licence.", "«{name}» не является файлом шрифта или лицензии. Выберите шрифт .ttf/.otf или лицензию .txt/.md.");
+addError("asset.import.exists", "“{name}” already exists. Choose another name or delete the existing file first.", "«{name}» уже существует. Выберите другое имя или сначала удалите существующий файл.");
+addError("asset.import.unsafe_path", "That file name isn’t allowed. Choose a file with a simple name without folders.", "Такое имя файла недопустимо. Выберите файл с простым именем без папок.");
+addError("asset.import.empty", "Choose at least one file to import.", "Выберите хотя бы один файл для импорта.");
+addError("asset.import.font_required", "A font import needs a .ttf or .otf font file. Choose one and try again.", "Для импорта шрифта нужен файл шрифта .ttf или .otf. Выберите его и попробуйте снова.");
+addError("asset.import.licence_required", "“{name}” needs its licence file. Choose the .txt or .md licence next to the font.", "Для «{name}» нужен файл лицензии. Выберите лицензию .txt или .md рядом со шрифтом.");
+addError("asset.import.invalid_name", "The animation name isn’t allowed. Use a short name without dots or folders.", "Такое имя анимации недопустимо. Используйте короткое имя без точек и папок.");
+addError("asset.import.unsupported_source", "“{name}” isn’t a supported animation file. Choose a GIF, APNG, WebP or PNG file.", "«{name}» не подходит для анимации. Выберите файл GIF, APNG, WebP или PNG.");
+addError("asset.import.bad_frame", "“{name}” isn’t a PNG or WebP frame. Choose PNG or WebP images.", "«{name}» не является кадром PNG или WebP. Выберите изображения PNG или WebP.");
+addError("asset.import.mixed_frames", "“{name}” has a different size from the first frame. Make all frames the same size.", "Размер «{name}» отличается от первого кадра. Сделайте все кадры одного размера.");
+addError("asset.import.too_many_files", "An animated file import takes exactly one file. Choose one file.", "Для импорта анимированного файла нужен ровно один файл. Выберите один файл.");
+addError("asset.import.invalid_animation", "The animation settings or frames aren’t valid. Check the values and try again.", "Настройки или кадры анимации некорректны. Проверьте значения и попробуйте снова.");
+addError("asset.import.failed", "The file couldn’t be imported. Check the project folder and try again.", "Файл не удалось импортировать. Проверьте папку проекта и попробуйте снова.");
+addError("asset.import.source_unreadable", "A chosen file couldn’t be read. Check that it still exists and try again.", "Выбранный файл не удалось прочитать. Проверьте, что он на месте, и попробуйте снова.");
+addError("asset.rename.exists", "“{name}” already exists in this folder. Choose another name.", "«{name}» уже существует в этой папке. Выберите другое имя.");
+addError("asset.rename.invalid_name", "The new name isn’t allowed. Use a simple file name without folders.", "Новое имя недопустимо. Используйте простое имя файла без папок.");
+addError("asset.rename.not_kind", "“{name}” doesn’t match the type of the asset being renamed. Keep the same file type.", "«{name}» не подходит к типу переименовываемого ресурса. Сохраните тот же тип файла.");
+addError("asset.rename.unsafe_path", "That rename isn’t allowed because it would move the file outside its folder. Choose another name.", "Такое переименование недопустимо: файл оказался бы вне своей папки. Выберите другое имя.");
+addError("asset.delete.unsafe_path", "This animation points to a file outside the project images, so it can’t be deleted safely. Fix the animation first.", "Эта анимация ссылается на файл вне изображений проекта, поэтому её нельзя безопасно удалить. Сначала исправьте анимацию.");
+addError("asset.delete.failed", "The file couldn’t be deleted. Check that it isn’t open in another program and try again.", "Файл не удалось удалить. Проверьте, не открыт ли он в другой программе, и попробуйте снова.");
+addError("asset.read.failed", "The asset couldn’t be read. Check that it still exists and try again.", "Ресурс не удалось прочитать. Проверьте, что он на месте, и попробуйте снова.");
+addError("recovery.too_large", "Autosave couldn’t make a recovery copy because the project is too large (over 2 MiB). Your files are safe — save now to keep your latest changes.", "Автосохранение не смогло создать резервную копию: проект слишком большой (больше 2 МиБ). Файлы в порядке — сохраните проект, чтобы не потерять изменения.");
+addError("recovery.write_failed", "Autosave couldn’t write a recovery copy. Your project folder is unchanged; save now to keep your latest changes.", "Автосохранение не смогло записать резервную копию. Папка проекта не изменена; сохраните проект, чтобы не потерять изменения.");
+addError("recovery.other_window", "This recovery copy came from another VN-Maker window that may still be editing. Restoring can overwrite or duplicate its unsaved work.", "Этот файл восстановления записан другим окном VN-Maker, в котором может быть несохранённая работа. Восстановление может перезаписать или продублировать её.");
+addError("recovery.invalid", "The recovery copy couldn’t be read, so it was ignored. Your project files are unchanged.", "Файл восстановления не удалось прочитать, поэтому он пропущен. Файлы проекта не изменены.");
+addError("recovery.clear_failed", "The old recovery copy couldn’t be removed. Your project files are unchanged.", "Старый файл восстановления не удалось удалить. Файлы проекта не изменены.");
+addError("project.create.exists", "A project with that title already exists in this folder. Choose another title or parent folder.", "Проект с таким названием уже есть в этой папке. Выберите другое название или другую папку.");
+addError("project.create.invalid_title", "Give the project a title, then try creating it again.", "Введите название проекта и попробуйте создать его снова.");
+addError("project.open_first", "Open or create a project first.", "Сначала откройте или создайте проект.");
+addError("preview.start", "The preview couldn’t start because the story’s start scene is missing or can’t be opened. Open Project → Start scene and choose an existing scene.", "Превью не запустилось: стартовая сцена истории не найдена или не открывается. Откройте «Проект» → «Стартовая сцена» и выберите существующую сцену.");
+addError("preview.template_missing", "The preview player files are missing. Build the player templates or reinstall VN-Maker, then try again.", "Файлы плеера для превью отсутствуют. Соберите шаблоны плеера или переустановите VN-Maker и попробуйте снова.");
+addError("preview.invalid_snapshot", "The preview couldn’t start because the editor couldn’t prepare the project snapshot. Check the project for problems and try again.", "Превью не запустилось: редактор не смог подготовить снимок проекта. Проверьте проект на проблемы и попробуйте снова.");
+addError("preview.invalid_generation", "The preview request was out of date. Try opening the preview again.", "Запрос превью устарел. Попробуйте открыть превью снова.");
+addError("preview.internal", "The preview window couldn’t be updated. Close it and try opening the preview again.", "Окно превью не удалось обновить. Закройте его и попробуйте открыть превью снова.");
 addError("export.validation", "The game can’t be exported yet: {problems} to fix. Open Problems to review them.", "Игру пока нельзя экспортировать: нужно исправить {problems}. Откройте «Проблемы», чтобы посмотреть их.");
 addError("export.outdated_template", "The player files are older than this project. Update the player templates, then export again.", "Файлы плеера устарели по сравнению с проектом. Обновите шаблоны плеера и повторите экспорт.");
 addError("export.missing_templates", "The player files couldn’t be found. Reinstall VN-Maker or build the player templates, then export again.", "Файлы плеера не найдены. Переустановите VN-Maker или соберите шаблоны плеера и повторите экспорт.");
 addError("export.write", "The game couldn’t be written to the export folder. Choose another folder you can write to and try again.", "Игру не удалось записать в папку экспорта. Выберите другую доступную для записи папку и попробуйте снова.");
-addError("export.io", "The export folder couldn’t be written. Choose another folder you can write to and try again.", "Папку экспорта не удалось записать. Выберите другую доступную для записи папку и попробуйте снова.");
-addError("preview.start", "The preview couldn’t start because the story’s start scene is missing or can’t be opened. Open Project → Start scene and choose an existing scene.", "Превью не запустилось: стартовая сцена истории не найдена или не открывается. Откройте «Проект» → «Стартовая сцена» и выберите существующую сцену.");
-addError("preview.template_missing", "The preview player files are missing. Build the player templates or reinstall VN-Maker, then try again.", "Файлы плеера для превью отсутствуют. Соберите шаблоны плеера или переустановите VN-Maker и попробуйте снова.");
-addError("io.open", "The project folder couldn’t be opened. It may have been moved or deleted. Locate the folder again or open another project.", "Папку проекта не удалось открыть. Возможно, её перенесли или удалили. Укажите папку заново или откройте другой проект.");
-addError("io.save", "The project couldn’t be saved. Check that the project folder is writable and try again.", "Проект не удалось сохранить. Проверьте, доступна ли папка проекта для записи, и попробуйте снова.");
-addError("asset.import.not_kind", "This file doesn’t match the chosen asset type. Choose a file of the right type.", "Файл не подходит к выбранному типу ресурса. Выберите файл нужного типа.");
-addError("asset.import.not_font_or_licence", "This file isn’t a font or licence file. Choose a .ttf/.otf font or a .txt/.md licence.", "Это не файл шрифта или лицензии. Выберите шрифт .ttf/.otf или лицензию .txt/.md.");
-addError("recovery.too_large", "Autosave couldn’t make a recovery copy because the project is too large. Your files are safe — save now to keep your latest changes.", "Автосохранение не смогло создать резервную копию: проект слишком большой. Файлы в порядке — сохраните проект, чтобы не потерять изменения.");
-addError("recovery.write_failed", "Autosave couldn’t write a recovery copy. Your project folder is unchanged; save now to keep your latest changes.", "Автосохранение не смогло записать резервную копию. Папка проекта не изменена; сохраните проект, чтобы не потерять изменения.");
+addError("template.build_unavailable", "Building player templates is only available when running VN-Maker from source. Use a release build of VN-Maker to export.", "Сборка шаблонов плеера доступна только при запуске VN-Maker из исходников. Используйте выпущенную версию VN-Maker для экспорта.");
+addError("template.unknown_target", "One of the chosen player templates isn’t supported. Choose Linux, Windows or web.", "Один из выбранных шаблонов плеера не поддерживается. Выберите Linux, Windows или веб.");
+addError("template.macos_ci", "The macOS player template is built by the release pipeline, not locally. Use a released template or build it on macOS.", "Шаблон плеера для macOS собирается в релизном конвейере, а не локально. Используйте готовый шаблон или соберите его на macOS.");
+addError("template.build_script_missing", "The player build script couldn’t be found. Run VN-Maker from its full source folder or reinstall it.", "Не найден скрипт сборки плеера. Запустите VN-Maker из полной папки исходников или переустановите его.");
+addError("export.build_busy", "Player templates are already being built. Wait for that build to finish, then try again.", "Шаблоны плеера уже собираются. Дождитесь окончания сборки и попробуйте снова.");
+addError("export.build_start_failed", "The player template build couldn’t start. Check the details below and try again.", "Не удалось запустить сборку шаблонов плеера. Проверьте подробности ниже и попробуйте снова.");
+addError("export.build_failed", "Building the player templates failed. Read the log above, fix the reported problem, then build them again.", "Сборка шаблонов плеера не удалась. Прочитайте журнал выше, исправьте проблему и соберите шаблоны снова.");
+addError("export.unknown_target", "That export platform isn’t supported. Choose Linux, Windows, web or macOS.", "Эта платформа экспорта не поддерживается. Выберите Linux, Windows, веб или macOS.");
+addError("export.busy", "An export is already running. Wait for it to finish, then start this export again.", "Экспорт уже выполняется. Дождитесь его окончания и запустите экспорт снова.");
+addError("export.none_yet", "No export has run yet. Export the game first, then open the output folder.", "Экспорт ещё не выполнялся. Сначала экспортируйте игру, затем откройте папку с результатом.");
+addError("export.output_missing", "The exported file is no longer there. Export the game again, then open the output folder.", "Экспортированный файл больше не найден. Экспортируйте игру снова и откройте папку с результатом.");
+addError("export.no_parent", "The exported file has no folder to open. Choose an export folder that exists and export again.", "У экспортированного файла нет папки для открытия. Выберите существующую папку экспорта и повторите экспорт.");
+addError("export.open_failed", "The export folder couldn’t be opened. Open it manually from your file manager.", "Папку экспорта не удалось открыть. Откройте её вручную в файловом менеджере.");
+addError("export.font_unreadable", "The export font couldn’t be read. Check the font files in the editor installation or reinstall VN-Maker.", "Не удалось прочитать шрифт для экспорта. Проверьте файлы шрифтов в установке редактора или переустановите VN-Maker.");
 addError("app.unknown", "Something went wrong. Try again, and open the details below if you need to report it.", "Что-то пошло не так. Попробуйте снова; при необходимости откройте подробности ниже.");
 export const APP_ERROR_MESSAGES: Record<string, Template> = ERROR_MESSAGES;
+
+/** True for codes the P2 catalog can present (issue base codes + host errors). */
+export function hasErrorMessage(code: string): boolean {
+  return Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ||
+    (!code.includes(".") && Object.prototype.hasOwnProperty.call(MESSAGES, code));
+}
 
 function interpolate(template: string, params: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
@@ -382,14 +446,6 @@ function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
   };
 }
 
-function actionFor(target: FixTarget | undefined, locale: PlainLocale): PresentedError["action"] {
-  if (!target || target.kind === "none") return undefined;
-  return {
-    label: errorTargetLabel(target, locale),
-    target,
-  };
-}
-
 function errorTargetLabel(target: FixTarget, locale: PlainLocale): string {
   if (target.kind === "export_target") {
     if (target.action === "build_templates") {
@@ -404,6 +460,14 @@ function errorTargetLabel(target: FixTarget, locale: PlainLocale): string {
   }
   const entry = TARGET_ACTIONS[target.kind];
   return locale === "ru" ? entry.ru : entry.en;
+}
+
+function actionFor(target: FixTarget | undefined, locale: PlainLocale): PresentedError["action"] {
+  if (!target || target.kind === "none") return undefined;
+  return {
+    label: errorTargetLabel(target, locale),
+    target,
+  };
 }
 
 function issueAction(issue: Issue, locale: PlainLocale): PresentedError["action"] {
@@ -440,8 +504,29 @@ export function presentIssue(issue: Issue, locale: PlainLocale): PresentedError 
 }
 
 /** Map a structured host/export/preview/io error to plain en/ru text. */
+const KIND_TEXT: Record<PlainLocale, Record<string, string>> = {
+  en: {
+    image: "an image file",
+    audio: "an audio file",
+    font: "a font file",
+    licence: "a licence file",
+  },
+  ru: {
+    image: "файлом изображения",
+    audio: "аудиофайлом",
+    font: "файлом шрифта",
+    licence: "файлом лицензии",
+  },
+};
+
 export function presentError(error: AppError, locale: PlainLocale): PresentedError {
-  const params: Record<string, string> = { ...(error.params ?? {}) };
+  const rawParams = error.params ?? {};
+  const params: Record<string, string> = { ...rawParams };
+  if (rawParams.kind && !rawParams.kind_text) {
+    params.kind_text =
+      KIND_TEXT[locale][rawParams.kind] ??
+      (locale === "ru" ? "файлом нужного типа" : "the right kind of file");
+  }
   const count = Number(params.count);
   if (error.code === "export.validation" && Number.isFinite(count) && count > 0) {
     params.problems = tp("plainErrors.exportProblems", count, {}, locale);
@@ -457,7 +542,9 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
   const details: PresentedError["details"] = {
     code: error.code,
     ...(error.path ? { path: error.path } : {}),
-    ...(error.raw || error.message ? { raw: error.raw ?? error.message } : {}),
+    ...(error.raw || error.details || error.message
+      ? { raw: error.raw ?? error.details ?? error.message }
+      : {}),
     ...(error.line != null ? { line: error.line } : {}),
     ...(error.column != null ? { column: error.column } : {}),
   };
@@ -475,38 +562,6 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
     ...(action ? { action } : {}),
     details,
   };
-}
-
-/** Normalize a thrown Tauri/bridge/mock error into the structured presenter input. */
-export function toAppError(error: unknown): AppError {
-  if (typeof error === "string") {
-    return { code: "app.unknown", raw: error, message: error };
-  }
-  if (error instanceof Error) {
-    return { code: "app.unknown", raw: error.message, message: error.message };
-  }
-  if (error && typeof error === "object" && !Array.isArray(error)) {
-    const record = error as Record<string, unknown>;
-    const code = typeof record.code === "string" && record.code.trim() ? record.code : "app.unknown";
-    const params: Record<string, string> = {};
-    if (record.params && typeof record.params === "object" && !Array.isArray(record.params)) {
-      for (const [key, value] of Object.entries(record.params as Record<string, unknown>)) {
-        if (value !== undefined && value !== null) params[key] = String(value);
-      }
-    }
-    return {
-      code,
-      ...(Object.keys(params).length > 0 ? { params } : {}),
-      ...(record.target && typeof record.target === "object"
-        ? { target: record.target as FixTarget }
-        : {}),
-      ...(typeof record.raw === "string" ? { raw: record.raw } : {}),
-      ...(typeof record.path === "string" ? { path: record.path } : {}),
-      ...(typeof record.message === "string" ? { message: record.message } : {}),
-      ...(typeof record.severity === "string" ? { severity: record.severity as Severity } : {}),
-    };
-  }
-  return { code: "app.unknown" };
 }
 
 /** En/ru target labels and handler names are exported for P3 navigation. */
