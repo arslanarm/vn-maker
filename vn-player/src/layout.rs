@@ -620,13 +620,14 @@ pub fn toast_layout(
     };
     // All toast geometry is in UiLayout / theme units, so it scales with
     // native, stretch and fit (and stays readable in a small preview canvas).
-    let pad = layout.h(toasts.padding.max(0.0));
+    let pad_x = layout.w(toasts.padding.max(0.0));
     let size = layout.font_size(toasts.size.max(1.0)) as f32;
-    let icon_size = layout.h(toasts.icon_size.max(0.0));
-    let gap = layout.h(toasts.gap.max(0.0));
-    let icon_w = if has_icon { icon_size + gap } else { 0.0 };
-    let width = content_w + icon_w + pad * 2.0;
-    let height = icon_size.max(size) + layout.h(8.0);
+    let icon_w = layout.w(toasts.icon_size.max(0.0));
+    let icon_h = layout.h(toasts.icon_size.max(0.0));
+    let gap = layout.w(toasts.gap.max(0.0));
+    let icon_space = if has_icon { icon_w + gap } else { 0.0 };
+    let width = content_w + icon_space + pad_x * 2.0;
+    let height = icon_h.max(size) + layout.h(8.0);
     let box_top = area.y + area.h - layout.h(BOX_HEIGHT as f64) - layout.h(BOX_MARGIN as f64);
     let default_baseline = (box_top - layout.h(52.0)).max(area.y + layout.h(56.0)) + slide;
     let (rect, text_baseline) = if let Some(positioning) = &toasts.positioning {
@@ -647,13 +648,13 @@ pub fn toast_layout(
     };
     ToastLayout {
         rect,
-        text_x: rect.x + pad + icon_w,
+        text_x: rect.x + pad_x + icon_space,
         text_baseline,
         icon: has_icon.then_some(Area {
-            x: rect.x + pad,
-            y: rect.y + (rect.h - icon_size) * 0.5,
-            w: icon_size,
-            h: icon_size,
+            x: rect.x + pad_x,
+            y: rect.y + (rect.h - icon_h) * 0.5,
+            w: icon_w,
+            h: icon_h,
         }),
         font_size: layout.font_size(toasts.size.max(1.0)),
     }
@@ -1308,6 +1309,31 @@ mod theme_layout_tests {
                 h: 64.0
             }
         );
+
+        // Non-uniform stretch: horizontal measures use layout.w, vertical use layout.h.
+        theme.screen.scaling = Scaling::Stretch;
+        let wide = UiLayout::new(&theme, 2560.0, 720.0);
+        let non_uniform = toast_layout(&theme, &wide, 200.0, true, true, 3.0);
+        assert_eq!(
+            non_uniform.rect,
+            Area {
+                x: 1130.0,
+                y: 16.0,
+                w: 200.0 + (2.0 * 24.0 + 2.0 * 6.0) + 2.0 * (2.0 * 10.0),
+                h: 32.0
+            }
+        );
+        assert_eq!(
+            non_uniform.icon,
+            Some(Area {
+                x: 1130.0 + 20.0,
+                y: 20.0,
+                w: 48.0,
+                h: 24.0
+            })
+        );
+        assert_eq!(non_uniform.text_x, 1130.0 + 20.0 + 48.0 + 12.0);
+        assert_eq!(non_uniform.font_size, 20);
 
         // Small native canvas (Tauri preview): theme units stay 1:1, the toast
         // is clamped on screen instead of rendering at raw window coordinates.

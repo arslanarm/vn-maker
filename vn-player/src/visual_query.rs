@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::layout::{Area, UiLayout};
+use crate::layout::{placed_rect, Area, UiLayout};
 use crate::preview_states::{PreviewFrame, PreviewGameState};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
@@ -120,6 +120,9 @@ pub fn title_logo_area(theme: &Theme, layout: &UiLayout, dims: (f32, f32)) -> Op
     let scale = (max_h / th).min((area.w * 0.7) / tw);
     let w = tw * scale;
     let h = th * scale;
+    if let Some(positioning) = &theme.title.logo_positioning {
+        return Some(placed_rect(layout, positioning, w, h));
+    }
     Some(Area {
         x: area.x + (area.w - w) * 0.5,
         y: area.y + area.h * 0.06,
@@ -130,19 +133,24 @@ pub fn title_logo_area(theme: &Theme, layout: &UiLayout, dims: (f32, f32)) -> Op
 
 /// Title text rectangle used when no logo is drawn.
 pub fn title_text_area(
-    _theme: &Theme,
+    theme: &Theme,
     project_title: &str,
     layout: &UiLayout,
     text_w: f32,
     font_size: f32,
 ) -> Area {
+    let w = text_w.max(1.0);
+    let h = font_size.max(1.0);
+    if let Some(positioning) = &theme.title.title_positioning {
+        return placed_rect(layout, positioning, w, h);
+    }
     let area = layout.area;
     let _ = project_title;
     Area {
-        x: area.x + (area.w - text_w) * 0.5,
+        x: area.x + (area.w - w) * 0.5,
         y: area.y + area.h * 0.2 - font_size,
-        w: text_w.max(1.0),
-        h: font_size.max(1.0),
+        w,
+        h,
     }
 }
 
@@ -154,6 +162,11 @@ pub fn title_subtitle_area(
     text_w: f32,
     font_size: f32,
 ) -> Area {
+    let w = text_w.max(1.0);
+    let h = font_size.max(1.0);
+    if let Some(positioning) = &theme.title.subtitle_positioning {
+        return placed_rect(layout, positioning, w, h);
+    }
     let area = layout.area;
     let baseline = if let Some(bottom) = logo_bottom {
         bottom
@@ -167,10 +180,10 @@ pub fn title_subtitle_area(
         area.y + area.h * 0.25
     };
     Area {
-        x: area.x + (area.w - text_w) * 0.5,
+        x: area.x + (area.w - w) * 0.5,
         y: baseline - font_size,
-        w: text_w.max(1.0),
-        h: font_size.max(1.0),
+        w,
+        h,
     }
 }
 
@@ -261,6 +274,42 @@ fn union(areas: &[Area]) -> Area {
         w: (x1 - x0).max(0.0),
         h: (y1 - y0).max(0.0),
     }
+}
+
+#[allow(dead_code)]
+/// Resolve and cache the logo's image dimensions per logo path. The loader is
+/// called only when the path changes (or was never resolved), never for a
+/// missing logo, and the bridge only reaches this after a request arrives.
+fn cached_logo_dims<F>(
+    logo: Option<&str>,
+    cache: &mut Option<(String, Option<(f32, f32)>)>,
+    load: F,
+) -> Option<(f32, f32)>
+where
+    F: FnOnce(&str) -> Option<(f32, f32)>,
+{
+    let Some(path) = logo else {
+        *cache = None;
+        return None;
+    };
+    if let Some((cached_path, dims)) = cache {
+        if cached_path == path {
+            return *dims;
+        }
+    }
+    let dims = load(path);
+    *cache = Some((path.to_string(), dims));
+    dims
+}
+
+/// Read only an image's header to get its pixel dimensions (PNG/JPEG/WebP/
+/// GIF through the player's image dependency; no full decode).
+pub fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
+    let reader = image::io::Reader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let (w, h) = reader.into_dimensions().ok()?;
+    (w > 0 && h > 0).then_some((w as f32, h as f32))
 }
 
 fn label_width(text: &str, size: f32) -> f32 {
@@ -474,6 +523,7 @@ fn title_screen(
     project: &Project,
     screens: Option<&Screens>,
     layout: &UiLayout,
+    logo_dims: Option<(f32, f32)>,
 ) {
     let screen = "title";
     let state = "title";
@@ -506,33 +556,31 @@ fn title_screen(
             );
         }
     }
-    let mut logo_bottom = None;
-    if theme.title.logo.is_some() {
-        if let Some(area) = title_logo_area(theme, layout, (4.0, 3.0)) {
+    let logo_bottom =
+        if let Some(area) = logo_dims.and_then(|dims| title_logo_area(theme, layout, dims)) {
             push(out, "title.logo", area, theme, screens, screen, state, None);
-            logo_bottom = Some(area.y + area.h);
-        }
-    } else {
-        let size = layout.font_size(theme.title.title_text.size) as f32;
-        let area = title_text_area(
-            theme,
-            &project.meta.title,
-            layout,
-            label_width(&project.meta.title, size),
-            size,
-        );
-        push(
-            out,
-            "title.title",
-            area,
-            theme,
-            screens,
-            screen,
-            state,
-            None,
-        );
-        logo_bottom = None;
-    }
+            Some(area.y + area.h)
+        } else {
+            let size = layout.font_size(theme.title.title_text.size) as f32;
+            let area = title_text_area(
+                theme,
+                &project.meta.title,
+                layout,
+                label_width(&project.meta.title, size),
+                size,
+            );
+            push(
+                out,
+                "title.title",
+                area,
+                theme,
+                screens,
+                screen,
+                state,
+                None,
+            );
+            None
+        };
     let sub_size = layout.font_size(theme.title.subtitle_text.size) as f32;
     let subtitle = &theme.strings.title.subtitle;
     push(
@@ -1138,7 +1186,7 @@ fn save_screen(
     if pages.is_empty() || slot_count == 0 {
         return;
     }
-    let geom = crate::ui_blocks::save_pages_geometry(
+    let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
         layout.area,
         layout,
         theme.save_slots.columns,
@@ -1146,6 +1194,7 @@ fn save_screen(
         &theme.save_slots.grid,
         pages.len(),
         slot_count,
+        theme.save_slots.grid_positioning.as_ref(),
     );
     if !geom.cards.is_empty() {
         push(
@@ -1482,6 +1531,7 @@ pub fn visual_query(
     op: VisualOp,
     x: Option<f32>,
     y: Option<f32>,
+    logo_dims: Option<(f32, f32)>,
 ) -> VisualSnapshot {
     let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
     let normalized_screen = match screen {
@@ -1499,7 +1549,7 @@ pub fn visual_query(
     };
     let mut elements = Vec::new();
     match normalized_screen {
-        "title" => title_screen(&mut elements, theme, project, screens, &layout),
+        "title" => title_screen(&mut elements, theme, project, screens, &layout, logo_dims),
         "splash" => splash_screen(&mut elements, theme, screens, &layout),
         "game" => game_screen(&mut elements, theme, project, screens, &layout, state),
         "pause" => {
@@ -1670,15 +1720,26 @@ pub fn visual_response_json(
 pub fn service_bridge(
     theme: &Theme,
     project: &Project,
-    screens: Option<&Screens>,
+    bundle: &vn_core::bundle::Bundle,
     screen: &str,
     state: &str,
     viewport: (f32, f32),
+    logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
 ) {
     if !crate::preview::visual_edit_enabled() {
         return;
     }
+    let screens = bundle.screens();
     while let Some(payload) = crate::preview::take_visual_request() {
+        // Lazy + cached: the bundle asset is read only when a visual query is
+        // queued in a visual_edit preview, and only when the logo path changes.
+        let logo_dims = cached_logo_dims(theme.title.logo.as_deref(), logo_cache, |path| {
+            bundle
+                .asset(path)
+                .ok()
+                .flatten()
+                .and_then(|bytes| image_dimensions(&bytes))
+        });
         let request: serde_json::Value = match serde_json::from_str(&payload) {
             Ok(value) => value,
             Err(_) => continue,
@@ -1723,6 +1784,7 @@ pub fn service_bridge(
                 VisualOp::ElementAt,
                 Some(-1.0),
                 Some(-1.0),
+                logo_dims,
             );
             let json = visual_response_json(theme, &snap, seq, op_text, revision());
             crate::preview::emit_visual_result(&json);
@@ -1738,6 +1800,7 @@ pub fn service_bridge(
             op,
             point.map(|(x, _)| x),
             point.map(|(_, y)| y),
+            logo_dims,
         );
         let json = visual_response_json(theme, &snap, seq, op_text, revision());
         crate::preview::emit_visual_result(&json);
@@ -1791,6 +1854,7 @@ mod tests {
             state,
             (w, h),
             VisualOp::Rects,
+            None,
             None,
             None,
         );
@@ -1946,6 +2010,7 @@ mod tests {
             VisualOp::Rects,
             None,
             None,
+            None,
         );
         let button = snap
             .elements
@@ -1962,6 +2027,7 @@ mod tests {
             VisualOp::ElementAt,
             Some(button.rect.x + button.rect.w * 0.5),
             Some(button.rect.y + button.rect.h * 0.5),
+            None,
         );
         assert_eq!(hit.at.unwrap().id, button.id);
         let miss = visual_query(
@@ -1974,6 +2040,7 @@ mod tests {
             VisualOp::ElementAt,
             Some(-10.0),
             Some(-10.0),
+            None,
         );
         assert!(miss.at.is_none());
     }
@@ -1991,6 +2058,452 @@ mod tests {
         assert!((sub.y + 24.0 - (layout.area.y + layout.area.h * 0.25)).abs() < 0.01);
         let version = title_version_area(&theme, &layout, 42.0, 14.0).unwrap();
         assert!(version.w > 0.0 && version.h > 0.0);
+    }
+
+    #[test]
+    fn title_positioning_uses_placed_rect_for_all_anchors_and_scaling_and_query_matches() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let anchors = [
+            vn_core::theme::DecorationAnchor::TopLeft,
+            vn_core::theme::DecorationAnchor::TopCenter,
+            vn_core::theme::DecorationAnchor::TopRight,
+            vn_core::theme::DecorationAnchor::CenterLeft,
+            vn_core::theme::DecorationAnchor::Center,
+            vn_core::theme::DecorationAnchor::CenterRight,
+            vn_core::theme::DecorationAnchor::BottomLeft,
+            vn_core::theme::DecorationAnchor::BottomCenter,
+            vn_core::theme::DecorationAnchor::BottomRight,
+        ];
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1000.0, 1000.0)] {
+                let mut base = Theme::default();
+                base.screen.scaling = scaling;
+                base.title.logo = Some("assets/logo.png".into());
+                let base_layout = UiLayout::new(&base, viewport.0, viewport.1);
+                let base_logo = title_logo_area(&base, &base_layout, (4.0, 3.0)).unwrap();
+                let title_size = base_layout.font_size(base.title.title_text.size) as f32;
+                let sub_size = base_layout.font_size(base.title.subtitle_text.size) as f32;
+                let title_w = label_width(&project.meta.title, title_size);
+                let sub_w = label_width(&base.strings.title.subtitle, sub_size);
+                let base_title = title_text_area(
+                    &base,
+                    &project.meta.title,
+                    &base_layout,
+                    title_w,
+                    title_size,
+                );
+                let base_sub = title_subtitle_area(
+                    &base,
+                    &base_layout,
+                    Some(base_logo.y + base_logo.h),
+                    sub_w,
+                    sub_size,
+                );
+                for anchor in anchors {
+                    let positioning = vn_core::theme::Positioning {
+                        anchor,
+                        offset: vn_core::theme::Point { x: 12.0, y: -8.0 },
+                    };
+                    let mut theme = base.clone();
+                    theme.title.logo_positioning = Some(positioning.clone());
+                    theme.title.title_positioning = Some(positioning.clone());
+                    theme.title.subtitle_positioning = Some(positioning.clone());
+                    let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+                    let logo = title_logo_area(&theme, &layout, (4.0, 3.0)).unwrap();
+                    let title =
+                        title_text_area(&theme, &project.meta.title, &layout, title_w, title_size);
+                    let sub = title_subtitle_area(
+                        &theme,
+                        &layout,
+                        Some(base_logo.y + base_logo.h),
+                        sub_w,
+                        sub_size,
+                    );
+                    assert_eq!(
+                        logo,
+                        placed_rect(&layout, &positioning, base_logo.w, base_logo.h)
+                    );
+                    assert_eq!(
+                        title,
+                        placed_rect(&layout, &positioning, base_title.w, base_title.h)
+                    );
+                    assert_eq!(
+                        sub,
+                        placed_rect(&layout, &positioning, base_sub.w, base_sub.h)
+                    );
+                    let snap = visual_query(
+                        &theme,
+                        &project,
+                        Some(&screens),
+                        "title",
+                        "title",
+                        viewport,
+                        VisualOp::Rects,
+                        None,
+                        None,
+                        Some((4.0, 3.0)),
+                    );
+                    let by_id = |id: &str| snap.elements.iter().find(|e| e.id == id).unwrap().rect;
+                    assert_eq!(by_id("title.logo"), logo);
+                    assert_eq!(by_id("title.subtitle"), sub);
+                    // With a logo the title text is not drawn; without one it is.
+                    let mut no_logo = theme.clone();
+                    no_logo.title.logo = None;
+                    let no_logo_snap = visual_query(
+                        &no_logo,
+                        &project,
+                        Some(&screens),
+                        "title",
+                        "title",
+                        viewport,
+                        VisualOp::Rects,
+                        None,
+                        None,
+                        None,
+                    );
+                    let no_logo_title = no_logo_snap
+                        .elements
+                        .iter()
+                        .find(|e| e.id == "title.title")
+                        .unwrap()
+                        .rect;
+                    assert_eq!(no_logo_title, title);
+                    for rect in [logo, title, sub] {
+                        assert!(rect.x >= layout.area.x - 0.01 && rect.y >= layout.area.y - 0.01);
+                        assert!(rect.x + rect.w <= layout.area.x + layout.area.w + 0.01);
+                        assert!(rect.y + rect.h <= layout.area.y + layout.area.h + 0.01);
+                    }
+                }
+                // Offsets outside the area clamp inside the content area.
+                let mut clamped = base.clone();
+                clamped.title.title_positioning = Some(vn_core::theme::Positioning {
+                    anchor: vn_core::theme::DecorationAnchor::BottomRight,
+                    offset: vn_core::theme::Point {
+                        x: 10_000.0,
+                        y: 10_000.0,
+                    },
+                });
+                let layout = UiLayout::new(&clamped, viewport.0, viewport.1);
+                let rect =
+                    title_text_area(&clamped, &project.meta.title, &layout, title_w, title_size);
+                assert!((rect.x + rect.w - (layout.area.x + layout.area.w)).abs() < 0.01);
+                assert!((rect.y + rect.h - (layout.area.y + layout.area.h)).abs() < 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn positioned_logo_without_subtitle_positioning_keeps_subtitle_attached_and_query_matches_draw()
+    {
+        let project = demo_project();
+        let screens = demo_screens();
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            let mut theme = Theme::default();
+            theme.screen.scaling = scaling;
+            theme.title.logo = Some("assets/logo.png".into());
+            theme.title.logo_positioning = Some(vn_core::theme::Positioning {
+                anchor: vn_core::theme::DecorationAnchor::BottomRight,
+                offset: vn_core::theme::Point { x: -40.0, y: -50.0 },
+            });
+            assert!(theme.title.subtitle_positioning.is_none());
+            let layout = UiLayout::new(&theme, 1024.0, 768.0);
+            let logo = title_logo_area(&theme, &layout, (4.0, 3.0)).unwrap();
+            let sub_size = layout.font_size(theme.title.subtitle_text.size) as f32;
+            let sub_w = label_width(&theme.strings.title.subtitle, sub_size);
+            let logo_bottom = logo.y + logo.h;
+            let expected = title_subtitle_area(&theme, &layout, Some(logo_bottom), sub_w, sub_size);
+            let legacy_sub = title_subtitle_area(
+                &theme,
+                &layout,
+                Some(layout.area.y + layout.area.h * 0.06 + logo.h),
+                sub_w,
+                sub_size,
+            );
+            assert_ne!(expected, legacy_sub);
+            assert!(expected.y > logo.y + logo.h);
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "title",
+                "title",
+                (1024.0, 768.0),
+                VisualOp::Rects,
+                None,
+                None,
+                Some((4.0, 3.0)),
+            );
+            let query_sub = snap
+                .elements
+                .iter()
+                .find(|e| e.id == "title.subtitle")
+                .unwrap()
+                .rect;
+            assert_eq!(query_sub, expected);
+        }
+    }
+
+    #[test]
+    fn cached_logo_dims_loads_once_per_logo_path_and_never_without_logo() {
+        let mut cache = None;
+        let calls = std::cell::Cell::new(0);
+        let mut load = |path: &str| {
+            calls.set(calls.get() + 1);
+            assert_eq!(path, "a.png");
+            Some((10.0, 20.0))
+        };
+        assert_eq!(
+            cached_logo_dims(Some("a.png"), &mut cache, &mut load),
+            Some((10.0, 20.0))
+        );
+        assert_eq!(calls.get(), 1);
+        assert_eq!(
+            cached_logo_dims(Some("a.png"), &mut cache, &mut load),
+            Some((10.0, 20.0))
+        );
+        assert_eq!(calls.get(), 1);
+        // A different path reloads once.
+        let mut other = |_path: &str| {
+            calls.set(calls.get() + 1);
+            Some((30.0, 40.0))
+        };
+        assert_eq!(
+            cached_logo_dims(Some("b.png"), &mut cache, &mut other),
+            Some((30.0, 40.0))
+        );
+        assert_eq!(calls.get(), 2);
+        // No logo: no load, cache cleared.
+        let mut no_load = |_path: &str| -> Option<(f32, f32)> {
+            calls.set(calls.get() + 1);
+            None
+        };
+        assert_eq!(cached_logo_dims(None, &mut cache, &mut no_load), None);
+        assert_eq!(calls.get(), 2);
+        assert!(cache.is_none());
+    }
+
+    #[test]
+    fn query_logo_uses_real_image_dimensions_not_a_placeholder() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let logo_path = root.join("assets/images/theme_panel.png");
+        let bytes = std::fs::read(logo_path).unwrap();
+        let dims = image_dimensions(&bytes).unwrap();
+        assert_eq!(dims, (384.0, 384.0));
+        assert_ne!(dims.0 / dims.1, 4.0 / 3.0);
+        let project = demo_project();
+        let screens = demo_screens();
+        let mut theme = Theme::default();
+        theme.title.logo = Some("assets/images/theme_panel.png".into());
+        theme.title.logo_positioning = Some(vn_core::theme::Positioning {
+            anchor: vn_core::theme::DecorationAnchor::TopLeft,
+            offset: vn_core::theme::Point { x: 20.0, y: 30.0 },
+        });
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let real = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            Some(dims),
+        );
+        let logo = real
+            .elements
+            .iter()
+            .find(|e| e.id == "title.logo")
+            .expect("real logo rect");
+        assert_eq!(logo.rect, title_logo_area(&theme, &layout, dims).unwrap());
+        let placeholder = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            Some((4.0, 3.0)),
+        );
+        let fake = placeholder
+            .elements
+            .iter()
+            .find(|e| e.id == "title.logo")
+            .unwrap();
+        assert_ne!(logo.rect, fake.rect);
+        // No known dimensions -> no logo drawn, title text drawn instead (never a 4:3 guess).
+        let unknown = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        assert!(!unknown.elements.iter().any(|e| e.id == "title.logo"));
+        assert!(unknown.elements.iter().any(|e| e.id == "title.title"));
+    }
+
+    #[test]
+    fn save_grid_positioning_moves_cards_and_query_uses_the_same_geometry() {
+        let project = demo_project();
+        let screens = demo_screens();
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            let mut base = Theme::default();
+            base.screen.scaling = scaling;
+            base.save_slots.pages.enabled = true;
+            let viewport = (1280.0, 720.0);
+            let layout = UiLayout::new(&base, viewport.0, viewport.1);
+            let pages = crate::runtime::save_pages(&base);
+            let page = crate::runtime::default_save_page(&base);
+            let page_kind = pages[page.min(pages.len() - 1)];
+            let slot_count = crate::runtime::page_slot_count(&base, page_kind);
+            let default_geom = crate::ui_blocks::save_pages_geometry(
+                layout.area,
+                &layout,
+                base.save_slots.columns,
+                base.save_slots.rows,
+                &base.save_slots.grid,
+                pages.len(),
+                slot_count,
+            );
+            let base_snap = visual_query(
+                &base,
+                &project,
+                Some(&screens),
+                "save",
+                "save",
+                viewport,
+                VisualOp::Rects,
+                None,
+                None,
+                None,
+            );
+            let base_slots = base_snap
+                .elements
+                .iter()
+                .find(|e| e.id == "save.slots")
+                .unwrap()
+                .rect;
+            assert_eq!(base_slots, union(&default_geom.cards));
+
+            for (anchor, offset) in [
+                (vn_core::theme::DecorationAnchor::TopLeft, (10.0, 20.0)),
+                (vn_core::theme::DecorationAnchor::TopCenter, (0.0, 30.0)),
+                (vn_core::theme::DecorationAnchor::TopRight, (-15.0, 25.0)),
+                (vn_core::theme::DecorationAnchor::CenterLeft, (20.0, 0.0)),
+                (vn_core::theme::DecorationAnchor::Center, (0.0, 0.0)),
+                (vn_core::theme::DecorationAnchor::CenterRight, (-20.0, 10.0)),
+                (vn_core::theme::DecorationAnchor::BottomLeft, (5.0, -25.0)),
+                (vn_core::theme::DecorationAnchor::BottomCenter, (0.0, -15.0)),
+                (
+                    vn_core::theme::DecorationAnchor::BottomRight,
+                    (-10.0, -20.0),
+                ),
+            ] {
+                let positioning = vn_core::theme::Positioning {
+                    anchor,
+                    offset: vn_core::theme::Point {
+                        x: offset.0,
+                        y: offset.1,
+                    },
+                };
+                let mut theme = base.clone();
+                theme.save_slots.grid_positioning = Some(positioning.clone());
+                let layout = UiLayout::new(&theme, viewport.0, viewport.1);
+                let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
+                    layout.area,
+                    &layout,
+                    theme.save_slots.columns,
+                    theme.save_slots.rows,
+                    &theme.save_slots.grid,
+                    pages.len(),
+                    slot_count,
+                    theme.save_slots.grid_positioning.as_ref(),
+                );
+                assert_eq!(
+                    geom.grid_area,
+                    placed_rect(
+                        &layout,
+                        &positioning,
+                        default_geom.grid_area.w,
+                        default_geom.grid_area.h
+                    ),
+                    "anchor {anchor:?}"
+                );
+                let snap = visual_query(
+                    &theme,
+                    &project,
+                    Some(&screens),
+                    "save",
+                    "save",
+                    viewport,
+                    VisualOp::Rects,
+                    None,
+                    None,
+                    None,
+                );
+                let slots = snap
+                    .elements
+                    .iter()
+                    .find(|e| e.id == "save.slots")
+                    .unwrap()
+                    .rect;
+                assert_eq!(slots, union(&geom.cards));
+                assert!(slots.x >= layout.area.x - 0.01 && slots.y >= layout.area.y - 0.01);
+                assert!(slots.x + slots.w <= layout.area.x + layout.area.w + 0.01);
+                assert!(slots.y + slots.h <= layout.area.y + layout.area.h + 0.01);
+            }
+            // Clamp outside offset.
+            let mut clamped = base.clone();
+            clamped.save_slots.grid_positioning = Some(vn_core::theme::Positioning {
+                anchor: vn_core::theme::DecorationAnchor::BottomRight,
+                offset: vn_core::theme::Point {
+                    x: 10_000.0,
+                    y: 10_000.0,
+                },
+            });
+            let layout = UiLayout::new(&clamped, viewport.0, viewport.1);
+            let geom = crate::ui_blocks::save_pages_geometry_with_positioning(
+                layout.area,
+                &layout,
+                clamped.save_slots.columns,
+                clamped.save_slots.rows,
+                &clamped.save_slots.grid,
+                pages.len(),
+                slot_count,
+                clamped.save_slots.grid_positioning.as_ref(),
+            );
+            assert!(
+                (geom.grid_area.x + geom.grid_area.w - (layout.area.x + layout.area.w)).abs()
+                    < 0.01
+            );
+            assert!(
+                (geom.grid_area.y + geom.grid_area.h - (layout.area.y + layout.area.h)).abs()
+                    < 0.01
+            );
+        }
     }
 
     #[test]
@@ -2023,6 +2536,7 @@ mod tests {
             "title",
             (1000.0, 1000.0),
             VisualOp::Layout,
+            None,
             None,
             None,
         );
