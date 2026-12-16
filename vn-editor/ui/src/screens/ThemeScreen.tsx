@@ -54,7 +54,7 @@ function fieldsForGroup(fields: string[], group: ThemeGroupId, theme: Record<str
   const buttonRoots = buttonRootsFromFields(fields, theme);
   return fields.filter((path) => {
     if (root && (path === root || path.startsWith(root + "."))) return false;
-    if (EXPLICIT_OPTIONAL_PATHS.has(path)) return false;
+    if (EXPLICIT_OPTIONAL_PATHS.has(path) && path !== "dialogue.adv.continue_indicator.image") return false;
     if (group === "menus" && /^(extras|help)\.tabs\.items(\[|\.|$)/.test(path)) return false;
     if (group === "menus" && /^extras\.jukebox\.progress\.(track_image|fill_image|knob_image|knob_hover_image|knob_active_image)$/.test(path)) return false;
     if (group === "controls" && /^menus\.(slider|checkbox)\.(knob_image|track_image|fill_image|knob_hover_image|knob_active_image|off_image|on_image|knob_off_image|knob_on_image)$/.test(path)) return false;
@@ -450,17 +450,6 @@ export function ThemeScreen() {
                     />
                     <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
                   </>
-                ) : group.id === "dialogue" ? (
-                  <>
-                    <OptionalImageField
-                      path="dialogue.adv.continue_indicator.image"
-                      labelKey="design.advContinueImage"
-                      value={(getPath(theme, "dialogue.adv.continue_indicator.image") as string | null) ?? null}
-                      assets={assets}
-                      onChange={(next) => change("dialogue.adv.continue_indicator.image", next)}
-                    />
-                    <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
-                  </>
                 ) : (
                   <GroupFields paths={fieldsForGroup(fields, group.id, theme)} ctx={ctx} />
                 )}
@@ -593,6 +582,7 @@ function sectionTitle(path: string): string | null {
   }
   if (path.startsWith("captions.")) return t("hotspots.captionStyles");
   if (path.startsWith("extras.divider.")) return t("theme.section.divider");
+  if (path.startsWith("dialogue.adv.")) return t("theme.section.adv");
   return null;
 }
 
@@ -611,6 +601,21 @@ function GroupFields({ paths, ctx }: { paths: string[]; ctx: RenderContext }) {
           ) : null;
         if (section) lastSection = section;
 
+        if (path === "dialogue.adv.continue_indicator.image") {
+          handled.add(path);
+          return (
+            <Fragment key={path}>
+              {heading}
+              <OptionalImageField
+                path={path}
+                labelKey="design.advContinueImage"
+                value={(value as string | null) ?? null}
+                assets={ctx.assets}
+                onChange={(next) => ctx.change(path, next)}
+              />
+            </Fragment>
+          );
+        }
         if (path === "dialogue.typewriter_sound") {
           handled.add(path);
           return (

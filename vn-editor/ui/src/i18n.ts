@@ -711,6 +711,7 @@ export const en = {
   "design.hintButtonHoverImage": "Hint button hover image",
   "design.hotspotProgressBackground": "Progress background",
   "theme.section.divider": "Divider",
+  "theme.section.adv": "ADV mode",
   "theme.title": "Theme",
   "theme.search": "Search theme settings",
   "theme.hint":
@@ -1916,6 +1917,7 @@ export const ru: Record<MessageKey, string> = {
   "design.hintButtonHoverImage": "Изображение кнопки подсказки при наведении",
   "design.hotspotProgressBackground": "Фон счётчика прогресса",
   "theme.section.divider": "Разделитель",
+  "theme.section.adv": "Режим ADV",
   "theme.title": "Тема",
   "theme.search": "Поиск настроек темы",
   "theme.hint":
