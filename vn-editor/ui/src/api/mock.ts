@@ -1170,6 +1170,12 @@ export const mockApi: EditorApi = {
     const typedTheme = theme as unknown as {
       dialogue?: { mode?: string; box?: { positioning?: { offset?: { x?: number; y?: number } } } };
       quick_bar?: { mode?: string; positioning?: { offset?: { x?: number; y?: number } } };
+      title?: {
+        logo_positioning?: { offset?: { x?: number; y?: number } };
+        title_positioning?: { offset?: { x?: number; y?: number } };
+        subtitle_positioning?: { offset?: { x?: number; y?: number } };
+      };
+      save_slots?: { grid_positioning?: { offset?: { x?: number; y?: number } } };
     } | null;
     const scenes = Object.values(typedProject.scenes ?? {});
     const hasChoice = scenes.some(
@@ -1189,12 +1195,18 @@ export const mockApi: EditorApi = {
     };
     const dlgOff = offsetParam(typedTheme?.dialogue?.box?.positioning?.offset);
     const qbOff = offsetParam(typedTheme?.quick_bar?.positioning?.offset);
+    const logoOff = offsetParam(typedTheme?.title?.logo_positioning?.offset);
+    const titleOff = offsetParam(typedTheme?.title?.title_positioning?.offset);
+    const subtitleOff = offsetParam(typedTheme?.title?.subtitle_positioning?.offset);
+    const gridOff = offsetParam(typedTheme?.save_slots?.grid_positioning?.offset);
     return {
       url:
         `/mock-player/index.html?still=1&audio=0${gen}` +
         `&has_choice=${hasChoice ? 1 : 0}&has_end=${hasEnd ? 1 : 0}` +
         `&adv=${adv ? 1 : 0}&drawer=${drawer ? 1 : 0}` +
-        `${dlgOff ? `&dlg_off=${dlgOff.slice(5)}` : ""}${qbOff ? `&qb_off=${qbOff.slice(5)}` : ""}`,
+        `${dlgOff ? `&dlg_off=${dlgOff.slice(5)}` : ""}${qbOff ? `&qb_off=${qbOff.slice(5)}` : ""}` +
+        `${logoOff ? `&logo_off=${logoOff.slice(5)}` : ""}${titleOff ? `&title_off=${titleOff.slice(5)}` : ""}` +
+        `${subtitleOff ? `&subtitle_off=${subtitleOff.slice(5)}` : ""}${gridOff ? `&grid_off=${gridOff.slice(5)}` : ""}`,
       mock: true,
     };
   },

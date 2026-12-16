@@ -74,7 +74,7 @@ export function DragHandles({
           type="button"
           className="small visual-reset-position"
           data-testid="visual-reset-position"
-          style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%` }}
+          style={{ right: 4, top: 4, left: "auto", transform: "none" }}
           onClick={drag.resetPosition}
         >
           {t("visual.resetPosition")}
@@ -109,7 +109,9 @@ export function DragHandles({
           }
         />
       ))}
-      {!showResize && drag.canMove && <span className="visual-move-only">{t("visual.moveOnly")}</span>}
+      {!showResize && drag.canMove && (
+        <span className="visual-move-only" data-testid="visual-move-only">{t("visual.moveOnly")}</span>
+      )}
     </div>
   );
 }

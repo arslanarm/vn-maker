@@ -10,6 +10,11 @@ describe("theme group -> player preview screen", () => {
     expect(screenForGroup("quick_bar")).toBe("game");
     expect(screenForGroup("dialogue")).toBe("game");
   });
+  it("returns null for groups without a dedicated preview screen instead of falling back to Title", () => {
+    for (const group of ["screen", "fonts", "transitions", "hotspots_captions", "sounds", "texts"] as const) {
+      expect(screenForGroup(group)).toBeNull();
+    }
+  });
   it("adds state only for the game screen", () => {
     expect(previewQuery("game", "no_quicksave")).toBe("screen=game&state=no_quicksave");
     expect(previewQuery("load", "no_quicksave")).toBe("screen=load");

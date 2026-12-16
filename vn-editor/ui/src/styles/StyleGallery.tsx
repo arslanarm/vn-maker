@@ -123,15 +123,16 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       if (saveOpen) {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         closeSaveDialog();
         return;
       }
       if (!selected && !hovered) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       cancelDraft();
     };
     window.addEventListener("keydown", onKey);

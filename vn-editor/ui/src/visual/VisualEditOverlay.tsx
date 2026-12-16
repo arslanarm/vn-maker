@@ -68,11 +68,13 @@ function FaceOutline({
   label,
   className,
   testId,
+  fixedLabel = false,
 }: {
   hit: VisualElementHit;
   label: string;
   className: string;
   testId: string;
+  fixedLabel?: boolean;
 }) {
   return (
     <>
@@ -82,7 +84,11 @@ function FaceOutline({
         data-testid={testId}
         data-visual-element-id={hit.id}
       />
-      <div className="visual-tag" style={labelStyle(hit)} data-testid={`${testId}-label`}>
+      <div
+        className="visual-tag"
+        style={fixedLabel ? { left: 4, top: 4 } : labelStyle(hit)}
+        data-testid={`${testId}-label`}
+      >
         {label}
       </div>
     </>
@@ -460,6 +466,7 @@ export function VisualEditOverlay({
           label={visualElementLabel(selected.element)}
           className="selected"
           testId="visual-outline-selected"
+          fixedLabel
         />
       )}
       {selected && (

@@ -13,8 +13,8 @@ export interface DragElementInfo {
   theme_paths: string[];
   screens_paths: string[];
   popover: string[];
-  move_fields: Array<{ path: string; planned: boolean }>;
-  resize_fields: Array<{ path: string; planned: boolean }>;
+  move_fields: Array<{ path: string }>;
+  resize_fields: Array<{ path: string }>;
   geometry: string;
 }
 

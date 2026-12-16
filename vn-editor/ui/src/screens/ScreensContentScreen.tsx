@@ -361,16 +361,24 @@ export function ScreensContentScreen() {
               : "extras";
     setOpenSections((current) => ({ ...current, [section]: true }));
     const selectionAtRequest = useEditor.getState().visualSelectedId;
+    const activeAtRequest = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => {
-      // A preview selection or a form field focused after the request wins over
-      // the stale focus target (e.g. the palette inserted an item, then the
-      // user picked another section/field before this frame ran).
+      // A preview selection or a user focus made after the request wins over
+      // the pending focus target (e.g. the palette inserted an item, then the
+      // user picked another preview section or form field before this frame).
       const active = document.activeElement as HTMLElement | null;
       const activeField =
         active?.closest<HTMLElement>("[data-screens-field]")?.dataset.screensField ?? null;
+      const focusedOtherField = activeField !== null && activeField !== base && activeField !== requested;
+      const focusMovedInsideForm =
+        active !== null &&
+        active !== document.body &&
+        active !== activeAtRequest &&
+        active.closest(".screens-content") !== null;
       if (
         useEditor.getState().visualSelectedId !== selectionAtRequest ||
-        (activeField !== null && activeField !== base && activeField !== requested)
+        focusedOtherField ||
+        focusMovedInsideForm
       ) {
         clearRequested();
         return;
