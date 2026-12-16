@@ -99,15 +99,110 @@ export function actionsForKind(kind: "title_button" | "quick_button"): readonly 
   return kind === "title_button" ? TITLE_BUTTON_ACTIONS : QUICK_BUTTON_ACTIONS;
 }
 
-export function defaultPaletteAction(kind: "title_button" | "quick_button", theme: Theme | null): string {
-  const actions = actionsForKind(kind);
-  const buttons = (
+type PaletteActionKind = "title_button" | "quick_button";
+
+function actionButtons(
+  kind: PaletteActionKind,
+  theme: Theme | null,
+): Array<{ action?: string; show?: boolean }> {
+  return (
     (theme as unknown as Record<string, { buttons?: Array<{ action?: string; show?: boolean }> }> | null)?.[
       kind === "title_button" ? "title" : "quick_bar"
     ]?.buttons ?? []
   );
+}
+
+export function isPaletteActionShown(
+  kind: PaletteActionKind,
+  action: string,
+  theme: Theme | null,
+): boolean {
+  return actionButtons(kind, theme).some(
+    (button) => button.action === action && button.show !== false,
+  );
+}
+
+export function defaultPaletteAction(kind: PaletteActionKind, theme: Theme | null): string {
+  const actions = actionsForKind(kind);
+  const buttons = actionButtons(kind, theme);
   const byAction = new Map(buttons.map((button) => [button.action, button.show]));
   return actions.find((action) => !byAction.get(action)) ?? actions[0];
+}
+
+export interface ScreensFocusTarget {
+  collection: "help" | "credits";
+  index: number;
+}
+
+export function parseScreensFocusTarget(path: string | null): ScreensFocusTarget | null {
+  if (!path) return null;
+  const match = /^(help|credits)\[(\d+)\](?:[.[]|$)/.exec(path);
+  if (!match) return null;
+  return { collection: match[1] as "help" | "credits", index: Number(match[2]) };
+}
+
+function previewScopeIndex(
+  collection: "help" | "credits",
+  screens: Screens | null,
+  visualSelectedId: string | null,
+): number | null {
+  if (!visualSelectedId) return null;
+  if (collection === "help") {
+    const prefix = "help.section.";
+    if (!visualSelectedId.startsWith(prefix)) return null;
+    const id = visualSelectedId.slice(prefix.length);
+    const index = (screens?.help ?? []).findIndex((section) => section.id === id);
+    return index >= 0 ? index : null;
+  }
+  const prefix = "extras.credits.";
+  if (!visualSelectedId.startsWith(prefix)) return null;
+  const id = visualSelectedId.slice(prefix.length);
+  const index = (screens?.credits ?? []).findIndex((page) => page.id === id);
+  return index >= 0 ? index : null;
+}
+
+function insertionIndexForScope(
+  collection: "help" | "credits",
+  count: number,
+  screens: Screens | null,
+  focusedScreensPath: string | null,
+  visualSelectedId: string | null,
+): number | null {
+  if (count <= 0) return null;
+  const focused = parseScreensFocusTarget(focusedScreensPath);
+  if (focused && focused.collection === collection && focused.index < count) {
+    return focused.index;
+  }
+  const preview = previewScopeIndex(collection, screens, visualSelectedId);
+  if (preview != null && preview < count) return preview;
+  return count - 1;
+}
+
+export function paletteInsertionIndex(
+  kind: PaletteSupportedKind,
+  screens: Screens | null,
+  focusedScreensPath: string | null,
+  visualSelectedId: string | null,
+): number | null {
+  if (kind === "help_row") {
+    return insertionIndexForScope(
+      "help",
+      screens?.help?.length ?? 0,
+      screens,
+      focusedScreensPath,
+      visualSelectedId,
+    );
+  }
+  if (kind === "credit_block") {
+    return insertionIndexForScope(
+      "credits",
+      screens?.credits?.length ?? 0,
+      screens,
+      focusedScreensPath,
+      visualSelectedId,
+    );
+  }
+  return null;
 }
 
 export interface PaletteInsertRequest {
@@ -116,6 +211,7 @@ export interface PaletteInsertRequest {
   screens: Screens | null;
   action?: string;
   asset?: string;
+  index?: number;
 }
 
 export interface PaletteInsertion {
@@ -185,14 +281,22 @@ export async function insertPaletteEntry(request: PaletteInsertRequest): Promise
     case "help_row": {
       const count = request.screens?.help?.length ?? 0;
       if (count === 0) throw new Error(t("visual.addHelpRowNeedsSection"));
-      return fromScreens(wasmInsertHelpRow(screensJson, count - 1));
+      const index =
+        request.index != null && Number.isInteger(request.index) && request.index >= 0 && request.index < count
+          ? request.index
+          : count - 1;
+      return fromScreens(wasmInsertHelpRow(screensJson, index));
     }
     case "credit_page":
       return fromScreens(wasmInsertCreditPage(screensJson));
     case "credit_block": {
       const count = request.screens?.credits?.length ?? 0;
       if (count === 0) throw new Error(t("visual.addCreditBlockNeedsPage"));
-      return fromScreens(wasmInsertCreditBlock(screensJson, count - 1));
+      const index =
+        request.index != null && Number.isInteger(request.index) && request.index >= 0 && request.index < count
+          ? request.index
+          : count - 1;
+      return fromScreens(wasmInsertCreditBlock(screensJson, index));
     }
     case "jukebox_track": {
       if (!request.asset || !request.asset.trim()) throw new Error(t("visual.pickAudioFirst"));
@@ -266,7 +370,11 @@ export function applyPaletteInsertion(
     ...(insertion.target === "screens"
       ? { requestedScreensField: field, requestedThemeField: null }
       : { requestedThemeField: field, requestedScreensField: null }),
-    notice: insertion.changed ? t("visual.elementAdded") : null,
+    notice: insertion.changed
+      ? t("visual.elementAdded")
+      : kind === "title_button" || kind === "quick_button"
+        ? t("visual.buttonAlreadyShown")
+        : null,
     ...(insertion.target === "theme" && insertion.changed
       ? { historyRevision: after.historyRevision + 1 }
       : {}),

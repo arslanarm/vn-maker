@@ -12,8 +12,11 @@ import {
   applyPaletteInsertion,
   defaultPaletteAction,
   insertPaletteEntry,
+  isPaletteActionShown,
   paletteFocusField,
+  paletteInsertionIndex,
   paletteKindsForScreen,
+  parseScreensFocusTarget,
   type PaletteSupportedKind,
 } from "./palette";
 
@@ -117,6 +120,45 @@ describe("palette kinds per preview screen", () => {
     expect(paletteFocusField("achievement", "achievements[2]")).toBe("achievements[2].condition");
     expect(paletteFocusField("splash", "splash[1]")).toBe("splash[1]");
   });
+
+  it("marks already-shown title/quick actions and resolves the selected help/credit scope", () => {
+    const theme = {
+      title: { buttons: [{ action: "new_game", show: true }, { action: "help", show: false }] },
+      quick_bar: { buttons: [{ action: "back", show: true }, { action: "skip", show: false }] },
+    } as unknown as Theme;
+    expect(isPaletteActionShown("title_button", "new_game", theme)).toBe(true);
+    expect(isPaletteActionShown("title_button", "help", theme)).toBe(false);
+    expect(isPaletteActionShown("title_button", "credits", theme)).toBe(false);
+    expect(isPaletteActionShown("quick_button", "back", theme)).toBe(true);
+    expect(isPaletteActionShown("quick_button", "skip", theme)).toBe(false);
+    expect(isPaletteActionShown("quick_button", "hint", theme)).toBe(false);
+    expect(isPaletteActionShown("quick_button", "back", null)).toBe(false);
+
+    expect(parseScreensFocusTarget("help[1]")).toEqual({ collection: "help", index: 1 });
+    expect(parseScreensFocusTarget("help[1].rows[0].keys")).toEqual({ collection: "help", index: 1 });
+    expect(parseScreensFocusTarget("credits[2].title")).toEqual({ collection: "credits", index: 2 });
+    expect(parseScreensFocusTarget("splash[0].text")).toBeNull();
+    expect(parseScreensFocusTarget(null)).toBeNull();
+
+    const screens = {
+      screens_version: 1,
+      help: [{ id: "a" }, { id: "b" }, { id: "c" }],
+      credits: [{ id: "p1" }, { id: "p2" }, { id: "p3" }],
+      jukebox: { tracks: [] },
+    } as unknown as Screens;
+    expect(paletteInsertionIndex("help_row", screens, "help[1].rows[0]", null)).toBe(1);
+    expect(paletteInsertionIndex("help_row", screens, null, "help.section.b")).toBe(1);
+    expect(paletteInsertionIndex("help_row", screens, "help[0]", "help.section.b")).toBe(0);
+    expect(paletteInsertionIndex("help_row", screens, "credits[0]", null)).toBe(2);
+    expect(paletteInsertionIndex("help_row", screens, null, "help.rows")).toBe(2);
+    expect(paletteInsertionIndex("help_row", screens, null, null)).toBe(2);
+    expect(paletteInsertionIndex("credit_block", screens, "credits[1].sections[0]", null)).toBe(1);
+    expect(paletteInsertionIndex("credit_block", screens, null, "extras.credits.p2")).toBe(1);
+    expect(paletteInsertionIndex("credit_block", screens, null, "extras.credits")).toBe(2);
+    expect(paletteInsertionIndex("credit_block", screens, "help[0]", null)).toBe(2);
+    expect(paletteInsertionIndex("splash", screens, "help[0]", null)).toBeNull();
+    expect(paletteInsertionIndex("help_row", null, null, null)).toBeNull();
+  });
 });
 
 describe("palette registry consistency", () => {
@@ -182,6 +224,34 @@ describe("palette registry consistency", () => {
   });
 });
 
+describe("palette insertion scope", () => {
+  it("inserts help rows and credit blocks into the requested index, otherwise into the last one", async () => {
+    let screens: Screens | null = null;
+    for (let i = 0; i < 3; i += 1) {
+      screens = (await insertPaletteEntry({ kind: "help_section", theme: null, screens })).value as Screens;
+    }
+    const row = await insertPaletteEntry({ kind: "help_row", theme: null, screens, index: 1 });
+    expect(row.editor_path).toBe("help[1].rows[1]");
+    expect((row.value as Screens).help?.[0].rows).toHaveLength(1);
+    expect((row.value as Screens).help?.[1].rows).toHaveLength(2);
+    expect((row.value as Screens).help?.[2].rows).toHaveLength(1);
+    const fallbackRow = await insertPaletteEntry({ kind: "help_row", theme: null, screens, index: 99 });
+    expect(fallbackRow.editor_path).toBe("help[2].rows[1]");
+
+    let credits: Screens | null = null;
+    for (let i = 0; i < 3; i += 1) {
+      credits = (await insertPaletteEntry({ kind: "credit_page", theme: null, screens: credits })).value as Screens;
+    }
+    const block = await insertPaletteEntry({ kind: "credit_block", theme: null, screens: credits, index: 1 });
+    expect(block.editor_path).toBe("credits[1].sections[1]");
+    expect((block.value as Screens).credits?.[0].sections).toHaveLength(1);
+    expect((block.value as Screens).credits?.[1].sections).toHaveLength(2);
+    expect((block.value as Screens).credits?.[2].sections).toHaveLength(1);
+    const fallbackBlock = await insertPaletteEntry({ kind: "credit_block", theme: null, screens: credits, index: -1 });
+    expect(fallbackBlock.editor_path).toBe("credits[2].sections[1]");
+  });
+});
+
 describe("palette insert -> select -> form", () => {
   beforeEach(() => resetMock());
 
@@ -233,4 +303,30 @@ describe("palette insert -> select -> form", () => {
     expect(JSON.stringify(store.getState().snapshot?.theme ?? null)).toBe(before);
     expect(store.getState().canUndo).toBe(false);
   });
+
+  it("selects an already-shown button and shows the already-shown notice without an undo step", async () => {
+    const store = await openStore();
+    const before = await snapshotJson(store);
+    const insertion = await insertPaletteEntry({
+      kind: "title_button",
+      theme: store.getState().snapshot?.theme ?? null,
+      screens: store.getState().snapshot?.screens ?? null,
+      action: "new_game",
+    });
+    expect(insertion.changed).toBe(false);
+    expect(applyPaletteInsertion(store, insertion, "title_button")).toBe(true);
+    const state = store.getState();
+    expect(state.visualSelectedId).toBe("title.button.new_game");
+    expect(state.requestedThemeField).toMatch(/^title\.buttons\[\d+\]$/);
+    expect(state.notice).toBe("This button is already shown");
+    expect(state.canUndo).toBe(false);
+    expect(await snapshotJson(store)).toBe(before);
+  });
 });
+
+async function snapshotJson(store: Awaited<ReturnType<typeof openStore>>): Promise<string> {
+  return JSON.stringify({
+    theme: store.getState().snapshot?.theme ?? null,
+    screens: store.getState().snapshot?.screens ?? null,
+  });
+}
