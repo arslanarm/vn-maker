@@ -576,7 +576,9 @@
     "field": "dialogue.box.color",
     "message": "dialogue.box.color must be #rgb or #rrggbb (got \"red\").",
     "params": {
+      "allowed": "#rgb or #rrggbb",
       "field": "dialogue.box.color",
+      "reason": "color",
       "value": "red"
     }
   },

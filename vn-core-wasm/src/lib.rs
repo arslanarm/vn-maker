@@ -37,7 +37,7 @@ pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {
     let theme = match theme::Theme::from_json(text) {
         Ok(theme) => theme,
         Err(error) => {
-            return serde_json::to_string(&[theme::parse_error_issue(&error.to_string())])
+            return serde_json::to_string(&[theme::parse_error_issue_for(&error)])
                 .unwrap_or_else(|_| "[]".into())
         }
     };
@@ -465,11 +465,11 @@ mod tests {
         let list = issues.as_array().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0]["kind"], "theme_value");
-        assert_eq!(list[0]["params"]["reason"], "parse");
-        assert!(list[0]["params"]["detail"]
-            .as_str()
-            .unwrap()
-            .contains("left"));
+        assert_eq!(list[0]["params"]["reason"], "enum");
+        assert_eq!(list[0]["params"]["value"], "left");
+        let allowed = list[0]["params"]["allowed"].as_str().unwrap();
+        assert!(allowed.contains("horizontal"), "{allowed}");
+        assert!(allowed.contains("vertical"), "{allowed}");
         assert!(list[0]["message"]
             .as_str()
             .unwrap()

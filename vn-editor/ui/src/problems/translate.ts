@@ -95,7 +95,50 @@ function phrase(issue: Issue): { key: MessageKey; params: Record<string, string>
   };
 }
 
+const THEME_VALUE_REQUIRED: Record<string, string[]> = {
+  range: ["field", "value", "min", "max"],
+  color: ["field", "value", "allowed"],
+  aspect: ["field", "value", "allowed"],
+  too_long: ["field", "length", "max"],
+  control_chars: ["field"],
+  empty: ["field"],
+  duplicate: ["field", "value"],
+  extension: ["field", "value", "allowed"],
+  count: ["field", "value", "max"],
+  min: ["field", "value", "min"],
+  enum: ["field", "value", "allowed"],
+  not_allowed: ["field", "value", "allowed"],
+  max_slots: ["field", "value", "max"],
+  storage: ["field", "value", "max"],
+  unused_tab: ["field", "value"],
+  omitted: ["field", "value"],
+  placeholder: ["field", "value"],
+  parse: ["field", "detail"],
+};
+
+/** Template text for a structured theme_value issue, or null when the reason
+ * is unknown or a needed param is missing (caller falls back to the core
+ * message; never render a template with an empty «»). */
+export function themeValueText(issue: Issue): string | null {
+  if (issue.kind !== "theme_value") return null;
+  const raw = issue.params ?? {};
+  const reason = raw.reason;
+  if (!reason) return null;
+  const key = `issue.theme_value.${reason}.detail`;
+  if (!hasMessageKey(key)) return null;
+  const required = THEME_VALUE_REQUIRED[reason];
+  if (!required) return null;
+  for (const name of required) {
+    if (raw[name] === undefined || raw[name] === null) return null;
+  }
+  return t(key as MessageKey, { ...raw, field: raw.field ?? issue.field });
+}
+
 export function issueText(issue: Issue): string {
+  if (issue.kind === "theme_value") {
+    const text = themeValueText(issue);
+    return text !== null ? text : issue.message;
+  }
   if (getLocale() === "en") return issue.message;
   const phraseData = phrase(issue);
   return phraseData ? t(phraseData.key, phraseData.params) : issue.message;

@@ -415,10 +415,18 @@ pub enum DecorationAnchor {
 pub fn parse_error_issue(message: &str) -> crate::validate::Issue {
     use crate::validate::{Issue, IssueKind, Severity};
     use std::collections::BTreeMap;
+    let message = message.strip_prefix("theme.json: ").unwrap_or(message);
     let mut params = BTreeMap::new();
     params.insert("field".into(), "theme".into());
-    params.insert("reason".into(), "parse".into());
-    params.insert("detail".into(), message.to_string());
+    if let Some((value, allowed)) = parse_unknown_variant(message) {
+        params.insert("reason".into(), "enum".into());
+        params.insert("value".into(), value);
+        params.insert("allowed".into(), allowed);
+    } else {
+        params.insert("reason".into(), "parse".into());
+        params.insert("detail".into(), message.to_string());
+        params.insert("value".into(), String::new());
+    }
     Issue {
         severity: Severity::Error,
         kind: IssueKind::ThemeValue,
@@ -428,6 +436,36 @@ pub fn parse_error_issue(message: &str) -> crate::validate::Issue {
         message: format!("theme.json could not be parsed: {message}"),
         params,
     }
+}
+
+/// Like [`parse_error_issue`], taking the inner `FormatError::Parse` message
+/// (without the `theme.json: ` Display prefix).
+pub fn parse_error_issue_for(error: &FormatError) -> crate::validate::Issue {
+    match error {
+        FormatError::Parse { message, .. } => parse_error_issue(message),
+        other => parse_error_issue(&other.to_string()),
+    }
+}
+
+/// Recognise serde's `unknown variant ... expected one of ...` / `expected ... or ...`.
+fn parse_unknown_variant(message: &str) -> Option<(String, String)> {
+    let marker = "unknown variant `";
+    let start = message.find(marker)? + marker.len();
+    let end = message[start..].find('`')? + start;
+    let value = message[start..end].to_string();
+    let expected = message[end..].find("expected ")? + end + "expected ".len();
+    let mut allowed = Vec::new();
+    let mut rest = &message[expected..];
+    while let Some(open) = rest.find('`') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('`') else { break };
+        allowed.push(after[..close].to_string());
+        rest = &after[close + 1..];
+    }
+    if allowed.is_empty() {
+        return None;
+    }
+    Some((value, allowed.join(", ")))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -3005,10 +3043,6 @@ impl<'a> Validator<'a> {
         self.inserts(&theme.inserts);
     }
 
-    fn issue(&mut self, severity: Severity, kind: IssueKind, field: &str, message: String) {
-        self.issue_value(severity, kind, field, None, message);
-    }
-
     fn issue_value(
         &mut self,
         severity: Severity,
@@ -3037,21 +3071,71 @@ impl<'a> Validator<'a> {
         });
     }
 
-    fn error(&mut self, kind: IssueKind, field: &str, message: String) {
-        self.issue(Severity::Error, kind, field, message);
-    }
-
     fn error_value(&mut self, kind: IssueKind, field: &str, value: &str, message: String) {
         self.issue_value(Severity::Error, kind, field, Some(value), message);
+    }
+
+    /// Structured theme value issue: always carries `field` and `value` (as
+    /// text), plus `reason` and reason-specific data for the editor templates.
+    fn theme_issue(
+        &mut self,
+        severity: Severity,
+        field: &str,
+        value: &str,
+        reason: &str,
+        extra: &[(&str, &str)],
+        message: String,
+    ) {
+        let mut params = std::collections::BTreeMap::new();
+        params.insert("field".to_string(), field.to_string());
+        params.insert("value".to_string(), value.to_string());
+        params.insert("reason".to_string(), reason.to_string());
+        for (key, item) in extra {
+            params.insert((*key).to_string(), (*item).to_string());
+        }
+        self.issues.push(Issue {
+            severity,
+            kind: IssueKind::ThemeValue,
+            scene: None,
+            step: None,
+            field: field.to_string(),
+            message,
+            params,
+        });
+    }
+
+    fn theme_error(
+        &mut self,
+        field: &str,
+        value: &str,
+        reason: &str,
+        extra: &[(&str, &str)],
+        message: String,
+    ) {
+        self.theme_issue(Severity::Error, field, value, reason, extra, message);
+    }
+
+    fn theme_warning(
+        &mut self,
+        field: &str,
+        value: &str,
+        reason: &str,
+        extra: &[(&str, &str)],
+        message: String,
+    ) {
+        self.theme_issue(Severity::Warning, field, value, reason, extra, message);
     }
 
     fn number(&mut self, field: &str, value: f64, min: f64, max: f64) {
         if !value.is_finite() || value < min || value > max {
             let shown = value.to_string();
-            self.error_value(
-                IssueKind::ThemeValue,
+            let min_text = min.to_string();
+            let max_text = max.to_string();
+            self.theme_error(
                 field,
                 &shown,
+                "range",
+                &[("min", &min_text), ("max", &max_text)],
                 format!("{field} must be between {min} and {max} (got {value})."),
             );
         }
@@ -3067,10 +3151,11 @@ impl<'a> Validator<'a> {
         }
         if let Some(value) = value {
             if !is_color(value) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     field,
                     value,
+                    "color",
+                    &[("allowed", "#rgb or #rrggbb")],
                     format!("{field} must be #rgb or #rrggbb (got \"{value}\")."),
                 );
             }
@@ -3155,25 +3240,33 @@ impl<'a> Validator<'a> {
 
     fn screen(&mut self, screen: &Screen) {
         if !(640..=3840).contains(&screen.base_width) {
-            self.error(
-                IssueKind::ThemeValue,
+            let value = screen.base_width.to_string();
+            self.theme_error(
                 "screen.base_width",
+                &value,
+                "range",
+                &[("min", "640"), ("max", "3840")],
                 "screen.base_width must be between 640 and 3840.".into(),
             );
         }
         if !(360..=2160).contains(&screen.base_height) {
-            self.error(
-                IssueKind::ThemeValue,
+            let value = screen.base_height.to_string();
+            self.theme_error(
                 "screen.base_height",
+                &value,
+                "range",
+                &[("min", "360"), ("max", "2160")],
                 "screen.base_height must be between 360 and 2160.".into(),
             );
         }
         let ratio = screen.base_width as f64 / screen.base_height.max(1) as f64;
         if (ratio - 16.0 / 9.0).abs() > 0.1 && (ratio - 4.0 / 3.0).abs() > 0.1 {
-            self.issue(
-                Severity::Warning,
-                IssueKind::ThemeValue,
+            let value = format!("{}×{}", screen.base_width, screen.base_height);
+            self.theme_warning(
                 "screen.base_width",
+                &value,
+                "aspect",
+                &[("allowed", "16:9, 4:3")],
                 "The design resolution is neither 16:9 nor 4:3; scaling may look odd.".into(),
             );
         }
@@ -3189,10 +3282,11 @@ impl<'a> Validator<'a> {
     fn font_face(&mut self, field: &str, face: &FontFace) {
         let path_field = format!("{field}.path");
         if !face.path.ends_with(".ttf") && !face.path.ends_with(".otf") {
-            self.error_value(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 &path_field,
                 &face.path,
+                "extension",
+                &[("allowed", ".ttf, .otf")],
                 format!("{path_field} must be a .ttf or .otf file."),
             );
         }
@@ -3225,10 +3319,11 @@ impl<'a> Validator<'a> {
             let field = format!("fonts.{role}");
             let path_field = format!("{field}.path");
             if !spec.path.ends_with(".ttf") && !spec.path.ends_with(".otf") {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &path_field,
                     &spec.path,
+                    "extension",
+                    &[("allowed", ".ttf, .otf")],
                     format!("{path_field} must be a .ttf or .otf file."),
                 );
             }
@@ -3260,10 +3355,12 @@ impl<'a> Validator<'a> {
             }
         }
         if fonts.player_choices.len() > 3 {
-            self.error_value(
-                IssueKind::ThemeValue,
+            let count = fonts.player_choices.len().to_string();
+            self.theme_error(
                 "fonts.player_choices",
-                &fonts.player_choices.len().to_string(),
+                &count,
+                "count",
+                &[("max", "3")],
                 "fonts.player_choices must contain at most 3 entries.".into(),
             );
         }
@@ -3271,16 +3368,19 @@ impl<'a> Validator<'a> {
         for (index, choice) in fonts.player_choices.iter().enumerate() {
             let field = format!("fonts.player_choices[{index}]");
             if choice.id.trim().is_empty() {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.id"),
+                    "",
+                    "empty",
+                    &[],
                     "player font choice id must not be empty.".into(),
                 );
             } else if !seen.insert(choice.id.clone()) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.id"),
                     &choice.id,
+                    "duplicate",
+                    &[],
                     format!("duplicate player font choice id \"{}\".", choice.id),
                 );
             }
@@ -3288,10 +3388,11 @@ impl<'a> Validator<'a> {
             if let Some(path) = &choice.path {
                 let path_field = format!("{field}.path");
                 if !path.ends_with(".ttf") && !path.ends_with(".otf") {
-                    self.error_value(
-                        IssueKind::ThemeValue,
+                    self.theme_error(
                         &path_field,
                         path,
+                        "extension",
+                        &[("allowed", ".ttf, .otf")],
                         format!("{path_field} must be a .ttf or .otf file."),
                     );
                 }
@@ -3398,16 +3499,20 @@ impl<'a> Validator<'a> {
             self.asset("dialogue.typewriter_sound.path", Some(&sound.path));
             self.unit("dialogue.typewriter_sound.volume", sound.volume);
             if !(1..=50).contains(&sound.every_chars) {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "dialogue.typewriter_sound.every_chars",
+                    &sound.every_chars.to_string(),
+                    "range",
+                    &[("min", "1"), ("max", "50")],
                     "dialogue.typewriter_sound.every_chars must be 1..=50.".into(),
                 );
             }
             if sound.min_interval_ms > 1000 {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "dialogue.typewriter_sound.min_interval_ms",
+                    &sound.min_interval_ms.to_string(),
+                    "range",
+                    &[("min", "0"), ("max", "1000")],
                     "dialogue.typewriter_sound.min_interval_ms must be 0..=1000.".into(),
                 );
             }
@@ -3502,9 +3607,12 @@ impl<'a> Validator<'a> {
         let mut seen = BTreeSet::new();
         for (action, _show, label) in buttons {
             if !seen.insert(action) {
-                self.error(
-                    IssueKind::ThemeValue,
+                let value = action.to_string();
+                self.theme_error(
                     field,
+                    &value,
+                    "duplicate",
+                    &[],
                     format!("{field} contains the same action more than once."),
                 );
             }
@@ -3544,9 +3652,13 @@ impl<'a> Validator<'a> {
         );
         self.number("menus.slider.knob_size", menus.slider.knob_size, 6.0, 60.0);
         if menus.slider.knob_size < menus.slider.track_height {
-            self.error(
-                IssueKind::ThemeValue,
+            let value = menus.slider.knob_size.to_string();
+            let min = menus.slider.track_height.to_string();
+            self.theme_error(
                 "menus.slider.knob_size",
+                &value,
+                "min",
+                &[("min", &min)],
                 "menus.slider.knob_size must be at least the track height.".into(),
             );
         }
@@ -3688,41 +3800,49 @@ impl<'a> Validator<'a> {
 
     fn save_slots(&mut self, save_slots: &SaveSlots) {
         if !(1..=3).contains(&save_slots.columns) {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "save_slots.columns",
+                &save_slots.columns.to_string(),
+                "range",
+                &[("min", "1"), ("max", "3")],
                 "save_slots.columns must be 1..=3.".into(),
             );
         }
         if !(1..=6).contains(&save_slots.rows) {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "save_slots.rows",
+                &save_slots.rows.to_string(),
+                "range",
+                &[("min", "1"), ("max", "6")],
                 "save_slots.rows must be 1..=6.".into(),
             );
         }
         let pages = &save_slots.pages;
         if !(1..=10).contains(&pages.manual_pages) {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "save_slots.pages.manual_pages",
+                &pages.manual_pages.to_string(),
+                "range",
+                &[("min", "1"), ("max", "10")],
                 "save_slots.pages.manual_pages must be 1..=10.".into(),
             );
         }
         let mut seen = BTreeSet::new();
         for item in &pages.include {
             if !matches!(item.as_str(), "auto" | "quick" | "manual") {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "save_slots.pages.include",
                     item,
+                    "enum",
+                    &[("allowed", "auto, quick, manual")],
                     format!("unknown save page kind \"{item}\"."),
                 );
             } else if !seen.insert(item.as_str()) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "save_slots.pages.include",
                     item,
+                    "duplicate",
+                    &[],
                     format!("duplicate save page kind \"{item}\"."),
                 );
             }
@@ -3760,16 +3880,20 @@ impl<'a> Validator<'a> {
         };
         match save_slots.thumbnail {
             Thumbnail::Large if manual > 16 => {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "save_slots.pages.manual_pages",
+                    &manual.to_string(),
+                    "max_slots",
+                    &[("max", "16")],
                     "save_slots: large thumbnails allow at most 16 manual slots; use small thumbnails or fewer pages.".into(),
                 );
             }
             Thumbnail::Small | Thumbnail::Off if manual > 60 => {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "save_slots.pages.manual_pages",
+                    &manual.to_string(),
+                    "max_slots",
+                    &[("max", "60")],
                     "save_slots allows at most 60 manual slots.".into(),
                 );
             }
@@ -3782,11 +3906,13 @@ impl<'a> Validator<'a> {
         };
         let estimate = 200_000.0 + (manual as f64 + 2.0) * per_thumb * 4.0 / 3.0;
         if estimate > 4_000_000.0 {
-            self.issue(
-                Severity::Warning,
-                IssueKind::ThemeValue,
+            let mb = estimate / 1_000_000.0;
+            self.theme_warning(
                 "save_slots.thumbnail",
-                format!("Estimated save storage is {:.1} MB, above the 4 MB web budget; use fewer slots or smaller thumbnails.", estimate / 1_000_000.0),
+                &format!("{mb:.1}"),
+                "storage",
+                &[("max", "4")],
+                format!("Estimated save storage is {mb:.1} MB, above the 4 MB web budget; use fewer slots or smaller thumbnails."),
             );
         }
     }
@@ -3852,10 +3978,17 @@ impl<'a> Validator<'a> {
 
     fn transition(&mut self, field: &str, t: &Transition, allowed: &[TransitionKind], full: bool) {
         if !allowed.contains(&t.kind) {
-            self.error_value(
-                IssueKind::ThemeValue,
-                field,
-                &format!("{:?}", t.kind),
+            let value = format!("{:?}", t.kind);
+            let allowed_text = allowed
+                .iter()
+                .map(|kind| format!("{kind:?}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.theme_error(
+                &format!("{field}.kind"),
+                &value,
+                "not_allowed",
+                &[("allowed", &allowed_text)],
                 format!("{field}.kind is not allowed in this context."),
             );
         }
@@ -3870,9 +4003,11 @@ impl<'a> Validator<'a> {
             self.number(&format!("{field}.scale_to"), to, 0.1, 4.0);
         }
         if full && t.wait {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 &format!("{field}.wait"),
+                "true",
+                "not_allowed",
+                &[("allowed", "false")],
                 format!("{field}.wait is only valid for element transitions."),
             );
         }
@@ -3885,9 +4020,12 @@ impl<'a> Validator<'a> {
                 | TransitionKind::FadeZoom
         ) && t.direction.is_some()
         {
-            self.error(
-                IssueKind::ThemeValue,
+            let value = format!("{:?}", t.direction);
+            self.theme_error(
                 &format!("{field}.direction"),
+                &value,
+                "not_allowed",
+                &[("allowed", "none")],
                 format!("{field}.direction is not used by this transition kind."),
             );
         }
@@ -3908,18 +4046,28 @@ impl<'a> Validator<'a> {
             _ => true,
         };
         if !dir_ok {
-            self.error(
-                IssueKind::ThemeValue,
+            let value = format!("{:?}", t.direction);
+            let allowed_text = match t.kind {
+                TransitionKind::Zoom | TransitionKind::FadeZoom => "in, out",
+                _ => "left, right, up, down",
+            };
+            self.theme_error(
                 &format!("{field}.direction"),
+                &value,
+                "not_allowed",
+                &[("allowed", allowed_text)],
                 format!("{field}.direction is not valid for this transition kind."),
             );
         }
         if full && t.kind == TransitionKind::Fade && t.phase.is_some() && t.color.is_none() {
             // colour inherits transitions.color; phase is valid only on fade
         } else if !full && t.phase.is_some() {
-            self.error(
-                IssueKind::ThemeValue,
+            let value = format!("{:?}", t.phase);
+            self.theme_error(
                 &format!("{field}.phase"),
+                &value,
+                "not_allowed",
+                &[("allowed", "none")],
                 format!("{field}.phase is only valid on full-frame fade transitions."),
             );
         }
@@ -3931,16 +4079,19 @@ impl<'a> Validator<'a> {
         for (i, tab) in options.tabs.items.iter().enumerate() {
             let field = format!("options.tabs.items[{i}]");
             if tab.id.trim().is_empty() {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.id"),
+                    "",
+                    "empty",
+                    &[],
                     "options tab id must not be empty.".into(),
                 );
             } else if !tab_ids.insert(tab.id.as_str()) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.id"),
                     &tab.id,
+                    "duplicate",
+                    &[],
                     format!("duplicate options tab id \"{}\".", tab.id),
                 );
             }
@@ -3970,24 +4121,29 @@ impl<'a> Validator<'a> {
         for (i, group) in options.groups.iter().enumerate() {
             let field = format!("options.groups[{i}]");
             if group.id.trim().is_empty() {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.id"),
+                    "",
+                    "empty",
+                    &[],
                     "options group id must not be empty.".into(),
                 );
             } else if !group_ids.insert(group.id.as_str()) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.id"),
                     &group.id,
+                    "duplicate",
+                    &[],
                     format!("duplicate options group id \"{}\".", group.id),
                 );
             }
             if !tab_ids.contains(group.tab.as_str()) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                let allowed_text = tab_ids.iter().copied().collect::<Vec<_>>().join(", ");
+                self.theme_error(
                     &format!("{field}.tab"),
                     &group.tab,
+                    "enum",
+                    &[("allowed", &allowed_text)],
                     format!("options group references unknown tab \"{}\".", group.tab),
                 );
             } else {
@@ -3995,25 +4151,29 @@ impl<'a> Validator<'a> {
             }
             self.string_limit(&format!("{field}.title_key"), &group.title_key, 80);
             if group.items.is_empty() {
-                self.error(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     &format!("{field}.items"),
+                    "",
+                    "empty",
+                    &[],
                     "options group must contain at least one setting.".into(),
                 );
             }
             for id in &group.items {
                 if !known.contains(&id.as_str()) {
-                    self.error_value(
-                        IssueKind::ThemeValue,
+                    self.theme_error(
                         &format!("{field}.items"),
                         id,
+                        "enum",
+                        &[("allowed", &known.join(", "))],
                         format!("unknown setting id \"{id}\"."),
                     );
                 } else if !seen_settings.insert(id.as_str()) {
-                    self.error_value(
-                        IssueKind::ThemeValue,
+                    self.theme_error(
                         &format!("{field}.items"),
                         id,
+                        "duplicate",
+                        &[],
                         format!("setting id \"{id}\" appears more than once."),
                     );
                 }
@@ -4021,20 +4181,22 @@ impl<'a> Validator<'a> {
         }
         for tab in &tab_ids {
             if !used_tabs.contains(tab) {
-                self.error_value(
-                    IssueKind::ThemeValue,
+                self.theme_error(
                     "options.tabs.items",
                     tab,
+                    "unused_tab",
+                    &[],
                     format!("options tab \"{tab}\" has no settings."),
                 );
             }
         }
         for id in known {
             if !seen_settings.contains(id) {
-                self.issue(
-                    Severity::Warning,
-                    IssueKind::ThemeValue,
+                self.theme_warning(
                     "options.groups",
+                    id,
+                    "omitted",
+                    &[],
                     format!("options layout omits built-in setting \"{id}\"."),
                 );
             }
@@ -4057,16 +4219,20 @@ impl<'a> Validator<'a> {
         );
         let grid = &extras.achievements.grid;
         if !(1..=8).contains(&grid.columns) {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "extras.achievements.grid.columns",
+                &grid.columns.to_string(),
+                "range",
+                &[("min", "1"), ("max", "8")],
                 "grid columns must be 1..=8.".into(),
             );
         }
         if !(1..=8).contains(&grid.rows) {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "extras.achievements.grid.rows",
+                &grid.rows.to_string(),
+                "range",
+                &[("min", "1"), ("max", "8")],
                 "grid rows must be 1..=8.".into(),
             );
         }
@@ -4242,10 +4408,11 @@ impl<'a> Validator<'a> {
                 self.asset(&format!("{f}.hover_image"), a.hover_image.as_deref());
                 self.unit(&format!("{f}.opacity"), a.opacity);
                 if a.visible != "auto" {
-                    self.error_value(
-                        IssueKind::ThemeValue,
+                    self.theme_error(
                         &format!("{f}.visible"),
                         &a.visible,
+                        "enum",
+                        &[("allowed", "auto")],
                         format!("{f}.visible must be \"auto\"."),
                     );
                 }
@@ -4484,35 +4651,44 @@ impl<'a> Validator<'a> {
             self.string_limit(&format!("strings.{field}"), value, 200);
         }
         if !strings.toasts.achievement.contains("{title}") {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "strings.toasts.achievement",
+                &strings.toasts.achievement,
+                "placeholder",
+                &[("placeholder", "{title}")],
                 "toasts.achievement must contain the {title} placeholder.".into(),
             );
         }
         if !strings.toasts.screenshot_failed.contains("{error}") {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 "strings.toasts.screenshot_failed",
+                &strings.toasts.screenshot_failed,
+                "placeholder",
+                &[("placeholder", "{error}")],
                 "toasts.screenshot_failed must contain the {error} placeholder.".into(),
             );
         }
     }
 
     fn string_limit(&mut self, field: &str, value: &str, max: usize) {
-        if value.chars().count() > max {
-            let value_string = value.to_string();
-            self.error_value(
-                IssueKind::ThemeValue,
+        let length = value.chars().count();
+        let length_text = length.to_string();
+        let max_text = max.to_string();
+        if length > max {
+            self.theme_error(
                 field,
-                &value_string,
+                value,
+                "too_long",
+                &[("max", &max_text), ("length", &length_text)],
                 format!("{field} must be at most {max} characters."),
             );
         }
         if value.chars().any(char::is_control) {
-            self.error(
-                IssueKind::ThemeValue,
+            self.theme_error(
                 field,
+                value,
+                "control_chars",
+                &[],
                 format!("{field} must not contain control characters/newlines."),
             );
         }
@@ -5213,7 +5389,6 @@ mod tests {
         .unwrap();
         assert_eq!(names, fixture);
     }
-
     #[test]
     fn editor_theme_path_fixture_matches_core() {
         let expected = validated_asset_color_paths();
@@ -5222,5 +5397,117 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(expected, fixture);
+    }
+
+    #[test]
+    fn theme_value_issues_carry_reason_value_and_data() {
+        let assets = AssetIndex::default();
+        let mut theme = Theme::default();
+        theme.screen.base_width = 100;
+        theme.screen.base_height = 100;
+        theme.dialogue.r#box.color = "red".into();
+        theme.strings.menu.load = "x".repeat(201);
+        theme.fonts.player_choices = vec![PlayerFontChoice::default(); 4];
+        theme.menus.slider.knob_size = 1.0;
+        theme.transitions.scene.wait = true;
+        let issues = validate(&theme, &assets);
+        let find = |field: &str, reason: &str| {
+            issues
+                .iter()
+                .find(|i| {
+                    i.field == field && i.params.get("reason").map(String::as_str) == Some(reason)
+                })
+                .unwrap_or_else(|| panic!("missing {field} {reason} in {issues:#?}"))
+        };
+        let range = find("screen.base_width", "range");
+        assert_eq!(range.params.get("value").unwrap(), "100");
+        assert_eq!(range.params.get("min").unwrap(), "640");
+        assert_eq!(range.params.get("max").unwrap(), "3840");
+        let aspect = find("screen.base_width", "aspect");
+        assert_eq!(aspect.severity, Severity::Warning);
+        assert_eq!(aspect.params.get("allowed").unwrap(), "16:9, 4:3");
+        assert_eq!(aspect.params.get("value").unwrap(), "100×100");
+        let color = find("dialogue.box.color", "color");
+        assert_eq!(color.params.get("value").unwrap(), "red");
+        assert!(color.params.contains_key("allowed"));
+        let too_long = find("strings.menu.load", "too_long");
+        assert_eq!(too_long.params.get("max").unwrap(), "200");
+        assert_eq!(too_long.params.get("length").unwrap(), "201");
+        let count = find("fonts.player_choices", "count");
+        assert_eq!(count.params.get("value").unwrap(), "4");
+        assert_eq!(count.params.get("max").unwrap(), "3");
+        let min = find("menus.slider.knob_size", "min");
+        assert_eq!(min.params.get("min").unwrap(), "8");
+        let wait = find("transitions.scene.wait", "not_allowed");
+        assert_eq!(wait.params.get("value").unwrap(), "true");
+        assert_eq!(wait.params.get("allowed").unwrap(), "false");
+        for issue in issues.iter().filter(|i| i.kind == IssueKind::ThemeValue) {
+            assert!(issue.params.contains_key("field"), "{issue:?}");
+            assert!(issue.params.contains_key("value"), "{issue:?}");
+            assert!(issue.params.contains_key("reason"), "{issue:?}");
+        }
+    }
+
+    #[test]
+    fn theme_value_enum_and_parse_reasons_are_structured() {
+        let assets = AssetIndex::default();
+        let mut theme = Theme {
+            options: Some(OptionsLayout::default()),
+            ..Theme::default()
+        };
+        theme.options.as_mut().unwrap().groups.push(OptionGroup {
+            id: "g".into(),
+            tab: "toggle".into(),
+            title_key: "options.group.display".into(),
+            column: 0,
+            items: vec!["bogus.setting".into()],
+        });
+        theme.options.as_mut().unwrap().tabs.items.push(TabItem {
+            id: "unused".into(),
+            label_key: "".into(),
+        });
+        let issues = validate(&theme, &assets);
+        let enum_issue = issues
+            .iter()
+            .find(|i| {
+                i.field == "options.groups[0].items"
+                    && i.params.get("reason").map(String::as_str) == Some("enum")
+            })
+            .unwrap();
+        assert_eq!(enum_issue.params.get("value").unwrap(), "bogus.setting");
+        assert!(enum_issue
+            .params
+            .get("allowed")
+            .unwrap()
+            .contains("display.fullscreen"));
+        let unused = issues
+            .iter()
+            .find(|i| {
+                i.params.get("reason").map(String::as_str) == Some("unused_tab")
+                    && i.params.get("value").map(String::as_str) == Some("unused")
+            })
+            .unwrap();
+        assert_eq!(unused.params.get("value").unwrap(), "unused");
+        let omitted = issues
+            .iter()
+            .find(|i| i.params.get("reason").map(String::as_str) == Some("omitted"))
+            .unwrap();
+        assert!(omitted.params.contains_key("value"));
+
+        for text in [
+            "unknown variant `left`, expected one of `horizontal`, `vertical`",
+            "unknown variant `left`, expected `horizontal` or `vertical`",
+        ] {
+            let issue = parse_error_issue(text);
+            assert_eq!(issue.params.get("reason").unwrap(), "enum");
+            assert_eq!(issue.params.get("value").unwrap(), "left");
+            assert_eq!(issue.params.get("allowed").unwrap(), "horizontal, vertical");
+        }
+        let parse = parse_error_issue("theme.json: expected value at line 1 column 2");
+        assert_eq!(parse.params.get("reason").unwrap(), "parse");
+        assert_eq!(
+            parse.params.get("detail").unwrap(),
+            "expected value at line 1 column 2"
+        );
     }
 }
