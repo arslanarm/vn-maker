@@ -374,6 +374,12 @@ addError("export.io", "The export folder couldn’t be written. Choose another f
 addError("app.unknown", "Something went wrong. Try again, and open the details below if you need to report it.", "Что-то пошло не так. Попробуйте снова; при необходимости откройте подробности ниже.");
 export const APP_ERROR_MESSAGES: Record<string, Template> = ERROR_MESSAGES;
 
+/** True for codes the P2 catalog can present (issue base codes + host errors). */
+export function hasErrorMessage(code: string): boolean {
+  return Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ||
+    (!code.includes(".") && Object.prototype.hasOwnProperty.call(MESSAGES, code));
+}
+
 function interpolate(template: string, params: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     params[key] === undefined ? match : params[key],

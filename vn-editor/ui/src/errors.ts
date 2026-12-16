@@ -1,5 +1,5 @@
 import { getLocale, t } from "./i18n";
-import { presentError, type AppError, type PresentedError } from "./problems/present";
+import { hasErrorMessage, presentError, type AppError, type PresentedError } from "./problems/present";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -9,18 +9,14 @@ function plainObject(value: unknown): Record<string, unknown> | null {
   return isRecord(value) && !Array.isArray(value) ? value : null;
 }
 
-const LEGACY_ERROR_CODES: Record<string, string> = {
-  too_large: "recovery.too_large",
-  io: "io.save",
-  not_found: "project.open_first",
-};
-
 function structuredAppError(error: unknown): AppError | null {
   const record = plainObject(error);
   if (!record) return null;
-  const rawCode = typeof record.code === "string" ? record.code.trim() : "";
-  if (!rawCode) return null;
-  const code = LEGACY_ERROR_CODES[rawCode] ?? rawCode;
+  const code = typeof record.code === "string" ? record.code.trim() : "";
+  // Only codes in the P2 catalog go through the presenter. Legacy/unknown
+  // CommandError codes (export/template/preview P4 paths) keep their own
+  // backend message until they get a catalog entry.
+  if (!code || !hasErrorMessage(code)) return null;
   const params: Record<string, string> = {};
   const rawParams = plainObject(record.params);
   if (rawParams) {
@@ -74,7 +70,12 @@ export function errorMessage(error: unknown): string {
     // Unknown command errors stay out of the artist's way: log the full
     // object for diagnostics and show a plain translated message.
     console.error(error);
-    return t("error.unknown");
+    const code = typeof record.code === "string" && record.code.trim() !== ""
+      ? record.code.trim()
+      : null;
+    return code
+      ? t("error.unknownCode", { code })
+      : t("error.unknown");
   }
   if (error === null) return "null";
   if (typeof error === "object") {

@@ -406,18 +406,8 @@ pub fn project_create(
     base_height: u32,
 ) -> CommandResult<ProjectSnapshot> {
     let (root, snapshot) =
-        project::create_project(Path::new(&parent_dir), &title, base_width, base_height).map_err(
-            |raw| {
-                let code = if raw.contains("Give the project a title") {
-                    "project.create.invalid_title"
-                } else if raw.contains("already exists") {
-                    "project.create.exists"
-                } else {
-                    "io.open"
-                };
-                CommandError::from(io_app_error(code, raw))
-            },
-        )?;
+        project::create_project(Path::new(&parent_dir), &title, base_width, base_height)
+            .map_err(|error| CommandError::from(error.to_app_error()))?;
     let root = std::fs::canonicalize(&root).map_err(|error| {
         CommandError::from(io_app_error(
             "io.open",

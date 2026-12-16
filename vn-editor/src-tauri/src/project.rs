@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use vn_core::error::FormatError;
+use vn_core::error::{AppError, FormatError};
 use vn_core::screens::{Screens, SCREENS_FILE};
 use vn_core::theme::Theme;
 use vn_core::validate::{AssetIndex, Issue};
-use vn_core::{Character, Exit, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
+use vn_core::{Character, Exit, FixTarget, GraphPos, Project, ProjectMeta, Scene, FORMAT_VERSION};
 
 /// A file under `assets/`, as exposed to the UI.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -335,30 +335,70 @@ fn slug(title: &str) -> String {
 }
 
 /// Create a minimal v2 project in `<parent>/<slug(title)>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CreateProjectError {
+    InvalidTitle,
+    ParentMissing(String),
+    AlreadyExists(String),
+    Io(String),
+}
+
+impl std::fmt::Display for CreateProjectError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CreateProjectError::InvalidTitle => write!(formatter, "Give the project a title."),
+            CreateProjectError::ParentMissing(message) | CreateProjectError::Io(message) => {
+                write!(formatter, "{message}")
+            }
+            CreateProjectError::AlreadyExists(message) => write!(formatter, "{message}"),
+        }
+    }
+}
+
+impl CreateProjectError {
+    pub fn to_app_error(&self) -> AppError {
+        let raw = self.to_string();
+        let code = match self {
+            CreateProjectError::InvalidTitle => "project.create.invalid_title",
+            CreateProjectError::ParentMissing(_) => "io.open",
+            CreateProjectError::AlreadyExists(_) => "project.create.exists",
+            CreateProjectError::Io(_) => "io.save",
+        };
+        AppError::new(code, &raw)
+            .with_target(FixTarget::ProjectFolder)
+            .with_details(&raw)
+    }
+}
+
 pub fn create_project(
     parent: &Path,
     title: &str,
     base_width: u32,
     base_height: u32,
-) -> Result<(PathBuf, ProjectSnapshot), String> {
+) -> Result<(PathBuf, ProjectSnapshot), CreateProjectError> {
     if title.trim().is_empty() {
-        return Err("Give the project a title.".into());
+        return Err(CreateProjectError::InvalidTitle);
     }
     if !parent.is_dir() {
-        return Err(format!("`{}` is not a folder.", parent.display()));
+        return Err(CreateProjectError::ParentMissing(format!(
+            "`{}` is not a folder.",
+            parent.display()
+        )));
     }
     let root = parent.join(slug(title));
     if root.exists() {
-        return Err(format!(
+        return Err(CreateProjectError::AlreadyExists(format!(
             "`{}` already exists; choose another title or folder.",
             root.display()
-        ));
+        )));
     }
-    std::fs::create_dir_all(root.join("characters")).map_err(|error| error.to_string())?;
-    std::fs::create_dir_all(root.join("scenes")).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(root.join("characters"))
+        .map_err(|error| CreateProjectError::Io(error.to_string()))?;
+    std::fs::create_dir_all(root.join("scenes"))
+        .map_err(|error| CreateProjectError::Io(error.to_string()))?;
     for dir in ["images", "audio", "fonts"] {
         std::fs::create_dir_all(root.join("assets").join(dir))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| CreateProjectError::Io(error.to_string()))?;
     }
 
     let seed = std::time::SystemTime::now()
@@ -396,9 +436,9 @@ pub fn create_project(
     } else {
         None
     };
-    write_project(&root, &project, &theme, &None)?;
-    let assets = list_assets(&root)?;
-    let snapshot = snapshot(&root, project, theme, None, assets)?;
+    write_project(&root, &project, &theme, &None).map_err(CreateProjectError::Io)?;
+    let assets = list_assets(&root).map_err(CreateProjectError::Io)?;
+    let snapshot = snapshot(&root, project, theme, None, assets).map_err(CreateProjectError::Io)?;
     Ok((root, snapshot))
 }
 
@@ -600,7 +640,25 @@ mod tests {
         let parent = temp_dir("exists");
         std::fs::create_dir_all(parent.join("taken")).unwrap();
         let error = create_project(&parent, "Taken", 1280, 720).unwrap_err();
-        assert!(error.contains("already exists"), "{error}");
+        assert_eq!(
+            error,
+            CreateProjectError::AlreadyExists(format!(
+                "`{}` already exists; choose another title or folder.",
+                std::fs::canonicalize(&parent)
+                    .unwrap_or(parent.clone())
+                    .join("taken")
+                    .display()
+            ))
+        );
+        assert!(error.to_string().contains("already exists"), "{error}");
+        assert_eq!(error.to_app_error().code, "project.create.exists");
+        assert_eq!(
+            create_project(&parent, "  ", 1280, 720)
+                .unwrap_err()
+                .to_app_error()
+                .code,
+            "project.create.invalid_title"
+        );
         std::fs::remove_dir_all(&parent).ok();
     }
 
