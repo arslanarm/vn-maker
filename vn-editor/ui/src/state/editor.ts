@@ -80,6 +80,8 @@ export interface EditorState {
   /// Non-null while the crash-recovery Restore/Discard prompt blocks editing.
   recoveryPrompt: RecoveryPromptState | null;
   saving: boolean;
+  /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
+  editingBlocked: boolean;
   error: string | null;
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
@@ -114,6 +116,7 @@ export interface EditorState {
   saveIfDirty(): Promise<boolean>;
   undo(): void;
   redo(): void;
+  setEditingBlocked(blocked: boolean): void;
   beginHistoryGroup(): void;
   endHistoryGroup(): void;
   flushRecovery(): Promise<void>;
@@ -231,9 +234,11 @@ export function createEditorStore(api: EditorApi) {
       canUndo: history.canUndo(),
       canRedo: history.canRedo(),
     });
+    const isEditingBlocked = () =>
+      get().recoveryPrompt !== null || get().editingBlocked;
     const commit = (next: SnapshotSlices, extra: Partial<EditorState> = {}) => {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       const before = sliceOf(snapshot);
       history.push(before, next, Date.now());
       set({
@@ -257,7 +262,7 @@ export function createEditorStore(api: EditorApi) {
     };
     const restore = (next: SnapshotSlices) => {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       set({
         snapshot: {
           ...snapshot,
@@ -392,7 +397,7 @@ export function createEditorStore(api: EditorApi) {
       const state = get();
       if (!state.snapshot) return;
       if (!result) {
-        if (state.recoveryPrompt) set({ recoveryPrompt: null });
+        if (state.recoveryPrompt) set({ recoveryPrompt: null, editingBlocked: false });
         return;
       }
       const recovered: RecoverySlices = {
@@ -402,12 +407,13 @@ export function createEditorStore(api: EditorApi) {
       };
       const disk = sliceOf(state.snapshot);
       if (slicesEqual(disk, recovered)) {
-        set({ recoveryPrompt: null });
+        set({ recoveryPrompt: null, editingBlocked: false });
         void state.api.recoveryClear().catch(() => undefined);
         return;
       }
       clearRecoveryTimer();
       set({
+        editingBlocked: true,
         recoveryPrompt: {
           savedAtMs: result.recovery.saved_at_ms,
           projectTitle: result.recovery.project_title,
@@ -432,6 +438,7 @@ export function createEditorStore(api: EditorApi) {
     historyRevision: 0,
     recoveryPrompt: null,
     saving: false,
+    editingBlocked: false,
     error: null,
     errorProblems: false,
     errorPreviewSource: null,
@@ -481,7 +488,7 @@ export function createEditorStore(api: EditorApi) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
       const generation = ++projectGeneration;
       resetRecoveryTracking();
-      set({ recoveryPrompt: null });
+      set({ recoveryPrompt: null, editingBlocked: false });
       try {
         const snapshot = await api.projectOpen(path);
         history.reset();
@@ -509,7 +516,7 @@ export function createEditorStore(api: EditorApi) {
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
       projectGeneration += 1;
       resetRecoveryTracking();
-      set({ recoveryPrompt: null });
+      set({ recoveryPrompt: null, editingBlocked: false });
       try {
         const snapshot = await api.projectCreate(req);
         history.reset();
@@ -534,7 +541,7 @@ export function createEditorStore(api: EditorApi) {
     },
     async save() {
       const { snapshot, api } = get();
-      if (!snapshot || get().recoveryPrompt) return false;
+      if (!snapshot || isEditingBlocked()) return false;
       history.endGroup();
       const savedSlices = sliceOf(snapshot);
       set({ saving: true, error: null, errorProblems: false, errorPreviewSource: null, notice: null });
@@ -567,18 +574,21 @@ export function createEditorStore(api: EditorApi) {
     },
     async saveIfDirty() {
       const { dirty } = get();
-      if (get().recoveryPrompt) return false;
+      if (isEditingBlocked()) return false;
       return dirty ? get().save() : true;
     },
     undo() {
-      if (get().saving || get().recoveryPrompt) return;
+      if (get().saving || isEditingBlocked()) return;
       const previous = history.undo();
       if (previous) restore(previous);
     },
     redo() {
-      if (get().saving || get().recoveryPrompt) return;
+      if (get().saving || isEditingBlocked()) return;
       const next = history.redo();
       if (next) restore(next);
+    },
+    setEditingBlocked(blocked) {
+      set({ editingBlocked: blocked });
     },
     beginHistoryGroup() {
       history.beginGroup();
@@ -615,6 +625,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         historyRevision: state.historyRevision + 1,
         recoveryPrompt: null,
+        editingBlocked: false,
         notice: null,
         error: null,
         errorProblems: false,
@@ -629,6 +640,7 @@ export function createEditorStore(api: EditorApi) {
       history.reset();
       set({
         recoveryPrompt: null,
+        editingBlocked: false,
         ...historyFlags(),
         notice: null,
         error: null,
@@ -638,7 +650,7 @@ export function createEditorStore(api: EditorApi) {
     },
     mutateProject(mutator) {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       const project = mutator(snapshot.project);
       if (project === snapshot.project) return;
       commit({ project, theme: snapshot.theme, screens: snapshot.screens });
@@ -648,13 +660,13 @@ export function createEditorStore(api: EditorApi) {
     },
     setScreens(screens) {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       const next = screens === null ? null : cloneScreens(screens);
       commit({ project: snapshot.project, theme: snapshot.theme, screens: next });
     },
     patchScreens(patch) {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       const next = patchScreensData(snapshot.screens ?? get().screens ?? null, patch);
       commit({ project: snapshot.project, theme: snapshot.theme, screens: next });
     },
@@ -746,7 +758,7 @@ export function createEditorStore(api: EditorApi) {
       get().setScreens(screensEdit.moveAchievement(get().snapshot?.screens ?? emptyScreens(), from, to));
     },
     renameAchievement(index, id) {
-      if (get().recoveryPrompt) return false;
+      if (isEditingBlocked()) return false;
       const current = get().snapshot?.screens ?? emptyScreens();
       const result = screensEdit.renameAchievement(current, index, id);
       if (result.error) {
@@ -803,7 +815,7 @@ export function createEditorStore(api: EditorApi) {
     },
     addScene() {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return "";
+      if (!snapshot || isEditingBlocked()) return "";
       const scene = createScene(snapshot.project);
       const project = {
         ...snapshot.project,
@@ -817,7 +829,7 @@ export function createEditorStore(api: EditorApi) {
     },
     deleteScene(sceneId) {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       if (sceneId === snapshot.project.meta.start_scene) {
         set({ error: t("error.chooseStart"), errorProblems: false, errorPreviewSource: null });
         return;
@@ -967,12 +979,12 @@ export function createEditorStore(api: EditorApi) {
     },
     updateTheme(theme) {
       const snapshot = get().snapshot;
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       commit({ project: snapshot.project, theme, screens: snapshot.screens });
     },
     async startPreview() {
       const { snapshot, sceneId } = get();
-      if (!snapshot || get().recoveryPrompt) return;
+      if (!snapshot || isEditingBlocked()) return;
       const scene = sceneId ?? snapshot.project.meta.start_scene;
       try {
         const info = await get().api.previewStart({

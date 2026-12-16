@@ -297,6 +297,7 @@ describe("recovery prompt", () => {
     expect(client.projectSave).not.toHaveBeenCalled();
     expect(client.previewStart).not.toHaveBeenCalled();
     expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().editingBlocked).toBe(true);
 
     store.getState().restoreRecovery();
     expect(store.getState().recoveryPrompt).toBeNull();
@@ -305,6 +306,7 @@ describe("recovery prompt", () => {
     expect(store.getState().dirty).toBe(true);
     expect(store.getState().canUndo).toBe(false);
     expect(store.getState().canRedo).toBe(false);
+    expect(store.getState().editingBlocked).toBe(false);
     // Restore keeps the recovery file until Save/Discard; it is rewritten after 2s.
     expect(client.recoveryClear).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(RECOVERY_FIRST_DELAY_MS);
@@ -326,6 +328,7 @@ describe("recovery prompt", () => {
     expect(store.getState().snapshot!.project.scenes.start.title).toBe("Start");
     expect(store.getState().dirty).toBe(false);
     expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().editingBlocked).toBe(false);
   });
 
   it("passes disk conflict and other live instance flags to the prompt", async () => {
