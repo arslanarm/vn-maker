@@ -1276,21 +1276,22 @@
   },
   {
     "severity": "error",
-    "kind": "rich_text_syntax",
-    "reason": "unmatched_brace",
+    "kind": "rich_text_unknown_tag",
+    "reason": "unknown_tag",
     "scene": "start",
     "step": 0,
     "field": "text",
-    "message": "rich text syntax: unmatched_brace at line 1, column 6 (tag ``).",
+    "message": "unknown rich text tag: unknown_tag at line 1, column 1 (tag `foo`).",
     "params": {
-      "column": "6",
+      "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "unmatched_brace",
+      "reason": "unknown_tag",
       "scene": "start",
       "scene_title": "Start",
-      "span": "5..6",
-      "step": "1"
+      "span": "0..5",
+      "step": "1",
+      "tag": "foo"
     },
     "target": {
       "kind": "story_field",
@@ -1303,19 +1304,19 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "tag_count",
+    "reason": "unmatched_brace",
     "scene": "start",
     "step": 1,
     "field": "text",
-    "message": "rich text syntax: tag_count at line 1, column 897 (tag ``).",
+    "message": "rich text syntax: unmatched_brace at line 1, column 6 (tag ``).",
     "params": {
-      "column": "897",
+      "column": "6",
       "field": "text",
       "line": "1",
-      "reason": "tag_count",
+      "reason": "unmatched_brace",
       "scene": "start",
       "scene_title": "Start",
-      "span": "896..899",
+      "span": "5..6",
       "step": "2"
     },
     "target": {
@@ -1329,19 +1330,19 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "invalid_tag",
+    "reason": "tag_count",
     "scene": "start",
     "step": 2,
     "field": "text",
-    "message": "rich text syntax: invalid_tag at line 1, column 1 (tag ``).",
+    "message": "rich text syntax: tag_count at line 1, column 897 (tag ``).",
     "params": {
-      "column": "1",
+      "column": "897",
       "field": "text",
       "line": "1",
-      "reason": "invalid_tag",
+      "reason": "tag_count",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..2",
+      "span": "896..899",
       "step": "3"
     },
     "target": {
@@ -1355,9 +1356,35 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "closing_value",
+    "reason": "invalid_tag",
     "scene": "start",
     "step": 3,
+    "field": "text",
+    "message": "rich text syntax: invalid_tag at line 1, column 1 (tag ``).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_tag",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..2",
+      "step": "4"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l3",
+      "stepIndex": 3,
+      "field": "text"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "reason": "closing_value",
+    "scene": "start",
+    "step": 4,
     "field": "text",
     "message": "rich text syntax: closing_value at line 1, column 5 (tag `b`).",
     "params": {
@@ -1368,15 +1395,15 @@
       "scene": "start",
       "scene_title": "Start",
       "span": "4..10",
-      "step": "4",
+      "step": "5",
       "tag": "b",
       "value": "1"
     },
     "target": {
       "kind": "story_field",
       "sceneId": "start",
-      "stepId": "l3",
-      "stepIndex": 3,
+      "stepId": "l4",
+      "stepIndex": 4,
       "field": "text"
     }
   },
@@ -1385,7 +1412,7 @@
     "kind": "rich_text_syntax",
     "reason": "unclosed",
     "scene": "start",
-    "step": 3,
+    "step": 4,
     "field": "text",
     "message": "rich text syntax: unclosed at line 1, column 11 (tag `b`).",
     "params": {
@@ -1396,33 +1423,6 @@
       "scene": "start",
       "scene_title": "Start",
       "span": "10..10",
-      "step": "4",
-      "tag": "b"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "start",
-      "stepId": "l3",
-      "stepIndex": 3,
-      "field": "text"
-    }
-  },
-  {
-    "severity": "error",
-    "kind": "rich_text_syntax",
-    "reason": "unexpected_close",
-    "scene": "start",
-    "step": 4,
-    "field": "text",
-    "message": "rich text syntax: unexpected_close at line 1, column 1 (tag `b`).",
-    "params": {
-      "column": "1",
-      "field": "text",
-      "line": "1",
-      "reason": "unexpected_close",
-      "scene": "start",
-      "scene_title": "Start",
-      "span": "0..4",
       "step": "5",
       "tag": "b"
     },
@@ -1437,19 +1437,19 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "mismatched_close",
+    "reason": "unexpected_close",
     "scene": "start",
     "step": 5,
     "field": "text",
-    "message": "rich text syntax: mismatched_close at line 1, column 8 (tag `b`).",
+    "message": "rich text syntax: unexpected_close at line 1, column 1 (tag `b`).",
     "params": {
-      "column": "8",
+      "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "mismatched_close",
+      "reason": "unexpected_close",
       "scene": "start",
       "scene_title": "Start",
-      "span": "7..11",
+      "span": "0..4",
       "step": "6",
       "tag": "b"
     },
@@ -1464,46 +1464,19 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "unclosed",
-    "scene": "start",
-    "step": 5,
-    "field": "text",
-    "message": "rich text syntax: unclosed at line 1, column 12 (tag `i`).",
-    "params": {
-      "column": "12",
-      "field": "text",
-      "line": "1",
-      "reason": "unclosed",
-      "scene": "start",
-      "scene_title": "Start",
-      "span": "11..11",
-      "step": "6",
-      "tag": "i"
-    },
-    "target": {
-      "kind": "story_field",
-      "sceneId": "start",
-      "stepId": "l5",
-      "stepIndex": 5,
-      "field": "text"
-    }
-  },
-  {
-    "severity": "error",
-    "kind": "rich_text_syntax",
-    "reason": "depth",
+    "reason": "mismatched_close",
     "scene": "start",
     "step": 6,
     "field": "text",
-    "message": "rich text syntax: depth at line 1, column 49 (tag `b`).",
+    "message": "rich text syntax: mismatched_close at line 1, column 8 (tag `b`).",
     "params": {
-      "column": "49",
+      "column": "8",
       "field": "text",
       "line": "1",
-      "reason": "depth",
+      "reason": "mismatched_close",
       "scene": "start",
       "scene_title": "Start",
-      "span": "48..51",
+      "span": "7..11",
       "step": "7",
       "tag": "b"
     },
@@ -1518,21 +1491,48 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "nested_motion",
+    "reason": "unclosed",
+    "scene": "start",
+    "step": 6,
+    "field": "text",
+    "message": "rich text syntax: unclosed at line 1, column 12 (tag `i`).",
+    "params": {
+      "column": "12",
+      "field": "text",
+      "line": "1",
+      "reason": "unclosed",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "11..11",
+      "step": "7",
+      "tag": "i"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l6",
+      "stepIndex": 6,
+      "field": "text"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_syntax",
+    "reason": "depth",
     "scene": "start",
     "step": 7,
     "field": "text",
-    "message": "rich text syntax: nested_motion at line 1, column 8 (tag `shake`).",
+    "message": "rich text syntax: depth at line 1, column 49 (tag `b`).",
     "params": {
-      "column": "8",
+      "column": "49",
       "field": "text",
       "line": "1",
-      "reason": "nested_motion",
+      "reason": "depth",
       "scene": "start",
       "scene_title": "Start",
-      "span": "7..14",
+      "span": "48..51",
       "step": "8",
-      "tag": "shake"
+      "tag": "b"
     },
     "target": {
       "kind": "story_field",
@@ -1545,21 +1545,21 @@
   {
     "severity": "error",
     "kind": "rich_text_syntax",
-    "reason": "unclosed",
+    "reason": "nested_motion",
     "scene": "start",
     "step": 8,
     "field": "text",
-    "message": "rich text syntax: unclosed at line 1, column 5 (tag `b`).",
+    "message": "rich text syntax: nested_motion at line 1, column 8 (tag `shake`).",
     "params": {
-      "column": "5",
+      "column": "8",
       "field": "text",
       "line": "1",
-      "reason": "unclosed",
+      "reason": "nested_motion",
       "scene": "start",
       "scene_title": "Start",
-      "span": "4..4",
+      "span": "7..14",
       "step": "9",
-      "tag": "b"
+      "tag": "shake"
     },
     "target": {
       "kind": "story_field",
@@ -1571,23 +1571,22 @@
   },
   {
     "severity": "error",
-    "kind": "rich_text_bad_value",
-    "reason": "unexpected_value",
+    "kind": "rich_text_syntax",
+    "reason": "unclosed",
     "scene": "start",
     "step": 9,
     "field": "text",
-    "message": "bad rich text value: unexpected_value at line 1, column 1 (tag `b`).",
+    "message": "rich text syntax: unclosed at line 1, column 5 (tag `b`).",
     "params": {
-      "column": "1",
+      "column": "5",
       "field": "text",
       "line": "1",
-      "reason": "unexpected_value",
+      "reason": "unclosed",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..5",
+      "span": "4..4",
       "step": "10",
-      "tag": "b",
-      "value": "1"
+      "tag": "b"
     },
     "target": {
       "kind": "story_field",
@@ -1600,22 +1599,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_color",
+    "reason": "unexpected_value",
     "scene": "start",
     "step": 10,
     "field": "text",
-    "message": "bad rich text value: invalid_color at line 1, column 1 (tag `color`).",
+    "message": "bad rich text value: unexpected_value at line 1, column 1 (tag `b`).",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "invalid_color",
+      "reason": "unexpected_value",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..11",
+      "span": "0..5",
       "step": "11",
-      "tag": "color",
-      "value": "red"
+      "tag": "b",
+      "value": "1"
     },
     "target": {
       "kind": "story_field",
@@ -1628,22 +1627,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_size",
+    "reason": "invalid_color",
     "scene": "start",
     "step": 11,
     "field": "text",
-    "message": "bad rich text value: invalid_size at line 1, column 1 (tag `size`).",
+    "message": "bad rich text value: invalid_color at line 1, column 1 (tag `color`).",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "invalid_size",
+      "reason": "invalid_color",
       "scene": "start",
       "scene_title": "Start",
       "span": "0..11",
       "step": "12",
-      "tag": "size",
-      "value": "201%"
+      "tag": "color",
+      "value": "red"
     },
     "target": {
       "kind": "story_field",
@@ -1656,22 +1655,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_font",
+    "reason": "invalid_size",
     "scene": "start",
     "step": 12,
     "field": "text",
-    "message": "bad rich text value: invalid_font at line 1, column 1 (tag `font`).",
+    "message": "bad rich text value: invalid_size at line 1, column 1 (tag `size`).",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "invalid_font",
+      "reason": "invalid_size",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..8",
+      "span": "0..11",
       "step": "13",
-      "tag": "font",
-      "value": "!"
+      "tag": "size",
+      "value": "201%"
     },
     "target": {
       "kind": "story_field",
@@ -1684,22 +1683,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "unknown_font",
+    "reason": "invalid_font",
     "scene": "start",
     "step": 13,
     "field": "text",
-    "message": "Rich text uses unknown font `nope`; use a theme role or player font choice id.",
+    "message": "bad rich text value: invalid_font at line 1, column 1 (tag `font`).",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "unknown_font",
+      "reason": "invalid_font",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..11",
+      "span": "0..8",
       "step": "14",
       "tag": "font",
-      "value": "nope"
+      "value": "!"
     },
     "target": {
       "kind": "story_field",
@@ -1712,22 +1711,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_wait",
+    "reason": "unknown_font",
     "scene": "start",
     "step": 14,
     "field": "text",
-    "message": "bad rich text value: invalid_wait at line 1, column 1 (tag `w`).",
+    "message": "Rich text uses unknown font `nope`; use a theme role or player font choice id.",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "invalid_wait",
+      "reason": "unknown_font",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..6",
+      "span": "0..11",
       "step": "15",
-      "tag": "w",
-      "value": "11"
+      "tag": "font",
+      "value": "nope"
     },
     "target": {
       "kind": "story_field",
@@ -1740,22 +1739,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_speed",
+    "reason": "invalid_wait",
     "scene": "start",
     "step": 15,
     "field": "text",
-    "message": "bad rich text value: invalid_speed at line 1, column 1 (tag `speed`).",
+    "message": "bad rich text value: invalid_wait at line 1, column 1 (tag `w`).",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "invalid_speed",
+      "reason": "invalid_wait",
       "scene": "start",
       "scene_title": "Start",
-      "span": "0..9",
+      "span": "0..6",
       "step": "16",
-      "tag": "speed",
-      "value": "5"
+      "tag": "w",
+      "value": "11"
     },
     "target": {
       "kind": "story_field",
@@ -1768,22 +1767,22 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_shake",
+    "reason": "invalid_speed",
     "scene": "start",
     "step": 16,
     "field": "text",
-    "message": "bad rich text value: invalid_shake at line 1, column 1 (tag `shake`).",
+    "message": "bad rich text value: invalid_speed at line 1, column 1 (tag `speed`).",
     "params": {
       "column": "1",
       "field": "text",
       "line": "1",
-      "reason": "invalid_shake",
+      "reason": "invalid_speed",
       "scene": "start",
       "scene_title": "Start",
       "span": "0..9",
       "step": "17",
-      "tag": "shake",
-      "value": "0"
+      "tag": "speed",
+      "value": "5"
     },
     "target": {
       "kind": "story_field",
@@ -1796,9 +1795,37 @@
   {
     "severity": "error",
     "kind": "rich_text_bad_value",
-    "reason": "invalid_wave",
+    "reason": "invalid_shake",
     "scene": "start",
     "step": 17,
+    "field": "text",
+    "message": "bad rich text value: invalid_shake at line 1, column 1 (tag `shake`).",
+    "params": {
+      "column": "1",
+      "field": "text",
+      "line": "1",
+      "reason": "invalid_shake",
+      "scene": "start",
+      "scene_title": "Start",
+      "span": "0..9",
+      "step": "18",
+      "tag": "shake",
+      "value": "0"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "start",
+      "stepId": "l17",
+      "stepIndex": 17,
+      "field": "text"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "rich_text_bad_value",
+    "reason": "invalid_wave",
+    "scene": "start",
+    "step": 18,
     "field": "text",
     "message": "bad rich text value: invalid_wave at line 1, column 1 (tag `wave`).",
     "params": {
@@ -1809,15 +1836,15 @@
       "scene": "start",
       "scene_title": "Start",
       "span": "0..9",
-      "step": "18",
+      "step": "19",
       "tag": "wave",
       "value": "51"
     },
     "target": {
       "kind": "story_field",
       "sceneId": "start",
-      "stepId": "l17",
-      "stepIndex": 17,
+      "stepId": "l18",
+      "stepIndex": 18,
       "field": "text"
     }
   },
@@ -2595,6 +2622,1668 @@
       "stepId": "s1",
       "stepIndex": 0,
       "field": "v7"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "range",
+    "field": "screen.base_width",
+    "message": "screen.base_width must be between 640 and 3840.",
+    "params": {
+      "field": "screen.base_width",
+      "max": "3840",
+      "min": "640",
+      "reason": "range",
+      "value": "100"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "screen.base_width"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "range",
+    "field": "screen.base_height",
+    "message": "screen.base_height must be between 360 and 2160.",
+    "params": {
+      "field": "screen.base_height",
+      "max": "2160",
+      "min": "360",
+      "reason": "range",
+      "value": "100"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "screen.base_height"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "aspect",
+    "field": "screen.base_width",
+    "message": "The design resolution is neither 16:9 nor 4:3; scaling may look odd.",
+    "params": {
+      "allowed": "16:9, 4:3",
+      "field": "screen.base_width",
+      "reason": "aspect",
+      "value": "100×100"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "screen.base_width"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "count",
+    "field": "fonts.player_choices",
+    "message": "fonts.player_choices must contain at most 3 entries.",
+    "params": {
+      "field": "fonts.player_choices",
+      "max": "3",
+      "reason": "count",
+      "value": "4"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.player_choices"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "color",
+    "field": "dialogue.box.color",
+    "message": "dialogue.box.color must be #rgb or #rrggbb (got \"red\").",
+    "params": {
+      "allowed": "#rgb or #rrggbb",
+      "field": "dialogue.box.color",
+      "reason": "color",
+      "value": "red"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "dialogue.box.color"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "range",
+    "field": "menus.slider.knob_size",
+    "message": "menus.slider.knob_size must be between 6 and 60 (got 1).",
+    "params": {
+      "field": "menus.slider.knob_size",
+      "max": "60",
+      "min": "6",
+      "reason": "range",
+      "value": "1"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "menus.slider.knob_size"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "min",
+    "field": "menus.slider.knob_size",
+    "message": "menus.slider.knob_size must be at least the track height.",
+    "params": {
+      "field": "menus.slider.knob_size",
+      "min": "8",
+      "reason": "min",
+      "value": "1"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "menus.slider.knob_size"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "not_allowed",
+    "field": "transitions.scene.wait",
+    "message": "transitions.scene.wait is only valid for element transitions.",
+    "params": {
+      "allowed": "false",
+      "field": "transitions.scene.wait",
+      "reason": "not_allowed",
+      "value": "true"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "transitions.scene.wait"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "too_long",
+    "field": "strings.menu.load",
+    "message": "strings.menu.load must be at most 200 characters.",
+    "params": {
+      "field": "strings.menu.load",
+      "length": "201",
+      "max": "200",
+      "reason": "too_long",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "strings.menu.load"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "extension",
+    "field": "fonts.player_choices[0].path",
+    "message": "fonts.player_choices[0].path must be a .ttf or .otf file.",
+    "params": {
+      "allowed": ".ttf, .otf",
+      "field": "fonts.player_choices[0].path",
+      "reason": "extension",
+      "value": "assets/fonts/ui.woff"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.player_choices[0].path"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_missing_asset",
+    "field": "fonts.player_choices[0].path",
+    "message": "fonts.player_choices[0].path points at missing asset \"assets/fonts/ui.woff\".",
+    "params": {
+      "asset": "assets/fonts/ui.woff",
+      "field": "fonts.player_choices[0].path"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.player_choices[0].path"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_missing_font_license",
+    "field": "fonts.player_choices[0].license",
+    "message": "fonts.player_choices[0].license is required for a custom font choice.",
+    "params": {
+      "field": "fonts.player_choices[0].license",
+      "value": "dup"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.player_choices[0].license"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "duplicate",
+    "field": "fonts.player_choices[1].id",
+    "message": "duplicate player font choice id \"dup\".",
+    "params": {
+      "field": "fonts.player_choices[1].id",
+      "reason": "duplicate",
+      "value": "dup"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.player_choices[1].id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "control_chars",
+    "field": "strings.menu.load",
+    "message": "strings.menu.load must not contain control characters/newlines.",
+    "params": {
+      "field": "strings.menu.load",
+      "reason": "control_chars",
+      "value": "bad\ntext"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "strings.menu.load"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "placeholder",
+    "field": "strings.toasts.achievement",
+    "message": "toasts.achievement must contain the {title} placeholder.",
+    "params": {
+      "field": "strings.toasts.achievement",
+      "placeholder": "{title}",
+      "reason": "placeholder",
+      "value": "Unlocked"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "strings.toasts.achievement"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "empty",
+    "field": "options.tabs.items[3].id",
+    "message": "options tab id must not be empty.",
+    "params": {
+      "field": "options.tabs.items[3].id",
+      "reason": "empty",
+      "value": ""
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.tabs.items[3].id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "duplicate",
+    "field": "options.tabs.items[5].id",
+    "message": "duplicate options tab id \"toggle\".",
+    "params": {
+      "field": "options.tabs.items[5].id",
+      "reason": "duplicate",
+      "value": "toggle"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.tabs.items[5].id"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "enum",
+    "field": "options.groups[0].items",
+    "message": "unknown setting id \"bogus.setting\".",
+    "params": {
+      "allowed": "display.fullscreen, skip.unread, skip.after_choices, accessibility.reduce_motion, accessibility.text_scale, text.typeface, text.speed, text.auto_advance, text.auto_delay, volume.master, volume.music, volume.sound, volume.voice, volume.mute_all",
+      "field": "options.groups[0].items",
+      "reason": "enum",
+      "value": "bogus.setting"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups[0].items"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "unused_tab",
+    "field": "options.tabs.items",
+    "message": "options tab \"text\" has no settings.",
+    "params": {
+      "field": "options.tabs.items",
+      "reason": "unused_tab",
+      "value": "text"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.tabs.items"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "unused_tab",
+    "field": "options.tabs.items",
+    "message": "options tab \"unused\" has no settings.",
+    "params": {
+      "field": "options.tabs.items",
+      "reason": "unused_tab",
+      "value": "unused"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.tabs.items"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "unused_tab",
+    "field": "options.tabs.items",
+    "message": "options tab \"volume\" has no settings.",
+    "params": {
+      "field": "options.tabs.items",
+      "reason": "unused_tab",
+      "value": "volume"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.tabs.items"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"display.fullscreen\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "display.fullscreen"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"skip.unread\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "skip.unread"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"skip.after_choices\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "skip.after_choices"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"accessibility.reduce_motion\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "accessibility.reduce_motion"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"accessibility.text_scale\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "accessibility.text_scale"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"text.typeface\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "text.typeface"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"text.speed\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "text.speed"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"text.auto_advance\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "text.auto_advance"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"text.auto_delay\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "text.auto_delay"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"volume.master\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "volume.master"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"volume.music\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "volume.music"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"volume.sound\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "volume.sound"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"volume.voice\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "volume.voice"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "omitted",
+    "field": "options.groups",
+    "message": "options layout omits built-in setting \"volume.mute_all\".",
+    "params": {
+      "field": "options.groups",
+      "reason": "omitted",
+      "value": "volume.mute_all"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "options.groups"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "range",
+    "field": "save_slots.columns",
+    "message": "save_slots.columns must be 1..=3.",
+    "params": {
+      "field": "save_slots.columns",
+      "max": "3",
+      "min": "1",
+      "reason": "range",
+      "value": "6"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "save_slots.columns"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "max_slots",
+    "field": "save_slots.pages.manual_pages",
+    "message": "save_slots: large thumbnails allow at most 16 manual slots; use small thumbnails or fewer pages.",
+    "params": {
+      "field": "save_slots.pages.manual_pages",
+      "max": "16",
+      "reason": "max_slots",
+      "value": "360"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "save_slots.pages.manual_pages"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "storage",
+    "field": "save_slots.thumbnail",
+    "message": "Estimated save storage is 59.5 MB, above the 4 MB web budget; use fewer slots or smaller thumbnails.",
+    "params": {
+      "field": "save_slots.thumbnail",
+      "max": "4",
+      "reason": "storage",
+      "value": "59.5"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "save_slots.thumbnail"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "theme_value",
+    "reason": "parse",
+    "field": "theme",
+    "message": "theme.json could not be parsed: expected value at line 1 column 2",
+    "params": {
+      "detail": "expected value at line 1 column 2",
+      "field": "theme",
+      "reason": "parse",
+      "value": ""
+    },
+    "target": {
+      "kind": "theme_reset"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "loader_image",
+    "field": "title.background",
+    "message": "The title background is too large for the web loading screen.",
+    "target": {
+      "kind": "theme_field",
+      "path": "title.background"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "theme_value",
+    "reason": "player_font_size",
+    "field": "fonts.player_choices",
+    "message": "Player font choices add too much data.",
+    "params": {
+      "field": "fonts.player_choices",
+      "reason": "player_font_size",
+      "value": "2200000"
+    },
+    "target": {
+      "kind": "theme_field",
+      "path": "fonts.player_choices"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "reason": "path",
+    "field": "assets/images/wrong.anim",
+    "message": "Animation sidecar path `assets/images/wrong.anim` must be assets/images/<name>.anim.json.",
+    "params": {
+      "field": "assets/images/wrong.anim",
+      "path": "assets/images/wrong.anim",
+      "reason": "path"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/wrong.anim"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "reason": "version",
+    "field": "assets/images/version.anim.json",
+    "message": "Animation sidecar `assets/images/version.anim.json` uses version 2; this build supports 1.",
+    "params": {
+      "actual": "2",
+      "field": "assets/images/version.anim.json",
+      "path": "assets/images/version.anim.json",
+      "reason": "version"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/version.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "reason": "collision",
+    "field": "assets/images/collide.anim.json",
+    "message": "Animation `assets/images/collide.anim.json` collides with static image `assets/images/collide.png`.",
+    "params": {
+      "field": "assets/images/collide.anim.json",
+      "path": "assets/images/collide.anim.json",
+      "reason": "collision",
+      "value": "assets/images/collide.png"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/collide.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "reason": "missing_animation",
+    "field": "assets/images/gone.anim.json",
+    "message": "Animation asset `assets/images/gone.anim.json` is missing.",
+    "params": {
+      "field": "assets/images/gone.anim.json",
+      "path": "assets/images/gone.anim.json",
+      "reason": "missing_animation"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/gone.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "reason": "not_animation",
+    "field": "assets/images/plain.png",
+    "message": "`assets/images/plain.png` is not an animation asset (expected assets/images/<name>.anim.json).",
+    "params": {
+      "field": "assets/images/plain.png",
+      "path": "assets/images/plain.png",
+      "reason": "not_animation"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/plain.png"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_invalid",
+    "reason": "missing_sidecar",
+    "field": "assets/images/no-sidecar.anim.json",
+    "message": "Animation sidecar `assets/images/no-sidecar.anim.json` could not be read.",
+    "params": {
+      "field": "assets/images/no-sidecar.anim.json",
+      "path": "assets/images/no-sidecar.anim.json",
+      "reason": "missing_sidecar"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/no-sidecar.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "empty_frames",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` frame sequence is empty.",
+    "params": {
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "empty_frames"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "frame_size",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` frame 4096×4096 scaled by 1 becomes 4096×4096; it must be 1..=2048.",
+    "params": {
+      "actual": "4096x4096",
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "frame_size",
+      "scaled": "4096x4096"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "frame_size_mismatch",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` frames have different dimensions; all frames must be the same size.",
+    "params": {
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "frame_size_mismatch"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "delays_length",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` has 1 delays for 2 frames.",
+    "params": {
+      "actual": "1",
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "delays_length"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "delays_empty",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` delays_ms must not be empty.",
+    "params": {
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "delays_empty"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "delay_range",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` frame delay 5 ms must be between 10 and 10000.",
+    "params": {
+      "actual": "5",
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "delay_range"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "loop_start",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` loop_start 9 is outside 0..1.",
+    "params": {
+      "actual": "9",
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "loop_start"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "rest_frame",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` rest_frame 9 is outside 0..1.",
+    "params": {
+      "actual": "9",
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "rest_frame"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "unreadable_frame",
+    "field": "assets/images/frames.anim.json",
+    "message": "Animation `assets/images/frames.anim.json` frame `assets/images/a/0.webp` could not be read as an image.",
+    "params": {
+      "field": "assets/images/frames.anim.json",
+      "path": "assets/images/frames.anim.json",
+      "reason": "unreadable_frame",
+      "value": "assets/images/a/0.webp"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/frames.anim.json"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "animation_frames",
+    "reason": "budget",
+    "scene": "start",
+    "field": "scene:start",
+    "message": "Scene start keeps too much animation loaded at once.",
+    "params": {
+      "actual": "25.00",
+      "field": "scene:start",
+      "reason": "budget",
+      "scene": "start",
+      "value": "25000000"
+    },
+    "target": {
+      "kind": "story_scene",
+      "sceneId": "start"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "unknown_expression",
+    "reason": "talk",
+    "field": "characters/anna.talk.nope",
+    "message": "Character \"Anna\" talk key \"nope\" is not an expression.",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "expression": "nope",
+      "field": "characters/anna.talk.nope",
+      "reason": "talk"
+    },
+    "target": {
+      "kind": "project_field",
+      "field": "characters/anna.talk.nope"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "scene_effect_value",
+    "reason": "blur",
+    "scene": "probe",
+    "step": 0,
+    "field": "steps[0].blur",
+    "message": "Scene effect blur must be 0..=24 (got 25).",
+    "params": {
+      "field": "steps[0].blur",
+      "reason": "blur",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "1",
+      "value": "25"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "fx",
+      "stepIndex": 0,
+      "field": "steps[0].blur"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "scene_effect_value",
+    "reason": "desaturate",
+    "scene": "probe",
+    "step": 0,
+    "field": "steps[0].desaturate",
+    "message": "Scene effect desaturate must be 0..=1 (got 2).",
+    "params": {
+      "field": "steps[0].desaturate",
+      "reason": "desaturate",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "1",
+      "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "fx",
+      "stepIndex": 0,
+      "field": "steps[0].desaturate"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "scene_effect_value",
+    "reason": "dim",
+    "scene": "probe",
+    "step": 0,
+    "field": "steps[0].dim",
+    "message": "Scene effect dim must be 0..=1 (got 2).",
+    "params": {
+      "field": "steps[0].dim",
+      "reason": "dim",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "1",
+      "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "fx",
+      "stepIndex": 0,
+      "field": "steps[0].dim"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "scene_effect_value",
+    "reason": "duration",
+    "scene": "probe",
+    "step": 0,
+    "field": "steps[0].duration_ms",
+    "message": "Scene effect duration_ms must be 0..=5000 (got 6000).",
+    "params": {
+      "field": "steps[0].duration_ms",
+      "reason": "duration",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "1",
+      "value": "6000"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "fx",
+      "stepIndex": 0,
+      "field": "steps[0].duration_ms"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "scene_effect_value",
+    "reason": "tint",
+    "scene": "probe",
+    "step": 0,
+    "field": "steps[0].tint",
+    "message": "Scene effect tint \"red\" must be #rgb or #rrggbb.",
+    "params": {
+      "field": "steps[0].tint",
+      "reason": "tint",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "1",
+      "value": "red"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "fx",
+      "stepIndex": 0,
+      "field": "steps[0].tint"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "scene_effect_value",
+    "reason": "tint_strength",
+    "scene": "probe",
+    "step": 0,
+    "field": "steps[0].tint_strength",
+    "message": "Scene effect tint_strength must be 0..=1 (got 2).",
+    "params": {
+      "field": "steps[0].tint_strength",
+      "reason": "tint_strength",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "1",
+      "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "fx",
+      "stepIndex": 0,
+      "field": "steps[0].tint_strength"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "caption_unknown_style",
+    "reason": "unknown_style",
+    "scene": "probe",
+    "step": 1,
+    "field": "caption_style",
+    "message": "Caption style \"nope\" is not defined in the theme.",
+    "params": {
+      "field": "caption_style",
+      "reason": "unknown_style",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "2",
+      "style": "nope"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "cap",
+      "stepIndex": 1,
+      "field": "caption_style"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "caption_speaker_forbidden",
+    "reason": "caption_speaker",
+    "scene": "probe",
+    "step": 1,
+    "field": "speaker",
+    "message": "Caption line in scene \"Probe\" cannot have a speaker \"anna\".",
+    "params": {
+      "field": "speaker",
+      "reason": "caption_speaker",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "speaker": "anna",
+      "step": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "cap",
+      "stepIndex": 1,
+      "field": "speaker"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "caption_style_ignored",
+    "reason": "ignored",
+    "scene": "probe",
+    "step": 2,
+    "field": "caption_style",
+    "message": "caption_style \"nope\" is ignored on a box line.",
+    "params": {
+      "field": "caption_style",
+      "reason": "ignored",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "3",
+      "style": "nope"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "box",
+      "stepIndex": 2,
+      "field": "caption_style"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_invalid_id",
+    "reason": "insert_id",
+    "scene": "probe",
+    "step": 3,
+    "field": "insert",
+    "message": "Insert id \"Bad Insert\" is invalid; use lowercase letters, digits and underscores.",
+    "params": {
+      "field": "insert",
+      "id": "Bad Insert",
+      "reason": "insert_id",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "4"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_badid",
+      "stepIndex": 3,
+      "field": "insert"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_empty_show",
+    "reason": "empty_show",
+    "scene": "probe",
+    "step": 4,
+    "field": "asset",
+    "message": "Insert show needs an `asset` or a linked `character` + `expression`.",
+    "params": {
+      "field": "asset",
+      "reason": "empty_show",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "5"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_empty",
+      "stepIndex": 4,
+      "field": "asset"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_invalid_asset_path",
+    "reason": "invalid_path",
+    "scene": "probe",
+    "step": 5,
+    "field": "asset",
+    "message": "Insert asset \"../bad.png\" is not a valid assets/ path.",
+    "params": {
+      "asset": "../bad.png",
+      "field": "asset",
+      "reason": "invalid_path",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "6"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_badpath",
+      "stepIndex": 5,
+      "field": "asset"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_missing_asset",
+    "reason": "missing_asset",
+    "scene": "probe",
+    "step": 6,
+    "field": "asset",
+    "message": "Insert asset \"assets/images/gone.png\" is missing.",
+    "params": {
+      "asset": "assets/images/gone.png",
+      "field": "asset",
+      "reason": "missing_asset",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "7"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_missing",
+      "stepIndex": 6,
+      "field": "asset"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_unknown_style",
+    "reason": "unknown_style",
+    "scene": "probe",
+    "step": 7,
+    "field": "style",
+    "message": "Insert style \"nope\" is not defined in the theme.",
+    "params": {
+      "field": "style",
+      "reason": "unknown_style",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "8",
+      "style": "nope"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_style",
+      "stepIndex": 7,
+      "field": "style"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "unknown_character",
+    "reason": "insert_character",
+    "scene": "probe",
+    "step": 8,
+    "field": "character",
+    "message": "Insert uses unknown character \"ghost\".",
+    "params": {
+      "character": "ghost",
+      "character_name": "ghost",
+      "field": "character",
+      "reason": "insert_character",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "9"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_ghost",
+      "stepIndex": 8,
+      "field": "character"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "unknown_expression",
+    "reason": "insert_expression",
+    "scene": "probe",
+    "step": 9,
+    "field": "expression",
+    "message": "Character \"anna\" has no expression \"nope\".",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "expression": "nope",
+      "field": "expression",
+      "reason": "insert_expression",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "10"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_expr",
+      "stepIndex": 9,
+      "field": "expression"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "asset_and_character",
+    "scene": "probe",
+    "step": 10,
+    "field": "asset",
+    "message": "A character-linked insert must not also set `asset`.",
+    "params": {
+      "field": "asset",
+      "reason": "asset_and_character",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "11"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_aac",
+      "stepIndex": 10,
+      "field": "asset"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "missing_expression",
+    "scene": "probe",
+    "step": 11,
+    "field": "expression",
+    "message": "A character-linked insert requires `expression`.",
+    "params": {
+      "field": "expression",
+      "reason": "missing_expression",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "12"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_noexpr",
+      "stepIndex": 11,
+      "field": "expression"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "position",
+    "scene": "probe",
+    "step": 12,
+    "field": "position",
+    "message": "Insert position x/y must be 0..=1.",
+    "params": {
+      "field": "position",
+      "reason": "position",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "13"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_pos",
+      "stepIndex": 12,
+      "field": "position"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "width",
+    "scene": "probe",
+    "step": 13,
+    "field": "width",
+    "message": "Insert width must be 0.01..=1 (got 2).",
+    "params": {
+      "field": "width",
+      "reason": "width",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "14",
+      "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_width",
+      "stepIndex": 13,
+      "field": "width"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "height",
+    "scene": "probe",
+    "step": 14,
+    "field": "height",
+    "message": "Insert height must be 0.01..=1 (got 2).",
+    "params": {
+      "field": "height",
+      "reason": "height",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "15",
+      "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_height",
+      "stepIndex": 14,
+      "field": "height"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "kind",
+    "scene": "probe",
+    "step": 15,
+    "field": "transition",
+    "message": "Transition kind Push is not allowed in this context.",
+    "params": {
+      "field": "transition",
+      "reason": "kind",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "16",
+      "value": "Push"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_kind",
+      "stepIndex": 15,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "duration",
+    "scene": "probe",
+    "step": 16,
+    "field": "transition",
+    "message": "Transition duration_ms must be 0..=5000 (got 6000).",
+    "params": {
+      "field": "transition",
+      "reason": "duration",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "17",
+      "value": "6000"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_dur",
+      "stepIndex": 16,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "scale",
+    "scene": "probe",
+    "step": 17,
+    "field": "transition",
+    "message": "scale_from must be 0.1..=4 (got 9).",
+    "params": {
+      "field": "transition",
+      "reason": "scale",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "18",
+      "value": "9"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_scale",
+      "stepIndex": 17,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "phase",
+    "scene": "probe",
+    "step": 18,
+    "field": "transition",
+    "message": "phase is only valid on full-frame fade transitions.",
+    "params": {
+      "field": "transition",
+      "reason": "phase",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "19"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_phase",
+      "stepIndex": 18,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "color",
+    "scene": "probe",
+    "step": 19,
+    "field": "transition",
+    "message": "Transition color \"red\" must be #rgb or #rrggbb.",
+    "params": {
+      "field": "transition",
+      "reason": "color",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "20",
+      "value": "red"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_color",
+      "stepIndex": 19,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "insert_value",
+    "reason": "direction",
+    "scene": "probe",
+    "step": 20,
+    "field": "transition",
+    "message": "Transition direction In is not valid for kind Some(Slide).",
+    "params": {
+      "field": "transition",
+      "reason": "direction",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "21",
+      "value": "In"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "i_dir",
+      "stepIndex": 20,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "insert_value",
+    "reason": "wait",
+    "scene": "probe",
+    "step": 0,
+    "field": "transition",
+    "message": "v7 fixture issue `wait`",
+    "params": {
+      "reason": "wait"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepIndex": 0,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "insert_value",
+    "reason": "continue_transition",
+    "scene": "probe",
+    "step": 0,
+    "field": "transition",
+    "message": "v7 fixture issue `continue_transition`",
+    "params": {
+      "reason": "continue_transition"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepIndex": 0,
+      "field": "transition"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "cycle",
+    "reason": "runtime_stuck",
+    "scene": "start",
+    "field": "runtime",
+    "message": "The story got stuck in scene start.",
+    "params": {
+      "scene": "start",
+      "scene_title": "Start"
+    },
+    "target": {
+      "kind": "story_scene",
+      "sceneId": "start"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_asset",
+    "reason": "runtime_warning",
+    "field": "runtime",
+    "message": "The preview reported a warning.",
+    "target": {
+      "kind": "none",
+      "reason": "global"
     }
   }
 ]

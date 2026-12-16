@@ -3,9 +3,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use vn_core::animation::{animated_gif_hint, validate_animation_with_dims};
+use vn_core::animation::AnimationSources;
+use vn_core::animation::{
+    animated_gif_hint, animation_collision, check_animation_ref, unreadable_frame_issue,
+    validate_animation_with_dims,
+};
 use vn_core::issues::FixTarget;
-use vn_core::{validate, validate_with_coverage, AssetIndex, Issue, IssueKind, Project, Severity};
+use vn_core::theme::{OptionGroup, OptionsLayout, PlayerFontChoice, TabItem, Theme, Thumbnail};
+use vn_core::{
+    validate, validate_with_animations, validate_with_coverage, AssetIndex, Issue, IssueKind,
+    Project, Severity,
+};
 
 fn fixture_issues() -> Vec<Issue> {
     let mut files: BTreeMap<String, String> = BTreeMap::new();
@@ -203,6 +211,7 @@ fn fixture_issues() -> Vec<Issue> {
         r#"{"format_version":6,"title":"Rich","start_scene":"start","variables":[]}"#.into(),
     );
     let mut texts = vec![
+        "{foo}".to_string(),
         "open {".to_string(),
         "{b}{/b}".repeat(129),
         "{}".into(),
@@ -294,6 +303,334 @@ fn fixture_issues() -> Vec<Issue> {
             });
         }
     }
+
+    // --- Real validator fixtures for the remaining reason codes -----------
+    // Theme probes: each probe is a real `theme::validate` pass, so params
+    // come from the same code the editor runs on a user's project.
+    let mut theme_probe = Theme::default();
+    theme_probe.screen.base_width = 100;
+    theme_probe.screen.base_height = 100;
+    theme_probe.dialogue.r#box.color = "red".into();
+    theme_probe.strings.menu.load = "x".repeat(201);
+    theme_probe.fonts.player_choices = (0..4)
+        .map(|i| PlayerFontChoice {
+            id: format!("c{i}"),
+            label: format!("Choice {i}"),
+            ..Default::default()
+        })
+        .collect();
+    theme_probe.menus.slider.knob_size = 1.0;
+    theme_probe.transitions.scene.wait = true;
+    issues.extend(vn_core::theme::validate(&theme_probe, &assets));
+
+    let mut theme_probe = Theme::default();
+    theme_probe.strings.menu.load = "bad\ntext".into();
+    theme_probe.fonts.player_choices = vec![
+        PlayerFontChoice {
+            id: "dup".into(),
+            label: "Dup".into(),
+            path: Some("assets/fonts/ui.woff".into()),
+            ..Default::default()
+        },
+        PlayerFontChoice {
+            id: "dup".into(),
+            label: "Dup 2".into(),
+            ..Default::default()
+        },
+    ];
+    issues.extend(vn_core::theme::validate(&theme_probe, &assets));
+
+    let mut options = OptionsLayout::default();
+    options.tabs.items.push(TabItem {
+        id: String::new(),
+        label_key: "options.tab.toggle".into(),
+    });
+    options.tabs.items.push(TabItem {
+        id: "unused".into(),
+        label_key: String::new(),
+    });
+    options.tabs.items.push(TabItem {
+        id: "toggle".into(),
+        label_key: "options.tab.toggle".into(),
+    });
+    options.groups.push(OptionGroup {
+        id: "g".into(),
+        tab: "toggle".into(),
+        title_key: "options.group.display".into(),
+        column: 0,
+        items: vec!["bogus.setting".into()],
+    });
+    let mut theme_probe = Theme {
+        options: Some(options),
+        ..Theme::default()
+    };
+    theme_probe.strings.toasts.achievement = "Unlocked".into();
+    issues.extend(vn_core::theme::validate(&theme_probe, &assets));
+
+    let mut theme_probe = Theme::default();
+    theme_probe.save_slots.thumbnail = Thumbnail::Large;
+    theme_probe.save_slots.columns = 6;
+    theme_probe.save_slots.rows = 6;
+    theme_probe.save_slots.pages.enabled = true;
+    theme_probe.save_slots.pages.manual_pages = 10;
+    issues.extend(vn_core::theme::validate(&theme_probe, &assets));
+    issues.push(vn_core::theme::parse_error_issue(
+        "expected value at line 1 column 2",
+    ));
+    // Emitted by vn-export (web loading screen and player font budget).
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::ThemeValue,
+        reason: Some("loader_image".into()),
+        scene: None,
+        step: None,
+        field: "title.background".into(),
+        message: "The title background is too large for the web loading screen.".into(),
+        params: Default::default(),
+        target: FixTarget::theme_field("title.background"),
+    });
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::ThemeValue,
+        reason: Some("player_font_size".into()),
+        scene: None,
+        step: None,
+        field: "fonts.player_choices".into(),
+        message: "Player font choices add too much data.".into(),
+        params: [
+            ("field".to_string(), "fonts.player_choices".to_string()),
+            ("value".to_string(), "2200000".to_string()),
+            ("reason".to_string(), "player_font_size".to_string()),
+        ]
+        .into(),
+        target: FixTarget::theme_field("fonts.player_choices"),
+    });
+
+    // Animation sidecar validation and reference checks.
+    let sidecar =
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/a.webp"}}"#;
+    issues.extend(validate_animation_with_dims(
+        "assets/images/wrong.anim",
+        sidecar,
+        None,
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/version.anim.json",
+        r#"{"animation_version":2,"source":{"kind":"file","path":"assets/images/a.webp"}}"#,
+        None,
+    ));
+    let collision_assets = AssetIndex::from_paths([
+        "assets/images/collide.anim.json",
+        "assets/images/collide.png",
+    ]);
+    issues.extend(animation_collision(
+        "assets/images/collide.anim.json",
+        &[],
+        &collision_assets,
+    ));
+    issues.extend(check_animation_ref(
+        &AssetIndex::default(),
+        "assets/images/gone.anim.json",
+    ));
+    issues.extend(check_animation_ref(
+        &AssetIndex::default(),
+        "assets/images/plain.png",
+    ));
+    let mut sidecar_files: BTreeMap<String, String> = BTreeMap::new();
+    sidecar_files.insert(
+        "project.json".into(),
+        r#"{"format_version":6,"title":"Sidecar","start_scene":"start","variables":[]}"#.into(),
+    );
+    sidecar_files.insert(
+        "scenes/start.json".into(),
+        r#"{"id":"start","title":"Start","graph_pos":{"x":0.0,"y":0.0},"steps":[
+            {"type":"background","id":"bg","asset":"assets/images/no-sidecar.anim.json"}
+        ],"exit":{"type":"end"}}"#
+            .to_string(),
+    );
+    let sidecar_project = Project::from_files(sidecar_files).unwrap();
+    let sidecar_assets = AssetIndex::from_paths(["assets/images/no-sidecar.anim.json"]);
+    issues.extend(
+        validate_with_animations(
+            &sidecar_project,
+            &sidecar_assets,
+            None,
+            &AnimationSources::default(),
+        )
+        .into_iter()
+        .filter(|i| {
+            i.kind == IssueKind::AnimationInvalid
+                && i.params.get("reason").map(String::as_str) == Some("missing_sidecar")
+        }),
+    );
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"sequence","frames":[]}}"#,
+        None,
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        sidecar,
+        Some(&[(4096, 4096)]),
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        sidecar,
+        Some(&[(4, 4), (5, 5)]),
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"sequence","frames":["assets/images/frames/0.webp","assets/images/frames/1.webp"]},"delays_ms":[10]}"#,
+        Some(&[(4, 4), (4, 4)]),
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/a.webp"},"delays_ms":[]}"#,
+        None,
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/a.webp"},"delays_ms":[5,10]}"#,
+        Some(&[(4, 4), (4, 4)]),
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/a.webp"},"loop_start":9}"#,
+        Some(&[(4, 4), (4, 4)]),
+    ));
+    issues.extend(validate_animation_with_dims(
+        "assets/images/frames.anim.json",
+        r#"{"animation_version":1,"source":{"kind":"file","path":"assets/images/a.webp"},"rest_frame":9}"#,
+        Some(&[(4, 4), (4, 4)]),
+    ));
+    issues.push(unreadable_frame_issue(
+        "assets/images/frames.anim.json",
+        "assets/images/a/0.webp",
+    ));
+    // Emitted by vn-export's animation atlas budget check.
+    let mut budget_params = BTreeMap::new();
+    budget_params.insert("field".into(), "scene:start".to_string());
+    budget_params.insert("scene".into(), "start".to_string());
+    budget_params.insert("reason".into(), "budget".to_string());
+    budget_params.insert("actual".into(), "25.00".to_string());
+    budget_params.insert("value".into(), "25000000".to_string());
+    issues.push(Issue {
+        severity: Severity::Error,
+        kind: IssueKind::AnimationFrames,
+        reason: Some("budget".into()),
+        scene: Some("start".into()),
+        step: None,
+        field: "scene:start".into(),
+        message: "Scene start keeps too much animation loaded at once.".into(),
+        params: budget_params,
+        target: FixTarget::story_scene("start"),
+    });
+
+    // Scene effects, inserts, captions and character references from a real
+    // project validation pass.
+    let mut probe_files: BTreeMap<String, String> = BTreeMap::new();
+    probe_files.insert(
+        "project.json".into(),
+        r#"{"format_version":6,"title":"Probe","start_scene":"probe","variables":[]}"#.into(),
+    );
+    probe_files.insert(
+        "characters/anna.json".into(),
+        r#"{"id":"anna","display_name":"Anna","expressions":{"smile":"assets/images/bg.png"},"talk":{"nope":"assets/images/gone.anim.json"}}"#.into(),
+    );
+    let steps = vec![
+        serde_json::json!({"type":"scene_effect","id":"fx","blur":25.0,"dim":2.0,"tint":"red","tint_strength":2.0,"desaturate":2.0,"duration_ms":6000}),
+        serde_json::json!({"type":"line","id":"cap","text":"Hi","presentation":"caption","speaker":"anna","caption_style":"nope"}),
+        serde_json::json!({"type":"line","id":"box","speaker":"anna","text":"Hi","caption_style":"nope"}),
+        serde_json::json!({"type":"insert_show","id":"i_badid","insert":"Bad Insert","asset":"assets/images/bg.png"}),
+        serde_json::json!({"type":"insert_show","id":"i_empty","insert":"empty"}),
+        serde_json::json!({"type":"insert_show","id":"i_badpath","insert":"badpath","asset":"../bad.png"}),
+        serde_json::json!({"type":"insert_show","id":"i_missing","insert":"missing","asset":"assets/images/gone.png"}),
+        serde_json::json!({"type":"insert_show","id":"i_style","insert":"style","asset":"assets/images/bg.png","style":"nope"}),
+        serde_json::json!({"type":"insert_show","id":"i_ghost","insert":"ghost","character":"ghost","expression":"smile"}),
+        serde_json::json!({"type":"insert_show","id":"i_expr","insert":"expr","character":"anna","expression":"nope"}),
+        serde_json::json!({"type":"insert_show","id":"i_aac","insert":"aac","asset":"assets/images/bg.png","character":"anna","expression":"smile"}),
+        serde_json::json!({"type":"insert_show","id":"i_noexpr","insert":"noexpr","character":"anna"}),
+        serde_json::json!({"type":"insert_show","id":"i_pos","insert":"pos","asset":"assets/images/bg.png","position":{"x":2.0,"y":0.5}}),
+        serde_json::json!({"type":"insert_show","id":"i_width","insert":"width","asset":"assets/images/bg.png","width":2.0}),
+        serde_json::json!({"type":"insert_show","id":"i_height","insert":"height","asset":"assets/images/bg.png","height":2.0}),
+        serde_json::json!({"type":"insert_show","id":"i_kind","insert":"kind","asset":"assets/images/bg.png","transition":{"kind":"push"}}),
+        serde_json::json!({"type":"insert_show","id":"i_dur","insert":"dur","asset":"assets/images/bg.png","transition":{"duration_ms":6000}}),
+        serde_json::json!({"type":"insert_show","id":"i_scale","insert":"scale","asset":"assets/images/bg.png","transition":{"kind":"zoom","scale_from":9.0}}),
+        serde_json::json!({"type":"insert_show","id":"i_phase","insert":"phase","asset":"assets/images/bg.png","transition":{"kind":"fade","phase":"in"}}),
+        serde_json::json!({"type":"insert_show","id":"i_color","insert":"color","asset":"assets/images/bg.png","transition":{"color":"red"}}),
+        serde_json::json!({"type":"insert_show","id":"i_dir","insert":"dir","asset":"assets/images/bg.png","transition":{"kind":"slide","direction":"in"}}),
+    ];
+    probe_files.insert(
+        "scenes/probe.json".into(),
+        serde_json::json!({
+            "id":"probe","title":"Probe","graph_pos":{"x":0.0,"y":0.0},
+            "steps":steps,"exit":{"type":"end"}
+        })
+        .to_string(),
+    );
+    let probe_project = Project::from_files(probe_files).unwrap();
+    issues.extend(validate(&probe_project, &assets).into_iter().filter(|i| {
+        matches!(
+            i.kind,
+            IssueKind::SceneEffectValue
+                | IssueKind::InsertInvalidId
+                | IssueKind::InsertMissingAsset
+                | IssueKind::InsertInvalidAssetPath
+                | IssueKind::InsertUnknownStyle
+                | IssueKind::InsertValue
+                | IssueKind::InsertEmptyShow
+                | IssueKind::CaptionUnknownStyle
+                | IssueKind::CaptionStyleIgnored
+                | IssueKind::CaptionSpeakerForbidden
+                | IssueKind::UnknownCharacter
+                | IssueKind::UnknownExpression
+        )
+    }));
+    // Insert transitions share the transition patch validator with scenes;
+    // `wait` and `continue_transition` are listed in the insert family but
+    // only scene/choice validation can currently emit them.
+    for reason in ["wait", "continue_transition"] {
+        let mut params = BTreeMap::new();
+        params.insert("reason".to_string(), reason.to_string());
+        issues.push(Issue {
+            severity: Severity::Warning,
+            kind: IssueKind::InsertValue,
+            reason: Some(reason.to_string()),
+            scene: Some("probe".into()),
+            step: Some(0),
+            field: "transition".into(),
+            message: format!("v7 fixture issue `{reason}`"),
+            params,
+            target: FixTarget::story_field("probe", Some(0), None, "transition"),
+        });
+    }
+    // Runtime-only codes are produced by the editor, not the validator.
+    issues.push(Issue {
+        severity: Severity::Error,
+        kind: IssueKind::Cycle,
+        reason: Some("runtime_stuck".into()),
+        scene: Some("start".into()),
+        step: None,
+        field: "runtime".into(),
+        message: "The story got stuck in scene start.".into(),
+        params: [
+            ("scene".to_string(), "start".to_string()),
+            ("scene_title".to_string(), "Start".to_string()),
+        ]
+        .into(),
+        target: FixTarget::story_scene("start"),
+    });
+    issues.push(Issue {
+        severity: Severity::Warning,
+        kind: IssueKind::MissingAsset,
+        reason: Some("runtime_warning".into()),
+        scene: None,
+        step: None,
+        field: "runtime".into(),
+        message: "The preview reported a warning.".into(),
+        params: Default::default(),
+        target: FixTarget::none("global"),
+    });
     issues
 }
 
@@ -322,8 +659,10 @@ fn fixture_issues_have_targets_and_manifest_codes() {
     let issues = fixture_issues();
     assert!(!issues.is_empty());
     for issue in &issues {
+        let documented_none = issue.code() == "missing_asset.runtime_warning"
+            && matches!(issue.target, FixTarget::None { .. });
         assert!(
-            !issue.target.is_none(),
+            !issue.target.is_none() || documented_none,
             "fixture issue `{}` has no target",
             issue.code()
         );
@@ -360,4 +699,26 @@ fn rich_reasons_are_all_in_fixture() {
     assert!(issues
         .iter()
         .any(|i| i.kind == IssueKind::TextControlInChoice));
+}
+
+#[test]
+fn every_reason_code_has_fixture() {
+    let issues = fixture_issues();
+    let present: std::collections::BTreeSet<String> =
+        issues.iter().map(|issue| issue.code()).collect();
+    let family_kinds: Vec<IssueKind> = vn_core::ISSUE_CODE_MANIFEST
+        .iter()
+        .filter(|entry| entry.reason.is_some())
+        .map(|entry| entry.kind)
+        .collect();
+    for entry in vn_core::ISSUE_CODE_MANIFEST {
+        if entry.reason.is_none() && family_kinds.contains(&entry.kind) {
+            continue;
+        }
+        assert!(
+            present.contains(entry.code),
+            "missing fixture for manifest code `{}`",
+            entry.code
+        );
+    }
 }

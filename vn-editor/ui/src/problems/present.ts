@@ -235,7 +235,7 @@ addFamily("rich_text_syntax", "Rich text has a formatting error. Check the brace
   ["nested_motion", "A motion tag is nested inside itself. Use one motion tag at a time.", "Тег движения вложен сам в себя. Используйте по одному тегу движения."],
   ["unclosed", "A formatting tag isn’t closed. Add the closing tag or remove the opening tag.", "Тег форматирования не закрыт. Добавьте закрывающий тег или уберите открывающий."],
 ]);
-add("rich_text_unknown_tag", "Rich text uses a tag that VN-Maker doesn’t know. Check the tag name.", "Форматированный текст использует неизвестный тег. Проверьте имя тега.");
+addMany(["rich_text_unknown_tag", "rich_text_unknown_tag.unknown_tag"], "Rich text uses a tag that VN-Maker doesn’t know. Check the tag name.", "Форматированный текст использует неизвестный тег. Проверьте имя тега.");
 addFamily("rich_text_bad_value", "A rich text tag has an invalid value. Check its value.", "У тега форматированного текста недопустимое значение. Проверьте значение.", [
   ["unexpected_value", "This tag doesn’t take a value. Remove the value.", "Этот тег не принимает значение. Уберите значение."],
   ["invalid_color", "The text colour “{value}” isn’t valid. Use a colour like #rrggbb.", "Цвет текста «{value}» некорректен. Используйте цвет вида #rrggbb."],
@@ -263,7 +263,7 @@ addFamily("theme_value", "A theme value is invalid. Check the highlighted settin
   ["control_chars", "This text contains line breaks or control characters. Remove them.", "Текст содержит переводы строк или управляющие символы. Уберите их."],
   ["empty", "This field can’t be empty. Fill it in.", "Поле не может быть пустым. Заполните его."],
   ["duplicate", "“{value}” is used more than once. Give each item a unique value.", "«{value}» используется несколько раз. Дайте каждому элементу уникальное значение."],
-  ["extension", "“{value}” has the wrong file type. Use {allowed}.", "У файла «{value}» неверный тип. Используйте {allowed}."],
+  ["extension", "This file has the wrong type. Use {allowed}.", "У файла неверный тип. Используйте {allowed}."],
   ["count", "Too many entries ({value}; limit {max}). Remove some.", "Слишком много записей ({value}; предел {max}). Уберите часть."],
   ["min", "This value must be at least {min} (now {value}). Increase it.", "Значение должно быть не меньше {min} (сейчас {value}). Увеличьте его."],
   ["enum", "“{value}” isn’t an allowed option. Choose one of: {allowed}.", "«{value}» — недопустимый вариант. Выберите один из: {allowed}."],
@@ -393,7 +393,7 @@ function issueAction(issue: Issue, locale: PlainLocale): PresentedError["action"
 export function presentIssue(issue: Issue, locale: PlainLocale): PresentedError {
   const code = issue.reason ? `${issue.kind}.${issue.reason}` : issue.kind;
   const params = paramsFor(issue, locale);
-  const template = MESSAGES[code];
+  const template = MESSAGES[code] ?? MESSAGES[issue.kind];
   const message = template
     ? localizedValue(template, locale, params)
     : locale === "ru"

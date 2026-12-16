@@ -200,7 +200,20 @@ describe("plain error catalog coverage", () => {
     expect(en.message).toContain("1 frame;");
   });
 
-  it("renders every real fixture issue en/ru without raw technical text", () => {
+  it("has a fixture for every manifest reason (bare family kinds excepted)", () => {
+    const fixtureCodes = new Set(
+      (fixtureIssues as unknown as Issue[]).map((issue) =>
+        issue.reason ? `${issue.kind}.${issue.reason}` : issue.kind,
+      ),
+    );
+    const familyKinds = new Set(manifest.filter((entry) => entry.reason).map((entry) => entry.kind));
+    for (const entry of manifest) {
+      if (!entry.reason && familyKinds.has(entry.kind)) continue;
+      expect(fixtureCodes.has(entry.code), `missing fixture for ${entry.code}`).toBe(true);
+    }
+  });
+
+  it("renders every real fixture issue en/ru without raw technical text or empty slots", () => {
     const manifestCodes = new Set(manifest.map((entry) => entry.code));
     for (const raw of fixtureIssues as unknown as Issue[]) {
       const code = raw.reason ? `${raw.kind}.${raw.reason}` : raw.kind;
@@ -209,9 +222,30 @@ describe("plain error catalog coverage", () => {
         const presented = presentIssue(raw, locale);
         expect(presented.message.trim().length, `${code} ${locale}`).toBeGreaterThan(0);
         forbiddenCheck(presented.message, raw, code);
+        expect(presented.message, `${code} ${locale}`).not.toContain("“”");
+        expect(presented.message, `${code} ${locale}`).not.toContain("«»");
+        expect(presented.message, `${code} ${locale}`).not.toContain('""');
+        expect(presented.message, `${code} ${locale}`).not.toMatch(/ {2,}/);
+        expect(presented.message, `${code} ${locale}`).not.toMatch(/ \.(?:\s|$)/);
         if (raw.target.kind !== "none") expect(presented.action, code).toBeDefined();
       }
     }
+  });
+
+  it("falls back to the kind template for a future reason", () => {
+    const future = {
+      severity: "error",
+      kind: "theme_value",
+      reason: "future_reason",
+      scene: null,
+      step: null,
+      field: "screen.base_width",
+      message: "raw backend message",
+      params: {},
+      target: { kind: "theme_field", path: "screen.base_width" },
+    } as unknown as Issue;
+    expect(presentIssue(future, "en").message).toBe("A theme value is invalid. Check the highlighted setting.");
+    expect(presentIssue(future, "ru").message).toBe("Недопустимое значение темы. Проверьте выделенную настройку.");
   });
 
   it("presents non-issue AppErrors and keeps en/ru parity in the error catalog", () => {
