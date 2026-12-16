@@ -1,5 +1,7 @@
-// Synced to vn-core/src/model.rs (DEFAULT_SPRITE_Y, SPRITE_Y_MIN/MAX,
+// Synced to vn-core/src/model.rs (SPRITE_X_MIN/MAX, DEFAULT_SPRITE_Y, SPRITE_Y_MIN/MAX,
 // DEFAULT_SPRITE_SCALE, SPRITE_SCALE_MIN/MAX); model.test.ts guards the values.
+export const SPRITE_X_MIN = -0.5;
+export const SPRITE_X_MAX = 1.5;
 export const SPRITE_DEFAULT_Y = 0.92;
 export const SPRITE_Y_MIN = 0;
 export const SPRITE_Y_MAX = 3;

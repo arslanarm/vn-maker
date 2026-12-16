@@ -41,6 +41,8 @@ import { StepPreview } from "./StepPreview";
 import {
   SPRITE_SCALE_MAX,
   SPRITE_SCALE_MIN,
+  SPRITE_X_MAX,
+  SPRITE_X_MIN,
   SPRITE_Y_MAX,
   SPRITE_Y_MIN,
   spritePercentToScale,
@@ -1229,8 +1231,8 @@ function ShowPlacementFields({
           <input
             aria-label={t("scene.customPosition")}
             type="range"
-            min={0}
-            max={1}
+            min={SPRITE_X_MIN}
+            max={SPRITE_X_MAX}
             step={0.01}
             value={positionX(step.position)}
             onChange={(event) =>
@@ -1242,8 +1244,8 @@ function ShowPlacementFields({
           <input
             aria-label={t("scene.customPositionValue")}
             type="number"
-            min={0}
-            max={1}
+            min={SPRITE_X_MIN}
+            max={SPRITE_X_MAX}
             step={0.01}
             value={positionX(step.position)}
             onChange={(event) =>

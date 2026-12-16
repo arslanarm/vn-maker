@@ -13,7 +13,7 @@ import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
 import { t, tp, type MessageKey } from "../i18n";
-import { clampSpriteY, SPRITE_DEFAULT_Y } from "./spriteLimits";
+import { clampSpriteY, SPRITE_DEFAULT_Y, SPRITE_X_MAX, SPRITE_X_MIN } from "./spriteLimits";
 
 export type Value = boolean | number | string;
 export type StepType = Step["type"];
@@ -51,7 +51,9 @@ export function positionY(position: ShowPosition): number {
 /// range) so moving x in the form never loses vertical placement; a new y is
 /// clamped to 0..3. `customPosition(x)` without y still returns `{ x }`.
 export function customPosition(x: number, y?: number): { x: number; y?: number } {
-  const out: { x: number; y?: number } = { x: Math.min(1, Math.max(0, x)) };
+  const out: { x: number; y?: number } = {
+    x: Math.min(SPRITE_X_MAX, Math.max(SPRITE_X_MIN, x)),
+  };
   if (y !== undefined) out.y = clampSpriteY(y);
   return out;
 }
@@ -74,7 +76,13 @@ export function withShowPositionY(position: ShowPosition, rawY: number): ShowPos
   if (typeof position === "string") {
     return y === SPRITE_DEFAULT_Y ? position : { x: PRESET_X[position], y };
   }
-  if (y === SPRITE_DEFAULT_Y) return position.y === undefined ? position : { x: position.x };
+  if (y === SPRITE_DEFAULT_Y) {
+    if (position.y === undefined) return position;
+    if (position.x === PRESET_X.left) return "left";
+    if (position.x === PRESET_X.center) return "center";
+    if (position.x === PRESET_X.right) return "right";
+    return { x: position.x };
+  }
   return { x: position.x, y };
 }
 

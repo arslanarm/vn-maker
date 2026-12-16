@@ -309,7 +309,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .theme-composite-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: end; }
 .theme-axis { display: grid; gap: 0.15rem; min-width: 3.8rem; font-size: 0.75rem; color: #8ea1c4; }
 .step-custom-x { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: 0.4rem; align-items: center; }
-.step-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; align-items: start; }
+.step-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; align-items: end; }
 .step-pair .theme-axis { min-width: 0; }
 .step-pair .theme-axis span { line-height: 1.25; overflow-wrap: anywhere; }
 .step-pair .theme-axis input { width: 100%; min-width: 0; box-sizing: border-box; }

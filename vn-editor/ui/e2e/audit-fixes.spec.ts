@@ -178,6 +178,14 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
   expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
   expect((await stepState()).scale).toBe(1.5);
 
+  // Returning y to the default keeps the preset, and the stored shape is "center".
+  await y.fill("0.92");
+  await expect(position).toHaveValue("center");
+  expect((await stepState()).position).toBe("center");
+  await y.fill("1.25");
+  await expect(position).toHaveValue("center");
+  expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
+
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
   await page.getByRole("button", { name: /Hallway/ }).click();

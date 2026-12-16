@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { SPRITE_DEFAULT_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN, spritePercentToScale } from "./spriteLimits";
+import { SPRITE_DEFAULT_Y, SPRITE_SCALE_MAX, SPRITE_SCALE_MIN, SPRITE_X_MAX, SPRITE_X_MIN, SPRITE_Y_MAX, SPRITE_Y_MIN, spritePercentToScale } from "./spriteLimits";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
@@ -183,8 +183,8 @@ describe("scene model", () => {
     expect(positionMode({ x: 0.23 })).toBe("custom");
     expect(positionX({ x: 0.23 })).toBeCloseTo(0.23);
     expect(customPosition(0.23)).toEqual({ x: 0.23 });
-    expect(customPosition(2)).toEqual({ x: 1 });
-    expect(customPosition(-1)).toEqual({ x: 0 });
+    expect(customPosition(2)).toEqual({ x: 1.5 });
+    expect(customPosition(-1)).toEqual({ x: -0.5 });
     expect(positionY({ x: 0.3 })).toBe(0.92);
     expect(positionY({ x: 0.3, y: 1.4 })).toBe(1.4);
     // v8 `position.y` and `scale` survive edits to other fields in the current
@@ -270,7 +270,12 @@ describe("v8 sprite placement semantics", () => {
     expect(positionMode(shown)).toBe("center");
     expect(positionX(shown)).toBe(0.5);
     expect(positionY(shown)).toBe(1.25);
-    expect(withShowPositionY(shown, 0.92)).toEqual({ x: 0.5 });
+    expect(withShowPositionY(shown, 0.92)).toBe("center");
+    expect(withShowPositionY({ x: 0.5, y: 1.25 }, 0.9)).toEqual({ x: 0.5, y: 0.9 });
+    expect(positionMode(withShowPositionY({ x: 0.5, y: 1.25 }, 0.9))).toBe("center");
+    expect(withShowPositionY({ x: 0.5, y: 0.9 }, 0.92)).toBe("center");
+    expect(withShowPositionY({ x: 0.18, y: 1.4 }, 0.92)).toBe("left");
+    expect(withShowPositionY({ x: 0.35, y: 1.4 }, 0.92)).toEqual({ x: 0.35 });
     expect(withShowPositionY("left", 0.92)).toBe("left");
     expect(withShowPositionY("right", 2.5)).toEqual({ x: 0.82, y: 2.5 });
     expect(withShowPositionY({ x: 0.35, y: 1.4 }, 1.5)).toEqual({ x: 0.35, y: 1.5 });
@@ -291,8 +296,10 @@ describe("v8 sprite placement semantics", () => {
 
   it("keeps sprite limits in sync with vn-core/src/model.rs", () => {
     const source = readFileSync(new URL("../../../../vn-core/src/model.rs", import.meta.url), "utf8");
-    const number = (name: string) => Number(new RegExp(`pub const ${name}: f64 = ([0-9.]+);`).exec(source)?.[1]);
+    const number = (name: string) => Number(new RegExp(`pub const ${name}: f64 = (-?[0-9.]+);`).exec(source)?.[1]);
     expect(SPRITE_Y_MIN).toBe(number("SPRITE_Y_MIN"));
+    expect(SPRITE_X_MIN).toBe(number("SPRITE_X_MIN"));
+    expect(SPRITE_X_MAX).toBe(number("SPRITE_X_MAX"));
     expect(SPRITE_Y_MAX).toBe(number("SPRITE_Y_MAX"));
     expect(SPRITE_DEFAULT_Y).toBe(number("DEFAULT_SPRITE_Y"));
     expect(SPRITE_SCALE_MIN).toBe(number("SPRITE_SCALE_MIN"));
