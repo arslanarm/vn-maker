@@ -110,6 +110,10 @@ test("choice popover shows the shared-style note; Esc closes and returns focus",
   const popover = page.getByTestId("visual-popover");
   await expect(popover).toBeVisible();
   await expect(page.getByTestId("visual-shared-note")).toHaveText("This style is shared by all 2 items");
+  await page.getByTestId("language-switch").selectOption("ru");
+  await expect(page.locator('[data-visual-field="choices.button.normal.color"] .visual-popover-label')).toHaveText("Цвет кнопки");
+  await expect(page.locator('[data-visual-field="choices.button.text.color"] .visual-popover-label')).toHaveText("Цвет текста");
+  await expect(page.getByTestId("visual-shared-note")).toHaveText("Этот стиль общий для всех: 2 элемента");
   const choicePopup = await popover.boundingBox();
   const choiceSelected = await page.getByTestId("visual-outline-selected").boundingBox();
   if (!choicePopup || !choiceSelected) throw new Error("choice popover or outline has no box");

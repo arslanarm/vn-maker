@@ -182,3 +182,29 @@ export function presetDisplayDescription(preset: StylePreset, builtIn: boolean):
   if (builtIn && hasMessageKey(key)) return t(key as Parameters<typeof t>[0]);
   return preset.description ?? "";
 }
+
+
+function styleValueMatches(patch: unknown, value: unknown): boolean {
+  if (patch === null) return value === null || value === undefined;
+  if (Array.isArray(patch)) {
+    if (!Array.isArray(value) || value.length !== patch.length) return false;
+    return patch.every((item, index) => styleValueMatches(item, value[index]));
+  }
+  if (typeof patch === "object") {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    return Object.entries(patch as Record<string, unknown>).every(([key, child]) =>
+      styleValueMatches(child, (value as Record<string, unknown>)[key]),
+    );
+  }
+  return Object.is(patch, value);
+}
+
+/** A preset is the active style when every leaf of its look patch matches the theme. */
+export function presetMatchesTheme(preset: StylePreset, theme: Theme | null): boolean {
+  if (!theme) return false;
+  return styleValueMatches(preset.theme, theme);
+}
+
+export function activeStylePreset(theme: Theme | null, presets: StylePreset[]): StylePreset | null {
+  return presets.find((preset) => presetMatchesTheme(preset, theme)) ?? null;
+}

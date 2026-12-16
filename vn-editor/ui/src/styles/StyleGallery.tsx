@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import {
   BUNDLED_STYLE_IDS,
   STYLE_LICENSES,
+  activeStylePreset,
   buildStylePresetFromTheme,
   mergeStylePreset,
   presetDisplayDescription,
@@ -52,6 +53,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   const [saveError, setSaveError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const token = useRef(0);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
   const assetPaths = useMemo(() => assets.map((asset) => asset.path), [assets]);
   const active = hovered ?? selected;
 
@@ -113,16 +115,37 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     setStatus(t("visual.styleCancelled"));
   }, [onPreview]);
 
+  const closeSaveDialog = useCallback(() => {
+    setSaveOpen(false);
+    setSaveError(null);
+    window.requestAnimationFrame(() => saveButtonRef.current?.focus());
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || saveOpen) return;
+      if (event.key !== "Escape") return;
+      if (saveOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSaveDialog();
+        return;
+      }
       if (!selected && !hovered) return;
       event.preventDefault();
       cancelDraft();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cancelDraft, hovered, saveOpen, selected]);
+  }, [cancelDraft, closeSaveDialog, hovered, saveOpen, selected]);
+
+  const allPresets = useMemo(() => [...bundled, ...myStyles], [bundled, myStyles]);
+  const appliedPreset = useMemo(
+    () => activeStylePreset(snapshotTheme ?? theme, allPresets),
+    [snapshotTheme, theme, allPresets],
+  );
+  const appliedLabel = appliedPreset
+    ? t("visual.styleActive", { name: presetDisplayName(appliedPreset, bundled.some((item) => item.id === appliedPreset.id)) })
+    : t("visual.styleCustom");
 
   const usedStyleIds = new Set<string>([
     ...BUNDLED_STYLE_IDS,
@@ -232,13 +255,15 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
 
   function renderCard(preset: StylePreset, local: boolean) {
     const isActive = active?.id === preset.id;
+    const isApplied = appliedPreset?.id === preset.id;
     return (
       <div
         key={preset.id}
-        className={`style-card${isActive ? " active" : ""}`}
+        className={`style-card${isActive ? " active" : ""}${isApplied ? " applied" : ""}`}
         data-testid={`style-card-${preset.id}`}
         data-style-id={preset.id}
         data-style-local={local ? "1" : "0"}
+        data-style-applied={isApplied ? "1" : "0"}
       >
         <button
           type="button"
@@ -265,7 +290,14 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               style={{ background: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
             />
           </span>
-          <strong>{presetDisplayName(preset, !local)}</strong>
+          <strong>
+            {presetDisplayName(preset, !local)}
+            {isApplied && (
+              <span className="style-active-badge" data-testid={`style-active-badge-${preset.id}`}>
+                {t("visual.styleActiveBadge")}
+              </span>
+            )}
+          </strong>
           <span className="muted style-card-desc">{presetDisplayDescription(preset, !local)}</span>
           <span className="muted style-card-meta">
             {t("visual.styleLicense")}: {preset.license}
@@ -306,9 +338,15 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   return (
     <div className="style-gallery" data-testid="style-gallery">
       <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
-        <h3 style={{ margin: 0 }}>{t("visual.styleGallery")}</h3>
+        <div>
+          <h3 style={{ margin: 0 }}>{t("visual.styleGallery")}</h3>
+          <span className="muted" data-testid="style-active" data-style-id={appliedPreset?.id ?? "custom"}>
+            {appliedLabel}
+          </span>
+        </div>
         <div className="row">
           <button
+            ref={saveButtonRef}
             type="button"
             className="small"
             data-testid="style-save-open"
@@ -448,7 +486,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
                 id: {uniqueStyleId(styleIdFromName(meta.name), usedStyleIds)}
               </span>
               <div className="row">
-                <button type="button" className="small" onClick={() => setSaveOpen(false)}>
+                <button type="button" className="small" onClick={closeSaveDialog}>
                   {t("common.cancel")}
                 </button>
                 <button type="submit" className="primary small" data-testid="style-save-submit" disabled={saving}>
