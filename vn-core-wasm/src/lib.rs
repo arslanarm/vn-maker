@@ -220,6 +220,215 @@ pub fn visual_element(element_id: &str, theme_json: &str, screens_json: &str) ->
     }
 }
 
+fn parse_theme_input(theme_json: &str) -> Result<theme::Theme, String> {
+    let text = theme_json.trim();
+    if text.is_empty() || text == "null" {
+        Ok(theme::Theme::default())
+    } else {
+        theme::Theme::from_json(text).map_err(|error| error.to_string())
+    }
+}
+
+/// Parse and validate a `.vnstyle.json` style preset; returns canonical style
+/// JSON or `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn parse_style(style_json: &str) -> String {
+    match vn_core::style::StylePreset::from_json(style_json) {
+        Ok(preset) => preset.to_json().unwrap_or_else(error_json),
+        Err(error) => error_json(error),
+    }
+}
+
+/// Validate a style preset against project asset paths (merged over the
+/// default theme); returns a JSON array of Issues or `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_style(style_json: &str, assets: Vec<String>) -> String {
+    let preset = match vn_core::style::StylePreset::from_json(style_json) {
+        Ok(preset) => preset,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match vn_core::style::validate_style_preset(&preset, &index) {
+        Ok(applied) => serde_json::to_string(&applied.issues).unwrap_or_else(error_json),
+        Err(error) => error_json(error),
+    }
+}
+
+/// Merge a style preset over a theme and validate the result. Returns
+/// `{"theme": <Theme>, "issues": [Issue, ...]}` or `{"error": "..."}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn merge_style(style_json: &str, theme_json: &str, assets: Vec<String>) -> String {
+    let preset = match vn_core::style::StylePreset::from_json(style_json) {
+        Ok(preset) => preset,
+        Err(error) => return error_json(error),
+    };
+    let base = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    let index = AssetIndex::from_paths(assets);
+    match vn_core::style::apply_style_preset(&base, &preset, &index) {
+        Ok(applied) => json!({ "theme": applied.theme, "issues": applied.issues }).to_string(),
+        Err(error) => error_json(error),
+    }
+}
+
+/// Export a theme's non-default look delta as a style patch object.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn style_patch(theme_json: &str) -> String {
+    let theme = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    match vn_core::style::style_patch_from_theme(&theme) {
+        Ok(patch) => serde_json::to_string(&patch).unwrap_or_else(error_json),
+        Err(error) => error_json(error),
+    }
+}
+
+/// The six bundled CC0 style presets as a JSON array.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn bundled_style_presets() -> String {
+    serde_json::to_string(&vn_core::style::bundled_presets()).unwrap_or_else(error_json)
+}
+
+fn parse_screens_input(screens_json: &str) -> Result<Screens, String> {
+    let text = screens_json.trim();
+    if text.is_empty() || text == "null" {
+        Ok(Screens::default())
+    } else {
+        Screens::from_json(text).map_err(|error| error.to_string())
+    }
+}
+
+macro_rules! palette_json {
+    ($result:expr) => {{
+        let result: Result<_, String> = $result;
+        match result {
+            Ok(value) => serde_json::to_string(&value).unwrap_or_else(error_json),
+            Err(error) => error_json(error),
+        }
+    }};
+}
+
+/// Insert a new splash message; returns `ScreensInsertion` JSON or `{"error"}`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_splash(screens_json: &str) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(Ok(vn_core::palette::insert_splash(&screens)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_help_section(screens_json: &str) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(Ok(vn_core::palette::insert_help_section(&screens)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_help_row(screens_json: &str, section_index: u32) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(vn_core::palette::insert_help_row(
+        &screens,
+        section_index as usize,
+    ))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_credit_page(screens_json: &str) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(Ok(vn_core::palette::insert_credit_page(&screens)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_credit_block(screens_json: &str, page_index: u32) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(vn_core::palette::insert_credit_block(
+        &screens,
+        page_index as usize,
+    ))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_jukebox_track(screens_json: &str, asset: &str) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(vn_core::palette::insert_jukebox_track(&screens, asset))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_achievement(screens_json: &str) -> String {
+    let screens = match parse_screens_input(screens_json) {
+        Ok(screens) => screens,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(Ok(vn_core::palette::insert_achievement(&screens)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_title_decoration(theme_json: &str) -> String {
+    let theme = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(Ok(vn_core::palette::insert_title_decoration(&theme)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_menu_chrome_decoration(theme_json: &str) -> String {
+    let theme = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    palette_json!(Ok(vn_core::palette::insert_menu_chrome_decoration(&theme)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_title_button(theme_json: &str, action: &str) -> String {
+    let theme = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    let Some(action) = vn_core::palette::title_action_from_key(action) else {
+        return error_json(format!("unknown title button action `{action}`"));
+    };
+    palette_json!(Ok(vn_core::palette::insert_title_button(&theme, action)))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn insert_quick_button(theme_json: &str, action: &str) -> String {
+    let theme = match parse_theme_input(theme_json) {
+        Ok(theme) => theme,
+        Err(error) => return error_json(error),
+    };
+    let Some(action) = vn_core::palette::quick_action_from_key(action) else {
+        return error_json(format!("unknown quick button action `{action}`"));
+    };
+    palette_json!(Ok(vn_core::palette::insert_quick_button(&theme, action)))
+}
+
+/// Plain "not supported yet" notice for palette kinds that need a format bump.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn palette_not_supported(kind: &str) -> String {
+    palette_json!(Ok(vn_core::palette::not_supported_yet(kind)))
+}
+
 fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
     json!({
         "kind": resolved.kind,
@@ -573,5 +782,117 @@ mod tests {
         assert!(visual_elements("", "").starts_with('['));
         let bad: serde_json::Value = serde_json::from_str(&visual_elements("{", "")).unwrap();
         assert!(bad["error"].as_str().is_some());
+    }
+    #[test]
+    fn style_wasm_parses_validates_merges_and_lists_presets() {
+        let preset = include_str!("../../presets/paper.vnstyle.json");
+        let canonical: serde_json::Value = serde_json::from_str(&parse_style(preset)).unwrap();
+        assert_eq!(canonical["id"], "paper");
+        assert_eq!(canonical["license"], "CC0-1.0");
+        let issues: serde_json::Value =
+            serde_json::from_str(&validate_style(preset, vec![])).unwrap();
+        assert_eq!(issues.as_array().unwrap().len(), 0);
+        let merged: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, "", vec![])).unwrap();
+        assert_eq!(merged["theme"]["dialogue"]["box"]["color"], "#fffaf0");
+        assert_eq!(merged["issues"].as_array().unwrap().len(), 0);
+        let bundled: serde_json::Value = serde_json::from_str(&bundled_style_presets()).unwrap();
+        assert_eq!(bundled.as_array().unwrap().len(), 6);
+        let patch: serde_json::Value = serde_json::from_str(&style_patch(
+            r##"{"dialogue":{"box":{"color":"#112233"}}}"##,
+        ))
+        .unwrap();
+        assert_eq!(patch["dialogue"]["box"]["color"], "#112233");
+
+        let missing = r#"{"style_version":1,"id":"missing","name":"Missing","license":"MIT","theme":{"dialogue":{"box":{"image":"assets/images/missing.png"}}}}"#;
+        let issues: serde_json::Value =
+            serde_json::from_str(&validate_style(missing, vec![])).unwrap();
+        assert!(issues
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| { i["kind"] == "theme_missing_asset" && i["field"] == "dialogue.box.image" }));
+        let bad: serde_json::Value = serde_json::from_str(&parse_style(
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{},"bogus":1}"#,
+        ))
+        .unwrap();
+        assert!(bad["error"].as_str().is_some());
+        let bad_merge: serde_json::Value =
+            serde_json::from_str(&merge_style(preset, "{", vec![])).unwrap();
+        assert!(bad_merge["error"].as_str().is_some());
+    }
+    #[test]
+    fn palette_wasm_inserts_screens_and_theme_items() {
+        let screens = include_str!("../../examples/demo/screens.json");
+        let theme = include_str!("../../examples/demo/theme.json");
+        let splash: serde_json::Value = serde_json::from_str(&insert_splash(screens)).unwrap();
+        assert_eq!(splash["item_id"], "new_splash_message");
+        assert_eq!(splash["element_id"], "splash.text.new_splash_message");
+        assert!(splash["editor_path"]
+            .as_str()
+            .unwrap()
+            .starts_with("splash["));
+        assert_eq!(
+            splash["value"]["splash"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["id"],
+            "new_splash_message"
+        );
+        let help: serde_json::Value = serde_json::from_str(&insert_help_section(screens)).unwrap();
+        assert_eq!(help["element_id"], "help.section.new_help_section");
+        let row: serde_json::Value = serde_json::from_str(&insert_help_row(screens, 0)).unwrap();
+        assert_eq!(row["editor_path"], "help[0].rows[5]");
+        let credit: serde_json::Value = serde_json::from_str(&insert_credit_page(screens)).unwrap();
+        let credits = credit["value"]["credits"].as_array().unwrap();
+        let page_index = credits.len() - 1;
+        assert_eq!(credit["element_id"], "extras.credits.new_credits_page");
+        let block: serde_json::Value = serde_json::from_str(&insert_credit_block(
+            &serde_json::to_string(&credit["value"]).unwrap(),
+            page_index as u32,
+        ))
+        .unwrap();
+        assert_eq!(
+            block["editor_path"],
+            format!("credits[{page_index}].sections[1]")
+        );
+        let track: serde_json::Value =
+            serde_json::from_str(&insert_jukebox_track(screens, "assets/audio/theme.ogg")).unwrap();
+        assert_eq!(track["element_id"], "extras.jukebox.track.new_track");
+        let achievement: serde_json::Value =
+            serde_json::from_str(&insert_achievement(screens)).unwrap();
+        assert_eq!(
+            achievement["element_id"],
+            "extras.achievement.new_achievement"
+        );
+        let deco: serde_json::Value =
+            serde_json::from_str(&insert_title_decoration(theme)).unwrap();
+        assert!(deco["element_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("title.decoration."));
+        let chrome: serde_json::Value =
+            serde_json::from_str(&insert_menu_chrome_decoration(theme)).unwrap();
+        assert!(chrome["element_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("menus.chrome.decoration."));
+        let title_button: serde_json::Value =
+            serde_json::from_str(&insert_title_button(theme, "help")).unwrap();
+        assert_eq!(title_button["element_id"], "title.button.help");
+        let quick_button: serde_json::Value =
+            serde_json::from_str(&insert_quick_button(theme, "hint")).unwrap();
+        assert_eq!(quick_button["element_id"], "game.quick.button.hint");
+        let notice: serde_json::Value =
+            serde_json::from_str(&palette_not_supported("nvl")).unwrap();
+        assert_eq!(notice["kind"], "nvl");
+        assert_eq!(notice["message"], "Not supported yet");
+        let bad: serde_json::Value =
+            serde_json::from_str(&insert_title_button(theme, "bogus")).unwrap();
+        assert!(bad["error"].as_str().is_some());
+        let bad_row: serde_json::Value =
+            serde_json::from_str(&insert_help_row(screens, 999)).unwrap();
+        assert!(bad_row["error"].as_str().is_some());
     }
 }
