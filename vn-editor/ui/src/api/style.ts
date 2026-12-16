@@ -71,7 +71,8 @@ export function styleErrorCode(error: unknown): string {
       code === "too_large" ||
       code === "parse" ||
       code === "forbidden_key" ||
-      code === "missing_asset"
+      code === "missing_asset" ||
+      code === "exists"
     ) {
       return code;
     }
@@ -104,6 +105,8 @@ export function styleErrorMessage(error: unknown): string {
         list: assets.length > 0 ? assets.join(", ") : t("common.none"),
       });
     }
+    case "exists":
+      return t("visual.styleExists");
     case "parse":
       return t("visual.styleInvalid");
     default:

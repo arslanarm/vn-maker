@@ -568,12 +568,15 @@ fn style_command_error(error: crate::style_host::StyleHostError) -> CommandError
     CommandError::new(error.code(), error.message())
 }
 
+/// Save a full StylePreset document (metadata plus `theme`) as a canonical
+/// `.vnstyle.json` through a native dialog. Returns the chosen file name or
+/// `"cancelled"`; JS never supplies a path.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn style_save(app: tauri::AppHandle, patch_json: String) -> CommandResult<String> {
+pub fn style_save(app: tauri::AppHandle, style_json: String) -> CommandResult<String> {
     use tauri_plugin_dialog::DialogExt;
     let canonical =
-        crate::style_host::prepare_style_save(&patch_json).map_err(style_command_error)?;
-    let preset = vn_core::style::StylePreset::from_json(&patch_json)
+        crate::style_host::prepare_style_save(&style_json).map_err(style_command_error)?;
+    let preset = vn_core::style::StylePreset::from_json(&style_json)
         .map_err(|error| style_command_error(crate::style_host::classify_format_error(error)))?;
     let Some(file_path) = app
         .dialog()

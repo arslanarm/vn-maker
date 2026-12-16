@@ -18,6 +18,7 @@ pub enum StyleHostError {
     TooLarge(String),
     Parse(String),
     ForbiddenKey(String),
+    Exists(String),
     Io(String),
 }
 
@@ -27,6 +28,7 @@ impl StyleHostError {
             StyleHostError::TooLarge(_) => "too_large",
             StyleHostError::Parse(_) => "parse",
             StyleHostError::ForbiddenKey(_) => "forbidden_key",
+            StyleHostError::Exists(_) => "exists",
             StyleHostError::Io(_) => "io",
         }
     }
@@ -36,6 +38,7 @@ impl StyleHostError {
             StyleHostError::TooLarge(message)
             | StyleHostError::Parse(message)
             | StyleHostError::ForbiddenKey(message)
+            | StyleHostError::Exists(message)
             | StyleHostError::Io(message) => message,
         }
     }
@@ -49,26 +52,24 @@ pub struct StyleImportResult {
 
 pub fn classify_format_error(error: FormatError) -> StyleHostError {
     let message = error.to_string();
-    if message.contains("larger than") {
-        StyleHostError::TooLarge(message)
-    } else if message.contains("not a look field")
-        || message.contains("not allowed in a style patch")
-    {
-        StyleHostError::ForbiddenKey(message)
-    } else {
-        StyleHostError::Parse(message)
+    match error {
+        FormatError::StyleTooLarge { .. } => StyleHostError::TooLarge(message),
+        FormatError::StyleForbiddenKey { .. } => StyleHostError::ForbiddenKey(message),
+        FormatError::Parse { .. } => StyleHostError::Parse(message),
+        _ => StyleHostError::Parse(message),
     }
 }
 
-/// Validate `patch_json` (a full StylePreset document) and return canonical text.
-pub fn prepare_style_save(patch_json: &str) -> Result<String, StyleHostError> {
-    if patch_json.len() > MAX_STYLE_IMPORT_BYTES {
+/// Validate `style_json` (a full StylePreset document: metadata plus `theme`)
+/// and return canonical text.
+pub fn prepare_style_save(style_json: &str) -> Result<String, StyleHostError> {
+    if style_json.len() > MAX_STYLE_IMPORT_BYTES {
         return Err(StyleHostError::TooLarge(format!(
             "Style file is larger than {} KiB.",
             MAX_STYLE_IMPORT_BYTES / 1024
         )));
     }
-    let preset = StylePreset::from_json(patch_json).map_err(classify_format_error)?;
+    let preset = StylePreset::from_json(style_json).map_err(classify_format_error)?;
     preset.to_json().map_err(classify_format_error)
 }
 
@@ -133,7 +134,7 @@ pub fn ensure_style_extension(path: PathBuf) -> PathBuf {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return path;
     };
-    if name.ends_with(".vnstyle.json") {
+    if name.to_ascii_lowercase().ends_with(".vnstyle.json") {
         return path;
     }
     let next_name = if let Some(stem) = name.strip_suffix(".json") {
@@ -144,9 +145,24 @@ pub fn ensure_style_extension(path: PathBuf) -> PathBuf {
     path.with_file_name(next_name)
 }
 
-/// Write canonical style JSON atomically beside the chosen path.
+/// Write canonical style JSON atomically beside the chosen path. When the
+/// dialog path lacked `.vnstyle.json` and the appended target already exists,
+/// refuse instead of silently overwriting a file the dialog did not confirm.
 pub fn write_style_file(path: &Path, canonical: &str) -> Result<PathBuf, StyleHostError> {
+    let confirmed_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.to_ascii_lowercase().ends_with(".vnstyle.json"));
     let path = ensure_style_extension(path.to_path_buf());
+    if !confirmed_name && path.exists() {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("style.vnstyle.json");
+        return Err(StyleHostError::Exists(format!(
+            "A style file named `{name}` already exists."
+        )));
+    }
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let name = path
         .file_name()
@@ -220,6 +236,47 @@ mod tests {
             .collect();
         assert!(leftovers.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn appended_style_name_never_silently_overwrites() {
+        let canonical = prepare_style_save(&valid_style("{}")).unwrap();
+        let dir = temp_dir("no-overwrite");
+        let existing = dir.join("night.vnstyle.json");
+        std::fs::write(&existing, "keep me").unwrap();
+
+        let error = write_style_file(&dir.join("night"), &canonical).unwrap_err();
+        assert_eq!(error.code(), "exists");
+        assert!(error.message().contains("night.vnstyle.json"));
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "keep me");
+
+        let error = write_style_file(&dir.join("night.json"), &canonical).unwrap_err();
+        assert_eq!(error.code(), "exists");
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "keep me");
+
+        // A path with the extension was confirmed by the native save dialog.
+        let written = write_style_file(&existing, &canonical).unwrap();
+        assert_eq!(written, existing);
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), canonical);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn error_kinds_map_by_variant_not_message_text() {
+        let too_large = FormatError::StyleTooLarge {
+            bytes: 10,
+            max_bytes: 5,
+        };
+        assert_eq!(classify_format_error(too_large).code(), "too_large");
+        let forbidden = FormatError::StyleForbiddenKey {
+            key: "screen.base_width".into(),
+        };
+        assert_eq!(classify_format_error(forbidden).code(), "forbidden_key");
+        let parse = FormatError::Parse {
+            path: "style.vnstyle.json".into(),
+            message: "style file is larger than 0 KiB and mentions not a look field".into(),
+        };
+        assert_eq!(classify_format_error(parse).code(), "parse");
     }
 
     #[test]

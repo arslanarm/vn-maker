@@ -139,10 +139,10 @@ impl StylePreset {
     /// Parse, shape-check and validate metadata + look-patch keys.
     pub fn from_json(text: &str) -> Result<StylePreset> {
         if text.len() > MAX_STYLE_BYTES {
-            return Err(parse_error(format!(
-                "style file is larger than {} KiB",
-                MAX_STYLE_BYTES / 1024
-            )));
+            return Err(FormatError::StyleTooLarge {
+                bytes: text.len(),
+                max_bytes: MAX_STYLE_BYTES,
+            });
         }
         let value: Value =
             serde_json::from_str(text).map_err(|error| parse_error(error.to_string()))?;
@@ -263,14 +263,14 @@ fn validate_look_patch(patch: &Value) -> Result<()> {
         .ok_or_else(|| parse_error("theme patch must be a JSON object"))?;
     for (section, value) in object {
         if section == "theme_version" {
-            return Err(parse_error(
-                "`theme_version` is not allowed in a style patch",
-            ));
+            return Err(FormatError::StyleForbiddenKey {
+                key: "theme_version".into(),
+            });
         }
         if !LOOK_SECTIONS.contains(&section.as_str()) {
-            return Err(parse_error(format!(
-                "`{section}` is not a look field allowed in a style patch"
-            )));
+            return Err(FormatError::StyleForbiddenKey {
+                key: section.clone(),
+            });
         }
         validate_look_value(value, section)?;
     }
@@ -279,15 +279,15 @@ fn validate_look_patch(patch: &Value) -> Result<()> {
 
 fn validate_look_value(value: &Value, path: &str) -> Result<()> {
     if forbidden_reason(path).is_some() {
-        return Err(parse_error(format!(
-            "`{path}` is not a look field allowed in a style patch"
-        )));
+        return Err(FormatError::StyleForbiddenKey {
+            key: path.to_string(),
+        });
     }
     let last = path.rsplit('.').next().unwrap_or(path);
     if CONTENT_KEYS.contains(&last) {
-        return Err(parse_error(format!(
-            "`{path}` is a content word, not a look field"
-        )));
+        return Err(FormatError::StyleForbiddenKey {
+            key: path.to_string(),
+        });
     }
     match value {
         Value::Object(map) => {
@@ -532,6 +532,31 @@ mod tests {
         assert_eq!(parsed.description, None);
         assert_eq!(parsed.author, None);
         assert!(parsed.to_json().unwrap().contains("\"theme\": {}"));
+    }
+
+    #[test]
+    fn style_errors_use_typed_format_error_variants() {
+        let too_big = format!(
+            "{}{}",
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{}}"#,
+            " ".repeat(MAX_STYLE_BYTES + 1)
+        );
+        assert!(matches!(
+            StylePreset::from_json(&too_big).unwrap_err(),
+            crate::error::FormatError::StyleTooLarge { .. }
+        ));
+        let forbidden =
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{"strings":{}}}"#;
+        assert!(matches!(
+            StylePreset::from_json(forbidden).unwrap_err(),
+            crate::error::FormatError::StyleForbiddenKey { .. }
+        ));
+        let parse =
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{},"bogus":1}"#;
+        assert!(matches!(
+            StylePreset::from_json(parse).unwrap_err(),
+            crate::error::FormatError::Parse { .. }
+        ));
     }
 
     #[test]
