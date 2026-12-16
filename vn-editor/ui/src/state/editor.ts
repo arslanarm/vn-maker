@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { errorMessage, previewErrorInfo, type PreviewErrorSource } from "../errors";
+import { toAppError } from "../problems/present";
 import {
   isValidVariableId,
   variableDefault,
@@ -99,6 +100,7 @@ export interface EditorState {
   /// Set by a blocking modal (e.g. the recovery prompt): disables editing history.
   editingBlocked: boolean;
   error: string | null;
+  errorTarget: import("../gen/FixTarget").FixTarget | null;
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
   notice: string | null;
@@ -288,6 +290,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         notice: null,
         error: null,
+        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
         ...extra,
@@ -316,6 +319,7 @@ export function createEditorStore(api: EditorApi) {
         historyRevision: get().historyRevision + 1,
         notice: null,
         error: null,
+        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -533,6 +537,7 @@ export function createEditorStore(api: EditorApi) {
     saving: false,
     editingBlocked: false,
     error: null,
+    errorTarget: null,
     errorProblems: false,
     errorPreviewSource: null,
     notice: null,
@@ -853,6 +858,7 @@ export function createEditorStore(api: EditorApi) {
         editingBlocked: false,
         notice: null,
         error: null,
+        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -876,6 +882,7 @@ export function createEditorStore(api: EditorApi) {
         ...historyFlags(),
         notice: null,
         error: null,
+        errorTarget: null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -1239,8 +1246,12 @@ export function createEditorStore(api: EditorApi) {
         void get().recordTutorialAction("press_play");
       } catch (error) {
         const info = previewErrorInfo(error);
+        const app = toAppError(error);
+        const structured =
+          app.code !== "app.unknown" && app.code !== "validation" && app.code.includes(".");
         set({
           error: info.message,
+          errorTarget: structured && app.target && app.target.kind !== "none" ? app.target : null,
           errorProblems: info.openProblems,
           errorPreviewSource: info.openProblems ? info.source : null,
         });
@@ -1392,7 +1403,13 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({ error: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({
+        error: null,
+        errorTarget: null,
+        errorProblems: false,
+        errorPreviewSource: null,
+        notice: null,
+      });
     },
     };
   });
