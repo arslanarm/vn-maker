@@ -229,3 +229,48 @@ test("choice drag writes choices.position and one undo restores it", async ({ pa
   await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
   expect(await getPos()).toEqual(before);
 });
+
+test("drag shows a live draft frame before drop", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const drag = page.getByTestId("visual-drag-move");
+  await expect(drag).toBeVisible();
+  const before = await drag.boundingBox();
+  if (!before) throw new Error("no drag box");
+  await page.mouse.move(before.x + before.width * 0.5, before.y + before.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width * 0.5 - 40, before.y + before.height * 0.5 - 30, { steps: 4 });
+  const during = await drag.boundingBox();
+  if (!during) throw new Error("no draft box");
+  expect(Math.abs(during.x - before.x)).toBeGreaterThan(5);
+  expect(Math.abs(during.y - before.y)).toBeGreaterThan(5);
+  await page.mouse.up();
+});
+
+test("arrows outside overlay and Esc during drag keep the theme and selection", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const drag = page.getByTestId("visual-drag-move");
+  await expect(drag).toBeVisible();
+  const position = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.dialogue.box.positioning ?? null);
+  await page.getByRole("button", { name: "Scenes", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await position()).toBeNull();
+
+  const box = await drag.boundingBox();
+  if (!box) throw new Error("no drag box");
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 + 20, box.y + box.height * 0.5 - 20, { steps: 3 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect(await position()).toBeNull();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
+});

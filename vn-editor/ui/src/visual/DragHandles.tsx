@@ -26,11 +26,12 @@ export function DragHandles({
 }) {
   const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft });
   if (!active || !element || !hit || !layout || !(drag.canMove || drag.canResize)) return null;
+  const rect = drag.draftRect ?? hit.rect;
   const style = {
-    left: `${hit.rect.x * 100}%`,
-    top: `${hit.rect.y * 100}%`,
-    width: `${hit.rect.w * 100}%`,
-    height: `${hit.rect.h * 100}%`,
+    left: `${rect.x * 100}%`,
+    top: `${rect.y * 100}%`,
+    width: `${rect.w * 100}%`,
+    height: `${rect.h * 100}%`,
   };
   return (
     <div className="visual-drag-root" data-testid="visual-drag-root" data-element-id={element.id}>
@@ -55,7 +56,7 @@ export function DragHandles({
           type="button"
           className="small visual-reset-position"
           data-testid="visual-reset-position"
-          style={{ left: `${hit.rect.x * 100}%`, top: `${hit.rect.y * 100}%` }}
+          style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%` }}
           onClick={drag.resetPosition}
         >
           {t("visual.resetPosition")}
@@ -68,8 +69,8 @@ export function DragHandles({
             className={`visual-resize-handle visual-handle-${handle}`}
             data-testid={`visual-handle-${handle}`}
             style={{
-              left: `${(hit.rect.x + (handle.includes("e") ? hit.rect.w : handle.includes("w") ? 0 : hit.rect.w / 2)) * 100}%`,
-              top: `${(hit.rect.y + (handle.includes("s") ? hit.rect.h : handle.includes("n") ? 0 : hit.rect.h / 2)) * 100}%`,
+              left: `${(rect.x + (handle.includes("e") ? rect.w : handle.includes("w") ? 0 : rect.w / 2)) * 100}%`,
+              top: `${(rect.y + (handle.includes("s") ? rect.h : handle.includes("n") ? 0 : rect.h / 2)) * 100}%`,
             }}
             title={t("visual.resizeHint")}
             onPointerDown={(event) => drag.startResize(handle, event)}

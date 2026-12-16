@@ -24,6 +24,9 @@ interface Gesture {
   handle?: ResizeHandle;
   start: Rect;
   pointerId: number;
+  clientX: number;
+  clientY: number;
+  capture: HTMLElement | null;
   moved: boolean;
 }
 
@@ -43,6 +46,7 @@ export function useDragGesture(options: DragGestureOptions) {
     };
   }, [layout]);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  const [draftRect, setDraftRect] = useState<Rect | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const nudgeGroup = useRef<{ open: boolean; original: unknown; timer?: number }>({ open: false, original: null });
 
@@ -60,29 +64,21 @@ export function useDragGesture(options: DragGestureOptions) {
       handle,
       start: normalizedToCanvas(hit.rect, layoutPx!),
       pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      capture: event.currentTarget as HTMLElement,
       moved: false,
     };
+    setDraftRect(hit.rect);
   }
 
   function update(event: ReactPointerEvent) {
     const current = gesture.current;
-    if (!current || !element || !layout || !iframeRef.current) return;
+    if (!current || !element || !layout || !layoutPx || !iframeRef.current) return;
     const box = iframeRef.current.getBoundingClientRect();
-    const rawDelta = {
-      x: (event.clientX - event.clientX + (event.movementX || 0)) * (layout.viewport.w / Math.max(1, box.width)),
-      y: (event.movementY || 0) * (layout.viewport.h / Math.max(1, box.height)),
-    };
-    // Use accumulated client delta from the gesture start for stable snapping.
-    const startClient = (current as Gesture & { clientX?: number; clientY?: number }).clientX;
-    if (startClient === undefined) {
-      (current as Gesture & { clientX?: number; clientY?: number }).clientX = event.clientX - rawDelta.x;
-      (current as Gesture & { clientX?: number; clientY?: number }).clientY = event.clientY - rawDelta.y;
-    }
-    const sx = (current as Gesture & { clientX: number }).clientX;
-    const sy = (current as Gesture & { clientY: number }).clientY;
     const delta = {
-      x: (event.clientX - sx) * (layout.viewport.w / Math.max(1, box.width)),
-      y: (event.clientY - sy) * (layout.viewport.h / Math.max(1, box.height)),
+      x: (event.clientX - current.clientX) * (layout.viewport.w / Math.max(1, box.width)),
+      y: (event.clientY - current.clientY) * (layout.viewport.h / Math.max(1, box.height)),
     };
     const baseOptions = {
       threshold: thresholdInCanvas(6, layoutPx!, { w: box.width, h: box.height }),
@@ -108,6 +104,12 @@ export function useDragGesture(options: DragGestureOptions) {
     }
     current.moved = true;
     (current as Gesture & { lastPatches?: ThemePatch[] }).lastPatches = patches ?? undefined;
+    setDraftRect({
+      x: rect.x / layout.viewport.w,
+      y: rect.y / layout.viewport.h,
+      w: rect.w / layout.viewport.w,
+      h: rect.h / layout.viewport.h,
+    });
     if (patches) onDraft?.(patches);
   }
 
@@ -116,6 +118,7 @@ export function useDragGesture(options: DragGestureOptions) {
     if (!current || !element) return;
     gesture.current = null;
     setGuides([]);
+    setDraftRect(null);
     onGuides?.([]);
     if (current.moved) {
       const patches = (current as Gesture & { lastPatches?: ThemePatch[] }).lastPatches;
@@ -129,8 +132,17 @@ export function useDragGesture(options: DragGestureOptions) {
   }
 
   function cancel() {
+    const current = gesture.current;
+    if (current?.capture) {
+      try {
+        current.capture.releasePointerCapture(current.pointerId);
+      } catch {
+        // capture may already be released by the browser
+      }
+    }
     gesture.current = null;
     setGuides([]);
+    setDraftRect(null);
     onGuides?.([]);
     onDraft?.(null);
   }
@@ -145,13 +157,22 @@ export function useDragGesture(options: DragGestureOptions) {
 
   useEffect(() => {
     if (!active || !element || !hit || !layout || !layoutPx) return;
-    if (!canMove) return;
+    if (!canMove && !canResize) return;
     function isTyping(target: EventTarget | null): boolean {
       const el = target as HTMLElement | null;
       return Boolean(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable));
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isTyping(event.target)) return;
+      if (event.key === "Escape" && gesture.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        cancel();
+        return;
+      }
+      if (gesture.current || !canMove || isTyping(event.target)) return;
+      const target = event.target as HTMLElement | null;
+      if (!target || typeof target.closest !== "function" || !target.closest(".visual-overlay")) return;
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -187,12 +208,13 @@ export function useDragGesture(options: DragGestureOptions) {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
     };
-  }, [active, element, hit, layout, canMove]);
+  }, [active, element, hit, layout, canMove, canResize]);
 
   return {
     canMove,
     canResize,
     guides,
+    draftRect,
     startMove: (event: ReactPointerEvent) => start("move", event),
     startResize: (handle: ResizeHandle, event: ReactPointerEvent) => start("resize", event, handle),
     update,
