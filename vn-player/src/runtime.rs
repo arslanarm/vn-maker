@@ -106,7 +106,7 @@ pub async fn run_web(start_scene: Option<String>) {
         Ok(bytes) => run_loaded(std::sync::Arc::new(bytes), start_scene, start_step).await,
         Err(error) => {
             eprintln!("could not load game.vnb: {error}");
-            error_screen(&format!("Could not load game.vnb: {error}")).await;
+            error_screen(crate::player_text::GAME_FILES_DAMAGED).await;
         }
     }
 }
@@ -149,7 +149,7 @@ async fn run_loaded(
         Ok(bundle) => bundle,
         Err(error) => {
             eprintln!("could not open game bundle: {error}");
-            error_screen(&format!("This game bundle is damaged: {error}")).await;
+            error_screen(crate::player_text::GAME_FILES_DAMAGED).await;
             return;
         }
     };
@@ -160,7 +160,7 @@ async fn run_loaded(
         Ok(fonts) => fonts,
         Err(error) => {
             eprintln!("{error}");
-            error_screen(&error).await;
+            error_screen(crate::player_text::GAME_CANNOT_START_FONTS).await;
             return;
         }
     };
@@ -246,7 +246,12 @@ async fn run_loaded(
         Ok(story) => story,
         Err(error) => {
             eprintln!("could not start the story: {error}");
-            error_screen(&format!("Could not start the story: {error}")).await;
+            let message = if crate::preview::preview_active() {
+                format!("Could not start the story: {error}")
+            } else {
+                crate::player_text::start_failure(&error).to_string()
+            };
+            error_screen(&message).await;
             return;
         }
     };
@@ -9366,11 +9371,8 @@ fn draw_end(
         },
     );
 
-    if let Some(scene) = stuck {
-        let message = format!(
-            "The story got stuck in scene \"{scene}\": it loops forever \
-             without any dialogue or choice. Fix this scene in the editor."
-        );
+    if let Some(_scene) = stuck {
+        let message = crate::player_text::story_stuck().to_string();
         let lines = wrap(
             &message,
             Some(font),
@@ -12898,15 +12900,30 @@ impl Textures {
                 }
                 Err(error) => {
                     eprintln!("could not decode image `{path}`: {error}");
+                    crate::preview::report_warning(
+                        "missing_asset.runtime_image_failed",
+                        Some(path),
+                        &format!("could not decode image `{path}`: {error}"),
+                    );
                     None
                 }
             },
             Ok(None) => {
                 eprintln!("missing image `{path}` in the game bundle");
+                crate::preview::report_warning(
+                    "missing_asset.runtime_image_failed",
+                    Some(path),
+                    &format!("missing image `{path}` in the game bundle"),
+                );
                 None
             }
             Err(error) => {
                 eprintln!("could not read image `{path}` from the game bundle: {error}");
+                crate::preview::report_warning(
+                    "missing_asset.runtime_image_failed",
+                    Some(path),
+                    &format!("could not read image `{path}` from the game bundle: {error}"),
+                );
                 None
             }
         };
@@ -13137,11 +13154,8 @@ fn audio_warning(failed: &[String]) -> Option<String> {
     if failed.is_empty() {
         return None;
     }
-    Some(format!(
-        "Sound is unavailable: this system has no OGG decoder (GStreamer) or audio output. \
-         The game continues without sound ({}).",
-        failed.join(", ")
-    ))
+    let _ = failed;
+    Some(crate::player_text::audio_unavailable().to_string())
 }
 
 /// What to do with the next audio file given the remaining budget.
@@ -13265,7 +13279,7 @@ async fn load_audio(bundle: &Bundle) -> HashMap<String, Sound> {
     }
     if let Some(message) = audio_warning(&failed) {
         eprintln!("{message}");
-        crate::preview::report_audio_warning(&message);
+        crate::preview::report_audio_warning(&message, failed.first().map(String::as_str));
     }
     sounds
 }
@@ -13280,7 +13294,7 @@ mod tests {
         assert_eq!(audio_warning(&[]), None);
         let warning = audio_warning(&["assets/audio/theme.ogg".to_string()]).unwrap();
         assert!(warning.contains("continues without sound"));
-        assert!(warning.contains("theme.ogg"));
+        assert!(!warning.contains("assets/audio/theme.ogg"));
 
         // The audio store simply has no entry; music/effects then log and the
         // story keeps going instead of panicking.

@@ -676,21 +676,35 @@ pub fn audio_failures() -> u32 {
     }
 }
 
-/// Tell the editor preview that the game continues without sound. No-op in
-/// exported games (no `?scene=` request) and on native.
-pub fn report_audio_warning(message: &str) {
+/// Report one structured non-fatal preview warning to the editor bridge.
+/// No-op in exported games (no preview query) and on native.
+pub fn report_warning(code: &str, asset_path: Option<&str>, message: &str) {
     #[cfg(target_arch = "wasm32")]
     {
         if preview_active() {
+            let path = asset_path.unwrap_or("");
             unsafe {
-                ffi::vn_preview_audio(message.as_ptr(), message.len() as u32);
-            }
+                ffi::vn_preview_warning(
+                    code.as_ptr(),
+                    code.len() as u32,
+                    path.as_ptr(),
+                    path.len() as u32,
+                    message.as_ptr(),
+                    message.len() as u32,
+                )
+            };
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = message;
+        let _ = (code, asset_path, message);
     }
+}
+
+/// Tell the editor preview that the game continues without sound. No-op in
+/// exported games (no `?scene=` request) and on native.
+pub fn report_audio_warning(message: &str, failed_asset: Option<&str>) {
+    report_warning("missing_asset.runtime_audio_missing", failed_asset, message);
 }
 
 /// Tell the wrapper page how the story ended. `Some(scene)` = stuck in a loop;
@@ -719,7 +733,14 @@ mod ffi {
         pub fn vn_preview_error(message_ptr: *const u8, message_len: u32);
         pub fn vn_preview_ready(screen_ptr: *const u8, screen_len: u32);
         pub fn vn_preview_audio_failed_count() -> u32;
-        pub fn vn_preview_audio(message_ptr: *const u8, message_len: u32);
+        pub fn vn_preview_warning(
+            code_ptr: *const u8,
+            code_len: u32,
+            path_ptr: *const u8,
+            path_len: u32,
+            message_ptr: *const u8,
+            message_len: u32,
+        );
         pub fn vn_preview_request_len() -> i32;
         pub fn vn_preview_request_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_swap_len() -> i32;

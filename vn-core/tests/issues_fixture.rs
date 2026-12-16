@@ -617,6 +617,33 @@ fn fixture_issues() -> Vec<Issue> {
         params: Default::default(),
         target: FixTarget::none("global"),
     });
+    for (reason, message) in [
+        (
+            "runtime_image_failed",
+            "could not decode image `assets/images/bg.png`",
+        ),
+        (
+            "runtime_audio_missing",
+            "no OGG decoder for `assets/audio/theme.ogg`",
+        ),
+    ] {
+        let path = if reason == "runtime_image_failed" {
+            "assets/images/bg.png"
+        } else {
+            "assets/audio/theme.ogg"
+        };
+        issues.push(Issue {
+            severity: Severity::Warning,
+            kind: IssueKind::MissingAsset,
+            reason: Some(reason.into()),
+            scene: None,
+            step: None,
+            field: "runtime".into(),
+            message: message.into(),
+            params: [("asset".to_string(), path.to_string())].into(),
+            target: FixTarget::asset(path),
+        });
+    }
     issues
 }
 

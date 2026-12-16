@@ -81,6 +81,8 @@ addFamily("cycle", "This path loops forever without dialogue or a choice. Add a 
 ]);
 addFamily("missing_asset", "A needed image or sound is missing from the project. Import it or choose another one.", "В проекте не хватает нужного изображения или звука. Импортируйте его или выберите другой.", [
   ["runtime_warning", "The preview reported a warning. Check the details below and try the preview again.", "Превью сообщило о предупреждении. Проверьте подробности ниже и повторите превью."],
+  ["runtime_image_failed", "An image in the game couldn’t be loaded, so it is missing from the preview. Import it again or choose another image.", "Изображение в игре не удалось загрузить, поэтому его нет в превью. Импортируйте его заново или выберите другое изображение."],
+  ["runtime_audio_missing", "Audio can’t play in this preview because the system has no OGG decoder or audio output. The preview continues without sound.", "Звук в превью не воспроизводится: в системе нет декодера OGG или аудиовыхода. Превью продолжает работать без звука."],
 ]);
 add("invalid_asset_path", "A file path is invalid. Choose a file from the project’s assets.", "Некорректный путь к файлу. Выберите файл из ресурсов проекта.");
 addFamily("unknown_character", "A character used here isn’t defined. Choose an existing character.", "Персонаж, указанный здесь, не определён. Выберите существующего персонажа.", [
@@ -362,15 +364,29 @@ addError("recovery.clear_failed", "The old recovery copy couldn’t be removed. 
 addError("project.create.exists", "A project with that title already exists in this folder. Choose another title or parent folder.", "Проект с таким названием уже есть в этой папке. Выберите другое название или другую папку.");
 addError("project.create.invalid_title", "Give the project a title, then try creating it again.", "Введите название проекта и попробуйте создать его снова.");
 addError("project.open_first", "Open or create a project first.", "Сначала откройте или создайте проект.");
-addError("preview.start", "The preview couldn’t start. Check the details below and try again.", "Превью не запустилось. Проверьте подробности ниже и попробуйте снова.");
-addError("preview.template_missing", "The preview player files are missing. Reinstall VN-Maker or build the player templates.", "Файлы плеера для превью отсутствуют. Переустановите VN-Maker или соберите шаблоны плеера.");
+addError("preview.start", "The preview couldn’t start because the story’s start scene is missing or can’t be opened. Open Project → Start scene and choose an existing scene.", "Превью не запустилось: стартовая сцена истории не найдена или не открывается. Откройте «Проект» → «Стартовая сцена» и выберите существующую сцену.");
+addError("preview.template_missing", "The preview player files are missing. Build the player templates or reinstall VN-Maker, then try again.", "Файлы плеера для превью отсутствуют. Соберите шаблоны плеера или переустановите VN-Maker и попробуйте снова.");
 addError("preview.invalid_snapshot", "The preview couldn’t start because the editor couldn’t prepare the project snapshot. Check the project for problems and try again.", "Превью не запустилось: редактор не смог подготовить снимок проекта. Проверьте проект на проблемы и попробуйте снова.");
 addError("preview.invalid_generation", "The preview request was out of date. Try opening the preview again.", "Запрос превью устарел. Попробуйте открыть превью снова.");
 addError("preview.internal", "The preview window couldn’t be updated. Close it and try opening the preview again.", "Окно превью не удалось обновить. Закройте его и попробуйте открыть превью снова.");
-addError("export.validation", "The game can’t be exported yet because the project has problems. Open Problems to review them.", "Игру пока нельзя экспортировать: в проекте есть проблемы. Откройте «Проблемы», чтобы посмотреть их.");
+addError("export.validation", "The game can’t be exported yet: {problems} to fix. Open Problems to review them.", "Игру пока нельзя экспортировать: нужно исправить {problems}. Откройте «Проблемы», чтобы посмотреть их.");
 addError("export.outdated_template", "The player files are older than this project. Update the player templates, then export again.", "Файлы плеера устарели по сравнению с проектом. Обновите шаблоны плеера и повторите экспорт.");
 addError("export.missing_templates", "The player files couldn’t be found. Reinstall VN-Maker or build the player templates, then export again.", "Файлы плеера не найдены. Переустановите VN-Maker или соберите шаблоны плеера и повторите экспорт.");
-addError("export.io", "The export folder couldn’t be written. Choose another folder you can write to and try again.", "Папку экспорта не удалось записать. Выберите другую доступную для записи папку и попробуйте снова.");
+addError("export.write", "The game couldn’t be written to the export folder. Choose another folder you can write to and try again.", "Игру не удалось записать в папку экспорта. Выберите другую доступную для записи папку и попробуйте снова.");
+addError("template.build_unavailable", "Building player templates is only available when running VN-Maker from source. Use a release build of VN-Maker to export.", "Сборка шаблонов плеера доступна только при запуске VN-Maker из исходников. Используйте выпущенную версию VN-Maker для экспорта.");
+addError("template.unknown_target", "One of the chosen player templates isn’t supported. Choose Linux, Windows or web.", "Один из выбранных шаблонов плеера не поддерживается. Выберите Linux, Windows или веб.");
+addError("template.macos_ci", "The macOS player template is built by the release pipeline, not locally. Use a released template or build it on macOS.", "Шаблон плеера для macOS собирается в релизном конвейере, а не локально. Используйте готовый шаблон или соберите его на macOS.");
+addError("template.build_script_missing", "The player build script couldn’t be found. Run VN-Maker from its full source folder or reinstall it.", "Не найден скрипт сборки плеера. Запустите VN-Maker из полной папки исходников или переустановите его.");
+addError("export.build_busy", "Player templates are already being built. Wait for that build to finish, then try again.", "Шаблоны плеера уже собираются. Дождитесь окончания сборки и попробуйте снова.");
+addError("export.build_start_failed", "The player template build couldn’t start. Check the details below and try again.", "Не удалось запустить сборку шаблонов плеера. Проверьте подробности ниже и попробуйте снова.");
+addError("export.build_failed", "Building the player templates failed. Read the log above, fix the reported problem, then build them again.", "Сборка шаблонов плеера не удалась. Прочитайте журнал выше, исправьте проблему и соберите шаблоны снова.");
+addError("export.unknown_target", "That export platform isn’t supported. Choose Linux, Windows, web or macOS.", "Эта платформа экспорта не поддерживается. Выберите Linux, Windows, веб или macOS.");
+addError("export.busy", "An export is already running. Wait for it to finish, then start this export again.", "Экспорт уже выполняется. Дождитесь его окончания и запустите экспорт снова.");
+addError("export.none_yet", "No export has run yet. Export the game first, then open the output folder.", "Экспорт ещё не выполнялся. Сначала экспортируйте игру, затем откройте папку с результатом.");
+addError("export.output_missing", "The exported file is no longer there. Export the game again, then open the output folder.", "Экспортированный файл больше не найден. Экспортируйте игру снова и откройте папку с результатом.");
+addError("export.no_parent", "The exported file has no folder to open. Choose an export folder that exists and export again.", "У экспортированного файла нет папки для открытия. Выберите существующую папку экспорта и повторите экспорт.");
+addError("export.open_failed", "The export folder couldn’t be opened. Open it manually from your file manager.", "Папку экспорта не удалось открыть. Откройте её вручную в файловом менеджере.");
+addError("export.font_unreadable", "The export font couldn’t be read. Check the font files in the editor installation or reinstall VN-Maker.", "Не удалось прочитать шрифт для экспорта. Проверьте файлы шрифтов в установке редактора или переустановите VN-Maker.");
 addError("app.unknown", "Something went wrong. Try again, and open the details below if you need to report it.", "Что-то пошло не так. Попробуйте снова; при необходимости откройте подробности ниже.");
 export const APP_ERROR_MESSAGES: Record<string, Template> = ERROR_MESSAGES;
 
@@ -430,11 +446,26 @@ function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
   };
 }
 
+function errorTargetLabel(target: FixTarget, locale: PlainLocale): string {
+  if (target.kind === "export_target") {
+    if (target.action === "build_templates") {
+      return locale === "ru" ? "Собрать шаблоны" : "Build templates";
+    }
+    if (target.action === "reinstall") {
+      return locale === "ru" ? "Переустановить VN-Maker" : "Reinstall VN-Maker";
+    }
+  }
+  if (target.kind === "project_field" && target.field === "start_scene") {
+    return locale === "ru" ? "Открыть «Проект» → «Стартовая сцена»" : "Open Project → Start scene";
+  }
+  const entry = TARGET_ACTIONS[target.kind];
+  return locale === "ru" ? entry.ru : entry.en;
+}
+
 function actionFor(target: FixTarget | undefined, locale: PlainLocale): PresentedError["action"] {
   if (!target || target.kind === "none") return undefined;
-  const entry = TARGET_ACTIONS[target.kind];
   return {
-    label: locale === "ru" ? entry.ru : entry.en,
+    label: errorTargetLabel(target, locale),
     target,
   };
 }
@@ -496,6 +527,10 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
       KIND_TEXT[locale][rawParams.kind] ??
       (locale === "ru" ? "файлом нужного типа" : "the right kind of file");
   }
+  const count = Number(params.count);
+  if (error.code === "export.validation" && Number.isFinite(count) && count > 0) {
+    params.problems = tp("plainErrors.exportProblems", count, {}, locale);
+  }
   const issueTemplate = error.code.includes(".") ? undefined : MESSAGES[error.code];
   const errorTemplate = ERROR_MESSAGES[error.code];
   const template = issueTemplate ?? errorTemplate;
@@ -513,17 +548,23 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
     ...(error.line != null ? { line: error.line } : {}),
     ...(error.column != null ? { column: error.column } : {}),
   };
+  const action =
+    error.code === "export.validation"
+      ? {
+          label: locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
+          target: error.target ?? ({ kind: "none", reason: "global" } as FixTarget),
+        }
+      : actionFor(error.target, locale);
   return {
     severity: error.severity ?? "error",
     code: error.code,
     message,
-    ...(actionFor(error.target, locale) ? { action: actionFor(error.target, locale) } : {}),
+    ...(action ? { action } : {}),
     details,
   };
 }
 
 /** En/ru target labels and handler names are exported for P3 navigation. */
 export function targetActionLabel(target: FixTarget, locale: PlainLocale): string {
-  const entry = TARGET_ACTIONS[target.kind];
-  return locale === "ru" ? entry.ru : entry.en;
+  return errorTargetLabel(target, locale);
 }

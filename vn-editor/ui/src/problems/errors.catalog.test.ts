@@ -174,6 +174,59 @@ describe("plain error catalog coverage", () => {
     expect(TARGET_ACTIONS.none.handler).toBe("ignoreTarget");
   });
 
+  it("presents P4 export/preview app errors with plain counts and actions", () => {
+    const en = presentError(
+      { code: "export.validation", params: { count: "2" }, raw: "raw backend" },
+      "en",
+    );
+    expect(en.message).toContain("2 problems");
+    expect(en.action?.label).toBe("Open Problems");
+    expect(en.details.raw).toBe("raw backend");
+
+    expect(
+      presentError({ code: "export.validation", params: { count: "1" } }, "ru").message,
+    ).toContain("1 проблему");
+
+    const build = presentError(
+      {
+        code: "export.outdated_template",
+        target: { kind: "export_target", target: "linux", action: "build_templates" },
+        details: "supports format v7, project v8",
+      },
+      "en",
+    );
+    expect(build.action?.label).toBe("Build templates");
+    expect(build.details.raw).toContain("format v7");
+
+    const reinstall = presentError(
+      {
+        code: "export.outdated_template",
+        target: { kind: "export_target", target: "web", action: "reinstall" },
+      },
+      "ru",
+    );
+    expect(reinstall.action?.label).toContain("Переустановить");
+
+    const start = presentError(
+      {
+        code: "preview.start",
+        target: { kind: "project_field", field: "start_scene" },
+        details: "unknown scene `start`",
+      },
+      "ru",
+    );
+    expect(start.action?.label).toContain("Стартовая сцена");
+    expect(start.message).toContain("стартовая сцена");
+
+    for (const [code, enText, ruText] of [
+      ["export.busy", "already running", "уже выполняется"],
+      ["export.none_yet", "No export has run", "Экспорт ещё не выполнялся"],
+    ] as const) {
+      expect(presentError({ code }, "en").message).toContain(enText);
+      expect(presentError({ code }, "ru").message).toContain(ruText);
+    }
+  });
+
   it("formats Russian frame counts with proper plurals for 1/2/5/21", () => {
     const samples: Array<[number, string]> = [
       [1, "1 кадр"],
@@ -299,7 +352,11 @@ describe("plain error catalog coverage", () => {
         expect(presented.message, `${entry.code} ${locale}`).not.toMatch(
           /\/tmp\/|assets\/|theme\.json|screens\.json|project\.json|serde|os error|pid \d/i,
         );
-        if (entry.target_kind === "none") {
+        if (entry.code === "export.validation") {
+          expect(presented.action?.label, entry.code).toBe(
+            locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
+          );
+        } else if (entry.target_kind === "none") {
           expect(presented.action, entry.code).toBeUndefined();
         } else {
           expect(presented.action?.label, entry.code).toBe(targetActionLabel(target, locale));

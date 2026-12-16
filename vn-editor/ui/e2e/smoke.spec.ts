@@ -68,10 +68,9 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
   });
   await page.getByRole("button", { name: "Play from here" }).click();
   const status = page.locator(".error[role=\"status\"]");
-  await expect(status).toContainText(/Project has problems/i);
+  await expect(status).toContainText(/preview couldn’t start/i);
+  await expect(status).toContainText(/Open Project → Start scene/);
   await expect(status).not.toContainText("[object Object]");
-  await status.getByRole("link", { name: "Open Problems" }).click();
-  await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
 });
 
 test("font import merges multiple licence files", async ({ page }) => {
@@ -190,12 +189,13 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await player.getByRole("button", { name: "No audio" }).click();
   await page.getByRole("button", { name: "Open Problems" }).click();
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
-  await expect(page.getByText(/preview reported a warning/i)).toBeVisible();
+  await expect(page.getByText(/no OGG decoder/i)).toBeVisible();
   await player.getByRole("button", { name: "Unknown scene" }).click();
-  await expect(page.getByRole("alert")).toContainText(/Could not start the story/);
+  await expect(page.getByRole("alert")).toContainText(/preview couldn’t start/i);
+  await expect(page.getByRole("alert")).toContainText(/start scene/i);
   await page.getByRole("button", { name: "Close preview" }).click();
   // ProblemsPanel's Runtime tab reads the separate runtimeIssues list.
   await page.locator(".problems-tabs").getByRole("button", { name: /^Runtime/ }).click();
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
-  await expect(page.getByText(/preview reported a warning/i)).toBeVisible();
+  await expect(page.getByText(/no OGG decoder/i)).toBeVisible();
 });

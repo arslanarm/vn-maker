@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vn_core::error::AppError;
 use vn_core::validate::Issue;
 use vn_export::{ExportError, ExportOptions, ExportTarget};
 
@@ -13,8 +14,11 @@ use vn_export::{ExportError, ExportOptions, ExportTarget};
 pub struct TargetInfo {
     pub target: String,
     pub available: bool,
+    /// Legacy raw reason (kept for callers/tests); the editor renders `problem`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<AppError>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -74,19 +78,28 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();
-            let reason = if missing {
-                Some(format!(
-                    "Export template for {} is missing (expected `{}`). Run scripts/build-player.sh.",
-                    target.display_name(),
-                    path.display()
-                ))
+            let problem = if missing {
+                Some(
+                    ExportError::MissingTemplate {
+                        target: *target,
+                        path: path.clone(),
+                    }
+                    .to_app_error(),
+                )
             } else {
-                check.err().map(|error| error.to_string())
+                check.err().map(|error| error.to_app_error())
             };
+            let reason = problem.as_ref().map(|error| {
+                error
+                    .details
+                    .clone()
+                    .unwrap_or_else(|| error.message.clone())
+            });
             TargetInfo {
                 target: target.as_str().to_string(),
                 available,
                 reason,
+                problem,
             }
         })
         .collect()
