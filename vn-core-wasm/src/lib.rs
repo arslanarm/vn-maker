@@ -465,6 +465,11 @@ mod tests {
         let list = issues.as_array().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0]["kind"], "theme_value");
+        assert_eq!(list[0]["params"]["reason"], "parse");
+        assert!(list[0]["params"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("left"));
         assert!(list[0]["message"]
             .as_str()
             .unwrap()
