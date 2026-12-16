@@ -41,13 +41,23 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
   await deco.locator('select').first().selectOption("center_left");
-  await deco.locator('input[placeholder="assets/images/..."]').fill("assets/images/missing-deco.png");
   const chrome = page.locator('[data-design-block="chrome-options"]').first();
   await chrome.getByRole("button", { name: /Add watermark/ }).click();
   await expect(page.locator('[data-theme-path="menus.chrome.watermark.image"]').first()).toBeVisible();
   await chrome.getByRole("button", { name: /Add close button/ }).click();
   await expect(page.locator('[data-theme-path="menus.chrome.close_button.icon"]').first()).toBeVisible();
   await expect(page.locator('[data-design-block="button-style"][data-theme-path="menus.chrome.close_button.style"]').first()).toBeVisible();
+  await pickImage(page, '[data-theme-path^="extras.divider.image"]');
+  await pickImage(page, '[data-theme-path="quick_bar.drawer.frame.image"]');
+  // The decoration image picker only offers existing assets; inject a missing
+  // path so the inline missing-asset issue is still exercised.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { theme: any }; updateTheme: (theme: any) => void } } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = structuredClone(state.snapshot.theme);
+    theme.title.decorations[0].image = "assets/images/missing-deco.png";
+    state.updateTheme(theme);
+  });
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
     await store.getState().validateNow();
@@ -55,9 +65,6 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"] .theme-issue')).toContainText("missing-deco.png");
   const reported = await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { issues: Array<{ kind: string; field?: string; message: string }> } } } }).__VN_EDITOR_STORE__.getState().snapshot.issues.filter((i) => i.kind === "theme_missing_asset"));
   expect(reported.some((i) => i.field === "title.decorations[0].image" && i.message.includes("missing-deco.png"))).toBe(true);
-
-  await pickImage(page, '[data-theme-path^="extras.divider.image"]');
-  await pickImage(page, '[data-theme-path="quick_bar.drawer.frame.image"]');
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(async () =>

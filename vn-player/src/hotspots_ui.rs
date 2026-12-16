@@ -1060,9 +1060,6 @@ pub(super) fn draw(
             .unwrap_or_else(crate::element_transitions::ElementFrame::default);
         let fading_out = hover_entry.is_some_and(|(f, on)| !*on && f.alpha > 0.001);
         let visible_marker = show_all || is_hover || is_focus || is_hint || fading_out;
-        if !visible_marker {
-            continue;
-        }
         let shape = shapes
             .iter()
             .find(|(id, _)| id == &h.id)
@@ -1074,6 +1071,17 @@ pub(super) fn draw(
                     .map(|(_, s)| s.clone())
             });
         let Some(shape) = shape else { continue };
+        let visited_mark = if h.visited {
+            styles.visited.mark.as_deref()
+        } else {
+            None
+        };
+        if !visible_marker {
+            if let Some(mark) = visited_mark {
+                draw_visited_mark(&shape, mark, bundle, textures);
+            }
+            continue;
+        }
         let highlighted = is_hint || is_hover || is_focus || fading_out;
         let style = if highlighted {
             &styles.focus
@@ -1088,21 +1096,31 @@ pub(super) fn draw(
         let ox = (appear_frame.x + hover_frame.x) * sw;
         let oy = (appear_frame.y + hover_frame.y) * sh;
         let tshape = transformed_shape(&shape, scale, ox, oy);
-        let fill = style
+        let mut fill = style
             .fill
             .as_deref()
             .or(styles.outline.fill.as_deref())
             .map(theme_color);
+        if h.visited {
+            if let Some(tint) = styles.visited.tint.as_deref() {
+                fill = Some(theme_color(tint));
+            }
+        }
         let mut outline = style
             .outline
             .as_deref()
             .map(theme_color)
             .unwrap_or_else(|| theme_color(&styles.outline.color));
         outline.a *= alpha;
+        let visited_dim = if h.visited {
+            1.0 - styles.visited.dim.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         draw_shape(
             &tshape,
             fill,
-            style.opacity * alpha as f64,
+            style.opacity * alpha as f64 * visited_dim,
             outline,
             styles.outline.width,
         );
@@ -1142,37 +1160,69 @@ pub(super) fn draw(
                 }
             }
         }
+        if let Some(mark) = visited_mark {
+            draw_visited_mark(&tshape, mark, bundle, textures);
+        }
     }
     if hint_control_visible(story.hint_target().is_some()) {
         let hr = hint_button_rect(theme, layout);
         let hint = &styles.hint_button;
         let enabled = STATE.with(|c| c.borrow().hint.can_trigger());
-        let bg = style_or(&hint.style);
-        let (alpha, color) = if enabled {
-            (1.0, theme_color(&bg))
+        let hovered = mouse_position_opt()
+            .map(|(x, y)| {
+                hr.x as f32 <= x
+                    && x <= (hr.x + hr.w) as f32
+                    && hr.y as f32 <= y
+                    && y <= (hr.y + hr.h) as f32
+            })
+            .unwrap_or(false);
+        let art =
+            hint_button_art(hint, enabled, hovered).and_then(|path| textures.get(bundle, path));
+        let alpha = if enabled { 1.0 } else { 0.5 };
+        if let Some(texture) = art {
+            let aspect = if texture.height() > 0.0 {
+                texture.width() / texture.height()
+            } else {
+                1.0
+            };
+            let w = hr.w as f32;
+            let h = (w / aspect).min(hr.h as f32);
+            let x = hr.x as f32 + (hr.w as f32 - w) * 0.5;
+            let y = hr.y as f32 + (hr.h as f32 - h) * 0.5;
+            draw_texture_ex(
+                &texture,
+                x,
+                y,
+                with_opacity(WHITE, alpha * hint.opacity),
+                DrawTextureParams {
+                    dest_size: Some(vec2(w, h)),
+                    ..Default::default()
+                },
+            );
         } else {
-            (0.5, theme_color(&bg))
-        };
-        draw_rectangle(
-            hr.x as f32,
-            hr.y as f32,
-            hr.w as f32,
-            hr.h as f32,
-            with_opacity(color, alpha * hint.opacity),
-        );
-        let fs = (hr.h * 0.5) as u16;
-        let dims = measure_text(&hint.fallback, Some(&fonts.ui), fs, 1.0);
-        draw_text_ex(
-            &hint.fallback,
-            hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0,
-            hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0,
-            TextParams {
-                font: Some(&fonts.ui),
-                font_size: fs,
-                color: WHITE,
-                ..Default::default()
-            },
-        );
+            let bg = style_or(&hint.style);
+            let color = theme_color(&bg);
+            draw_rectangle(
+                hr.x as f32,
+                hr.y as f32,
+                hr.w as f32,
+                hr.h as f32,
+                with_opacity(color, alpha * hint.opacity),
+            );
+            let fs = (hr.h * 0.5) as u16;
+            let dims = measure_text(&hint.fallback, Some(&fonts.ui), fs, 1.0);
+            draw_text_ex(
+                &hint.fallback,
+                hr.x as f32 + hr.w as f32 / 2.0 - dims.width / 2.0,
+                hr.y as f32 + hr.h as f32 / 2.0 + dims.height / 4.0,
+                TextParams {
+                    font: Some(&fonts.ui),
+                    font_size: fs,
+                    color: WHITE,
+                    ..Default::default()
+                },
+            );
+        }
     }
     // Progress only for all_required.
     if let (true, Some((done, total))) = (styles.progress.show, story.hotspot_progress()) {
@@ -1283,6 +1333,70 @@ fn arrow_visible(theme: &Theme, dir: ArrowDir) -> bool {
 
 fn style_or(style: &vn_core::theme::ButtonStyle) -> String {
     style.normal.color.clone()
+}
+
+/// Which hint-button image to draw for the current enabled/hover state.
+pub(super) fn hint_button_art<'a>(
+    hint: &'a vn_core::theme::HintButton,
+    enabled: bool,
+    hovered: bool,
+) -> Option<&'a str> {
+    if enabled && hovered {
+        hint.hover_image.as_deref().or(hint.image.as_deref())
+    } else {
+        hint.image.as_deref()
+    }
+}
+
+fn shape_bounds(shape: &ScreenShape) -> Rect {
+    match shape {
+        ScreenShape::Rect(r) => r.clone(),
+        ScreenShape::Polygon(points) => {
+            let mut min_x = f64::INFINITY;
+            let mut min_y = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            let mut max_y = f64::NEG_INFINITY;
+            for (x, y) in points {
+                min_x = min_x.min(*x);
+                min_y = min_y.min(*y);
+                max_x = max_x.max(*x);
+                max_y = max_y.max(*y);
+            }
+            Rect {
+                x: min_x,
+                y: min_y,
+                w: (max_x - min_x).max(0.0),
+                h: (max_y - min_y).max(0.0),
+            }
+        }
+    }
+}
+
+fn draw_visited_mark(shape: &ScreenShape, mark: &str, bundle: &Bundle, textures: &mut Textures) {
+    let Some(texture) = textures.get(bundle, mark) else {
+        return;
+    };
+    let bounds = shape_bounds(shape);
+    let max_size = bounds.w.min(bounds.h) * 0.45;
+    if max_size <= 0.0 || texture.width() <= 0.0 || texture.height() <= 0.0 {
+        return;
+    }
+    let aspect = texture.width() / texture.height();
+    let (w, h) = if aspect >= 1.0 {
+        (max_size as f32, (max_size / aspect as f64) as f32)
+    } else {
+        ((max_size * aspect as f64) as f32, max_size as f32)
+    };
+    draw_texture_ex(
+        &texture,
+        (bounds.x + bounds.w * 0.5) as f32 - w * 0.5,
+        (bounds.y + bounds.h * 0.5) as f32 - h * 0.5,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(w, h)),
+            ..Default::default()
+        },
+    );
 }
 
 fn draw_shape(shape: &ScreenShape, fill: Option<Color>, opacity: f64, outline: Color, width: f64) {
@@ -1511,6 +1625,26 @@ mod tests {
         // Hint is hidden without an eligible required target.
         assert!(hint_control_visible(true));
         assert!(!hint_control_visible(false));
+        let mut hint = vn_core::theme::HintButton::default();
+        hint.image = Some("assets/images/hint.png".into());
+        hint.hover_image = Some("assets/images/hint_hover.png".into());
+        assert_eq!(
+            hint_button_art(&hint, true, false),
+            Some("assets/images/hint.png")
+        );
+        assert_eq!(
+            hint_button_art(&hint, true, true),
+            Some("assets/images/hint_hover.png")
+        );
+        assert_eq!(
+            hint_button_art(&hint, false, true),
+            Some("assets/images/hint.png")
+        );
+        hint.hover_image = None;
+        assert_eq!(
+            hint_button_art(&hint, true, true),
+            Some("assets/images/hint.png")
+        );
         assert!(ui_control_accepts(true, true));
         assert!(!ui_control_accepts(false, true));
         assert!(!ui_control_accepts(true, false));

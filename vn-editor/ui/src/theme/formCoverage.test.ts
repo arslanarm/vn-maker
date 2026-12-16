@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useEditor } from "../store";
+import type { EditorApi } from "../api/types";
+import { DEFAULT_THEME, clone, getPath, setPath } from "./defaults";
+import { BUTTON_STYLE_ROOTS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS } from "./blockForms";
+import { compositeFor } from "./controls";
+import themePaths from "./theme-paths.json";
+
+vi.mock("../screens/ScreenPreview", () => ({
+  ScreenPreview: () => null,
+}));
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { ThemeScreen } from "../screens/ThemeScreen";
+
+function probeTheme(): Record<string, any> {
+  const theme = clone(DEFAULT_THEME);
+  const button = clone(theme.menus.button);
+  const decoration = {
+    image: "assets/probe.png",
+    color: "#ffffff",
+    anchor: "center",
+    position: { x: 0.0, y: 0.0 },
+    width: 10.0,
+    height: 10.0,
+    opacity: 1.0,
+    layer: "back",
+  };
+  theme.screen.icon = "assets/probe.png";
+  theme.dialogue.box.image = "assets/probe.png";
+  theme.dialogue.name.plate.image = "assets/probe.png";
+  theme.dialogue.name.plate.color = "#ffffff";
+  theme.dialogue.continue_indicator.image = "assets/probe.png";
+  theme.dialogue.typewriter_sound = { path: "assets/probe.ogg", volume: 0.5, every_chars: 2, min_interval_ms: 30 };
+  theme.dialogue.adv.continue_indicator.image = "assets/probe.png";
+  theme.title.background = "assets/probe.png";
+  theme.title.logo = "assets/probe.png";
+  theme.title.music = "assets/probe.ogg";
+  theme.title.decorations = [decoration];
+  theme.menus.background_images = {
+    pause: "assets/probe.png", save: "assets/probe.png", load: "assets/probe.png",
+    settings: "assets/probe.png", backlog: "assets/probe.png",
+  };
+  theme.menus.chrome = {
+    ...(theme.menus.chrome ?? {}),
+    decorations: [{ ...decoration, layer: "front" }],
+    watermark: { image: "assets/probe.png", position: { x: 0.5, y: 0.5 }, width: 10.0, opacity: 1.0 },
+    side_tab: { label_key: "tab", side: "right", width: 34, style: clone(button) },
+    close_button: { style: clone(button), icon: "assets/probe.png", position: { x: 0.9, y: 0.1 }, label_key: "close" },
+  };
+  theme.quick_bar.drawer.frame.image = "assets/probe.png";
+  theme.options = {
+    tabs: {
+      orientation: "horizontal",
+      gap: 12,
+      style: clone(button),
+      items: [{ id: "toggle", label_key: "options.tab.toggle" }],
+    },
+    groups: [],
+  };
+  theme.extras.divider.image = "assets/probe.png";
+  theme.extras.achievements.card.image = "assets/probe.png";
+  theme.extras.achievements.card.thumb.frame_image = "assets/probe.png";
+  theme.hotspots.hover_image = "assets/probe.png";
+  theme.hotspots.visited = { ...(theme.hotspots.visited ?? {}), dim: 0, tint: "#ffffff", mark: "assets/probe.png" };
+  theme.hotspots.nav_arrows = Object.fromEntries(
+    ["left", "right", "up", "down"].map((side) => [
+      side,
+      { image: "assets/probe.png", hover_image: "assets/probe.png", position: { x: 0, y: 0 }, size: 56, opacity: 1, visible: "auto" },
+    ]),
+  );
+  theme.hotspots.hint_button = {
+    ...(theme.hotspots.hint_button ?? {}),
+    image: "assets/probe.png",
+    hover_image: "assets/probe.png",
+    hover: clone(button),
+    disabled: clone(button),
+  };
+  theme.hotspots.progress.background = "#ffffff";
+  theme.captions = {
+    styles: {
+      default: {
+        font: "dialogue", size: 32, color: "#ffffff", letter_spacing: 0, line_spacing: 0,
+        outline: { color: "#ffffff", width: 1 },
+        shadow: { color: "#ffffff", offset_x: 0, offset_y: 2, blur: 2 },
+        position: { x: 0.5, y: 0.5 }, max_width: 0.8, max_height: 0.4, align: "center",
+        frame: { image: "assets/probe.png", mode: "nine_slice", slice: { left: 0, right: 0, top: 0, bottom: 0, scale: 1 }, padding: { left: 0, top: 0, right: 0, bottom: 0 }, opacity: 1, color: "#ffffff" },
+      },
+    },
+  };
+  theme.inserts.styles.plain = {
+    ...(theme.inserts.styles.plain ?? {}),
+    frame: "assets/probe.png",
+    background: "#ffffff",
+    shadow: { color: "#ffffff", opacity: 0.5, offset_x: 0, offset_y: 4 },
+  };
+  return theme;
+}
+
+const project = {
+  meta: { format_version: 5, title: "Probe", game_id: "probe", start_scene: "s", variables: [] },
+  characters: {},
+  scenes: {},
+};
+
+describe("Design form coverage", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const previewStill = vi.fn(async () => ({ url: "/preview", mock: true }));
+    useEditor.setState({
+      snapshot: { project: project as never, theme: probeTheme(), screens: null, assets: [], issues: [] },
+      api: {
+        previewStill,
+        previewStillCleanup: vi.fn(async () => undefined),
+        assetPreview: vi.fn(async () => ""),
+      } as unknown as EditorApi,
+      infoMock: true,
+      path: "probe",
+      tab: "theme",
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("renders an image picker or colour control for every core asset/colour path", async () => {
+    const theme = probeTheme();
+    await act(async () => {
+      root.render(createElement(ThemeScreen));
+    });
+    const byPath = new Map<string, HTMLElement[]>();
+    for (const node of container.querySelectorAll<HTMLElement>("[data-theme-path]")) {
+      const key = node.dataset.themePath;
+      if (!key) continue;
+      const list = byPath.get(key) ?? [];
+      list.push(node);
+      byPath.set(key, list);
+    }
+    const hasImage = (path: string) => {
+      const decorationRoot = path.match(/^(title\.decorations|menus\.chrome\.decorations)\[\d+\]\.image$/);
+      if (decorationRoot) return (byPath.get(decorationRoot[1]) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      if ((byPath.get(path) ?? []).some((n) => n.querySelector(".asset-picker-field"))) return true;
+      const buttonRoot = BUTTON_STYLE_ROOTS.find((r) => path.startsWith(`${r}.`));
+      if (buttonRoot) return (byPath.get(buttonRoot) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      const insertRoot = path.match(/^(inserts\.styles\.[^.]+)\.frame$/);
+      if (insertRoot) return (byPath.get(insertRoot[1]) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      const captionRoot = path.match(/^(captions\.styles\.[^.]+)\./);
+      const composite = compositeFor(path, theme);
+      if (captionRoot && (byPath.get(captionRoot[1]) ?? []).some((n) => n.querySelector(".asset-picker-field"))) return true;
+      if (composite) return (byPath.get(composite.root) ?? []).some((n) => n.querySelector(".asset-picker-field"));
+      return false;
+    };
+    const hasColor = (path: string) => {
+      const decorationRoot = path.match(/^(title\.decorations|menus\.chrome\.decorations)\[\d+\]\.color$/);
+      if (decorationRoot) return (byPath.get(decorationRoot[1]) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      if ((byPath.get(path) ?? []).some((n) => n.querySelector('input[type="color"]'))) return true;
+      const buttonRoot = BUTTON_STYLE_ROOTS.find((r) => path.startsWith(`${r}.`));
+      if (buttonRoot) return (byPath.get(buttonRoot) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      const insertRoot = path.match(/^(inserts\.styles\.[^.]+)\.(?:background|border\.color|shadow\.color)$/);
+      if (insertRoot) return (byPath.get(insertRoot[1]) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      const captionRoot = path.match(/^(captions\.styles\.[^.]+)\./);
+      const composite = compositeFor(path, theme);
+      if (captionRoot && (byPath.get(captionRoot[1]) ?? []).some((n) => n.querySelector('input[type="color"]'))) return true;
+      if (composite) return (byPath.get(composite.root) ?? []).some((n) => n.querySelector('input[type="color"]'));
+      return false;
+    };
+    const missingImages = themePaths.images.filter((path) => !hasImage(path));
+    const missingColors = themePaths.colors.filter((path) => !hasColor(path));
+    expect(missingImages).toEqual([]);
+    expect(missingColors).toEqual([]);
+  });
+
+  it("shows the explicit optional art/colour fields on a clean default theme", async () => {
+    useEditor.setState({
+      snapshot: { project: project as never, theme: null, screens: null, assets: [], issues: [] },
+    });
+    await act(async () => {
+      root.render(createElement(ThemeScreen));
+    });
+    const byPath = new Map<string, HTMLElement[]>();
+    for (const node of container.querySelectorAll<HTMLElement>("[data-theme-path]")) {
+      const key = node.dataset.themePath;
+      if (!key) continue;
+      const list = byPath.get(key) ?? [];
+      list.push(node);
+      byPath.set(key, list);
+    }
+    const images = [
+      ...OPTIONAL_IMAGE_PATHS.filter((path) => !path.startsWith("menus.chrome.")),
+      "save_slots.card.image",
+      "save_slots.card.thumb.frame_image",
+      ...["track_image", "fill_image", "knob_image", "knob_hover_image", "knob_active_image"].map(
+        (key) => `extras.jukebox.progress.${key}`,
+      ),
+    ];
+    const missingImages = images.filter(
+      (path) => !(byPath.get(path) ?? []).some((node) => node.querySelector(".asset-picker-field")),
+    );
+    const missingColors = OPTIONAL_COLOR_PATHS.filter(
+      (path) =>
+        !(byPath.get(path) ?? []).some((node) => node.querySelector('input[type="color"]')),
+    );
+    // Composite colour fields (for example dialogue.box.color) do not need a
+    // clean-theme check here; they are in the probe coverage test above.
+    expect(missingImages).toEqual([]);
+    expect(missingColors).toEqual([]);
+  });
+});

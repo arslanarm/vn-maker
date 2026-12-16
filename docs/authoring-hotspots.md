@@ -204,9 +204,13 @@ how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, defau
   drawn aligned to the hotspot area bounding box (rect or polygon bbox) on
   hover; without an image the theme's `hotspots.outline` draws a stroke along
   the actual rect/polygon geometry (colour, width 0–8, opacity, optional fill).
-- The theme's `hotspots.highlight`/`focus` blocks set fill/outline/glow/opacity
-  for show-all, hover, focus and hint markers. Defaults keep highlights hidden
-  until hover/focus/show-all; visited marks are visible.
+- The theme's `hotspots.highlight`/`focus` blocks set fill/outline/glow/image
+  and opacity for show-all, hover, focus and hint markers. Defaults keep
+  highlights hidden until hover/focus/show-all; visited marks are visible.
+  The optional `hotspots.hover_image`, `hotspots.visited.tint`/`mark`,
+  `hotspots.hint_button.image`/`hover_image`, `hotspots.progress.background`,
+  `hotspots.outline.fill` and highlight/focus art are all editable in Theme →
+  Design on a clean theme.
 - Tooltips are plain text (no rich tags), shown near the hovered/focused
   hotspot, clamped inside the frame and wrapped to the theme's tooltip max
   width. Touch has no hover tooltip or cursor: a tap activates the topmost

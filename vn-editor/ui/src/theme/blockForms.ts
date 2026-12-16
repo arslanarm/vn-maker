@@ -167,7 +167,7 @@ export const DECORATION_ANCHORS = [
 ] as const;
 
 const IMAGE_KEYS = new Set([
-  "image", "logo", "icon", "knob_image", "track_image", "fill_image",
+  "image", "logo", "icon", "frame_image", "knob_image", "track_image", "fill_image",
   "knob_hover_image", "knob_active_image", "off_image", "on_image",
   "knob_off_image", "knob_on_image", "hover_image",
 ]);
@@ -184,3 +184,54 @@ export function isColorThemePath(path: string): boolean {
   const key = path.split(".").pop() ?? "";
   return key === "color" || key.endsWith("_color") || key === "background";
 }
+
+/** Optional image/colour fields whose keys are skipped when None, so their
+ * explicit controls must render on a clean theme too. */
+export const OPTIONAL_IMAGE_PATHS = [
+  "dialogue.adv.continue_indicator.image",
+  "extras.achievements.card.image",
+  "extras.achievements.card.thumb.frame_image",
+  "extras.divider.image",
+  "hotspots.focus.image",
+  "hotspots.highlight.image",
+  "hotspots.hint_button.hover_image",
+  "hotspots.hint_button.image",
+  "hotspots.hover_image",
+  "hotspots.visited.mark",
+  "menus.chrome.close_button.icon",
+  "menus.chrome.watermark.image",
+  "quick_bar.drawer.frame.image",
+] as const;
+
+export const OPTIONAL_COLOR_PATHS = [
+  "hotspots.focus.fill",
+  "hotspots.focus.glow",
+  "hotspots.focus.outline",
+  "hotspots.highlight.fill",
+  "hotspots.highlight.glow",
+  "hotspots.highlight.outline",
+  "hotspots.outline.fill",
+  "hotspots.progress.background",
+  "hotspots.visited.tint",
+] as const;
+
+export const EXPLICIT_OPTIONAL_PATHS: ReadonlySet<string> = new Set([
+  "dialogue.adv.continue_indicator.image",
+  "extras.achievements.card.image",
+  "extras.achievements.card.thumb.frame_image",
+  "hotspots.focus.fill",
+  "hotspots.focus.glow",
+  "hotspots.focus.image",
+  "hotspots.focus.outline",
+  "hotspots.highlight.fill",
+  "hotspots.highlight.glow",
+  "hotspots.highlight.image",
+  "hotspots.highlight.outline",
+  "hotspots.hint_button.hover_image",
+  "hotspots.hint_button.image",
+  "hotspots.hover_image",
+  "hotspots.outline.fill",
+  "hotspots.progress.background",
+  "hotspots.visited.mark",
+  "hotspots.visited.tint",
+]);

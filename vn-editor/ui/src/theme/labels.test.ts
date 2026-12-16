@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { setCurrentLocale } from "../i18n";
+import { setCurrentLocale, t } from "../i18n";
 import { themeForEditing } from "./defaults";
 import { flattenTheme, groupForPath } from "./groups";
 import { themePathLabel, themeWord } from "./labels";
@@ -69,14 +69,25 @@ function optionalBlocksTheme(): any {
     opacity: 1,
     visible: "auto",
   };
+  theme.dialogue.adv.continue_indicator.image = "assets/images/continue.png";
   theme.hotspots = {
     ...(theme.hotspots ?? {}),
+    hover_image: "assets/images/hotspot_hover.png",
+    visited: {
+      ...(theme.hotspots?.visited ?? {}),
+      tint: "#ffffff",
+      mark: "assets/images/visited.png",
+    },
     hint_button: {
       ...(theme.hotspots?.hint_button ?? {}),
       image: "assets/images/hint.png",
       hover_image: "assets/images/hint_hover.png",
       hover: structuredClone(button),
       disabled: structuredClone(button),
+    },
+    progress: {
+      ...(theme.hotspots?.progress ?? {}),
+      background: "#141a28",
     },
     nav_arrows: {
       left: structuredClone(arrow),
@@ -110,9 +121,46 @@ describe("Design theme field labels", () => {
       "hotspots.nav_arrows.right",
       "hotspots.nav_arrows.up",
       "hotspots.nav_arrows.down",
+      "hotspots.visited.mark",
+      "hotspots.visited.tint",
+      "hotspots.hover_image",
+      "hotspots.hint_button.image",
+      "hotspots.hint_button.hover_image",
+      "hotspots.progress.background",
+      "dialogue.adv.continue_indicator.image",
     ]) {
       expect(paths.some((path) => path.startsWith(prefix)), `missing paths for ${prefix}`).toBe(true);
     }
+  });
+
+  it("uses plain artist wording for the optional hotspot and ADV art fields", () => {
+    for (const key of [
+      "design.advContinueImage",
+      "design.hotspotHoverImage",
+      "design.hotspotVisitedMark",
+      "design.hotspotVisitedTint",
+      "design.hintButtonImage",
+      "design.hintButtonHoverImage",
+      "design.hotspotProgressBackground",
+      "design.hotspotOutlineFill",
+      "design.hotspotHighlightImage",
+      "design.hotspotFocusGlow",
+      "design.achievementCardImage",
+      "design.achievementThumbFrame",
+      "theme.section.divider",
+    ] as const) {
+      setCurrentLocale("en");
+      const english = t(key);
+      setCurrentLocale("ru");
+      const russian = t(key);
+      expect(english.length, key).toBeGreaterThan(0);
+      expect(russian.length, key).toBeGreaterThan(0);
+      expect(russian, key).not.toBe(english);
+      expect(russian, key).toMatch(/[А-Яа-яЁё]/);
+    }
+    setCurrentLocale("en");
+    expect(t("design.hintButtonImage")).toBe("Hint button image");
+    expect(t("design.hotspotVisitedMark")).toBe("Visited hotspot mark");
   });
 
   it("uses the agreed Russian wording for optional blocks and Extras", () => {
