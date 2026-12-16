@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setCurrentLocale } from "../i18n";
 import type { Project } from "../gen/Project";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
@@ -60,6 +61,7 @@ const project = {
                 examine: {
                   steps: [
                     { type: "background", id: "e1", asset: "assets/images/nested_bg.png" },
+                    { type: "show", id: "e2", character: "anna", expression: "smile", position: "center" },
                   ],
                 },
               },
@@ -81,10 +83,13 @@ const screens = {
   achievements: [{ id: "a", icon: "assets/images/anna_neutral.png" }],
 } as unknown as Screens;
 
+afterEach(() => setCurrentLocale("en"));
+
 describe("references", () => {
   it("finds scene steps that use an expression", () => {
     expect(expressionReferences(project, "anna", "smile")).toEqual([
       { scene: "talk", step: 2, type: "show" },
+      { scene: "search", step: 1, type: "show" },
     ]);
     expect(expressionReferences(project, "anna", "neutral")).toHaveLength(1);
     expect(expressionReferences(project, "anna", "missing")).toEqual([]);
@@ -111,8 +116,30 @@ describe("references", () => {
     expect(assetReferences(project, theme, screens, "assets/images/unused.png")).toEqual([]);
   });
 
-  it("formats references for the warning list", () => {
+  it("formats references for the warning list with screen, catalog labels and a raw fallback", () => {
     expect(formatAssetReference({ kind: "scene", scene: "rooftop", step: 1, type: "background" })).toContain("rooftop");
-    expect(formatAssetReference({ kind: "theme", path: "title.background" })).toContain("title.background");
+    const titleLabel = formatAssetReference({ kind: "theme", path: "title.background" });
+    const menuLabel = formatAssetReference({ kind: "theme", path: "menus.background_images.save" });
+    expect(titleLabel).toBe("Title screen › Background › Picture");
+    expect(menuLabel).toBe("Menus and buttons › Background › Save");
+    expect(titleLabel).not.toBe(menuLabel);
+    expect(titleLabel).not.toContain("title.background");
+    setCurrentLocale("ru");
+    const titleRu = formatAssetReference({ kind: "theme", path: "title.background" });
+    const menuRu = formatAssetReference({ kind: "theme", path: "menus.background_images.save" });
+    expect(titleRu).toBe("Титульный экран › Фон › Картинка");
+    expect(menuRu).toBe("Меню и кнопки › Фон › Сохранение");
+    expect(titleRu).not.toBe(menuRu);
+    expect(formatAssetReference({ kind: "screens", path: "achievements[0].icon" })).toBe(
+      "Дополнительно › Достижения › Достижение 1 › Картинка",
+    );
+    expect(formatAssetReference({ kind: "screens", path: "achievements[1].icon" })).not.toBe(
+      formatAssetReference({ kind: "screens", path: "achievements[0].icon" }),
+    );
+    expect(formatAssetReference({ kind: "theme", path: "unknown.setting" })).toContain("unknown.setting");
+    setCurrentLocale("en");
+    expect(formatAssetReference({ kind: "screens", path: "achievements[0].icon" })).toBe(
+      "Extras › Achievements › Achievement 1 › Picture",
+    );
   });
 });
