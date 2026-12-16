@@ -417,15 +417,25 @@ pub fn parse_error_issue(message: &str) -> crate::validate::Issue {
     use std::collections::BTreeMap;
     let mut params = BTreeMap::new();
     params.insert("field".into(), "theme".into());
-    let enum_value = message
-        .strip_prefix("unknown variant `")
-        .and_then(|rest| rest.split_once('`'));
-    if let Some((value, rest)) = enum_value {
+    let variant = message.find("unknown variant `").and_then(|pos| {
+        let rest = &message[pos + "unknown variant `".len()..];
+        rest.split_once('`')
+    });
+    if let Some((value, tail)) = variant {
         params.insert("reason".into(), "enum".into());
         params.insert("value".into(), value.to_string());
-        let allowed = rest
-            .split_once("expected one of ")
-            .map(|(_, tail)| tail.trim().to_string())
+        let allowed = tail
+            .find("expected ")
+            .map(|pos| tail[pos + "expected ".len()..].trim())
+            .map(|text| text.strip_prefix("one of ").unwrap_or(text))
+            .map(|text| {
+                text.split(" or ")
+                    .flat_map(|part| part.split(", "))
+                    .map(|item| item.trim().trim_matches('`').to_string())
+                    .filter(|item| !item.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
             .unwrap_or_default();
         params.insert("allowed".into(), allowed);
     } else {

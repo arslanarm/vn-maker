@@ -1839,7 +1839,7 @@ export const ru: Record<MessageKey, string> = {
   "design.anchor.center_left": "По центру слева",
   "design.anchor.center_right": "По центру справа",
   "design.anchor.bottom_center": "Снизу по центру",
-  "design.drawerFrameImage": "Изображение рамки drawer",
+  "design.drawerFrameImage": "Изображение рамки выдвижной панели",
   "theme.title": "Тема",
   "theme.search": "Поиск настроек темы",
   "theme.hint":
