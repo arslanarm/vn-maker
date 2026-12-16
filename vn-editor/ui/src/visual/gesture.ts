@@ -89,19 +89,12 @@ export function nudgePatch(
     ];
   }
   const anchorPath = paths.find((path) => path.endsWith(".anchor"));
-  const xPath = paths.find((path) => path.endsWith(".position.x"));
-  const yPath = paths.find((path) => path.endsWith(".position.y"));
-  if (anchorPath && xPath && yPath) {
-    const current = {
-      x: Number(getPath(theme, xPath) ?? 0),
-      y: Number(getPath(theme, yPath) ?? 0),
-    };
+  const posX = paths.find((path) => path.endsWith(".position.x"));
+  const posY = paths.find((path) => path.endsWith(".position.y"));
+  if (anchorPath && posX && posY) {
+    const current = { x: Number(getPath(theme, posX) ?? 0), y: Number(getPath(theme, posY) ?? 0) };
     const moved = nudgeOffsetPair(current, key, shiftKey);
-    const out: ThemePatch[] = [
-      { path: xPath, value: moved.x },
-      { path: yPath, value: moved.y },
-    ];
-    return out;
+    return [{ path: posX, value: moved.x }, { path: posY, value: moved.y }];
   }
   const fractionX = paths.find((path) => path.endsWith(".position.x") || path.endsWith(".button_position.x"));
   const fractionY = paths.find((path) => path.endsWith(".position.y") || path.endsWith(".button_position.y"));
