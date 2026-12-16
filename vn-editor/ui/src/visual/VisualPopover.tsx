@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import { t } from "../i18n";
+import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
 import { AssetPicker } from "../components/AssetPicker";
 import { ThemeIssues } from "../components/ThemeIssues";
@@ -42,6 +43,7 @@ export function VisualPopover({
   onClose: () => void;
   onAllSettings: (element: VisualElementInfo) => void;
 }) {
+  const { locale } = useI18n();
   const snapshot = useEditor((state) => state.snapshot);
   const updateTheme = useEditor((state) => state.updateTheme);
   const setScreens = useEditor((state) => state.setScreens);
@@ -52,7 +54,7 @@ export function VisualPopover({
 
   const fields = useMemo(
     () => popoverFields(element, snapshot?.theme ?? null, snapshot?.screens ?? null),
-    [element, snapshot?.theme, snapshot?.screens],
+    [element, snapshot?.theme, snapshot?.screens, locale],
   );
   const issues = snapshot?.issues ?? [];
   const assets = snapshot?.assets ?? [];

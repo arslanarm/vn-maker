@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { t } from "../i18n";
+import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
 import {
   VISUAL_QUERY_CAPABILITY,
@@ -101,6 +102,7 @@ export function VisualEditOverlay({
   screen: string;
   state: string;
 }) {
+  useI18n();
   const snapshot = useEditor((store) => store.snapshot);
   const visualSelectedId = useEditor((store) => store.visualSelectedId);
   const setVisualSelectedId = useEditor((store) => store.setVisualSelectedId);
