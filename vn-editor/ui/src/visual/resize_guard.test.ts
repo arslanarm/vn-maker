@@ -23,7 +23,7 @@ describe("resize patches pass theme validation", () => {
     const elements = JSON.parse(visual_elements(JSON.stringify(DEFAULT_THEME), "{}")) as VisualElementInfo[];
     const start = { x: 100, y: 100, w: 200, h: 100 };
     for (const element of elements) {
-      if (!element.resize_fields.some((field) => !field.planned)) continue;
+      if (element.resize_fields.length === 0) continue;
       for (const draft of [{ x: 100, y: 100, w: 5, h: 2 }, { x: 100, y: 100, w: 900, h: 600 }]) {
         const patches = resizePatch(element, start, draft, layout, clone(DEFAULT_THEME) as never);
         expect(patches, element.id).not.toBeNull();

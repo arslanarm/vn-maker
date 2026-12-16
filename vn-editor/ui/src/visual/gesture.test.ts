@@ -24,8 +24,8 @@ function element(id: string, move: string[], resize: string[] = []): VisualEleme
     theme_paths: [],
     screens_paths: [],
     popover: [],
-    move_fields: move.map((path) => ({ path, planned: false })),
-    resize_fields: resize.map((path) => ({ path, planned: false })),
+    move_fields: move.map((path) => ({ path })),
+    resize_fields: resize.map((path) => ({ path })),
     geometry: "",
   };
 }
@@ -57,6 +57,22 @@ describe("gesture → theme patches", () => {
       { path: "title.decorations[0].position.x", value: 20 },
       { path: "title.decorations[0].position.y", value: 30 },
     ]);
+  });
+
+  it("moves and nudges title logo/text/subtitle and save grid via *_positioning fields", () => {
+    for (const path of [
+      "title.logo_positioning",
+      "title.title_positioning",
+      "title.subtitle_positioning",
+      "save_slots.grid_positioning",
+    ]) {
+      const item = element("title.logo", [path]);
+      const moved = movePatch(item, { x: 300, y: 120, w: 200, h: 100 }, layout);
+      expect(moved?.[0].path).toBe(path);
+      expect(moved?.[0].value).toMatchObject({ anchor: expect.any(String), offset: { x: expect.any(Number), y: expect.any(Number) } });
+      const nudged = nudgePatch(item, { x: 0, y: 0, w: 100, h: 40 }, "ArrowRight", false, layout, DEFAULT_THEME);
+      expect(nudged?.[0].path).toBe(path);
+    }
   });
 
   it("does nothing for elements without move fields", () => {
