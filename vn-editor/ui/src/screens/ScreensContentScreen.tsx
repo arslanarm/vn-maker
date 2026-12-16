@@ -363,27 +363,22 @@ export function ScreensContentScreen() {
     const selectionAtRequest = useEditor.getState().visualSelectedId;
     const activeAtRequest = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => {
-      // A preview selection or a form field focused after the request wins over
-      // the stale focus target (e.g. the palette inserted an item, then the
-      // user picked another section/field before this frame ran).
+      // A preview selection or a user focus made after the request wins over
+      // the pending focus target (e.g. the palette inserted an item, then the
+      // user picked another preview section or form field before this frame).
       const active = document.activeElement as HTMLElement | null;
       const activeField =
         active?.closest<HTMLElement>("[data-screens-field]")?.dataset.screensField ?? null;
+      const focusedOtherField = activeField !== null && activeField !== base && activeField !== requested;
+      const focusMovedInsideForm =
+        active !== null &&
+        active !== document.body &&
+        active !== activeAtRequest &&
+        active.closest(".screens-content") !== null;
       if (
         useEditor.getState().visualSelectedId !== selectionAtRequest ||
-        (activeField !== null && activeField !== base && activeField !== requested)
-      ) {
-        clearRequested();
-        return;
-      }
-      // A user focus made after the request (e.g. clicking another form field
-      // right after palette insertion) also wins; never steal it.
-      const activeNow = document.activeElement as HTMLElement | null;
-      if (
-        activeNow &&
-        activeNow !== activeAtRequest &&
-        activeNow !== document.body &&
-        activeNow.closest(".screens-content")
+        focusedOtherField ||
+        focusMovedInsideForm
       ) {
         clearRequested();
         return;
