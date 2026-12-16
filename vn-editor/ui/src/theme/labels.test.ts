@@ -148,6 +148,7 @@ describe("Design theme field labels", () => {
       "design.achievementCardImage",
       "design.achievementThumbFrame",
       "theme.section.divider",
+      "theme.section.adv",
     ] as const) {
       setCurrentLocale("en");
       const english = t(key);
@@ -161,6 +162,9 @@ describe("Design theme field labels", () => {
     setCurrentLocale("en");
     expect(t("design.hintButtonImage")).toBe("Hint button image");
     expect(t("design.hotspotVisitedMark")).toBe("Visited hotspot mark");
+    expect(t("theme.section.adv")).toBe("ADV mode");
+    setCurrentLocale("ru");
+    expect(t("theme.section.adv")).toBe("Режим ADV");
   });
 
   it("uses the agreed Russian wording for optional blocks and Extras", () => {
