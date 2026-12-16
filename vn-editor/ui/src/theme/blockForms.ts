@@ -158,3 +158,29 @@ function setIn(value: any, path: string, next: any): any {
   current[keys[keys.length - 1]] = next;
   return copy;
 }
+
+
+export const DECORATION_ANCHORS = [
+  "top_left", "top_center", "top_right",
+  "center_left", "center", "center_right",
+  "bottom_left", "bottom_center", "bottom_right",
+] as const;
+
+const IMAGE_KEYS = new Set([
+  "image", "logo", "icon", "knob_image", "track_image", "fill_image",
+  "knob_hover_image", "knob_active_image", "off_image", "on_image",
+  "knob_off_image", "knob_on_image", "hover_image",
+]);
+
+/** Explicit image-vs-colour classification (never by `background` suffix alone). */
+export function isImageThemePath(path: string): boolean {
+  if (path.startsWith("menus.background_images.")) return true;
+  if (path === "title.background" || path === "hotspots.tooltip.background") return true;
+  return IMAGE_KEYS.has(path.split(".").pop() ?? "");
+}
+
+export function isColorThemePath(path: string): boolean {
+  if (isImageThemePath(path)) return false;
+  const key = path.split(".").pop() ?? "";
+  return key === "color" || key.endsWith("_color") || key === "background";
+}

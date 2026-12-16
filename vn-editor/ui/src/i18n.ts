@@ -683,6 +683,10 @@ export const en = {
   "design.slice.scale": "Scale",
   "design.customize": "Customize",
   "design.resetState": "Reset {name}",
+  "design.anchor.top_center": "Top center",
+  "design.anchor.center_left": "Center left",
+  "design.anchor.center_right": "Center right",
+  "design.anchor.bottom_center": "Bottom center",
   "theme.title": "Theme",
   "theme.search": "Search theme settings",
   "theme.hint":
@@ -1830,6 +1834,10 @@ export const ru: Record<MessageKey, string> = {
   "design.slice.scale": "Масштаб",
   "design.customize": "Настроить",
   "design.resetState": "Сбросить {name}",
+  "design.anchor.top_center": "Сверху по центру",
+  "design.anchor.center_left": "По центру слева",
+  "design.anchor.center_right": "По центру справа",
+  "design.anchor.bottom_center": "Снизу по центру",
   "theme.title": "Тема",
   "theme.search": "Поиск настроек темы",
   "theme.hint":

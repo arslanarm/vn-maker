@@ -565,7 +565,8 @@
           "color": "#465a82",
           "width": 2.0
         },
-        "padding": 16.0
+        "padding": 16.0,
+        "image": null
       },
       "handle": {
         "label_key": "quick.menu",
@@ -1132,7 +1133,8 @@
     },
     "divider": {
       "width": 180.0,
-      "opacity": 1.0
+      "opacity": 1.0,
+      "image": null
     },
     "jukebox": {
       "transport_style": {

@@ -56,7 +56,10 @@ fn main() {
         Ok(text) => match theme::Theme::from_json(&text) {
             Ok(theme) => theme::validate(&theme, &index),
             Err(error) => {
-                println!("{}", serde_json::json!({"error": error.to_string()}));
+                println!(
+                    "{}",
+                    serde_json::to_string(&[theme::parse_error_issue(&error.to_string())]).unwrap()
+                );
                 return;
             }
         },

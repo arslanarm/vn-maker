@@ -36,7 +36,10 @@ pub fn validate_theme(theme_json: &str, assets: Vec<String>) -> String {
     }
     let theme = match theme::Theme::from_json(text) {
         Ok(theme) => theme,
-        Err(error) => return error_json(error),
+        Err(error) => {
+            return serde_json::to_string(&[theme::parse_error_issue(&error.to_string())])
+                .unwrap_or_else(|_| "[]".into())
+        }
     };
     let index = AssetIndex::from_paths(assets);
     match serde_json::to_string(&theme::validate(&theme, &index)) {
@@ -366,11 +369,16 @@ mod tests {
     }
 
     #[test]
-    fn theme_null_is_clean_and_bad_theme_is_an_error() {
+    fn theme_null_is_clean_and_bad_theme_is_an_issue() {
         assert_eq!(validate_theme("", vec![]), "[]");
         assert_eq!(validate_theme("null", vec![]), "[]");
-        let error: serde_json::Value = serde_json::from_str(&validate_theme("{", vec![])).unwrap();
-        assert!(error["error"].as_str().is_some());
+        let issues: serde_json::Value = serde_json::from_str(&validate_theme("{", vec![])).unwrap();
+        assert_eq!(issues.as_array().unwrap().len(), 1);
+        assert_eq!(issues[0]["kind"], "theme_value");
+        assert!(issues[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("could not be parsed"));
     }
     #[test]
     fn screens_validation_and_canonical_writer() {
@@ -447,5 +455,21 @@ mod tests {
             validate_rich_text("{font=reader}x{/font}", false, vec!["reader".into()]),
             "[]"
         );
+    }
+
+    #[test]
+    fn validate_theme_reports_parse_errors_as_issues() {
+        let issues: serde_json::Value = serde_json::from_str(&validate_theme(
+            r#"{"theme_version":3,"extras":{"tabs":{"orientation":"left"}}}"#,
+            vec![],
+        ))
+        .unwrap();
+        let list = issues.as_array().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["kind"], "theme_value");
+        assert!(list[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unknown variant"));
     }
 }

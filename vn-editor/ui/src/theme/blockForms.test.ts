@@ -14,6 +14,9 @@ import {
   BUTTON_STYLE_ROOTS,
 } from "./blockForms";
 import { DEFAULT_THEME } from "./defaults";
+import anchors from "./decoration-anchors.json";
+import { DECORATION_ANCHORS, isColorThemePath, isImageThemePath } from "./blockForms";
+import { flattenTheme } from "./groups";
 
 describe("design block form mappings", () => {
   it("adds, reorders and removes decorations without mutating input", () => {
@@ -64,4 +67,20 @@ describe("design block form mappings", () => {
     const cleared = clearOptionalStyle(withHover, "hotspots.hint_button", "hover");
     expect(cleared.hotspots.hint_button.hover).toBeUndefined();
   });
+});
+
+it("decoration anchor list matches the core fixture", () => {
+  expect([...DECORATION_ANCHORS]).toEqual(anchors);
+});
+it("drawer frame background is a colour and image fields are explicit", () => {
+  const paths = flattenTheme(DEFAULT_THEME);
+  expect(isColorThemePath("quick_bar.drawer.frame.background")).toBe(true);
+  expect(isImageThemePath("quick_bar.drawer.frame.background")).toBe(false);
+  expect(isImageThemePath("quick_bar.drawer.frame.image")).toBe(true);
+  expect(isImageThemePath("title.background")).toBe(true);
+  expect(isImageThemePath("extras.divider.image")).toBe(true);
+  for (const path of paths) {
+    expect(isColorThemePath(path) && isImageThemePath(path)).toBe(false);
+  }
+  for (const color of paths.filter(isColorThemePath)) expect(isImageThemePath(color)).toBe(false);
 });

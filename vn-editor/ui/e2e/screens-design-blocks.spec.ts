@@ -33,6 +33,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await expect(frame).toHaveAttribute("src", /screen=game/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
+  await deco.locator('select').first().selectOption("center_left");
   await deco.locator('input[placeholder="assets/images/..."]').fill("assets/images/missing-deco.png");
   await page.evaluate(async () => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { validateNow: () => Promise<void> } } }).__VN_EDITOR_STORE__;
@@ -58,6 +59,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   });
   expect(saved.title.button.disabled.color).toBe("#ff00aa");
   expect(saved.title.decorations?.length).toBeGreaterThanOrEqual(1);
+  expect(saved.title.decorations[0].anchor).toBe("center_left");
   expect(saved.dialogue.mode).toBe("adv");
   expect(saved.quick_bar.mode).toBe("drawer");
 

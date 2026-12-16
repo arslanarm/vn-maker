@@ -1,0 +1,18 @@
+{
+  "id": "silent_b",
+  "title": "silent_b",
+  "graph_pos": {
+    "x": 960.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "jump",
+      "id": "jump_silent_b",
+      "to": "silent_a"
+    }
+  ],
+  "exit": {
+    "type": "end"
+  }
+}
