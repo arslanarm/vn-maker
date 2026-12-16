@@ -230,12 +230,20 @@ fn parse_theme_input(theme_json: &str) -> Result<theme::Theme, String> {
 }
 
 /// Parse and validate a `.vnstyle.json` style preset; returns canonical style
-/// JSON or `{"error": "..."}`.
+/// JSON or `{"error": "...", "code": "too_large"|"forbidden_key"|"parse"}`.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn parse_style(style_json: &str) -> String {
     match vn_core::style::StylePreset::from_json(style_json) {
         Ok(preset) => preset.to_json().unwrap_or_else(error_json),
-        Err(error) => error_json(error),
+        Err(error) => {
+            let code = match error {
+                vn_core::FormatError::StyleTooLarge { .. } => "too_large",
+                vn_core::FormatError::StyleForbiddenKey { .. } => "forbidden_key",
+                _ => "parse",
+            };
+            serde_json::to_string(&json!({ "error": error.to_string(), "code": code }))
+                .unwrap_or_else(|_| error_json(error))
+        }
     }
 }
 
@@ -817,6 +825,12 @@ mod tests {
         ))
         .unwrap();
         assert!(bad["error"].as_str().is_some());
+        assert_eq!(bad["code"], "parse");
+        let forbidden: serde_json::Value = serde_json::from_str(&parse_style(
+            r#"{"style_version":1,"id":"a","name":"A","license":"MIT","theme":{"screen":{"base_width":1920}}}"#,
+        ))
+        .unwrap();
+        assert_eq!(forbidden["code"], "forbidden_key");
         let bad_merge: serde_json::Value =
             serde_json::from_str(&merge_style(preset, "{", vec![])).unwrap();
         assert!(bad_merge["error"].as_str().is_some());
