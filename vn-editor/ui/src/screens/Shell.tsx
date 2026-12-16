@@ -36,6 +36,7 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
 export function Shell() {
   useI18n();
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
+  const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
     tab,
@@ -123,8 +124,8 @@ export function Shell() {
       event.preventDefault();
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
+      setPendingDrop(files);
       setTab("assets");
-      window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
@@ -141,6 +142,14 @@ export function Shell() {
   const [fallbackScreen, setFallbackScreen] = useState<PreviewScreenId>("title");
   const [fallbackState, setFallbackState] = useState<PreviewGameState>("normal");
   const fallbackTheme = useMemo(() => themeForEditing(snapshot?.theme ?? null), [snapshot?.theme]);
+
+  useEffect(() => {
+    if (tab !== "assets" || !pendingDrop) return;
+    const files = pendingDrop;
+    setPendingDrop(null);
+    window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
+  }, [tab, pendingDrop]);
+
   const tutorialInfo = useEditor((state) => state.tutorialInfo);
   const tutorialPath = useEditor((state) => state.path);
   const tutorialPanelOpen = useEditor((state) => state.tutorialPanelOpen);

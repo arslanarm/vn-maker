@@ -12,7 +12,11 @@ import type { StepChoiceOption } from "./StepChoiceOption";
 /**
  * One presentation step. Tagged by `"type"`.
  */
-export type Step = { "type": "background", id: string, asset: string, transition?: Transition | null, } | { "type": "show", id: string, character: string, expression: string, position: "left" | "center" | "right" | { x: number }, transition?: Transition | null, move_transition?: Transition | null, expression_transition?: Transition | null, } | { "type": "hide", id: string, character: string, transition?: Transition | null, } | { "type": "line", id: string, speaker?: string | null, text: string, presentation?: LinePresentation, caption_style?: string | null, } | { "type": "music", id: string, 
+export type Step = { "type": "background", id: string, asset: string, transition?: Transition | null, } | { "type": "show", id: string, character: string, expression: string, position: "left" | "center" | "right" | { x: number; y?: number }, 
+/**
+ * Uniform size multiplier (1.0 = original 80% stage height).
+ */
+scale?: number, transition?: Transition | null, move_transition?: Transition | null, expression_transition?: Transition | null, } | { "type": "hide", id: string, character: string, transition?: Transition | null, } | { "type": "line", id: string, speaker?: string | null, text: string, presentation?: LinePresentation, caption_style?: string | null, } | { "type": "music", id: string, 
 /**
  * Canonical form always writes this key; `null` stops the music.
  */

@@ -57,23 +57,29 @@ fn story_at_choice(project: &Project) -> Story<'_> {
 }
 
 #[test]
-fn v3_save_fixture_round_trips_byte_identical() {
+fn v3_save_fixture_is_migrated_to_v4_and_round_trips() {
     let text = include_str!("fixtures/save-v3.json");
     let slot = SaveSlot::from_json(text).unwrap();
-    assert_eq!(slot.format_version, 3);
-    assert_eq!(slot.to_json().unwrap(), text);
+    assert_eq!(slot.format_version, 4);
+    let canonical = slot.to_json().unwrap();
+    assert!(canonical.starts_with("{\n  \"format_version\": 4,"));
+    assert_eq!(SaveSlot::from_json(&canonical).unwrap(), slot);
 
-    // The fixture also loads against the current demo project with its sprites
-    // and draw order intact.
+    // The migrated fixture also loads against the current demo project with
+    // its sprites, placement, scale and draw order intact.
     let project = demo_project();
     let resumed = Story::from_save(&project, &slot).unwrap();
-    let ids: Vec<&str> = resumed
+    let sprites: Vec<_> = resumed
         .visual()
         .sprites_in_draw_order()
         .into_iter()
-        .map(|(id, _)| id)
         .collect();
+    let ids: Vec<&str> = sprites.iter().map(|(id, _)| *id).collect();
     assert_eq!(ids, ["mira", "anna"]);
+    for (_, sprite) in sprites {
+        assert_eq!(sprite.scale, 1.0);
+        assert!(matches!(sprite.position, vn_core::Position::Free { .. }));
+    }
 }
 
 #[test]
@@ -211,16 +217,16 @@ fn newer_versions_are_refused() {
         Story::from_save(&project, &slot).unwrap_err(),
         SaveError::UnsupportedVersion {
             found: 99,
-            supported: 3
+            supported: 4
         }
     );
 
-    let json = r#"{"format_version":4,"story_state":{},"timestamp":0}"#;
+    let json = r#"{"format_version":5,"story_state":{},"timestamp":0}"#;
     assert!(matches!(
         SaveSlot::from_json(json).unwrap_err(),
         SaveError::UnsupportedVersion {
-            found: 4,
-            supported: 3
+            found: 5,
+            supported: 4
         }
     ));
 }
@@ -242,8 +248,18 @@ fn v0_save_is_migrated() {
     let text = serde_json::to_string(&value).unwrap();
 
     let loaded = SaveSlot::from_json(&text).unwrap();
-    assert_eq!(loaded.format_version, 3);
-    assert_eq!(loaded.story_state, slot.story_state);
+    assert_eq!(loaded.format_version, 4);
+    // Placement is normalized to the v8 point form; everything else matches.
+    let slots_sprites = slot.story_state.visual.sprites_in_draw_order();
+    let loaded_sprites = loaded.story_state.visual.sprites_in_draw_order();
+    assert_eq!(slots_sprites.len(), loaded_sprites.len());
+    for ((id_a, a), (id_b, b)) in slots_sprites.iter().zip(loaded_sprites.iter()) {
+        assert_eq!(id_a, id_b);
+        assert_eq!(a.expression, b.expression);
+        assert_eq!(a.asset, b.asset);
+        assert_eq!(a.position.point(), b.position.point());
+        assert_eq!(a.scale, b.scale);
+    }
     assert_eq!(loaded.scene_title, "");
     assert_eq!(loaded.line_preview, None);
     assert_eq!(loaded.timestamp, 42);
@@ -675,4 +691,48 @@ fn persistent_v1_migrates_with_v2_defaults_and_achievements() {
     assert_eq!(bad.voice_volume, 0.0);
     assert_eq!(bad.text_scale, 1.5);
     assert_eq!(bad.player_font.as_deref(), Some("reader"));
+}
+
+#[test]
+fn v4_save_round_trips_character_position_y_and_scale() {
+    use vn_core::model::Position;
+    let mut project = demo_project();
+    let rooftop = project.scenes.get_mut("rooftop").unwrap();
+    let show = rooftop
+        .steps
+        .iter_mut()
+        .find(|step| matches!(step, vn_core::Step::Show { .. }))
+        .unwrap();
+    if let vn_core::Step::Show {
+        position, scale, ..
+    } = show
+    {
+        *position = Position::Point { x: 0.35, y: 0.55 };
+        *scale = 1.5;
+    }
+    let mut story = Story::new(&project).unwrap();
+    for _ in 0..20 {
+        match story.advance() {
+            vn_core::Event::Line { .. } => break,
+            vn_core::Event::End => panic!("no line"),
+            _ => {}
+        }
+    }
+    let slot = story.to_save(123);
+    assert_eq!(slot.format_version, vn_core::save::SAVE_FORMAT_VERSION);
+    let json = slot.to_json().unwrap();
+    assert!(json.contains("\"x\": 0.35"), "{json}");
+    assert!(json.contains("\"y\": 0.55"), "{json}");
+    assert!(json.contains("\"scale\": 1.5"), "{json}");
+    let loaded = SaveSlot::from_json(&json).unwrap();
+    assert_eq!(loaded, slot);
+    let resumed = Story::from_save(&project, &loaded).unwrap();
+    let (_, sprite) = resumed
+        .visual()
+        .sprites_in_draw_order()
+        .into_iter()
+        .find(|(id, _)| *id == "anna")
+        .unwrap();
+    assert_eq!(sprite.position, Position::Point { x: 0.35, y: 0.55 });
+    assert_eq!(sprite.scale, 1.5);
 }

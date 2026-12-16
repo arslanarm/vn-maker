@@ -98,6 +98,12 @@ if "player_fonts_version" not in template:
 if int(template["player_fonts_version"]) != 1:
     print(f"template.json declares player fonts v{template['player_fonts_version']}, expected 1")
     sys.exit(1)
+if "character_placement_version" not in template:
+    print("template.json has no character_placement_version")
+    sys.exit(1)
+if int(template["character_placement_version"]) != 1:
+    print(f"template.json declares character placement v{template['character_placement_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

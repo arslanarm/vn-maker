@@ -57,6 +57,8 @@ import {
   paginationEstimate,
   positionMode,
   positionX,
+  positionY,
+  showStepWith,
   reorderItems,
   sceneIssueCount,
   sceneReferences,
@@ -1233,6 +1235,8 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
       );
     case "show": {
       const character = project.characters[step.character];
+      const updateShow = (patch: Partial<Extract<Step, { type: "show" }>>) =>
+        update(showStepWith(step, patch) as Partial<Step>);
       return (
         <div className="form">
           <CharacterField
@@ -1241,14 +1245,14 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
             characters={characters}
             onChange={(value) => {
               const expressions = Object.keys(project.characters[value]?.expressions ?? {});
-              update({ character: value, expression: expressions[0] ?? "neutral" });
+              updateShow({ character: value, expression: expressions[0] ?? "neutral" });
             }}
           />
           <ExpressionField
             field="expression"
             character={character}
             value={step.expression}
-            onChange={(expression) => update({ expression })}
+            onChange={(expression) => updateShow({ expression })}
           />
           <label>
             {t("scene.position")}
@@ -1257,11 +1261,11 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
               value={positionMode(step.position)}
               onChange={(event) => {
                 const value = event.target.value;
-                update({
+                updateShow({
                   position:
                     value === "left" || value === "center" || value === "right"
                       ? value
-                      : customPosition(positionX(step.position)),
+                      : customPosition(positionX(step.position), positionY(step.position)),
                 });
               }}
             >
@@ -1281,7 +1285,12 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
                 step={0.01}
                 value={positionX(step.position)}
                 onChange={(event) =>
-                  update({ position: customPosition(Number(event.target.value)) })
+                  updateShow({
+                    position: customPosition(
+                      Number(event.target.value),
+                      positionY(step.position),
+                    ),
+                  })
                 }
               />
               <input
@@ -1292,30 +1301,72 @@ function StepForm({ project, scene, step, assets, theme, onChange }: StepFormPro
                 step={0.01}
                 value={positionX(step.position)}
                 onChange={(event) =>
-                  update({ position: customPosition(Number(event.target.value)) })
+                  updateShow({
+                    position: customPosition(
+                      Number(event.target.value),
+                      positionY(step.position),
+                    ),
+                  })
                 }
               />
             </div>
           )}
+          <div className="condition-row">
+            <label className="theme-axis">
+              <span>{t("scene.positionY")}</span>
+              <input
+                aria-label={t("scene.positionY")}
+                type="number"
+                min={0}
+                max={3}
+                step={0.01}
+                value={positionY(step.position)}
+                onChange={(event) =>
+                  updateShow({
+                    position: {
+                      x: positionX(step.position),
+                      y: Math.min(3, Math.max(0, Number(event.target.value) || 0)),
+                    },
+                  })
+                }
+              />
+            </label>
+            <label className="theme-axis">
+              <span>{t("scene.scale")}</span>
+              <input
+                aria-label={t("scene.scale")}
+                type="number"
+                min={0.1}
+                max={4}
+                step={0.05}
+                value={Number(step.scale ?? 1)}
+                onChange={(event) =>
+                  updateShow({
+                    scale: Math.min(4, Math.max(0.1, Number(event.target.value) || 1)),
+                  })
+                }
+              />
+            </label>
+          </div>
           <TransitionPatchEditor
             value={(step as { transition?: import("../scene/transitions").TransitionPatch | null }).transition ?? null}
             inherited={inheritedShow}
             context="show"
-            onChange={(transition) => update({ transition } as Partial<Step>)}
+            onChange={(transition) => updateShow({ transition } as Partial<Extract<Step, { type: "show" }>>)}
             mode="compact"
           />
           <TransitionPatchEditor
             value={(step as { move_transition?: import("../scene/transitions").TransitionPatch | null }).move_transition ?? null}
             inherited={inheritedMove}
             context="move"
-            onChange={(move_transition) => update({ move_transition } as Partial<Step>)}
+            onChange={(move_transition) => updateShow({ move_transition } as Partial<Extract<Step, { type: "show" }>>)}
             mode="compact"
           />
           <TransitionPatchEditor
             value={(step as { expression_transition?: import("../scene/transitions").TransitionPatch | null }).expression_transition ?? null}
             inherited={inheritedExpression}
             context="expression"
-            onChange={(expression_transition) => update({ expression_transition } as Partial<Step>)}
+            onChange={(expression_transition) => updateShow({ expression_transition } as Partial<Extract<Step, { type: "show" }>>)}
             mode="compact"
           />
         </div>

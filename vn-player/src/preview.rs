@@ -164,6 +164,28 @@ pub fn emit_visual_result(payload: &str) {
     }
 }
 
+/// Pop one queued live patch JSON from `vn_preview.js` (wasm only).
+pub fn take_live_patch() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_live_len() };
+        if len <= 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_live_read(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return None;
+        }
+        buf.truncate(written as usize);
+        Some(String::from_utf8_lossy(&buf).into_owned())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
 /// Push one state-probe payload to the web page (no-op natively / when the
 /// page did not opt in; the JS bridge also guards on `?debug_state=1`).
 pub fn emit_debug_state(payload: &str) {
@@ -706,6 +728,8 @@ mod ffi {
         pub fn vn_preview_visual_len() -> i32;
         pub fn vn_preview_visual_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_visual_result(payload_ptr: *const u8, payload_len: u32);
+        pub fn vn_preview_live_len() -> i32;
+        pub fn vn_preview_live_read(out_ptr: *mut u8, out_cap: u32) -> i32;
     }
 }
 
