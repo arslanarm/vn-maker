@@ -411,7 +411,7 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => EditorSlice } }).__VN_EDITOR_STORE__;
     await store.getState().flushRecovery();
   });
-  await expect(page.locator('.notice[role="status"]')).toContainText("Не удалось записать файл восстановления");
+  await expect(page.locator('.notice[role="status"]')).toContainText("Автосохранение не смогло записать резервную копию");
   await page.evaluate(() => {
     const original = (window as unknown as { __origSetItem: typeof Storage.prototype.setItem }).__origSetItem;
     Storage.prototype.setItem = original;
@@ -437,6 +437,6 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => EditorSlice } }).__VN_EDITOR_STORE__;
     await store.getState().flushRecovery();
   });
-  await expect(page.locator('.notice[role="status"]')).toContainText("слишком велики для файла восстановления");
+  await expect(page.locator('.notice[role="status"]')).toContainText("проект слишком большой");
   expect(await page.evaluate(() => localStorage.getItem("vn-editor-recovery:demo"))).toBeNull();
 });

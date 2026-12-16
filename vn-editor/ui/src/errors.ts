@@ -1,4 +1,5 @@
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
+import { hasErrorMessage, presentError, type AppError, type PresentedError } from "./problems/present";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -8,8 +9,54 @@ function plainObject(value: unknown): Record<string, unknown> | null {
   return isRecord(value) && !Array.isArray(value) ? value : null;
 }
 
-/// Tauri commands reject with `CommandError { code, message }`, not an Error.
+function structuredAppError(error: unknown): AppError | null {
+  const record = plainObject(error);
+  if (!record) return null;
+  const code = typeof record.code === "string" ? record.code.trim() : "";
+  // Only codes in the P2 catalog go through the presenter. Legacy/unknown
+  // CommandError codes (export/template/preview P4 paths) keep their own
+  // backend message until they get a catalog entry.
+  if (!code || !hasErrorMessage(code)) return null;
+  const params: Record<string, string> = {};
+  const rawParams = plainObject(record.params);
+  if (rawParams) {
+    for (const [key, value] of Object.entries(rawParams)) {
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        params[key] = String(value);
+      }
+    }
+  }
+  const target =
+    plainObject(record.target) && typeof (record.target as { kind?: unknown }).kind === "string"
+      ? (record.target as unknown as AppError["target"])
+      : undefined;
+  const app: AppError = {
+    code,
+    message: typeof record.message === "string" ? record.message : undefined,
+    ...(Object.keys(params).length ? { params } : {}),
+    ...(target ? { target } : {}),
+    ...(typeof record.details === "string" ? { details: record.details } : {}),
+    ...(typeof record.raw === "string" ? { raw: record.raw } : {}),
+    ...(typeof record.path === "string" ? { path: record.path } : {}),
+    ...(typeof record.line === "number" ? { line: record.line } : {}),
+    ...(typeof record.column === "number" ? { column: record.column } : {}),
+    ...(record.severity === "warning" ? { severity: "warning" as const } : {}),
+  };
+  return app;
+}
+
+/// Structured Tauri `CommandError` / host errors presented in the current locale.
+export function errorPresentation(error: unknown): PresentedError | null {
+  const app = structuredAppError(error);
+  return app ? presentError(app, getLocale()) : null;
+}
+
+/// Tauri commands reject with `CommandError { code, message, params, target, details }`,
+/// not an Error. Structured codes render through the shared presenter; plain
+/// strings/Errors (already localized call-site input) stay as-is.
 export function errorMessage(error: unknown): string {
+  const presented = errorPresentation(error);
+  if (presented) return presented.message;
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
   const record = plainObject(error);

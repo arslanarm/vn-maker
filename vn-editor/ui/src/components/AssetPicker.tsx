@@ -262,7 +262,9 @@ export function AssetPicker({
       const report = await useEditor.getState().api.assetsImport({ kind, sources });
       invalidateAllPreviews();
       window.dispatchEvent(new Event("vn-assets-changed"));
-      if (report.errors.length > 0) setError(report.errors.join(" "));
+      if (report.errors.length > 0) {
+        setError(report.errors.map((item) => errorMessage(item)).join(" "));
+      }
       const current = useEditor.getState().snapshot;
       if (current) {
         const nextAssets = await useEditor.getState().api.assetsList();

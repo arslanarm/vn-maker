@@ -8,6 +8,7 @@ use serde::Serialize;
 use vn_core::error::FormatError;
 use vn_core::style::{StylePreset, MAX_STYLE_BYTES};
 use vn_core::validate::{AssetIndex, Issue};
+use vn_core::{AppError, FixTarget};
 
 pub const MAX_STYLE_IMPORT_BYTES: usize = 1024 * 1024;
 pub const STYLE_FILE_FILTER: &[&str] = &["vnstyle.json"];
@@ -20,6 +21,22 @@ pub enum StyleHostError {
     ForbiddenKey(String),
     Exists(String),
     Io(String),
+}
+
+impl StyleHostError {
+    pub fn to_app_error(&self) -> AppError {
+        let raw = self.message().to_string();
+        let code = match self {
+            StyleHostError::TooLarge(_) => "style.too_large",
+            StyleHostError::Parse(_) => "style.parse",
+            StyleHostError::ForbiddenKey(_) => "style.forbidden_key",
+            StyleHostError::Exists(_) => "style.exists",
+            StyleHostError::Io(_) => "style.io",
+        };
+        AppError::new(code, raw.clone())
+            .with_target(FixTarget::none("global"))
+            .with_details(raw)
+    }
 }
 
 impl StyleHostError {
@@ -384,5 +401,27 @@ mod tests {
         assert_eq!(result.preset.id, "my_style");
         assert!(result.issues.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn style_host_errors_map_to_style_codes() {
+        let cases = [
+            (StyleHostError::TooLarge("big".into()), "style.too_large"),
+            (StyleHostError::Parse("bad".into()), "style.parse"),
+            (
+                StyleHostError::ForbiddenKey("key".into()),
+                "style.forbidden_key",
+            ),
+            (StyleHostError::Exists("name".into()), "style.exists"),
+            (StyleHostError::Io("disk".into()), "style.io"),
+        ];
+        for (error, code) in cases {
+            let app = error.to_app_error();
+            assert_eq!(app.code, code);
+            assert!(matches!(
+                app.target.as_deref(),
+                Some(FixTarget::None { .. })
+            ));
+            assert!(!app.details.unwrap_or_default().is_empty());
+        }
     }
 }

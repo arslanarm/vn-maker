@@ -13,33 +13,77 @@ import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
 import { t, tp, type MessageKey } from "../i18n";
+import { clampSpriteY, SPRITE_DEFAULT_Y, SPRITE_X_MAX, SPRITE_X_MIN } from "./spriteLimits";
 
 export type Value = boolean | number | string;
 export type StepType = Step["type"];
 export type ShowPosition = Extract<Step, { type: "show" }>["position"];
 export type PositionMode = "left" | "center" | "right" | "custom";
 
+const PRESET_X = { left: 0.18, center: 0.5, right: 0.82 } as const;
+
+export function positionPoint(position: ShowPosition): { x: number; y: number } {
+  if (typeof position === "string") return { x: PRESET_X[position], y: SPRITE_DEFAULT_Y };
+  return { x: position.x, y: position.y ?? SPRITE_DEFAULT_Y };
+}
+
 export function positionMode(position: ShowPosition): PositionMode {
-  return typeof position === "string" ? position : "custom";
+  if (typeof position === "string") return position;
+  // A custom y on a preset x still reads as that preset in the form; only an
+  // x that is not one of the three preset columns is Custom.
+  if (position.y !== undefined && position.y !== SPRITE_DEFAULT_Y) {
+    if (position.x === PRESET_X.left) return "left";
+    if (position.x === PRESET_X.center) return "center";
+    if (position.x === PRESET_X.right) return "right";
+  }
+  return "custom";
 }
 
 export function positionX(position: ShowPosition): number {
-  return typeof position === "string" ? 0.5 : position.x;
+  return positionPoint(position).x;
 }
 
-const DEFAULT_SPRITE_Y = 0.92;
-
 export function positionY(position: ShowPosition): number {
-  return typeof position === "string" ? DEFAULT_SPRITE_Y : position.y ?? DEFAULT_SPRITE_Y;
+  return positionPoint(position).y;
 }
 
 /// Legacy custom-x helper. Keeps an existing explicit `y` (clamped to the v8
 /// range) so moving x in the form never loses vertical placement; a new y is
 /// clamped to 0..3. `customPosition(x)` without y still returns `{ x }`.
 export function customPosition(x: number, y?: number): { x: number; y?: number } {
-  const out: { x: number; y?: number } = { x: Math.min(1, Math.max(0, x)) };
-  if (y !== undefined) out.y = Math.min(3, Math.max(0, y));
+  const out: { x: number; y?: number } = {
+    x: Math.min(SPRITE_X_MAX, Math.max(SPRITE_X_MIN, x)),
+  };
+  if (y !== undefined && y !== SPRITE_DEFAULT_Y) out.y = clampSpriteY(y);
   return out;
+}
+
+/// Changing the preset keeps the artist's vertical position; the default y is
+/// omitted so the core canonical preset stays a plain string.
+export function showPositionForPreset(
+  preset: "left" | "center" | "right",
+  y: number,
+): ShowPosition {
+  const clamped = clampSpriteY(y);
+  return clamped === SPRITE_DEFAULT_Y ? preset : { x: PRESET_X[preset], y: clamped };
+}
+
+/// Patch only `position.y` in the v8 sense: presets and `{x}` keep their x and
+/// their string/short form when y is the default 0.92; a custom y becomes a
+/// point with the same x, and a default y drops an explicit y back to `{x}`.
+export function withShowPositionY(position: ShowPosition, rawY: number): ShowPosition {
+  const y = clampSpriteY(rawY);
+  if (typeof position === "string") {
+    return y === SPRITE_DEFAULT_Y ? position : { x: PRESET_X[position], y };
+  }
+  if (y === SPRITE_DEFAULT_Y) {
+    if (position.y === undefined) return position;
+    if (position.x === PRESET_X.left) return "left";
+    if (position.x === PRESET_X.center) return "center";
+    if (position.x === PRESET_X.right) return "right";
+    return { x: position.x };
+  }
+  return { x: position.x, y };
 }
 
 /// Patch a show step while keeping every unrelated field (notably `position.y`

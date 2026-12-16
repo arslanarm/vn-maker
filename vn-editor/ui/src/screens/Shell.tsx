@@ -50,6 +50,7 @@ export function Shell() {
     saving,
     editingBlocked,
     error,
+    errorAction,
     errorProblems,
     errorPreviewSource,
     notice,
@@ -256,6 +257,7 @@ export function Shell() {
       {error ? (
         <div className="error" role="status">
           {errorText}
+          {errorAction && <span className="error-action"> — {errorAction}</span>}
           {errorProblems && (
             <>
               {" "}

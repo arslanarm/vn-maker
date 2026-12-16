@@ -358,9 +358,14 @@ export const en = {
   "assets.renameBlocked": "This file is still used — {count}. Change those places first, then rename it.",
   "assets.ref.characterExpression": "character “{character}”, expression “{expression}”",
   "assets.ref.characterTalk": "character “{character}”, talk “{expression}”",
-  "assets.ref.scene": "scene “{scene}”, step {step} ({type})",
+  "assets.ref.sceneStep": "step {step}",
   "assets.ref.theme": "theme setting “{path}”",
   "assets.ref.screens": "screen setting “{path}”",
+  "assets.ref.achievement": "Achievement {number}",
+  "assets.ref.track": "Music track {number}",
+  "assets.ref.splash": "Splash message {number}",
+  "assets.ref.helpSection": "Help section {number}",
+  "assets.ref.creditsPage": "Credits page {number}",
 
   "problems.title": "Problems",
   "problems.tab.all": "All",
@@ -460,8 +465,8 @@ export const en = {
   "scene.deleteStep": "Delete",
   "scene.background": "Background image",
   "scene.position": "Position",
-  "scene.positionY": "Vertical position (0..3)",
-  "scene.scale": "Scale (0.1..4)",
+  "scene.positionY": "Vertical position ({min}..{max})",
+  "scene.scale": "Size ({min}–{max}%)",
   "scene.left": "Left",
   "scene.center": "Center",
   "scene.right": "Right",
@@ -1768,9 +1773,14 @@ export const ru: Record<MessageKey, string> = {
   "assets.renameBlocked": "Файл ещё используется — {count}. Сначала измените эти места, потом переименуйте его.",
   "assets.ref.characterExpression": "персонаж «{character}», эмоция «{expression}»",
   "assets.ref.characterTalk": "персонаж «{character}», речь «{expression}»",
-  "assets.ref.scene": "сцена «{scene}», шаг {step} ({type})",
+  "assets.ref.sceneStep": "шаг {step}",
   "assets.ref.theme": "настройка темы «{path}»",
   "assets.ref.screens": "настройка экрана «{path}»",
+  "assets.ref.achievement": "Достижение {number}",
+  "assets.ref.track": "Музыкальная дорожка {number}",
+  "assets.ref.splash": "Сообщение заставки {number}",
+  "assets.ref.helpSection": "Раздел справки {number}",
+  "assets.ref.creditsPage": "Страница титров {number}",
 
   "problems.title": "Проблемы",
   "problems.tab.all": "Все",
@@ -1870,8 +1880,8 @@ export const ru: Record<MessageKey, string> = {
   "scene.deleteStep": "Удалить",
   "scene.background": "Фоновое изображение",
   "scene.position": "Позиция",
-  "scene.positionY": "Вертикальная позиция (0..3)",
-  "scene.scale": "Масштаб (0.1..4)",
+  "scene.positionY": "Вертикальная позиция ({min}..{max})",
+  "scene.scale": "Размер ({min}–{max}%)",
   "scene.left": "Слева",
   "scene.center": "По центру",
   "scene.right": "Справа",
@@ -2820,6 +2830,7 @@ export const ru: Record<MessageKey, string> = {
 };
 
 const enPlural = {
+  "plainErrors.frames": { one: "{count} frame", other: "{count} frames" },
   "problems.count": { one: "{count} problem", other: "{count} problems" },
   "export.errorCount": { one: "{count} error in Problems", other: "{count} errors in Problems" },
   "export.warningCount": {
@@ -2843,6 +2854,12 @@ const enPlural = {
 } as const;
 
 const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
+  "plainErrors.frames": {
+    one: "{count} кадр",
+    few: "{count} кадра",
+    many: "{count} кадров",
+    other: "{count} кадра",
+  },
   "problems.count": {
     one: "{count} проблема",
     few: "{count} проблемы",
@@ -2970,9 +2987,10 @@ export function tp(
   key: PluralKey,
   count: number,
   params?: Record<string, string | number>,
+  locale: Locale = currentLocale,
 ): string {
-  const form = new Intl.PluralRules(currentLocale).select(count);
-  const table = (currentLocale === "ru" ? ruPlural[key] : enPlural[key]) as Record<string, string>;
+  const form = new Intl.PluralRules(locale).select(count);
+  const table = (locale === "ru" ? ruPlural[key] : enPlural[key]) as Record<string, string>;
   const template = table[form] ?? table.other;
   return interpolate(template, { ...params, count });
 }

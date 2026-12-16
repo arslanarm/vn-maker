@@ -1,5 +1,6 @@
 import { errorMessage } from "../errors";
-import { t } from "../i18n";
+import { getLocale } from "../i18n";
+import { presentError } from "../problems/present";
 
 /// Host read cap for style files (the core parser additionally enforces the
 /// 256 KiB `.vnstyle.json` format cap).
@@ -67,51 +68,48 @@ export function styleErrorCode(error: unknown): string {
   if (typeof error === "object" && error !== null && !Array.isArray(error)) {
     const code = (error as Record<string, unknown>).code;
     if (
-      code === "cancelled" ||
-      code === "too_large" ||
-      code === "parse" ||
-      code === "forbidden_key" ||
-      code === "missing_asset" ||
-      code === "exists"
+      code === "style.cancelled" ||
+      code === "style.too_large" ||
+      code === "style.parse" ||
+      code === "style.forbidden_key" ||
+      code === "style.missing_asset" ||
+      code === "style.exists" ||
+      code === "style.io"
     ) {
       return code;
     }
+    if (code === "cancelled" || code === "too_large" || code === "parse" || code === "forbidden_key" || code === "missing_asset" || code === "exists") {
+      return `style.${code}`;
+    }
   }
-  if (styleMissingAssets(error).length > 0) return "missing_asset";
+  if (styleMissingAssets(error).length > 0) return "style.missing_asset";
   const text = textOf(error);
-  if (/larger than \d+ KiB|too large/i.test(text)) return "too_large";
-  if (/not a look field|not allowed in a style patch/i.test(text)) return "forbidden_key";
-  if (/missing asset|points at missing|theme_missing_asset/i.test(text)) return "missing_asset";
-  if (/^cancelled$|cancelled/i.test(text)) return "cancelled";
+  if (/larger than \d+ KiB|too large/i.test(text)) return "style.too_large";
+  if (/not a look field|not allowed in a style patch/i.test(text)) return "style.forbidden_key";
+  if (/missing asset|points at missing|theme_missing_asset/i.test(text)) return "style.missing_asset";
+  if (/^cancelled$|cancelled/i.test(text)) return "style.cancelled";
   if (typeof error === "object" && error !== null && !Array.isArray(error)) {
     const code = (error as Record<string, unknown>).code;
     if (typeof code === "string" && code) return code;
   }
-  if (/style|vnstyle|unknown field|invalid type|expected/i.test(text)) return "parse";
-  return "unknown";
+  if (/style|vnstyle|unknown field|invalid type|expected/i.test(text)) return "style.parse";
+  return "style.unknown";
 }
 
 export function styleErrorMessage(error: unknown): string {
-  switch (styleErrorCode(error)) {
-    case "cancelled":
-      return t("visual.styleCancelled");
-    case "too_large":
-      return t("visual.styleTooLarge");
-    case "forbidden_key":
-      return t("visual.styleForbiddenKey");
-    case "missing_asset": {
-      const assets = styleMissingAssets(error);
-      return t("visual.styleMissingAsset", {
-        list: assets.length > 0 ? assets.join(", ") : t("common.none"),
-      });
-    }
-    case "exists":
-      return t("visual.styleExists");
-    case "parse":
-      return t("visual.styleInvalid");
-    default:
-      return errorMessage(error);
+  const code = styleErrorCode(error);
+  if (
+    code === "style.cancelled" ||
+    code === "style.too_large" ||
+    code === "style.forbidden_key" ||
+    code === "style.missing_asset" ||
+    code === "style.exists" ||
+    code === "style.parse" ||
+    code === "style.io"
+  ) {
+    return presentError({ code }, getLocale()).message;
   }
+  return errorMessage(error);
 }
 
 export function localizeStyleError(error: unknown): LocalizedStyleError {

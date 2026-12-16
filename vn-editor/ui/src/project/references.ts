@@ -1,12 +1,20 @@
 import type { Project } from "../gen/Project";
+import type { Step } from "../gen/Step";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
-import { t } from "../i18n";
+import { getLocale, t } from "../i18n";
+import type { MessageKey } from "../i18n";
+import { settingFor } from "../theme/settingsCatalog";
+import { stepKindKey } from "../scene/model";
+import { groupForPath } from "../theme/groups";
+import { visualElementLabel } from "../visual/elementLabel";
+import type { VisualElementInfo } from "../visual/types";
 
 export interface ExpressionReference {
   scene: string;
+  title: string;
   step: number;
-  type: string;
+  type: Step["type"];
 }
 
 /** Scene steps that show this character with this expression. */
@@ -17,26 +25,62 @@ export function expressionReferences(
 ): ExpressionReference[] {
   const refs: ExpressionReference[] = [];
   for (const [sceneId, scene] of Object.entries(project.scenes)) {
+    const seen = new Set<string>();
+    const add = (index: number, type: Step["type"]) => {
+      const key = `${index}:${type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      refs.push({ scene: sceneId, title: scene.title, step: index + 1, type });
+    };
     scene.steps.forEach((step, index) => {
-      if (step.type === "show" && step.character === characterId && step.expression === expression) {
-        refs.push({ scene: sceneId, step: index + 1, type: "show" });
-      }
-      if (
-        step.type === "insert_show" &&
-        step.character === characterId &&
-        step.expression === expression
-      ) {
-        refs.push({ scene: sceneId, step: index + 1, type: "insert_show" });
-      }
+      const direct = expressionStepType(step, characterId, expression);
+      if (direct) add(index, direct);
+      collectNestedExpressionSteps(step, index, characterId, expression, add, new Set());
     });
   }
   return refs;
 }
 
+function expressionStepType(step: Step, characterId: string, expression: string): Step["type"] | null {
+  if (
+    (step.type === "show" || step.type === "insert_show") &&
+    step.character === characterId &&
+    step.expression === expression
+  ) {
+    return step.type;
+  }
+  return null;
+}
+
+function collectNestedExpressionSteps(
+  step: Step,
+  topIndex: number,
+  characterId: string,
+  expression: string,
+  add: (index: number, type: Step["type"]) => void,
+  visited: Set<unknown>,
+): void {
+  if (step.type !== "hotspots") return;
+  const hotspots = [
+    ...(step.hotspots ?? []),
+    ...(step.views ?? []).flatMap((view) => view.hotspots ?? []),
+  ];
+  for (const hotspot of hotspots) {
+    if (visited.has(hotspot)) continue;
+    visited.add(hotspot);
+    const then = hotspot.then as unknown as { examine?: { steps?: Step[] } } | null;
+    for (const nested of then?.examine?.steps ?? []) {
+      const type = expressionStepType(nested, characterId, expression);
+      if (type) add(topIndex, type);
+      collectNestedExpressionSteps(nested, topIndex, characterId, expression, add, visited);
+    }
+  }
+}
+
 export type AssetReference =
   | { kind: "character.expression"; character: string; expression: string }
   | { kind: "character.talk"; character: string; expression: string }
-  | { kind: "scene"; scene: string; step: number; type: string }
+  | { kind: "scene"; scene: string; title: string; step: number; type: Step["type"] }
   | { kind: "theme"; path: string }
   | { kind: "screens"; path: string };
 
@@ -80,7 +124,7 @@ export function assetReferences(
       const key = `${stepIndex}:${step.type}`;
       if (seen.has(key)) return;
       seen.add(key);
-      refs.push({ kind: "scene", scene: sceneId, step: stepIndex + 1, type: step.type });
+      refs.push({ kind: "scene", scene: sceneId, title: scene.title, step: stepIndex + 1, type: step.type });
     };
     const scenePaths: string[] = [];
     walkStrings(scene, "", asset, scenePaths);
@@ -112,6 +156,59 @@ export function assetReferences(
   return refs;
 }
 
+function screensContext(path: string): string | null {
+  const achievement = /^achievements\[(\d+)\]/.exec(path);
+  if (achievement) return t("assets.ref.achievement", { number: Number(achievement[1]) + 1 });
+  const track = /^jukebox\.tracks\[(\d+)\]/.exec(path);
+  if (track) return t("assets.ref.track", { number: Number(track[1]) + 1 });
+  const splash = /^splash\[(\d+)\]/.exec(path);
+  if (splash) return t("assets.ref.splash", { number: Number(splash[1]) + 1 });
+  const help = /^help\[(\d+)\]/.exec(path);
+  if (help) return t("assets.ref.helpSection", { number: Number(help[1]) + 1 });
+  const credits = /^credits\[(\d+)\]/.exec(path);
+  if (credits) return t("assets.ref.creditsPage", { number: Number(credits[1]) + 1 });
+  return null;
+}
+
+function screensScreen(path: string): string | null {
+  if (/^(achievements|jukebox|credits|extras_order)(\.|\[|$)/.test(path)) return t("preview.screen.extras");
+  if (/^splash(\.|\[|$)/.test(path)) return t("preview.screen.splash");
+  if (/^help(\.|\[|$)/.test(path)) return t("preview.screen.help");
+  return null;
+}
+
+function readableSettingLabel(path: string, file: "theme" | "screens"): string | null {
+  const entry = settingFor(path, file);
+  if (!entry) return null;
+  const label = getLocale() === "ru" ? entry.label.ru : entry.label.en;
+  const owner = entry.owner
+    ? visualElementLabel({ id: entry.owner } as VisualElementInfo)
+    : null;
+  const group = file === "theme" ? groupForPath(entry.path) : null;
+  const screen =
+    file === "theme"
+      ? group
+        ? t(`theme.group.${group}` as MessageKey)
+        : null
+      : screensScreen(path);
+  const context = file === "screens" ? screensContext(path) : null;
+  return [screen, owner, context, label].filter(Boolean).join(" › ");
+}
+
+function lowerFirst(text: string): string {
+  return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
+
+export function formatSceneStep(title: string, sceneId: string, step: number, type: Step["type"]): string {
+  const sceneName = title.trim() || sceneId;
+  const stepName = lowerFirst(t(stepKindKey(type)));
+  return `${sceneName} › ${t("assets.ref.sceneStep", { step })}: ${stepName}`;
+}
+
+export function formatExpressionReference(ref: ExpressionReference): string {
+  return formatSceneStep(ref.title, ref.scene, ref.step, ref.type);
+}
+
 export function formatAssetReference(ref: AssetReference): string {
   switch (ref.kind) {
     case "character.expression":
@@ -119,10 +216,10 @@ export function formatAssetReference(ref: AssetReference): string {
     case "character.talk":
       return t("assets.ref.characterTalk", { character: ref.character, expression: ref.expression });
     case "scene":
-      return t("assets.ref.scene", { scene: ref.scene, step: ref.step, type: ref.type });
+      return formatSceneStep(ref.title, ref.scene, ref.step, ref.type);
     case "theme":
-      return t("assets.ref.theme", { path: ref.path });
+      return readableSettingLabel(ref.path, "theme") ?? t("assets.ref.theme", { path: ref.path });
     case "screens":
-      return t("assets.ref.screens", { path: ref.path });
+      return readableSettingLabel(ref.path, "screens") ?? t("assets.ref.screens", { path: ref.path });
   }
 }

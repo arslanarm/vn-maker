@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
-use vn_core::Project;
+use vn_core::{AppError, FixTarget, Project};
 
 pub const RECOVERY_VERSION: u32 = 1;
 pub const MAX_RECOVERY_BYTES: usize = 2 * 1024 * 1024;
@@ -73,6 +73,20 @@ pub enum RecoveryError {
     TooLarge,
     Invalid(String),
     Io(String),
+}
+
+impl RecoveryError {
+    pub fn to_app_error(&self) -> AppError {
+        let raw = self.to_string();
+        let code = match self {
+            RecoveryError::TooLarge => "recovery.too_large",
+            RecoveryError::Invalid(_) => "recovery.invalid",
+            RecoveryError::Io(_) => "recovery.write_failed",
+        };
+        AppError::new(code, &raw)
+            .with_target(FixTarget::none("global"))
+            .with_details(&raw)
+    }
 }
 
 impl std::fmt::Display for RecoveryError {
@@ -1089,5 +1103,22 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         prune_stale_recoveries(&data_dir, now_ms());
         assert!(!recovery_path(&data_dir, &root).exists());
+    }
+    #[test]
+    fn recovery_errors_map_to_stable_app_error_codes_and_none_targets() {
+        let cases = [
+            (RecoveryError::TooLarge, "recovery.too_large"),
+            (RecoveryError::Invalid("bad".into()), "recovery.invalid"),
+            (RecoveryError::Io("disk".into()), "recovery.write_failed"),
+        ];
+        for (error, code) in cases {
+            let app = error.to_app_error();
+            assert_eq!(app.code, code);
+            assert!(matches!(
+                app.target.as_deref(),
+                Some(FixTarget::None { .. })
+            ));
+            assert!(!app.details.unwrap_or_default().is_empty());
+        }
     }
 }

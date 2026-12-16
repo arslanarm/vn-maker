@@ -27,7 +27,7 @@ pub mod validate;
 pub mod visual_elements;
 
 pub use bundle::*;
-pub use error::{FormatError, Result};
+pub use error::{AppError, FormatError, Result};
 pub use files::{from_files, to_files};
 pub use issues::*;
 pub use model::*;

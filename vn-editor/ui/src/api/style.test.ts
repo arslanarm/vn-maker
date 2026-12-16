@@ -90,17 +90,17 @@ describe("mock style API", () => {
   it("maps save errors to localized codes", async () => {
     await expect(
       mockApi.styleSave(style({ strings: { menu: { new_game: "Start" } } })),
-    ).rejects.toMatchObject({ code: "forbidden_key" });
+    ).rejects.toMatchObject({ code: "style.forbidden_key" });
     await expect(
       mockApi.styleSave(style({ screen: { base_width: 1920 } })),
-    ).rejects.toMatchObject({ code: "forbidden_key" });
-    await expect(mockApi.styleSave("{not json")).rejects.toMatchObject({ code: "parse" });
+    ).rejects.toMatchObject({ code: "style.forbidden_key" });
+    await expect(mockApi.styleSave("{not json")).rejects.toMatchObject({ code: "style.parse" });
     await expect(mockApi.styleSave("x".repeat(1024 * 1024 + 1))).rejects.toMatchObject({
-      code: "too_large",
+      code: "style.too_large",
     });
     await expect(
       mockApi.styleSave(`${style({})}${" ".repeat(300 * 1024)}`),
-    ).rejects.toMatchObject({ code: "too_large" });
+    ).rejects.toMatchObject({ code: "style.too_large" });
   });
 
   it("imports through a file input using the real wasm validator", async () => {
@@ -118,9 +118,9 @@ describe("mock style API", () => {
       style({ dialogue: { box: { image: "assets/images/missing.png" } } }),
     );
     expect(result?.issues.some((issue) => issue.kind === "theme_missing_asset")).toBe(true);
-    expect(styleErrorMessage(result?.issues)).toContain("assets/images/missing.png");
+    expect(styleErrorMessage(result?.issues)).toContain("This style uses an image or sound");
     setCurrentLocale("ru");
-    expect(styleErrorMessage(result?.issues)).toContain("assets/images/missing.png");
+    expect(styleErrorMessage(result?.issues)).toContain("Этот стиль использует изображение или звук");
   });
 
   it("returns the six bundled presets with catalogue ids", async () => {
@@ -137,11 +137,11 @@ describe("mock style API", () => {
 
   it("has en and ru error strings for every failure kind", () => {
     const cases = [
-      { code: "cancelled" },
-      { code: "too_large" },
-      { code: "parse" },
-      { code: "forbidden_key" },
-      { code: "exists" },
+      { code: "style.cancelled" },
+      { code: "style.too_large" },
+      { code: "style.parse" },
+      { code: "style.forbidden_key" },
+      { code: "style.exists" },
       {
         issues: [
           {

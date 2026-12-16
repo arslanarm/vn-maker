@@ -791,6 +791,8 @@ fn migrate_save_3_to_4(value: Value) -> Result<Value, SaveError> {
                             "left" => (0.18, crate::model::DEFAULT_SPRITE_Y),
                             "center" => (0.5, crate::model::DEFAULT_SPRITE_Y),
                             "right" => (0.82, crate::model::DEFAULT_SPRITE_Y),
+                            // Unknown legacy preset names have no geometric
+                            // mapping; fall back explicitly to screen centre.
                             _ => (0.5, crate::model::DEFAULT_SPRITE_Y),
                         },
                         Some(Value::Object(position)) => {

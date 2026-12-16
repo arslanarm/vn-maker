@@ -3,7 +3,15 @@ import type { VisualElement } from "../gen/VisualElement";
 
 export type VisualElementInfo = VisualElement;
 import type { Rect, VisualLayout } from "./geometry";
-import { dragRectToDrawer, dragRectToFraction, dragRectToPlacement, nearestAnchor, resizeFieldValue } from "./geometry";
+import {
+  anchorFractions,
+  clampRect,
+  dragRectToDrawer,
+  dragRectToFraction,
+  dragRectToPlacement,
+  nearestAnchor,
+  resizeFieldValue,
+} from "./geometry";
 import { nudgeFraction, nudgePositioning } from "./nudge";
 import { DEFAULT_THEME, clone, defaultAt, getPath, setPath, type Theme } from "../theme/defaults";
 import type { Positioning } from "./geometry";
@@ -39,11 +47,24 @@ export function movePatch(element: VisualElementInfo, draftRect: Rect, layout: V
   }
   const anchorPath = paths.find((path) => path.endsWith(".anchor"));
   if (anchorPath) {
-    const out: ThemePatch[] = [{ path: anchorPath, value: placement.anchor }];
+    // Decorations specify the screen fraction where their matching anchor point
+    // sits (anchor + position fraction, same as the player geometry).
+    const anchor = placement.anchor;
+    const f = anchorFractions(anchor);
+    const rect = clampRect(draftRect, layout.area);
+    const point = {
+      x: rect.x + rect.w * f.x,
+      y: rect.y + rect.h * f.y,
+    };
+    const out: ThemePatch[] = [{ path: anchorPath, value: anchor }];
     const xPath = paths.find((path) => path.endsWith(".position.x"));
     const yPath = paths.find((path) => path.endsWith(".position.y"));
-    if (xPath) out.push({ path: xPath, value: placement.offset.x });
-    if (yPath) out.push({ path: yPath, value: placement.offset.y });
+    if (xPath) {
+      out.push({ path: xPath, value: round3((point.x - layout.area.x) / layout.area.w) });
+    }
+    if (yPath) {
+      out.push({ path: yPath, value: round3((point.y - layout.area.y) / layout.area.h) });
+    }
     return out;
   }
   const fraction = dragRectToFraction(draftRect, layout);
@@ -103,8 +124,8 @@ export function nudgePatch(
   const posX = paths.find((path) => path.endsWith(".position.x"));
   const posY = paths.find((path) => path.endsWith(".position.y"));
   if (anchorPath && posX && posY) {
-    const current = { x: Number(getPath(theme, posX) ?? 0), y: Number(getPath(theme, posY) ?? 0) };
-    const moved = nudgeOffsetPair(current, key, shiftKey);
+    const current = { x: Number(getPath(theme, posX) ?? 0.5), y: Number(getPath(theme, posY) ?? 0.5) };
+    const moved = nudgeFraction(current, key, shiftKey, layout);
     return [{ path: posX, value: moved.x }, { path: posY, value: moved.y }];
   }
   const fractionX = paths.find((path) => path.endsWith(".position.x") || path.endsWith(".button_position.x"));
@@ -123,25 +144,6 @@ export function nudgePatch(
   return null;
 }
 
-function nudgeOffsetPair(
-  current: { x: number; y: number },
-  key: string,
-  shiftKey: boolean,
-): { x: number; y: number } {
-  const step = shiftKey ? 10 : 1;
-  switch (key) {
-    case "ArrowLeft":
-      return { x: current.x - step, y: current.y };
-    case "ArrowRight":
-      return { x: current.x + step, y: current.y };
-    case "ArrowUp":
-      return { x: current.x, y: current.y - step };
-    case "ArrowDown":
-      return { x: current.x, y: current.y + step };
-    default:
-      return current;
-  }
-}
 
 /** Apply patches to a theme without mutating the original. */
 export function applyThemePatches(theme: Theme, patches: ThemePatch[]): Theme {
@@ -198,4 +200,8 @@ export function commitThemePatches(
   } finally {
     store.endHistoryGroup();
   }
+}
+
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
 }

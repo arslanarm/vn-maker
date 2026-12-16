@@ -52,7 +52,8 @@ test("A-20: renaming a used asset is blocked with a visible count and places", a
   await expect(warning).toBeVisible();
   await expect(warning).toContainText(/2 references/i);
   await expect(warning).toContainText(/rooftop/i);
-  await expect(warning).toContainText(/title\.background/);
+  await expect(warning).toContainText("Title screen › Background › Picture");
+  await expect(warning).not.toContainText("title.background");
   const assets = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.assets.map((asset: { path: string }) => asset.path) as string[];
@@ -145,5 +146,92 @@ test("ru: asset rename block and expression usage texts are translated", async (
   await card.getByRole("button", { name: "ОК", exact: true }).click();
   const warning = page.getByTestId("asset-rename-warning");
   await expect(warning).toContainText("Файл ещё используется — 2 ссылки");
-  await expect(warning).toContainText("настройка темы");
+  await expect(warning).toContainText("Титульный экран › Фон › Картинка");
+  await expect(warning).not.toContainText("title.background");
+});
+
+test("v8 Show step: Y and Size edit without rewriting x/Position and survive save → reopen", async ({ page }) => {
+  await openDemo(page);
+  const steps = page.locator(".steps li button.step");
+  await steps.nth(2).click(); // Rooftop: background, music, show
+  const y = page.getByLabel("Vertical position (0..3)", { exact: true });
+  const size = page.getByLabel("Size (10–400%)", { exact: true });
+  const position = page.locator('select[data-issue-field="position"]');
+  await expect(y).toBeVisible();
+  await expect(size).toBeVisible();
+  await expect(position).toHaveValue("center");
+  const yBox = await y.boundingBox();
+  const sizeBox = await size.boundingBox();
+  if (!yBox || !sizeBox) throw new Error("Show placement fields have no box");
+  expect(yBox.x + yBox.width).toBeLessThanOrEqual(sizeBox.x + 1);
+  await expect(y).toHaveValue("0.92");
+  await expect(size).toHaveValue("100");
+
+  await y.fill("1.25");
+  await size.fill("150");
+  await expect(position).toHaveValue("center");
+  const stepState = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.project.scenes.rooftop.steps[2];
+    });
+  expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
+  expect((await stepState()).scale).toBe(1.5);
+
+  // Returning y to the default keeps the preset, and the stored shape is "center".
+  await y.fill("0.92");
+  await expect(position).toHaveValue("center");
+  expect((await stepState()).position).toBe("center");
+  await y.fill("1.25");
+  await expect(position).toHaveValue("center");
+  expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await page.getByRole("button", { name: /Hallway/ }).click();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".steps li button.step").nth(2).click();
+  await expect(page.locator('select[data-issue-field="position"]')).toHaveValue("center");
+  await expect(page.getByLabel("Vertical position (0..3)", { exact: true })).toHaveValue("1.25");
+  await expect(page.getByLabel("Size (10–400%)", { exact: true })).toHaveValue("150");
+  expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
+  expect((await stepState()).scale).toBe(1.5);
+});
+
+test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core −0.5..1.5 range", async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((project: any) => {
+      const scene = project.scenes.rooftop;
+      const steps = scene.steps.map((step: any, index: number) =>
+        index === 2 ? { ...step, position: { x: 1.2 } } : step,
+      );
+      return { ...project, scenes: { ...project.scenes, rooftop: { ...scene, steps } } };
+    });
+  });
+  await page.locator(".steps li button.step").nth(2).click();
+  const position = page.locator('select[data-issue-field="position"]');
+  const slider = page.getByLabel("Custom position", { exact: true });
+  const value = page.getByLabel("Custom position value", { exact: true });
+  await expect(position).toHaveValue("custom");
+  await expect(slider).toHaveValue("1.2");
+  await expect(slider).toHaveAttribute("min", "-0.5");
+  await expect(slider).toHaveAttribute("max", "1.5");
+  await expect(value).toHaveValue("1.2");
+  await slider.fill("1.4");
+  await expect(value).toHaveValue("1.4");
+  const stepPosition = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.project.scenes.rooftop.steps[2].position;
+    });
+  expect((await stepPosition()).x).toBe(1.4);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await page.getByRole("button", { name: /Hallway/ }).click();
+  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".steps li button.step").nth(2).click();
+  await expect(page.getByLabel("Custom position", { exact: true })).toHaveValue("1.4");
+  expect((await stepPosition()).x).toBe(1.4);
 });
