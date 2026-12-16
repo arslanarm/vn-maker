@@ -78,10 +78,10 @@ export function App() {
         return;
       }
       unlistenStuck = stuck;
-      const error = await listen<{ message: string }>(
+      const error = await listen<Record<string, unknown>>(
         "preview://error",
         (event) => {
-          useEditor.getState().previewFailed(event.payload.message);
+          useEditor.getState().previewFailed(event.payload);
         },
       );
       if (disposed) {
@@ -90,10 +90,18 @@ export function App() {
         return;
       }
       unlistenError = error;
-      const warning = await listen<{ message: string }>(
+      const warning = await listen<{
+        message: string;
+        code?: string | null;
+        asset_path?: string | null;
+      }>(
         "preview://warning",
         (event) => {
-          useEditor.getState().previewWarning(event.payload.message);
+          useEditor.getState().previewWarning({
+            message: event.payload.message,
+            code: event.payload.code ?? undefined,
+            assetPath: event.payload.asset_path ?? undefined,
+          });
         },
       );
       if (disposed) {

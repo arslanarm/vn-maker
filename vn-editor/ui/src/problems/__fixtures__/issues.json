@@ -4412,5 +4412,33 @@
       "kind": "none",
       "reason": "global"
     }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_asset",
+    "reason": "runtime_image_failed",
+    "field": "runtime",
+    "message": "could not decode image `assets/images/bg.png`",
+    "params": {
+      "asset": "assets/images/bg.png"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/images/bg.png"
+    }
+  },
+  {
+    "severity": "warning",
+    "kind": "missing_asset",
+    "reason": "runtime_audio_missing",
+    "field": "runtime",
+    "message": "no OGG decoder for `assets/audio/theme.ogg`",
+    "params": {
+      "asset": "assets/audio/theme.ogg"
+    },
+    "target": {
+      "kind": "asset",
+      "assetPath": "assets/audio/theme.ogg"
+    }
   }
 ]

@@ -159,6 +159,7 @@ export interface TargetInfo {
   target: "linux" | "windows" | "web" | "macos";
   available: boolean;
   reason?: string;
+  problem?: AppError;
 }
 
 export interface FontStatus {

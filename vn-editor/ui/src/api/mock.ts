@@ -1260,6 +1260,18 @@ export const mockApi: EditorApi = {
   async exportProject(req, onProgress) {
     if (!snapshot) failApp("project.open_first", "Open or create a project first.", { target: noneTarget() });
     onProgress?.(t("progress.validating"));
+    const report = await validate(snapshot.project, snapshot.theme, snapshot.screens, snapshot.assets ?? []);
+    const errors = [...report.issues, ...report.theme_issues, ...report.screens_issues].filter(
+      (issue) => issue.severity === "error",
+    );
+    if (errors.length > 0) {
+      throw {
+        code: "export.validation",
+        params: { count: String(errors.length) },
+        target: errors[0].target,
+        raw: errors.map((issue) => issue.message).join("\n"),
+      };
+    }
     onProgress?.(t("progress.writingWeb"));
     return {
       target: req.target,
@@ -1302,6 +1314,14 @@ export const mockApi: EditorApi = {
         code: "validation",
         message: "preview validation failed",
         issues: errors,
+      };
+    }
+    if (!project?.scenes?.[req.scene]) {
+      throw {
+        code: "preview.start",
+        target: { kind: "project_field", field: "start_scene" },
+        raw: `unknown scene "${req.scene}"`,
+        message: `Cannot start preview: scene "${req.scene}" was not found in the project.`,
       };
     }
     const typedProject = project as unknown as { scenes?: Record<string, { steps?: Array<{ type?: string }>; exit?: { type?: string } }> };
@@ -1361,10 +1381,12 @@ export const mockApi: EditorApi = {
       }
     }
     if (!project || !project.scenes[req.start_scene]) {
-      fail(
-        "validation",
-        `Cannot start preview: scene "${req.start_scene}" was not found in the project.`,
-      );
+      throw {
+        code: "preview.start",
+        target: { kind: "project_field", field: "start_scene" },
+        raw: `unknown scene "${req.start_scene}"`,
+        message: `Cannot start preview: scene "${req.start_scene}" was not found in the project.`,
+      };
     }
     const scene = encodeURIComponent(req.start_scene);
     const step = req.start_step ? `&step=${encodeURIComponent(req.start_step)}` : "";

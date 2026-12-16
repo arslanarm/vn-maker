@@ -25,6 +25,7 @@ pub mod ingame;
 pub mod jukebox;
 #[cfg(feature = "runtime")]
 pub mod options;
+pub mod player_text;
 pub mod preview;
 pub mod preview_states;
 pub mod storage;

@@ -449,6 +449,12 @@ pub fn app_error_code_manifest() -> String {
     serde_json::to_string(&vn_core::issues::app_error_code_manifest()).unwrap_or_else(error_json)
 }
 
+/// Codes allowed to fall back to a `none` target when no concrete path exists.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn none_target_exceptions() -> String {
+    serde_json::to_string(vn_core::issues::NONE_TARGET_EXCEPTIONS).unwrap_or_else(error_json)
+}
+
 fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
     json!({
         "kind": resolved.kind,
@@ -811,12 +817,10 @@ mod tests {
         assert!(entries
             .iter()
             .all(|entry| entry["target_kind"].as_str().is_some()));
-        let none_codes: Vec<&str> = entries
-            .iter()
-            .filter(|entry| entry["kind"].is_string() && entry["target_kind"] == "none")
-            .filter_map(|entry| entry["code"].as_str())
-            .collect();
-        assert_eq!(none_codes, vec!["missing_asset.runtime_warning"]);
+        assert!(none_target_exceptions().contains("missing_asset.runtime_warning"));
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "missing_asset.runtime_warning" && entry["target_kind"] == "asset"
+        }));
         assert!(entries.iter().any(|entry| {
             entry["code"] == "format.parse"
                 && entry.get("kind").is_none()

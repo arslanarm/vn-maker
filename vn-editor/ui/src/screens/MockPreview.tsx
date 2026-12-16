@@ -28,12 +28,20 @@ export function MockPreview() {
       } else if (data.type === "vn-preview-ended") {
         markPreviewEnded();
       } else if (data.type === "vn-preview-error" && typeof data.message === "string") {
-        previewFailed(data.message);
+        previewFailed(
+          data.code
+            ? { code: data.code, message: data.message, target: data.target, raw: data.message }
+            : data.message,
+        );
       } else if (
         data.type === "vn-preview-audio-warning" &&
         typeof data.message === "string"
       ) {
-        previewWarning(data.message);
+        previewWarning({
+          message: data.message,
+          code: typeof data.code === "string" ? data.code : undefined,
+          assetPath: typeof data.assetPath === "string" ? data.assetPath : undefined,
+        });
       }
     }
     window.addEventListener("message", onMessage);

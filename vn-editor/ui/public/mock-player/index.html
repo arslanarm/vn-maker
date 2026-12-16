@@ -88,26 +88,35 @@
         status.textContent = "The End";
         post("vn-preview-ended");
       }
-      function notifyError(message) {
+      function notifyError(message, extra) {
         status.textContent = "Preview error: " + message;
-        post("vn-preview-error", { message });
+        post("vn-preview-error", Object.assign({ message }, extra || {}));
       }
       window.vnPreviewNotifyStuck = notifyStuck;
       window.vnPreviewNotifyEnd = notifyEnd;
-      function notifyAudioWarning(message) {
+      function notifyAudioWarning(message, code, assetPath) {
         status.textContent = "Audio warning: " + message;
-        post("vn-preview-audio-warning", { message: message });
+        post("vn-preview-audio-warning", {
+          message: message,
+          code: code || "missing_asset.runtime_audio_missing",
+          assetPath: assetPath || "assets/audio/theme.ogg",
+        });
       }
       window.vnPreviewNotifyError = notifyError;
       window.vnPreviewNotifyAudioWarning = notifyAudioWarning;
       document.getElementById("end").onclick = () => notifyEnd();
       document.getElementById("stuck").onclick = () => notifyStuck(scene);
       document.getElementById("audio").onclick = () =>
-        notifyAudioWarning(
+        window.vnPreviewNotifyAudioWarning(
           "Sound is unavailable: this system has no OGG decoder (GStreamer) or audio output. The game continues without sound.",
+          "missing_asset.runtime_audio_missing",
+          "assets/audio/theme.ogg",
         );
       document.getElementById("error").onclick = () =>
-        notifyError('Could not start the story: unknown scene "' + scene + '"');
+        notifyError('Could not start the story: unknown scene "' + scene + '"', {
+          code: "preview.start",
+          target: { kind: "project_field", field: "start_scene" },
+        });
 
       const sceneLayer = document.getElementById("still-scene") || document.querySelector(".still-scene");
       const bg = document.getElementById("still-bg");

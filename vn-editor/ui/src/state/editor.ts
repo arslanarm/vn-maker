@@ -123,7 +123,7 @@ export interface EditorState {
   runtimeIssues: Issue[];
   preview: PreviewInfo | null;
   previewEnded: boolean;
-  previewError: string | null;
+  previewError: unknown | null;
   loadRecent(): Promise<void>;
   refreshAssets(): Promise<void>;
   openDemo(): Promise<void>;
@@ -229,8 +229,8 @@ export interface EditorState {
   startPreview(): Promise<void>;
   closePreview(): void;
   previewStuck(scene: string): void;
-  previewFailed(message: string): void;
-  previewWarning(message: string): void;
+  previewFailed(error: unknown): void;
+  previewWarning(warning: string | { message: string; code?: string; assetPath?: string; asset_path?: string }): void;
   markPreviewEnded(): void;
 }
 
@@ -1264,8 +1264,10 @@ export function createEditorStore(api: EditorApi) {
         void get().recordTutorialAction("press_play");
       } catch (error) {
         const info = previewErrorInfo(error);
+        const presented = errorPresentation(error);
         set({
-          error: info.message,
+          error: presented?.message ?? info.message,
+          errorAction: presented?.action?.label ?? null,
           errorProblems: info.openProblems,
           errorPreviewSource: info.openProblems ? info.source : null,
         });
@@ -1288,22 +1290,40 @@ export function createEditorStore(api: EditorApi) {
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
-    previewFailed(message) {
+    previewFailed(error) {
+      const presented = errorPresentation(error);
+      const message =
+        presented?.message ??
+        (typeof error === "string" ? error : errorMessage(error));
       set((state) => ({
-        previewError: message,
+        previewError: error,
+        errorAction: presented?.action?.label ?? null,
         error: state.preview ? state.error : t("error.previewFailed", { message }),
       }));
     },
-    previewWarning(message) {
+    previewWarning(warning) {
+      const code =
+        typeof warning === "string"
+          ? "missing_asset.runtime_warning"
+          : warning.code || "missing_asset.runtime_warning";
+      const message = typeof warning === "string" ? warning : warning.message;
+      const assetPath =
+        typeof warning === "string" ? undefined : warning.assetPath ?? warning.asset_path;
+      const dot = code.indexOf(".");
+      const kind = dot > 0 ? code.slice(0, dot) : "missing_asset";
+      const reason = dot > 0 ? code.slice(dot + 1) : "runtime_warning";
       const issue: Issue = {
         severity: "warning",
-        kind: "missing_asset",
-        reason: "runtime_warning",
+        kind: kind as Issue["kind"],
+        reason,
         scene: null,
         step: null,
         field: "runtime",
         message,
-        target: { kind: "none", reason: "global" },
+        params: assetPath ? { asset: assetPath, path: assetPath } : {},
+        target: assetPath
+          ? { kind: "asset", assetPath }
+          : { kind: "none", reason: "global" },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));
     },
