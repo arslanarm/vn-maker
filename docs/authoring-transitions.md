@@ -101,10 +101,12 @@ On a **show** step:
 
 - not visible yet → `transition` (appearance; the sprite starts at the new
   position and size);
+- visible and only the expression changes → `expression_transition`
+  (`dissolve` smoothly cross-fades the old texture into the new one);
 - visible and only the x/y position or size changes → `move_transition`
   (`slide` interpolates x, y and size together);
-- visible and the expression also changes → both run together
-  (`move_transition` and `expression_transition`);
+- visible and both the position/size and the expression change → both run
+  together (`move_transition` and `expression_transition`);
 - no change → no animation.
 
 A **hide** step uses `transition`; direction is the side the sprite leaves

@@ -302,6 +302,14 @@ player choices to their defaults); the section reset also clears these blocks.
 - **Title extras** (`title.logo_reflection`, `title.version_label`,
   `title.decorations`): reflection, version label and title decorations
   (same decoration editor as menu chrome).
+- **In-game** (`dialogue.mode` box/adv, `quick_bar.mode` inline/drawer/hidden):
+  ADV name/text/gradient/quotes/width/position/continue indicator, and drawer
+  side/width/frame + 9-slice/handle/item style/`open_ms`. For `screen=game` a
+  drawer theme renders the drawer open in the preview; normal games are
+  unchanged.
+
+All fields are translated (en/ru) and update the real player preview through
+the debounced preview path.
 
 ### Decorations (`title.decorations`, `menus.chrome.decorations`)
 
@@ -328,11 +336,3 @@ is `back` or `front`; `slice` (optional) keeps a nine-slice frame.
 Use **Title extras → Decorations** or **Menu chrome → Decorations** to add,
 remove, reorder and preview them; the result is the same `title.decorations`
 or `menus.chrome.decorations` list in `theme.json`.
-- **In-game** (`dialogue.mode` box/adv, `quick_bar.mode` inline/drawer/hidden):
-  ADV name/text/gradient/quotes/width/position/continue indicator, and drawer
-  side/width/frame + 9-slice/handle/item style/`open_ms`. For `screen=game` a
-  drawer theme renders the drawer open in the preview; normal games are
-  unchanged.
-
-All fields are translated (en/ru) and update the real player preview through
-the debounced preview path.
