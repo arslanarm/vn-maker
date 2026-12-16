@@ -103,6 +103,10 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
+    document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
+  }, [tab]);
+
+  useEffect(() => {
     const begin = () => {
       const state = useEditor.getState();
       if (!state.snapshot || state.saving || state.editingBlocked) return;

@@ -990,3 +990,34 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-panel .theme-forms > .add-element-palette, .v2-shell .v2-panel .theme-content-column > .add-element-palette { max-height: 170px; overflow: auto; }
 .v2-shell .v2-stage .step-preview-panel { overflow: visible; }
 .v2-shell .v2-stage .step-preview-stage { overflow: hidden; }
+/* R3 QA round 3 */
+.v2-shell .v2-panel .variable-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "drag name name" "drag type default" "drag . remove"; gap: 6px; align-items: end; padding: 6px; background: #1b1b1d; border-color: var(--v2-line); }
+.v2-shell .v2-panel .variable-row > .drag-handle { grid-area: drag; align-self: center; }
+.v2-shell .v2-panel .variable-row > label:nth-of-type(1) { grid-area: name; }
+.v2-shell .v2-panel .variable-row > label:nth-of-type(2) { grid-area: type; }
+.v2-shell .v2-panel .variable-row > label:nth-of-type(3) { grid-area: default; }
+.v2-shell .v2-panel .variable-row > button:last-child { grid-area: remove; justify-self: end; }
+.v2-shell .v2-panel .variable-row label { color: var(--v2-mute); min-width: 0; }
+.v2-shell .v2-panel .variable-row input, .v2-shell .v2-panel .variable-row select { width: 100%; background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .v2-panel .expressions .asset-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.v2-shell .v2-panel .expressions .asset-picker-field button { white-space: nowrap; flex: none; }
+.v2-shell .v2-panel .condition-row { display: flex; flex-wrap: wrap; align-items: end; gap: 4px; }
+.v2-shell .v2-panel .condition-row > * { min-width: 0; max-width: 100%; }
+.v2-shell .v2-panel .condition-row label { flex: 1 1 84px; }
+.v2-shell .v2-panel .condition-row input, .v2-shell .v2-panel .condition-row select { width: 100%; }
+.v2-shell .variable-row, .v2-shell .asset-card, .v2-shell .nested-item, .v2-shell .rich-editor, .v2-shell .line-preview, .v2-shell .graph-node, .v2-shell .graph-view, .v2-shell .targets { background: #1b1b1d; border-color: var(--v2-line); color: var(--v2-ink); }
+.v2-shell .asset-card .thumb, .v2-shell .thumb { background: #151516; border-color: var(--v2-line); color: var(--v2-mute); }
+.v2-shell .targets legend, .v2-shell .targets label, .v2-shell .targets label.unavailable { color: var(--v2-ink); }
+.v2-shell .targets label.unavailable { color: var(--v2-mute); }
+.v2-shell .rich-editor > *, .v2-shell .rich-editor [contenteditable] { background: #151516; color: var(--v2-ink); }
+.v2-shell .rich-toolbar button, .v2-shell .rich-toolbar select, .v2-shell .graph-toolbar button, .v2-shell .graph-toolbar select { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .line-preview { border-color: var(--v2-line); color: var(--v2-ink); }
+.v2-shell .graph-node { border-color: #55555a; }
+.v2-shell .graph-node.selected { border-color: var(--v2-here); box-shadow: 0 0 0 2px var(--v2-here); }
+.v2-shell .graph-node-id, .v2-shell .graph-toolbar .muted { color: var(--v2-mute); }
+.v2-shell .react-flow__edge-text { fill: var(--v2-ink); }
+.v2-shell .react-flow__edge-path { stroke: #8a8a90; }
+.v2-shell .react-flow__minimap { background: #18181a; }
+.v2-shell .react-flow__attribution { color: var(--v2-mute); }
+.v2-shell .react-flow__controls button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); fill: var(--v2-ink); }
+.v2-shell .react-flow__minimap svg { background: #18181a; }

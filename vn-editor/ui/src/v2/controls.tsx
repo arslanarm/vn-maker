@@ -92,6 +92,7 @@ export function NumberField({ value, min, max, step = 1, onChange, label, classN
   value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const cancelled = useRef(false);
   const commit = (raw: string) => { onChange(clamp(parsed(raw, value), min, max)); setDraft(null); };
   return (
     <input
@@ -103,9 +104,10 @@ export function NumberField({ value, min, max, step = 1, onChange, label, classN
       step={step}
       value={draft ?? String(value)}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => { if (draft !== null) commit(draft); }}
+      onFocus={() => { cancelled.current = false; }}
+      onBlur={() => { if (cancelled.current) { cancelled.current = false; setDraft(null); return; } if (draft !== null) commit(draft); }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") { e.preventDefault(); setDraft(null); e.currentTarget.blur(); return; }
+        if (e.key === "Escape") { e.preventDefault(); cancelled.current = true; setDraft(null); e.currentTarget.blur(); return; }
         if (e.key === "Enter") { e.preventDefault(); commit(draft ?? String(value)); e.currentTarget.blur(); }
         if ((e.key === "ArrowUp" || e.key === "ArrowDown") && draft === null) {
           e.preventDefault();
@@ -136,15 +138,17 @@ export function DraggableNumber({ value, min, max, step = 1, onChange, label, un
 }) {
   const start = useRef<{ x: number; value: number } | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
+  const cancelled = useRef(false);
   const set = (n: number) => onChange(clamp(Math.round(n / step) * step, min, max));
   const commit = (raw: string) => { set(parsed(raw, value)); setDraft(null); };
   return (
     <span className="v2-field-unit">
       <input className="v2-field v2-number" type="number" aria-label={label} min={min} max={max} step={step} value={draft ?? String(value)}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => { if (draft !== null) commit(draft); }}
+        onFocus={() => { cancelled.current = false; }}
+        onBlur={() => { if (cancelled.current) { cancelled.current = false; setDraft(null); return; } if (draft !== null) commit(draft); }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") { e.preventDefault(); setDraft(null); e.currentTarget.blur(); return; }
+          if (e.key === "Escape") { e.preventDefault(); cancelled.current = true; setDraft(null); e.currentTarget.blur(); return; }
           if (e.key === "Enter") { e.preventDefault(); commit(draft ?? String(value)); e.currentTarget.blur(); }
           if ((e.key === "ArrowUp" || e.key === "ArrowDown") && draft === null) { e.preventDefault(); set(value + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)); }
         }}

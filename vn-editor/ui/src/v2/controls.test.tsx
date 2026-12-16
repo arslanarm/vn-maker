@@ -90,6 +90,7 @@ describe("v2 shared controls", () => {
     const onChange = vi.fn();
     const r = mount(<SliderNumber label="Size" value={18} min={8} max={120} onChange={onChange} />);
     const value = byLabel(r, "Size value") as HTMLInputElement;
+    value.focus();
     input(value, "99");
     act(() => value.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(onChange).not.toHaveBeenCalled();
