@@ -9379,58 +9379,58 @@ fn draw_title(
     );
     let title_size = layout.font_size(theme.title.title_text.size);
     let subtitle_size = layout.font_size(theme.title.subtitle_text.size);
-    let mut logo_bottom = area.y;
+    let mut logo_bottom: Option<f32> = None;
     if let Some(logo) = theme.title.logo.as_deref() {
         if let Some(texture) = textures.get(bundle, logo) {
-            let Some(logo_area) = crate::visual_query::title_logo_area(
+            if let Some(logo_area) = crate::visual_query::title_logo_area(
                 theme,
                 layout,
                 (texture.width(), texture.height()),
-            ) else {
-                return;
-            };
-            let w = logo_area.w;
-            let h = logo_area.h;
-            draw_texture_ex(
-                &texture,
-                logo_area.x,
-                logo_area.y,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(w, h)),
-                    ..Default::default()
-                },
-            );
-            if theme.title.logo_reflection.enabled {
-                let refl = crate::ui_blocks::reflection_rect(
-                    logo_area,
-                    &theme.title.logo_reflection,
-                    layout,
-                );
-                let src_h = (texture.height() * (refl.h / h).clamp(0.0, 1.0)).max(1.0);
+            ) {
+                let w = logo_area.w;
+                let h = logo_area.h;
                 draw_texture_ex(
                     &texture,
-                    refl.x,
-                    refl.y,
-                    with_opacity(WHITE, theme.title.logo_reflection.opacity),
+                    logo_area.x,
+                    logo_area.y,
+                    WHITE,
                     DrawTextureParams {
-                        dest_size: Some(vec2(refl.w, refl.h)),
-                        source: Some(Rect::new(
-                            0.0,
-                            texture.height() - src_h,
-                            texture.width(),
-                            src_h,
-                        )),
-                        flip_y: true,
+                        dest_size: Some(vec2(w, h)),
                         ..Default::default()
                     },
                 );
-                logo_bottom = refl.y + refl.h;
-            } else {
-                logo_bottom = area.y + area.h * 0.06 + h;
+                if theme.title.logo_reflection.enabled {
+                    let refl = crate::ui_blocks::reflection_rect(
+                        logo_area,
+                        &theme.title.logo_reflection,
+                        layout,
+                    );
+                    let src_h = (texture.height() * (refl.h / h).clamp(0.0, 1.0)).max(1.0);
+                    draw_texture_ex(
+                        &texture,
+                        refl.x,
+                        refl.y,
+                        with_opacity(WHITE, theme.title.logo_reflection.opacity),
+                        DrawTextureParams {
+                            dest_size: Some(vec2(refl.w, refl.h)),
+                            source: Some(Rect::new(
+                                0.0,
+                                texture.height() - src_h,
+                                texture.width(),
+                                src_h,
+                            )),
+                            flip_y: true,
+                            ..Default::default()
+                        },
+                    );
+                    logo_bottom = Some(refl.y + refl.h);
+                } else {
+                    logo_bottom = Some(area.y + area.h * 0.06 + h);
+                }
             }
         }
-    } else {
+    }
+    if logo_bottom.is_none() {
         let width = measure_text(project_title, Some(title_font), title_size, 1.0).width;
         let text_area = crate::visual_query::title_text_area(
             theme,
@@ -9450,7 +9450,6 @@ fn draw_title(
                 ..Default::default()
             },
         );
-        logo_bottom = area.y + area.h * 0.2;
     }
 
     let subtitle = &theme.strings.title.subtitle;
@@ -9458,7 +9457,7 @@ fn draw_title(
     let subtitle_area = crate::visual_query::title_subtitle_area(
         theme,
         layout,
-        theme.title.logo.is_some().then_some(logo_bottom),
+        logo_bottom,
         sub_width,
         subtitle_size as f32,
     );

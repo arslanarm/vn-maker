@@ -407,7 +407,7 @@ async function runExportNoVisualAnswer(browser) {
   const page = await context.newPage();
   try {
     await page.goto(`http://127.0.0.1:${PORT}/demo/`);
-    const answers = await page.evaluate(
+    const plain = await page.evaluate(
       () =>
         new Promise((resolve) => {
           const seen = [];
@@ -426,7 +426,70 @@ async function runExportNoVisualAnswer(browser) {
           document.body.appendChild(iframe);
         }),
     );
-    if (answers !== 0) throw new Error(`exported web game answered ${answers} visual query message(s) without visual_edit=1`);
+    if (plain !== 0) throw new Error(`exported web game answered ${plain} visual query message(s) without visual_edit=1`);
+    const preview = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const seen = [];
+          const caps = [];
+          window.addEventListener("message", (event) => {
+            const data = event.data;
+            if (!data) return;
+            if (data.type === "vn-preview-capabilities") caps.push(data);
+            if (data.type === "vn-preview-visual-result") seen.push(data);
+          });
+          const iframe = document.createElement("iframe");
+          iframe.src = "/demo/index.html?screen=title&still=1&audio=0";
+          iframe.style.width = "1280px";
+          iframe.style.height = "720px";
+          iframe.onload = () => {
+            iframe.contentWindow.postMessage({ type: "preview_capabilities_request" }, "*");
+            iframe.contentWindow.postMessage({ type: "vn-preview-visual", seq: 3, op: "elements" }, "*");
+            setTimeout(() => resolve({ caps: caps.length, visual: caps.filter((c) => "visual_query" in c).length, answers: seen.length }), 600);
+          };
+          document.body.appendChild(iframe);
+        }),
+    );
+    if (preview.caps === 0 || preview.visual !== 0 || preview.answers !== 0) {
+      throw new Error(`preview without visual_edit declared visual_query or answered: ${JSON.stringify(preview)}`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function runVisualEditSmoke(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/demo/`);
+    const result = await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const caps = [];
+          const iframe = document.createElement("iframe");
+          iframe.src = "/demo/index.html?screen=title&still=1&audio=0&visual_edit=1";
+          iframe.style.width = "1280px";
+          iframe.style.height = "720px";
+          const timer = setTimeout(() => reject(new Error("visual_edit query timed out")), 10000);
+          window.addEventListener("message", (event) => {
+            const data = event.data;
+            if (!data) return;
+            if (data.type === "vn-preview-capabilities") {
+              if (!caps.length) iframe.contentWindow.postMessage({ type: "vn-preview-visual", seq: 1, op: "elements" }, "*");
+              caps.push(data);
+            }
+            if (data.type === "vn-preview-visual-result") {
+              clearTimeout(timer);
+              resolve({ caps, result: data });
+            }
+          });
+          iframe.onload = () => iframe.contentWindow.postMessage({ type: "preview_capabilities_request" }, "*");
+          document.body.appendChild(iframe);
+        }),
+    );
+    if (!result.caps.some((c) => c.visual_query === 1)) throw new Error("visual_query capability missing with visual_edit=1");
+    if (!result.result.elements || result.result.elements.length === 0) throw new Error("visual query returned no elements with visual_edit=1");
   } finally {
     await context.close();
   }
@@ -453,7 +516,9 @@ async function main() {
     await runAdv(browser, consoleErrors);
     console.log("ok: ADV drawer path (Q open/close, H)");
     await runExportNoVisualAnswer(browser);
-    console.log("ok: exported web game never answers visual queries without visual_edit=1");
+    console.log("ok: without visual_edit=1 no visual_query capability and no answers");
+    await runVisualEditSmoke(browser);
+    console.log("ok: with visual_edit=1 capability is declared and visual query is answered");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }
