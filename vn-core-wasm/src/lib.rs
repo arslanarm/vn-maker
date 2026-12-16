@@ -802,12 +802,15 @@ mod tests {
         let manifest: serde_json::Value = serde_json::from_str(&issue_code_manifest()).unwrap();
         let entries = manifest.as_array().unwrap();
         assert!(entries.len() > 100);
-        assert!(
-            entries
-                .iter()
-                .all(|entry| entry["target_kind"].as_str().is_some()
-                    && entry["target_kind"] != "none")
-        );
+        assert!(entries
+            .iter()
+            .all(|entry| entry["target_kind"].as_str().is_some()));
+        let none_codes: Vec<&str> = entries
+            .iter()
+            .filter(|entry| entry["target_kind"] == "none")
+            .filter_map(|entry| entry["code"].as_str())
+            .collect();
+        assert_eq!(none_codes, vec!["missing_asset.runtime_warning"]);
         assert!(entries.iter().any(|entry| {
             entry["code"] == "theme_value.range"
                 && entry["kind"] == "theme_value"
@@ -816,6 +819,12 @@ mod tests {
         assert!(entries
             .iter()
             .any(|entry| entry["code"] == "screens_invalid.missing_asset"));
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "cycle.runtime_stuck" && entry["target_kind"] == "story_scene"
+        }));
+        assert!(entries
+            .iter()
+            .any(|entry| entry["code"] == "missing_asset.runtime_warning"));
     }
 
     #[test]
