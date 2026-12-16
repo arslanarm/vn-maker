@@ -71,6 +71,10 @@ export function ThemeScreen() {
   const updateTheme = useEditor((state) => state.updateTheme);
   const historyRevision = useEditor((state) => state.historyRevision);
   const requestedThemeField = useEditor((state) => state.requestedThemeField);
+  const requestedThemeWorkspace = useEditor((state) => state.requestedThemeWorkspace);
+  const requestedPreviewScreen = useEditor((state) => state.requestedPreviewScreen);
+  const clearThemeViewRequest = useEditor((state) => state.clearThemeViewRequest);
+  const recordTutorialStyle = useEditor((state) => state.recordTutorialStyle);
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
@@ -91,6 +95,19 @@ export function ThemeScreen() {
   useEffect(() => {
     if (requestedScreensField != null) setWorkspaceMode("content");
   }, [requestedScreensField]);
+
+  useEffect(() => {
+    if (!requestedThemeWorkspace && !requestedPreviewScreen) return;
+    if (requestedThemeWorkspace === "design" || requestedThemeWorkspace === "content" || requestedThemeWorkspace === "styles") {
+      setWorkspaceMode(requestedThemeWorkspace);
+      if (requestedThemeWorkspace === "styles") setPreviewScreen("title");
+    }
+    if (requestedPreviewScreen) {
+      setPreviewScreen(requestedPreviewScreen as PreviewScreenId);
+      if (requestedPreviewScreen === "game") setGameState("normal");
+    }
+    clearThemeViewRequest();
+  }, [requestedThemeWorkspace, requestedPreviewScreen, clearThemeViewRequest]);
 
   useEffect(() => {
     if (requestedThemeField == null) return;
@@ -231,10 +248,12 @@ export function ThemeScreen() {
   }
 
   function applyStyle(merged: Theme) {
+    const before = themeRef.current;
     themeRef.current = merged;
     setTheme(merged);
     setStylePreviewTheme(null);
     updateTheme(merged);
+    void recordTutorialStyle(before, merged);
   }
 
   if (workspaceMode === "content") {
