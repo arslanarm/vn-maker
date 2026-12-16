@@ -375,10 +375,17 @@ export function ThemeScreen() {
                 setOpenSections((current) =>
                   current[group.id] === isOpen ? current : { ...current, [group.id]: isOpen },
                 );
-                if (isOpen) { setPreviewMode(group.id); setPreviewScreen(screenForGroup(group.id)); }
               }}
             >
-              <summary onClick={() => { setPreviewMode(group.id); setPreviewScreen(screenForGroup(group.id)); }}>{t(group.titleKey as Parameters<typeof t>[0])}</summary>
+              <summary
+                onClick={() => {
+                  setPreviewMode(group.id);
+                  const screen = screenForGroup(group.id);
+                  if (screen) setPreviewScreen(screen);
+                }}
+              >
+                {t(group.titleKey as Parameters<typeof t>[0])}
+              </summary>
               <div className="theme-section-body">
                 {group.id === "fonts" ? (
                   <FontsEditor

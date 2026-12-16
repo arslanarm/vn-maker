@@ -78,7 +78,11 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
     const active = document.activeElement as HTMLElement | null;
     const scope = active?.closest<HTMLElement>("[data-screens-field]");
     const path = scope?.dataset.screensField ?? null;
-    if (path && parseScreensFocusTarget(path)) focusedScreensPath.current = path;
+    if (path && parseScreensFocusTarget(path)) {
+      focusedScreensPath.current = path;
+    } else if (!active?.closest(".screens-content")) {
+      focusedScreensPath.current = null;
+    }
   }
 
   const kinds = paletteKindsForScreen(screen);

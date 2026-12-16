@@ -8,7 +8,12 @@ export const PREVIEW_GAME_STATES: PreviewGameState[] = ["normal", "choice", "end
 // All six in-game preview states are implemented by the player runtime.
 export const SUPPORTED_GAME_STATES: PreviewGameState[] = PREVIEW_GAME_STATES;
 
-export function screenForGroup(group: ThemeGroupId): PreviewScreenId {
+/**
+ * Screen a user-opened Design section should preview, or null when the group
+ * has no unambiguous screen. Never falls back to Title: only explicit user
+ * section actions may change the preview screen, not remounting details.
+ */
+export function screenForGroup(group: ThemeGroupId): PreviewScreenId | null {
   switch (group) {
     case "title":
       return "title";
@@ -21,7 +26,7 @@ export function screenForGroup(group: ThemeGroupId): PreviewScreenId {
     case "dialogue":
       return "game";
     default:
-      return "title";
+      return null;
   }
 }
 

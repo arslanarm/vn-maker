@@ -173,6 +173,15 @@ function screensDetails(page: Page): Promise<{
   });
 }
 
+function requestedScreensField(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: { getState: () => { requestedScreensField: string | null } };
+    }).__VN_EDITOR_STORE__;
+    return store.getState().requestedScreensField;
+  });
+}
+
 test("already-visible title and quick buttons are marked and choosing one shows the already-shown notice", async ({ page }) => {
   await openScreens(page);
 
@@ -247,6 +256,7 @@ test("help rows and credit blocks go into the focused form section or the previe
   expect((await screensDetails(page)).help[1].rows).toBe(beforeHelp.help[1].rows);
   await expect.poll(() => selectedId(page)).toBe("help.section.keys");
   await expect(page.locator(`[data-screens-field="help[0].rows[${beforeHelp.help[0].rows}]"]`)).toHaveClass(/focused/);
+  await expect.poll(() => requestedScreensField(page)).toBeNull();
   await page.getByTestId("history-undo").click();
   await expect.poll(async () => (await screensDetails(page)).help[0].rows).toBe(beforeHelp.help[0].rows);
   expect((await screensDetails(page)).help[1].rows).toBe(beforeHelp.help[1].rows);
@@ -255,6 +265,11 @@ test("help rows and credit blocks go into the focused form section or the previe
   await chooseScreen(page, "extras");
   await page.getByTestId("palette-add-credit_page").click();
   await expect.poll(async () => (await screensDetails(page)).credits.length).toBe(2);
+  // Wait for the insertion's rAF focus request to settle before moving focus
+  // to page 0; otherwise that pending frame can steal focus back to page 1.
+  const newCreditPage = page.locator('[data-screens-field="credits[1]"]');
+  await expect(newCreditPage).toHaveClass(/focused/);
+  await expect.poll(() => requestedScreensField(page)).toBeNull();
   await page.locator('[data-screens-field="credits[0]"]').getByLabel("Page title").focus();
   const beforeCredits = await screensDetails(page);
   await page.getByTestId("palette-add-credit_block").click();
@@ -271,6 +286,9 @@ test("help rows and credit blocks go into the focused form section or the previe
   await chooseScreen(page, "help");
   await page.getByTestId("palette-add-help_section").click();
   await expect.poll(async () => (await screensDetails(page)).help.length).toBe(3);
+  const newHelpSection = page.locator('[data-screens-field="help[2]"]');
+  await expect(newHelpSection).toHaveClass(/focused/);
+  await expect.poll(() => requestedScreensField(page)).toBeNull();
   await page.evaluate(() => {
     const store = (window as unknown as {
       __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string | null) => void } };
@@ -289,4 +307,73 @@ test("help rows and credit blocks go into the focused form section or the previe
   expect(afterPreview.help[0].rows).toBe(beforePreview.help[0].rows);
   expect(afterPreview.help[2].rows).toBe(beforePreview.help[2].rows);
   await expect.poll(() => selectedId(page)).toBe("help.section.tips");
+});
+
+async function pointOnPreview(page: Page, fx: number, fy: number) {
+  const overlay = page.getByTestId("visual-overlay");
+  const box = await overlay.boundingBox();
+  if (!box) throw new Error("visual overlay has no box");
+  return { x: box.x + box.width * fx, y: box.y + box.height * fy };
+}
+
+test("F1: Content workspace -> clicking Help in the preview keeps Help screen/palette and inserts the row into the selected section", async ({ page }) => {
+  await openScreens(page);
+  await chooseScreen(page, "help");
+  await page.getByTestId("palette-add-help_section").click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
+  await expect.poll(() => selectedId(page)).toBe("help.section.new_help_section");
+  await expect(page.locator('[data-screens-field="help[2]"]')).toHaveClass(/focused/);
+  await expect.poll(() => requestedScreensField(page)).toBeNull();
+  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+
+  // Click the help rows area in the preview (same repro as QA F1).
+  const point = await pointOnPreview(page, 0.5, 0.55);
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(() => selectedId(page)).toBe("help.rows");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
+
+  // The Design form opens, but the preview and palette must stay on Help.
+  await expect(page.locator(".theme-forms")).toBeVisible();
+  await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
+  await expect(page.getByTestId("palette-add-help_section")).toBeVisible();
+  await expect(page.getByTestId("palette-add-help_row")).toBeVisible();
+  await expect(page.getByTestId("palette-add-title_button")).toHaveCount(0);
+  await expect(page.getByTestId("palette-add-menu_chrome_decoration")).toBeVisible();
+
+  // The newly added Help section (help[2]) was the selected section; the row goes there.
+  const before = await screensDetails(page);
+  await page.getByTestId("palette-add-help_row").click();
+  await expect.poll(async () => (await screensDetails(page)).help[2].rows).toBe(before.help[2].rows + 1);
+  const after = await screensDetails(page);
+  expect(after.help[0].rows).toBe(before.help[0].rows);
+  expect(after.help[1].rows).toBe(before.help[1].rows);
+  await expect.poll(() => selectedId(page)).toBe("help.section.new_help_section");
+  await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  await expect(page.locator(`[data-screens-field="help[2].rows[${before.help[2].rows}]"]`)).toHaveClass(/focused/);
+  await expect.poll(() => requestedScreensField(page)).toBeNull();
+});
+
+test("F1: preview clicks in Credits/Extras, Save, Load and Options keep their own screen and palette", async ({ page }) => {
+  await openScreens(page);
+  await page.getByRole("button", { name: "Content", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  await page.getByTestId("visual-edit-toggle").click();
+
+  const cases: Array<{ screen: string; x: number; y: number; add: string }> = [
+    { screen: "extras", x: 0.5, y: 0.5, add: "palette-add-credit_page" },
+    { screen: "save", x: 0.5, y: 0.45, add: "palette-add-menu_chrome_decoration" },
+    { screen: "load", x: 0.5, y: 0.45, add: "palette-add-menu_chrome_decoration" },
+    { screen: "settings", x: 0.5, y: 0.19, add: "palette-add-menu_chrome_decoration" },
+  ];
+  for (const item of cases) {
+    await chooseScreen(page, item.screen);
+    await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+    const point = await pointOnPreview(page, item.x, item.y);
+    await page.mouse.click(point.x, point.y);
+    await expect(page.getByLabel("Screen", { exact: true })).toHaveValue(item.screen);
+    await expect(page.getByTestId(item.add)).toBeVisible();
+    await expect(page.getByTestId("palette-add-title_button")).toHaveCount(0);
+  }
 });
