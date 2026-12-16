@@ -123,6 +123,7 @@ describe("reverse lookup (form -> preview)", () => {
     info("menus.heading", "menus", ["menus.heading"], ["headings"], ["menus.heading.color"]),
     info("title.background", "title", ["title.background", "title.background_color"], [], ["title.background_color"]),
     info("splash.text.0", "splash", ["splash.text"], ["splash[0]"], ["splash[0].text"]),
+    info("help.rows", "help", ["help.row"], ["help[]"], ["help[].rows"]),
     info("help.section.0", "help", ["help.tabs"], ["help[0]"], ["help[0].title"]),
     info("shared.one", "game", ["shared.path"], [], ["shared.path"]),
     info("shared.two", "menus", ["shared.path"], [], ["shared.path"]),
@@ -142,6 +143,9 @@ describe("reverse lookup (form -> preview)", () => {
     expect(elementForScreensPath(registry, "splash[0].id")?.id).toBe("splash.text.0");
     expect(elementForScreensPath(registry, "splash[1].text")).toBeNull();
     expect(elementForScreensPath(registry, "help[0].rows[0].keys")?.id).toBe("help.section.0");
+    expect(elementForScreensPath(registry, "help[1]")?.id).toBe("help.rows");
+    expect(elementForScreensPath(registry, "help.tabs.color")).toBeNull();
+    expect(elementForScreensPath(registry, "help[one]")).toBeNull();
   });
 
   it("prefers the element on the current preview screen for shared paths", () => {

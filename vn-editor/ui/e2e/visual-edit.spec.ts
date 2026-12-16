@@ -52,7 +52,20 @@ test("title preview: hover, select, form highlight, reverse highlight and Esc", 
 
   await overlay.focus();
   await page.keyboard.press("Tab");
-  await expect(page.getByTestId("visual-outline-hover")).toBeVisible();
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
+    "data-visual-element-id",
+    "title.background",
+  );
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
+    "data-visual-element-id",
+    "title.logo",
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
+    "data-visual-element-id",
+    "title.logo",
+  );
 });
 
 test("game preview: dialogue box selection and reverse lookup", async ({ page }) => {

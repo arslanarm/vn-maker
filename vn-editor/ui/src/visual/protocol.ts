@@ -228,6 +228,15 @@ export function cycleElement(
 }
 
 export function pathOwnedBy(owned: string, path: string): boolean {
+  if (owned.endsWith("[]")) {
+    const base = owned.slice(0, -2);
+    if (!path.startsWith(`${base}[`)) return false;
+    const rest = path.slice(base.length + 1);
+    const close = rest.indexOf("]");
+    if (close <= 0 || !/^\d+$/.test(rest.slice(0, close))) return false;
+    const after = rest.slice(close + 1);
+    return after === "" || after.startsWith(".") || after.startsWith("[");
+  }
   if (path === owned) return true;
   const rest = path.slice(owned.length);
   return path.startsWith(owned) && (rest.startsWith(".") || rest.startsWith("["));
@@ -279,17 +288,27 @@ function reverseMatch(
   path: string,
   preferredScreen?: string,
 ): VisualElementInfo | null {
-  const owned = (element: VisualElementInfo) =>
-    (kind === "theme" ? element.theme_paths : element.screens_paths).some((prefix) => pathsOverlap(prefix, path));
-  const matches = elements.filter(owned);
+  const score = (element: VisualElementInfo) => {
+    const prefixes = kind === "theme" ? element.theme_paths : element.screens_paths;
+    let best = -1;
+    for (const prefix of prefixes) {
+      if (pathsOverlap(prefix, path)) best = Math.max(best, prefix.length);
+    }
+    return best;
+  };
+  const matches = elements
+    .map((element) => ({ element, score: score(element) }))
+    .filter((entry) => entry.score >= 0);
   if (matches.length === 0) return null;
-  if (!preferredScreen) return matches[0];
+  const topScore = Math.max(...matches.map((entry) => entry.score));
+  const specific = matches.filter((entry) => entry.score === topScore).map((entry) => entry.element);
+  if (!preferredScreen) return specific[0];
   const families = screenFamiliesForPreview(preferredScreen);
   for (const family of families) {
-    const preferred = matches.find((element) => element.screen === family);
+    const preferred = specific.find((element) => element.screen === family);
     if (preferred) return preferred;
   }
-  return matches[0];
+  return specific[0];
 }
 
 export function elementForThemePath(
