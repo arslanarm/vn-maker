@@ -47,6 +47,7 @@ export function useDragGesture(options: DragGestureOptions) {
   }, [layout]);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [draftRect, setDraftRect] = useState<Rect | null>(null);
+  const [resizing, setResizing] = useState(false);
   const gesture = useRef<Gesture | null>(null);
   const nudgeGroup = useRef<{ open: boolean; original: unknown; timer?: number }>({ open: false, original: null });
 
@@ -70,6 +71,7 @@ export function useDragGesture(options: DragGestureOptions) {
       moved: false,
     };
     setDraftRect(hit.rect);
+    setResizing(kind === "resize");
   }
 
   function update(event: ReactPointerEvent) {
@@ -156,6 +158,7 @@ export function useDragGesture(options: DragGestureOptions) {
     gesture.current = null;
     setGuides([]);
     setDraftRect(null);
+    setResizing(false);
     onGuides?.([]);
     onDraft?.(null);
   }
@@ -228,6 +231,7 @@ export function useDragGesture(options: DragGestureOptions) {
     canResize,
     guides,
     draftRect,
+    resizing,
     startMove: (event: ReactPointerEvent) => start("move", event),
     startResize: (handle: ResizeHandle, event: ReactPointerEvent) => start("resize", event, handle),
     update,

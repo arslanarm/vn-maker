@@ -154,7 +154,7 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await page.mouse.move(point.x, point.y);
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
     "data-visual-element-id",
-    "game.choice.0",
+    "game.choices",
   );
   await expect(page.getByTestId("visual-outline-hover-label")).toHaveText("Choices");
   await page.mouse.click(point.x, point.y);
@@ -164,7 +164,7 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
     "data-visual-element-id",
-    "game.choice.0",
+    "game.choices",
   );
 });
 
@@ -214,7 +214,7 @@ test("choice drag writes choices.position and one undo restores it", async ({ pa
   await page.mouse.click(point.x, point.y);
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choice.0");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choices");
   const drag = page.getByTestId("visual-drag-move");
   const box = await drag.boundingBox();
   if (!box) throw new Error("no choice drag box");
@@ -366,4 +366,113 @@ test("title subtitle selection stays visible while the form is highlighted", asy
   await expect(page.locator('.theme-forms [data-theme-path^="title.subtitle_text"]').first()).toBeVisible();
   await expect(selected).toHaveAttribute("data-visual-element-id", "title.subtitle");
   await expect(selected).toBeVisible();
+});
+
+test("choice selection uses the whole block rect and resize writes valid fractions", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await page.getByTestId("visual-edit-toggle").click();
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.45);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choices");
+  const frame = await page.getByTestId("visual-drag-move").boundingBox();
+  const overlayBox = await overlay.boundingBox();
+  if (!frame || !overlayBox) throw new Error("no boxes");
+  const frameWidth = frame.width;
+  expect(frame.width).toBeGreaterThan(overlayBox.width * 0.5);
+  const handle = await page.getByTestId("visual-handle-se").boundingBox();
+  if (!handle) throw new Error("no handle");
+  await page.mouse.move(handle.x + handle.width * 0.5, handle.y + handle.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width * 0.5 + 20, handle.y + handle.height * 0.5 + 10, { steps: 3 });
+  await page.mouse.up();
+  const values = await page.evaluate(() => {
+    const choices = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.choices;
+    return { width: choices.width, height: choices.height };
+  });
+  expect(values.width).toBeGreaterThanOrEqual(0.1);
+  expect(values.width).toBeLessThanOrEqual(1);
+  expect(values.height).toBeGreaterThanOrEqual(24);
+  expect(values.height).toBeLessThanOrEqual(200);
+  const afterResize = await page.getByTestId("visual-drag-move").boundingBox();
+  expect(afterResize?.width ?? 0).toBeCloseTo(frameWidth, 1);
+});
+
+test("small-element resize keeps handles mounted and commits a clamped width", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  const point = await pointOn(overlay, 0.5, 0.6);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.buttons");
+  const handle = await page.getByTestId("visual-handle-se").boundingBox();
+  if (!handle) throw new Error("no title handle");
+  await page.mouse.move(handle.x + handle.width * 0.5, handle.y + handle.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width * 0.5 - 130, handle.y + handle.height * 0.5, { steps: 5 });
+  await expect(page.getByTestId("visual-handle-se")).toBeVisible();
+  await page.mouse.up();
+  const width = await page.evaluate(() =>
+    (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.title.button_width,
+  );
+  expect(width).toBeGreaterThanOrEqual(80);
+  expect(width).toBeLessThanOrEqual(2000);
+});
+
+test("drawer drag writes side and margin", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.updateTheme({ ...store.snapshot.theme, quick_bar: { ...store.snapshot.theme.quick_bar, mode: "drawer" } });
+  });
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const frame = page.locator('iframe[title="player-preview"]');
+  await expect(frame).toHaveAttribute("src", /drawer=1/);
+  await expect(frame).toHaveAttribute("data-preview-ready", "1");
+  const point = await pointOn(overlay, 0.8, 0.5);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.drawer");
+  const store = () => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+  const drawer = () => page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    return s.snapshot.theme.quick_bar.drawer;
+  });
+  const rawBefore = await drawer();
+  const before = rawBefore ?? { side: "right", margin: 0 };
+  const drag = page.getByTestId("visual-drag-move");
+  const dragBy = async (dx: number) => {
+    const box = await drag.boundingBox();
+    if (!box) throw new Error("no drawer box");
+    await page.keyboard.down("Alt");
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5 + dx, box.y + box.height * 0.5, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+  };
+  await dragBy(-80);
+  const moved = await drawer();
+  expect(moved.margin).toBeGreaterThan(before.margin);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  expect(await drawer() ?? null).toEqual(rawBefore ?? null);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().redo());
+  const box = await drag.boundingBox();
+  const overlayBox = await overlay.boundingBox();
+  if (!box || !overlayBox) throw new Error("no boxes");
+  const target = await pointOn(overlay, 0.2, 0.5);
+  await page.keyboard.down("Alt");
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  expect((await drawer()).side).toBe("left");
 });
