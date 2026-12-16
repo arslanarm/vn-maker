@@ -156,6 +156,7 @@ async fn run_loaded(
     };
 
     let bundle: &'static Bundle = Box::leak(Box::new(bundle));
+    crate::visual_query::reset_text_hidden();
     let mut fonts = match load_font_roles(bundle) {
         Ok(fonts) => fonts,
         Err(error) => {
@@ -4635,6 +4636,7 @@ fn apply_swap_request(
     ui.menu = None;
     ui.auto_wait = 0.0;
     *swaps_used += 1;
+    crate::visual_query::reset_text_hidden();
     crate::visual_query::bump_revision();
     true
 }
@@ -4721,6 +4723,7 @@ fn apply_still_request<'a>(
             bg_transition_reset();
             scene_transition_finish();
             anim_reset(AnimPhase::Still);
+            crate::visual_query::reset_text_hidden();
             crate::visual_query::bump_revision();
             true
         }

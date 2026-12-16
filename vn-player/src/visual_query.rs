@@ -1868,12 +1868,6 @@ pub fn service_bridge(
         let Some(op_text) = request.get("op").and_then(serde_json::Value::as_str) else {
             continue;
         };
-        if let Some(hide) = request
-            .get("hide_text")
-            .and_then(serde_json::Value::as_bool)
-        {
-            set_text_hidden(hide);
-        }
         let op = match op_text {
             "text" => VisualOp::Rects,
             "element_at" => VisualOp::ElementAt,
@@ -1881,6 +1875,14 @@ pub fn service_bridge(
             "layout" => VisualOp::Layout,
             _ => continue,
         };
+        if op_text == "text" {
+            if let Some(hide) = request
+                .get("hide_text")
+                .and_then(serde_json::Value::as_bool)
+            {
+                set_text_hidden(hide);
+            }
+        }
         let point = if op == VisualOp::ElementAt {
             let x = request.get("x").and_then(serde_json::Value::as_f64);
             let y = request.get("y").and_then(serde_json::Value::as_f64);
@@ -2976,8 +2978,8 @@ mod tests {
         assert!(!text_hidden());
         set_text_hidden(true);
         assert!(text_hidden());
-        // A preview reload re-instantiates wasm (the atomic starts false) and
-        // the bridge calls this reset on fresh load.
+        // A preview reload re-instantiates wasm (the atomic starts false);
+        // bundle swap / still-swap call this reset without a reload.
         reset_text_hidden();
         assert!(!text_hidden());
     }
