@@ -60,13 +60,6 @@ fn field(path: &str) -> VisualField {
     }
 }
 
-fn planned(path: &str) -> VisualField {
-    VisualField {
-        path: path.to_string(),
-        planned: true,
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn element(
     id: &str,
@@ -208,7 +201,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             field("dialogue.box.layout.margin_right"),
             field("dialogue.box.layout.bottom"),
             field("dialogue.box.layout.align"),
-            planned("dialogue.box.positioning"),
+            field("dialogue.box.positioning"),
         ],
         vec![
             field("dialogue.box.layout.width"),
@@ -263,7 +256,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "dialogue.continue_indicator.color",
             "dialogue.continue_indicator.size",
         ],
-        vec![planned("dialogue.continue_indicator.positioning")],
+        vec![field("dialogue.continue_indicator.positioning")],
         vec![field("dialogue.continue_indicator.size")],
         "dialogue_continue_indicator",
     ));
@@ -370,7 +363,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             field("quick_bar.position"),
             field("quick_bar.align"),
             field("quick_bar.margin"),
-            planned("quick_bar.positioning"),
+            field("quick_bar.positioning"),
         ],
         vec![],
         "quick_menu_rects",
@@ -504,14 +497,23 @@ pub fn base_elements() -> Vec<VisualElement> {
         "game.toast",
         "game",
         "toast",
-        &["strings.toasts"],
+        &["toasts", "strings.toasts"],
         &[],
-        &[],
-        vec![planned("toasts.positioning")],
+        &[
+            "toasts.color",
+            "toasts.background",
+            "toasts.border_color",
+            "toasts.border_width",
+            "toasts.radius",
+            "toasts.padding",
+            "toasts.font",
+            "toasts.size",
+        ],
+        vec![field("toasts.positioning")],
         vec![
-            planned("toasts.font"),
-            planned("toasts.size"),
-            planned("toasts.padding"),
+            field("toasts.padding"),
+            field("toasts.size"),
+            field("toasts.icon_size"),
         ],
         "toast_geometry",
     ));
@@ -541,7 +543,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "title.logo_reflection.height",
             "title.logo_reflection.opacity",
         ],
-        vec![planned("title.logo_positioning")],
+        vec![field("title.logo_positioning")],
         vec![],
         "title.logo",
     ));
@@ -557,7 +559,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "title.title_text.size",
             "title.title_text.line_spacing",
         ],
-        vec![planned("title.title_positioning")],
+        vec![field("title.title_positioning")],
         vec![],
         "title.title",
     ));
@@ -574,7 +576,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "title.subtitle_text.line_spacing",
             "strings.title.subtitle",
         ],
-        vec![planned("title.subtitle_positioning")],
+        vec![field("title.subtitle_positioning")],
         vec![],
         "title.subtitle",
     ));
@@ -821,7 +823,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "save_slots.card.border.color",
             "save_slots.card.image",
         ],
-        vec![planned("save_slots.grid_positioning")],
+        vec![field("save_slots.grid_positioning")],
         vec![
             field("save_slots.grid.columns"),
             field("save_slots.grid.rows"),

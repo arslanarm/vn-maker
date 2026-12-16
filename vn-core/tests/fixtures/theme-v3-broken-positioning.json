@@ -1,0 +1,7 @@
+{
+  "theme_version": 3,
+  "dialogue": {
+    "box": { "positioning": { "anchor": "center", "offset": { "x": 20000, "y": 0 } } }
+  },
+  "toasts": { "size": 1, "radius": 500, "padding": -1, "icon_size": 500, "border_width": 200, "color": "red" }
+}

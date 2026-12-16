@@ -29,6 +29,7 @@ pub struct Theme {
     pub menus: Menus,
     pub quick_bar: QuickBar,
     pub choices: Choices,
+    pub toasts: ToastsStyle,
     pub save_slots: SaveSlots,
     pub transitions: Transitions,
     pub strings: Strings,
@@ -53,6 +54,7 @@ impl Default for Theme {
             menus: Menus::default(),
             quick_bar: QuickBar::default(),
             choices: Choices::default(),
+            toasts: ToastsStyle::default(),
             save_slots: SaveSlots::default(),
             transitions: Transitions::default(),
             strings: Strings::default(),
@@ -96,6 +98,19 @@ impl Theme {
             path: THEME_FILE.into(),
             message: error.to_string(),
         })
+    }
+
+    /// True when the theme uses placement features that need a template's
+    /// `placement_version`: any `positioning` or a non-default `toasts` style.
+    pub fn has_placement(&self) -> bool {
+        self.toasts != ToastsStyle::default()
+            || self.dialogue.r#box.positioning.is_some()
+            || self.dialogue.continue_indicator.positioning.is_some()
+            || self.quick_bar.positioning.is_some()
+            || self.title.logo_positioning.is_some()
+            || self.title.title_positioning.is_some()
+            || self.title.subtitle_positioning.is_some()
+            || self.save_slots.grid_positioning.is_some()
     }
 
     /// Canonical pretty JSON: defaults omitted, stable order, trailing newline.
@@ -613,6 +628,24 @@ pub struct Point {
     pub y: f64,
 }
 
+/// Optional anchored placement (additive theme v3 field): the element's matching anchor point
+/// sits on `anchor` of the reference area, moved by `offset` in theme units.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Positioning {
+    pub anchor: DecorationAnchor,
+    pub offset: Point,
+}
+
+impl Default for Positioning {
+    fn default() -> Self {
+        Positioning {
+            anchor: DecorationAnchor::Center,
+            offset: Point { x: 0.0, y: 0.0 },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TextStyle {
@@ -702,6 +735,8 @@ impl Default for BoxLayout {
 #[serde(default, deny_unknown_fields)]
 pub struct BoxStyle {
     pub layout: BoxLayout,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
     pub color: String,
     pub opacity: f64,
     pub image: Option<String>,
@@ -714,6 +749,7 @@ impl Default for BoxStyle {
     fn default() -> Self {
         BoxStyle {
             layout: BoxLayout::default(),
+            positioning: None,
             color: "#080a12".into(),
             opacity: 0.88,
             image: None,
@@ -777,6 +813,8 @@ pub struct ContinueIndicator {
     pub image: Option<String>,
     pub color: String,
     pub size: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
 }
 
 impl Default for ContinueIndicator {
@@ -785,6 +823,7 @@ impl Default for ContinueIndicator {
             image: None,
             color: "#b4c8f0".into(),
             size: 16.0,
+            positioning: None,
         }
     }
 }
@@ -1090,6 +1129,12 @@ pub struct Title {
     pub button_position: Point,
     pub button_width: f64,
     pub button_gap: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo_positioning: Option<Positioning>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_positioning: Option<Positioning>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_positioning: Option<Positioning>,
     pub button: ButtonStyle,
     pub buttons: Vec<TitleButton>,
     pub logo_reflection: LogoReflection,
@@ -1151,6 +1196,9 @@ impl Default for Title {
             button_position: Point { x: 0.5, y: 0.5 },
             button_width: 820.0,
             button_gap: 12.0,
+            logo_positioning: None,
+            title_positioning: None,
+            subtitle_positioning: None,
             button: standard_button("#465a82", FontRole::Ui, 24.0),
             buttons: vec![
                 TitleButton {
@@ -1576,6 +1624,8 @@ pub struct QuickBar {
     pub button: ButtonStyle,
     pub buttons: Vec<QuickButton>,
     pub mode: QuickMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
     pub drawer: QuickDrawer,
 }
 
@@ -1607,6 +1657,7 @@ impl Default for QuickBar {
                 })
                 .collect(),
             mode: QuickMode::Inline,
+            positioning: None,
             drawer: QuickDrawer::default(),
         }
     }
@@ -1754,6 +1805,8 @@ pub struct SaveSlots {
     pub rows: u32,
     #[serde(default)]
     pub grid: GridSpec,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid_positioning: Option<Positioning>,
     pub pages: SavePages,
     pub card: CardStyle,
 }
@@ -1766,6 +1819,7 @@ impl Default for SaveSlots {
             columns: 1,
             rows: 3,
             grid: GridSpec::default(),
+            grid_positioning: None,
             pages: SavePages::default(),
             card: CardStyle::default(),
         }
@@ -1847,6 +1901,42 @@ impl Default for Transition {
             scale_to: None,
             skippable: true,
             wait: false,
+        }
+    }
+}
+
+/// Toast style (additive optional theme v3 section); defaults reproduce the hard-coded toast.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ToastsStyle {
+    pub color: String,
+    pub background: String,
+    pub border_color: String,
+    pub border_width: f64,
+    pub radius: f64,
+    pub padding: f64,
+    pub font: FontRole,
+    pub size: f64,
+    pub gap: f64,
+    pub icon_size: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positioning: Option<Positioning>,
+}
+
+impl Default for ToastsStyle {
+    fn default() -> Self {
+        ToastsStyle {
+            color: "#dcebff".into(),
+            background: "#141e32".into(),
+            border_color: "#141e32".into(),
+            border_width: 0.0,
+            radius: 0.0,
+            padding: 18.0,
+            font: FontRole::Ui,
+            size: 22.0,
+            gap: 10.0,
+            icon_size: 32.0,
+            positioning: None,
         }
     }
 }
@@ -2929,14 +3019,17 @@ pub(crate) const PROBE_THEME_JSON: &str = r##"{
   "theme_version": 3,
   "screen": { "icon": "assets/probe.png" },
   "dialogue": {
-    "box": { "image": "assets/probe.png" },
+    "box": { "image": "assets/probe.png", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} },
     "name": { "plate": { "image": "assets/probe.png", "color": "#ffffff" } },
-    "continue_indicator": { "image": "assets/probe.png" },
+    "continue_indicator": { "image": "assets/probe.png", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} },
     "typewriter_sound": { "path": "assets/probe.ogg" },
     "adv": { "continue_indicator": { "image": "assets/probe.png" } }
   },
   "title": {
     "background": "assets/probe.png",
+    "logo_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
+    "title_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
+    "subtitle_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
     "logo": "assets/probe.png",
     "music": "assets/probe.ogg",
     "decorations": [
@@ -2971,8 +3064,10 @@ pub(crate) const PROBE_THEME_JSON: &str = r##"{
       "close_button": { "style": {}, "icon": "assets/probe.png" }
     }
   },
-  "quick_bar": { "drawer": { "frame": { "image": "assets/probe.png" } } },
-  "save_slots": { "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png", "frame_slice": { "left": 0, "right": 0, "top": 0, "bottom": 0, "scale": 1 } } } },
+  "quick_bar": {
+    "positioning": {"anchor":"center","offset":{"x":0,"y":0}}, "drawer": { "frame": { "image": "assets/probe.png" } } },
+  "save_slots": {
+    "grid_positioning": {"anchor":"center","offset":{"x":0,"y":0}}, "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png", "frame_slice": { "left": 0, "right": 0, "top": 0, "bottom": 0, "scale": 1 } } } },
   "options": { "tabs": { "position": { "x": 0.5, "y": 0.5 } } },
   "help": { "tabs": { "position": { "x": 0.5, "y": 0.5 } } },
   "extras": {
@@ -3016,6 +3111,8 @@ pub(crate) const PROBE_THEME_JSON: &str = r##"{
       "plain": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } }
     }
   }
+,
+  "toasts": { "color": "#ffffff", "background": "#000000", "border_color": "#ffffff", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} }
 }"##;
 
 /// Pure export of every theme path `validate` checks through `asset(...)` and
@@ -3068,6 +3165,7 @@ impl<'a> Validator<'a> {
         self.menus(&theme.menus);
         self.quick_bar(&theme.quick_bar);
         self.choices(&theme.choices);
+        self.toasts(&theme.toasts);
         self.save_slots(&theme.save_slots);
         self.transitions(&theme.transitions);
         self.strings(&theme.strings);
@@ -3466,7 +3564,42 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn positioning(&mut self, field: &str, positioning: Option<&Positioning>) {
+        let Some(positioning) = positioning else {
+            return;
+        };
+        self.number(
+            &format!("{field}.offset.x"),
+            positioning.offset.x,
+            -10000.0,
+            10000.0,
+        );
+        self.number(
+            &format!("{field}.offset.y"),
+            positioning.offset.y,
+            -10000.0,
+            10000.0,
+        );
+    }
+
+    fn toasts(&mut self, toasts: &ToastsStyle) {
+        self.color("toasts.color", Some(&toasts.color));
+        self.color("toasts.background", Some(&toasts.background));
+        self.color("toasts.border_color", Some(&toasts.border_color));
+        self.number("toasts.border_width", toasts.border_width, 0.0, 100.0);
+        self.number("toasts.radius", toasts.radius, 0.0, 200.0);
+        self.number("toasts.padding", toasts.padding, 0.0, 200.0);
+        self.number("toasts.size", toasts.size, 8.0, 200.0);
+        self.number("toasts.gap", toasts.gap, 0.0, 200.0);
+        self.number("toasts.icon_size", toasts.icon_size, 0.0, 200.0);
+        self.positioning("toasts.positioning", toasts.positioning.as_ref());
+    }
+
     fn dialogue(&mut self, dialogue: &Dialogue) {
+        self.positioning(
+            "dialogue.box.positioning",
+            dialogue.r#box.positioning.as_ref(),
+        );
         self.color("dialogue.box.color", Some(&dialogue.r#box.color));
         self.unit("dialogue.box.opacity", dialogue.r#box.opacity);
         self.asset("dialogue.box.image", dialogue.r#box.image.as_deref());
@@ -3531,6 +3664,10 @@ impl<'a> Validator<'a> {
         self.asset(
             "dialogue.continue_indicator.image",
             dialogue.continue_indicator.image.as_deref(),
+        );
+        self.positioning(
+            "dialogue.continue_indicator.positioning",
+            dialogue.continue_indicator.positioning.as_ref(),
         );
         if let Some(sound) = &dialogue.typewriter_sound {
             self.asset("dialogue.typewriter_sound.path", Some(&sound.path));
@@ -3602,6 +3739,12 @@ impl<'a> Validator<'a> {
         self.unit("title.button_position.y", title.button_position.y);
         self.number("title.button_width", title.button_width, 80.0, 2000.0);
         self.number("title.button_gap", title.button_gap, 0.0, 100.0);
+        self.positioning("title.logo_positioning", title.logo_positioning.as_ref());
+        self.positioning("title.title_positioning", title.title_positioning.as_ref());
+        self.positioning(
+            "title.subtitle_positioning",
+            title.subtitle_positioning.as_ref(),
+        );
         self.button("title.button", &title.button);
         self.actions(
             "title.buttons",
@@ -3783,6 +3926,7 @@ impl<'a> Validator<'a> {
     }
 
     fn quick_bar(&mut self, quick: &QuickBar) {
+        self.positioning("quick_bar.positioning", quick.positioning.as_ref());
         self.number("quick_bar.margin", quick.margin, 0.0, 100.0);
         self.number("quick_bar.gap", quick.gap, 0.0, 40.0);
         self.button("quick_bar.button", &quick.button);
@@ -3885,6 +4029,10 @@ impl<'a> Validator<'a> {
             }
         }
         self.button("save_slots.pages.page_arrows", &pages.page_arrows);
+        self.positioning(
+            "save_slots.grid_positioning",
+            save_slots.grid_positioning.as_ref(),
+        );
         let card = &save_slots.card;
         self.color("save_slots.card.background", Some(&card.background));
         self.unit("save_slots.card.opacity", card.opacity);

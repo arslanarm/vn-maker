@@ -600,6 +600,33 @@ mod tests {
             .contains("unknown variant"));
     }
     #[test]
+    fn validate_theme_reports_broken_placement_with_reasons() {
+        let issues: serde_json::Value = serde_json::from_str(&validate_theme(
+            include_str!("../../vn-core/tests/fixtures/theme-v3-broken-positioning.json"),
+            vec![],
+        ))
+        .unwrap();
+        let list = issues.as_array().unwrap();
+        let find = |field: &str, reason: &str| {
+            list.iter()
+                .find(|i| {
+                    i["kind"] == "theme_value"
+                        && i["field"] == field
+                        && i["params"]["reason"] == reason
+                })
+                .unwrap_or_else(|| panic!("missing {field} {reason}: {issues:#?}"))
+        };
+        let offset = find("dialogue.box.positioning.offset.x", "range");
+        assert_eq!(offset["params"]["value"], "20000");
+        assert_eq!(offset["params"]["min"], "-10000");
+        assert_eq!(offset["params"]["max"], "10000");
+        let size = find("toasts.size", "range");
+        assert_eq!(size["params"]["min"], "8");
+        let color = find("toasts.color", "color");
+        assert_eq!(color["params"]["value"], "red");
+    }
+
+    #[test]
     fn visual_registry_wasm_lists_and_resolves_keyed_elements() {
         let theme = include_str!("../../examples/demo/theme.json");
         let screens = include_str!("../../examples/demo/screens.json");
