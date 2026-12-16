@@ -35,7 +35,7 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await expect(inline).toContainText(/base_width/);
   await expect(inline).not.toContainText("[object Object]");
 
-  await page.locator(".rail").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
   await page.locator(".issue-row", { hasText: "screen.base_width" }).first().click();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   await expect(input).toBeFocused();

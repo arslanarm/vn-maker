@@ -38,6 +38,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
+import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import {
   COMPARE_OPS,
   EXIT_TYPES,
@@ -84,7 +85,7 @@ export function SceneEditor() {
   const requestedField = useEditor((state) => state.requestedField);
   const clearRequestedStep = useEditor((state) => state.clearRequestedStep);
   const clearRequestedField = useEditor((state) => state.clearRequestedField);
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useSceneStepIndex();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
   );
@@ -192,7 +193,7 @@ export function SceneEditor() {
             );
           })}
         </ul>
-        {scene && <StepPreview scene={scene} step={step} stepIndex={stepIndex} />}
+        <StagePortal>{scene && <StepPreview scene={scene} step={step} stepIndex={stepIndex} />}</StagePortal>
       </section>
 
       <section className="panel grow scene-panel">

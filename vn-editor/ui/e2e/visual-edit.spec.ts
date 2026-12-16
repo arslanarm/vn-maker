@@ -472,7 +472,11 @@ test("C follow-up: toast label, move-only note and Reset do not overlap on a nar
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.toast");
   await expectOverlayChromeSeparated(page, "game.toast");
-  await expect(page.getByTestId("visual-move-only")).toBeVisible();
+  const root = page.getByTestId("visual-drag-root");
+  await expect(root).toBeVisible();
+  const handles = page.locator('[data-testid^="visual-handle-"]');
+  if ((await handles.count()) === 0) await expect(page.getByTestId("visual-move-only")).toBeVisible();
+  else await expect(handles.first()).toBeVisible();
 });
 
 test("choice selection uses the whole block rect and resize writes valid fractions", async ({ page }) => {

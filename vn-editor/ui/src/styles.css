@@ -776,3 +776,89 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .welcome-cards { grid-template-columns: 1fr; }
   .tutorial-panel { left: 8px; right: 8px; width: auto; top: 60px; bottom: 44px; }
 }
+
+/* Editor v2 shell */
+.v2-shell { height: 100vh; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr auto; font-family: var(--v2-font); color: var(--v2-ink); background: var(--v2-well); }
+.v2-shell .topbar { height: 44px; min-height: 44px; padding: 0 10px; gap: 6px; background: var(--v2-chrome); border-bottom: 1px solid #000; color: var(--v2-ink); display: flex; align-items: center; overflow: hidden; }
+.v2-shell .topbar > div:first-child { min-width: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.v2-shell .topbar strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.v2-shell .topbar .actions { display: flex; gap: 4px; align-items: center; flex: 1; justify-content: flex-end; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.v2-shell .topbar button, .v2-shell .v2-panel button, .v2-shell .v2-strip button { font-family: var(--v2-font); }
+.v2-shell .topbar button, .v2-shell .topbar select { height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.v2-shell .topbar button.primary { background: var(--v2-ink); color: #171717; font-weight: 600; }
+.v2-shell .topbar button:disabled { opacity: 0.38; cursor: default; }
+.v2-shell .topbar button.active { background: var(--v2-raise2); }
+.v2-shell .v2-scene-switch { display: flex; align-items: center; min-width: 0; }
+.v2-shell .v2-scene-switch select { max-width: 150px; }
+.v2-shell .v2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.v2-shell .dirty { color: var(--v2-warn); }
+.v2-shell .badge { background: var(--v2-raise2); color: var(--v2-mute); border: 0; font-size: 10.5px; }
+.v2-shell .shell, .v2-shell .body { margin: 0; }
+.v2-shell .body { display: grid; grid-template-columns: 64px minmax(0, 1fr) 284px; min-height: 0; height: 100%; }
+.v2-shell .body:has(.tutorial-expand) { grid-template-columns: 64px minmax(0, 1fr) 284px; }
+.v2-shell .rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; width: auto; border-right: 1px solid #000; background: var(--v2-chrome); overflow: hidden; }
+.v2-shell .rail button { width: 56px; min-height: 44px; padding: 4px 3px; border: 0; border-radius: 6px; background: none; color: var(--v2-mute); font: 500 10.5px/1.15 var(--v2-font); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.v2-shell .rail button.active { background: var(--v2-raise2); color: var(--v2-ink); }
+.v2-shell .rail button .count { display: none; }
+.v2-shell .v2-center { min-width: 0; min-height: 0; padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; background: var(--v2-well); }
+.v2-shell .v2-stage { position: relative; flex: none; width: 100%; aspect-ratio: 16 / 9; max-width: calc((100vh - 210px) * 16 / 9); margin: 0 auto; background: #000; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 8px 30px #0008; }
+.v2-shell .v2-stage .theme-preview-column, .v2-shell .v2-stage > .panel { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: auto; background: var(--v2-chrome); }
+.v2-shell .v2-stage .theme-preview { background: var(--v2-chrome); border: 0; border-radius: 0; padding: 0; gap: 6px; }
+.v2-shell .v2-stage .theme-preview > .row { gap: 4px; flex-wrap: wrap; }
+.v2-shell .v2-stage .theme-preview select, .v2-shell .v2-stage .theme-preview button { height: 24px; font-size: 11.5px; }
+.v2-shell .v2-strip { flex: none; min-height: 74px; display: flex; gap: 8px; align-items: stretch; padding: 8px; overflow-x: auto; background: var(--v2-chrome); border: 1px solid #000; border-radius: 8px; }
+.v2-shell .v2-strip-card { flex: none; width: 118px; min-height: 56px; border: 1px solid var(--v2-line); border-radius: 5px; background: #171718; color: var(--v2-mute); padding: 5px 7px; display: grid; grid-template-columns: auto 1fr; gap: 2px 5px; align-content: start; text-align: left; font: 11px/1.25 var(--v2-font); cursor: pointer; overflow: hidden; }
+.v2-shell .v2-strip-card span { grid-row: 1 / 3; width: 18px; height: 18px; border-radius: 4px; background: var(--v2-raise2); color: var(--v2-ink); display: grid; place-items: center; font-size: 10px; }
+.v2-shell .v2-strip-card b { color: var(--v2-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .v2-strip-card em { font-style: normal; color: var(--v2-faint); }
+.v2-shell .v2-strip-card:hover, .v2-shell .v2-strip-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
+.v2-shell .v2-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--v2-chrome); border-left: 1px solid #000; overflow: hidden; }
+.v2-shell .v2-panel .content { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 8px; margin: 0; width: auto; display: block; }
+.v2-shell .v2-panel .content h2 { font-size: var(--v2-page-title); }
+.v2-shell .v2-panel .content h3 { font-size: var(--v2-title); }
+.v2-shell .v2-panel .theme-layout, .v2-shell .v2-panel .scenes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: auto; }
+.v2-shell .v2-panel .theme-forms, .v2-shell .v2-panel .scene-panel, .v2-shell .v2-panel .scene-list { width: auto; max-width: none; padding: 8px; border: 0; }
+.v2-shell .v2-panel .step-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.v2-shell .v2-panel .project-screen, .v2-shell .v2-panel .graph-shell, .v2-shell .v2-panel .screens-content { min-width: 0; }
+.v2-shell .v2-panel .tutorial-panel { position: static; width: auto; max-height: 42%; z-index: 1; margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(--v2-line); background: #18181a; padding: 8px; overflow: auto; }
+.v2-shell .v2-panel .tutorial-expand { position: static; width: auto; margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(--v2-line); }
+.v2-shell .status { height: 22px; min-height: 22px; padding: 0 10px; font-size: 11px; color: var(--v2-mute); background: #18181a; border-top: 1px solid #000; display: flex; align-items: center; justify-content: space-between; }
+.v2-shell .error, .v2-shell .notice { margin: 0; border-radius: 0; }
+.v2-shell .view-toggle button { height: 26px; font-size: 12px; }
+@media (max-width: 1360px) {
+  .v2-shell .topbar { height: 40px; min-height: 40px; padding: 0 8px; gap: 4px; }
+  .v2-shell .topbar button, .v2-shell .topbar select { height: 24px; padding: 0 6px; font-size: 11.5px; }
+  .v2-shell .topbar strong { max-width: 120px; font-size: 12.5px; }
+  .v2-shell .v2-scene-switch select { max-width: 110px; }
+  .v2-shell .body { grid-template-columns: 48px minmax(0, 1fr) 260px; }
+  .v2-shell .rail button { width: 40px; min-height: 38px; font-size: 9px; padding: 2px; }
+  .v2-shell .v2-center { padding: 8px; }
+  .v2-shell .v2-stage { max-width: calc((100vh - 196px) * 16 / 9); }
+}
+@media (max-width: 900px) {
+  .v2-shell { height: auto; min-height: 100vh; overflow: visible; }
+  .v2-shell .body { grid-template-columns: 1fr; height: auto; }
+  .v2-shell .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #000; padding: 4px; }
+  .v2-shell .rail button { min-width: 56px; width: auto; }
+  .v2-shell .v2-panel { border-left: 0; border-top: 1px solid #000; }
+  .v2-shell .v2-panel .content { overflow: visible; }
+  .v2-shell .v2-stage { max-width: none; }
+}
+.v2-shell .v2-stage .theme-preview-column { overflow: hidden; padding: 0; gap: 0; position: relative; }
+.v2-shell .v2-stage .theme-preview { flex: 1; min-height: 0; overflow: hidden; position: relative; height: 100%; gap: 0; }
+.v2-shell .v2-stage .theme-preview > .row { position: absolute; top: 6px; right: 6px; z-index: 8; width: auto; max-width: calc(100% - 220px); margin: 0; padding: 3px 5px; border-radius: 6px; background: #1f1f21e8; }
+.v2-shell .v2-stage .theme-preview > .row + .row { top: 38px; }
+.v2-shell .v2-stage .theme-preview > .notice, .v2-shell .v2-stage .theme-preview > hr, .v2-shell .v2-stage .theme-preview > .muted { display: none; }
+.v2-shell .v2-stage .add-element-palette, .v2-shell .v2-stage [data-testid="add-element-palette"] { position: absolute; top: 6px; left: 6px; z-index: 9; background: #1f1f21e8; border-radius: 6px; padding: 3px 5px; }
+.v2-shell .v2-stage .theme-preview > div[style*="aspect-ratio"] { flex: 1; min-height: 0; aspect-ratio: auto !important; }
+.v2-shell .v2-stage .step-preview-panel { width: 100%; height: 100%; border: 0; background: var(--v2-chrome); padding: 8px; display: flex; flex-direction: column; overflow: hidden; }
+.v2-shell .v2-stage .step-preview-stage { flex: 1; min-height: 0; width: auto !important; }
+.v2-shell .v2-stage .step-preview-stage iframe { width: 100%; height: 100%; }
+.v2-shell.with-tutorial-panel .body { margin-right: 0; }
+.v2-shell .v2-stage .theme-preview-column, .v2-shell .v2-stage .theme-preview { top: 0; align-self: stretch; }
+.v2-shell .v2-stage .add-element-palette, .v2-shell .v2-stage [data-testid="add-element-palette"] { z-index: 61; }
+.v2-shell .v2-stage .theme-preview > .notice { display: block; position: absolute; left: 6px; bottom: 6px; z-index: 9; margin: 0; max-width: 60%; padding: 3px 6px; font-size: 11px; background: #1f1f21e8; color: var(--v2-mute); border: 0; border-radius: 5px; }
+.v2-shell .v2-window { position: absolute; inset: 8px; z-index: 20; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 8px; box-shadow: 0 20px 60px #000c; overflow: auto; padding: 8px; display: flex; flex-direction: column; }
+.v2-shell .v2-graph-window .graph-shell { flex: 1; min-height: 420px; height: 100%; }
+.v2-shell .v2-center { position: relative; }
+.v2-shell .v2-stage:has(.v2-graph-window) { background: #1a1a1c; }

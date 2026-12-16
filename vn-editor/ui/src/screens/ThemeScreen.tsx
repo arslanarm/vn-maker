@@ -11,6 +11,7 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
+import { StagePortal } from "../v2/stage";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
@@ -267,7 +268,7 @@ export function ThemeScreen() {
           </div>
           <ScreensContentScreen />
         </div>
-        <div className="theme-preview-column">
+        <StagePortal><div className="theme-preview-column">
           <AddElementPalette screen={previewScreen} />
           <ScreenPreview
             theme={previewTheme}
@@ -276,7 +277,7 @@ export function ThemeScreen() {
             onScreen={setPreviewScreen}
             onGameState={setGameState}
           />
-        </div>
+        </div></StagePortal>
       </div>
     );
   }
@@ -300,7 +301,7 @@ export function ThemeScreen() {
             onApply={applyStyle}
           />
         </section>
-        <div className="theme-preview-column">
+        <StagePortal><div className="theme-preview-column">
           <AddElementPalette screen={previewScreen} />
           <ScreenPreview
             theme={stylePreviewTheme ?? theme}
@@ -309,13 +310,14 @@ export function ThemeScreen() {
             onScreen={setPreviewScreen}
             onGameState={setGameState}
           />
-        </div>
+        </div></StagePortal>
       </div>
     );
   }
 
   return (
     <div className="theme-layout">
+      <AddElementPalette screen={previewScreen} />
       <section
         className="panel theme-forms"
         onFocusCapture={(event) => {
@@ -656,8 +658,7 @@ export function ThemeScreen() {
           );
         })}
       </section>
-      <div className="theme-preview-column">
-        <AddElementPalette screen={previewScreen} />
+      <StagePortal><div className="theme-preview-column">
         <ScreenPreview
           theme={previewTheme}
           screen={previewScreen}
@@ -665,7 +666,7 @@ export function ThemeScreen() {
           onScreen={setPreviewScreen}
           onGameState={setGameState}
         />
-      </div>
+      </div></StagePortal>
     </div>
   );
 }

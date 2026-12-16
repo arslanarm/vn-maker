@@ -367,7 +367,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
 test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large notices", async ({ page }) => {
   await openDemo(page);
   // Select Russian before making the edit; header language persists in localStorage.
-  const lang = page.locator("header select");
+  const lang = page.getByTestId("language-switch");
   await lang.selectOption("ru");
   await expect(page.getByTestId("history-undo")).toHaveAttribute("title", /Отменить/);
   await expect(page.getByTestId("history-redo")).toHaveAttribute("title", /Повторить/);
