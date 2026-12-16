@@ -12,6 +12,7 @@
     "dialogue": {
       "box": {
         "color": "#1c1c1c",
+        "image": null,
         "opacity": 0.95,
         "border": {
           "color": "#707070",
@@ -26,6 +27,7 @@
       "name": {
         "plate": {
           "color": "#282828",
+          "image": null,
           "opacity": 0.95,
           "border": {
             "color": "#c8c8c8",
@@ -44,6 +46,7 @@
     },
     "title": {
       "background_color": "#101010",
+      "background": null,
       "title_text": {
         "color": "#ffffff",
         "size": 72.0,
@@ -56,6 +59,7 @@
       "button": {
         "normal": {
           "color": "#1c1c1c",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#707070",
@@ -64,6 +68,7 @@
         },
         "hover": {
           "color": "#3a3a3a",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
@@ -72,11 +77,17 @@
         },
         "pressed": {
           "color": "#505050",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
             "width": 2.0
           }
+        },
+        "disabled": {
+          "color": "#1c1c1c",
+          "opacity": 0.4,
+          "image": null
         },
         "text": {
           "color": "#f2f2f2",
@@ -91,6 +102,13 @@
     "menus": {
       "background_color": "#101010",
       "background_opacity": 0.86,
+      "background_images": {
+        "pause": null,
+        "save": null,
+        "load": null,
+        "settings": null,
+        "backlog": null
+      },
       "heading": {
         "color": "#f2f2f2",
         "size": 34.0
@@ -102,6 +120,7 @@
       "button": {
         "normal": {
           "color": "#1c1c1c",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#707070",
@@ -110,6 +129,7 @@
         },
         "hover": {
           "color": "#3a3a3a",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
@@ -118,11 +138,17 @@
         },
         "pressed": {
           "color": "#505050",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
             "width": 2.0
           }
+        },
+        "disabled": {
+          "color": "#1c1c1c",
+          "opacity": 0.4,
+          "image": null
         },
         "text": {
           "color": "#f2f2f2",
@@ -152,6 +178,7 @@
       "button": {
         "normal": {
           "color": "#1c1c1c",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#707070",
@@ -160,6 +187,7 @@
         },
         "hover": {
           "color": "#3a3a3a",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
@@ -168,11 +196,17 @@
         },
         "pressed": {
           "color": "#505050",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
             "width": 2.0
           }
+        },
+        "disabled": {
+          "color": "#1c1c1c",
+          "opacity": 0.4,
+          "image": null
         },
         "text": {
           "color": "#f2f2f2",
@@ -188,6 +222,7 @@
       "button": {
         "normal": {
           "color": "#1c1c1c",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#707070",
@@ -196,6 +231,7 @@
         },
         "hover": {
           "color": "#3a3a3a",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
@@ -204,11 +240,17 @@
         },
         "pressed": {
           "color": "#505050",
+          "image": null,
           "opacity": 1.0,
           "border": {
             "color": "#c8c8c8",
             "width": 2.0
           }
+        },
+        "disabled": {
+          "color": "#1c1c1c",
+          "opacity": 0.4,
+          "image": null
         },
         "text": {
           "color": "#f2f2f2",
@@ -223,6 +265,7 @@
     "save_slots": {
       "card": {
         "background": "#1c1c1c",
+        "image": null,
         "opacity": 0.94,
         "border": {
           "color": "#707070",
@@ -233,6 +276,7 @@
         "page_arrows": {
           "normal": {
             "color": "#1c1c1c",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#707070",
@@ -241,6 +285,7 @@
           },
           "hover": {
             "color": "#3a3a3a",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
@@ -249,11 +294,17 @@
           },
           "pressed": {
             "color": "#505050",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
               "width": 2.0
             }
+          },
+          "disabled": {
+            "color": "#1c1c1c",
+            "opacity": 0.4,
+            "image": null
           },
           "text": {
             "color": "#f2f2f2",
@@ -275,6 +326,7 @@
         "style": {
           "normal": {
             "color": "#1c1c1c",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#707070",
@@ -283,6 +335,7 @@
           },
           "hover": {
             "color": "#3a3a3a",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
@@ -291,11 +344,17 @@
           },
           "pressed": {
             "color": "#505050",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
               "width": 2.0
             }
+          },
+          "disabled": {
+            "color": "#1c1c1c",
+            "opacity": 0.4,
+            "image": null
           },
           "text": {
             "color": "#f2f2f2",
@@ -311,6 +370,7 @@
         "transport_style": {
           "normal": {
             "color": "#1c1c1c",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#707070",
@@ -319,6 +379,7 @@
           },
           "hover": {
             "color": "#3a3a3a",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
@@ -327,11 +388,17 @@
           },
           "pressed": {
             "color": "#505050",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
               "width": 2.0
             }
+          },
+          "disabled": {
+            "color": "#1c1c1c",
+            "opacity": 0.4,
+            "image": null
           },
           "text": {
             "color": "#f2f2f2",
@@ -357,6 +424,7 @@
       "achievements": {
         "card": {
           "background": "#1c1c1c",
+          "image": null,
           "opacity": 0.94,
           "border": {
             "color": "#707070",
@@ -393,6 +461,7 @@
         "style": {
           "normal": {
             "color": "#1c1c1c",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#707070",
@@ -401,6 +470,7 @@
           },
           "hover": {
             "color": "#3a3a3a",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
@@ -409,11 +479,17 @@
           },
           "pressed": {
             "color": "#505050",
+            "image": null,
             "opacity": 1.0,
             "border": {
               "color": "#c8c8c8",
               "width": 2.0
             }
+          },
+          "disabled": {
+            "color": "#1c1c1c",
+            "opacity": 0.4,
+            "image": null
           },
           "text": {
             "color": "#f2f2f2",
