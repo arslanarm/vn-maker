@@ -14,6 +14,8 @@ import {
 } from "./protocol";
 import { loadVisualElements } from "./registry";
 import { DragHandles } from "./DragHandles";
+import { visualElementLabel } from "./elementLabel";
+import { VisualPopover } from "./VisualPopover";
 import type {
   VisualElementHit,
   VisualElementInfo,
@@ -24,48 +26,6 @@ import type {
 interface ResolvedVisual {
   element: VisualElementInfo;
   hit: VisualElementHit;
-}
-
-export function visualElementLabel(element: VisualElementInfo): string {
-  const id = element.id;
-  let key = "visual.name.element";
-  if (id.startsWith("title.background")) key = "visual.name.title.background";
-  else if (id.startsWith("title.logo")) key = "visual.name.title.logo";
-  else if (id.startsWith("title.title")) key = "visual.name.title.title";
-  else if (id.startsWith("title.subtitle")) key = "visual.name.title.subtitle";
-  else if (id.startsWith("title.button")) key = "visual.name.title.buttons";
-  else if (id.startsWith("title.version_label")) key = "visual.name.title.version_label";
-  else if (id.startsWith("title.decoration")) key = "visual.name.title.decoration";
-  else if (id.startsWith("title.music")) key = "visual.name.title.music";
-  else if (id.startsWith("game.dialogue.box")) key = "visual.name.game.dialogue.box";
-  else if (id.startsWith("game.dialogue.name")) key = "visual.name.game.dialogue.name";
-  else if (id.startsWith("game.dialogue.text")) key = "visual.name.game.dialogue.text";
-  else if (id.startsWith("game.dialogue.continue")) key = "visual.name.game.dialogue.continue";
-  else if (id.startsWith("game.dialogue.adv")) key = "visual.name.game.dialogue.adv";
-  else if (id.startsWith("game.choice")) key = "visual.name.game.choices";
-  else if (id.startsWith("game.quick.inline")) key = "visual.name.game.quick.inline";
-  else if (id.startsWith("game.quick.drawer")) key = "visual.name.game.quick.drawer";
-  else if (id.startsWith("game.toast")) key = "visual.name.game.toast";
-  else if (id.startsWith("game.hotspots")) key = "visual.name.game.hotspots.overlay";
-  else if (id.startsWith("menus.background")) key = "visual.name.menus.background";
-  else if (id.startsWith("menus.heading")) key = "visual.name.menus.heading";
-  else if (id.startsWith("menus.hint")) key = "visual.name.menus.hint";
-  else if (id.startsWith("menus.chrome.close_button")) key = "visual.name.menus.chrome.close_button";
-  else if (id.startsWith("menus.chrome.backdrop") || id.startsWith("menus.backdrop")) key = "visual.name.menus.chrome.backdrop";
-  else if (id.startsWith("menus.button")) key = "visual.name.menus.buttons";
-  else if (id.startsWith("menus.slider")) key = "visual.name.menus.slider";
-  else if (id.startsWith("menus.checkbox")) key = "visual.name.menus.checkbox";
-  else if (id.startsWith("options.tabs")) key = "visual.name.options.tabs";
-  else if (id.startsWith("save.slots")) key = "visual.name.save.slots";
-  else if (id.startsWith("help.tabs")) key = "visual.name.help.tabs";
-  else if (id.startsWith("help.rows")) key = "visual.name.help.rows";
-  else if (id.startsWith("extras.tabs")) key = "visual.name.extras.tabs";
-  else if (id.startsWith("extras.jukebox")) key = "visual.name.extras.jukebox";
-  else if (id.startsWith("extras.achievements")) key = "visual.name.extras.achievements";
-  else if (id.startsWith("extras.credits")) key = "visual.name.extras.credits";
-  else if (id.startsWith("splash.background")) key = "visual.name.splash.background";
-  else if (id.startsWith("splash.text")) key = "visual.name.splash.text";
-  return t(key as Parameters<typeof t>[0]);
 }
 
 export function VisualEditToggle() {
@@ -151,6 +111,7 @@ export function VisualEditOverlay({
   const [selected, setSelected] = useState<ResolvedVisual | null>(null);
   const [reverse, setReverse] = useState<VisualElementInfo | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const registryRef = useRef<VisualElementInfo[]>([]);
   const rectsRef = useRef<VisualElementHit[]>([]);
   const sendRef = useRef<
@@ -193,6 +154,8 @@ export function VisualEditOverlay({
       sendRef.current = null;
       setRects([]);
       setHovered(null);
+      setSelected(null);
+      setPopoverOpen(false);
       setSupported(null);
       return;
     }
@@ -201,7 +164,6 @@ export function VisualEditOverlay({
     if (!win) return;
     setRects([]);
     setHovered(null);
-    setSelected(null);
     setReverse(null);
     setSupported(null);
     let cancelled = false;
@@ -296,9 +258,10 @@ export function VisualEditOverlay({
       const hit = rects.find((item) => item.id === visualSelectedId);
       if (hit) setSelected(resolveHit(hit, registryRef.current));
     }
-    if (!selected) return;
+    if (!selected || rects.length === 0) return;
     if (!rects.some((hit) => hit.id === selected.hit.id)) {
       setSelected(null);
+      setPopoverOpen(false);
       if (visualSelectedId === selected.hit.id) setVisualSelectedId(null);
     }
     if (hovered && !rects.some((hit) => hit.id === hovered.hit.id)) setHovered(null);
@@ -322,10 +285,12 @@ export function VisualEditOverlay({
     if (!active) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== "Escape") return;
+      if ((event.target as HTMLElement | null)?.closest?.(".visual-popover")) return;
       if (!selected && !hovered) return;
       event.preventDefault();
       setSelected(null);
       setVisualSelectedId(null);
+      setPopoverOpen(false);
       setHovered(null);
     };
     window.addEventListener("keydown", onEscape, true);
@@ -353,7 +318,18 @@ export function VisualEditOverlay({
   function selectResolved(resolved: ResolvedVisual | null) {
     setSelected(resolved);
     setVisualSelectedId(resolved?.hit.id ?? null);
+    setPopoverOpen(Boolean(resolved));
     if (resolved) revealForm(resolved.element);
+  }
+
+  function closePopover() {
+    setPopoverOpen(false);
+    window.requestAnimationFrame(() => overlayRef.current?.focus({ preventScroll: true }));
+  }
+
+  function allSettings(element: VisualElementInfo) {
+    revealForm(element);
+    closePopover();
   }
 
   function pointFromEvent(event: { clientX: number; clientY: number }) {
@@ -412,6 +388,7 @@ export function VisualEditOverlay({
       event.stopPropagation();
       setSelected(null);
       setVisualSelectedId(null);
+      setPopoverOpen(false);
       setHovered(null);
       return;
     }
@@ -486,6 +463,16 @@ export function VisualEditOverlay({
           label={visualElementLabel(hovered.element)}
           className="hover"
           testId="visual-outline-hover"
+        />
+      )}
+      {popoverOpen && selected && (
+        <VisualPopover
+          element={selected.element}
+          hit={selected.hit}
+          rects={rects}
+          overlayRef={overlayRef}
+          onClose={closePopover}
+          onAllSettings={allSettings}
         />
       )}
     </div>

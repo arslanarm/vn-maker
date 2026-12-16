@@ -627,17 +627,47 @@ pub fn save_pages_geometry(
     page_count: usize,
     slots_on_page: usize,
 ) -> SavePagesGeometry {
+    save_pages_geometry_with_positioning(
+        area,
+        layout,
+        columns,
+        rows,
+        grid,
+        page_count,
+        slots_on_page,
+        None,
+    )
+}
+
+/// Paged save/load geometry with optional v3 anchored grid placement. The grid
+/// block moves with `grid_positioning`; page arrows/tabs stay anchored.
+#[allow(clippy::too_many_arguments)]
+pub fn save_pages_geometry_with_positioning(
+    area: Area,
+    layout: &UiLayout,
+    columns: u32,
+    rows: u32,
+    grid: &GridSpec,
+    page_count: usize,
+    slots_on_page: usize,
+    positioning: Option<&vn_core::theme::Positioning>,
+) -> SavePagesGeometry {
     let grid_top = area.y + area.h * 0.16;
     let arrow_h = layout.h(40.0);
     let tabs_y = area.y + area.h - layout.h(96.0);
     let grid_bottom = (tabs_y - layout.h(12.0)).max(grid_top + 1.0);
     let grid_w = (area.w * 0.78).min(layout.w(920.0)).max(1.0);
     let grid_x = area.x + (area.w - grid_w) * 0.5;
-    let grid_area = Area {
-        x: grid_x,
-        y: grid_top,
-        w: grid_w,
-        h: (grid_bottom - grid_top).max(1.0),
+    let grid_h = (grid_bottom - grid_top).max(1.0);
+    let grid_area = if let Some(positioning) = positioning {
+        crate::layout::placed_rect(layout, positioning, grid_w, grid_h)
+    } else {
+        Area {
+            x: grid_x,
+            y: grid_top,
+            w: grid_w,
+            h: grid_h,
+        }
     };
     let cols = columns.max(1);
     let row_count = rows.max(1);

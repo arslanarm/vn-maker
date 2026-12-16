@@ -361,15 +361,21 @@ export function ScreensContentScreen() {
               : "extras";
     setOpenSections((current) => ({ ...current, [section]: true }));
     const frame = requestAnimationFrame(() => {
-      const element = document.querySelector<HTMLElement>(
+      const exact = document.querySelector<HTMLElement>(
+        `[data-screens-field="${requested}"]`,
+      );
+      const element = exact ?? document.querySelector<HTMLElement>(
         `[data-screens-field="${base}"]`,
       );
       element?.scrollIntoView({ block: "center" });
-      element
-        ?.querySelector<HTMLElement>("input, textarea, select, button")
-        ?.focus();
+      const control = exact
+        ? exact.matches("input, textarea, select, button")
+          ? exact
+          : exact.querySelector<HTMLElement>("select, textarea, input, button")
+        : element?.querySelector<HTMLElement>("input, textarea, select, button");
+      control?.focus();
+      clearRequested();
     });
-    clearRequested();
     return () => cancelAnimationFrame(frame);
   }, [requested, clearRequested]);
 
