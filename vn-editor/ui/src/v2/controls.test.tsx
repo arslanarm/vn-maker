@@ -86,6 +86,15 @@ describe("v2 shared controls", () => {
     act(() => row.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))); expect(onHint).toHaveBeenCalledWith(hint);
     expect(r.querySelector(".v2-hint-line")!.textContent).toContain("Help text");
   });
+  it("Escape cancels a typed number without committing", () => {
+    const onChange = vi.fn();
+    const r = mount(<SliderNumber label="Size" value={18} min={8} max={120} onChange={onChange} />);
+    const value = byLabel(r, "Size value") as HTMLInputElement;
+    input(value, "99");
+    act(() => value.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(value.value).toBe("18");
+  });
   it("renders the full control sheet with hint line", () => {
     const r = mount(<><ControlsSheet /><HintLine /></>);
     expect(r.querySelectorAll(".v2-demo")).toHaveLength(14);

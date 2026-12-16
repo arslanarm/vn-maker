@@ -9,7 +9,7 @@ import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
-import { VisualEditOverlay, VisualEditToggle } from "../visual/VisualEditOverlay";
+import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
@@ -484,8 +484,7 @@ export function StepPreview({
               {t("preview.playAnimation")}
             </button>
           )}
-          <VisualEditToggle />
-          <button className="small" onClick={() => setVisible((open) => !open)} data-testid="preview-toggle">
+            <button className="small" onClick={() => setVisible((open) => !open)} data-testid="preview-toggle">
             {visible ? t("preview.hide") : t("preview.show")}
           </button>
         </div>

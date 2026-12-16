@@ -3,7 +3,7 @@ import type { Theme } from "../api/types";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
-import { VisualEditOverlay, VisualEditToggle } from "../visual/VisualEditOverlay";
+import { VisualEditOverlay } from "../visual/VisualEditOverlay";
 import {
   PREVIEW_GAME_STATES,
   SUPPORTED_GAME_STATES,
@@ -96,7 +96,6 @@ export function ScreenPreview({
   return (
     <section className="panel theme-preview" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-        <VisualEditToggle />
         <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
           {PREVIEW_SCREENS.map((id) => (
             <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>

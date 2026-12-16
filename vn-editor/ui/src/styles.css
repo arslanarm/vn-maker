@@ -942,3 +942,51 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-stage .step-preview-head, .v2-shell .v2-stage .step-preview-aspects { top: auto; bottom: 6px; left: 6px; right: auto; pointer-events: none; }
 .v2-shell .v2-stage .step-preview-head > *, .v2-shell .v2-stage .step-preview-aspects > * { pointer-events: auto; }
 .v2-shell .v2-stage .step-preview-aspects { bottom: 38px; }
+/* R3 QA round 2 */
+.v2-shell .v2-panel .project-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.v2-shell .v2-panel .project-grid > *, .v2-shell .v2-panel .project-grid * { min-width: 0; max-width: 100%; }
+.v2-shell .v2-panel .project-grid input, .v2-shell .v2-panel .project-grid select, .v2-shell .v2-panel .project-grid textarea { width: 100%; }
+.v2-shell .v2-panel .project-grid .row, .v2-shell .v2-panel .project-grid label { flex-wrap: wrap; overflow-wrap: anywhere; }
+.v2-shell .v2-panel .expressions, .v2-shell .v2-panel .expressions tbody { display: block; width: 100%; }
+.v2-shell .v2-panel .expressions tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 0; border-bottom: 1px solid var(--v2-line); }
+.v2-shell .v2-panel .expressions td { display: flex; align-items: center; gap: 4px; padding: 0; min-width: 0; }
+.v2-shell .v2-panel .expressions td:nth-child(1) { flex: 1 1 70px; }
+.v2-shell .v2-panel .expressions td:nth-child(2) { flex: 1 1 90px; }
+.v2-shell .v2-panel .expressions td:nth-child(3) { flex: 1 1 100%; flex-wrap: wrap; }
+.v2-shell .v2-panel .expressions td:nth-child(3) select { flex: 1 1 100px; }
+.v2-shell .v2-rail-fix, .v2-shell .rail button { flex-direction: column; gap: 3px; overflow-wrap: normal; }
+.v2-shell .rail button span { overflow-wrap: normal; white-space: nowrap; font-size: 9px; }
+@media (min-width: 1361px) { .v2-shell .rail button { font-size: 9px; } }
+/* stage controls moved into strip row */
+.v2-shell .v2-stage { overflow: visible; z-index: 2; }
+.v2-shell .v2-stage .theme-preview-column, .v2-shell .v2-stage .theme-preview { overflow: visible; }
+.v2-shell .v2-stage .theme-preview > div[style*="aspect-ratio"] { overflow: hidden; }
+.v2-shell .v2-strip { padding-top: 38px; position: relative; z-index: 1; }
+.v2-shell .v2-stage .theme-preview > .row { top: calc(100% + 12px); left: 6px; right: auto; z-index: 40; }
+.v2-shell .v2-stage .theme-preview > .row + .row { top: calc(100% + 12px); left: 360px; }
+.v2-shell .v2-stage .step-preview-head, .v2-shell .v2-stage .step-preview-aspects { top: calc(100% + 12px); bottom: auto; z-index: 40; background: transparent; padding: 0; }
+.v2-shell .v2-stage .step-preview-head { left: 6px; }
+.v2-shell .v2-stage .step-preview-aspects { left: auto; right: 6px; }
+.v2-shell .v2-stage .step-preview-head > *, .v2-shell .v2-stage .step-preview-aspects > * { pointer-events: auto; }
+.v2-shell .v2-stage .step-preview-head button, .v2-shell .v2-stage .step-preview-aspects button, .v2-shell .v2-stage .theme-preview > .row button, .v2-shell .v2-stage .theme-preview > .row select { background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); }
+.v2-shell .v2-stage:has(.v2-window) .step-preview-head, .v2-shell .v2-stage:has(.v2-window) .step-preview-aspects, .v2-shell .v2-stage:has(.v2-window) .theme-preview > .row { display: none; }
+.v2-shell .v2-window { z-index: 60; background: var(--v2-chrome); color: var(--v2-ink); }
+.v2-shell .v2-window .panel, .v2-shell .v2-window .issue-row, .v2-shell .v2-window .issue-row:hover { background: transparent; color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .v2-window button, .v2-shell .v2-window input, .v2-shell .v2-window select, .v2-shell .v2-window textarea { background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .v2-window .view-toggle button.active, .v2-shell .v2-window .tabs button.active { background: var(--v2-raise2); }
+.v2-shell .v2-window .panel { background: var(--v2-chrome); }
+.v2-shell .v2-window h2, .v2-shell .v2-window h3, .v2-shell .v2-window strong { color: var(--v2-ink); }
+.v2-shell .v2-window .muted, .v2-shell .v2-window p { color: var(--v2-mute); }
+/* selection in panel lists */
+.v2-shell .v2-panel .scene.active, .v2-shell .v2-panel .step.active, .v2-shell .v2-panel .hotspot-item.selected, .v2-shell .v2-panel .style-card.selected { background: var(--v2-raise2); color: var(--v2-ink); box-shadow: inset 0 0 0 1px var(--v2-here); }
+/* neutral all shell */
+.v2-shell .tutorial-panel, .v2-shell .tutorial-expand, .v2-shell .tutorial-step, .v2-shell .add-element-palette, .v2-shell .graph-shell, .v2-shell .react-flow, .v2-shell .scene-panel, .v2-shell .scene-list, .v2-shell .steps, .v2-shell .inspector, .v2-shell .character-detail, .v2-shell .character-list { background: var(--v2-chrome); color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .tutorial-panel button, .v2-shell .graph-shell button, .v2-shell .add-element-palette button, .v2-shell .v2-panel .content button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .tutorial-step { background: transparent; color: var(--v2-ink); }
+.v2-shell .tutorial-step:hover { background: var(--v2-raise); }
+.v2-shell .tutorial-panel .muted, .v2-shell .graph-shell .muted { color: var(--v2-mute); }
+.v2-shell .graph-shell input, .v2-shell .graph-shell select, .v2-shell .add-element-palette input, .v2-shell .add-element-palette select { background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .react-flow__node { background: var(--v2-raise); color: var(--v2-ink); }
+.v2-shell .v2-panel .theme-forms > .add-element-palette, .v2-shell .v2-panel .theme-content-column > .add-element-palette { max-height: 170px; overflow: auto; }
+.v2-shell .v2-stage .step-preview-panel { overflow: visible; }
+.v2-shell .v2-stage .step-preview-stage { overflow: hidden; }

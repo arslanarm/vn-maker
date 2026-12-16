@@ -17,7 +17,9 @@ export function v2Text() {
     decrease: ru ? "уменьшить" : "decrease",
     increase: ru ? "увеличить" : "increase",
     unitS: ru ? "с" : "s",
-    percent: ru ? "%" : "%",
+    percent: "%",
+    value: ru ? "значение" : "value",
+    sides: ru ? { top: "сверху", left: "слева", right: "справа", bottom: "снизу" } as Record<string, string> : {} as Record<string, string>,
     anchor: ru
       ? { "top-left": "сверху слева", top: "сверху", "top-right": "сверху справа", left: "слева", center: "по центру", right: "справа", "bottom-left": "снизу слева", bottom: "снизу", "bottom-right": "снизу справа" } as Record<string, string>
       : {} as Record<string, string>,
@@ -103,6 +105,7 @@ export function NumberField({ value, min, max, step = 1, onChange, label, classN
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => { if (draft !== null) commit(draft); }}
       onKeyDown={(e) => {
+        if (e.key === "Escape") { e.preventDefault(); setDraft(null); e.currentTarget.blur(); return; }
         if (e.key === "Enter") { e.preventDefault(); commit(draft ?? String(value)); e.currentTarget.blur(); }
         if ((e.key === "ArrowUp" || e.key === "ArrowDown") && draft === null) {
           e.preventDefault();
@@ -123,7 +126,7 @@ export function SliderNumber({ value, min, max, step = 1, onChange, label, unit,
         <input className="v2-slider" type="range" aria-label={label} min={min} max={max} step={step} value={clamp(value, min, max)} disabled={disabled} onChange={(e) => commit(e.target.value)} />
         {mark !== undefined && <i className="v2-slider-mark" style={{ left: `${((clamp(mark, min, max) - min) / (max - min || 1)) * 100}%` }} />}
       </span>
-      <span className="v2-field-unit"><NumberField label={`${label} value`} value={value} min={min} max={max} step={step} onChange={onChange} />{unit && <em>{unit}</em>}</span>
+      <span className="v2-field-unit"><NumberField label={`${label} ${v2Text().value}`} value={value} min={min} max={max} step={step} onChange={onChange} />{unit && <em>{unit}</em>}</span>
     </span>
   );
 }
@@ -141,6 +144,7 @@ export function DraggableNumber({ value, min, max, step = 1, onChange, label, un
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => { if (draft !== null) commit(draft); }}
         onKeyDown={(e) => {
+          if (e.key === "Escape") { e.preventDefault(); setDraft(null); e.currentTarget.blur(); return; }
           if (e.key === "Enter") { e.preventDefault(); commit(draft ?? String(value)); e.currentTarget.blur(); }
           if ((e.key === "ArrowUp" || e.key === "ArrowDown") && draft === null) { e.preventDefault(); set(value + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)); }
         }}
@@ -237,8 +241,9 @@ export function FreePlacePad({ value, onChange, label }: { value: Point; onChang
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
 export function InsetSides({ value, onChange, label }: { value: Insets; onChange: (v: Insets) => void; label: string }) {
+  const text = v2Text();
   const side = (key: keyof Insets, name: string, cls: string) => (
-    <NumberField key={key} className={`v2-field v2-inset-${cls}`} label={`${label} ${name}`} value={value[key]} min={0} max={9999} onChange={(n) => onChange({ ...value, [key]: Math.max(0, n) })} />
+    <NumberField key={key} className={`v2-field v2-inset-${cls}`} label={`${label} ${text.ru ? text.sides[name] : name}`} value={value[key]} min={0} max={9999} onChange={(n) => onChange({ ...value, [key]: Math.max(0, n) })} />
   );
   return (
     <span className="v2-inset">

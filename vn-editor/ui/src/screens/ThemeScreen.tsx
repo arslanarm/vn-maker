@@ -261,12 +261,12 @@ export function ThemeScreen() {
     return (
       <div className="theme-layout">
         <div className="theme-content-column">
-          <AddElementPalette screen={previewScreen} />
           <div className="view-toggle" style={{ marginBottom: 8 }}>
             <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
             <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
             <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
+          <AddElementPalette screen={previewScreen} />
           <ScreensContentScreen />
         </div>
         <StagePortal><div className="theme-preview-column">
@@ -285,7 +285,6 @@ export function ThemeScreen() {
   if (workspaceMode === "styles") {
     return (
       <div className="theme-layout">
-        <AddElementPalette screen={previewScreen} />
         <section className="panel theme-forms style-panel">
           <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
             <div className="view-toggle" style={{ marginBottom: 0 }}>
@@ -295,6 +294,7 @@ export function ThemeScreen() {
             </div>
             <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
           </div>
+          <AddElementPalette screen={previewScreen} />
           <StyleGallery
             theme={theme}
             assets={assets}
@@ -317,7 +317,6 @@ export function ThemeScreen() {
 
   return (
     <div className="theme-layout">
-      <AddElementPalette screen={previewScreen} />
       <section
         className="panel theme-forms"
         onFocusCapture={(event) => {
@@ -353,6 +352,7 @@ export function ThemeScreen() {
             {t("common.resetAll")}
           </button>
         </div>
+        <AddElementPalette screen={previewScreen} />
         <input
           className="theme-search"
           type="search"
