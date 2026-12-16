@@ -2725,6 +2725,7 @@ export const ru: Record<MessageKey, string> = {
 };
 
 const enPlural = {
+  "plainErrors.frames": { one: "{count} frame", other: "{count} frames" },
   "problems.count": { one: "{count} problem", other: "{count} problems" },
   "export.errorCount": { one: "{count} error in Problems", other: "{count} errors in Problems" },
   "export.warningCount": {
@@ -2748,6 +2749,12 @@ const enPlural = {
 } as const;
 
 const ruPlural: Record<keyof typeof enPlural, Record<string, string>> = {
+  "plainErrors.frames": {
+    one: "{count} кадр",
+    few: "{count} кадра",
+    many: "{count} кадров",
+    other: "{count} кадра",
+  },
   "problems.count": {
     one: "{count} проблема",
     few: "{count} проблемы",
@@ -2875,9 +2882,10 @@ export function tp(
   key: PluralKey,
   count: number,
   params?: Record<string, string | number>,
+  locale: Locale = currentLocale,
 ): string {
-  const form = new Intl.PluralRules(currentLocale).select(count);
-  const table = (currentLocale === "ru" ? ruPlural[key] : enPlural[key]) as Record<string, string>;
+  const form = new Intl.PluralRules(locale).select(count);
+  const table = (locale === "ru" ? ruPlural[key] : enPlural[key]) as Record<string, string>;
   const template = table[form] ?? table.other;
   return interpolate(template, { ...params, count });
 }

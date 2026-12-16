@@ -1055,6 +1055,7 @@ export function createEditorStore(api: EditorApi) {
         step: null,
         field: "runtime",
         message: t("error.stuck", { scene }),
+        params: { scene, scene_title: scene },
         target: { kind: "story_scene", sceneId: scene },
       };
       set((state) => ({ runtimeIssues: [...state.runtimeIssues, issue] }));

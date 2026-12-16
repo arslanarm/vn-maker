@@ -237,7 +237,8 @@ test("styles: importing a bad file shows its issues and refuses Apply", async ({
   await importFile(page, missing);
   await expect(page.getByTestId("style-status")).toContainText("Style imported");
   await expect(page.getByTestId("style-missing-assets")).toContainText("assets/images/missing.png");
-  await expect(page.getByTestId("style-issues")).toContainText("assets/images/missing.png");
+  await expect(page.getByTestId("style-issues")).toContainText("theme image or sound is missing");
+  await expect(page.getByTestId("style-issues")).not.toContainText("assets/images/missing.png");
   await expect(page.getByTestId("style-apply")).toBeDisabled();
 
   const forbidden = testInfoPath("forbidden.vnstyle.json", {
