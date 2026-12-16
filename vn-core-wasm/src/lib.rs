@@ -168,6 +168,58 @@ pub fn validate_animation_sidecar(path: &str, json: &str, dims_json: &str) -> St
     }
 }
 
+fn parse_theme_and_screens(
+    theme_json: &str,
+    screens_json: &str,
+) -> Result<(theme::Theme, Option<Screens>), String> {
+    let theme_text = theme_json.trim();
+    let theme = if theme_text.is_empty() || theme_text == "null" {
+        theme::Theme::default()
+    } else {
+        theme::Theme::from_json(theme_text).map_err(|error| error.to_string())?
+    };
+    let screens_text = screens_json.trim();
+    let screens = if screens_text.is_empty() || screens_text == "null" {
+        None
+    } else {
+        Some(Screens::from_json(screens_text).map_err(|error| error.to_string())?)
+    };
+    Ok((theme, screens))
+}
+
+/// Resolve the editor's visual element registry for a theme and optional
+/// `screens.json` (`""`/`"null"` means no screens file). Returns a JSON array.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn visual_elements(theme_json: &str, screens_json: &str) -> String {
+    let (theme, screens) = match parse_theme_and_screens(theme_json, screens_json) {
+        Ok(parsed) => parsed,
+        Err(error) => return error_json(error),
+    };
+    match serde_json::to_string(&vn_core::visual_elements::visual_elements(
+        &theme,
+        screens.as_ref(),
+    )) {
+        Ok(json) => json,
+        Err(error) => error_json(error),
+    }
+}
+
+/// Resolve one visual element by its stable id, or `"null"` when unknown.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn visual_element(element_id: &str, theme_json: &str, screens_json: &str) -> String {
+    let (theme, screens) = match parse_theme_and_screens(theme_json, screens_json) {
+        Ok(parsed) => parsed,
+        Err(error) => return error_json(error),
+    };
+    match vn_core::visual_elements::visual_element(element_id, &theme, screens.as_ref()) {
+        Some(element) => match serde_json::to_string(&element) {
+            Ok(json) => json,
+            Err(error) => error_json(error),
+        },
+        None => "null".to_string(),
+    }
+}
+
 fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
     json!({
         "kind": resolved.kind,
@@ -500,5 +552,26 @@ mod tests {
         assert_eq!(size["params"]["min"], "8");
         let color = find("toasts.color", "color");
         assert_eq!(color["params"]["value"], "red");
+    }
+
+    #[test]
+    fn visual_registry_wasm_lists_and_resolves_keyed_elements() {
+        let theme = include_str!("../../examples/demo/theme.json");
+        let screens = include_str!("../../examples/demo/screens.json");
+        let list: serde_json::Value =
+            serde_json::from_str(&visual_elements(theme, screens)).unwrap();
+        let array = list.as_array().unwrap();
+        assert!(array.iter().any(|e| e["id"] == "game.dialogue.box"));
+        assert!(array.iter().any(|e| e["id"] == "title.button.new_game"));
+        assert!(array
+            .iter()
+            .any(|e| e["id"] == "extras.jukebox.track.crystal_cave"));
+        let one: serde_json::Value =
+            serde_json::from_str(&visual_element("game.dialogue.box", theme, screens)).unwrap();
+        assert_eq!(one["geometry"], "dialogue_geometry");
+        assert_eq!(visual_element("no.such.element", theme, screens), "null");
+        assert!(visual_elements("", "").starts_with('['));
+        let bad: serde_json::Value = serde_json::from_str(&visual_elements("{", "")).unwrap();
+        assert!(bad["error"].as_str().is_some());
     }
 }

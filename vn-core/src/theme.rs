@@ -2015,6 +2015,25 @@ pub struct OptionGroup {
     pub items: Vec<String>,
 }
 
+/// Built-in setting ids accepted by the Options layout (and used by the
+/// visual element registry for `options.widget.<setting>` keys).
+pub const BUILTIN_OPTION_SETTINGS: [&str; 14] = [
+    "display.fullscreen",
+    "skip.unread",
+    "skip.after_choices",
+    "accessibility.reduce_motion",
+    "accessibility.text_scale",
+    "text.typeface",
+    "text.speed",
+    "text.auto_advance",
+    "text.auto_delay",
+    "volume.master",
+    "volume.music",
+    "volume.sound",
+    "volume.voice",
+    "volume.mute_all",
+];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OptionsLayout {
@@ -2996,18 +3015,21 @@ pub struct ThemeFieldPaths {
     pub colors: Vec<String>,
 }
 
-const PROBE_THEME_JSON: &str = r##"{
+pub(crate) const PROBE_THEME_JSON: &str = r##"{
   "theme_version": 3,
   "screen": { "icon": "assets/probe.png" },
   "dialogue": {
-    "box": { "image": "assets/probe.png" },
+    "box": { "image": "assets/probe.png", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} },
     "name": { "plate": { "image": "assets/probe.png", "color": "#ffffff" } },
-    "continue_indicator": { "image": "assets/probe.png" },
+    "continue_indicator": { "image": "assets/probe.png", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} },
     "typewriter_sound": { "path": "assets/probe.ogg" },
     "adv": { "continue_indicator": { "image": "assets/probe.png" } }
   },
   "title": {
     "background": "assets/probe.png",
+    "logo_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
+    "title_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
+    "subtitle_positioning": {"anchor":"center","offset":{"x":0,"y":0}},
     "logo": "assets/probe.png",
     "music": "assets/probe.ogg",
     "decorations": [
@@ -3021,6 +3043,16 @@ const PROBE_THEME_JSON: &str = r##"{
       "pause": "assets/probe.png", "save": "assets/probe.png", "load": "assets/probe.png",
       "settings": "assets/probe.png", "backlog": "assets/probe.png"
     },
+    "slider": {
+      "knob_image": "assets/probe.png", "track_image": "assets/probe.png",
+      "fill_image": "assets/probe.png", "knob_hover_image": "assets/probe.png",
+      "knob_active_image": "assets/probe.png"
+    },
+    "checkbox": {
+      "off_image": "assets/probe.png", "on_image": "assets/probe.png",
+      "knob_off_image": "assets/probe.png", "knob_on_image": "assets/probe.png",
+      "knob_hover_image": "assets/probe.png"
+    },
     "chrome": {
       "decorations": [
         { "image": "assets/probe.png", "color": "#ffffff", "anchor": "center",
@@ -3032,15 +3064,24 @@ const PROBE_THEME_JSON: &str = r##"{
       "close_button": { "style": {}, "icon": "assets/probe.png" }
     }
   },
-  "quick_bar": { "drawer": { "frame": { "image": "assets/probe.png" } } },
-  "options": {},
+  "quick_bar": {
+    "positioning": {"anchor":"center","offset":{"x":0,"y":0}}, "drawer": { "frame": { "image": "assets/probe.png" } } },
+  "save_slots": {
+    "grid_positioning": {"anchor":"center","offset":{"x":0,"y":0}}, "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png", "frame_slice": { "left": 0, "right": 0, "top": 0, "bottom": 0, "scale": 1 } } } },
+  "options": { "tabs": { "position": { "x": 0.5, "y": 0.5 } } },
+  "help": { "tabs": { "position": { "x": 0.5, "y": 0.5 } } },
   "extras": {
+    "tabs": { "position": { "x": 0.5, "y": 0.5 } },
     "divider": { "image": "assets/probe.png" },
     "achievements": { "card": { "image": "assets/probe.png", "thumb": { "frame_image": "assets/probe.png" } } }
   },
   "hotspots": {
+    "highlight": { "fill": "#ffffff", "outline": "#ffffff", "glow": "#ffffff", "image": "assets/probe.png", "opacity": 0.4 },
+    "focus": { "fill": "#ffffff", "outline": "#ffffff", "glow": "#ffffff", "image": "assets/probe.png", "opacity": 0.4 },
     "hover_image": "assets/probe.png",
     "visited": { "tint": "#ffffff", "mark": "assets/probe.png" },
+    "tooltip": { "background": "#ffffff" },
+    "outline": { "fill": "#ffffff" },
     "nav_arrows": {
       "left": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
       "right": { "image": "assets/probe.png", "hover_image": "assets/probe.png" },
@@ -3066,11 +3107,12 @@ const PROBE_THEME_JSON: &str = r##"{
   },
   "inserts": {
     "styles": {
+      "default": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } },
       "plain": { "frame": "assets/probe.png", "background": "#ffffff", "shadow": { "color": "#ffffff" } }
     }
   }
 ,
-  "toasts": { "color": "#ffffff", "background": "#000000", "border_color": "#ffffff" }
+  "toasts": { "color": "#ffffff", "background": "#000000", "border_color": "#ffffff", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} }
 }"##;
 
 /// Pure export of every theme path `validate` checks through `asset(...)` and
@@ -4242,22 +4284,7 @@ impl<'a> Validator<'a> {
         }
         self.button("options.tabs.style", &options.tabs.style);
         self.number("options.tabs.gap", options.tabs.gap, 0.0, 80.0);
-        let known = [
-            "display.fullscreen",
-            "skip.unread",
-            "skip.after_choices",
-            "accessibility.reduce_motion",
-            "accessibility.text_scale",
-            "text.typeface",
-            "text.speed",
-            "text.auto_advance",
-            "text.auto_delay",
-            "volume.master",
-            "volume.music",
-            "volume.sound",
-            "volume.voice",
-            "volume.mute_all",
-        ];
+        let known = BUILTIN_OPTION_SETTINGS;
         let mut seen_settings = BTreeSet::new();
         let mut group_ids = BTreeSet::new();
         let mut used_tabs = BTreeSet::new();

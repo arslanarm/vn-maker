@@ -262,6 +262,7 @@
     "hotspots.visited.tint",
     "inserts.styles.default.background",
     "inserts.styles.default.border.color",
+    "inserts.styles.default.shadow.color",
     "inserts.styles.plain.background",
     "inserts.styles.plain.border.color",
     "inserts.styles.plain.shadow.color",

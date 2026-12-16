@@ -306,10 +306,16 @@ describe("Design form coverage", () => {
     for (const entry of CLEAN_EXCEPTIONS) {
       if (!matchedExceptions.has(entry.pattern)) {
         // Exceptions are matched against missing-default paths in both kinds.
+        const isToastsEntry = TOASTS_CLEAN_EXCEPTIONS.some(
+          (toast) => toast.pattern.source === entry.pattern.source,
+        );
+        // Toasts colours are in the default theme, so those exceptions are
+        // checked against all theme paths; every other exception must still
+        // match a path that is missing from the default theme.
         const matchingPaths = [
           ...themePaths.images.map((p) => ["image", p] as const),
           ...themePaths.colors.map((p) => ["color", p] as const),
-        ].filter(([, p]) => entry.pattern.test(p));
+        ].filter(([, p]) => (isToastsEntry || !defaultPaths.has(p)) && entry.pattern.test(p));
         expect(matchingPaths.length, `stale exception ${entry.pattern} (${entry.reason})`).toBeGreaterThan(0);
       }
     }
