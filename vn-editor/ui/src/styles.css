@@ -674,3 +674,17 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   color: #f0d9a6; margin: 0;
 }
 .recovery-actions { display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Wave 8 C-editor drag/resize handles and snap guides (inside the overlay). */
+.visual-drag-root { position: absolute; inset: 0; pointer-events: none; }
+.visual-drag-move { position: absolute; pointer-events: auto; cursor: move; outline: 2px solid var(--vn-visual-hover, #6ea8ff); }
+.visual-resize-handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 2px; background: #fff; border: 1px solid #3b82f6; pointer-events: auto; touch-action: none; }
+.visual-handle-nw, .visual-handle-se { cursor: nwse-resize; }
+.visual-handle-ne, .visual-handle-sw { cursor: nesw-resize; }
+.visual-handle-n, .visual-handle-s { cursor: ns-resize; }
+.visual-handle-e, .visual-handle-w { cursor: ew-resize; }
+.visual-snap-guide { position: absolute; pointer-events: none; background: #ff4fd8; }
+.visual-snap-guide.vertical { top: 0; bottom: 0; width: 1px; }
+.visual-snap-guide.horizontal { left: 0; right: 0; height: 1px; }
+.visual-reset-position { position: absolute; transform: translateY(-100%); pointer-events: auto; }
+.visual-move-only { position: absolute; left: 4px; top: 4px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; padding: 1px 4px; border-radius: 3px; }

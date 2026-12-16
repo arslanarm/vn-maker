@@ -1202,6 +1202,15 @@ export const en = {
   "recovery.dialogLabel": "Crash recovery",
   "recovery.tooLarge": "The unsaved changes are too large for a recovery copy (over 2 MiB). Your project folder is unchanged; use Save.",
   "recovery.writeFailed": "Could not write the crash-recovery copy. Your project folder is unchanged; use Save.",
+  "visual.dragHint": "Drag to move. Hold Alt to disable snapping, Shift to lock the axis.",
+  "visual.resizeHint": "Drag a handle to resize",
+  "visual.snapEdges": "Snap: edges",
+  "visual.snapCenter": "Snap: centre",
+  "visual.snapGrid": "Snap: grid",
+  "visual.undoDrag": "Drag applied — Ctrl+Z undoes it in one step",
+  "visual.nudgeHint": "Arrow keys move by 1, Shift+Arrow by 10",
+  "visual.moveOnly": "This element can be moved but not resized",
+  "visual.resetPosition": "Reset position",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -2412,6 +2421,15 @@ export const ru: Record<MessageKey, string> = {
   "recovery.dialogLabel": "Восстановление после сбоя",
   "recovery.tooLarge": "Несохранённые изменения слишком велики для файла восстановления (больше 2 МиБ). Папка проекта не изменена; используйте «Сохранить».",
   "recovery.writeFailed": "Не удалось записать файл восстановления после сбоя. Папка проекта не изменена; используйте «Сохранить».",
+  "visual.dragHint": "Перетащите, чтобы переместить. Alt — без привязки, Shift — по одной оси.",
+  "visual.resizeHint": "Потяните за маркер, чтобы изменить размер",
+  "visual.snapEdges": "Привязка: края",
+  "visual.snapCenter": "Привязка: центр",
+  "visual.snapGrid": "Привязка: сетка",
+  "visual.undoDrag": "Перемещение применено — Ctrl+Z отменит его одним шагом",
+  "visual.nudgeHint": "Стрелки — на 1, Shift+стрелка — на 10",
+  "visual.moveOnly": "Этот элемент можно переместить, но не изменить размер",
+  "visual.resetPosition": "Сбросить позицию",
 };
 
 const enPlural = {
