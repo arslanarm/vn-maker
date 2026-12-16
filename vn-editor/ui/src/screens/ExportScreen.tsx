@@ -96,6 +96,7 @@ export function ExportScreen() {
       );
       setReport(result);
       addIssues(result.warnings);
+      if (target === "web") void useEditor.getState().recordTutorialAction("export_web");
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {

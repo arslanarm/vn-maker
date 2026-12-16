@@ -2,6 +2,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { HelpMenu } from "../tutorial/TutorialUI";
 import { useEditor } from "../store";
 
 const RESOLUTIONS = [
@@ -12,7 +13,7 @@ const RESOLUTIONS = [
 
 export function Welcome() {
   useI18n();
-  const { recent, infoMock, saving, error, openDemo, openPath, create, clearNotices } =
+  const { recent, infoMock, saving, error, openPath, create, startTutorial, openExample, clearNotices } =
     useEditor();
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState("/tmp/vn-editor-project");
@@ -39,8 +40,11 @@ export function Welcome() {
     <main className="welcome">
       <header>
         <div className="row spread">
-        <h1>{t("app.title")}</h1>
-        <LanguageSwitch />
+          <h1>{t("app.title")}</h1>
+          <div className="row">
+            <HelpMenu />
+            <LanguageSwitch />
+          </div>
         </div>
         <p className="muted">{t("app.tagline")}</p>
       </header>
@@ -50,6 +54,41 @@ export function Welcome() {
           {error} <button onClick={clearNotices}>{t("common.dismiss")}</button>
         </div>
       )}
+
+      <section className="panel welcome-actions">
+        <div className="welcome-cards">
+          <article className="welcome-card primary-card" data-testid="welcome-tutorial-card">
+            <h2>{t("welcome.startTutorial")}</h2>
+            <p className="muted">{t("welcome.startTutorialHint")}</p>
+            <button
+              className="primary"
+              data-testid="welcome-start-tutorial"
+              disabled={saving}
+              onClick={() => void startTutorial()}
+            >
+              {t("welcome.startTutorial")}
+            </button>
+          </article>
+          <article className="welcome-card" data-testid="welcome-example-card">
+            <h2>{t("welcome.openExample")}</h2>
+            <p className="muted">{t("welcome.openExampleHint")}</p>
+            <button
+              data-testid="welcome-open-example"
+              disabled={saving}
+              onClick={() => void openExample()}
+            >
+              {infoMock ? t("welcome.openDemo") : t("welcome.openExample")}
+            </button>
+          </article>
+          <article className="welcome-card" data-testid="welcome-new-card">
+            <h2>{t("welcome.newEmpty")}</h2>
+            <p className="muted">{t("welcome.newEmptyHint")}</p>
+            <button data-testid="welcome-new-empty" onClick={() => setCreating(true)}>
+              {t("welcome.newEmpty")}
+            </button>
+          </article>
+        </div>
+      </section>
 
       <section className="panel">
         <h2>{t("welcome.open")}</h2>
@@ -65,11 +104,6 @@ export function Welcome() {
           >
             {t("welcome.openFolder")}
           </button>
-          {infoMock && (
-            <button className="primary" disabled={saving} onClick={() => void openDemo()}>
-              {t("welcome.openDemo")}
-            </button>
-          )}
         </div>
         {recent.length > 0 && (
           <ul className="recent">
