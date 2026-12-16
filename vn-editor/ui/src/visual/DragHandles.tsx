@@ -69,21 +69,24 @@ export function DragHandles({
           tabIndex={0}
         />
       )}
-      {drag.canMove && (
-        <button
-          type="button"
-          className="small visual-reset-position"
-          data-testid="visual-reset-position"
-          style={{
-            left: `${(rect.x + rect.w) * 100}%`,
-            top: `${(rect.y < 0.12 ? rect.y + rect.h : rect.y) * 100}%`,
-            transform: rect.y < 0.12 ? "translate(-100%, 0)" : undefined,
-          }}
-          onClick={drag.resetPosition}
-        >
-          {t("visual.resetPosition")}
-        </button>
-      )}
+      {drag.canMove && (() => {
+        const resetBelow = rect.y + rect.h <= 0.82;
+        return (
+          <button
+            type="button"
+            className="small visual-reset-position"
+            data-testid="visual-reset-position"
+            style={{
+              left: `${(rect.x + rect.w) * 100}%`,
+              top: `${(resetBelow ? rect.y + rect.h : rect.y) * 100}%`,
+              transform: resetBelow ? "translate(-100%, 0)" : undefined,
+            }}
+            onClick={drag.resetPosition}
+          >
+            {t("visual.resetPosition")}
+          </button>
+        );
+      })()}
       {showResize &&
         RESIZE_HANDLES.map((handle) => (
           <div
@@ -113,7 +116,9 @@ export function DragHandles({
           }
         />
       ))}
-      {!showResize && drag.canMove && <span className="visual-move-only">{t("visual.moveOnly")}</span>}
+      {!showResize && drag.canMove && (
+        <span className="visual-move-only" data-testid="visual-move-only">{t("visual.moveOnly")}</span>
+      )}
     </div>
   );
 }

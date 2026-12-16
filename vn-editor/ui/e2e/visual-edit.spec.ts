@@ -283,10 +283,7 @@ test("drop refreshes the preview and swallows the release click", async ({ page 
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
-  const quickLabel = await page.getByTestId("visual-outline-selected-label").boundingBox();
-  const quickReset = await page.getByTestId("visual-reset-position").boundingBox();
-  if (!quickLabel || !quickReset) throw new Error("missing quickbar label/reset");
-  expect(noOverlap(quickLabel, quickReset)).toBe(true);
+  await expectOverlayChromeSeparated(page, "game.quick.inline");
   const drag = page.getByTestId("visual-drag-move");
   const before = await drag.boundingBox();
   if (!before) throw new Error("no quickbar box");
@@ -379,6 +376,19 @@ function noOverlap(
   return !(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y);
 }
 
+async function expectOverlayChromeSeparated(page: Page, id: string) {
+  const label = await page.getByTestId("visual-outline-selected-label").boundingBox();
+  const reset = await page.getByTestId("visual-reset-position").boundingBox();
+  if (!label || !reset) throw new Error(`missing label/reset for ${id}`);
+  expect(noOverlap(label, reset), `${id} label/reset overlap`).toBe(true);
+  const moveOnlyLocator = page.getByTestId("visual-move-only");
+  const moveOnly = (await moveOnlyLocator.count()) > 0 ? await moveOnlyLocator.boundingBox() : null;
+  if (moveOnly) {
+    expect(noOverlap(label, moveOnly), `${id} label/move-only overlap`).toBe(true);
+    expect(noOverlap(reset, moveOnly), `${id} reset/move-only overlap`).toBe(true);
+  }
+}
+
 test("C follow-up: title logo, title and subtitle drag/nudge write positioning; label and Reset do not overlap", async ({ page }) => {
   const overlay = await openThemePreview(page);
   const themePath = (path: string) =>
@@ -398,10 +408,7 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
     await page.mouse.move(point.x, point.y);
     await page.mouse.click(point.x, point.y);
     await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", item.id);
-    const label = await page.getByTestId("visual-outline-selected-label").boundingBox();
-    const reset = await page.getByTestId("visual-reset-position").boundingBox();
-    if (!label || !reset) throw new Error(`missing label/reset for ${item.id}`);
-    expect(noOverlap(label, reset), `${item.id} label/reset overlap`).toBe(true);
+    await expectOverlayChromeSeparated(page, item.id);
 
     const drag = page.getByTestId("visual-drag-move");
     const box = await drag.boundingBox();
@@ -434,10 +441,7 @@ test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positio
   const point = await pointOn(overlay, 0.5, 0.6);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slots");
-  const label = await page.getByTestId("visual-outline-selected-label").boundingBox();
-  const reset = await page.getByTestId("visual-reset-position").boundingBox();
-  if (!label || !reset) throw new Error("missing save grid label/reset");
-  expect(noOverlap(label, reset)).toBe(true);
+  await expectOverlayChromeSeparated(page, "save.slots");
   const position = () =>
     page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.save_slots?.grid_positioning ?? null);
   const drag = page.getByTestId("visual-drag-move");
@@ -457,4 +461,16 @@ test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positio
   await expect.poll(async () => (await position())?.offset?.x ?? 0).toBeCloseTo(1, 1);
   await page.getByTestId("visual-reset-position").click();
   await expect.poll(async () => await position()).toBeNull();
+});
+
+test("C follow-up: toast label, move-only note and Reset do not overlap on a narrow element", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByLabel("In-game state", { exact: true }).selectOption("toast");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.14);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.toast");
+  await expectOverlayChromeSeparated(page, "game.toast");
+  await expect(page.getByTestId("visual-move-only")).toBeVisible();
 });

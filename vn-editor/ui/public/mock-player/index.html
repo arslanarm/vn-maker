@@ -759,7 +759,7 @@
             items.push(el("game.choice.0", r(0.2, 0.32, 0.6, 0.14), { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none" }));
             items.push(el("game.choice.1", r(0.2, 0.48, 0.6, 0.14), { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none" }));
           }
-          if (state === "toast") items.push(el("game.toast", r(0.25, 0.12, 0.5, 0.1)));
+          if (state === "toast") items.push(el("game.toast", r(0.44, 0.12, 0.12, 0.045)));
           if (drawer) items.push(el("game.quick.drawer", r(0.64, 0.1, 0.34, 0.8)));
           else items.push(el("game.quick.inline", positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off")));
           return items;
