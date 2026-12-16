@@ -1008,6 +1008,12 @@ async fn run_loaded(
         {
             let (visual_screen, visual_state) =
                 visual_preview_context(preview_screen, &ui.story_screen);
+            let logo_dims = theme
+                .title
+                .logo
+                .as_deref()
+                .and_then(|path| bundle.asset(path).ok().flatten())
+                .and_then(|bytes| crate::visual_query::image_dimensions(&bytes));
             crate::visual_query::service_bridge(
                 &theme,
                 project,
@@ -1015,6 +1021,7 @@ async fn run_loaded(
                 &visual_screen,
                 &visual_state,
                 (sw, sh),
+                logo_dims,
             );
         }
         next_frame().await;

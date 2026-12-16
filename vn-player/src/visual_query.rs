@@ -276,6 +276,16 @@ fn union(areas: &[Area]) -> Area {
     }
 }
 
+/// Read only an image's header to get its pixel dimensions (PNG/JPEG/WebP/
+/// GIF through the player's image dependency; no full decode).
+pub fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
+    let reader = image::io::Reader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let (w, h) = reader.into_dimensions().ok()?;
+    (w > 0 && h > 0).then_some((w as f32, h as f32))
+}
+
 fn label_width(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * size * 0.58
 }
@@ -487,6 +497,7 @@ fn title_screen(
     project: &Project,
     screens: Option<&Screens>,
     layout: &UiLayout,
+    logo_dims: Option<(f32, f32)>,
 ) {
     let screen = "title";
     let state = "title";
@@ -519,33 +530,31 @@ fn title_screen(
             );
         }
     }
-    let mut logo_bottom = None;
-    if theme.title.logo.is_some() {
-        if let Some(area) = title_logo_area(theme, layout, (4.0, 3.0)) {
+    let logo_bottom =
+        if let Some(area) = logo_dims.and_then(|dims| title_logo_area(theme, layout, dims)) {
             push(out, "title.logo", area, theme, screens, screen, state, None);
-            logo_bottom = Some(area.y + area.h);
-        }
-    } else {
-        let size = layout.font_size(theme.title.title_text.size) as f32;
-        let area = title_text_area(
-            theme,
-            &project.meta.title,
-            layout,
-            label_width(&project.meta.title, size),
-            size,
-        );
-        push(
-            out,
-            "title.title",
-            area,
-            theme,
-            screens,
-            screen,
-            state,
-            None,
-        );
-        logo_bottom = None;
-    }
+            Some(area.y + area.h)
+        } else {
+            let size = layout.font_size(theme.title.title_text.size) as f32;
+            let area = title_text_area(
+                theme,
+                &project.meta.title,
+                layout,
+                label_width(&project.meta.title, size),
+                size,
+            );
+            push(
+                out,
+                "title.title",
+                area,
+                theme,
+                screens,
+                screen,
+                state,
+                None,
+            );
+            None
+        };
     let sub_size = layout.font_size(theme.title.subtitle_text.size) as f32;
     let subtitle = &theme.strings.title.subtitle;
     push(
@@ -1496,6 +1505,7 @@ pub fn visual_query(
     op: VisualOp,
     x: Option<f32>,
     y: Option<f32>,
+    logo_dims: Option<(f32, f32)>,
 ) -> VisualSnapshot {
     let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
     let normalized_screen = match screen {
@@ -1513,7 +1523,7 @@ pub fn visual_query(
     };
     let mut elements = Vec::new();
     match normalized_screen {
-        "title" => title_screen(&mut elements, theme, project, screens, &layout),
+        "title" => title_screen(&mut elements, theme, project, screens, &layout, logo_dims),
         "splash" => splash_screen(&mut elements, theme, screens, &layout),
         "game" => game_screen(&mut elements, theme, project, screens, &layout, state),
         "pause" => {
@@ -1688,6 +1698,7 @@ pub fn service_bridge(
     screen: &str,
     state: &str,
     viewport: (f32, f32),
+    logo_dims: Option<(f32, f32)>,
 ) {
     if !crate::preview::visual_edit_enabled() {
         return;
@@ -1737,6 +1748,7 @@ pub fn service_bridge(
                 VisualOp::ElementAt,
                 Some(-1.0),
                 Some(-1.0),
+                logo_dims,
             );
             let json = visual_response_json(theme, &snap, seq, op_text, revision());
             crate::preview::emit_visual_result(&json);
@@ -1752,6 +1764,7 @@ pub fn service_bridge(
             op,
             point.map(|(x, _)| x),
             point.map(|(_, y)| y),
+            logo_dims,
         );
         let json = visual_response_json(theme, &snap, seq, op_text, revision());
         crate::preview::emit_visual_result(&json);
@@ -1805,6 +1818,7 @@ mod tests {
             state,
             (w, h),
             VisualOp::Rects,
+            None,
             None,
             None,
         );
@@ -1960,6 +1974,7 @@ mod tests {
             VisualOp::Rects,
             None,
             None,
+            None,
         );
         let button = snap
             .elements
@@ -1976,6 +1991,7 @@ mod tests {
             VisualOp::ElementAt,
             Some(button.rect.x + button.rect.w * 0.5),
             Some(button.rect.y + button.rect.h * 0.5),
+            None,
         );
         assert_eq!(hit.at.unwrap().id, button.id);
         let miss = visual_query(
@@ -1988,6 +2004,7 @@ mod tests {
             VisualOp::ElementAt,
             Some(-10.0),
             Some(-10.0),
+            None,
         );
         assert!(miss.at.is_none());
     }
@@ -2093,6 +2110,7 @@ mod tests {
                         VisualOp::Rects,
                         None,
                         None,
+                        Some((4.0, 3.0)),
                     );
                     let by_id = |id: &str| snap.elements.iter().find(|e| e.id == id).unwrap().rect;
                     assert_eq!(by_id("title.logo"), logo);
@@ -2108,6 +2126,7 @@ mod tests {
                         "title",
                         viewport,
                         VisualOp::Rects,
+                        None,
                         None,
                         None,
                     );
@@ -2185,6 +2204,7 @@ mod tests {
                 VisualOp::Rects,
                 None,
                 None,
+                Some((4.0, 3.0)),
             );
             let query_sub = snap
                 .elements
@@ -2194,6 +2214,76 @@ mod tests {
                 .rect;
             assert_eq!(query_sub, expected);
         }
+    }
+
+    #[test]
+    fn query_logo_uses_real_image_dimensions_not_a_placeholder() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
+        let logo_path = root.join("assets/images/theme_panel.png");
+        let bytes = std::fs::read(logo_path).unwrap();
+        let dims = image_dimensions(&bytes).unwrap();
+        assert_eq!(dims, (384.0, 384.0));
+        assert_ne!(dims.0 / dims.1, 4.0 / 3.0);
+        let project = demo_project();
+        let screens = demo_screens();
+        let mut theme = Theme::default();
+        theme.title.logo = Some("assets/images/theme_panel.png".into());
+        theme.title.logo_positioning = Some(vn_core::theme::Positioning {
+            anchor: vn_core::theme::DecorationAnchor::TopLeft,
+            offset: vn_core::theme::Point { x: 20.0, y: 30.0 },
+        });
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let real = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            Some(dims),
+        );
+        let logo = real
+            .elements
+            .iter()
+            .find(|e| e.id == "title.logo")
+            .expect("real logo rect");
+        assert_eq!(logo.rect, title_logo_area(&theme, &layout, dims).unwrap());
+        let placeholder = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            Some((4.0, 3.0)),
+        );
+        let fake = placeholder
+            .elements
+            .iter()
+            .find(|e| e.id == "title.logo")
+            .unwrap();
+        assert_ne!(logo.rect, fake.rect);
+        // No known dimensions -> no logo drawn, title text drawn instead (never a 4:3 guess).
+        let unknown = visual_query(
+            &theme,
+            &project,
+            Some(&screens),
+            "title",
+            "title",
+            (1280.0, 720.0),
+            VisualOp::Rects,
+            None,
+            None,
+            None,
+        );
+        assert!(!unknown.elements.iter().any(|e| e.id == "title.logo"));
+        assert!(unknown.elements.iter().any(|e| e.id == "title.title"));
     }
 
     #[test]
@@ -2231,6 +2321,7 @@ mod tests {
                 "save",
                 viewport,
                 VisualOp::Rects,
+                None,
                 None,
                 None,
             );
@@ -2294,6 +2385,7 @@ mod tests {
                     "save",
                     viewport,
                     VisualOp::Rects,
+                    None,
                     None,
                     None,
                 );
@@ -2369,6 +2461,7 @@ mod tests {
             "title",
             (1000.0, 1000.0),
             VisualOp::Layout,
+            None,
             None,
             None,
         );
