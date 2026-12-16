@@ -8,15 +8,21 @@ const metrics = {
 };
 
 describe("stage text overlay prototype", () => {
-  it("scales player metrics to the preview CSS box at 0.5x, 0.75x and 1x", () => {
-    for (const scale of [0.5, 0.75, 1]) {
-      const style = stageTextStyle(metrics, { width: 1280 * scale, height: 720 * scale });
-      expect(style.left).toBeCloseTo(64 * scale, 4);
-      expect(style.top).toBeCloseTo(504 * scale, 4);
-      expect(style.width).toBeCloseTo(1152 * scale, 4);
-      expect(style.fontSize).toBeCloseTo(30 * scale, 4);
-      expect(style.lineHeight).toBeCloseTo(40 * scale, 4);
-      expect(style.wrapWidth).toBeCloseTo(1120 * scale, 4);
+  it("places normalized rects and keeps window-pixel font metrics at 0.5x, 0.75x and 1x", () => {
+    for (const width of [640, 960, 1280]) {
+      const height = width * 9 / 16;
+      const windowMetrics = {
+        ...metrics,
+        wrap_width: width * 0.875,
+        font: { ...metrics.font, size: width * 30 / 1280, line_height: width * 40 / 1280 },
+      };
+      const style = stageTextStyle(windowMetrics, { width, height });
+      expect(style.left).toBeCloseTo(0.05 * width, 4);
+      expect(style.top).toBeCloseTo(0.7 * height, 4);
+      expect(style.width).toBeCloseTo(0.9 * width, 4);
+      expect(style.fontSize).toBeCloseTo(windowMetrics.font.size, 4);
+      expect(style.lineHeight).toBeCloseTo(windowMetrics.font.line_height, 4);
+      expect(style.wrapWidth).toBeCloseTo(windowMetrics.wrap_width, 4);
     }
   });
 

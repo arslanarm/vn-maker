@@ -26,21 +26,21 @@ export interface StageTextStyle {
   wrapWidth: number;
 }
 
-/** Scale player layout metrics to the preview's CSS box. */
+/** Place player text metrics in the preview's CSS box. The player reports the
+ * rect normalized to the iframe, while font sizes, line heights and wrap width
+ * are already CSS pixels for the current window/scale (not base 1280 px). */
 export function stageTextStyle(
   metrics: StageTextMetrics,
   frame: { width: number; height: number },
-  baseWidth = 1280,
 ): StageTextStyle {
-  const scale = frame.width / baseWidth;
   return {
     left: metrics.rect.x * frame.width,
     top: metrics.rect.y * frame.height,
     width: metrics.rect.w * frame.width,
     height: metrics.rect.h * frame.height,
-    fontSize: metrics.font.size * scale,
-    lineHeight: metrics.font.line_height * scale,
-    wrapWidth: metrics.wrap_width * scale,
+    fontSize: metrics.font.size,
+    lineHeight: metrics.font.line_height,
+    wrapWidth: metrics.wrap_width,
   };
 }
 
