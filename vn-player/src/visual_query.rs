@@ -2143,6 +2143,60 @@ mod tests {
     }
 
     #[test]
+    fn positioned_logo_without_subtitle_positioning_keeps_subtitle_attached_and_query_matches_draw()
+    {
+        let project = demo_project();
+        let screens = demo_screens();
+        for scaling in [
+            vn_core::theme::Scaling::Native,
+            vn_core::theme::Scaling::Stretch,
+            vn_core::theme::Scaling::Fit,
+        ] {
+            let mut theme = Theme::default();
+            theme.screen.scaling = scaling;
+            theme.title.logo = Some("assets/logo.png".into());
+            theme.title.logo_positioning = Some(vn_core::theme::Positioning {
+                anchor: vn_core::theme::DecorationAnchor::BottomRight,
+                offset: vn_core::theme::Point { x: -40.0, y: -50.0 },
+            });
+            assert!(theme.title.subtitle_positioning.is_none());
+            let layout = UiLayout::new(&theme, 1024.0, 768.0);
+            let logo = title_logo_area(&theme, &layout, (4.0, 3.0)).unwrap();
+            let sub_size = layout.font_size(theme.title.subtitle_text.size) as f32;
+            let sub_w = label_width(&theme.strings.title.subtitle, sub_size);
+            let logo_bottom = logo.y + logo.h;
+            let expected = title_subtitle_area(&theme, &layout, Some(logo_bottom), sub_w, sub_size);
+            let legacy_sub = title_subtitle_area(
+                &theme,
+                &layout,
+                Some(layout.area.y + layout.area.h * 0.06 + logo.h),
+                sub_w,
+                sub_size,
+            );
+            assert_ne!(expected, legacy_sub);
+            assert!(expected.y > logo.y + logo.h);
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "title",
+                "title",
+                (1024.0, 768.0),
+                VisualOp::Rects,
+                None,
+                None,
+            );
+            let query_sub = snap
+                .elements
+                .iter()
+                .find(|e| e.id == "title.subtitle")
+                .unwrap()
+                .rect;
+            assert_eq!(query_sub, expected);
+        }
+    }
+
+    #[test]
     fn save_grid_positioning_moves_cards_and_query_uses_the_same_geometry() {
         let project = demo_project();
         let screens = demo_screens();

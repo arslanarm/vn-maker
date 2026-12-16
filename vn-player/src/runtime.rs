@@ -9423,7 +9423,7 @@ fn draw_title(
                     );
                     logo_bottom = Some(refl.y + refl.h);
                 } else {
-                    logo_bottom = Some(area.y + area.h * 0.06 + h);
+                    logo_bottom = Some(logo_area.y + h);
                 }
             }
         }
