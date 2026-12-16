@@ -5,6 +5,7 @@ import { styleErrorMessage } from "../api/style";
 import { useEditor } from "../store";
 import { t } from "../i18n";
 import {
+  BUNDLED_STYLE_IDS,
   STYLE_LICENSES,
   buildStylePresetFromTheme,
   mergeStylePreset,
@@ -14,6 +15,8 @@ import {
   styleHasPlacement,
   styleIdFromName,
   styleIssueMessages,
+  uniqueStyleId,
+  uniqueStylePresetId,
   styleMissingAssetsFromIssues,
   type StyleMetadata,
 } from "./style";
@@ -121,11 +124,14 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     return () => window.removeEventListener("keydown", onKey);
   }, [cancelDraft, hovered, saveOpen, selected]);
 
-  function upsertMyStyle(preset: StylePreset) {
-    setMyStyles((current) => {
-      const rest = current.filter((item) => item.id !== preset.id);
-      return [...rest, preset];
-    });
+  const usedStyleIds = new Set<string>([
+    ...BUNDLED_STYLE_IDS,
+    ...bundled.map((preset) => preset.id),
+    ...myStyles.map((preset) => preset.id),
+  ]);
+
+  function addMyStyle(preset: StylePreset) {
+    setMyStyles((current) => [...current, preset]);
   }
 
   const activeIssues = merged && active && merged.id === active.id ? merged.issues : [];
@@ -166,8 +172,14 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         setStatus(t("visual.styleCancelled"));
         return;
       }
-      upsertMyStyle(result.preset);
-      setSelected(result.preset);
+      const taken = new Set<string>([
+        ...BUNDLED_STYLE_IDS,
+        ...bundled.map((preset) => preset.id),
+        ...myStyles.map((preset) => preset.id),
+      ]);
+      const preset = uniqueStylePresetId(result.preset, taken);
+      addMyStyle(preset);
+      setSelected(preset);
       setHovered(null);
       setStatus(t("visual.styleImported"));
     } catch (err) {
@@ -181,14 +193,20 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
     setSaveError(null);
     setSaving(true);
     try {
-      const preset = await buildStylePresetFromTheme(theme, meta);
+      const taken = new Set<string>([
+        ...BUNDLED_STYLE_IDS,
+        ...bundled.map((preset) => preset.id),
+        ...myStyles.map((preset) => preset.id),
+      ]);
+      const id = uniqueStyleId(styleIdFromName(meta.name), taken);
+      const preset = await buildStylePresetFromTheme(theme, meta, id);
       const result = await api.styleSave(JSON.stringify(preset));
       if (result === "cancelled") {
         setStatus(t("visual.styleCancelled"));
         setSaveOpen(false);
         return;
       }
-      upsertMyStyle(preset);
+      addMyStyle(preset);
       setSelected(preset);
       setHovered(null);
       setSaveOpen(false);
@@ -209,7 +227,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       setHovered(null);
       onPreview(null);
     }
-    setStatus(t("visual.styleDeleted", { name: presetDisplayName(preset) }));
+    setStatus(t("visual.styleDeleted", { name: presetDisplayName(preset, false) }));
   }
 
   function renderCard(preset: StylePreset, local: boolean) {
@@ -247,8 +265,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               style={{ background: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
             />
           </span>
-          <strong>{presetDisplayName(preset)}</strong>
-          <span className="muted style-card-desc">{presetDisplayDescription(preset)}</span>
+          <strong>{presetDisplayName(preset, !local)}</strong>
+          <span className="muted style-card-desc">{presetDisplayDescription(preset, !local)}</span>
           <span className="muted style-card-meta">
             {t("visual.styleLicense")}: {preset.license}
             {preset.author ? ` · ${preset.author}` : ""}
@@ -279,6 +297,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
   }
 
   const detail = selected;
+  const detailBuiltIn = detail ? bundled.some((item) => item.id === detail.id) : false;
   const detailIssues = detail && merged && merged.id === detail.id ? merged.issues : [];
   const detailMissing = styleMissingAssetsFromIssues(detailIssues);
   const detailMessages = styleIssueMessages(detailIssues);
@@ -331,7 +350,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       {detail && (
         <section className="style-detail" data-testid="style-detail" data-style-id={detail.id}>
           <div className="row spread">
-            <strong>{presetDisplayName(detail)}</strong>
+            <strong>{presetDisplayName(detail, detailBuiltIn)}</strong>
             <div className="row">
               <button
                 type="button"
@@ -426,7 +445,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             {saveError !== null && <div className="error" role="alert" data-testid="style-save-error">{styleErrorMessage(saveError)}</div>}
             <div className="row spread">
               <span className="muted" data-testid="style-save-id">
-                id: {styleIdFromName(meta.name)}
+                id: {uniqueStyleId(styleIdFromName(meta.name), usedStyleIds)}
               </span>
               <div className="row">
                 <button type="button" className="small" onClick={() => setSaveOpen(false)}>

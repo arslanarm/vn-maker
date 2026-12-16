@@ -11,11 +11,14 @@ import { DEFAULT_THEME, setPath, themeForEditing } from "../theme/defaults";
 import {
   buildStylePresetFromTheme,
   mergeStylePreset,
+  presetDisplayDescription,
   presetDisplayName,
   styleHasPlacement,
   styleIdFromName,
   styleIssueMessages,
   styleMissingAssetsFromIssues,
+  uniqueStyleId,
+  uniqueStylePresetId,
 } from "./style";
 
 initSync({
@@ -78,9 +81,38 @@ describe("style gallery helpers", () => {
     expect(merged.theme.fonts).toEqual(base.fonts);
     expect(merged.theme.strings).toEqual(base.strings);
     expect(JSON.stringify(base)).toBe(before);
-    expect(presetDisplayName(paper)).toBe("Paper");
+    expect(presetDisplayName(paper, true)).toBe("Paper");
     setCurrentLocale("ru");
-    expect(presetDisplayName(paper)).toBe("Бумага");
+    expect(presetDisplayName(paper, true)).toBe("Бумага");
+    // A user style named like a bundled preset keeps its own name/description.
+    const userPaper = { ...paper, name: "Paper", description: "My own paper" };
+    expect(presetDisplayName(userPaper, false)).toBe("Paper");
+    expect(presetDisplayDescription(userPaper, false)).toBe("My own paper");
+    expect(presetDisplayName(paper, true)).toBe("Бумага");
+    expect(presetDisplayDescription(paper, true)).toContain("Тёплый бумажный крем");
+  });
+
+  it("builds non-empty unique ids for Cyrillic names and preset collisions", () => {
+    expect(styleIdFromName("Ночь")).toBe("noch");
+    expect(styleIdFromName("Моя тема")).toBe("moya_tema");
+    expect(styleIdFromName("Ёж и Юла")).toBe("ezh_i_yula");
+    expect(styleIdFromName("!!!")).toBe("my_style");
+    expect(styleIdFromName("Paper")).toBe("paper");
+    expect(uniqueStyleId("noch", [])).toBe("noch");
+    expect(uniqueStyleId("noch", ["noch"])).toBe("noch_2");
+    expect(uniqueStyleId("noch", ["noch", "noch_2"])).toBe("noch_3");
+    expect(uniqueStyleId("paper", ["classic_night", "paper", "paper_2"])).toBe("paper_3");
+    const imported = {
+      style_version: 1,
+      id: "paper",
+      name: "Paper",
+      license: "MIT",
+      theme: {},
+    };
+    const taken = ["classic_night", "paper", "my_night"];
+    expect(uniqueStylePresetId(imported, taken).id).toBe("paper_2");
+    expect(uniqueStylePresetId({ ...imported, id: "my_night" }, taken).id).toBe("my_night_2");
+    expect(uniqueStylePresetId({ ...imported, id: "fresh" }, taken).id).toBe("fresh");
   });
 
   it("previews a preset with missing assets as plain issues and detects placement", async () => {
@@ -147,7 +179,13 @@ describe("style gallery helpers", () => {
     expect(patch.strings).toBeUndefined();
     expect(patch.title?.buttons).toBeUndefined();
     expect(patch.options?.groups).toBeUndefined();
-    expect(styleIdFromName("Мой стиль")).toBe("my_style");
+    expect(styleIdFromName("Мой стиль")).toBe("moy_stil");
+    const suffixed = await buildStylePresetFromTheme(
+      theme,
+      { name: "Ночь", description: "", author: "", license: "CC0-1.0" },
+      "noch_2",
+    );
+    expect(suffixed.id).toBe("noch_2");
 
     const saved = await mockApi.styleSave(JSON.stringify(preset));
     expect(saved).toBe("my_night.vnstyle.json");

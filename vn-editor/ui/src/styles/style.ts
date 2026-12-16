@@ -5,6 +5,15 @@ import { styleMissingAssets } from "../api/style";
 import { hasMessageKey, t } from "../i18n";
 import { issueText } from "../problems/translate";
 
+export const BUNDLED_STYLE_IDS = [
+  "classic_night",
+  "paper",
+  "high_contrast",
+  "warm_ink",
+  "mono",
+  "arcade_blue",
+] as const;
+
 export const STYLE_LICENSES = [
   "CC0-1.0",
   "CC-BY-4.0",
@@ -73,6 +82,7 @@ export async function mergeStylePreset(
 export async function buildStylePresetFromTheme(
   theme: Theme,
   meta: StyleMetadata,
+  id?: string,
 ): Promise<StylePreset> {
   await ensureStyleWasm();
   const patch = parseWasmObject(style_patch(JSON.stringify(theme)), "style patch");
@@ -81,7 +91,7 @@ export async function buildStylePresetFromTheme(
   const author = meta.author.trim();
   return {
     style_version: 1,
-    id: styleIdFromName(name),
+    id: id ?? styleIdFromName(name),
     name,
     ...(description ? { description } : {}),
     ...(author ? { author } : {}),
@@ -90,14 +100,43 @@ export async function buildStylePresetFromTheme(
   };
 }
 
+const CYRILLIC_TO_LATIN: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z",
+  и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r",
+  с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts", ч: "ch", ш: "sh",
+  щ: "shch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya",
+  і: "i", ї: "yi", є: "ye", ґ: "g",
+};
+
+function transliterate(text: string): string {
+  return [...text.toLowerCase()]
+    .map((char) => CYRILLIC_TO_LATIN[char] ?? char)
+    .join("");
+}
+
 export function styleIdFromName(name: string): string {
-  const slug = name
-    .trim()
-    .toLowerCase()
+  const slug = transliterate(name)
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 48);
+    .slice(0, 48)
+    .replace(/_+$/g, "");
   return slug || "my_style";
+}
+
+/// Pick an id that does not collide with a bundled preset or an existing
+/// "My styles" entry: appends `_2`, `_3`, ... to the base id when needed.
+export function uniqueStyleId(baseId: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const base = baseId || "my_style";
+  if (!used.has(base)) return base;
+  let suffix = 2;
+  while (used.has(`${base}_${suffix}`)) suffix += 1;
+  return `${base}_${suffix}`;
+}
+
+export function uniqueStylePresetId(preset: StylePreset, taken: Iterable<string>): StylePreset {
+  const id = uniqueStyleId(preset.id, taken);
+  return id === preset.id ? preset : { ...preset, id };
 }
 
 /// True when the style patch carries any optional placement field (the narrow
@@ -131,13 +170,15 @@ export function styleHasBlockingIssues(issues: Issue[]): boolean {
   );
 }
 
-export function presetDisplayName(preset: StylePreset): string {
+/// Bundled presets use the translated catalogue; user styles always show
+/// their own file name/description, even if the name matches a preset.
+export function presetDisplayName(preset: StylePreset, builtIn: boolean): string {
   const key = `visual.preset.${preset.id}`;
-  return hasMessageKey(key) ? t(key as Parameters<typeof t>[0]) : preset.name;
+  return builtIn && hasMessageKey(key) ? t(key as Parameters<typeof t>[0]) : preset.name;
 }
 
-export function presetDisplayDescription(preset: StylePreset): string {
+export function presetDisplayDescription(preset: StylePreset, builtIn: boolean): string {
   const key = `visual.preset.${preset.id}.desc`;
-  if (hasMessageKey(key)) return t(key as Parameters<typeof t>[0]);
+  if (builtIn && hasMessageKey(key)) return t(key as Parameters<typeof t>[0]);
   return preset.description ?? "";
 }

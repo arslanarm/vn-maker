@@ -158,13 +158,66 @@ test("styles: save my style download, re-import the same file and apply", async 
   expect((await storeState(page)).snapshot?.theme?.dialogue?.box?.color).not.toBe("#fffaf0");
   await importFile(page, savedPath);
   await expect(page.getByTestId("style-status")).toContainText("Style imported");
-  await expect(page.getByTestId("style-detail")).toHaveAttribute("data-style-id", "my_night");
+  // The same id is already in My styles: the import gets a unique id _2.
+  await expect(page.getByTestId("style-detail")).toHaveAttribute("data-style-id", "my_night_2");
+  await expect(page.getByTestId("style-my-styles").locator(".style-card")).toHaveCount(2);
+  await expect(page.getByTestId("style-card-my_night_2")).toContainText("My Night");
   await expect(page.getByTestId("style-apply")).toBeEnabled();
   await page.getByTestId("style-apply").click();
   await expect(page.getByTestId("style-status")).toContainText("Style applied");
   expect((await storeState(page)).snapshot?.theme?.dialogue?.box?.color).toBe("#fffaf0");
   await page.getByTestId("history-undo").click();
   expect((await storeState(page)).snapshot?.theme?.dialogue?.box?.color).not.toBe("#fffaf0");
+});
+
+test("styles: two Russian-named saves and a bundled-id import keep unique cards", async ({ page }, testInfo) => {
+  await openGallery(page);
+
+  async function save(name: string, file: string) {
+    await page.getByTestId("style-save-open").click();
+    await expect(page.getByRole("dialog", { name: "Save my style…" })).toBeVisible();
+    await page.getByTestId("style-save-name").fill(name);
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("style-save-submit").click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe(file);
+    await download.saveAs(testInfo.outputPath(file));
+    await expect(page.getByTestId("style-status")).toContainText("Style saved");
+  }
+
+  await save("Ночь", "noch.vnstyle.json");
+  await expect(page.getByTestId("style-card-noch")).toContainText("Ночь");
+  await save("Моя тема", "moya_tema.vnstyle.json");
+  await expect(page.getByTestId("style-card-moya_tema")).toContainText("Моя тема");
+  await expect(page.getByTestId("style-card-noch")).toContainText("Ночь");
+  // Saving the same Russian name again keeps the first card and suffixes _2.
+  await save("Ночь", "noch_2.vnstyle.json");
+  await expect(page.getByTestId("style-card-noch")).toContainText("Ночь");
+  await expect(page.getByTestId("style-card-noch_2")).toContainText("Ночь");
+  await expect(page.getByTestId("style-my-styles").locator(".style-card")).toHaveCount(3);
+
+  // Importing a file whose id matches the bundled "paper" gets its own card
+  // and keeps its own name (the bundled card stays translated in Russian).
+  const clash = testInfoPath("paper_clash.vnstyle.json", {
+    style_version: 1,
+    id: "paper",
+    name: "Paper",
+    description: "My paper",
+    license: "MIT",
+    theme: { dialogue: { box: { color: "#010203" } } },
+  });
+  await importFile(page, clash);
+  await expect(page.getByTestId("style-status")).toContainText("Style imported");
+  await expect(page.getByTestId("style-detail")).toHaveAttribute("data-style-id", "paper_2");
+  await expect(page.getByTestId("style-presets").getByTestId("style-card-paper")).toContainText("Paper");
+  await expect(page.getByTestId("style-my-styles").getByTestId("style-card-paper_2")).toContainText("Paper");
+  await expect(page.getByTestId("style-my-styles").locator(".style-card")).toHaveCount(4);
+  await expect(page.getByTestId("style-presets").locator(".style-card.active")).toHaveCount(0);
+  await page.getByTestId("language-switch").selectOption("ru");
+  await expect(page.getByTestId("style-presets").getByTestId("style-card-paper")).toContainText("Бумага");
+  await expect(page.getByTestId("style-card-paper_2")).toContainText("Paper");
+  await expect(page.getByTestId("style-card-noch")).toContainText("Ночь");
+  await expect(page.getByTestId("style-card-moya_tema")).toContainText("Моя тема");
 });
 
 test("styles: importing a bad file shows its issues and refuses Apply", async ({ page }) => {
