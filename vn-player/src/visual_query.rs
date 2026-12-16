@@ -155,8 +155,8 @@ pub fn title_subtitle_area(
     font_size: f32,
 ) -> Area {
     let area = layout.area;
-    let baseline = if theme.title.logo.is_some() {
-        logo_bottom.unwrap_or(area.y)
+    let baseline = if let Some(bottom) = logo_bottom {
+        bottom
             + area.h
                 * (if theme.title.logo_reflection.enabled {
                     0.055
@@ -1907,6 +1907,8 @@ mod tests {
             assert!((text.x + text.w * 0.5 - (layout.area.x + layout.area.w * 0.5)).abs() < 0.01);
             let sub = title_subtitle_area(&theme, &layout, Some(logo.y + logo.h), 90.0, 24.0);
             assert!(sub.y > logo.y + logo.h - 1.0);
+            let no_logo_sub = title_subtitle_area(&theme, &layout, None, 90.0, 24.0);
+            assert!((no_logo_sub.y + 24.0 - (layout.area.y + layout.area.h * 0.25)).abs() < 0.01);
             let toast = toast_geometry(w, h, 120.0, true, true, 0.0);
             assert!(toast.rect.w > 120.0);
             assert!(toast.icon.is_some());
@@ -1997,6 +1999,21 @@ mod tests {
             Some(-10.0),
         );
         assert!(miss.at.is_none());
+    }
+
+    #[test]
+    fn none_logo_area_still_gives_title_subtitle_and_version_rects() {
+        let mut theme = Theme::default();
+        theme.title.logo = Some("assets/logo.png".into());
+        theme.title.version_label.show = true;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        assert!(title_logo_area(&theme, &layout, (0.0, 0.0)).is_none());
+        let title = title_text_area(&theme, "Title", &layout, 120.0, 40.0);
+        assert!(title.w > 0.0 && title.h > 0.0);
+        let sub = title_subtitle_area(&theme, &layout, None, 90.0, 24.0);
+        assert!((sub.y + 24.0 - (layout.area.y + layout.area.h * 0.25)).abs() < 0.01);
+        let version = title_version_area(&theme, &layout, 42.0, 14.0).unwrap();
+        assert!(version.w > 0.0 && version.h > 0.0);
     }
 
     #[test]
