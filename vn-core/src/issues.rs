@@ -409,6 +409,24 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         "transition_invalid",
         FixTargetKind::StoryField,
     ),
+    IssueCodeSpec::reason(
+        IssueKind::CharacterPlacement,
+        "character_placement.x",
+        "x",
+        FixTargetKind::StoryField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::CharacterPlacement,
+        "character_placement.y",
+        "y",
+        FixTargetKind::StoryField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::CharacterPlacement,
+        "character_placement.scale",
+        "scale",
+        FixTargetKind::StoryField,
+    ),
     IssueCodeSpec::kind(
         IssueKind::HotspotInvalid,
         "hotspot_invalid",

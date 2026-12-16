@@ -13,6 +13,8 @@ import {
   reorderStep,
   reorderItems,
   customPosition,
+  positionY,
+  showStepWith,
   paginationEstimate,
   positionMode,
   positionX,
@@ -179,6 +181,27 @@ describe("scene model", () => {
     expect(customPosition(0.23)).toEqual({ x: 0.23 });
     expect(customPosition(2)).toEqual({ x: 1 });
     expect(customPosition(-1)).toEqual({ x: 0 });
+    expect(positionY({ x: 0.3 })).toBe(0.92);
+    expect(positionY({ x: 0.3, y: 1.4 })).toBe(1.4);
+    // v8 `position.y` and `scale` survive edits to other fields in the current
+    // step form (before editor-v2 R5 adds the stage drag/resize UI).
+    const show = {
+      type: "show" as const,
+      id: "s1",
+      character: "anna",
+      expression: "neutral",
+      position: { x: 0.35, y: 1.4 },
+      scale: 1.5,
+    };
+    const edited = showStepWith(show, { expression: "smile" });
+    expect(edited.expression).toBe("smile");
+    expect(edited.position).toEqual({ x: 0.35, y: 1.4 });
+    expect(edited.scale).toBe(1.5);
+    const movedX = showStepWith(show, {
+      position: customPosition(positionX(show.position), positionY(show.position)),
+    });
+    expect(movedX.position).toEqual({ x: 0.35, y: 1.4 });
+    expect(showStepWith(show, { scale: 2.5 }).position).toEqual({ x: 0.35, y: 1.4 });
   });
 
   it("counts issues per scene", () => {

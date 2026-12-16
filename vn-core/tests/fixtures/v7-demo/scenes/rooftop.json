@@ -1,0 +1,65 @@
+{
+  "id": "rooftop",
+  "title": "Rooftop",
+  "graph_pos": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "s1",
+      "asset": "assets/images/bg_rooftop.png"
+    },
+    {
+      "type": "music",
+      "id": "s2",
+      "asset": "assets/audio/theme.ogg",
+      "loop": true
+    },
+    {
+      "type": "show",
+      "id": "s3",
+      "character": "anna",
+      "expression": "neutral",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "s4",
+      "speaker": "anna",
+      "text": "Nice view, isn't it?"
+    },
+    {
+      "type": "line",
+      "id": "s5",
+      "speaker": "anna",
+      "text": "Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。Привет! 你好，世界。这是你的世界，欢迎来到这个世界。"
+    },
+    {
+      "type": "sound",
+      "id": "s6",
+      "asset": "assets/audio/chime.mp3"
+    }
+  ],
+  "exit": {
+    "type": "choice",
+    "options": [
+      {
+        "text": "Say hello",
+        "target": "talk",
+        "effects": [
+          {
+            "type": "set",
+            "variable": "met_anna",
+            "value": true
+          }
+        ]
+      },
+      {
+        "text": "好的 — уйти",
+        "target": "hallway"
+      }
+    ]
+  }
+}

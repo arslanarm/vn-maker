@@ -70,6 +70,7 @@ pub fn target_infos(templates: &Path) -> Vec<TargetInfo> {
                 1,
                 1,
                 0,
+                0,
             );
             let missing = !path.is_file();
             let available = !missing && check.is_ok();
@@ -166,7 +167,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
+                br#"{"format_version":8,"theme_version":3,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"character_placement_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }
@@ -219,7 +220,7 @@ mod tests {
         // Format is fine but the player cannot read the current theme format.
         std::fs::write(
             templates.join("linux/template.json"),
-            br#"{"format_version":7,"theme_version":1,"player_version":"old"}"#,
+            br#"{"format_version":8,"theme_version":1,"player_version":"old"}"#,
         )
         .unwrap();
         let infos = target_infos(&templates);

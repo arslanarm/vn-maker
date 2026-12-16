@@ -24,3 +24,7 @@ pub const SUPPORTED_HOTSPOTS_VERSION: u32 = 1;
 
 /// Narrow gate for theme placement (`positioning` + `toasts` style).
 pub const SUPPORTED_PLACEMENT_VERSION: u32 = 1;
+
+/// Narrow gate for character placement/scale (`show` position `y`, `scale`).
+#[allow(dead_code)]
+pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;

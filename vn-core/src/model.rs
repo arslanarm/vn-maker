@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Current on-disk format version. Bump it when `project.json` changes shape
 /// and add a migration step in [`crate::migrate`].
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 
 /// A complete project: metadata plus characters and scenes keyed by id.
 ///
@@ -240,9 +240,15 @@ pub enum Step {
         expression: String,
         #[cfg_attr(
             feature = "ts",
-            ts(type = "\"left\" | \"center\" | \"right\" | { x: number }")
+            ts(type = "\"left\" | \"center\" | \"right\" | { x: number; y?: number }")
         )]
         position: Position,
+        /// Uniform size multiplier (1.0 = original 80% stage height).
+        #[serde(
+            default = "default_sprite_scale",
+            skip_serializing_if = "is_default_sprite_scale"
+        )]
+        scale: f64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         transition: Option<Transition>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -799,19 +805,91 @@ impl Step {
     }
 }
 
-/// Where a sprite sits on screen.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(untagged)]
+/// Default feet baseline as a fraction of the stage height (the old sprite
+/// bottom line: `center`/`left`/`right` and `{x}` all sit here).
+pub const DEFAULT_SPRITE_Y: f64 = 0.92;
+/// Default uniform character scale.
+pub const DEFAULT_SPRITE_SCALE: f64 = 1.0;
+/// Accepted placement/scale ranges (v8).
+pub const SPRITE_X_MIN: f64 = -0.5;
+pub const SPRITE_X_MAX: f64 = 1.5;
+pub const SPRITE_Y_MIN: f64 = 0.0;
+pub const SPRITE_Y_MAX: f64 = 3.0;
+pub const SPRITE_SCALE_MIN: f64 = 0.1;
+pub const SPRITE_SCALE_MAX: f64 = 4.0;
+
+pub fn default_sprite_scale() -> f64 {
+    DEFAULT_SPRITE_SCALE
+}
+
+pub fn is_default_sprite_scale(scale: &f64) -> bool {
+    *scale == DEFAULT_SPRITE_SCALE
+}
+
+/// Where a sprite sits on screen (v8: optional free `y`; legacy slots and
+/// `{x}` stay valid and canonical).
+#[derive(Clone, Debug, PartialEq)]
 pub enum Position {
     /// `left`, `center` or `right`.
     Preset(PositionPreset),
-    /// Horizontal position in `0..=1` (left edge to right edge).
+    /// Horizontal position only: `x` fraction, `y = DEFAULT_SPRITE_Y`.
     Free { x: f64 },
+    /// Free position with an explicit non-default `y` fraction.
+    Point { x: f64, y: f64 },
+}
+
+impl Position {
+    /// Resolved `(x, y)` fractions of the stage.
+    pub fn point(&self) -> (f64, f64) {
+        match self {
+            Position::Preset(PositionPreset::Left) => (0.18, DEFAULT_SPRITE_Y),
+            Position::Preset(PositionPreset::Center) => (0.5, DEFAULT_SPRITE_Y),
+            Position::Preset(PositionPreset::Right) => (0.82, DEFAULT_SPRITE_Y),
+            Position::Free { x } => (*x, DEFAULT_SPRITE_Y),
+            Position::Point { x, y } => (*x, *y),
+        }
+    }
+
+    /// True when an explicit non-default `y` is stored (needs the v1 character
+    /// placement template gate).
+    pub fn has_custom_y(&self) -> bool {
+        matches!(self, Position::Point { y, .. } if *y != DEFAULT_SPRITE_Y)
+    }
+}
+
+impl Serialize for Position {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Position::Preset(preset) => preset.serialize(serializer),
+            Position::Free { x } => {
+                let mut map = serde_json::Map::new();
+                map.insert("x".into(), serde_json::json!(x));
+                serde_json::Value::Object(map).serialize(serializer)
+            }
+            Position::Point { x, y } if *y == DEFAULT_SPRITE_Y => {
+                let mut map = serde_json::Map::new();
+                map.insert("x".into(), serde_json::json!(x));
+                serde_json::Value::Object(map).serialize(serializer)
+            }
+            Position::Point { x, y } => {
+                let mut map = serde_json::Map::new();
+                map.insert("x".into(), serde_json::json!(x));
+                map.insert("y".into(), serde_json::json!(y));
+                serde_json::Value::Object(map).serialize(serializer)
+            }
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Position {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        const HELP: &str = r#"expected "left", "center", "right" or {"x": 0..1}"#;
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        const HELP: &str = r#"expected "left", "center", "right" or {"x": number, "y"?: number}"#;
         match serde_json::Value::deserialize(deserializer)? {
             serde_json::Value::String(name) => match name.as_str() {
                 "left" => Ok(Position::Preset(PositionPreset::Left)),
@@ -825,6 +903,7 @@ impl<'de> Deserialize<'de> for Position {
                 let x = map.remove("x").ok_or_else(|| {
                     de::Error::custom(format!("invalid position: object form needs `x`; {HELP}"))
                 })?;
+                let y = map.remove("y");
                 if let Some(extra) = map.keys().next() {
                     return Err(de::Error::custom(format!(
                         "invalid position: unknown field `{extra}`; {HELP}"
@@ -833,7 +912,21 @@ impl<'de> Deserialize<'de> for Position {
                 let x = x.as_f64().ok_or_else(|| {
                     de::Error::custom(format!("invalid position: `x` must be a number; {HELP}"))
                 })?;
-                Ok(Position::Free { x })
+                match y {
+                    None => Ok(Position::Free { x }),
+                    Some(y) => {
+                        let y = y.as_f64().ok_or_else(|| {
+                            de::Error::custom(format!(
+                                "invalid position: `y` must be a number; {HELP}"
+                            ))
+                        })?;
+                        if y == DEFAULT_SPRITE_Y {
+                            Ok(Position::Free { x })
+                        } else {
+                            Ok(Position::Point { x, y })
+                        }
+                    }
+                }
             }
             other => Err(de::Error::custom(format!(
                 "invalid position {other}: {HELP}"

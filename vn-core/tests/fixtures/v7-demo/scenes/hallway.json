@@ -1,0 +1,43 @@
+{
+  "id": "hallway",
+  "title": "Hallway",
+  "graph_pos": {
+    "x": 640.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "music",
+      "id": "music_stop",
+      "asset": null
+    },
+    {
+      "type": "background",
+      "id": "s1",
+      "asset": "assets/images/bg_hallway.png"
+    },
+    {
+      "type": "hide",
+      "id": "s2",
+      "character": "anna"
+    },
+    {
+      "type": "hide",
+      "id": "s3",
+      "character": "mira"
+    },
+    {
+      "type": "sound",
+      "id": "s4",
+      "asset": "assets/audio/door_close.ogg"
+    },
+    {
+      "type": "line",
+      "id": "s5",
+      "text": "The bell rings. Time for class."
+    }
+  ],
+  "exit": {
+    "type": "end"
+  }
+}

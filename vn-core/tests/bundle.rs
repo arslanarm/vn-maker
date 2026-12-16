@@ -76,7 +76,7 @@ fn pack_demo_round_trips_project_and_assets() {
 
     assert_eq!(bundle.project(), &project);
     assert_eq!(bundle.manifest().bundle_version, BUNDLE_VERSION);
-    assert_eq!(bundle.manifest().format_version, 7);
+    assert_eq!(bundle.manifest().format_version, 8);
     assert_eq!(bundle.manifest().project_title, "Крыша");
     assert_eq!(bundle.manifest().game_id.as_deref(), Some("krysha_demo"));
     assert_eq!(bundle.manifest().entries.len(), files.len());
