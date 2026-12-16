@@ -413,20 +413,28 @@ pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<A
     let margin = layout.w(quick.margin);
     let gap = layout.w(quick.gap);
     let strip_h = layout.h(QUICK_MENU_HEIGHT as f64);
-    let (mut inner_x, mut inner_w, mut y) = match quick.position {
-        vn_core::theme::QuickPosition::BoxBottom => {
-            let box_rect = DialogueGeometry::new(theme, layout, false).box_rect;
-            (
-                box_rect.x + margin,
-                (box_rect.w - margin * 2.0).max(1.0),
-                box_rect.y + box_rect.h - strip_h - layout.h(4.0),
-            )
+    let (mut inner_x, mut inner_w, mut y) = if let Some(positioning) = &quick.positioning {
+        // v3 anchored placement for the inline strip; legacy position/margin
+        // stay ignored for placement, margin still trims the buttons inside.
+        let block_w = (area.w - margin * 2.0).max(1.0);
+        let rect = placed_rect(layout, positioning, block_w, strip_h);
+        (rect.x, rect.w, rect.y)
+    } else {
+        match quick.position {
+            vn_core::theme::QuickPosition::BoxBottom => {
+                let box_rect = DialogueGeometry::new(theme, layout, false).box_rect;
+                (
+                    box_rect.x + margin,
+                    (box_rect.w - margin * 2.0).max(1.0),
+                    box_rect.y + box_rect.h - strip_h - layout.h(4.0),
+                )
+            }
+            vn_core::theme::QuickPosition::ScreenBottom => (
+                area.x + margin,
+                (area.w - margin * 2.0).max(1.0),
+                area.y + area.h - strip_h - margin,
+            ),
         }
-        vn_core::theme::QuickPosition::ScreenBottom => (
-            area.x + margin,
-            (area.w - margin * 2.0).max(1.0),
-            area.y + area.h - strip_h - margin,
-        ),
     };
     // Keep the strip fully visible even if the theme asks for a box wider than
     // the window or too few pixels remain after the margins.
@@ -677,30 +685,63 @@ pub fn quick_drawer_geometry(
     let handle_h = layout.h(drawer.handle.height).clamp(1.0, area.h.max(1.0));
     let handle_y = (area.y + area.h * drawer.handle.offset_y as f32)
         .clamp(area.y, (area.y + area.h - handle_h).max(area.y));
-    let (panel_x, handle_x) = match drawer.side {
-        Side::Right => {
-            let open_x = area.x + area.w - margin - panel_w;
-            let x = open_x + (1.0 - open_t) * (panel_w + margin);
-            (
+    let (panel, handle_x) = if let Some(positioning) = &theme.quick_bar.positioning {
+        // Anchored drawer placement: the panel uses the anchor + offset;
+        // opening still slides in from its side.
+        let base = placed_rect(layout, positioning, panel_w, panel_h);
+        let slide = (1.0 - open_t) * (panel_w + margin);
+        let x = match drawer.side {
+            Side::Right => base.x + slide,
+            Side::Left => base.x - slide,
+        };
+        let handle_x = match drawer.side {
+            Side::Right => {
+                (base.x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x))
+            }
+            Side::Left => {
+                (base.x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x))
+            }
+        };
+        (
+            Area {
                 x,
-                (x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
-            )
-        }
-        Side::Left => {
-            let open_x = area.x + margin;
-            let x = open_x - (1.0 - open_t) * (panel_w + margin);
-            (
-                x,
-                (x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
-            )
-        }
+                y: base.y,
+                w: panel_w,
+                h: panel_h,
+            },
+            handle_x,
+        )
+    } else {
+        let (panel_x, handle_x) = match drawer.side {
+            Side::Right => {
+                let open_x = area.x + area.w - margin - panel_w;
+                let x = open_x + (1.0 - open_t) * (panel_w + margin);
+                (
+                    x,
+                    (x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
+                )
+            }
+            Side::Left => {
+                let open_x = area.x + margin;
+                let x = open_x - (1.0 - open_t) * (panel_w + margin);
+                (
+                    x,
+                    (x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
+                )
+            }
+        };
+        (
+            Area {
+                x: panel_x,
+                y: panel_y,
+                w: panel_w,
+                h: panel_h,
+            },
+            handle_x,
+        )
     };
-    let panel = Area {
-        x: panel_x,
-        y: panel_y,
-        w: panel_w,
-        h: panel_h,
-    };
+    let panel_y = panel.y;
+    let panel_x = panel.x;
     let pad = layout.w(drawer.frame.padding.max(0.0));
     let content_h = (panel_h - pad * 2.0).max(1.0);
     let gap = layout.h(drawer.item.gap.max(0.0));
@@ -1312,5 +1353,45 @@ mod theme_layout_tests {
                 h: 16.0
             })
         );
+    }
+    #[test]
+    fn quick_bar_positioning_moves_inline_and_drawer_in_layout_units() {
+        let mut theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1000.0, 800.0);
+        let default_rects = quick_menu_rects(&theme, &layout, 2);
+        let default_drawer = quick_drawer_geometry(&theme, &layout, 2, 1.0);
+        assert!(!default_rects.is_empty());
+
+        theme.quick_bar.positioning = Some(vn_core::theme::Positioning {
+            anchor: DecorationAnchor::TopRight,
+            offset: vn_core::theme::Point { x: -30.0, y: 40.0 },
+        });
+        let moved = quick_menu_rects(&theme, &layout, 2);
+        let strip_h = layout.h(QUICK_MENU_HEIGHT as f64);
+        let block_w = layout.area.w - layout.w(theme.quick_bar.margin) * 2.0;
+        let expected = placed_rect(
+            &layout,
+            theme.quick_bar.positioning.as_ref().unwrap(),
+            block_w,
+            strip_h,
+        );
+        assert_eq!(moved[0].x, expected.x);
+        assert_eq!(moved[0].y, expected.y);
+        assert_ne!(moved[0].y, default_rects[0].y);
+        assert!(
+            moved[0].x >= layout.area.x
+                && moved[0].x + block_w <= layout.area.x + layout.area.w + 0.01
+        );
+        assert!(moved[0].y >= layout.area.y);
+
+        let moved_drawer = quick_drawer_geometry(&theme, &layout, 2, 1.0);
+        assert_ne!(moved_drawer.panel.y, default_drawer.panel.y);
+        assert_eq!(moved_drawer.panel.y, expected.y);
+        assert!(moved_drawer.panel.x >= layout.area.x);
+        // Stretch scales the offset: 2× theme units on a 2000×1600 canvas.
+        theme.screen.scaling = Scaling::Stretch;
+        let stretched = UiLayout::new(&theme, 2000.0, 1600.0);
+        let stretched_drawer = quick_drawer_geometry(&theme, &stretched, 2, 1.0);
+        assert_eq!(stretched_drawer.panel.y, stretched.h(40.0));
     }
 }

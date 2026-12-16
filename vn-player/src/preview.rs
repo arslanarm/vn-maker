@@ -97,6 +97,73 @@ pub fn debug_enabled() -> bool {
     }
 }
 
+/// Whether the preview URL explicitly enables the editor visual-edit channel.
+/// Pure parser; absent/false keeps the channel completely inert (exports).
+pub fn visual_edit_requested(query: &str) -> bool {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    query.split('&').any(|pair| {
+        let Some((key, value)) = pair.split_once('=') else {
+            return false;
+        };
+        key == "visual_edit" && (value == "1" || value.eq_ignore_ascii_case("true"))
+    })
+}
+
+/// True when the web page URL carries `?visual_edit=1`; always false natively.
+pub fn visual_edit_enabled() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return false;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return false;
+        }
+        buf.truncate(written as usize);
+        visual_edit_requested(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+/// Pop one queued visual query request JSON from `vn_preview.js` (wasm only).
+#[cfg(target_arch = "wasm32")]
+pub fn take_visual_request() -> Option<String> {
+    let len = unsafe { ffi::vn_preview_visual_len() };
+    if len <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; len as usize];
+    let written = unsafe { ffi::vn_preview_visual_read(buf.as_mut_ptr(), buf.len() as u32) };
+    if written < 0 {
+        return None;
+    }
+    buf.truncate(written as usize);
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn take_visual_request() -> Option<String> {
+    None
+}
+
+/// Send one visual query response JSON to the parent editor (wasm only).
+pub fn emit_visual_result(payload: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe { ffi::vn_preview_visual_result(payload.as_ptr(), payload.len() as u32) };
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = payload;
+    }
+}
+
 /// Push one state-probe payload to the web page (no-op natively / when the
 /// page did not opt in; the JS bridge also guards on `?debug_state=1`).
 pub fn emit_debug_state(payload: &str) {
@@ -212,6 +279,8 @@ pub enum PreviewScreen {
     Help,
     Splash,
     Game,
+    Pause,
+    Backlog,
 }
 
 /// In-game preview states for the drawer availability rules.
@@ -223,6 +292,7 @@ pub enum PreviewState {
     NoQuicksave,
     EmptyBacklog,
     NothingToSkip,
+    Toast,
 }
 
 /// Whether the editor preview should draw the game's drawer quick bar open:
@@ -252,6 +322,8 @@ impl PreviewScreen {
             PreviewScreen::Help => "help",
             PreviewScreen::Splash => "splash",
             PreviewScreen::Game => "game",
+            PreviewScreen::Pause => "pause",
+            PreviewScreen::Backlog => "backlog",
         }
     }
 }
@@ -316,9 +388,11 @@ pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
         "help" => PreviewScreen::Help,
         "splash" => PreviewScreen::Splash,
         "game" => PreviewScreen::Game,
+        "pause" => PreviewScreen::Pause,
+        "backlog" => PreviewScreen::Backlog,
         other => {
             return Some(ScreenIntent::Error(format!(
-                "Unknown preview screen `{other}`. Use title, settings, save, load, extras, help, splash or game."
+                "Unknown preview screen `{other}`. Use title, settings, save, load, extras, help, splash, game, pause or backlog."
             )))
         }
     };
@@ -337,6 +411,7 @@ pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
         Some("no_quicksave") => Some(PreviewState::NoQuicksave),
         Some("empty_backlog") => Some(PreviewState::EmptyBacklog),
         Some("nothing_to_skip") => Some(PreviewState::NothingToSkip),
+        Some("toast") => Some(PreviewState::Toast),
         Some(raw) => {
             warning = Some(format!("Unknown preview state `{raw}`; using normal."));
             Some(PreviewState::Normal)
@@ -628,12 +703,51 @@ mod ffi {
         pub fn vn_preview_swap_len() -> i32;
         pub fn vn_preview_swap_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_debug_state(state_ptr: *const u8, state_len: u32);
+        pub fn vn_preview_visual_len() -> i32;
+        pub fn vn_preview_visual_read(out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_visual_result(payload_ptr: *const u8, payload_len: u32);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_preview_only_pause_backlog_and_toast_states() {
+        let Some(ScreenIntent::Show { screen, state, .. }) =
+            parse_screen_intent("?screen=pause&still=1")
+        else {
+            panic!("pause intent missing");
+        };
+        assert_eq!(screen, PreviewScreen::Pause);
+        assert_eq!(screen.id(), "pause");
+        assert_eq!(state, None);
+        let Some(ScreenIntent::Show { screen, .. }) =
+            parse_screen_intent("?screen=backlog&still=1")
+        else {
+            panic!("backlog intent missing");
+        };
+        assert_eq!(screen, PreviewScreen::Backlog);
+        assert_eq!(screen.id(), "backlog");
+        let Some(ScreenIntent::Show { screen, state, .. }) =
+            parse_screen_intent("?screen=game&state=toast&still=1")
+        else {
+            panic!("toast intent missing");
+        };
+        assert_eq!(screen, PreviewScreen::Game);
+        assert_eq!(state, Some(PreviewState::Toast));
+    }
+
+    #[test]
+    fn visual_edit_flag_is_explicit_and_inert_without_it() {
+        assert!(!visual_edit_requested("?scene=a&still=1"));
+        assert!(!visual_edit_requested("?visual_edit=0"));
+        assert!(visual_edit_requested("?scene=a&visual_edit=1"));
+        assert!(visual_edit_requested("visual_edit=true"));
+        assert!(!visual_edit_enabled());
+        let _ = take_visual_request();
+    }
 
     #[test]
     fn parses_scene_and_optional_step() {
@@ -976,6 +1090,7 @@ mod tests {
             PreviewState::NoQuicksave,
             PreviewState::EmptyBacklog,
             PreviewState::NothingToSkip,
+            PreviewState::Toast,
         ] {
             assert!(state_supported(state));
             let id = match state {
@@ -985,6 +1100,7 @@ mod tests {
                 PreviewState::NoQuicksave => "no_quicksave",
                 PreviewState::EmptyBacklog => "empty_backlog",
                 PreviewState::NothingToSkip => "nothing_to_skip",
+                PreviewState::Toast => "toast",
             };
             let Some(ScreenIntent::Show {
                 state: parsed,

@@ -18,11 +18,16 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.getByLabel("Screen", { exact: true }).selectOption("load");
   await expect(frame).toHaveAttribute("src", /screen=load/);
   await page.getByLabel("Screen", { exact: true }).selectOption("game");
-  await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(6);
-  for (const state of ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip"]) {
+  await expect(page.getByLabel("In-game state", { exact: true }).locator("option")).toHaveCount(7);
+  for (const state of ["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"]) {
     await page.getByLabel("In-game state", { exact: true }).selectOption(state);
     await expect(frame).toHaveAttribute("src", new RegExp(`screen=game&state=${state}`));
   }
+  for (const screen of ["pause", "backlog"]) {
+    await page.getByLabel("Screen", { exact: true }).selectOption(screen);
+    await expect(frame).toHaveAttribute("src", new RegExp(`screen=${screen}`));
+  }
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
   await page.getByLabel("In-game state", { exact: true }).selectOption("no_quicksave");
   await expect(frame).toHaveAttribute("src", /screen=game&state=no_quicksave/);
   await page.getByRole("button", { name: "1920×1080" }).click();

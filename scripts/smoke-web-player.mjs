@@ -402,6 +402,36 @@ async function runAdv(browser, consoleErrors) {
   }
 }
 
+async function runExportNoVisualAnswer(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/demo/`);
+    const answers = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const seen = [];
+          window.addEventListener("message", (event) => {
+            if (event.data && event.data.type === "vn-preview-visual-result") seen.push(event.data);
+          });
+          const iframe = document.createElement("iframe");
+          iframe.src = "/demo/index.html";
+          iframe.style.width = "1280px";
+          iframe.style.height = "720px";
+          iframe.onload = () => {
+            iframe.contentWindow.postMessage({ type: "vn-preview-visual", seq: 1, op: "elements" }, "*");
+            iframe.contentWindow.postMessage({ type: "vn-preview-visual", seq: 2, op: "layout" }, "*");
+            setTimeout(() => resolve(seen.length), 600);
+          };
+          document.body.appendChild(iframe);
+        }),
+    );
+    if (answers !== 0) throw new Error(`exported web game answered ${answers} visual query message(s) without visual_edit=1`);
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   prepare();
   const server = await serve(WORK);
@@ -422,6 +452,8 @@ async function main() {
     console.log("ok: normal demo path (splash/title/story/choices/end, pause, settings, extras jukebox, help, F5/F9, H, Alt+Enter)");
     await runAdv(browser, consoleErrors);
     console.log("ok: ADV drawer path (Q open/close, H)");
+    await runExportNoVisualAnswer(browser);
+    console.log("ok: exported web game never answers visual queries without visual_edit=1");
     if (consoleErrors.length > 0) {
       throw new Error(`console errors / glBindTexture warnings:\n${consoleErrors.join("\n")}`);
     }
