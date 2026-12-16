@@ -3,7 +3,7 @@
 //! See `spec/theme` for the contract. The theme never changes story behaviour:
 //! saves and the story state machine are untouched. Every field is optional and
 //! layered over built-in defaults; canonical output omits fields equal to their
-//! default, so an all-default theme is exactly `{"theme_version":4}\n`.
+//! default, so an all-default theme is exactly `{"theme_version":3}\n`.
 
 use std::collections::BTreeSet;
 
@@ -13,8 +13,8 @@ use serde_json::{Map, Value};
 use crate::error::{FormatError, Result};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
-/// Current theme format version. v1/v2/v3 themes are read and saved as v4.
-pub const THEME_VERSION: u32 = 4;
+/// Current theme format version. v1/v2 themes are read and saved as v3.
+pub const THEME_VERSION: u32 = 3;
 /// File name inside the project folder and bundle.
 pub const THEME_FILE: &str = "theme.json";
 
@@ -100,7 +100,7 @@ impl Theme {
         })
     }
 
-    /// True when the theme uses v4 placement features that need a template's
+    /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {
         self.toasts != ToastsStyle::default()
@@ -628,7 +628,7 @@ pub struct Point {
     pub y: f64,
 }
 
-/// Optional anchored placement (theme v4): the element's matching anchor point
+/// Optional anchored placement (additive theme v3 field): the element's matching anchor point
 /// sits on `anchor` of the reference area, moved by `offset` in theme units.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1905,7 +1905,7 @@ impl Default for Transition {
     }
 }
 
-/// Theme v4 toast style; defaults reproduce the pre-v4 hard-coded toast.
+/// Toast style (additive optional theme v3 section); defaults reproduce the hard-coded toast.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ToastsStyle {
@@ -4853,7 +4853,7 @@ mod tests {
     fn default_theme_is_just_the_version() {
         assert_eq!(
             Theme::default().to_json().unwrap(),
-            "{\"theme_version\": 4}\n"
+            "{\"theme_version\": 3}\n"
         );
     }
 
@@ -4942,7 +4942,7 @@ mod tests {
         }"##;
         let theme = Theme::from_json(input).unwrap();
         let json = theme.to_json().unwrap();
-        assert!(json.starts_with("{\n  \"theme_version\": 4,"), "{json}");
+        assert!(json.starts_with("{\n  \"theme_version\": 3,"), "{json}");
         assert!(json.contains("\"opacity\": 0.9"), "{json}");
         assert!(json.contains("\"x\": 0.3"), "{json}");
         assert!(json.contains("\"width\": 0.7"), "{json}");
@@ -4960,13 +4960,13 @@ mod tests {
     fn v0_theme_is_migrated() {
         let theme =
             Theme::from_json(r#"{"theme_version":0,"screen":{"base_width":1920}}"#).unwrap();
-        assert_eq!(theme.theme_version, 4);
+        assert_eq!(theme.theme_version, 3);
         // v1 themes still load and are saved as v2.
         let old = Theme::from_json(r#"{"theme_version":1,"screen":{"base_width":1600}}"#).unwrap();
         assert_eq!(old.screen.base_width, 1600);
-        assert_eq!(old.theme_version, 4);
+        assert_eq!(old.theme_version, 3);
         let text = old.to_json().unwrap();
-        assert!(text.starts_with("{\n  \"theme_version\": 4,"), "{text}");
+        assert!(text.starts_with("{\n  \"theme_version\": 3,"), "{text}");
         assert_eq!(theme.screen.base_width, 1920);
     }
     #[test]
@@ -4975,7 +4975,7 @@ mod tests {
             r##"{"theme_version":2,"transitions":{"scene_fade_ms":500,"color":"#112233"}}"##,
         )
         .unwrap();
-        assert_eq!(theme.theme_version, 4);
+        assert_eq!(theme.theme_version, 3);
         for t in [&theme.transitions.scene, &theme.transitions.background] {
             assert_eq!(t.kind, TransitionKind::Fade);
             assert_eq!(t.duration_ms, 500.0);
@@ -5188,10 +5188,10 @@ mod tests {
                 "{input_rel}: update expected transitions"
             );
             let theme = Theme::from_json(&input).unwrap();
-            assert_eq!(theme.theme_version, 4, "{input_rel}");
+            assert_eq!(theme.theme_version, 3, "{input_rel}");
             let out = theme.to_json().unwrap();
             let v2 = std::fs::read_to_string(root.join("tests").join(canonical_v2)).unwrap();
-            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 4", 1);
+            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 3", 1);
             assert_eq!(
                 out, expected,
                 "{input_rel}: canonical v3 must equal canonical v2 apart from version"

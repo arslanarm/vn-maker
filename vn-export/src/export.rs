@@ -54,7 +54,7 @@ pub struct TemplateMeta {
     /// Narrow gate for theme player font choices with custom font files.
     #[serde(default)]
     pub player_fonts_version: u32,
-    /// Narrow gate for theme v4 placement (`positioning` + `toasts` style).
+    /// Narrow gate for theme placement (`positioning` + `toasts` style).
     #[serde(default)]
     pub placement_version: u32,
     pub player_version: String,

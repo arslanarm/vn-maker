@@ -1,5 +1,5 @@
 {
-  "theme_version": 4,
+  "theme_version": 3,
   "dialogue": {
     "box": { "positioning": { "anchor": "bottom_center", "offset": { "x": 0, "y": 24 } } },
     "continue_indicator": { "positioning": { "anchor": "bottom_right", "offset": { "x": -24, "y": 24 } } }

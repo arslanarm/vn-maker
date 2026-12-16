@@ -166,7 +166,7 @@ mod tests {
             std::fs::create_dir_all(root.join(target)).unwrap();
             std::fs::write(
                 root.join(target).join("template.json"),
-                br#"{"format_version":7,"theme_version":4,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
+                br#"{"format_version":7,"theme_version":3,"animations_version":1,"screens_version":1,"achievements_version":1,"player_fonts_version":1,"player_version":"test"}"#,
             )
             .unwrap();
         }
@@ -227,7 +227,7 @@ mod tests {
         assert!(!linux.available);
         let reason = linux.reason.as_deref().unwrap();
         assert!(reason.contains("theme v1"), "{reason}");
-        assert!(reason.contains("project theme is v4"), "{reason}");
+        assert!(reason.contains("project theme is v3"), "{reason}");
         std::fs::remove_dir_all(templates).ok();
     }
 

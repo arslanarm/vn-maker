@@ -1,5 +1,5 @@
 {
-  "theme_version": 4,
+  "theme_version": 3,
   "dialogue": {
     "box": { "positioning": { "anchor": "center", "offset": { "x": 20000, "y": 0 } } }
   },

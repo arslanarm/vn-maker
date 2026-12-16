@@ -1,50 +1,49 @@
-//! Theme v4 fixtures: v3 → v4 migration, positioning/toasts canonical round-trip
-//! and broken placement validation.
+//! Additive placement fields on theme v3: byte-identical old themes, canonical
+//! positioning/toasts round-trip, and structured broken-placement validation.
 use vn_core::theme::{parse_error_issue_for, validate, Positioning, Theme, THEME_VERSION};
 use vn_core::{AssetIndex, IssueKind, Severity};
 
-fn fixture(name: &str) -> String {
-    std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures")
-            .join(name),
-    )
-    .unwrap()
+fn fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+fn update(name: &str, text: &str) {
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(fixture(name), text).unwrap();
+    }
 }
 
 #[test]
-fn theme_v3_migrates_to_v4_without_new_fields() {
-    let theme = Theme::from_json(&fixture("theme-v3-input.json")).unwrap();
-    assert_eq!(theme.theme_version, THEME_VERSION);
-    assert_eq!(THEME_VERSION, 4);
-    assert_eq!(theme.screen.base_width, 1280);
+fn theme_v3_without_placement_is_byte_identical_after_load_and_save() {
+    assert_eq!(THEME_VERSION, 3);
+    let input = std::fs::read_to_string(fixture("theme-v3-input.json")).unwrap();
+    let theme = Theme::from_json(&input).unwrap();
+    assert_eq!(theme.theme_version, 3);
     assert!(theme.dialogue.r#box.positioning.is_none());
     assert_eq!(theme.toasts, Default::default());
     assert!(!theme.has_placement());
     let out = theme.to_json().unwrap();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/theme-v3-canonical.json");
-    if std::env::var_os("UPDATE_FIXTURES").is_some() {
-        std::fs::write(&path, &out).unwrap();
-    }
-    assert_eq!(out, std::fs::read_to_string(&path).unwrap());
-    assert!(out.starts_with("{\n  \"theme_version\": 4,"), "{out}");
+    update("theme-v3-input.json", &out);
+    assert_eq!(out, input);
+    assert!(out.starts_with("{\n  \"theme_version\": 3,"), "{out}");
     assert!(!out.contains("positioning"));
     assert!(!out.contains("toasts"));
 }
 
 #[test]
-fn theme_v4_positioning_and_toasts_round_trip_canonically() {
-    let input = fixture("theme-v4-positioning.json");
+fn theme_v3_positioning_and_toasts_round_trip_canonically() {
+    let input = std::fs::read_to_string(fixture("theme-v3-positioning.json")).unwrap();
     let theme = Theme::from_json(&input).unwrap();
+    assert_eq!(theme.theme_version, 3);
     assert!(theme.has_placement());
     let out = theme.to_json().unwrap();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/theme-v4-positioning-canonical.json");
-    if std::env::var_os("UPDATE_FIXTURES").is_some() {
-        std::fs::write(&path, &out).unwrap();
-    }
-    assert_eq!(out, std::fs::read_to_string(&path).unwrap());
+    update("theme-v3-positioning-canonical.json", &out);
+    assert_eq!(
+        out,
+        std::fs::read_to_string(fixture("theme-v3-positioning-canonical.json")).unwrap()
+    );
     let reparsed = Theme::from_json(&out).unwrap();
     assert_eq!(reparsed.to_json().unwrap(), out);
     assert_eq!(
@@ -62,7 +61,10 @@ fn theme_v4_positioning_and_toasts_round_trip_canonically() {
 
 #[test]
 fn broken_positioning_and_toasts_report_structured_reasons() {
-    let theme = Theme::from_json(&fixture("theme-v4-broken-positioning.json")).unwrap();
+    let theme = Theme::from_json(
+        &std::fs::read_to_string(fixture("theme-v3-broken-positioning.json")).unwrap(),
+    )
+    .unwrap();
     let issues = validate(&theme, &AssetIndex::default());
     let find = |field: &str, reason: &str| {
         issues
@@ -105,7 +107,7 @@ fn broken_positioning_and_toasts_report_structured_reasons() {
     assert!(issues.iter().any(|i| i.severity == Severity::Error));
 
     let error = Theme::from_json(
-        r#"{"theme_version":4,"title":{"logo_positioning":{"anchor":"left","offset":{"x":0,"y":0}}}}"#,
+        r#"{"theme_version":3,"title":{"logo_positioning":{"anchor":"left","offset":{"x":0,"y":0}}}}"#,
     )
     .unwrap_err();
     let issue = parse_error_issue_for(&error);
