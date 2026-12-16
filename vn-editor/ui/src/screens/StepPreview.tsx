@@ -539,7 +539,7 @@ export function StepPreview({
               />
             )}
             <VisualEditOverlay
-              active={visualEditMode}
+              active={step?.type !== "hotspots"}
               iframeRef={visibleSlot === "a" ? frameA : frameB}
               frameVersion={`${visibleSlot}:${slotUrls[visibleSlot] ?? ""}:${stateAt?.scene ?? scene.id}:${step?.id ?? ""}:${expectedState}:${stateAt ? "loaded" : "empty"}`}
               screen="game"

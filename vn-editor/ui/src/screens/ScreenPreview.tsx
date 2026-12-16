@@ -135,7 +135,7 @@ export function ScreenPreview({
         )}
         <VisualEditOverlay
           key={`${screen}:${gameState}`}
-          active={visualEditMode}
+          active={true}
           iframeRef={frameRef}
           frameVersion={`${screen}:${gameState}:${url}`}
           screen={screen}

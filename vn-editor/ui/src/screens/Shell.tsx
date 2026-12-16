@@ -19,9 +19,12 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex } from "../v2/stage";
+import { setSceneStepIndex, useSceneStepIndex, useThemeScreen } from "../v2/stage";
+import { stepKindKey, stepSummary } from "../scene/model";
+import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
 
+const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", theme: "layout-template", assets: "images", characters: "settings", project: "map" };
 const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "scenes", labelKey: "shell.tab.scenes" },
   { id: "theme", labelKey: "shell.tab.theme" },
@@ -32,6 +35,7 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
 
 export function Shell() {
   useI18n();
+  const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const {
     snapshot,
     tab,
@@ -55,6 +59,17 @@ export function Shell() {
     startPreview,
     runtimeIssues,
   } = useEditor();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const state = useEditor.getState();
+      if (state.tab !== "problems" && state.tab !== "export") return;
+      setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [setTab, prevTab]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -120,6 +135,9 @@ export function Shell() {
   }, [setTab]);
 
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
+  const [sceneStep] = useSceneStepIndex();
+  const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
+
   const [fallbackScreen, setFallbackScreen] = useState<PreviewScreenId>("title");
   const [fallbackState, setFallbackState] = useState<PreviewGameState>("normal");
   const fallbackTheme = useMemo(() => themeForEditing(snapshot?.theme ?? null), [snapshot?.theme]);
@@ -146,6 +164,14 @@ export function Shell() {
   const problems = allIssues.length;
 
   const activeScene = sceneId ? project.scenes[sceneId] : undefined;
+  function openOverlay(next: Tab) {
+    if (tab !== "problems" && tab !== "export") setPrevTab(tab);
+    setTab(next);
+  }
+  function closeOverlay() {
+    if (tab === "scenes" && sceneView === "graph") setSceneView("editor");
+    else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
+  }
   const previewInTab = tab === "scenes" || tab === "theme";
   return (
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
@@ -197,14 +223,14 @@ export function Shell() {
           <button
             className={tab === "problems" ? "active" : ""}
             aria-label={t("shell.tab.problems")}
-            onClick={() => setTab("problems")}
+            onClick={() => openOverlay("problems")}
           >
             {t("shell.tab.problems")}{problems > 0 ? ` (${problems})` : ""}
           </button>
           <button
             className={tab === "export" ? "active" : ""}
             aria-label={t("shell.tab.export")}
-            onClick={() => setTab("export")}
+            onClick={() => openOverlay("export")}
           >
             {t("shell.tab.export")}
           </button>
@@ -249,7 +275,8 @@ export function Shell() {
                 aria-current={tab === item.id ? "page" : undefined}
                 onClick={() => setTab(item.id)}
               >
-                {t(item.labelKey)}
+                <img src={`/icons/v2/${TAB_ICONS[item.id]}.svg`} alt="" aria-hidden="true" />
+                <span>{t(item.labelKey)}</span>
               </button>
             ))}
           </nav>
@@ -257,10 +284,10 @@ export function Shell() {
           <section className="v2-center">
             <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
               {tab === "scenes" && sceneView === "graph" && (
-                <div className="v2-window v2-graph-window"><GraphView /></div>
+                <div className="v2-window v2-graph-window"><div className="v2-window-head"><strong>{t("shell.branchingGraph")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><GraphView /></div>
               )}
-              {tab === "problems" && <div className="v2-window"><ProblemsPanel /></div>}
-              {tab === "export" && <div className="v2-window"><ExportScreen /></div>}
+              {tab === "problems" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.problems")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ProblemsPanel /></div>}
+              {tab === "export" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.export")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ExportScreen /></div>}
               {!previewInTab && snapshot && (
                 <ScreenPreview
                   theme={fallbackTheme}
@@ -272,25 +299,25 @@ export function Shell() {
               )}
             </div>
             <div className="v2-strip" data-testid="v2-strip" aria-label={t("scene.steps")}>
-              {tab === "scenes" && activeScene ? activeScene.steps.map((step, index) => (
+              {tab === "scenes" && sceneView !== "graph" && activeScene ? activeScene.steps.map((step, index) => (
                 <button
                   key={step.id}
                   type="button"
-                  className="v2-strip-card"
+                  aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
+                  className={index === sceneStep ? "v2-strip-card active" : "v2-strip-card"}
                   onClick={() => setSceneStepIndex(index)}
                 >
                   <span>{index + 1}</span>
-                  <b>{step.id}</b>
-                  <em>{step.type}</em>
+                  <b>{t(stepKindKey(step.type))}</b>
+                  <em>{stepSummary(step, snapshot.project.meta.variables)}</em>
                 </button>
-              )) : [
-                { id: "title", label: t("preview.screen.title") },
-                { id: "game", label: t("preview.screen.game") },
-                { id: "pause", label: t("preview.screen.pause") },
-                { id: "save", label: t("preview.screen.save") },
-              ].map((item) => (
-                <button key={item.id} type="button" aria-label={`Preview screen: ${item.label}`} className={fallbackScreen === item.id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => { if (tab !== "theme" && tab !== "scenes") setFallbackScreen(item.id as PreviewScreenId); }}>
-                  <b>{item.label}</b>
+              )) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => (
+                <button key={id} type="button" aria-label={`Preview screen: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setThemeScreen(id as PreviewScreenId)}>
+                  <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                </button>
+              )) : PREVIEW_SCREENS.slice(0, 4).map((id) => (
+                <button key={id} type="button" aria-label={`Preview screen: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
+                  <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
                 </button>
               ))}
             </div>
@@ -298,6 +325,9 @@ export function Shell() {
 
           <aside className="v2-panel" data-testid="v2-panel">
             <main className="content">
+              {(tab === "problems" || tab === "export") && (
+                <div className="v2-overlay-panel-note"><strong>{t(tab === "problems" ? "shell.tab.problems" : "shell.tab.export")}</strong><p className="muted">{t("common.close")}</p></div>
+              )}
               {tab === "scenes" && (
                 <div className="scene-workspace">
                   <div className="view-toggle">

@@ -24,3 +24,11 @@ export function useSceneStepIndex(): [number, (next: number) => void] {
   );
   return [value, setSceneStepIndex];
 }
+
+let themeScreen: any = "title";
+const screenListeners = new Set<() => void>();
+export function setThemeScreen(next: any) { if (themeScreen === next) return; themeScreen = next; screenListeners.forEach((l) => l()); }
+export function useThemeScreen<T = any>(): [T, (next: T) => void] {
+  const value = useSyncExternalStore((cb) => { screenListeners.add(cb); return () => screenListeners.delete(cb); }, () => themeScreen, () => themeScreen);
+  return [value as T, setThemeScreen as (next: T) => void];
+}

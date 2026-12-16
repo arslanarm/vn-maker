@@ -11,7 +11,7 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { StagePortal } from "../v2/stage";
+import { StagePortal, useThemeScreen } from "../v2/stage";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
@@ -85,7 +85,7 @@ export function ThemeScreen() {
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
   const [stylePreviewTheme, setStylePreviewTheme] = useState<Theme | null>(null);
-  const [previewScreen, setPreviewScreen] = useState<PreviewScreenId>("title");
+  const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
   const [gameState, setGameState] = useState<PreviewGameState>("normal");
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
@@ -261,6 +261,7 @@ export function ThemeScreen() {
     return (
       <div className="theme-layout">
         <div className="theme-content-column">
+          <AddElementPalette screen={previewScreen} />
           <div className="view-toggle" style={{ marginBottom: 8 }}>
             <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
             <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
@@ -269,7 +270,6 @@ export function ThemeScreen() {
           <ScreensContentScreen />
         </div>
         <StagePortal><div className="theme-preview-column">
-          <AddElementPalette screen={previewScreen} />
           <ScreenPreview
             theme={previewTheme}
             screen={previewScreen}
@@ -285,6 +285,7 @@ export function ThemeScreen() {
   if (workspaceMode === "styles") {
     return (
       <div className="theme-layout">
+        <AddElementPalette screen={previewScreen} />
         <section className="panel theme-forms style-panel">
           <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
             <div className="view-toggle" style={{ marginBottom: 0 }}>
@@ -302,7 +303,6 @@ export function ThemeScreen() {
           />
         </section>
         <StagePortal><div className="theme-preview-column">
-          <AddElementPalette screen={previewScreen} />
           <ScreenPreview
             theme={stylePreviewTheme ?? theme}
             screen={previewScreen}

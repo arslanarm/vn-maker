@@ -19,7 +19,10 @@ describe("v2 shared controls", () => {
     const onChange = vi.fn();
     const r = mount(<SliderNumber label="Size" value={18} min={8} max={120} onChange={onChange} />);
     input(byLabel(r, "Size"), "44"); expect(onChange).toHaveBeenLastCalledWith(44);
-    input(byLabel(r, "Size value"), "999"); expect(onChange).toHaveBeenLastCalledWith(120);
+    const value = byLabel(r, "Size value") as HTMLInputElement;
+    input(value, "999"); expect(onChange).toHaveBeenLastCalledWith(44);
+    act(() => value.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(onChange).toHaveBeenLastCalledWith(120);
   });
   it("draggable number steps with arrows and shift", () => {
     const onChange = vi.fn();
@@ -51,13 +54,13 @@ describe("v2 shared controls", () => {
   });
   it("free-place pad clamps percentages", () => {
     const onChange = vi.fn(); const r = mount(<FreePlacePad label="Position" value={{ x: 50, y: 50 }} onChange={onChange} />);
-    input(byLabel(r, "Position X"), "120"); expect(onChange).toHaveBeenCalledWith({ x: 100, y: 50 });
-    input(byLabel(r, "Position Y"), "12.34"); expect(onChange).toHaveBeenCalledWith({ x: 50, y: 12.3 });
+    const x = byLabel(r, "Position X"); input(x, "120"); act(() => x.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); expect(onChange).toHaveBeenCalledWith({ x: 100, y: 50 });
+    const y = byLabel(r, "Position Y"); input(y, "12.34"); act(() => y.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); expect(onChange).toHaveBeenCalledWith({ x: 50, y: 12.3 });
   });
   it("inset sides edit all four values independently", () => {
     const onChange = vi.fn(); const r = mount(<InsetSides label="Inset" value={{ top: 8, right: 12, bottom: 8, left: 12 }} onChange={onChange} />);
-    input(byLabel(r, "Inset left"), "20"); expect(onChange).toHaveBeenCalledWith({ top: 8, right: 12, bottom: 8, left: 20 });
-    input(byLabel(r, "Inset top"), "-4"); expect(onChange).toHaveBeenCalledWith({ top: 0, right: 12, bottom: 8, left: 12 });
+    const l = byLabel(r, "Inset left"); input(l, "20"); act(() => l.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); expect(onChange).toHaveBeenCalledWith({ top: 8, right: 12, bottom: 8, left: 20 });
+    const t = byLabel(r, "Inset top"); input(t, "-4"); act(() => t.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); expect(onChange).toHaveBeenCalledWith({ top: 0, right: 12, bottom: 8, left: 12 });
   });
   it("asset thumbnail opens and accepts a drop", () => {
     const onOpen = vi.fn(); const onDrop = vi.fn(); const r = mount(<AssetThumb label="Frame" name="old.png" onOpen={onOpen} onDrop={onDrop} />);
@@ -67,7 +70,7 @@ describe("v2 shared controls", () => {
   it("time slider and pace curves report values", () => {
     const onTime = vi.fn(); const onPace = vi.fn();
     const r = mount(<><TimeSlider label="Duration" value={0.4} max={2} onChange={onTime} /><PaceCurves label="Motion" value="smooth" onChange={onPace} /></>);
-    input(byLabel(r, "Duration value"), "1.5"); expect(onTime).toHaveBeenLastCalledWith(1.5);
+    const d = byLabel(r, "Duration value"); input(d, "1.5"); act(() => d.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); expect(onTime).toHaveBeenLastCalledWith(1.5);
     click(byLabel(r, "Motion Slow end")); expect(onPace).toHaveBeenCalledWith("slow-end");
   });
   it("swatch palette and row reset work", () => {
@@ -78,11 +81,13 @@ describe("v2 shared controls", () => {
   });
   it("control row emits hints", () => {
     const onHint = vi.fn(); const hint = { title: "Size", text: "Help text" };
-    const r = mount(<ControlRow label="Size" hint={hint} onHint={onHint}><span /></ControlRow>);
-    act(() => r.querySelector(".v2-row")!.dispatchEvent(new Event("focusin", { bubbles: true }))); expect(onHint).toHaveBeenCalledWith(hint);
+    const r = mount(<><ControlRow label="Size" hint={hint} onHint={onHint}><span /></ControlRow><HintLine /></>);
+    const row = r.querySelector(".v2-row")!;
+    act(() => row.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))); expect(onHint).toHaveBeenCalledWith(hint);
+    expect(r.querySelector(".v2-hint-line")!.textContent).toContain("Help text");
   });
   it("renders the full control sheet with hint line", () => {
-    const r = mount(<><ControlsSheet /><HintLine hint={null} /></>);
+    const r = mount(<><ControlsSheet /><HintLine /></>);
     expect(r.querySelectorAll(".v2-demo")).toHaveLength(14);
     expect(r.querySelector(".v2-hint-line")).toBeTruthy();
   });
