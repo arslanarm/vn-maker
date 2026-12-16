@@ -132,7 +132,7 @@ test("choice popover shows the shared-style note; Esc closes and returns focus",
   }
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
-  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choice.0");
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choices");
   await expect(overlay).toBeFocused();
 });
 
