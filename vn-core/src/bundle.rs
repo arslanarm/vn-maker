@@ -721,6 +721,13 @@ impl Bundle {
         self.screens.as_ref()
     }
 
+    /// Integrity/content hash of a packed entry from the reader's path map
+    /// (independent of the order of `manifest.entries`). `None` when the
+    /// bundle has no such path.
+    pub fn entry_hash(&self, path: &str) -> Option<&str> {
+        self.entries.get(path).map(|entry| entry.hash.as_str())
+    }
+
     /// Raw bytes of a cached small document (`project.json`, `characters/*.json`,
     /// `scenes/*.json`, `theme.json`, `screens.json`, `animations.json`).
     /// Other entries are decompressed on demand with [`Bundle::read`].
@@ -1041,5 +1048,41 @@ mod tests {
             Bundle::open(&bytes).unwrap_err(),
             BundleError::UnsupportedScreensVersion { found: 99, .. }
         ));
+    }
+    #[test]
+    fn entry_hash_and_asset_lookup_ignore_manifest_entry_order() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":1,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".to_string(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        let logo = b"\x89PNG\r\n\x1a\nlogo-bytes".to_vec();
+        files.insert("assets/images/logo.png".to_string(), logo.clone());
+        let sorted = pack(&files).unwrap();
+        let mut manifest = read_manifest(&sorted).unwrap();
+        manifest.entries.reverse();
+        assert!(manifest
+            .entries
+            .windows(2)
+            .any(|pair| pair[0].path > pair[1].path));
+        let unsorted = write_archive(&manifest, &files).unwrap();
+        let bundle = Bundle::open(&unsorted).unwrap();
+        // The manifest order is preserved in the reader's public manifest, but
+        // entry_hash/read use the reader's path map and still find the entry.
+        assert!(bundle
+            .manifest()
+            .entries
+            .windows(2)
+            .any(|pair| pair[0].path > pair[1].path));
+        assert_eq!(
+            bundle.entry_hash("assets/images/logo.png"),
+            Some(content_hash(&logo).as_str())
+        );
+        assert_eq!(bundle.entry_hash("assets/images/absent.png"), None);
+        assert_eq!(bundle.asset("assets/images/logo.png").unwrap(), Some(logo));
     }
 }
