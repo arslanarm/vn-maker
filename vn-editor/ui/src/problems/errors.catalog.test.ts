@@ -9,7 +9,7 @@ import {
   targetActionLabel,
   type PlainLocale,
 } from "./present";
-import { app_error_code_manifest, initSync, issue_code_manifest } from "../wasm/vn_core_wasm.js";
+import { initSync, issue_code_manifest } from "../wasm/vn_core_wasm.js";
 import type { Issue } from "../gen/Issue";
 import type { FixTarget } from "../gen/FixTarget";
 import type { FixTargetKind } from "../gen/FixTargetKind";
@@ -21,16 +21,18 @@ initSync({
 
 interface ManifestEntry {
   code: string;
-  kind: string;
+  kind?: string | null;
   reason?: string | null;
   target_kind: FixTargetKind;
 }
 
-const manifest = JSON.parse(issue_code_manifest()) as ManifestEntry[];
-const appManifest = JSON.parse(app_error_code_manifest()) as Array<{
-  code: string;
-  target_kind: FixTargetKind;
-}>;
+const fullManifest = JSON.parse(issue_code_manifest()) as ManifestEntry[];
+const manifest = fullManifest.filter(
+  (entry): entry is ManifestEntry & { kind: string } => typeof entry.kind === "string",
+);
+const appManifest = fullManifest
+  .filter((entry) => !entry.kind)
+  .map((entry) => ({ code: entry.code, target_kind: entry.target_kind }));
 const kinds: FixTargetKind[] = [
   "story_field",
   "story_scene",

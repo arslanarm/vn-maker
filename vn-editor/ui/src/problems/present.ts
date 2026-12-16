@@ -285,7 +285,7 @@ add("theme_missing_asset", "A theme image or sound is missing from the project. 
 add("theme_invalid_asset_path", "A theme file path is invalid. Choose a file from the project’s assets.", "Путь к файлу темы некорректен. Выберите файл из ресурсов проекта.");
 add("theme_missing_font_license", "A custom font is missing its licence file. Add the licence file next to the font and choose it in Theme.", "У пользовательского шрифта нет файла лицензии. Добавьте файл лицензии рядом со шрифтом и выберите его в теме.");
 
-/** Stable plain-language catalog for every code in `issue_code_manifest()`. */
+/** Stable plain-language catalog for every issue kind/reason code in `issue_code_manifest()`. */
 export const ISSUE_MESSAGES: Record<string, Template> = MESSAGES;
 
 // --- Target action labels and handler names -----------------------------

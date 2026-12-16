@@ -813,10 +813,15 @@ mod tests {
             .all(|entry| entry["target_kind"].as_str().is_some()));
         let none_codes: Vec<&str> = entries
             .iter()
-            .filter(|entry| entry["target_kind"] == "none")
+            .filter(|entry| entry["kind"].is_string() && entry["target_kind"] == "none")
             .filter_map(|entry| entry["code"].as_str())
             .collect();
         assert_eq!(none_codes, vec!["missing_asset.runtime_warning"]);
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "format.parse"
+                && entry.get("kind").is_none()
+                && entry["target_kind"] == "project_folder"
+        }));
         assert!(entries.iter().any(|entry| {
             entry["code"] == "theme_value.range"
                 && entry["kind"] == "theme_value"

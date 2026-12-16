@@ -175,7 +175,9 @@ impl FixTarget {
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../vn-editor/ui/src/gen/"))]
 pub struct IssueCodeManifestEntry {
     pub code: String,
-    pub kind: IssueKind,
+    /// Present for validation issues; absent for host/AppError codes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<IssueKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub target_kind: FixTargetKind,
@@ -184,7 +186,8 @@ pub struct IssueCodeManifestEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IssueCodeSpec {
     pub code: &'static str,
-    pub kind: IssueKind,
+    /// `None` for non-issue host/AppError codes.
+    pub kind: Option<IssueKind>,
     pub reason: Option<&'static str>,
     pub target_kind: FixTargetKind,
 }
@@ -193,7 +196,7 @@ impl IssueCodeSpec {
     pub const fn kind(kind: IssueKind, code: &'static str, target_kind: FixTargetKind) -> Self {
         Self {
             code,
-            kind,
+            kind: Some(kind),
             reason: None,
             target_kind,
         }
@@ -207,8 +210,17 @@ impl IssueCodeSpec {
     ) -> Self {
         Self {
             code,
-            kind,
+            kind: Some(kind),
             reason: Some(reason),
+            target_kind,
+        }
+    }
+
+    pub const fn app(code: &'static str, target_kind: FixTargetKind) -> Self {
+        Self {
+            code,
+            kind: None,
+            reason: None,
             target_kind,
         }
     }
@@ -1479,6 +1491,67 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         "runtime_warning",
         FixTargetKind::None,
     ),
+    // Host/editor error codes (no IssueKind; rendered by presentError).
+    IssueCodeSpec::app("format.missing_project", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.parse", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.serialize", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.unexpected_file", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.id_mismatch", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.invalid_id", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.unsupported_version", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("format.migration", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.open", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.save", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.read", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.write", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("io.reveal", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("style.too_large", FixTargetKind::None),
+    IssueCodeSpec::app("style.parse", FixTargetKind::None),
+    IssueCodeSpec::app("style.forbidden_key", FixTargetKind::None),
+    IssueCodeSpec::app("style.exists", FixTargetKind::None),
+    IssueCodeSpec::app("style.io", FixTargetKind::None),
+    IssueCodeSpec::app("style.missing_asset", FixTargetKind::None),
+    IssueCodeSpec::app("style.cancelled", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.not_kind", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.not_font_or_licence", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.exists", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.import.unsafe_path", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.empty", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.font_required", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.licence_required", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.invalid_name", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.unsupported_source", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.bad_frame", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.mixed_frames", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.too_many_files", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.invalid_animation", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.failed", FixTargetKind::None),
+    IssueCodeSpec::app("asset.import.source_unreadable", FixTargetKind::None),
+    IssueCodeSpec::app("asset.rename.exists", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.rename.invalid_name", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.rename.not_kind", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.rename.unsafe_path", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.delete.unsafe_path", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.delete.failed", FixTargetKind::Asset),
+    IssueCodeSpec::app("asset.read.failed", FixTargetKind::Asset),
+    IssueCodeSpec::app("recovery.too_large", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.write_failed", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.other_window", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.invalid", FixTargetKind::None),
+    IssueCodeSpec::app("recovery.clear_failed", FixTargetKind::None),
+    IssueCodeSpec::app("project.create.exists", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("project.create.invalid_title", FixTargetKind::ProjectFolder),
+    IssueCodeSpec::app("project.open_first", FixTargetKind::None),
+    IssueCodeSpec::app("preview.start", FixTargetKind::None),
+    IssueCodeSpec::app("preview.template_missing", FixTargetKind::None),
+    IssueCodeSpec::app("preview.invalid_snapshot", FixTargetKind::None),
+    IssueCodeSpec::app("preview.invalid_generation", FixTargetKind::None),
+    IssueCodeSpec::app("preview.internal", FixTargetKind::None),
+    IssueCodeSpec::app("export.validation", FixTargetKind::None),
+    IssueCodeSpec::app("export.outdated_template", FixTargetKind::ExportTarget),
+    IssueCodeSpec::app("export.missing_templates", FixTargetKind::None),
+    IssueCodeSpec::app("export.io", FixTargetKind::None),
+    IssueCodeSpec::app("app.unknown", FixTargetKind::None),
 ];
 
 /// One non-issue host/editor error code in the stable manifest.
@@ -1488,261 +1561,10 @@ pub struct AppErrorCodeManifestEntry {
     pub target_kind: FixTargetKind,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AppErrorCodeSpec {
-    pub code: &'static str,
-    pub target_kind: FixTargetKind,
-}
-
-/// Stable codes for host/format/asset/recovery/style errors rendered by
-/// `presentError` in the editor catalog. Kept beside `ISSUE_CODE_MANIFEST`
-/// (same guard tests) because these codes have no `IssueKind`.
-pub const APP_ERROR_CODE_MANIFEST: &[AppErrorCodeSpec] = &[
-    AppErrorCodeSpec {
-        code: "format.missing_project",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.parse",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.serialize",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.unexpected_file",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.id_mismatch",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.invalid_id",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.unsupported_version",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "format.migration",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "io.open",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "io.save",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "io.read",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "io.write",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "io.reveal",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "style.too_large",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "style.parse",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "style.forbidden_key",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "style.exists",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "style.io",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "style.missing_asset",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "style.cancelled",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.not_kind",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.not_font_or_licence",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.exists",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.unsafe_path",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.empty",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.font_required",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.licence_required",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.invalid_name",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.unsupported_source",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.bad_frame",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.mixed_frames",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.too_many_files",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.invalid_animation",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.failed",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.import.source_unreadable",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "asset.rename.exists",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.rename.invalid_name",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.rename.not_kind",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.rename.unsafe_path",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.delete.unsafe_path",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.delete.failed",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "asset.read.failed",
-        target_kind: FixTargetKind::Asset,
-    },
-    AppErrorCodeSpec {
-        code: "recovery.too_large",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "recovery.write_failed",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "recovery.other_window",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "recovery.invalid",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "recovery.clear_failed",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "project.create.exists",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "project.create.invalid_title",
-        target_kind: FixTargetKind::ProjectFolder,
-    },
-    AppErrorCodeSpec {
-        code: "project.open_first",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "preview.start",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "preview.template_missing",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "preview.invalid_snapshot",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "preview.invalid_generation",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "preview.internal",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "export.validation",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "export.outdated_template",
-        target_kind: FixTargetKind::ExportTarget,
-    },
-    AppErrorCodeSpec {
-        code: "export.missing_templates",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "export.io",
-        target_kind: FixTargetKind::None,
-    },
-    AppErrorCodeSpec {
-        code: "app.unknown",
-        target_kind: FixTargetKind::None,
-    },
-];
-
 pub fn app_error_code_manifest() -> Vec<AppErrorCodeManifestEntry> {
-    APP_ERROR_CODE_MANIFEST
+    ISSUE_CODE_MANIFEST
         .iter()
+        .filter(|spec| spec.kind.is_none())
         .map(|spec| AppErrorCodeManifestEntry {
             code: spec.code.to_string(),
             target_kind: spec.target_kind,
@@ -1793,7 +1615,10 @@ mod tests {
     #[test]
     fn app_error_manifest_has_unique_codes() {
         let mut seen = BTreeSet::new();
-        for entry in APP_ERROR_CODE_MANIFEST {
+        for entry in ISSUE_CODE_MANIFEST
+            .iter()
+            .filter(|entry| entry.kind.is_none())
+        {
             assert!(
                 seen.insert(entry.code),
                 "duplicate app error code `{}`",
@@ -1811,20 +1636,25 @@ mod tests {
                 "duplicate issue code `{}`",
                 entry.code
             );
-            assert_eq!(
-                issue_code(entry.kind, entry.reason),
-                entry.code,
-                "manifest code must match kind/reason for {}",
-                entry.code
-            );
-            if entry.target_kind == FixTargetKind::None {
-                assert!(
-                    NONE_TARGET_EXCEPTIONS
-                        .iter()
-                        .any(|(code, reason)| *code == entry.code && !reason.is_empty()),
-                    "manifest code `{}` has no documented none-target exception",
+            if let Some(kind) = entry.kind {
+                assert_eq!(
+                    issue_code(kind, entry.reason),
+                    entry.code,
+                    "manifest code must match kind/reason for {}",
                     entry.code
                 );
+                if entry.target_kind == FixTargetKind::None {
+                    assert!(
+                        NONE_TARGET_EXCEPTIONS
+                            .iter()
+                            .any(|(code, reason)| *code == entry.code && !reason.is_empty()),
+                        "manifest code `{}` has no documented none-target exception",
+                        entry.code
+                    );
+                }
+            } else {
+                assert!(entry.reason.is_none());
+                assert!(entry.code.contains('.'));
             }
         }
         for (code, reason) in NONE_TARGET_EXCEPTIONS {
@@ -1841,9 +1671,9 @@ mod tests {
         for kind in ALL_ISSUE_KINDS {
             let base = kind.as_str().to_string();
             assert!(
-                ISSUE_CODE_MANIFEST
-                    .iter()
-                    .any(|entry| entry.code == base && entry.reason.is_none()),
+                ISSUE_CODE_MANIFEST.iter().any(|entry| {
+                    entry.kind == Some(kind) && entry.code == base && entry.reason.is_none()
+                }),
                 "manifest is missing base kind `{base}`"
             );
         }
@@ -1853,8 +1683,9 @@ mod tests {
     fn every_manifest_code_has_a_non_none_default_target() {
         let params = std::collections::BTreeMap::new();
         for entry in ISSUE_CODE_MANIFEST {
+            let Some(kind) = entry.kind else { continue };
             let target = default_target(
-                entry.kind,
+                kind,
                 Some("start"),
                 Some("s1".into()),
                 Some(0),

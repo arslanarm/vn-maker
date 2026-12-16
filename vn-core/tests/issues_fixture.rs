@@ -694,11 +694,11 @@ fn every_reason_code_has_fixture() {
         issues.iter().map(|issue| issue.code()).collect();
     let family_kinds: Vec<IssueKind> = vn_core::ISSUE_CODE_MANIFEST
         .iter()
-        .filter(|entry| entry.reason.is_some())
-        .map(|entry| entry.kind)
+        .filter_map(|entry| entry.kind.filter(|_| entry.reason.is_some()))
         .collect();
     for entry in vn_core::ISSUE_CODE_MANIFEST {
-        if entry.reason.is_none() && family_kinds.contains(&entry.kind) {
+        let Some(kind) = entry.kind else { continue };
+        if entry.reason.is_none() && family_kinds.contains(&kind) {
             continue;
         }
         assert!(
