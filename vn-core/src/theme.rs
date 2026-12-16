@@ -519,7 +519,7 @@ impl Default for Decoration {
             image: None,
             color: None,
             anchor: DecorationAnchor::Center,
-            position: Point { x: 0.0, y: 0.0 },
+            position: Point { x: 0.5, y: 0.5 },
             width: 0.0,
             height: 0.0,
             opacity: 1.0,

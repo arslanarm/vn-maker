@@ -5906,7 +5906,9 @@ fn sprite_show(
         return;
     };
     let expr_changed = prev.expression != expression;
-    let pos_changed = prev.position != position || prev.scale != scale;
+    let (old_x, old_y) = prev.position.point();
+    let (new_x, new_y) = position.point();
+    let pos_changed = old_x != new_x || old_y != new_y || prev.scale != scale;
     LAST_SPRITES.with(|c| c.borrow_mut().insert(character.clone(), new_sprite.clone()));
     last_order_set_top(&character);
     if !expr_changed && !pos_changed {
@@ -5923,8 +5925,6 @@ fn sprite_show(
     let current = active.as_ref().map(|a| a.current()).unwrap_or_default();
 
     let primary = if pos_changed {
-        let (old_x, old_y) = prev.position.point();
-        let (new_x, new_y) = position.point();
         let old_scale = if prev.scale.is_finite() {
             prev.scale
         } else {
@@ -14616,6 +14616,37 @@ mod tests {
         sprite_anims_tick(500.0, false);
         let done = SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna"));
         assert!(!done, "move transition finished");
+    }
+
+    #[test]
+    fn show_from_free_x_to_point_with_default_y_is_not_a_move() {
+        use vn_core::model::TransitionKind;
+        sprite_anims_reset();
+        LAST_SPRITES.with(|c| {
+            c.borrow_mut().insert(
+                "anna".into(),
+                visible_sprite("neutral", Position::Free { x: 0.3 }),
+            )
+        });
+        let move_tr = eres(TransitionKind::Slide, 1000.0);
+        sprite_show(
+            "anna".into(),
+            "neutral".into(),
+            Position::Point {
+                x: 0.3,
+                y: vn_core::model::DEFAULT_SPRITE_Y,
+            },
+            1.0,
+            None,
+            &eres(TransitionKind::Fade, 100.0),
+            &move_tr,
+            &eres(TransitionKind::Dissolve, 200.0),
+            false,
+        );
+        assert!(
+            !SPRITE_ANIMS.with(|c| c.borrow().contains_key("anna")),
+            "{{x}} -> {{x, y: default}} must not start a move transition"
+        );
     }
 
     #[test]
