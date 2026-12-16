@@ -1,0 +1,62 @@
+{
+  "id": "gallery",
+  "title": "Make It Yours",
+  "graph_pos": {
+    "x": 640.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "background",
+      "id": "bg_gallery",
+      "asset": "assets/images/bg_rooftop.png"
+    },
+    {
+      "type": "show",
+      "id": "show_anna",
+      "character": "anna",
+      "expression": "smile",
+      "position": "center"
+    },
+    {
+      "type": "line",
+      "id": "gallery_line_1",
+      "speaker": "anna",
+      "text": "Welcome to Screens! This is the real game preview, right inside the editor."
+    },
+    {
+      "type": "line",
+      "id": "gallery_line_2",
+      "speaker": "anna",
+      "text": "Turn on 'Edit on preview', click the dialogue box and change its colour (or use Configure…). Task 4: change the dialogue box colour."
+    },
+    {
+      "type": "line",
+      "id": "gallery_line_3",
+      "speaker": "anna",
+      "text": "A style can change the colour too, but for this task change it yourself — the checklist only counts your own edit."
+    },
+    {
+      "type": "line",
+      "id": "gallery_line_4",
+      "speaker": "anna",
+      "text": "Next, move the quick menu at the bottom: drag it in the preview, or change its position in Configure…. Task 5: move the quick bar."
+    },
+    {
+      "type": "line",
+      "id": "gallery_line_5",
+      "speaker": "anna",
+      "text": "Open Styles, pick a card and press Apply to try a ready-made look. Task 6: apply a style. Apply is one undo step!"
+    },
+    {
+      "type": "line",
+      "id": "gallery_line_6",
+      "speaker": "anna",
+      "text": "Everything here is saved in the theme, not in your story text. Undo takes it back; press Save when you like the result."
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "finale"
+  }
+}

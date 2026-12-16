@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tutorial-reset"
+description = "Enables the tutorial_reset command without any pre-configured scope."
+commands.allow = ["tutorial_reset"]
+
+[[permission]]
+identifier = "deny-tutorial-reset"
+description = "Denies the tutorial_reset command without any pre-configured scope."
+commands.deny = ["tutorial_reset"]
