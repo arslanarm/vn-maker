@@ -9,6 +9,7 @@ import { setCurrentLocale, t } from "../i18n";
 import { createEditorStore } from "../state/editor";
 import { DEFAULT_THEME, setPath, themeForEditing } from "../theme/defaults";
 import {
+  activeStylePreset,
   buildStylePresetFromTheme,
   mergeStylePreset,
   presetDisplayDescription,
@@ -213,5 +214,22 @@ describe("style gallery helpers", () => {
     expect(styleErrorMessage(forbidden)).toBe(t("visual.styleForbiddenKey"));
     const invalid = await mockApi.styleSave("{not json").catch((error: unknown) => error);
     expect(styleErrorMessage(invalid)).toBe(t("visual.styleInvalid"));
+  });
+
+  it("detects the active style only while every preset patch leaf matches", () => {
+    const paper = {
+      style_version: 1,
+      id: "paper",
+      name: "Paper",
+      license: "CC0-1.0",
+      theme: { dialogue: { box: { color: "#fffaf0", image: null } }, title: { background_color: "#e8dcc6" } },
+    };
+    const theme = {
+      dialogue: { box: { color: "#fffaf0", opacity: 0.9 } },
+      title: { background_color: "#e8dcc6" },
+      fonts: { ui: { path: "own.ttf" } },
+    };
+    expect(activeStylePreset(theme, [paper])?.id).toBe("paper");
+    expect(activeStylePreset({ ...theme, dialogue: { box: { color: "#000000" } } }, [paper])).toBeNull();
   });
 });

@@ -87,11 +87,16 @@ test("styles: preview then cancel, apply then one undo, and the placement note",
   expect(applied.snapshot?.theme?.dialogue?.box?.color).toBe("#fffaf0");
   expect(applied.snapshot?.theme?.title?.background_color).toBe("#e8dcc6");
   expect(applied.snapshot?.theme?.strings).toEqual(initial.snapshot?.theme?.strings);
+  await expect(page.getByTestId("style-card-paper")).toHaveAttribute("data-style-applied", "1");
+  await expect(page.getByTestId("style-active-badge-paper")).toHaveText("Active");
+  await expect(page.getByTestId("style-active")).toContainText("Active style: Paper");
   await page.getByTestId("history-undo").click();
   const undone = await storeState(page);
   expect(undone.snapshot?.theme?.dialogue?.box?.color).toBe(initial.snapshot?.theme?.dialogue?.box?.color);
   expect(undone.canUndo).toBe(false);
   expect(undone.dirty).toBe(false);
+  await expect(page.getByTestId("style-card-paper")).toHaveAttribute("data-style-applied", "0");
+  await expect(page.getByTestId("style-active")).toHaveText("Custom");
 
   // A style patch with positioning shows the narrow template-gate note.
   const positioned = testInfoPath("positioned.vnstyle.json", {
@@ -250,4 +255,15 @@ test("styles: importing a bad file shows its issues and refuses Apply", async ({
   await page.getByTestId("language-switch").selectOption("ru");
   await expect(page.getByTestId("style-error")).toContainText("структуру проекта");
   await expect(page.getByTestId("style-card-paper")).toContainText("Бумага");
+});
+
+test("styles: Save my style dialog closes with Escape without saving", async ({ page }) => {
+  await openGallery(page);
+  await page.getByTestId("style-save-open").click();
+  await expect(page.getByTestId("style-save-name")).toBeVisible();
+  await page.getByTestId("style-save-name").fill("Draft style");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("style-save-name")).toHaveCount(0);
+  await expect(page.getByTestId("style-save-open")).toBeFocused();
+  await expect(page.getByTestId("style-my-empty")).toBeVisible();
 });
