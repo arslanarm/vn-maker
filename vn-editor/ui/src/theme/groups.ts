@@ -100,6 +100,7 @@ export function groupForPath(path: string): ThemeGroupId | null {
   if (path.startsWith("fonts.")) return "fonts";
   if (path.startsWith("hotspots.") || path.startsWith("captions.")) return "hotspots_captions";
   if (path.startsWith("save_slots.")) return "saves";
+  if (path.startsWith("toasts.")) return "controls";
   if (path.startsWith("transitions.")) return "transitions";
   if (path.startsWith("strings.")) return "texts";
   if (path.startsWith("screen.")) return "screen";

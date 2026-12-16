@@ -2382,3 +2382,77 @@ fn screens_gate_refuses_full_demo_on_v0_template_and_accepts_v1() {
     .expect("screens v1 template accepts the full demo");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn placement_gate_requires_placement_version_only_for_placement_themes() {
+    let dir = temp_dir("placement-gate");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let meta = |theme_version: u32, placement: Option<u32>| {
+        let placement = placement
+            .map(|v| format!(r#","placement_version":{v}"#))
+            .unwrap_or_default();
+        format!(
+            r#"{{"format_version":7,"theme_version":{theme_version},"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1{placement},"player_version":"test"}}"#
+        )
+    };
+    // No placement in the theme: a v3 template without placement_version exports.
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":3,"screen":{"base_width":1280}}"#,
+    );
+    std::fs::write(templates.join("linux/template.json"), meta(3, None)).unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+
+    // Positioning + toasts need placement_version 1.
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":3,"dialogue":{"box":{"positioning":{"anchor":"bottom_center","offset":{"x":0,"y":24}}}},"toasts":{"radius":8}}"#,
+    );
+    std::fs::write(templates.join("linux/template.json"), meta(3, None)).unwrap();
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ExportError::OutdatedTemplate { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("placement v1"), "{err}");
+    std::fs::write(templates.join("linux/template.json"), meta(3, Some(1))).unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+
+    // A template older than theme v3 still refuses with the theme-version reason.
+    std::fs::write(templates.join("linux/template.json"), meta(2, Some(1))).unwrap();
+    let err = export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("theme v2"), "{err}");
+    std::fs::remove_dir_all(dir).ok();
+}

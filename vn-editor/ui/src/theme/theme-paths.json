@@ -371,6 +371,9 @@
     "title.subtitle_text.color",
     "title.title_text.color",
     "title.version_label.style.color",
+    "toasts.background",
+    "toasts.border_color",
+    "toasts.color",
     "transitions.color"
   ]
 }
