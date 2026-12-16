@@ -437,6 +437,12 @@ pub fn palette_not_supported(kind: &str) -> String {
     palette_json!(Ok(vn_core::palette::not_supported_yet(kind)))
 }
 
+/// Stable issue-code manifest for the editor text/target guards.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn issue_code_manifest() -> String {
+    serde_json::to_string(&vn_core::issues::issue_code_manifest()).unwrap_or_else(error_json)
+}
+
 fn resolved_transition_json(resolved: vn_core::transitions::ResolvedTransition) -> String {
     json!({
         "kind": resolved.kind,
@@ -791,6 +797,36 @@ mod tests {
         let bad: serde_json::Value = serde_json::from_str(&visual_elements("{", "")).unwrap();
         assert!(bad["error"].as_str().is_some());
     }
+    #[test]
+    fn issue_code_manifest_is_exposed_to_the_editor() {
+        let manifest: serde_json::Value = serde_json::from_str(&issue_code_manifest()).unwrap();
+        let entries = manifest.as_array().unwrap();
+        assert!(entries.len() > 100);
+        assert!(entries
+            .iter()
+            .all(|entry| entry["target_kind"].as_str().is_some()));
+        let none_codes: Vec<&str> = entries
+            .iter()
+            .filter(|entry| entry["target_kind"] == "none")
+            .filter_map(|entry| entry["code"].as_str())
+            .collect();
+        assert_eq!(none_codes, vec!["missing_asset.runtime_warning"]);
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "theme_value.range"
+                && entry["kind"] == "theme_value"
+                && entry["target_kind"] == "theme_field"
+        }));
+        assert!(entries
+            .iter()
+            .any(|entry| entry["code"] == "screens_invalid.missing_asset"));
+        assert!(entries.iter().any(|entry| {
+            entry["code"] == "cycle.runtime_stuck" && entry["target_kind"] == "story_scene"
+        }));
+        assert!(entries
+            .iter()
+            .any(|entry| entry["code"] == "missing_asset.runtime_warning"));
+    }
+
     #[test]
     fn style_wasm_parses_validates_merges_and_lists_presets() {
         let preset = include_str!("../../presets/paper.vnstyle.json");

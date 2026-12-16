@@ -12,6 +12,7 @@ function issue(params: Record<string, string>, message = "core fallback message"
     field: params.field ?? "theme",
     message,
     params,
+    target: { kind: "theme_field", path: params.field ?? "theme" },
   };
 }
 

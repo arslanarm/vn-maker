@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::error::{FormatError, Result};
+use crate::issues::{default_target, FixTarget};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 /// Current theme format version. v1/v2 themes are read and saved as v3.
@@ -433,23 +434,27 @@ pub fn parse_error_issue(message: &str) -> crate::validate::Issue {
     let message = message.strip_prefix("theme.json: ").unwrap_or(message);
     let mut params = BTreeMap::new();
     params.insert("field".into(), "theme".into());
-    if let Some((value, allowed)) = parse_unknown_variant(message) {
+    let reason = if let Some((value, allowed)) = parse_unknown_variant(message) {
         params.insert("reason".into(), "enum".into());
         params.insert("value".into(), value);
         params.insert("allowed".into(), allowed);
+        "enum"
     } else {
         params.insert("reason".into(), "parse".into());
         params.insert("detail".into(), message.to_string());
         params.insert("value".into(), String::new());
-    }
+        "parse"
+    };
     Issue {
         severity: Severity::Error,
         kind: IssueKind::ThemeValue,
+        reason: Some(reason.into()),
         scene: None,
         step: None,
         field: "theme".into(),
         message: format!("theme.json could not be parsed: {message}"),
         params,
+        target: FixTarget::ThemeReset,
     }
 }
 
@@ -3195,14 +3200,18 @@ impl<'a> Validator<'a> {
             };
             params.insert(key.to_string(), value.to_string());
         }
+        let reason = params.get("reason").cloned();
+        let target = default_target(kind, None, None, None, field, &params);
         self.issues.push(Issue {
             severity,
             kind,
+            reason,
             scene: None,
             step: None,
             field: field.to_string(),
             message,
             params,
+            target,
         });
     }
 
@@ -3228,14 +3237,17 @@ impl<'a> Validator<'a> {
         for (key, item) in extra {
             params.insert((*key).to_string(), (*item).to_string());
         }
+        let target = default_target(IssueKind::ThemeValue, None, None, None, field, &params);
         self.issues.push(Issue {
             severity,
             kind: IssueKind::ThemeValue,
+            reason: Some(reason.to_string()),
             scene: None,
             step: None,
             field: field.to_string(),
             message,
             params,
+            target,
         });
     }
 

@@ -862,11 +862,13 @@ mod tests {
         let theme = Issue {
             severity: Severity::Error,
             kind: IssueKind::ThemeValue,
+            reason: Some("range".into()),
             scene: None,
             step: None,
             field: "title.decorations[0].position.y".into(),
             message: "must be between 0 and 1".into(),
             params: Default::default(),
+            target: vn_core::issues::FixTarget::theme_field("title.decorations[0].position.y"),
         };
         let message = pack_error_message(vn_export::BundleError::Invalid {
             issues: vec![theme],

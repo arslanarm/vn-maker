@@ -20,6 +20,7 @@ use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vn_core::issues::FixTarget;
 use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 use crate::{collect_files, discover_font_paths, load_project, FontSource, PackOptions};
@@ -529,6 +530,7 @@ pub fn export(
                 warnings.push(Issue {
                     severity: Severity::Warning,
                     kind: IssueKind::ThemeValue,
+                    reason: Some("loader_image".into()),
                     scene: None,
                     step: None,
                     field: "title.background".into(),
@@ -537,6 +539,7 @@ pub fn export(
                         bytes.len() as f64 / 1024.0
                     ),
                     params: Default::default(),
+                    target: FixTarget::theme_field("title.background"),
                 });
                 None
             }
@@ -610,11 +613,13 @@ fn font_fallback(message: &str) -> Issue {
     Issue {
         severity: Severity::Warning,
         kind: IssueKind::FontFallback,
+        reason: Some("detail".into()),
         scene: None,
         step: None,
         field: "font".into(),
         message: message.into(),
         params: [("field".to_string(), "font".to_string())].into(),
+        target: FixTarget::theme_field("fonts"),
     }
 }
 
@@ -1870,6 +1875,7 @@ fn subset_theme_fonts(
         warnings.push(Issue {
             severity: Severity::Warning,
             kind: IssueKind::FontFallback,
+            reason: Some("faux_builtin".into()),
             scene: None,
             step: None,
             field: "fonts".into(),
@@ -1883,12 +1889,14 @@ fn subset_theme_fonts(
             message: format!(
                 "Built-in {role} font has no {label} face; faux {label} will be used."
             ),
+            target: FixTarget::theme_field("fonts"),
         });
     }
     for (path, style) in faux {
         warnings.push(Issue {
             severity: Severity::Warning,
             kind: IssueKind::FontFallback,
+            reason: Some("faux".into()),
             scene: None,
             step: None,
             field: "fonts".into(),
@@ -1904,6 +1912,7 @@ fn subset_theme_fonts(
                 style_label(&style),
                 style_label(&style)
             ),
+            target: FixTarget::theme_field("fonts"),
         });
     }
     for (path, (labels, text)) in &coverage {
@@ -1928,6 +1937,7 @@ fn subset_theme_fonts(
             warnings.push(Issue {
                 severity: Severity::Warning,
                 kind: IssueKind::UnrenderableCharacters,
+                reason: None,
                 scene: None,
                 step: None,
                 field: "fonts".into(),
@@ -1941,6 +1951,7 @@ fn subset_theme_fonts(
                     list.join(", "),
                     if missing.len() > 8 { "…" } else { "" }
                 ),
+                target: FixTarget::theme_field("fonts"),
             });
         }
     }
@@ -1979,6 +1990,7 @@ fn subset_theme_fonts(
         warnings.push(Issue {
             severity: Severity::Warning,
             kind: IssueKind::ThemeValue,
+            reason: Some("player_font_size".into()),
             scene: None,
             step: None,
             field: "fonts.player_choices".into(),
@@ -1995,6 +2007,7 @@ fn subset_theme_fonts(
                 "Player font choices add {:.1} MB of font data; consider fewer choices or lighter fonts.",
                 choice_bytes as f64 / (1024.0 * 1024.0)
             ),
+            target: FixTarget::theme_field("fonts.player_choices"),
         });
     }
     Ok(warnings)

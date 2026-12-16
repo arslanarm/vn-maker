@@ -11,6 +11,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FormatError, Result};
+use crate::issues::FixTarget;
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 pub const ANIMATION_VERSION: u32 = 1;
@@ -126,11 +127,13 @@ fn issue(
     Issue {
         severity,
         kind,
+        reason: Some(reason.to_string()),
         scene: None,
         step: None,
         field: path.to_string(),
         message,
         params,
+        target: FixTarget::asset(path),
     }
 }
 

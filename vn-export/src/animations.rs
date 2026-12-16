@@ -14,6 +14,7 @@ use vn_core::animation::manifest::{AnimationEntry, AnimationFrame, AnimationsMan
 use vn_core::animation::{
     self, AnimationSidecar, AnimationSource, MAX_FRAMES, MAX_FRAME_DIM, MIN_DELAY_MS,
 };
+use vn_core::issues::FixTarget;
 use vn_core::validate::{Issue, IssueKind, Severity};
 use vn_core::Project;
 
@@ -599,6 +600,7 @@ fn issue_budget(scene: &str, pixels: u64) -> Issue {
     Issue {
         severity,
         kind: IssueKind::AnimationFrames,
+        reason: Some("budget".into()),
         scene: Some(scene.to_string()),
         step: None,
         field: format!("scene:{scene}"),
@@ -609,6 +611,7 @@ fn issue_budget(scene: &str, pixels: u64) -> Issue {
             if severity == Severity::Error { "limit" } else { "budget" }
         ),
         params,
+        target: FixTarget::story_scene(scene),
     }
 }
 
