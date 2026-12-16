@@ -223,6 +223,9 @@ pub struct VisualElementRect {
     pub move_kind: &'static str,
     pub resize_kind: &'static str,
     pub child_of: Option<String>,
+    pub scene_id: Option<String>,
+    pub step_id: Option<String>,
+    pub field: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -519,7 +522,12 @@ fn push(
         .as_ref()
         .map(|e| e.kind.clone())
         .unwrap_or_else(|| id.split('.').skip(1).collect::<Vec<_>>().join("."));
-    let source = if id.starts_with("game.hotspots.shape.") || id.starts_with("game.sprite.") {
+    let source = if id.starts_with("game.hotspots.shape.")
+        || id.starts_with("game.sprite.")
+        || id == "game.background"
+        || id.starts_with("game.insert.")
+        || id == "game.camera"
+    {
         "scene"
     } else if element
         .as_ref()
@@ -561,6 +569,9 @@ fn push(
         move_kind,
         resize_kind,
         child_of: child_of.map(str::to_string),
+        scene_id: None,
+        step_id: None,
+        field: None,
     });
 }
 
@@ -943,6 +954,81 @@ fn game_screen(
             sw as f64,
             sh as f64,
         );
+        let scene_id = Some(setup.state.scene.clone());
+        let step_id = setup.state.step_id.clone();
+        if visual.background.is_some() {
+            push(
+                out,
+                "game.background",
+                Area {
+                    x: 0.0,
+                    y: 0.0,
+                    w: sw,
+                    h: sh,
+                },
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            if let Some(element) = out.last_mut() {
+                element.scene_id = scene_id.clone();
+                element.step_id = step_id.clone();
+                element.field = Some("background");
+            }
+        }
+        for insert_id in &visual.insert_order {
+            let Some(insert) = visual.inserts.get(insert_id) else {
+                continue;
+            };
+            let w = insert.width * sw as f64;
+            let h = insert
+                .height
+                .map(|height| height * sh as f64)
+                .unwrap_or(w * 0.5);
+            let rect = Area {
+                x: (insert.position.x * sw as f64 - w * 0.5) as f32,
+                y: (insert.position.y * sh as f64 - h * 0.5) as f32,
+                w: w as f32,
+                h: h as f32,
+            };
+            push(
+                out,
+                &format!("game.insert.{insert_id}"),
+                rect,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            if let Some(element) = out.last_mut() {
+                element.scene_id = scene_id.clone();
+                element.step_id = step_id.clone();
+                element.field = Some("position");
+            }
+        }
+        push(
+            out,
+            "game.camera",
+            Area {
+                x: 0.0,
+                y: 0.0,
+                w: sw,
+                h: sh,
+            },
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+        if let Some(element) = out.last_mut() {
+            element.scene_id = scene_id.clone();
+            element.step_id = step_id.clone();
+            element.field = Some("camera");
+        }
         for (character, sprite) in visual.sprites_in_draw_order() {
             let aspect = sprite
                 .asset
@@ -977,6 +1063,9 @@ fn game_screen(
             );
             if let Some(element) = out.last_mut() {
                 element.visible_rect = visible;
+                element.scene_id = scene_id.clone();
+                element.step_id = step_id.clone();
+                element.field = Some("position");
             }
         }
     }
@@ -1980,6 +2069,15 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     }
     if let Some(child_of) = &element.child_of {
         value["child_of"] = serde_json::json!(child_of);
+    }
+    if let Some(scene_id) = &element.scene_id {
+        value["scene_id"] = serde_json::json!(scene_id);
+    }
+    if let Some(step_id) = &element.step_id {
+        value["step_id"] = serde_json::json!(step_id);
+    }
+    if let Some(field) = element.field {
+        value["field"] = serde_json::json!(field);
     }
     value
 }
