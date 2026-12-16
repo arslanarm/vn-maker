@@ -3,7 +3,9 @@ import type { Step } from "../gen/Step";
 import type { Theme } from "../api/types";
 import type { Screens } from "../gen/Screens";
 import { getLocale, t } from "../i18n";
+import type { MessageKey } from "../i18n";
 import { settingFor } from "../theme/settingsCatalog";
+import { groupForPath } from "../theme/groups";
 import { visualElementLabel } from "../visual/elementLabel";
 import type { VisualElementInfo } from "../visual/types";
 
@@ -152,6 +154,27 @@ export function assetReferences(
   return refs;
 }
 
+function screensContext(path: string): string | null {
+  const achievement = /^achievements\[(\d+)\]/.exec(path);
+  if (achievement) return t("assets.ref.achievement", { number: Number(achievement[1]) + 1 });
+  const track = /^jukebox\.tracks\[(\d+)\]/.exec(path);
+  if (track) return t("assets.ref.track", { number: Number(track[1]) + 1 });
+  const splash = /^splash\[(\d+)\]/.exec(path);
+  if (splash) return t("assets.ref.splash", { number: Number(splash[1]) + 1 });
+  const help = /^help\[(\d+)\]/.exec(path);
+  if (help) return t("assets.ref.helpSection", { number: Number(help[1]) + 1 });
+  const credits = /^credits\[(\d+)\]/.exec(path);
+  if (credits) return t("assets.ref.creditsPage", { number: Number(credits[1]) + 1 });
+  return null;
+}
+
+function screensScreen(path: string): string | null {
+  if (/^(achievements|jukebox|credits|extras_order)(\.|\[|$)/.test(path)) return t("preview.screen.extras");
+  if (/^splash(\.|\[|$)/.test(path)) return t("preview.screen.splash");
+  if (/^help(\.|\[|$)/.test(path)) return t("preview.screen.help");
+  return null;
+}
+
 function readableSettingLabel(path: string, file: "theme" | "screens"): string | null {
   const entry = settingFor(path, file);
   if (!entry) return null;
@@ -159,7 +182,15 @@ function readableSettingLabel(path: string, file: "theme" | "screens"): string |
   const owner = entry.owner
     ? visualElementLabel({ id: entry.owner } as VisualElementInfo)
     : null;
-  return owner ? `${owner} › ${label}` : label;
+  const group = file === "theme" ? groupForPath(entry.path) : null;
+  const screen =
+    file === "theme"
+      ? group
+        ? t(`theme.group.${group}` as MessageKey)
+        : null
+      : screensScreen(path);
+  const context = file === "screens" ? screensContext(path) : null;
+  return [screen, owner, context, label].filter(Boolean).join(" › ");
 }
 
 export function formatAssetReference(ref: AssetReference): string {

@@ -116,15 +116,30 @@ describe("references", () => {
     expect(assetReferences(project, theme, screens, "assets/images/unused.png")).toEqual([]);
   });
 
-  it("formats references for the warning list with catalog labels and a raw fallback", () => {
+  it("formats references for the warning list with screen, catalog labels and a raw fallback", () => {
     expect(formatAssetReference({ kind: "scene", scene: "rooftop", step: 1, type: "background" })).toContain("rooftop");
-    const themeLabel = formatAssetReference({ kind: "theme", path: "title.background" });
-    expect(themeLabel).toBe("Background › Picture");
-    expect(themeLabel).not.toContain("title.background");
+    const titleLabel = formatAssetReference({ kind: "theme", path: "title.background" });
+    const menuLabel = formatAssetReference({ kind: "theme", path: "menus.background_images.save" });
+    expect(titleLabel).toBe("Title screen › Background › Picture");
+    expect(menuLabel).toBe("Menus and buttons › Background › Save");
+    expect(titleLabel).not.toBe(menuLabel);
+    expect(titleLabel).not.toContain("title.background");
     setCurrentLocale("ru");
-    expect(formatAssetReference({ kind: "theme", path: "title.background" })).toBe("Фон › Картинка");
-    const screensLabel = formatAssetReference({ kind: "screens", path: "achievements[0].icon" });
-    expect(screensLabel).not.toContain("achievements[0].icon");
+    const titleRu = formatAssetReference({ kind: "theme", path: "title.background" });
+    const menuRu = formatAssetReference({ kind: "theme", path: "menus.background_images.save" });
+    expect(titleRu).toBe("Титульный экран › Фон › Картинка");
+    expect(menuRu).toBe("Меню и кнопки › Фон › Сохранение");
+    expect(titleRu).not.toBe(menuRu);
+    expect(formatAssetReference({ kind: "screens", path: "achievements[0].icon" })).toBe(
+      "Дополнительно › Достижения › Достижение 1 › Картинка",
+    );
+    expect(formatAssetReference({ kind: "screens", path: "achievements[1].icon" })).not.toBe(
+      formatAssetReference({ kind: "screens", path: "achievements[0].icon" }),
+    );
     expect(formatAssetReference({ kind: "theme", path: "unknown.setting" })).toContain("unknown.setting");
+    setCurrentLocale("en");
+    expect(formatAssetReference({ kind: "screens", path: "achievements[0].icon" })).toBe(
+      "Extras › Achievements › Achievement 1 › Picture",
+    );
   });
 });

@@ -52,7 +52,7 @@ test("A-20: renaming a used asset is blocked with a visible count and places", a
   await expect(warning).toBeVisible();
   await expect(warning).toContainText(/2 references/i);
   await expect(warning).toContainText(/rooftop/i);
-  await expect(warning).toContainText("Background › Picture");
+  await expect(warning).toContainText("Title screen › Background › Picture");
   await expect(warning).not.toContainText("title.background");
   const assets = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -146,6 +146,6 @@ test("ru: asset rename block and expression usage texts are translated", async (
   await card.getByRole("button", { name: "ОК", exact: true }).click();
   const warning = page.getByTestId("asset-rename-warning");
   await expect(warning).toContainText("Файл ещё используется — 2 ссылки");
-  await expect(warning).toContainText("Фон › Картинка");
+  await expect(warning).toContainText("Титульный экран › Фон › Картинка");
   await expect(warning).not.toContainText("title.background");
 });
