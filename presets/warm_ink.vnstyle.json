@@ -1,0 +1,445 @@
+{
+  "style_version": 1,
+  "id": "warm_ink",
+  "name": "Warm Ink",
+  "description": "Plum-black dialogue panels with cream text and amber ink.",
+  "author": "VN-Maker",
+  "license": "CC0-1.0",
+  "theme": {
+    "screen": {
+      "letterbox_color": "#1a0e18"
+    },
+    "dialogue": {
+      "box": {
+        "color": "#2a1420",
+        "opacity": 0.94,
+        "border": {
+          "color": "#8a5a6a",
+          "width": 2.0
+        }
+      },
+      "text": {
+        "color": "#fbe8d0",
+        "size": 30.0,
+        "line_spacing": 8.0
+      },
+      "name": {
+        "plate": {
+          "color": "#3a1e2a",
+          "opacity": 0.95,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "text": {
+          "color": "#e0a060",
+          "size": 28.0
+        }
+      },
+      "continue_indicator": {
+        "color": "#e0a060",
+        "size": 18.0
+      }
+    },
+    "title": {
+      "background_color": "#1a0e18",
+      "title_text": {
+        "color": "#fbe8d0",
+        "size": 72.0,
+        "line_spacing": 0.0
+      },
+      "subtitle_text": {
+        "color": "#e8c8a8",
+        "size": 26.0
+      },
+      "button": {
+        "normal": {
+          "color": "#3a1e2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#8a5a6a",
+            "width": 2.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "text": {
+          "color": "#ffe3b0",
+          "size": 24.0
+        },
+        "underline": {
+          "color": "#e0a060",
+          "width": 2.0
+        }
+      }
+    },
+    "menus": {
+      "background_color": "#1a0e18",
+      "background_opacity": 0.86,
+      "heading": {
+        "color": "#fbe8d0",
+        "size": 34.0
+      },
+      "hint": {
+        "color": "#e8c8a8",
+        "size": 18.0
+      },
+      "button": {
+        "normal": {
+          "color": "#3a1e2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#8a5a6a",
+            "width": 2.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "text": {
+          "color": "#ffe3b0",
+          "size": 24.0
+        },
+        "underline": {
+          "color": "#e0a060",
+          "width": 2.0
+        }
+      },
+      "slider": {
+        "track_color": "#3a1e2a",
+        "track_height": 8.0,
+        "fill_color": "#e0a060",
+        "knob_color": "#ffd27a",
+        "knob_size": 18.0
+      },
+      "checkbox": {
+        "off_color": "#3a1e2a",
+        "on_color": "#e0a060",
+        "knob_color": "#ffd27a",
+        "width": 54.0,
+        "height": 28.0
+      }
+    },
+    "quick_bar": {
+      "button": {
+        "normal": {
+          "color": "#3a1e2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#8a5a6a",
+            "width": 2.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "text": {
+          "color": "#ffe3b0",
+          "size": 24.0
+        },
+        "underline": {
+          "color": "#e0a060",
+          "width": 2.0
+        }
+      }
+    },
+    "choices": {
+      "button": {
+        "normal": {
+          "color": "#3a1e2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#8a5a6a",
+            "width": 2.0
+          }
+        },
+        "hover": {
+          "color": "#6a3a2a",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "pressed": {
+          "color": "#4a2a1e",
+          "opacity": 1.0,
+          "border": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "text": {
+          "color": "#ffe3b0",
+          "size": 24.0
+        },
+        "underline": {
+          "color": "#e0a060",
+          "width": 2.0
+        }
+      }
+    },
+    "save_slots": {
+      "card": {
+        "background": "#2a1420",
+        "opacity": 0.94,
+        "border": {
+          "color": "#8a5a6a",
+          "width": 2.0
+        }
+      },
+      "pages": {
+        "page_arrows": {
+          "normal": {
+            "color": "#3a1e2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#8a5a6a",
+              "width": 2.0
+            }
+          },
+          "hover": {
+            "color": "#6a3a2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "pressed": {
+            "color": "#4a2a1e",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "text": {
+            "color": "#ffe3b0",
+            "size": 24.0
+          },
+          "underline": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        }
+      }
+    },
+    "extras": {
+      "divider": {
+        "width": 150.0,
+        "opacity": 0.8
+      },
+      "tabs": {
+        "style": {
+          "normal": {
+            "color": "#3a1e2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#8a5a6a",
+              "width": 2.0
+            }
+          },
+          "hover": {
+            "color": "#6a3a2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "pressed": {
+            "color": "#4a2a1e",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "text": {
+            "color": "#ffe3b0",
+            "size": 22.0
+          },
+          "underline": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        }
+      },
+      "jukebox": {
+        "transport_style": {
+          "normal": {
+            "color": "#3a1e2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#8a5a6a",
+              "width": 2.0
+            }
+          },
+          "hover": {
+            "color": "#6a3a2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "pressed": {
+            "color": "#4a2a1e",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "text": {
+            "color": "#ffe3b0",
+            "size": 24.0
+          },
+          "underline": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        },
+        "progress": {
+          "track_color": "#3a1e2a",
+          "track_height": 8.0,
+          "fill_color": "#e0a060",
+          "knob_color": "#ffd27a",
+          "knob_size": 18.0
+        },
+        "now_playing_style": {
+          "color": "#fbe8d0",
+          "size": 22.0
+        }
+      },
+      "achievements": {
+        "card": {
+          "background": "#2a1420",
+          "opacity": 0.94,
+          "border": {
+            "color": "#8a5a6a",
+            "width": 2.0
+          },
+          "title_style": {
+            "color": "#fbe8d0",
+            "size": 20.0
+          },
+          "preview_style": {
+            "color": "#e8c8a8",
+            "size": 15.0
+          },
+          "time_style": {
+            "color": "#e8c8a8",
+            "size": 13.0
+          }
+        }
+      },
+      "credits": {
+        "heading_style": {
+          "color": "#e0a060",
+          "size": 32.0
+        },
+        "body_style": {
+          "color": "#fbe8d0",
+          "size": 21.0
+        },
+        "scroll_speed": 40.0
+      }
+    },
+    "help": {
+      "tabs": {
+        "style": {
+          "normal": {
+            "color": "#3a1e2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#8a5a6a",
+              "width": 2.0
+            }
+          },
+          "hover": {
+            "color": "#6a3a2a",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "pressed": {
+            "color": "#4a2a1e",
+            "opacity": 1.0,
+            "border": {
+              "color": "#e0a060",
+              "width": 2.0
+            }
+          },
+          "text": {
+            "color": "#ffe3b0",
+            "size": 22.0
+          },
+          "underline": {
+            "color": "#e0a060",
+            "width": 2.0
+          }
+        }
+      },
+      "row": {
+        "key_style": {
+          "color": "#e0a060",
+          "size": 20.0
+        },
+        "action_style": {
+          "color": "#fbe8d0",
+          "size": 20.0
+        },
+        "gap": 12.0,
+        "rule": {
+          "color": "#8a5a6a",
+          "width": 1.0
+        }
+      }
+    }
+  }
+}
