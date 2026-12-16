@@ -232,6 +232,44 @@ impl UiLayout {
     }
 }
 
+/// Place a `w × h` pixel rectangle by a v3 `Positioning` anchor + offset.
+/// `offset` is in theme units (scaled by `layout.w/h`), the anchor is a point
+/// on the content area; the result is clamped so the element stays on screen.
+pub fn placed_rect(
+    layout: &UiLayout,
+    positioning: &vn_core::theme::Positioning,
+    w: f32,
+    h: f32,
+) -> Area {
+    let area = layout.area;
+    let (fx, fy) = match positioning.anchor {
+        DecorationAnchor::TopLeft => (0.0, 0.0),
+        DecorationAnchor::TopCenter => (0.5, 0.0),
+        DecorationAnchor::TopRight => (1.0, 0.0),
+        DecorationAnchor::CenterLeft => (0.0, 0.5),
+        DecorationAnchor::Center => (0.5, 0.5),
+        DecorationAnchor::CenterRight => (1.0, 0.5),
+        DecorationAnchor::BottomLeft => (0.0, 1.0),
+        DecorationAnchor::BottomCenter => (0.5, 1.0),
+        DecorationAnchor::BottomRight => (1.0, 1.0),
+    };
+    let px = area.x + area.w * fx + layout.w(positioning.offset.x);
+    let py = area.y + area.h * fy + layout.h(positioning.offset.y);
+    let mut x = px - w * fx;
+    let mut y = py - h * fy;
+    x = if w >= area.w {
+        area.x
+    } else {
+        x.clamp(area.x, area.x + area.w - w)
+    };
+    y = if h >= area.h {
+        area.y
+    } else {
+        y.clamp(area.y, area.y + area.h - h)
+    };
+    Area { x, y, w, h }
+}
+
 /// Geometry of the dialogue box and its text area for the current theme/window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DialogueGeometry {
@@ -250,26 +288,39 @@ impl DialogueGeometry {
         let box_style = &theme.dialogue.r#box;
         let box_layout = &box_style.layout;
         let area = layout.area;
-        let margin_left = layout.w(box_layout.margin_left);
-        let margin_right = layout.w(box_layout.margin_right);
-        let available_w = (area.w - margin_left - margin_right).max(1.0);
-        let box_w = match box_layout.width {
-            Some(width) => layout.w(width).min(available_w),
-            None => available_w,
+        let (box_x, box_y, box_w, box_h) = if let Some(positioning) = &box_style.positioning {
+            // v3 anchored placement: legacy margins/anchor/align/bottom are
+            // ignored; width/height stay in box.layout.
+            let box_w = box_layout
+                .width
+                .map(|width| layout.w(width).min(area.w.max(1.0)))
+                .unwrap_or(area.w.max(1.0));
+            let box_h = layout.h(box_layout.height).min(area.h.max(1.0));
+            let rect = placed_rect(layout, positioning, box_w, box_h);
+            (rect.x, rect.y, rect.w, rect.h)
+        } else {
+            let margin_left = layout.w(box_layout.margin_left);
+            let margin_right = layout.w(box_layout.margin_right);
+            let available_w = (area.w - margin_left - margin_right).max(1.0);
+            let box_w = match box_layout.width {
+                Some(width) => layout.w(width).min(available_w),
+                None => available_w,
+            };
+            let box_x = match box_layout.align {
+                vn_core::theme::Align::Left => area.x + margin_left,
+                vn_core::theme::Align::Right => area.x + area.w - margin_right - box_w,
+                vn_core::theme::Align::Center => area.x + margin_left + (available_w - box_w) * 0.5,
+            };
+            let box_h = layout.h(box_layout.height).min(area.h.max(1.0));
+            let box_y = match box_layout.anchor {
+                Anchor::Bottom => area.y + area.h - layout.h(box_layout.bottom) - box_h,
+                Anchor::Center => area.y + (area.h - box_h) * 0.5,
+            };
+            // Never let a theme place the box outside the visible (letterboxed) area.
+            let box_x = box_x.clamp(area.x, (area.x + area.w - box_w).max(area.x));
+            let box_y = box_y.clamp(area.y, (area.y + area.h - box_h).max(area.y));
+            (box_x, box_y, box_w, box_h)
         };
-        let box_x = match box_layout.align {
-            vn_core::theme::Align::Left => area.x + margin_left,
-            vn_core::theme::Align::Right => area.x + area.w - margin_right - box_w,
-            vn_core::theme::Align::Center => area.x + margin_left + (available_w - box_w) * 0.5,
-        };
-        let box_h = layout.h(box_layout.height).min(area.h.max(1.0));
-        let box_y = match box_layout.anchor {
-            Anchor::Bottom => area.y + area.h - layout.h(box_layout.bottom) - box_h,
-            Anchor::Center => area.y + (area.h - box_h) * 0.5,
-        };
-        // Never let a theme place the box outside the visible (letterboxed) area.
-        let box_x = box_x.clamp(area.x, (area.x + area.w - box_w).max(area.x));
-        let box_y = box_y.clamp(area.y, (area.y + area.h - box_h).max(area.y));
         let padding = &box_style.padding;
         let inner_x = box_x + layout.w(padding.left);
         let inner_y = box_y + layout.h(padding.top);
@@ -362,20 +413,28 @@ pub fn quick_menu_rects(theme: &Theme, layout: &UiLayout, count: usize) -> Vec<A
     let margin = layout.w(quick.margin);
     let gap = layout.w(quick.gap);
     let strip_h = layout.h(QUICK_MENU_HEIGHT as f64);
-    let (mut inner_x, mut inner_w, mut y) = match quick.position {
-        vn_core::theme::QuickPosition::BoxBottom => {
-            let box_rect = DialogueGeometry::new(theme, layout, false).box_rect;
-            (
-                box_rect.x + margin,
-                (box_rect.w - margin * 2.0).max(1.0),
-                box_rect.y + box_rect.h - strip_h - layout.h(4.0),
-            )
+    let (mut inner_x, mut inner_w, mut y) = if let Some(positioning) = &quick.positioning {
+        // v3 anchored placement for the inline strip; legacy position/margin
+        // stay ignored for placement, margin still trims the buttons inside.
+        let block_w = (area.w - margin * 2.0).max(1.0);
+        let rect = placed_rect(layout, positioning, block_w, strip_h);
+        (rect.x, rect.w, rect.y)
+    } else {
+        match quick.position {
+            vn_core::theme::QuickPosition::BoxBottom => {
+                let box_rect = DialogueGeometry::new(theme, layout, false).box_rect;
+                (
+                    box_rect.x + margin,
+                    (box_rect.w - margin * 2.0).max(1.0),
+                    box_rect.y + box_rect.h - strip_h - layout.h(4.0),
+                )
+            }
+            vn_core::theme::QuickPosition::ScreenBottom => (
+                area.x + margin,
+                (area.w - margin * 2.0).max(1.0),
+                area.y + area.h - strip_h - margin,
+            ),
         }
-        vn_core::theme::QuickPosition::ScreenBottom => (
-            area.x + margin,
-            (area.w - margin * 2.0).max(1.0),
-            area.y + area.h - strip_h - margin,
-        ),
     };
     // Keep the strip fully visible even if the theme asks for a box wider than
     // the window or too few pixels remain after the margins.
@@ -512,6 +571,96 @@ pub fn adv_indicator_rect(theme: &Theme, layout: &UiLayout) -> Area {
     anchored_rect(indicator.anchor, px, py, size, size)
 }
 
+/// Continue-indicator rect for the box dialogue. Without `positioning` it is
+/// the legacy position at the box's bottom-right corner; with `positioning`
+/// the matching anchor sits on the reference area plus offset, clamped on screen.
+pub fn dialogue_continue_rect(theme: &Theme, layout: &UiLayout, box_rect: Area) -> Area {
+    let indicator = &theme.dialogue.continue_indicator;
+    let size = layout.w(indicator.size.max(1.0));
+    if let Some(positioning) = &indicator.positioning {
+        return placed_rect(layout, positioning, size, size);
+    }
+    Area {
+        x: box_rect.x + box_rect.w - size - layout.w(14.0) - size * 0.5,
+        y: box_rect.y + box_rect.h
+            - layout.h(QUICK_MENU_HEIGHT as f64)
+            - layout.h(12.0)
+            - size * 0.5,
+        w: size,
+        h: size,
+    }
+}
+
+/// Toast rectangle and content placement in pixel coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToastLayout {
+    pub rect: Area,
+    pub text_x: f32,
+    pub text_baseline: f32,
+    pub icon: Option<Area>,
+    pub font_size: u16,
+}
+
+/// Pure toast geometry from the theme style. With the default `toasts` style
+/// and no `positioning`, this reproduces the legacy hard-coded toast exactly.
+pub fn toast_layout(
+    theme: &Theme,
+    layout: &UiLayout,
+    content_w: f32,
+    has_icon: bool,
+    reduce_motion: bool,
+    remaining: f64,
+) -> ToastLayout {
+    let toasts = &theme.toasts;
+    let area = layout.area;
+    let slide = if reduce_motion {
+        0.0
+    } else {
+        ((remaining - (TOAST_SECONDS - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
+    };
+    // All toast geometry is in UiLayout / theme units, so it scales with
+    // native, stretch and fit (and stays readable in a small preview canvas).
+    let pad = layout.h(toasts.padding.max(0.0));
+    let size = layout.font_size(toasts.size.max(1.0)) as f32;
+    let icon_size = layout.h(toasts.icon_size.max(0.0));
+    let gap = layout.h(toasts.gap.max(0.0));
+    let icon_w = if has_icon { icon_size + gap } else { 0.0 };
+    let width = content_w + icon_w + pad * 2.0;
+    let height = icon_size.max(size) + layout.h(8.0);
+    let box_top = area.y + area.h - layout.h(BOX_HEIGHT as f64) - layout.h(BOX_MARGIN as f64);
+    let default_baseline = (box_top - layout.h(52.0)).max(area.y + layout.h(56.0)) + slide;
+    let (rect, text_baseline) = if let Some(positioning) = &toasts.positioning {
+        let rect = placed_rect(layout, positioning, width, height);
+        (rect, rect.y + rect.h * 0.5 + size * 0.35)
+    } else {
+        let x =
+            (area.x + (area.w - width) * 0.5).clamp(area.x, (area.x + area.w - width).max(area.x));
+        let top = default_baseline - size - layout.h(4.0);
+        let y = top.clamp(area.y, (area.y + area.h - height).max(area.y));
+        let rect = Area {
+            x,
+            y,
+            w: width,
+            h: height,
+        };
+        (rect, rect.y + size + layout.h(4.0))
+    };
+    ToastLayout {
+        rect,
+        text_x: rect.x + pad + icon_w,
+        text_baseline,
+        icon: has_icon.then_some(Area {
+            x: rect.x + pad,
+            y: rect.y + (rect.h - icon_size) * 0.5,
+            w: icon_size,
+            h: icon_size,
+        }),
+        font_size: layout.font_size(toasts.size.max(1.0)),
+    }
+}
+
+const TOAST_SECONDS: f64 = 3.0;
+
 /// Geometry of the drawer quick menu: handle, panel/frame and item rects all
 /// come from this one function (also used for hit-testing and focus mapping).
 #[derive(Clone, Debug, PartialEq)]
@@ -539,30 +688,63 @@ pub fn quick_drawer_geometry(
     let handle_h = layout.h(drawer.handle.height).clamp(1.0, area.h.max(1.0));
     let handle_y = (area.y + area.h * drawer.handle.offset_y as f32)
         .clamp(area.y, (area.y + area.h - handle_h).max(area.y));
-    let (panel_x, handle_x) = match drawer.side {
-        Side::Right => {
-            let open_x = area.x + area.w - margin - panel_w;
-            let x = open_x + (1.0 - open_t) * (panel_w + margin);
-            (
+    let (panel, handle_x) = if let Some(positioning) = &theme.quick_bar.positioning {
+        // Anchored drawer placement: the panel uses the anchor + offset;
+        // opening still slides in from its side.
+        let base = placed_rect(layout, positioning, panel_w, panel_h);
+        let slide = (1.0 - open_t) * (panel_w + margin);
+        let x = match drawer.side {
+            Side::Right => base.x + slide,
+            Side::Left => base.x - slide,
+        };
+        let handle_x = match drawer.side {
+            Side::Right => {
+                (base.x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x))
+            }
+            Side::Left => {
+                (base.x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x))
+            }
+        };
+        (
+            Area {
                 x,
-                (x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
-            )
-        }
-        Side::Left => {
-            let open_x = area.x + margin;
-            let x = open_x - (1.0 - open_t) * (panel_w + margin);
-            (
-                x,
-                (x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
-            )
-        }
+                y: base.y,
+                w: panel_w,
+                h: panel_h,
+            },
+            handle_x,
+        )
+    } else {
+        let (panel_x, handle_x) = match drawer.side {
+            Side::Right => {
+                let open_x = area.x + area.w - margin - panel_w;
+                let x = open_x + (1.0 - open_t) * (panel_w + margin);
+                (
+                    x,
+                    (x - handle_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
+                )
+            }
+            Side::Left => {
+                let open_x = area.x + margin;
+                let x = open_x - (1.0 - open_t) * (panel_w + margin);
+                (
+                    x,
+                    (x + panel_w).clamp(area.x, (area.x + area.w - handle_w).max(area.x)),
+                )
+            }
+        };
+        (
+            Area {
+                x: panel_x,
+                y: panel_y,
+                w: panel_w,
+                h: panel_h,
+            },
+            handle_x,
+        )
     };
-    let panel = Area {
-        x: panel_x,
-        y: panel_y,
-        w: panel_w,
-        h: panel_h,
-    };
+    let panel_y = panel.y;
+    let panel_x = panel.x;
     let pad = layout.w(drawer.frame.padding.max(0.0));
     let content_h = (panel_h - pad * 2.0).max(1.0);
     let gap = layout.h(drawer.item.gap.max(0.0));
@@ -909,5 +1091,313 @@ mod theme_layout_tests {
                 }
             }
         }
+    }
+    #[test]
+    fn placed_rect_handles_each_anchor_offset_clamp_and_scaling() {
+        let mut theme = Theme::default();
+        theme.screen.base_width = 1000;
+        theme.screen.base_height = 500;
+        // Native: anchor points on the full window with a zero offset.
+        theme.screen.scaling = Scaling::Native;
+        let layout = UiLayout::new(&theme, 1000.0, 800.0);
+        let p = |anchor: DecorationAnchor, x: f64, y: f64| vn_core::theme::Positioning {
+            anchor,
+            offset: vn_core::theme::Point { x, y },
+        };
+        let cases = [
+            (DecorationAnchor::TopLeft, 0.0, 0.0),
+            (DecorationAnchor::TopCenter, 450.0, 0.0),
+            (DecorationAnchor::TopRight, 900.0, 0.0),
+            (DecorationAnchor::CenterLeft, 0.0, 375.0),
+            (DecorationAnchor::Center, 450.0, 375.0),
+            (DecorationAnchor::CenterRight, 900.0, 375.0),
+            (DecorationAnchor::BottomLeft, 0.0, 750.0),
+            (DecorationAnchor::BottomCenter, 450.0, 750.0),
+            (DecorationAnchor::BottomRight, 900.0, 750.0),
+        ];
+        for (anchor, x, y) in cases {
+            let rect = placed_rect(&layout, &p(anchor, 0.0, 0.0), 100.0, 50.0);
+            assert_eq!(
+                (rect.x, rect.y, rect.w, rect.h),
+                (x, y, 100.0, 50.0),
+                "{anchor:?}"
+            );
+        }
+        // Offset in theme units and clamping to the visible area.
+        let rect = placed_rect(
+            &layout,
+            &p(DecorationAnchor::BottomCenter, 30.0, -40.0),
+            100.0,
+            50.0,
+        );
+        assert_eq!((rect.x, rect.y), (480.0, 710.0));
+        let clamped = placed_rect(
+            &layout,
+            &p(DecorationAnchor::BottomRight, 5000.0, 5000.0),
+            100.0,
+            50.0,
+        );
+        assert_eq!((clamped.x, clamped.y), (900.0, 750.0));
+        let clamped = placed_rect(
+            &layout,
+            &p(DecorationAnchor::TopLeft, -5000.0, -5000.0),
+            100.0,
+            50.0,
+        );
+        assert_eq!((clamped.x, clamped.y), (0.0, 0.0));
+        // Stretch scales offset and element size in theme units.
+        theme.screen.scaling = Scaling::Stretch;
+        let layout = UiLayout::new(&theme, 2000.0, 1000.0);
+        let rect = placed_rect(
+            &layout,
+            &p(DecorationAnchor::BottomCenter, 10.0, -20.0),
+            layout.w(100.0),
+            layout.h(50.0),
+        );
+        assert_eq!(
+            (rect.x, rect.y, rect.w, rect.h),
+            (920.0, 860.0, 200.0, 100.0)
+        );
+        // Fit anchors inside the letterboxed content area (y starts at 500).
+        theme.screen.scaling = Scaling::Fit;
+        let layout = UiLayout::new(&theme, 2000.0, 2000.0);
+        assert_eq!(
+            layout.area,
+            Area {
+                x: 0.0,
+                y: 500.0,
+                w: 2000.0,
+                h: 1000.0
+            }
+        );
+        let rect = placed_rect(
+            &layout,
+            &p(DecorationAnchor::BottomCenter, 10.0, -20.0),
+            layout.w(100.0),
+            layout.h(50.0),
+        );
+        assert_eq!(
+            (rect.x, rect.y, rect.w, rect.h),
+            (920.0, 1360.0, 200.0, 100.0)
+        );
+    }
+
+    #[test]
+    fn dialogue_box_default_is_unchanged_and_positioning_moves_it() {
+        let mut theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1000.0, 800.0);
+        let default = DialogueGeometry::new(&theme, &layout, false);
+        // Legacy geometry: 24 px side margins, bottom margin 24, height 250.
+        assert_eq!(
+            default.box_rect,
+            Area {
+                x: 24.0,
+                y: 800.0 - 24.0 - 250.0,
+                w: 952.0,
+                h: 250.0
+            }
+        );
+        theme.dialogue.r#box.positioning = Some(vn_core::theme::Positioning {
+            anchor: DecorationAnchor::BottomCenter,
+            offset: vn_core::theme::Point { x: 0.0, y: -20.0 },
+        });
+        // Width None with positioning uses the full area width (margins ignored).
+        let moved = DialogueGeometry::new(&theme, &layout, false);
+        assert_eq!(
+            moved.box_rect,
+            Area {
+                x: 0.0,
+                y: 800.0 - 250.0 - 20.0,
+                w: 1000.0,
+                h: 250.0
+            }
+        );
+        theme.dialogue.r#box.layout.width = Some(600.0);
+        let moved = DialogueGeometry::new(&theme, &layout, false);
+        assert_eq!(
+            (moved.box_rect.x, moved.box_rect.y, moved.box_rect.w),
+            (200.0, 530.0, 600.0)
+        );
+    }
+
+    #[test]
+    fn dialogue_continue_indicator_default_and_positioning() {
+        let mut theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1000.0, 800.0);
+        let box_rect = DialogueGeometry::new(&theme, &layout, false).box_rect;
+        let legacy = dialogue_continue_rect(&theme, &layout, box_rect);
+        let size = layout.w(theme.dialogue.continue_indicator.size);
+        assert_eq!(
+            legacy,
+            Area {
+                x: box_rect.x + box_rect.w - size - layout.w(14.0) - size * 0.5,
+                y: box_rect.y + box_rect.h
+                    - layout.h(QUICK_MENU_HEIGHT as f64)
+                    - layout.h(12.0)
+                    - size * 0.5,
+                w: size,
+                h: size,
+            }
+        );
+        theme.dialogue.continue_indicator.positioning = Some(vn_core::theme::Positioning {
+            anchor: DecorationAnchor::TopRight,
+            offset: vn_core::theme::Point { x: -10.0, y: 20.0 },
+        });
+        let placed = dialogue_continue_rect(&theme, &layout, box_rect);
+        assert_eq!((placed.x, placed.y), (1000.0 - size - 10.0, 20.0));
+    }
+
+    #[test]
+    fn toast_legacy_geometry_is_pixel_identical_and_positioning_scales() {
+        let mut theme = Theme::default();
+        theme.screen.base_width = 1280;
+        theme.screen.base_height = 720;
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let legacy = toast_layout(&theme, &layout, 100.0, true, true, 3.0);
+        // Old hard-coded toast: centered, 18 pad, 32 icon + 10 gap, 40 high.
+        assert_eq!(
+            legacy.rect,
+            Area {
+                x: 551.0,
+                y: 368.0,
+                w: 178.0,
+                h: 40.0
+            }
+        );
+        assert_eq!((legacy.text_x, legacy.text_baseline), (611.0, 394.0));
+        assert_eq!(
+            legacy.icon,
+            Some(Area {
+                x: 569.0,
+                y: 372.0,
+                w: 32.0,
+                h: 32.0
+            })
+        );
+        assert_eq!(legacy.font_size, 22);
+
+        theme.toasts.padding = 10.0;
+        theme.toasts.size = 20.0;
+        theme.toasts.icon_size = 24.0;
+        theme.toasts.gap = 6.0;
+        theme.toasts.positioning = Some(vn_core::theme::Positioning {
+            anchor: DecorationAnchor::TopCenter,
+            offset: vn_core::theme::Point { x: 0.0, y: 16.0 },
+        });
+        let styled = toast_layout(&theme, &layout, 100.0, true, true, 3.0);
+        // width = 100 + (24 + 6) + 20 = 150; height = max(24, 20) + 8 = 32.
+        assert_eq!(
+            styled.rect,
+            Area {
+                x: 565.0,
+                y: 16.0,
+                w: 150.0,
+                h: 32.0
+            }
+        );
+        // Stretch scaling doubles theme-unit offsets and sizes.
+        theme.screen.scaling = Scaling::Stretch;
+        let stretched = UiLayout::new(&theme, 2560.0, 1440.0);
+        let styled = toast_layout(&theme, &stretched, 200.0, true, true, 3.0);
+        assert_eq!(
+            styled.rect,
+            Area {
+                x: 1130.0,
+                y: 32.0,
+                w: 300.0,
+                h: 64.0
+            }
+        );
+
+        // Small native canvas (Tauri preview): theme units stay 1:1, the toast
+        // is clamped on screen instead of rendering at raw window coordinates.
+        theme.toasts = vn_core::theme::ToastsStyle::default();
+        theme.screen.scaling = Scaling::Native;
+        let small = UiLayout::new(&theme, 320.0, 180.0);
+        let tiny = toast_layout(&theme, &small, 100.0, true, true, 3.0);
+        assert_eq!(
+            tiny.rect,
+            Area {
+                x: 71.0,
+                y: 30.0,
+                w: 178.0,
+                h: 40.0
+            }
+        );
+        assert_eq!(tiny.text_baseline, 56.0);
+        assert_eq!(
+            tiny.icon,
+            Some(Area {
+                x: 89.0,
+                y: 34.0,
+                w: 32.0,
+                h: 32.0
+            })
+        );
+
+        // Fit scaling halves the default toast with the canvas (640×360).
+        theme.toasts = vn_core::theme::ToastsStyle::default();
+        theme.screen.scaling = Scaling::Fit;
+        let fit = UiLayout::new(&theme, 640.0, 360.0);
+        let fitted = toast_layout(&theme, &fit, 50.0, true, true, 3.0);
+        assert_eq!(
+            fitted.rect,
+            Area {
+                x: 275.5,
+                y: 184.0,
+                w: 89.0,
+                h: 20.0
+            }
+        );
+        assert_eq!(fitted.font_size, 11);
+        assert_eq!(
+            fitted.icon,
+            Some(Area {
+                x: 284.5,
+                y: 186.0,
+                w: 16.0,
+                h: 16.0
+            })
+        );
+    }
+    #[test]
+    fn quick_bar_positioning_moves_inline_and_drawer_in_layout_units() {
+        let mut theme = Theme::default();
+        let layout = UiLayout::new(&theme, 1000.0, 800.0);
+        let default_rects = quick_menu_rects(&theme, &layout, 2);
+        let default_drawer = quick_drawer_geometry(&theme, &layout, 2, 1.0);
+        assert!(!default_rects.is_empty());
+
+        theme.quick_bar.positioning = Some(vn_core::theme::Positioning {
+            anchor: DecorationAnchor::TopRight,
+            offset: vn_core::theme::Point { x: -30.0, y: 40.0 },
+        });
+        let moved = quick_menu_rects(&theme, &layout, 2);
+        let strip_h = layout.h(QUICK_MENU_HEIGHT as f64);
+        let block_w = layout.area.w - layout.w(theme.quick_bar.margin) * 2.0;
+        let expected = placed_rect(
+            &layout,
+            theme.quick_bar.positioning.as_ref().unwrap(),
+            block_w,
+            strip_h,
+        );
+        assert_eq!(moved[0].x, expected.x);
+        assert_eq!(moved[0].y, expected.y);
+        assert_ne!(moved[0].y, default_rects[0].y);
+        assert!(
+            moved[0].x >= layout.area.x
+                && moved[0].x + block_w <= layout.area.x + layout.area.w + 0.01
+        );
+        assert!(moved[0].y >= layout.area.y);
+
+        let moved_drawer = quick_drawer_geometry(&theme, &layout, 2, 1.0);
+        assert_ne!(moved_drawer.panel.y, default_drawer.panel.y);
+        assert_eq!(moved_drawer.panel.y, expected.y);
+        assert!(moved_drawer.panel.x >= layout.area.x);
+        // Stretch scales the offset: 2× theme units on a 2000×1600 canvas.
+        theme.screen.scaling = Scaling::Stretch;
+        let stretched = UiLayout::new(&theme, 2000.0, 1600.0);
+        let stretched_drawer = quick_drawer_geometry(&theme, &stretched, 2, 1.0);
+        assert_eq!(stretched_drawer.panel.y, stretched.h(40.0));
     }
 }

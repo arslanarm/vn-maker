@@ -201,46 +201,30 @@ pub fn title_version_area(
     })
 }
 
-/// Toast box/icon/text geometry shared by `draw_toast` and the query.
+/// Toast box/icon/text geometry shared by `draw_toast` and the query; delegates
+/// to the single layout/theme-unit formula in `layout::toast_layout`.
 #[allow(clippy::too_many_arguments)]
 pub fn toast_geometry(
-    sw: f32,
-    sh: f32,
+    theme: &Theme,
+    layout: &UiLayout,
     text_w: f32,
     has_icon: bool,
     reduce_motion: bool,
     remaining: f64,
 ) -> ToastGeometry {
-    let icon_w = if has_icon { 32.0 + 10.0 } else { 0.0 };
-    let width = text_w + icon_w;
-    let pad = 18.0;
-    let x = (sw - width) / 2.0 - pad;
-    let box_top = sh - crate::layout::BOX_HEIGHT - crate::layout::BOX_MARGIN;
-    let slide = if reduce_motion {
-        0.0
-    } else {
-        ((remaining - (3.0 - 0.2)) / 0.2).clamp(0.0, 1.0) as f32 * -30.0
-    };
-    let y = (box_top - 52.0).max(56.0) + slide;
-    let rect = Area {
-        x,
-        y: y - 26.0,
-        w: width + pad * 2.0,
-        h: 40.0,
-    };
-    let icon = has_icon.then_some(Area {
-        x: x + pad,
-        y: y - 22.0,
-        w: 32.0,
-        h: 32.0,
-    });
-    let text = Area {
-        x: x + pad + icon_w,
-        y: y - 22.0,
-        w: text_w.max(1.0),
-        h: 32.0,
-    };
-    ToastGeometry { rect, icon, text }
+    let geo =
+        crate::layout::toast_layout(theme, layout, text_w, has_icon, reduce_motion, remaining);
+    let font_size = geo.font_size as f32;
+    ToastGeometry {
+        rect: geo.rect,
+        icon: geo.icon,
+        text: Area {
+            x: geo.text_x,
+            y: geo.text_baseline - font_size,
+            w: text_w.max(1.0),
+            h: font_size.max(1.0),
+        },
+    }
 }
 
 fn rect_from_mq(r: macroquad::prelude::Rect) -> Area {
@@ -918,15 +902,8 @@ fn game_screen(
     }
     if state_name == "toast" {
         let message = clip_text(&theme.strings.toasts.quick_saved, 80);
-        let size = 22.0f32;
-        let geo = toast_geometry(
-            layout.window_w,
-            layout.window_h,
-            label_width(&message, size),
-            false,
-            true,
-            3.0,
-        );
+        let size = layout.font_size(theme.toasts.size.max(1.0)) as f32;
+        let geo = toast_geometry(theme, layout, label_width(&message, size), false, true, 3.0);
         push(
             out,
             "game.toast",
@@ -1909,10 +1886,10 @@ mod tests {
             assert!(sub.y > logo.y + logo.h - 1.0);
             let no_logo_sub = title_subtitle_area(&theme, &layout, None, 90.0, 24.0);
             assert!((no_logo_sub.y + 24.0 - (layout.area.y + layout.area.h * 0.25)).abs() < 0.01);
-            let toast = toast_geometry(w, h, 120.0, true, true, 0.0);
+            let toast = toast_geometry(&theme, &layout, 120.0, true, true, 0.0);
             assert!(toast.rect.w > 120.0);
             assert!(toast.icon.is_some());
-            assert!(toast.rect.y >= 56.0 - 26.0);
+            assert!(toast.rect.y >= layout.area.y);
         }
     }
 
