@@ -1,0 +1,25 @@
+{
+  "files": [
+    "ASSETS.md",
+    "assets/audio/Kenney-UI-Audio-LICENSE.txt",
+    "assets/audio/door_close.ogg",
+    "assets/audio/ui_click.ogg",
+    "assets/fonts/LiberationSerif-LICENSE.txt",
+    "assets/fonts/LiberationSerif-Regular.ttf",
+    "assets/images/anna_neutral.png",
+    "assets/images/anna_smile.png",
+    "assets/images/bg_hallway.png",
+    "assets/images/bg_rooftop.png",
+    "assets/images/theme_button.png",
+    "assets/images/theme_button_hover.png",
+    "assets/images/theme_button_pressed.png",
+    "assets/images/theme_panel.png",
+    "characters/anna.json",
+    "project.json",
+    "scenes/finale.json",
+    "scenes/gallery.json",
+    "scenes/welcome.json",
+    "scenes/workshop.json",
+    "theme.json"
+  ]
+}

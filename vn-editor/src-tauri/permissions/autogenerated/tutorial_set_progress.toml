@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tutorial-set-progress"
+description = "Enables the tutorial_set_progress command without any pre-configured scope."
+commands.allow = ["tutorial_set_progress"]
+
+[[permission]]
+identifier = "deny-tutorial-set-progress"
+description = "Denies the tutorial_set_progress command without any pre-configured scope."
+commands.deny = ["tutorial_set_progress"]

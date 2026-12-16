@@ -1,0 +1,9 @@
+{
+  "id": "anna",
+  "display_name": "Анна",
+  "name_color": "#ff88aa",
+  "expressions": {
+    "neutral": "assets/images/anna_neutral.png",
+    "smile": "assets/images/anna_smile.png"
+  }
+}

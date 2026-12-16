@@ -239,7 +239,7 @@ pub fn templates_dir(app: &tauri::AppHandle) -> PathBuf {
         .unwrap_or_default()
 }
 
-fn repo_root() -> Option<PathBuf> {
+pub(crate) fn repo_root() -> Option<PathBuf> {
     let cwd = std::env::current_dir().ok()?;
     for candidate in [cwd.clone(), cwd.join("..")] {
         if candidate.join("scripts/build-player.sh").is_file() {
@@ -364,15 +364,17 @@ pub fn project_create(
     Ok(snapshot)
 }
 
-#[tauri::command(async, rename_all = "snake_case")]
-pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<ProjectSnapshot> {
-    let root = std::fs::canonicalize(&path).map_err(|error| {
-        CommandError::new("not_found", format!("Cannot open `{path}`: {error}"))
+fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+    let root = std::fs::canonicalize(&root).map_err(|error| {
+        CommandError::new(
+            "not_found",
+            format!("Cannot open `{}`: {error}", root.display()),
+        )
     })?;
     if !root.is_dir() {
         return Err(CommandError::new(
             "not_found",
-            format!("`{path}` is not a project folder."),
+            format!("`{}` is not a project folder.", root.display()),
         ));
     }
     let (project, theme, screens, assets) =
@@ -388,6 +390,11 @@ pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<P
     });
     remember(&root, &snapshot.project.meta.title);
     Ok(snapshot)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn project_open(state: State<'_, AppState>, path: String) -> CommandResult<ProjectSnapshot> {
+    open_project_root(&state, PathBuf::from(path))
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -538,6 +545,73 @@ pub fn dialog_pick_folder(app: tauri::AppHandle, title: String) -> Option<String
         .blocking_pick_folder()
         .and_then(|path| path.into_path().ok())
         .map(|path| path.to_string_lossy().to_string())
+}
+
+fn tutorial_command_error(error: crate::tutorial::TutorialError) -> CommandError {
+    CommandError::new(error.code(), error.message())
+}
+
+fn app_resource_dir(app: &tauri::AppHandle) -> PathBuf {
+    app.path().resource_dir().unwrap_or_default()
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn tutorial_info(
+    app: tauri::AppHandle,
+    locale: Option<String>,
+) -> crate::tutorial::TutorialInfo {
+    let resource = app_resource_dir(&app);
+    let repo = repo_root();
+    crate::tutorial::tutorial_info(&data_dir(), &resource, repo.as_deref(), locale.as_deref())
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn tutorial_start(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    locale: Option<String>,
+) -> CommandResult<ProjectSnapshot> {
+    let resource = app_resource_dir(&app);
+    let repo = repo_root();
+    let root =
+        crate::tutorial::tutorial_start(&data_dir(), &resource, repo.as_deref(), locale.as_deref())
+            .map_err(tutorial_command_error)?;
+    open_project_root(&state, root)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn tutorial_reset(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    locale: Option<String>,
+) -> CommandResult<ProjectSnapshot> {
+    let resource = app_resource_dir(&app);
+    let repo = repo_root();
+    let root =
+        crate::tutorial::tutorial_reset(&data_dir(), &resource, repo.as_deref(), locale.as_deref())
+            .map_err(tutorial_command_error)?;
+    open_project_root(&state, root)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn tutorial_set_progress(
+    completed: Vec<String>,
+    style_floor: crate::tutorial::TutorialStyleFloor,
+) -> CommandResult<()> {
+    crate::tutorial::tutorial_set_progress(&data_dir(), completed, style_floor)
+        .map_err(tutorial_command_error)
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn example_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> CommandResult<ProjectSnapshot> {
+    let resource = app_resource_dir(&app);
+    let repo = repo_root();
+    let root = crate::tutorial::example_ensure(&data_dir(), &resource, repo.as_deref())
+        .map_err(tutorial_command_error)?;
+    open_project_root(&state, root)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

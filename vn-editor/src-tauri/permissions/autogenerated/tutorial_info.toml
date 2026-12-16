@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tutorial-info"
+description = "Enables the tutorial_info command without any pre-configured scope."
+commands.allow = ["tutorial_info"]
+
+[[permission]]
+identifier = "deny-tutorial-info"
+description = "Denies the tutorial_info command without any pre-configured scope."
+commands.deny = ["tutorial_info"]

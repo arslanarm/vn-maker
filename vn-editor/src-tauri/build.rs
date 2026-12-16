@@ -31,6 +31,11 @@ const COMMANDS: &[&str] = &[
     "style_save",
     "style_import",
     "bundled_style_presets",
+    "tutorial_info",
+    "tutorial_start",
+    "tutorial_reset",
+    "tutorial_set_progress",
+    "example_open",
 ];
 
 fn main() {
