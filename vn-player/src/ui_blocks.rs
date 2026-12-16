@@ -4,9 +4,8 @@
 
 use crate::layout::{Area, UiLayout};
 use vn_core::theme::{
-    Align, ButtonStyle, CardStyle, CheckboxStyle, CloseButton, Decoration, DecorationAnchor,
-    GridSpec, LogoReflection, Side, SideTab, SliderStyle, TabBarSpec, TabOrientation, TextSpec,
-    Watermark,
+    Align, ButtonStyle, CardStyle, CheckboxStyle, CloseButton, Decoration, GridSpec,
+    LogoReflection, Side, SideTab, SliderStyle, TabBarSpec, TabOrientation, TextSpec, Watermark,
 };
 
 pub fn to_rect(area: Area) -> macroquad::prelude::Rect {
@@ -733,7 +732,7 @@ pub fn save_pages_hit(geom: &SavePagesGeometry, x: f32, y: f32) -> Option<SavePa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vn_core::theme::{Point, Scaling, Theme};
+    use vn_core::theme::{DecorationAnchor, Point, Scaling, Theme};
 
     fn layout(w: f32, h: f32, scaling: Scaling) -> UiLayout {
         let mut theme = Theme::default();
