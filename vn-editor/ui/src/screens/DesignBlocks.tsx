@@ -284,7 +284,7 @@ export function OptionalStateStyles({
             data-optional-state={state}
             onClick={() => onTheme(present ? clearOptionalStyle(theme, parent, state) : customizeOptionalStyle(theme, parent, state))}
           >
-            {present ? t("design.resetState", { name }) : `${t("design.customize")}: ${name}`}
+            {present ? t("design.resetState", { name }) : t("design.customize", { name })}
           </button>
         );
       })}
