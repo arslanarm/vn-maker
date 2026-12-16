@@ -1021,3 +1021,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .react-flow__attribution { color: var(--v2-mute); }
 .v2-shell .react-flow__controls button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); fill: var(--v2-ink); }
 .v2-shell .react-flow__minimap svg { background: #18181a; }
+/* R3 QA round 4 */
+.v2-shell .v2-panel .expressions .asset-picker-value { flex-wrap: wrap; }
+.v2-shell .graph-edge-label { background: #1b1b1d; color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .v2-panel .variable-row { grid-template-areas: "drag name name" "type type default" ". . remove"; }
+.v2-shell .v2-panel .variable-row > .drag-handle { grid-area: drag; align-self: center; }
+.v2-shell .v2-panel .variable-row > label:nth-of-type(1) { grid-area: name; }
+.v2-shell .v2-panel .variable-row > label:nth-of-type(2) { grid-area: type; }
+.v2-shell .v2-panel .variable-row > label:nth-of-type(3) { grid-area: default; }
+.v2-shell .v2-panel .variable-row > button:last-child { grid-area: remove; justify-self: end; }
+.v2-shell .v2-panel .variable-row label { font-size: 10.5px; }
