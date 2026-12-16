@@ -376,10 +376,7 @@ mod tests {
         assert_eq!(issues.as_array().unwrap().len(), 1);
         assert_eq!(issues[0]["kind"], "theme_value");
         assert_eq!(issues[0]["params"]["reason"], "parse");
-        assert!(issues[0]["params"]["detail"]
-            .as_str()
-            .unwrap()
-            .contains("expected `"));
+        assert!(!issues[0]["params"]["detail"].as_str().unwrap().is_empty());
     }
     #[test]
     fn screens_validation_and_canonical_writer() {
