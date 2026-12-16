@@ -107,6 +107,12 @@ describe("visual hit selection", () => {
     expect(resolveHit(hit("title.buttons", [0.3, 0.5, 0.4, 0.2]), registry)?.element.id).toBe("title.buttons");
     expect(resolveHit(hit("title.unknown", [0.3, 0.5, 0.4, 0.2]), registry)).toBeNull();
     expect(resolveHit(null, registry)).toBeNull();
+    const withParent = [info("game.choices", "game", ["choices.button"])];
+    const child = hit("game.choice.0", [0.2, 0.32, 0.6, 0.14], { child_of: "game.choices" });
+    const resolved = resolveHit(child, withParent);
+    expect(resolved?.element.id).toBe("game.choices");
+    expect(resolved?.hit.id).toBe("game.choice.0");
+    expect(resolveHit({ ...child, child_of: "game.missing" }, withParent)).toBeNull();
   });
 
   it("cycles elements with Tab/Shift+Tab including wrap-around", () => {

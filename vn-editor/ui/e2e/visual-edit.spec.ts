@@ -154,8 +154,9 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await page.mouse.move(point.x, point.y);
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
     "data-visual-element-id",
-    "game.choices",
+    "game.choice.0",
   );
+  await expect(page.getByTestId("visual-outline-hover-label")).toHaveText("Choices");
   await page.mouse.click(point.x, point.y);
   await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
@@ -163,6 +164,6 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
     "data-visual-element-id",
-    "game.choices",
+    "game.choice.0",
   );
 });

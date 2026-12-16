@@ -209,7 +209,9 @@ export function resolveHit(
   elements: VisualElementInfo[],
 ): { element: VisualElementInfo; hit: VisualElementHit } | null {
   if (!hit) return null;
-  const element = elements.find((item) => item.id === hit.id);
+  const element =
+    elements.find((item) => item.id === hit.id) ??
+    (hit.child_of ? elements.find((item) => item.id === hit.child_of) : undefined);
   if (!element) return null;
   return { element, hit };
 }
