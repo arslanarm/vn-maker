@@ -4224,6 +4224,90 @@
     }
   },
   {
+    "severity": "error",
+    "kind": "character_placement",
+    "reason": "x",
+    "scene": "probe",
+    "step": 21,
+    "field": "position.x",
+    "message": "Scene \"Probe\" places \"anna\" at x = 2; x must be between -0.5 and 1.5 (fractions of the stage).",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "field": "position.x",
+      "max": "1.5",
+      "min": "-0.5",
+      "reason": "x",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "22",
+      "value": "2"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "show_x",
+      "stepIndex": 21,
+      "field": "position.x"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "character_placement",
+    "reason": "y",
+    "scene": "probe",
+    "step": 22,
+    "field": "position.y",
+    "message": "Scene \"Probe\" places \"anna\" at y = 5; y must be between 0 and 3 (fractions of the stage).",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "field": "position.y",
+      "max": "3.0",
+      "min": "0",
+      "reason": "y",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "23",
+      "value": "5"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "show_y",
+      "stepIndex": 22,
+      "field": "position.y"
+    }
+  },
+  {
+    "severity": "error",
+    "kind": "character_placement",
+    "reason": "scale",
+    "scene": "probe",
+    "step": 23,
+    "field": "scale",
+    "message": "Scene \"Probe\" sets \"anna\" scale to 9; scale must be between 0.1 and 4.",
+    "params": {
+      "character": "anna",
+      "character_name": "Anna",
+      "field": "scale",
+      "max": "4.0",
+      "min": "0.1",
+      "reason": "scale",
+      "scene": "probe",
+      "scene_title": "Probe",
+      "step": "24",
+      "value": "9"
+    },
+    "target": {
+      "kind": "story_field",
+      "sceneId": "probe",
+      "stepId": "show_scale",
+      "stepIndex": 23,
+      "field": "scale"
+    }
+  },
+  {
     "severity": "warning",
     "kind": "insert_value",
     "reason": "wait",

@@ -186,6 +186,9 @@ addMany(["insert_empty_show", "insert_empty_show.empty_show"], "An insert has no
 addMany(["caption_unknown_style", "caption_unknown_style.unknown_style"], "The caption uses style “{style}”, which isn’t defined in the theme. Choose an existing style.", "Заголовок использует стиль «{style}», которого нет в теме. Выберите существующий стиль.");
 addMany(["caption_style_ignored", "caption_style_ignored.ignored"], "A caption style is set on a dialogue line, where it’s ignored. Remove it or switch the line to a caption.", "Стиль заставки задан у реплики диалога и игнорируется. Уберите его или сделайте строку заставкой.");
 addMany(["caption_speaker_forbidden", "caption_speaker_forbidden.caption_speaker"], "A caption line can’t have a speaker. Remove the speaker or use a dialogue line.", "У строки-заставки не может быть говорящего. Уберите говорящего или используйте реплику диалога.");
+add("character_placement.x", "Character horizontal position {value} is outside the stage. Choose a position between {min} and {max}.", "Горизонтальное положение персонажа {value} вне сцены. Выберите положение от {min} до {max}.");
+add("character_placement.y", "Character vertical position {value} is outside the stage. Choose a position between {min} and {max}.", "Вертикальное положение персонажа {value} вне сцены. Выберите положение от {min} до {max}.");
+add("character_placement.scale", "Character scale {value} must be between {min} and {max}. Choose a scale in that range.", "Масштаб персонажа {value} должен быть от {min} до {max}. Выберите масштаб из этого диапазона.");
 addFamily("transition_invalid", "This transition isn’t valid here. Choose another transition or check its settings.", "Этот переход здесь недопустим. Выберите другой переход или проверьте настройки.", insertTransitionReasons);
 
 // --- Hotspots -----------------------------------------------------------

@@ -559,6 +559,9 @@ fn fixture_issues() -> Vec<Issue> {
         serde_json::json!({"type":"insert_show","id":"i_phase","insert":"phase","asset":"assets/images/bg.png","transition":{"kind":"fade","phase":"in"}}),
         serde_json::json!({"type":"insert_show","id":"i_color","insert":"color","asset":"assets/images/bg.png","transition":{"color":"red"}}),
         serde_json::json!({"type":"insert_show","id":"i_dir","insert":"dir","asset":"assets/images/bg.png","transition":{"kind":"slide","direction":"in"}}),
+        serde_json::json!({"type":"show","id":"show_x","character":"anna","expression":"smile","position":{"x":2.0,"y":0.5},"scale":1.0}),
+        serde_json::json!({"type":"show","id":"show_y","character":"anna","expression":"smile","position":{"x":0.5,"y":5.0},"scale":1.0}),
+        serde_json::json!({"type":"show","id":"show_scale","character":"anna","expression":"smile","position":"center","scale":9.0}),
     ];
     probe_files.insert(
         "scenes/probe.json".into(),
@@ -584,6 +587,7 @@ fn fixture_issues() -> Vec<Issue> {
                 | IssueKind::CaptionSpeakerForbidden
                 | IssueKind::UnknownCharacter
                 | IssueKind::UnknownExpression
+                | IssueKind::CharacterPlacement
         )
     }));
     // Insert transitions share the transition patch validator with scenes;
