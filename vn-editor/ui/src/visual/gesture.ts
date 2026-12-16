@@ -3,7 +3,7 @@ import type { VisualElement } from "../gen/VisualElement";
 
 export type VisualElementInfo = VisualElement;
 import type { Rect, VisualLayout } from "./geometry";
-import { dragRectToFraction, dragRectToPlacement, nearestAnchor, resizeFieldValue } from "./geometry";
+import { dragRectToDrawer, dragRectToFraction, dragRectToPlacement, nearestAnchor, resizeFieldValue } from "./geometry";
 import { nudgeFraction, nudgePositioning } from "./nudge";
 import { DEFAULT_THEME, clone, defaultAt, getPath, setPath, type Theme } from "../theme/defaults";
 import type { Positioning } from "./geometry";
@@ -28,6 +28,15 @@ export function movePatch(element: VisualElementInfo, draftRect: Rect, layout: V
   const placementPath = paths.find(isPositioningPath);
   const placement = dragRectToPlacement(draftRect, layout);
   if (placementPath) return [{ path: placementPath, value: placement }];
+  const drawerSide = paths.find((path) => path === "quick_bar.drawer.side");
+  const drawerMargin = paths.find((path) => path === "quick_bar.drawer.margin");
+  if (drawerSide && drawerMargin) {
+    const drawer = dragRectToDrawer(draftRect, layout);
+    return [
+      { path: drawerSide, value: drawer.side },
+      { path: drawerMargin, value: drawer.margin },
+    ];
+  }
   const anchorPath = paths.find((path) => path.endsWith(".anchor"));
   if (anchorPath) {
     const out: ThemePatch[] = [{ path: anchorPath, value: placement.anchor }];

@@ -362,10 +362,16 @@ export function ScreensContentScreen() {
     setOpenSections((current) => ({ ...current, [section]: true }));
     const selectionAtRequest = useEditor.getState().visualSelectedId;
     const frame = requestAnimationFrame(() => {
-      // A preview selection made after the request wins over the stale form
-      // focus target (e.g. the palette inserted an item, then the user picked
-      // another section before this frame ran).
-      if (useEditor.getState().visualSelectedId !== selectionAtRequest) {
+      // A preview selection or a form field focused after the request wins over
+      // the stale focus target (e.g. the palette inserted an item, then the
+      // user picked another section/field before this frame ran).
+      const active = document.activeElement as HTMLElement | null;
+      const activeField =
+        active?.closest<HTMLElement>("[data-screens-field]")?.dataset.screensField ?? null;
+      if (
+        useEditor.getState().visualSelectedId !== selectionAtRequest ||
+        (activeField !== null && activeField !== base && activeField !== requested)
+      ) {
         clearRequested();
         return;
       }
