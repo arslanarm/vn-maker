@@ -145,6 +145,7 @@
           // hide-text and live theme patches.
           payload.text_overlay = 1;
           payload.live_patch = 1;
+          payload.story_elements = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);

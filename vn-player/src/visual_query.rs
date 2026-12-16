@@ -103,6 +103,100 @@ pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<The
     Theme::from_json(&value.to_string()).map_err(|error| error.to_string())
 }
 
+/// One validated preview-only scene sprite patch (v8 x/y/scale).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneSpritePatch {
+    pub character: String,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub scale: Option<f64>,
+}
+
+/// Validate a typed scene patch `{sprites: {<id>: {x?, y?, scale?}}}` against
+/// the currently shown sprites. Invalid fields/characters reject the whole
+/// patch without touching state.
+pub fn validate_live_scene_patch(
+    visual: &vn_core::story::VisualState,
+    patch: &serde_json::Value,
+) -> Result<Vec<SceneSpritePatch>, String> {
+    let root = patch.as_object().ok_or("scene patch must be an object")?;
+    if root.keys().any(|key| key != "sprites") {
+        return Err("scene patch only supports `sprites`".into());
+    }
+    let Some(sprites) = root.get("sprites") else {
+        return Err("scene patch is empty".into());
+    };
+    let sprites = sprites
+        .as_object()
+        .ok_or("scene patch `sprites` must be an object")?;
+    if sprites.is_empty() {
+        return Err("scene patch is empty".into());
+    }
+    let mut out = Vec::new();
+    for (character, raw) in sprites {
+        let entry = raw
+            .as_object()
+            .ok_or_else(|| format!("sprite `{character}` patch must be an object"))?;
+        if entry
+            .keys()
+            .any(|key| !matches!(key.as_str(), "x" | "y" | "scale"))
+        {
+            return Err(format!("sprite `{character}` patch has an unknown field"));
+        }
+        if visual.sprite(character).is_none() {
+            return Err(format!("sprite `{character}` is not shown"));
+        }
+        let number = |key: &str, min: f64, max: f64| -> Result<Option<f64>, String> {
+            match entry.get(key) {
+                None => Ok(None),
+                Some(value) => {
+                    let n = value
+                        .as_f64()
+                        .ok_or_else(|| format!("sprite `{character}` `{key}` must be a number"))?;
+                    if !n.is_finite() || !(min..=max).contains(&n) {
+                        return Err(format!("sprite `{character}` `{key}` is out of range"));
+                    }
+                    Ok(Some(n))
+                }
+            }
+        };
+        let parsed = SceneSpritePatch {
+            character: character.clone(),
+            x: number("x", 0.0, 1.0)?,
+            y: number("y", 0.0, 1.0)?,
+            scale: number("scale", 0.1, 4.0)?,
+        };
+        if parsed.x.is_none() && parsed.y.is_none() && parsed.scale.is_none() {
+            return Err(format!("sprite `{character}` patch is empty"));
+        }
+        out.push(parsed);
+    }
+    Ok(out)
+}
+
+/// Apply already-validated scene sprite patches to the live visual state.
+pub fn apply_live_scene_patch(
+    visual: &mut vn_core::story::VisualState,
+    patches: &[SceneSpritePatch],
+) {
+    for patch in patches {
+        if patch.x.is_some() || patch.y.is_some() {
+            let (current_x, current_y) = visual
+                .sprite(&patch.character)
+                .map(|sprite| sprite.position.point())
+                .unwrap_or((0.5, 0.5));
+            let position = vn_core::model::Position::Point {
+                x: patch.x.unwrap_or(current_x),
+                y: patch.y.unwrap_or(current_y),
+            };
+            visual.set_sprite_position(&patch.character, position);
+        }
+        if let Some(scale) = patch.scale {
+            visual.set_sprite_scale(&patch.character, scale);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VisualOp {
     Layout,
@@ -3092,6 +3186,46 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn live_scene_sprite_patch_validates_and_applies_atomically() {
+        use vn_core::story::{SpriteState, VisualState};
+        let mut visual = VisualState::default();
+        visual.show_sprite(
+            "anna",
+            SpriteState {
+                expression: "neutral".into(),
+                position: vn_core::model::Position::Preset(vn_core::model::PositionPreset::Center),
+                scale: 1.0,
+                asset: None,
+            },
+        );
+        let patch = serde_json::json!({"sprites": {"anna": {"x": 0.25, "y": 0.4, "scale": 2.0}}});
+        let parsed = validate_live_scene_patch(&visual, &patch).unwrap();
+        apply_live_scene_patch(&mut visual, &parsed);
+        let sprite = visual.sprite("anna").unwrap();
+        assert_eq!(sprite.position.point(), (0.25, 0.4));
+        assert_eq!(sprite.scale, 2.0);
+        assert!(validate_live_scene_patch(
+            &visual,
+            &serde_json::json!({"sprites": {"anna": {"scale": 9.0}}})
+        )
+        .is_err());
+        assert!(validate_live_scene_patch(
+            &visual,
+            &serde_json::json!({"sprites": {"bob": {"x": 0.5}}})
+        )
+        .is_err());
+        assert!(validate_live_scene_patch(
+            &visual,
+            &serde_json::json!({"sprites": {"anna": {"bogus": 1}}})
+        )
+        .is_err());
+        assert!(
+            validate_live_scene_patch(&visual, &serde_json::json!({"camera": {"zoom": 2}}))
+                .is_err()
+        );
+    }
+
     #[test]
     fn live_theme_patch_scope_rejects_unknown_paths() {
         assert!(validate_live_theme_patch(&serde_json::json!({"dialogue":{"box":{"positioning":{"anchor":"center","offset":{"x":2,"y":0}}}}})) .is_ok());

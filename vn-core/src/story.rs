@@ -449,6 +449,16 @@ impl VisualState {
         true
     }
 
+    /// Change a shown sprite's scale in place (clamped by theme/runtime rules).
+    pub fn set_sprite_scale(&mut self, character: &str, scale: f64) -> bool {
+        self.normalize_sprite_order();
+        let Some(sprite) = self.sprites.get_mut(character) else {
+            return false;
+        };
+        sprite.scale = scale;
+        true
+    }
+
     /// Move a shown sprite to a new position in place.
     pub fn set_sprite_position(&mut self, character: &str, position: Position) -> bool {
         self.normalize_sprite_order();
@@ -818,6 +828,11 @@ impl<'a> Story<'a> {
     /// Current resumable state.
     pub fn state(&self) -> &StoryState {
         &self.state
+    }
+
+    /// Mutable visual state for preview-only live patches.
+    pub fn visual_mut(&mut self) -> &mut VisualState {
+        &mut self.state.visual
     }
 
     /// The project this story runs on.
