@@ -50,6 +50,7 @@ export function visualElementLabel(element: VisualElementInfo): string {
   else if (id.startsWith("menus.heading")) key = "visual.name.menus.heading";
   else if (id.startsWith("menus.hint")) key = "visual.name.menus.hint";
   else if (id.startsWith("menus.chrome.close_button")) key = "visual.name.menus.chrome.close_button";
+  else if (id.startsWith("menus.chrome.backdrop") || id.startsWith("menus.backdrop")) key = "visual.name.menus.chrome.backdrop";
   else if (id.startsWith("menus.button")) key = "visual.name.menus.buttons";
   else if (id.startsWith("menus.slider")) key = "visual.name.menus.slider";
   else if (id.startsWith("menus.checkbox")) key = "visual.name.menus.checkbox";
@@ -306,6 +307,19 @@ export function VisualEditOverlay({
     window.addEventListener("vn-visual-focus-path", onFocusPath);
     return () => window.removeEventListener("vn-visual-focus-path", onFocusPath);
   }, [active, screen]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== "Escape") return;
+      if (!selected && !hovered) return;
+      event.preventDefault();
+      setSelected(null);
+      setHovered(null);
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  }, [active, selected, hovered]);
 
   function revealForm(element: VisualElementInfo) {
     const target = focusTargetForElement(element);
