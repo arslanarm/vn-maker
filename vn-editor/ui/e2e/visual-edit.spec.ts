@@ -168,6 +168,189 @@ test("step preview choice: hover and click select the choices block", async ({ p
   );
 });
 
+test("drag, nudge and reset write theme positioning as one undo step", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
+  const drag = page.getByTestId("visual-drag-move");
+  const box = await drag.boundingBox();
+  if (!box) throw new Error("no drag box");
+  const store = () =>
+    page.evaluate(() => {
+      const state = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+      return { theme: state.snapshot.theme, canUndo: state.canUndo };
+    });
+  const before = await store();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 - 30, box.y + box.height * 0.5 - 20, { steps: 5 });
+  await page.mouse.up();
+  const dragged = await store();
+  const offset = dragged.theme.dialogue.box.positioning.offset;
+  expect(dragged.canUndo).toBe(true);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  expect((await store()).theme.dialogue.box.positioning ?? null).toEqual(before.theme.dialogue.box.positioning ?? null);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().redo());
+  await overlay.focus();
+  await page.keyboard.press("ArrowRight");
+  expect((await store()).theme.dialogue.box.positioning.offset.x).toBeCloseTo(offset.x + 1, 1);
+  await page.getByTestId("visual-reset-position").click();
+  expect((await store()).theme.dialogue.box.positioning ?? null).toBeNull();
+});
+
+test("choice drag writes choices.position and one undo restores it", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await page.getByTestId("visual-edit-toggle").click();
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.45);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  await page.locator(".steps .step", { hasText: "? 2 options" }).click();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.choice.0");
+  const drag = page.getByTestId("visual-drag-move");
+  const box = await drag.boundingBox();
+  if (!box) throw new Error("no choice drag box");
+  const getPos = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.choices?.position ?? { x: 0.5, y: 0.5 });
+  const before = await getPos();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 + 28, box.y + box.height * 0.5 - 22, { steps: 4 });
+  await page.mouse.up();
+  expect((await getPos()).x).not.toBeCloseTo(before.x, 2);
+  await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo());
+  expect(await getPos()).toEqual(before);
+});
+
+test("drag shows a live draft frame before drop", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const drag = page.getByTestId("visual-drag-move");
+  await expect(drag).toBeVisible();
+  const before = await drag.boundingBox();
+  if (!before) throw new Error("no drag box");
+  await page.mouse.move(before.x + before.width * 0.5, before.y + before.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width * 0.5 - 40, before.y + before.height * 0.5 - 30, { steps: 4 });
+  const during = await drag.boundingBox();
+  if (!during) throw new Error("no draft box");
+  expect(Math.abs(during.x - before.x)).toBeGreaterThan(5);
+  expect(Math.abs(during.y - before.y)).toBeGreaterThan(5);
+  await page.mouse.up();
+});
+
+test("arrows outside overlay and Esc during drag keep the theme and selection", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const drag = page.getByTestId("visual-drag-move");
+  await expect(drag).toBeVisible();
+  const position = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.dialogue.box.positioning ?? null);
+  await page.getByRole("button", { name: "Scenes", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await position()).toBeNull();
+
+  const box = await drag.boundingBox();
+  if (!box) throw new Error("no drag box");
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 + 20, box.y + box.height * 0.5 - 20, { steps: 3 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect(await position()).toBeNull();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
+});
+
+test("drop refreshes the preview and swallows the release click", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.5, 0.96);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  const drag = page.getByTestId("visual-drag-move");
+  const before = await drag.boundingBox();
+  if (!before) throw new Error("no quickbar box");
+  const release = await pointOn(overlay, 0.9, 0.4);
+  const frame = page.locator('iframe[title="player-preview"]');
+  const srcBefore = await frame.getAttribute("src");
+  await page.mouse.move(before.x + before.width * 0.5, before.y + before.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(release.x, release.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.quick.inline");
+  await expect(frame).not.toHaveAttribute("src", srcBefore ?? "");
+  await expect(frame).toHaveAttribute("data-preview-ready", "1");
+  const theme = await page.evaluate(() =>
+    (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.quick_bar.positioning ?? null,
+  );
+  expect(theme).toBeTruthy();
+});
+
+
+test("frame and second drag follow refreshed hit rect after a drop", async ({ page }) => {
+  const overlay = await openThemePreview(page);
+  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.click(point.x, point.y);
+  const drag = page.getByTestId("visual-drag-move");
+  await expect(drag).toBeVisible();
+  const before = await drag.boundingBox();
+  const frame = page.locator('iframe[title="player-preview"]');
+  const frameBox = await frame.boundingBox();
+  const overlayBox = await overlay.boundingBox();
+  if (!before || !frameBox || !overlayBox) throw new Error("missing boxes");
+  const position = () =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().snapshot.theme.dialogue.box.positioning);
+  const dragBy = async (dx: number, dy: number) => {
+    const box = await drag.boundingBox();
+    if (!box) throw new Error("no drag box");
+    await page.keyboard.down("Alt");
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5 + dx, box.y + box.height * 0.5 + dy, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+  };
+  const firstSrc = await frame.getAttribute("src");
+  await dragBy(8, -16);
+  await expect(frame).not.toHaveAttribute("src", firstSrc ?? "");
+  const expectedShift = 8 * (overlayBox.width / frameBox.width);
+  await expect
+    .poll(async () => {
+      const box = await drag.boundingBox();
+      return box ? Math.abs(box.x - (before.x + expectedShift)) : 999;
+    })
+    .toBeLessThan(3);
+  const first = await position();
+  const secondSrc = await frame.getAttribute("src");
+  await dragBy(8, -16);
+  await expect(frame).not.toHaveAttribute("src", secondSrc ?? "");
+  await expect.poll(async () => (await position())?.offset.x ?? 0).toBeGreaterThan(first.offset.x * 1.5);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.undo();
+    store.undo();
+  });
+  await expect.poll(async () => (await position()) ?? null).toBeNull();
+});
+
 test("title subtitle selection stays visible while the form is highlighted", async ({ page }) => {
   const overlay = await openThemePreview(page);
   const point = await pointOn(overlay, 0.5, 0.36);
