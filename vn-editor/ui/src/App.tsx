@@ -6,8 +6,9 @@ import { MockPreview } from "./screens/MockPreview";
 import { Welcome } from "./screens/Welcome";
 import { RecoveryPrompt } from "./components/RecoveryPrompt";
 import { TutorialController, TutorialResetDialog } from "./tutorial/TutorialUI";
+import { ControlsSheet } from "./v2/ControlsSheet";
 
-export function App() {
+function AppInner() {
   const snapshot = useEditor((state) => state.snapshot);
   const preview = useEditor((state) => state.preview);
   const loadRecent = useEditor((state) => state.loadRecent);
@@ -121,4 +122,11 @@ export function App() {
       {preview?.mock && <MockPreview />}
     </>
   );
+}
+
+export function App() {
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("v2-controls")) {
+    return <ControlsSheet />;
+  }
+  return <AppInner />;
 }
