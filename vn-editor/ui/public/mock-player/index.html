@@ -545,7 +545,6 @@
         lastGoodProject = project;
         lastGoodTheme = theme;
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
-        postCapabilities();
         return true;
       }
       window.addEventListener("message", function (event) {
@@ -672,10 +671,19 @@
         };
         function r(x, y, w, h) { return { x, y, w, h }; }
         function el(id, rect, extra) { return Object.assign({ id, rect, interactive: true }, extra || {}); }
-        function positioned(base, positioning) {
-          if (!positioning || !positioning.offset) return base;
-          const x = Math.min(Math.max(base.x + (Number(positioning.offset.x) || 0) / 1280, 0), 1 - base.w);
-          const y = Math.min(Math.max(base.y + (Number(positioning.offset.y) || 0) / 720, 0), 1 - base.h);
+        function positioned(base, positioning, paramName) {
+          let ox = 0, oy = 0;
+          const raw = params.get(paramName);
+          if (raw) {
+            const parts = raw.split(",");
+            ox = Number(parts[0]) || 0;
+            oy = Number(parts[1]) || 0;
+          } else if (positioning && positioning.offset) {
+            ox = Number(positioning.offset.x) || 0;
+            oy = Number(positioning.offset.y) || 0;
+          }
+          const x = Math.min(Math.max(base.x + ox / 1280, 0), 1 - base.w);
+          const y = Math.min(Math.max(base.y + oy / 720, 0), 1 - base.h);
           return { x, y, w: base.w, h: base.h };
         }
         function list() {
@@ -738,7 +746,7 @@
           const dialoguePos = lastGoodTheme && lastGoodTheme.dialogue && lastGoodTheme.dialogue.box ? lastGoodTheme.dialogue.box.positioning : null;
           const quickPos = lastGoodTheme && lastGoodTheme.quick_bar ? lastGoodTheme.quick_bar.positioning : null;
           const items = [
-            el("game.dialogue.box", positioned(r(0.04, 0.68, 0.92, 0.24), dialoguePos)),
+            el("game.dialogue.box", positioned(r(0.04, 0.68, 0.92, 0.24), dialoguePos, "dlg_off")),
             el("game.dialogue.name", r(0.07, 0.66, 0.25, 0.09)),
             el("game.dialogue.text", r(0.08, 0.75, 0.84, 0.12)),
           ];
@@ -749,7 +757,7 @@
           }
           if (state === "toast") items.push(el("game.toast", r(0.25, 0.12, 0.5, 0.1)));
           if (drawer) items.push(el("game.quick.drawer", r(0.64, 0.1, 0.34, 0.8)));
-          else items.push(el("game.quick.inline", positioned(r(0.1, 0.92, 0.8, 0.07), quickPos)));
+          else items.push(el("game.quick.inline", positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off")));
           return items;
         }
         function inside(hit, x, y) {
