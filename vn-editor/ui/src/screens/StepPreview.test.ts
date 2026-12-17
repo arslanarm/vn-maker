@@ -222,8 +222,19 @@ describe("StepPreview", () => {
     const second = container.querySelector('iframe[data-slot="b"]') as HTMLIFrameElement;
     expect(second).toBeTruthy();
     expect(second).not.toBe(first);
+    const sent = vi.spyOn(second.contentWindow!, "postMessage");
     await act(async () => {
       second.dispatchEvent(new Event("load"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // Its player has not drawn yet: the old picture stays, no black flash.
+    expect(container.querySelector('iframe[data-testid="preview-frame"]')).toBe(first);
+    const asked = sent.mock.calls.map(([message]) => message as { op?: string; seq?: number }).find((message) => message.op === "elements");
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", {
+        source: second.contentWindow,
+        data: { type: "vn-preview-visual-result", seq: asked!.seq, screen: "game", elements: [] },
+      }));
       await vi.advanceTimersByTimeAsync(0);
     });
     // The loaded iframe element is promoted as-is (no new iframe, same src).

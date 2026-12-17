@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import type { Project } from "../gen/Project";
+import type { Step } from "../gen/Step";
+import { cycleHit, dropOnMoment, hitsAt, outlineRect, placeCharacter, placeInsert, placementAt, positionFor, reachOf } from "./storyElements";
+import type { VisualElementHit } from "./types";
+
+const hits: VisualElementHit[] = [
+  { id: "game.camera", source: "scene", interactive: false, rect: { x: 0, y: 0, w: 1, h: 1 } },
+  { id: "game.background", source: "scene", rect: { x: 0, y: 0, w: 1, h: 1 } },
+  {
+    id: "game.sprite.mars", source: "scene",
+    rect: { x: 0.3, y: 0.1, w: 0.4, h: 0.8 }, visible_rect: { x: 0.4, y: 0.4, w: 0.2, h: 0.4 },
+  },
+  { id: "game.dialogue.box", source: "theme", rect: { x: 0.05, y: 0.7, w: 0.9, h: 0.25 } },
+  { id: "game.dialogue.text", source: "theme", rect: { x: 0.1, y: 0.75, w: 0.8, h: 0.1 } },
+];
+const ids = (list: VisualElementHit[]) => list.map((hit) => hit.id);
+
+describe("selecting on the stage", () => {
+  it("lists what is under a point, the topmost first", () => {
+    expect(ids(hitsAt(hits, 0.5, 0.78))).toEqual([
+      "game.dialogue.text", "game.dialogue.box", "game.sprite.mars", "game.background",
+    ]);
+  });
+
+  it("ignores a character's empty border", () => {
+    expect(ids(hitsAt(hits, 0.35, 0.2))).toEqual(["game.background"]);
+    expect(outlineRect(hits[2])).toEqual(hits[2].visible_rect);
+  });
+
+  it("cycles down through the stack on repeated clicks and starts over", () => {
+    const stack = hitsAt(hits, 0.5, 0.78);
+    let selected: string | null = null;
+    const seen: string[] = [];
+    for (let click = 0; click < 5; click += 1) {
+      selected = cycleHit(stack, selected, click > 0)!.id;
+      seen.push(selected);
+    }
+    expect(seen).toEqual([...ids(stack), "game.dialogue.text"]);
+  });
+
+  it("takes the topmost thing on a click elsewhere", () => {
+    const stack = hitsAt(hits, 0.5, 0.78);
+    expect(cycleHit(stack, "game.dialogue.text", false)!.id).toBe("game.dialogue.text");
+    expect(cycleHit([], "game.dialogue.text", true)).toBeNull();
+  });
+
+  it("marks story things blue and the dialogue box violet", () => {
+    expect(reachOf(hits[2])).toBe("here");
+    expect(reachOf(hits[4])).toBe("here");
+    expect(reachOf(hits[3])).toBe("all");
+  });
+});
+
+function project(steps: Step[]): Project {
+  return { scenes: { s: { id: "s", title: "S", steps, exit: { type: "end" } } } } as unknown as Project;
+}
+const show: Step = { type: "show", id: "s1", character: "mars", expression: "calm", position: "left", scale: 2 };
+const line = (id: string): Step => ({ type: "line", id, text: "Hi" });
+const place = { x: 0.4, y: 1.1, scale: 1 };
+
+describe("writing the edit", () => {
+  it("writes usual places as names and the rest as short as possible", () => {
+    expect(positionFor({ x: 0.18, y: 0.92, scale: 1 })).toBe("left");
+    expect(positionFor({ x: 0.3, y: 0.92, scale: 1 })).toEqual({ x: 0.3 });
+    expect(positionFor({ x: 0.5, y: 1, scale: 1 })).toEqual({ x: 0.5, y: 1 });
+  });
+
+  it("edits the step of this moment", () => {
+    const edit = placeCharacter(project([show, line("s2")]), "s", 1, "mars", "calm", place)!;
+    expect(edit.stepIndex).toBe(1);
+    expect(edit.project.scenes.s!.steps).toEqual([
+      { type: "show", id: "s1", character: "mars", expression: "calm", position: { x: 0.4, y: 1.1 } },
+      line("s2"),
+    ]);
+  });
+
+  it("leaves earlier moments alone: adds a step to this one", () => {
+    const before = [show, line("s2"), line("s3")];
+    const edit = placeCharacter(project(before), "s", 2, "mars", "happy", place)!;
+    const steps = edit.project.scenes.s!.steps;
+    expect(steps.slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(steps[2]).toMatchObject({ type: "show", character: "mars", expression: "happy", position: { x: 0.4, y: 1.1 } });
+    expect(new Set(steps.map((step) => step.id)).size).toBe(4);
+    expect(steps[edit.stepIndex]).toEqual(line("s3"));
+  });
+
+  it("moves an insert the same way, keeping its picture and style", () => {
+    const insert: Step = {
+      type: "insert_show", id: "s1", insert: "photo", asset: "a.png",
+      position: { x: 0.5, y: 0.4 }, width: 0.3, style: "default", z: 2,
+    };
+    const here = placeInsert(project([insert, line("s2")]), "s", 1, "photo", { x: 0.2, y: 0.3 })!;
+    expect(here.project.scenes.s!.steps[0]).toEqual({ ...insert, position: { x: 0.2, y: 0.3 } });
+    const later = placeInsert(project([insert, line("s2"), line("s3")]), "s", 2, "photo", { x: 0.2, y: 0.3 })!;
+    expect(later.project.scenes.s!.steps[2]).toMatchObject({ insert: "photo", asset: "a.png", z: 2, position: { x: 0.2, y: 0.3 } });
+    expect(placeInsert(project([line("s1")]), "s", 0, "photo", { x: 0, y: 0 })).toBeNull();
+  });
+});
+
+describe("dropping from the shelf", () => {
+  const usual = { x: 0.5, y: 0.92, scale: 1 };
+  const background: Step = { type: "background", id: "b1", asset: "day.png" };
+
+  it("changes the background from this moment on", () => {
+    const same = dropOnMoment(project([background, line("s2")]), "s", 1, { kind: "background", asset: "night.png" }, usual)!;
+    expect(same.project.scenes.s!.steps).toEqual([{ ...background, asset: "night.png" }, line("s2")]);
+    const later = dropOnMoment(project([background, line("s2"), line("s3")]), "s", 2, { kind: "background", asset: "night.png" }, usual)!;
+    expect(later.project.scenes.s!.steps.map((step) => step.type)).toEqual(["background", "line", "background", "line"]);
+    expect(later.project.scenes.s!.steps[0]).toEqual(background);
+    expect(later.stepIndex).toBe(3);
+  });
+
+  it("brings a character in, or changes the one already there", () => {
+    const item = { kind: "character", character: "mars", expression: "proud", asset: "p.png" } as const;
+    const added = dropOnMoment(project([line("s1")]), "s", 0, item, usual)!;
+    expect(added.project.scenes.s!.steps[0]).toMatchObject({ type: "show", character: "mars", expression: "proud", position: "center" });
+    expect(added.stepIndex).toBe(1);
+    const changed = dropOnMoment(project([show, line("s2")]), "s", 1, item, usual)!;
+    expect(changed.project.scenes.s!.steps).toHaveLength(2);
+    expect(changed.project.scenes.s!.steps[0]).toMatchObject({ id: "s1", expression: "proud", position: "center" });
+  });
+
+  it("plays a sound just before the line, also when the scene is empty", () => {
+    const item = { kind: "sound", asset: "purr.ogg" } as const;
+    const edit = dropOnMoment(project([show, line("s2")]), "s", 1, item, usual)!;
+    expect(edit.project.scenes.s!.steps.map((step) => step.type)).toEqual(["show", "sound", "line"]);
+    expect(edit.stepIndex).toBe(2);
+    expect(dropOnMoment(project([]), "s", 0, item, usual)!.project.scenes.s!.steps).toHaveLength(1);
+  });
+
+  it("reads the place a character has at a step", () => {
+    const steps = [show, line("s2"), { ...show, id: "s3", position: { x: 0.4, y: 1 }, scale: 1 } as Step];
+    expect(placementAt(project(steps), "s", 1, "mars")).toEqual({ x: 0.18, y: 0.92, scale: 2 });
+    expect(placementAt(project(steps), "s", 2, "mars")).toEqual({ x: 0.4, y: 1, scale: 1 });
+    expect(placementAt(project(steps), "s", 2, "anna")).toBeNull();
+  });
+});

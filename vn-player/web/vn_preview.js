@@ -215,12 +215,14 @@
     if (data.type === "swap_project") {
       var projectText = typeof data.project_json === "string" ? data.project_json : "";
       var themeText = typeof data.theme_json === "string" ? data.theme_json : "null";
-      var size = new TextEncoder().encode(projectText).length + new TextEncoder().encode(themeText).length;
+      // Without them the player takes the screens for changed and asks for a reload.
+      var screensText = typeof data.screens_json === "string" ? data.screens_json : "null";
+      var size = new TextEncoder().encode(projectText + themeText + screensText).length;
       if (size > SWAP_LIMIT) {
         notifyError("Preview swap rejected: payload is larger than 8 MB; reloading.");
         return;
       }
-      pendingSwaps.push(JSON.stringify({ project_json: projectText, theme_json: themeText }));
+      pendingSwaps.push(JSON.stringify({ project_json: projectText, theme_json: themeText, screens_json: screensText }));
       if (pendingSwaps.length > 4) pendingSwaps.shift();
       return;
     }
