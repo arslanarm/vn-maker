@@ -27,7 +27,7 @@ async function expectNoEnglishUi(page: Page) {
 test("switch to Russian, walk the main tabs, stay Russian after reload", async ({ page }) => {
   await page.goto("/");
   const language = page.getByTestId("language-switch");
-  await expect(page.getByRole("heading", { name: "Создайте визуальную новеллу" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Make a visual novel" })).toBeVisible();
   await language.selectOption("ru");
   await expectNoEnglishUi(page);
 
