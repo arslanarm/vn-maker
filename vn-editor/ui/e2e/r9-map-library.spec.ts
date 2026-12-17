@@ -75,6 +75,54 @@ test("R9 map: Russian controls and edge labels are translated; minimap readable"
   await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
 });
 
+test("R9 map: edge labels stay below scene cards with old tight spacing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDemo(page);
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((project: any) => ({
+      ...project,
+      scenes: {
+        ...project.scenes,
+        talk: { ...project.scenes.talk, graph_pos: { x: 320, y: 0 } },
+        hallway: { ...project.scenes.hallway, graph_pos: { x: 640, y: 0 } },
+      },
+    }));
+  });
+  await expect(page.getByTestId("scene-node-talk")).toBeVisible();
+  await page.waitForTimeout(350);
+  const stacking = await page.evaluate(() => {
+    const labels = document.querySelector(".react-flow__edgelabel-renderer") as HTMLElement;
+    const nodes = document.querySelector(".react-flow__nodes") as HTMLElement;
+    return {
+      labelZ: Number(getComputedStyle(labels).zIndex),
+      nodeZ: Number(getComputedStyle(nodes).zIndex),
+      stolen: (() => {
+        for (const label of Array.from(document.querySelectorAll(".graph-edge-label"))) {
+          const lr = label.getBoundingClientRect();
+          for (const node of Array.from(document.querySelectorAll(".react-flow__node"))) {
+            const nr = node.getBoundingClientRect();
+            const left = Math.max(lr.left, nr.left);
+            const right = Math.min(lr.right, nr.right);
+            const top = Math.max(lr.top, nr.top);
+            const bottom = Math.min(lr.bottom, nr.bottom);
+            if (right > left + 2 && bottom > top + 2) {
+              const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+              if (hit?.closest(".graph-edge-label")) return true;
+            }
+          }
+        }
+        return false;
+      })(),
+    };
+  });
+  expect(stacking.labelZ).toBeLessThan(stacking.nodeZ);
+  expect(stacking.stolen).toBe(false);
+  await page.getByTestId("scene-node-talk").click();
+  await expect(page.getByTestId("map-scene-card")).toContainText("Talking with Anna");
+});
+
 test("R9 library: search/filter joins characters and assets without licence clutter", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();

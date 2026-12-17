@@ -51,7 +51,7 @@ test("graph: drag persists position, edge click selects target, controls visible
   if (!box) throw new Error("node not visible");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 40, { steps: 8 });
+  await page.mouse.move(box.x + box.width / 2 - 50, box.y + box.height / 2 + 30, { steps: 8 });
   await page.mouse.up();
   await expect(page.locator(".dirty")).toBeVisible();
 

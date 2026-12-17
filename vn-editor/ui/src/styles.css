@@ -1490,3 +1490,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-empty-links { display: flex; flex-wrap: wrap; gap: 4px; }
 .library-layout .library-empty-links button { background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); }
 .library-layout .add-expression-toggle { justify-self: start; }
+/* Edge labels paint below scene cards so tight/legacy spacing never hides or steals a click. */
+.v2-shell .react-flow__edgelabel-renderer { z-index: 0; }
+.v2-shell .react-flow__nodes { z-index: 1; }
