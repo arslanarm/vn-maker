@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initSync } from "../wasm/vn_core_wasm.js";
-import { mockApi, mockTutorialBaseline, resetMock } from "./mock";
+import { mockApi, mockTutorialBaseline, resetMock, seedMock } from "./mock";
 import { DEFAULT_THEME } from "../theme/defaults";
 
 initSync({ module: fs.readFileSync("src/wasm/vn_core_wasm_bg.wasm") });
@@ -73,7 +73,7 @@ describe("mock tutorial API", () => {
     expect(progressed.completed).toEqual(["change_line", "apply_style"]);
     expect(progressed.style_floor.box_color).toBe("#123456");
 
-    await expect(mockApi.tutorialSetProgress(["bogus" as never], {})).rejects.toMatchObject({ code: "validation" });
+    await expect(mockApi.tutorialSetProgress(["bogus" as never], {})).rejects.toMatchObject({ code: "tutorial.validation" });
 
     const reset = await mockApi.tutorialReset("ru");
     expect(reset.project.scenes.welcome).toBeTruthy();
@@ -111,7 +111,7 @@ describe("mock tutorial API", () => {
     const info = await mockApi.tutorialInfo("en");
     expect(info.available).toBe(false);
     expect(info.reason).toContain("missing");
-    await expect(mockApi.tutorialStart("en")).rejects.toMatchObject({ code: "not_found" });
+    await expect(mockApi.tutorialStart("en")).rejects.toMatchObject({ code: "tutorial.missing_resource" });
 
     const baseline = mockTutorialBaseline({
       project: { meta: {}, characters: {}, scenes: { welcome: { id: "welcome", title: "", graph_pos: { x: 0, y: 0 }, steps: [], exit: { type: "end" } }, workshop: { id: "workshop", title: "", graph_pos: { x: 0, y: 0 }, steps: [], exit: { type: "end" } } } } as never,
@@ -119,5 +119,23 @@ describe("mock tutorial API", () => {
       screens: null, assets: [], issues: [],
     });
     expect(baseline.move_quick_bar.positioning).toEqual({ anchor: "center", offset: { x: 4, y: 5 } });
+  });
+
+  it("exampleOpen returns the opened path with the snapshot", async () => {
+    resetMock();
+    seedMock({
+      project: {
+        meta: { format_version: 8, title: "Seeded example", start_scene: "s", variables: [] },
+        characters: {},
+        scenes: { s: { id: "s", title: "S", graph_pos: { x: 0, y: 0 }, steps: [], exit: { type: "end" } } },
+      },
+      theme: null,
+      screens: null,
+      assets: [],
+      issues: [],
+    });
+    const opened = await mockApi.exampleOpen();
+    expect(opened.path).toBe("demo");
+    expect(opened.snapshot.project.meta.title).toBe("Seeded example");
   });
 });

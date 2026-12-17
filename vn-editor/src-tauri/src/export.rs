@@ -213,6 +213,15 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("missing"));
+        let windows_problem = by_target("windows").problem.as_ref().unwrap();
+        assert_eq!(windows_problem.code, "export.missing_templates");
+        assert!(matches!(
+            windows_problem.target.as_deref(),
+            Some(vn_core::issues::FixTarget::ExportTarget {
+                target,
+                action: Some(_)
+            }) if target == "windows"
+        ));
         // Installer-like template dirs without the macOS template must report
         // the plain missing-template reason, not crash.
         let macos = by_target("macos");

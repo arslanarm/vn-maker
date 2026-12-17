@@ -478,7 +478,14 @@ export function createEditorStore(api: EditorApi) {
       const norm = (value: string) => value.replace(/[\\/]+$/, "");
       return norm(path) === norm(info.working_project) ? info : null;
     };
-    const adoptTutorialSnapshot = (snapshot: ProjectSnapshot, path: string, info: TutorialInfo | null, panelOpen: boolean) => {
+    const adoptTutorialSnapshot = async (
+      snapshot: ProjectSnapshot,
+      path: string,
+      info: TutorialInfo | null,
+      panelOpen: boolean,
+    ) => {
+      const generation = ++projectGeneration;
+      resetRecoveryTracking();
       history.reset();
       savedBaseline = sliceOf(snapshot);
       set({
@@ -488,6 +495,7 @@ export function createEditorStore(api: EditorApi) {
         dirty: false,
         saving: false,
         error: null,
+        errorAction: null,
         notice: null,
         ...historyFlags(),
         historyRevision: get().historyRevision + 1,
@@ -500,7 +508,7 @@ export function createEditorStore(api: EditorApi) {
         requestedScreensField: null,
         requestedThemeField: null,
         recoveryPrompt: null,
-        editingBlocked: false,
+        editingBlocked: true,
         sceneId: snapshot.project.meta.start_scene,
         tab: "scenes",
         sceneView: "editor",
@@ -509,6 +517,7 @@ export function createEditorStore(api: EditorApi) {
         tutorialPanelOpen: panelOpen,
         tutorialResetConfirm: false,
       });
+      await checkRecoveryOnOpen(generation);
     };
     const persistTutorial = async (completed: TutorialStepId[], floor: TutorialStyleFloor) => {
       const api = tutorialApi(get().api);
@@ -605,7 +614,7 @@ export function createEditorStore(api: EditorApi) {
       try {
         const snapshot = await api.tutorialStart(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
-        adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
+        await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
         await get().loadRecent();
       } catch (error) {
         set({ saving: false, ...apiErrorFields(error), errorProblems: false, errorPreviewSource: null });
@@ -618,7 +627,7 @@ export function createEditorStore(api: EditorApi) {
       try {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
-        adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
+        await adoptTutorialSnapshot(snapshot, info.working_project ?? "tutorial", info, true);
         set({ notice: t("tutorial.resetDone"), tutorialResetConfirm: false });
         await get().loadRecent();
       } catch (error) {
@@ -626,10 +635,6 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     async openExample() {
-      if (get().infoMock) {
-        await get().openDemo();
-        return;
-      }
       const api = tutorialApi(get().api);
       if (!api) {
         await get().openDemo();
@@ -637,11 +642,8 @@ export function createEditorStore(api: EditorApi) {
       }
       set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
-        const snapshot = await api.exampleOpen();
-        const recents = await get().api.recentProjects().catch(() => []);
-        const match = recents.find((entry: { title: string; path: string }) => entry.title === snapshot.project.meta.title);
-        const path = get().infoMock ? "demo" : match?.path ?? "example";
-        adoptTutorialSnapshot(snapshot, path, get().tutorialInfo, false);
+        const opened = await api.exampleOpen();
+        await adoptTutorialSnapshot(opened.snapshot, opened.path, get().tutorialInfo, false);
         await get().loadRecent();
         void get().refreshTutorial();
       } catch (error) {
