@@ -38,6 +38,7 @@ test("R9 map: drag a scene onto another to connect, already-connected notice, un
   await page.getByTestId("history-undo").click();
   await expect.poll(() => page.locator(".react-flow__edge").count()).toBe(before);
   expect((await exitState("hallway")).exit).toEqual({ type: "end" });
+  await page.waitForTimeout(300);
 
   // Connecting a pair that is already connected adds no duplicate answer.
   const roof = await page.getByTestId("scene-node-rooftop").boundingBox();
