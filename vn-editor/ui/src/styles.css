@@ -1692,6 +1692,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-layout .muted { color: var(--v2-mute); }
 .library-layout input::placeholder { color: var(--v2-mute); }
 .library-detail-panel .sprite-preview { background: #151516; border-color: var(--v2-line); }
+/* Character pictures are shown whole. The explicit tracks stop a tall sprite from stretching the
+   grid row past its frame, where overflow: hidden would cut it off. */
+.library-picture, .emotion-thumb { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.library-detail-panel .sprite-preview { display: block; box-sizing: border-box; aspect-ratio: auto; height: clamp(160px, calc(100vh - 570px), 318px); margin-top: 4px; }
+.library-detail-panel .preview-expression { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; }
 .library-empty { display: grid; gap: 6px; justify-items: start; }
 .library-empty p { margin: 0; }
 .library-empty-links { display: flex; flex-wrap: wrap; gap: 4px; }

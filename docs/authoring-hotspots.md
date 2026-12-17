@@ -58,8 +58,8 @@ investigation (`views: [...]`) — never both.
 
 `then` is required:
 
-- `{ "goto": "scene_id" }` — leave to that scene (an arrow on the branching
-  graph; scene transition priority applies as usual).
+- `{ "goto": "scene_id" }` — leave to that scene (an arrow on the
+  Map; scene transition priority applies as usual).
 - `"continue"` — finish the step and go to the next step/exit.
 - `{ "examine": { "steps": [...] } }` — show an inline linear sequence of steps
   on top of the current scene, then return to the same hotspots step with
@@ -302,7 +302,7 @@ A tutorial screen is just ordinary steps with the right theme styles:
   dialogue hidden/keep, appear/hover/view transitions, examine camera return
   (`none|slide`), nav arrows, hint button/timings, progress, quick-bar actions
   (`show_hotspots`, `hint`), caption frame and insert `plain` style.
-- Graph edges show hotspot `goto` targets labelled with the tooltip/id; continue
+- Map arrows show hotspot `goto` targets labelled with the tooltip/id; continue
   and examine produce no scene edges. Validation reports structured problems
   (click to jump to the field): duplicate hotspot ids across views, bad
   rect/polygon geometry, area XOR target, unknown targets, unknown goto,

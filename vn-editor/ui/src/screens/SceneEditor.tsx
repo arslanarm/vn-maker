@@ -235,10 +235,10 @@ export function SceneEditor() {
               </button>
               <button
                 className="small"
-                title={t("scene.showOnGraphTitle")}
+                title={t("scene.showOnMapTitle")}
                 onClick={() => showSceneOnGraph(scene.id)}
               >
-                {t("scene.showOnGraph")}
+                {t("scene.showOnMap")}
               </button>
               <button
                 className="small danger"
