@@ -24,8 +24,8 @@ use vn_core::issues::FixTarget;
 use vn_core::validate::{AssetIndex, Issue, IssueKind, Severity};
 
 use crate::{
-    collect_files, discover_font_paths, load_project, FontSource, PackOptions,
-    PLAYER_PROJECT_FORMAT,
+    collect_files, discover_font_paths, load_project, player_format_version, FontSource,
+    PackOptions,
 };
 
 include!("../../vn-player/src/supported_versions.rs");
@@ -599,7 +599,7 @@ pub fn export(
     check_template(
         templates_dir,
         target,
-        project.meta.format_version.min(PLAYER_PROJECT_FORMAT),
+        player_format_version(project.meta.format_version),
         project_theme_version,
         animations_version,
         screens_version,

@@ -2,6 +2,7 @@
 //! title, plain-language errors, and validation refusal. Uses tiny fake
 //! templates so it does not need built player binaries.
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -2656,4 +2657,140 @@ fn v9_projects_export_against_format_8_templates_without_variable_names() {
     assert!(disk.contains("\"name\":\"Met Anna\""));
     assert!(disk.contains("\"format_version\":9"));
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn player_facing_project_strips_editor_only_fields_and_keeps_player_format() {
+    let make = |version: u32, name: Option<&str>| vn_core::Project {
+        meta: vn_core::ProjectMeta {
+            format_version: version,
+            title: "Player".into(),
+            game_id: None,
+            start_scene: "s".into(),
+            variables: vec![vn_core::Variable {
+                id: "met_anna".into(),
+                name: name.map(str::to_string),
+                kind: vn_core::VariableKind::Bool,
+                default: vn_core::model::Value::Bool(false),
+            }],
+            ui: None,
+        },
+        characters: BTreeMap::new(),
+        scenes: BTreeMap::from([(
+            "s".into(),
+            vn_core::Scene {
+                id: "s".into(),
+                title: "S".into(),
+                graph_pos: vn_core::GraphPos { x: 0.0, y: 0.0 },
+                steps: vec![],
+                exit: vn_core::Exit::End,
+                enter_transition: None,
+                exit_transition: None,
+            },
+        )]),
+    };
+    let v9_named = make(9, Some("Met Anna"));
+    let player = vn_export::player_facing_project(&v9_named);
+    assert_eq!(player.meta.format_version, 8);
+    assert_eq!(player.meta.variables[0].name, None);
+    // The editor copy is untouched.
+    assert_eq!(v9_named.meta.format_version, 9);
+    assert_eq!(v9_named.meta.variables[0].name.as_deref(), Some("Met Anna"));
+    // Explicit mapping: only editor-only v9 collapses to player v8; every other
+    // format stays unchanged (never a silent clamp).
+    assert_eq!(vn_export::player_format_version(7), 7);
+    assert_eq!(vn_export::player_format_version(8), 8);
+    assert_eq!(vn_export::player_format_version(9), 8);
+    assert_eq!(vn_export::player_format_version(10), 10);
+    assert_eq!(vn_export::player_format_version(1), 1);
+    // Guard: adding a new editor format must update the explicit mapping above.
+    assert_eq!(
+        vn_core::FORMAT_VERSION,
+        9,
+        "update player_format_version mapping for the new editor format"
+    );
+}
+
+#[test]
+fn v9_project_without_names_exports_to_the_same_bundle_as_v8_byte_for_byte() {
+    let bundle_for = |version: u32| {
+        let dir = temp_dir(&format!("v9-eq-v{version}"));
+        let project = dir.join("project");
+        let project_json = format!(
+            r#"{{"format_version":{version},"title":"Same Game","game_id":"same_game","start_scene":"s","variables":[{{"id":"met_anna","kind":"bool","default":false}}]}}"#
+        );
+        write(&project.join("project.json"), project_json.as_bytes());
+        write(
+            &project.join("scenes/s.json"),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#,
+        );
+        let templates = dir.join("templates");
+        fake_templates(&templates);
+        let report = export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            dir.join("out"),
+            ExportOptions::default(),
+        )
+        .unwrap();
+        let entries = tar_entries(Path::new(&report.output));
+        let bytes = find_entry(&entries, "Same_Game-linux/game.vnb").2.clone();
+        std::fs::remove_dir_all(dir).ok();
+        bytes
+    };
+    assert_eq!(bundle_for(9), bundle_for(8));
+}
+
+#[test]
+fn v8_demo_and_migrated_v9_without_names_give_identical_bundles_byte_for_byte() {
+    fn add_dir(root: &Path, dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                add_dir(root, &path, prefix, out);
+            } else {
+                let relative = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(format!("{prefix}{relative}"), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let fixture = manifest_dir.join("../vn-core/tests/fixtures/v8-demo");
+    let demo_assets = manifest_dir.join("../examples/demo/assets");
+    let mut v8_files = BTreeMap::new();
+    add_dir(&fixture, &fixture, "", &mut v8_files);
+    add_dir(&demo_assets, &demo_assets, "assets/", &mut v8_files);
+    let text_files = v8_files
+        .iter()
+        .filter(|(path, _)| !path.starts_with("assets/"))
+        .map(|(path, bytes)| (path.clone(), String::from_utf8(bytes.clone()).unwrap()));
+    let migrated = vn_core::Project::from_files(text_files)
+        .unwrap()
+        .to_files()
+        .unwrap();
+    assert_eq!(
+        migrated["project.json"]
+            .matches("\"format_version\": 9")
+            .count(),
+        1
+    );
+    assert!(!migrated["project.json"].contains("\"name\""));
+    let mut v9_files = BTreeMap::new();
+    for (path, text) in migrated {
+        v9_files.insert(path, text.into_bytes());
+    }
+    add_dir(&demo_assets, &demo_assets, "assets/", &mut v9_files);
+    let v8_bundle =
+        vn_export::pack_project_with(v8_files, vn_export::PackOptions::default()).unwrap();
+    let v9_bundle =
+        vn_export::pack_project_with(v9_files, vn_export::PackOptions::default()).unwrap();
+    assert_eq!(
+        v9_bundle, v8_bundle,
+        "v8 and migrated v9 (no names) bundle bytes must match"
+    );
 }
