@@ -838,8 +838,8 @@ grid("extras.achievements.grid", AWARDS, tx("achievements", "достижени�
 scope("extras.achievements", AWARDS, tx("Secret ones", "Секретные"))("locked_text", tx("Words instead of a secret", "Слова вместо секрета"), tx("Shown for hidden achievements and locked tracks", "Видны вместо скрытых достижений и закрытых треков"), typed(40), { find: ["locked hidden", "закрыто скрыто"] });
 card("extras.achievements.card", AWARDS, tx("an achievement", "достижения"), { owner: AWARDS, min: 20, what: tx("the picture", "картинки"), frame: true });
 const credits = scope("extras.credits", "extras.credits", tx("Headings", "Заголовки"));
-letters(credits, "heading_style", tx("the headings in the credits", "заголовков в титрах"));
-letters(credits, "body_style", tx("the names in the credits", "имён в титрах"), { part: tx("Names", "Имена") });
+letters(credits, "heading_style", tx("the headings in the credits", "заголовков в титрах"), { lines: true });
+letters(credits, "body_style", tx("the names in the credits", "имён в титрах"), { lines: true, part: tx("Names", "Имена") });
 scope("extras.credits", "extras.credits", tx("Movement", "Движение"))("scroll_speed", tx("Scrolling speed", "Скорость прокрутки"), tx("How fast the credits move", "Насколько быстро движутся титры"), { ...px(1, 500, W.time), unit: tx("px/s", "px/с") }, { inactive: tx("Credits do not move by themselves yet. The player scrolls them.", "Титры пока не движутся сами. Их листает игрок.") });
 
 tabs("help.tabs", "help.tabs", { items: false });
@@ -887,13 +887,13 @@ seen("mark", tx("Mark", "Отметка"), tx("A small picture on visited hotspo
 const contour = scope("hotspots.outline", ZONES, tx("Outline", "Контур"));
 contour("color", tx("Outline colour", "Цвет контура"), tx("The line around hotspots that have no colour of their own", "Линия вокруг зон, у которых нет своего цвета"), { ...color, control: "border", search: W.border }, { join: "hotspots.outline" });
 contour("width", tx("Outline thickness", "Толщина контура"), tx("How thick the line around a hotspot is. 0 removes it", "Толщина линии вокруг зоны. 0 убирает её"), { ...px(0, 8, W.border), control: "border" }, { join: "hotspots.outline" });
-contour("opacity", tx("See-through", "Прозрачность"), tx("How faint the line around a hotspot is", "Насколько бледна линия вокруг зоны"), seeThrough, { inactive: NOT_YET });
+contour("opacity", tx("See-through", "Прозрачность"), tx("How faint the line around a hotspot is", "Насколько бледна линия вокруг зоны"), seeThrough);
 contour("fill", tx("Colour inside", "Цвет внутри"), tx("The fill of hotspots that have no colour of their own", "Заливка зон, у которых нет своего цвета"), color, { whenEmpty: NO_FILL });
 const tip = scope("hotspots.tooltip", ZONES, tx("Name by the pointer", "Название у курсора"));
-letters(tip, "style", tx("the name of a hotspot", "названия зоны"), { font: false });
+letters(tip, "style", tx("the name of a hotspot", "названия зоны"), { lines: true });
 tip("background", tx("Colour", "Цвет"), tx("The fill behind the name of a hotspot", "Заливка под названием зоны"), color, { whenEmpty: NO_FILL });
 tip("opacity", tx("See-through", "Прозрачность"), tx("How much shows through behind the name", "Насколько просвечивает фон под названием"), seeThrough);
-tip("max_width", tx("Widest size", "Предел ширины"), tx("Long names continue on a new line from here", "Дальше длинное название переходит на новую строку"), px(40, 2000), { inactive: NOT_YET });
+tip("max_width", tx("Widest size", "Предел ширины"), tx("Long names continue on a new line from here", "Дальше длинное название переходит на новую строку"), px(40, 2000));
 transition("hotspots.appear_transition", ZONES, undefined, tx("Hotspots appear", "Появление зон"), tx("hotspots appear when the search begins", "зоны появляются в начале поиска"), { effects: ELEMENT_EFFECTS, wait: NEVER_WAITS });
 transition("hotspots.hover_transition", ZONES, undefined, tx("Pointing at a hotspot", "Наведение на зону"), tx("a hotspot lights up", "зона подсвечивается"), { effects: ELEMENT_EFFECTS, wait: NEVER_WAITS });
 transition("hotspots.view_transition", ZONES, undefined, tx("Turning to another side", "Поворот в другую сторону"), tx("the view turns to another side of the room", "вид переходит к другой стороне комнаты"), { effects: FULL_EFFECTS, full: true, wait: ALWAYS_WAITS });
@@ -928,10 +928,10 @@ button("hotspots.hint_button.disabled", ZONES, tx("the hint button when not avai
 const found = scope("hotspots.progress", ZONES, tx("How many are found", "Сколько найдено"));
 found("show", tx("Show the count", "Показывать счёт"), tx("Only in a search that ends when everything is found", "Только в поиске, который кончается, когда найдено всё"), toggle);
 found("format", tx("Words of the count", "Текст счёта"), tx("{done} is how many are found, {total} is how many there are", "{done} это сколько найдено, {total} это сколько всего"), typed(80));
-letters(found, "style", tx("the count", "счёта"), { font: false });
+letters(found, "style", tx("the count", "счёта"));
 place(found, "position", tx("the count", "счёт"));
-found("background", tx("Colour", "Цвет"), tx("The fill behind the count", "Заливка под счётом"), color, { whenEmpty: NO_FILL, inactive: NOT_YET });
-found("opacity", tx("See-through", "Прозрачность"), tx("How much shows through behind the count", "Насколько просвечивает фон под счётом"), seeThrough, { inactive: NOT_YET });
+found("background", tx("Colour", "Цвет"), tx("The fill behind the count", "Заливка под счётом"), color, { whenEmpty: NO_FILL });
+found("opacity", tx("See-through", "Прозрачность"), tx("How much shows through behind the count", "Насколько просвечивает фон под счётом"), seeThrough);
 
 // ---------------------------------------------------------------------------
 // Captions and pictures on top of the scene
