@@ -554,6 +554,12 @@
         lastGoodProject = project;
         lastGoodTheme = theme;
         if (data.state) renderState(Object.assign({}, data.state, { scene: data.scene || data.state.scene }));
+        try {
+          const stillParams = new URLSearchParams(location.search);
+          if (stillParams.get("still") === "1" && stillParams.get("screen")) {
+            window.parent.postMessage({ type: "vn-preview-ready", screen: stillParams.get("screen") }, "*");
+          }
+        } catch (e) {}
         return true;
       }
       window.addEventListener("message", function (event) {
@@ -698,13 +704,27 @@
         function list() {
           if (screen === "title") {
             const title = lastGoodTheme && lastGoodTheme.title ? lastGoodTheme.title : null;
-            return [
+            const items = [
               el("title.background", r(0, 0, 1, 1)),
               el("title.logo", positioned(r(0.3, 0.05, 0.4, 0.14), title && title.logo_positioning, "logo_off")),
               el("title.title", positioned(r(0.2, 0.19, 0.6, 0.13), title && title.title_positioning, "title_off")),
               el("title.subtitle", positioned(r(0.25, 0.32, 0.5, 0.08), title && title.subtitle_positioning, "subtitle_off")),
               el("title.buttons", r(0.32, 0.55, 0.36, 0.22)),
             ];
+            const decos = title && Array.isArray(title.decorations) ? title.decorations : [];
+            decos.forEach((deco, index) => {
+              const w = Number(deco && deco.width) / 1280;
+              const h = Number(deco && deco.height) / 720;
+              let x = Number(deco && deco.position && deco.position.x) || 0;
+              let y = Number(deco && deco.position && deco.position.y) || 0;
+              const anchor = String((deco && deco.anchor) || "center");
+              if (anchor.includes("right")) x -= w;
+              else if (!anchor.includes("left") && anchor !== "top_left" && anchor !== "bottom_left") x -= w / 2;
+              if (anchor.includes("bottom")) y -= h;
+              else if (!anchor.includes("top") && anchor !== "center") y -= h / 2;
+              items.push(el(`title.decoration.${index}`, r(x, y, w, h), { kind: "decoration", source: "theme", z: 5 + index }));
+            });
+            return items;
           }
           if (screen === "settings" || screen === "pause" || screen === "backlog") {
             return [

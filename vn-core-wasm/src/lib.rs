@@ -444,6 +444,12 @@ pub fn issue_code_manifest() -> String {
 }
 
 /// Stable non-issue host/error code manifest for the presenter parity guard.
+/// Field inventory of Theme/Screens used by the settings catalog guard.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn settings_field_schema() -> String {
+    vn_core::settings_schema::settings_field_schema_json()
+}
+
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn app_error_code_manifest() -> String {
     serde_json::to_string(&vn_core::issues::app_error_code_manifest()).unwrap_or_else(error_json)

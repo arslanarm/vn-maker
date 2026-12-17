@@ -11,6 +11,7 @@ test("Design edits do not log React update-while-rendering errors", async ({ pag
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.locator('[data-theme-path="screen.base_width"]')).toBeVisible();
 
   await page.locator('[data-theme-path="screen.base_width"] input[type="number"]').fill("1200");
@@ -26,6 +27,7 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const input = page.locator('[data-theme-path="screen.base_width"] input[type="number"]');
   await expect(input).toHaveValue("1280");
 
@@ -49,6 +51,7 @@ test("linked padding writes all four sides in one tick", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const group = page.locator('[data-theme-path="dialogue.box.padding"]');
   await expect(group).toBeVisible();
   const link = group.locator("label.checkbox input");
