@@ -64,25 +64,7 @@ function runStepAction(step: TutorialStepId) {
 }
 
 function openTutorialField(sceneId: string, stepId: string, field: string) {
-  useEditor.getState().focusTutorialStep(sceneId, stepId);
-  window.setTimeout(() => {
-    const state = useEditor.getState();
-    state.selectScene(sceneId);
-    useEditor.setState({ requestedField: field });
-  }, 140);
-  window.setTimeout(() => {
-    const root = document.querySelector(".inspector");
-    let target = root?.querySelector<HTMLElement>(`[data-issue-field="${field}"]`) ?? root?.querySelector<HTMLElement>("input, textarea, select");
-    if (target && !target.matches("input, textarea, select, button, [contenteditable='true']")) {
-      target = target.querySelector<HTMLElement>("input, textarea, select, button") ?? target;
-    }
-    if (target) {
-      target.scrollIntoView({ block: "center" });
-      target.focus();
-      target.classList.add("issue-focus");
-      window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
-    }
-  }, 300);
+  useEditor.getState().focusTutorialStep(sceneId, stepId, field);
 }
 
 function stepTitle(step: TutorialStepId): string {

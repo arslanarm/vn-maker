@@ -151,10 +151,13 @@ export function SceneEditor() {
       // step forms bind the inner field name.
       const innerField = requestedField.replace(/^steps\[\d+\]\./, "");
       const exact = innerField.replace(/"/g, '\\"');
-      const target =
+      let target =
         root?.querySelector<HTMLElement>(`[data-issue-field="${exact}"]`) ??
         root?.querySelector<HTMLElement>(`[data-issue-field="${requestedField.replace(/"/g, '\\"')}"]`) ??
         root?.querySelector<HTMLElement>("input, select, textarea");
+      if (target && !target.matches("input, select, textarea, button, [contenteditable='true']")) {
+        target = target.querySelector<HTMLElement>("input, select, textarea, button") ?? target;
+      }
       if (target) {
         target.scrollIntoView({ block: "center" });
         target.focus();

@@ -120,6 +120,7 @@ export interface EditorState {
   requestedScreensField: string | null;
   /// Theme field path requested by a Problems click (Design form).
   requestedThemeField: string | null;
+  requestedAsset?: string | null;
   requestedThemeWorkspace: "design" | "content" | "styles" | null;
   requestedPreviewScreen: string | null;
   tutorialInfo: TutorialInfo | null;
@@ -232,7 +233,7 @@ export interface EditorState {
   setTutorialResetConfirm(open: boolean): void;
   requestThemeView(req: { workspace?: "design" | "content" | "styles"; previewScreen?: string }): void;
   clearThemeViewRequest(): void;
-  focusTutorialStep(sceneId: string, stepId: string): void;
+  focusTutorialStep(sceneId: string, stepId: string, field?: string | null): void;
   startPreview(): Promise<void>;
   closePreview(): void;
   previewStuck(scene: string): void;
@@ -697,7 +698,7 @@ export function createEditorStore(api: EditorApi) {
     clearThemeViewRequest() {
       set({ requestedThemeWorkspace: null, requestedPreviewScreen: null });
     },
-    focusTutorialStep(sceneId, stepId) {
+    focusTutorialStep(sceneId, stepId, field = null) {
       const project = get().snapshot?.project;
       const scene = project?.scenes?.[sceneId];
       if (!scene) return;
@@ -707,7 +708,7 @@ export function createEditorStore(api: EditorApi) {
         sceneView: "editor",
         sceneId,
         requestedStep: { sceneId, step: index >= 0 ? index : 0 },
-        requestedField: null,
+        requestedField: field ?? null,
         requestedScreensField: null,
         requestedThemeField: null,
       });

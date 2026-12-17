@@ -266,6 +266,7 @@ export function LibraryScreen() {
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
+  const requestedAsset = useEditor((state) => state.requestedAsset ?? null);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("image");
   const [files, setFiles] = useState<File[]>([]);
@@ -285,6 +286,17 @@ export function LibraryScreen() {
   useEffect(() => {
     if (error !== null && error !== t("assets.audioUnavailable")) setAudioError(false);
   }, [error]);
+  useEffect(() => {
+    if (!requestedAsset) return;
+    const latest = useEditor.getState().snapshot;
+    const asset = latest?.assets.find((item) => item.path === requestedAsset);
+    if (latest && asset) {
+      setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
+      setSelectedCharacter(null);
+      setSelectedAsset(requestedAsset);
+      useEditor.setState({ requestedAsset: null });
+    }
+  }, [requestedAsset]);
   useEffect(() => {
     const onOpen = (event: Event) => {
       const path = (event as CustomEvent<{ path?: string }>).detail?.path;

@@ -39,8 +39,8 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       return true;
     case "asset":
       if (!opts.keepTab) {
+        set({ requestedAsset: target.assetPath });
         state.setTab("library");
-        window.dispatchEvent(new CustomEvent("vn-open-asset", { detail: { path: target.assetPath } }));
       }
       return true;
     case "project_field":

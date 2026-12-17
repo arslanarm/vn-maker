@@ -233,6 +233,8 @@ export function Shell() {
     window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
   }, [tab, pendingDrop]);
 
+  useEffect(() => { if (tab !== "problems") setProblemIssue(null); }, [tab]);
+
   const tutorialInfo = useEditor((state) => state.tutorialInfo);
   const tutorialPath = useEditor((state) => state.path);
   const tutorialPanelOpen = useEditor((state) => state.tutorialPanelOpen);
@@ -260,7 +262,6 @@ export function Shell() {
     return () => window.removeEventListener("vn-problem-select", onProblem);
   }, []);
   useEffect(() => { if (problemIssue && !allIssues.some((issue: Issue) => issueKey(issue) === issueKey(problemIssue))) setProblemIssue(null); }, [allIssues, problemIssue]);
-  useEffect(() => { if (tab !== "problems") setProblemIssue(null); }, [tab]);
 
   const activeScene = sceneId ? project.scenes[sceneId] : undefined;
   function openOverlay(next: Tab) {
