@@ -1,8 +1,10 @@
 # Author guide: styled text, scene effects, inserts and captions
 
 Everything here is edited with forms in the editor (Line step, choice labels,
-**Add step → Scene effect / Insert show / Insert hide**, Theme → insert and
-caption styles). You never have to write code; the examples below show what the
+**Add step → Scene effect / Show insert / Hide insert**, or the **+** on the
+strip, where they are called **Blur, dim, tint** and **Picture on top**).
+The styles for inserts and captions are in **Screens → Design → Advanced
+editors…**. You never have to write code; the examples below show what the
 forms put into the project files.
 
 ## Styled text in lines, captions and choice labels
@@ -61,12 +63,13 @@ only** — character sprites, inserts and menus stay sharp.
 
 ## Image inserts
 
-- **Insert show** (`insert_show`): give the insert an id (for example `mug`),
+- **Show insert** (`insert_show`): give the insert an id (for example `mug`),
   pick an image, position (X/Y as fractions of the frame, default centre),
-  width fraction (for example `0.24`), optional height, theme style (see Theme →
-  inserts) and z-order. Showing the same id again replaces it. An insert can
+  width fraction (for example `0.24`), optional height, style (made in **Screens →
+  Design → Advanced editors… → Sliders and switches**) and z-order.
+  Showing the same id again replaces it. An insert can
   instead be linked to a character and expression (no image asset).
-- **Insert hide** (`insert_hide`) removes it, optionally with a transition.
+- **Hide insert** (`insert_hide`) removes it, optionally with a transition.
 - Inserts draw above sprites and below dialogue/choices/menus; they are saved,
   shown in thumbnails/previews, and reset at scene start. They never take clicks.
 - Transition kind (`none`, `fade`, `dissolve`, `slide`, `zoom`, `fade_zoom`),
@@ -79,9 +82,10 @@ only** — character sprites, inserts and menus stay sharp.
 Select a Line step and choose **Caption** instead of the dialogue box.
 
 - A caption is large text drawn directly over the scene (no dialogue box, name
-  plate or continue arrow). It is positioned by the theme caption style
-  (Theme → captions): font, size 12–240, colour, letter spacing, line spacing,
-  outline, shadow, position, max width/height and alignment.
+  plate or continue arrow). Its look and place come from the caption
+  style: font, size 12–240, colour, letter spacing, line spacing, outline,
+  shadow, position, max width/height and alignment. See
+  [Caption styles](#caption-styles).
 - A caption is narration: the speaker field is hidden and a speaker on a caption
   is a validation error.
 - Long captions wrap and paginate; **H** hides the caption and the quick menu,
@@ -93,3 +97,24 @@ Select a Line step and choose **Caption** instead of the dialogue box.
   the project step, so changing a caption style updates existing saves.
 - Caption text is included in font subsetting for the caption style's font, so
   captions are checked for missing glyphs at export just like dialogue.
+
+### Caption styles
+
+A caption style is shared by every caption that uses it. Open **Screens** (Экраны)
+→ **Design** → **All settings…** (Все настройки…) and search for *caption*,
+or open **Advanced editors… → Hotspots & captions** (Дополнительные
+редакторы… → Точки и подписи). There you can also add the default style, if your
+story has none, and a frame.
+
+| Part | What you can set |
+| --- | --- |
+| **Letters** (Буквы) | Font, size, colour, space between letters and between lines, and which side the lines stand on. |
+| **Outline** (Обводка) | A line around the letters, so that they read well on any picture. |
+| **Shadow** (Тень) | Colour, shift and softness. |
+| **Place** (Место) | Where the caption is and how much of the screen it can take. A longer one continues after a click. |
+| **Frame** (Рамка) | A picture or a colour behind the words, see [captions with a frame](authoring-hotspots.md#captions-with-a-frame). |
+
+In older versions of VN-Maker the outline, the shadow, the spacing and the side of
+the lines could be filled in, but the game did not show them. When you open an
+older story or import an older style, the editor clears them, so captions look the
+same as before. Set them again if you want them.
