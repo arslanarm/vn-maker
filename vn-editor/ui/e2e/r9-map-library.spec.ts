@@ -89,6 +89,110 @@ test("R9 map: drag a scene onto another to connect, already-connected notice, un
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
+test("map: dragging a scene right after Undo keeps every arrow drawn", async ({ page }) => {
+  await openDemo(page);
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  await mapSettled(page);
+  const edges = page.locator(".react-flow__edge");
+  const total = await edges.count();
+  expect(total).toBeGreaterThan(0);
+  const drag = async (id: string, dy: number) => {
+    const box = await page.getByTestId(`scene-node-${id}`).boundingBox();
+    if (!box) throw new Error(`${id} not visible`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 8 });
+    await page.mouse.up();
+  };
+  const positionOf = (id: string) =>
+    page.evaluate((scene) => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.project.scenes[scene].graph_pos;
+    }, id);
+
+  const start = await positionOf("hallway");
+  await drag("hallway", 150);
+  await expect.poll(() => positionOf("hallway")).not.toEqual(start);
+  await mapSettled(page);
+
+  // Record every DOM change from here on: no card may be hidden for re-measuring and no arrow
+  // may be removed, not even for one frame. That gap is what used to lose the arrows.
+  await page.evaluate(() => {
+    const seen = { hidden: 0, removed: 0 };
+    (window as unknown as { __mapGaps: typeof seen }).__mapGaps = seen;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const target = record.target as HTMLElement;
+        if (record.type === "attributes" && target.matches(".react-flow__node") && target.style.visibility === "hidden") seen.hidden += 1;
+        for (const node of record.removedNodes) {
+          if (node instanceof Element && (node.matches(".react-flow__edge") || node.querySelector(".react-flow__edge"))) seen.removed += 1;
+        }
+      }
+    }).observe(document.querySelector(".react-flow")!, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+  });
+
+  // No wait between Undo and the press: this is the race.
+  const rooftop = await positionOf("rooftop");
+  await page.evaluate(() =>
+    (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().undo(),
+  );
+  await drag("rooftop", 150);
+  await expect.poll(() => positionOf("rooftop")).not.toEqual(rooftop);
+  expect(await positionOf("hallway")).toEqual(start);
+  await mapSettled(page);
+  await expect(edges).toHaveCount(total);
+  expect(await page.evaluate(() => (window as unknown as { __mapGaps: unknown }).__mapGaps)).toEqual({ hidden: 0, removed: 0 });
+});
+
+test("map: a card dropped on a scene that cannot be connected goes back to its place", async ({ page }) => {
+  await openDemo(page);
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  const project = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return JSON.stringify(store.getState().snapshot.project);
+    });
+  const dropOn = async (from: string, to: string) => {
+    const a = await page.getByTestId(`scene-node-${from}`).boundingBox();
+    const b = await page.getByTestId(`scene-node-${to}`).boundingBox();
+    if (!a || !b) throw new Error("map nodes not visible");
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+    await page.mouse.up();
+  };
+  await mapSettled(page);
+  const before = await project();
+  const rooftop = page.getByTestId("scene-node-rooftop");
+  const home = await rooftop.boundingBox();
+
+  // Already connected.
+  await dropOn("rooftop", "hallway");
+  await expect(page.getByTestId("map-connect-notice")).toContainText("Already connected");
+  await expect.poll(() => rooftop.boundingBox()).toEqual(home);
+  expect(await project()).toBe(before);
+
+  // A branch exit cannot be connected by dragging.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((current: any) => ({
+      ...current,
+      scenes: {
+        ...current.scenes,
+        hallway: { ...current.scenes.hallway, exit: { type: "branch", cases: [], default: "talk" } },
+      },
+    }));
+  });
+  await mapSettled(page);
+  const branched = await project();
+  const hallway = page.getByTestId("scene-node-hallway");
+  const hallwayHome = await hallway.boundingBox();
+  await dropOn("hallway", "rooftop");
+  await expect(page.getByTestId("map-connect-notice")).toContainText("Hallway");
+  await expect.poll(() => hallway.boundingBox()).toEqual(hallwayHome);
+  expect(await project()).toBe(branched);
+});
+
 test("R9 map: Russian controls and edge labels are translated; minimap readable", async ({ page }) => {
   await openDemo(page, "ru");
   await page.locator(".rail").getByRole("button", { name: "Карта", exact: true }).click();
