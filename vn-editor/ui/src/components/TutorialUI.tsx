@@ -82,6 +82,8 @@ export function TutorialPanel() {
   const open = useEditor((state) => state.tutorialPanelOpen);
   const setOpen = useEditor((state) => state.setTutorialPanelOpen);
   const setConfirm = useEditor((state) => state.setTutorialResetConfirm);
+  const doneIds = info?.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id)) ?? [];
+  const [active, setActive] = useState<TutorialStepId | null>(() => TUTORIAL_STEP_IDS.find((id) => !doneIds.includes(id)) ?? TUTORIAL_STEP_IDS[0]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -93,6 +95,7 @@ export function TutorialPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
   if (!info?.available || !isTutorialProjectPath(path, info)) return null;
+  const doneEarly = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
   if (!open) {
     return (
       <button
@@ -101,7 +104,7 @@ export function TutorialPanel() {
         data-testid="tutorial-expand"
         onClick={() => setOpen(true)}
       >
-        {t("tutorial.expand")}
+        {t("tutorial.title")}, {t("tutorial.of", { done: doneEarly.length, total: TUTORIAL_STEP_IDS.length })}
       </button>
     );
   }
@@ -133,15 +136,22 @@ export function TutorialPanel() {
       <ol className="tutorial-steps">
         {TUTORIAL_STEP_IDS.map((step) => {
           const isDone = done.includes(step);
+          const isActive = active === step;
+          const wholeGame = step === "change_box_colour" || step === "apply_style" || step === "press_play" || step === "export_web";
           return (
-            <li key={step} data-testid={`tutorial-step-${step}`} data-done={isDone ? "1" : "0"}>
-              <button type="button" className="tutorial-step" onClick={() => runStepAction(step)}>
+            <li key={step} data-testid={`tutorial-step-${step}`} data-done={isDone ? "1" : "0"} className={isActive ? "active" : ""}>
+              <button type="button" className="tutorial-step" aria-expanded={isActive} onClick={() => { setActive(step); runStepAction(step); }}>
                 <span className="tutorial-check" aria-hidden="true">{isDone ? "✓" : "○"}</span>
-                <span>
-                  <strong>{stepTitle(step)}</strong>
-                  <span className="muted">{stepHint(step)}</span>
-                </span>
+                <strong>{stepTitle(step)}</strong>
               </button>
+              {isActive && (
+                <div className="tutorial-task-open">
+                  <p className="muted">{stepHint(step)}</p>
+                  <button type="button" className={`small tutorial-show ${wholeGame ? "whole-game" : "this-moment"}`} data-testid={`tutorial-show-${step}`} onClick={() => runStepAction(step)}>
+                    {t("tutorial.showMe")}
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}
