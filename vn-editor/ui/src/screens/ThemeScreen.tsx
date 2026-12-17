@@ -18,15 +18,18 @@ import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, bu
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
 import { AllSettingsPanel, InspectorPanel } from "../v2/SettingsPanels";
-import { defaultOwnerForScreen } from "../theme/inspector";
+import { defaultOwnerForScreen, inspectorFocusKey } from "../theme/inspector";
 import { AddElementPalette } from "../visual/AddElementPalette";
-import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
+import { PREVIEW_SCREENS, screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
 import { editThemePath, setValueAtPath } from "../theme/themeEdit";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
 import { themeTargetPath } from "../theme/issueFields";
 import { settingFor, shownValue, storedValue } from "../theme/settingsCatalog";
+import { elementForThemePath, screenFamiliesForPreview } from "../visual/protocol";
+import { loadVisualElements } from "../visual/registry";
+import type { VisualElementInfo } from "../visual/types";
 
 function isImagePath(path: string): boolean {
   return isImageThemePath(path);
@@ -69,6 +72,13 @@ function fieldsForGroup(fields: string[], group: ThemeGroupId, theme: Record<str
   });
 }
 
+function previewScreenForElement(element: VisualElementInfo, current: PreviewScreenId): PreviewScreenId {
+  const screen = element.screen === "options" ? "settings" : element.screen;
+  if (screen === "menus") return screenFamiliesForPreview(current).includes("menus") ? current : "settings";
+  if (PREVIEW_SCREENS.includes(screen as PreviewScreenId)) return screen as PreviewScreenId;
+  return current;
+}
+
 export function ThemeScreen() {
   const snapshot = useEditor((state) => state.snapshot);
   const path = useEditor((state) => state.path);
@@ -84,6 +94,7 @@ export function ThemeScreen() {
   const screens = snapshot?.screens ?? null;
   const setScreens = useEditor((state) => state.setScreens);
   const visualSelectedId = useEditor((state) => state.visualSelectedId);
+  const setVisualSelectedId = useEditor((state) => state.setVisualSelectedId);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
@@ -91,13 +102,22 @@ export function ThemeScreen() {
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles" | "fields">("design");
   const [showAllSettings, setShowAllSettings] = useState(false);
+  const [allFocusPath, setAllFocusPath] = useState<string | null>(null);
+  const [highlightPath, setHighlightPath] = useState<{ path: string } | null>(null);
+  const allForSelectedRef = useRef<string | null>(null);
   const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
   const selectedOwner = visualSelectedId ?? defaultOwnerForScreen(previewScreen);
   const hasSelection = Boolean(visualSelectedId);
   useEffect(() => {
     if (!visualSelectedId) return;
-    setShowAllSettings(false);
+    if (allForSelectedRef.current === visualSelectedId) {
+      allForSelectedRef.current = null;
+    } else {
+      allForSelectedRef.current = null;
+      setShowAllSettings(false);
+      setAllFocusPath(null);
+    }
     const content = document.querySelector<HTMLElement>(".v2-panel .content");
     content?.scrollTo({ top: 0 });
     const scroller = document.querySelector<HTMLElement>(".v2-inspector-scroll");
@@ -134,51 +154,58 @@ export function ThemeScreen() {
 
   useEffect(() => {
     if (requestedThemeField == null) return;
-    if (workspaceMode !== "fields") {
-      setStylePreviewTheme(null);
-      setWorkspaceMode("fields");
-      return;
-    }
-    const group = groupForPath(requestedThemeField);
-    if (group && !openSections[group]) {
-      setOpenSections((current) => ({ ...current, [group]: true }));
-      return;
-    }
-    const frame = requestAnimationFrame(() => {
-      const root = document.querySelector(".theme-forms");
-      if (root) {
-        const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-theme-path]"));
-        const available = nodes.map((node) => node.dataset.themePath ?? "");
-        const targetPath = themeTargetPath(requestedThemeField, available) ?? requestedThemeField;
-        const target = nodes.find((node) => node.dataset.themePath === targetPath) ?? null;
-        const sub = Array.from(root.querySelectorAll<HTMLElement>("[data-theme-subfield]")).find(
-          (node) => node.dataset.themeSubfield === requestedThemeField,
-        ) ?? null;
-        const focusRoot = sub ?? target;
-        if (focusRoot) {
-          const control = focusRoot.matches("input, select, textarea, button")
-            ? focusRoot
-            : focusRoot.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
-          (control ?? focusRoot).scrollIntoView({ block: "center" });
-          (control ?? focusRoot).focus();
-          target?.classList.add("issue-focus");
-          window.setTimeout(() => target?.classList.remove("issue-focus"), 1600);
-        } else {
-          const group = groupForPath(requestedThemeField);
-          const section = group
-            ? root.querySelector<HTMLElement>(`details[data-theme-group="${group}"]`)
-            : root.querySelector<HTMLElement>(".theme-section");
-          if (section) {
-            section.scrollIntoView({ block: "center" });
-            section.classList.add("issue-focus");
-            window.setTimeout(() => section.classList.remove("issue-focus"), 1600);
+    const field = requestedThemeField;
+    let cancelled = false;
+    void loadVisualElements(snapshot?.theme ?? null, screens)
+      .then((elements) => {
+        if (cancelled) return;
+        const element = elementForThemePath(elements, field, previewScreen);
+        if (element) {
+          setStylePreviewTheme(null);
+          setWorkspaceMode("design");
+          setVisualSelectedId(element.id);
+          setPreviewScreen(previewScreenForElement(element, previewScreen));
+          if (inspectorFocusKey(element.id, field, themeRef.current) || !settingFor(field)) {
+            allForSelectedRef.current = null;
+            setShowAllSettings(false);
+            setAllFocusPath(null);
+            setHighlightPath({ path: field });
+          } else {
+            allForSelectedRef.current = element.id;
+            setHighlightPath(null);
+            setAllFocusPath(field);
+            setShowAllSettings(true);
           }
+        } else {
+          setStylePreviewTheme(null);
+          setWorkspaceMode("design");
+          setVisualSelectedId(null);
+          setHighlightPath(null);
+          allForSelectedRef.current = null;
+          setAllFocusPath(field);
+          setShowAllSettings(true);
         }
-      }
-      clearRequestedThemeField();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [requestedThemeField, workspaceMode, openSections, clearRequestedThemeField]);
+        clearRequestedThemeField();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setWorkspaceMode("design");
+        setHighlightPath(null);
+        allForSelectedRef.current = null;
+        setAllFocusPath(field);
+        setShowAllSettings(true);
+        clearRequestedThemeField();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedThemeField, snapshot?.theme, screens, previewScreen, clearRequestedThemeField]);
+
+  useEffect(() => {
+    if (!highlightPath) return;
+    const timer = window.setTimeout(() => setHighlightPath(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [highlightPath]);
 
   useEffect(() => {
     const next = themeForEditing(useEditor.getState().snapshot?.theme ?? null);
@@ -630,6 +657,8 @@ export function ThemeScreen() {
           gameState={gameState}
           onScreen={setPreviewScreen}
           onGameState={setGameState}
+          hideScreenPicker
+          revealOnClick
         />
       </div></StagePortal>
     </div>
@@ -655,6 +684,7 @@ export function ThemeScreen() {
             gameState={gameState}
             onScreen={setPreviewScreen}
             onGameState={setGameState}
+            hidePickers
           />
         </div></StagePortal>
       </div>
@@ -705,6 +735,7 @@ export function ThemeScreen() {
         </div>
         {showAllSettings ? (
           <AllSettingsPanel
+            key={selectedOwner}
             theme={theme}
             screens={screens}
             assets={assets}
@@ -712,16 +743,21 @@ export function ThemeScreen() {
             owner={selectedOwner}
             onTheme={replaceTheme}
             onScreens={(next) => setScreens(next)}
-            onClose={() => setShowAllSettings(false)}
+            onClose={() => {
+              setShowAllSettings(false);
+              setAllFocusPath(null);
+            }}
             onResetAll={() => {
               const defaults = themeForEditing(null);
               themeRef.current = defaults;
               setTheme(defaults);
               updateTheme(defaults);
             }}
+            focusPath={allFocusPath}
           />
         ) : hasSelection ? (
           <InspectorPanel
+            key={selectedOwner}
             theme={theme}
             screens={screens}
             assets={assets}
@@ -729,7 +765,11 @@ export function ThemeScreen() {
             owner={selectedOwner}
             onTheme={replaceTheme}
             onScreens={(next) => setScreens(next)}
-            onOpenAllSettings={() => setShowAllSettings(true)}
+            onOpenAllSettings={() => {
+              setAllFocusPath(null);
+              setShowAllSettings(true);
+            }}
+            focusPath={highlightPath?.path ?? null}
           />
         ) : (
           <div className="v2-empty-design" data-testid="v2-empty-design">
@@ -737,7 +777,7 @@ export function ThemeScreen() {
             <div className="v2-empty-hint">
               <b>{t("visual.editMode")}</b>
               <p className="muted">{t("visual.editModeTitle")}</p>
-              <button type="button" className="small" data-testid="open-all-settings" onClick={() => setShowAllSettings(true)}>
+              <button type="button" className="small" data-testid="open-all-settings" onClick={() => { setAllFocusPath(null); setShowAllSettings(true); }}>
                 {t("visual.allSettings")}
               </button>
               <button type="button" className="small" data-testid="open-legacy-fields" onClick={() => setWorkspaceMode("fields")}>

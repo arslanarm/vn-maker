@@ -62,28 +62,32 @@ fn line_width(
     glyphs: &[StyledGlyph],
     base_size: f32,
     scale: f64,
+    letter_spacing: f32,
     measure: &mut impl FnMut(char, &StyledGlyph, f32) -> f32,
 ) -> f32 {
-    glyphs
-        .iter()
-        .map(|g| {
-            let size_px = base_size * (g.size_percent as f32 / 100.0) * scale as f32;
-            measure(g.ch, g, size_px)
-        })
-        .sum()
+    let mut width = 0.0f32;
+    for (index, glyph) in glyphs.iter().enumerate() {
+        let size_px = base_size * (glyph.size_percent as f32 / 100.0) * scale as f32;
+        width += measure(glyph.ch, glyph, size_px);
+        if index + 1 < glyphs.len() {
+            width += letter_spacing;
+        }
+    }
+    width
 }
 
 fn push_line(
     lines: &mut Vec<LaidLine>,
     base_size: f32,
     scale: f64,
+    letter_spacing: f32,
     measure: &mut impl FnMut(char, &StyledGlyph, f32) -> f32,
     glyphs: Vec<StyledGlyph>,
 ) {
     if glyphs.is_empty() {
         return;
     }
-    let w = line_width(&glyphs, base_size, scale, measure);
+    let w = line_width(&glyphs, base_size, scale, letter_spacing, measure);
     lines.push(LaidLine { glyphs, width: w });
 }
 
@@ -94,6 +98,18 @@ pub fn layout(
     text_scale: f64,
     base_size: f32,
     max_width: f32,
+    measure: impl FnMut(char, &StyledGlyph, f32) -> f32,
+) -> LaidRich {
+    layout_with_spacing(text, text_scale, base_size, max_width, 0.0, measure)
+}
+
+/// Like [`layout`], with an extra `letter_spacing` in pixels between glyphs.
+pub fn layout_with_spacing(
+    text: &str,
+    text_scale: f64,
+    base_size: f32,
+    max_width: f32,
+    letter_spacing: f32,
     mut measure: impl FnMut(char, &StyledGlyph, f32) -> f32,
 ) -> LaidRich {
     let parsed: RichText = parse(text);
@@ -112,6 +128,7 @@ pub fn layout(
                 &mut lines,
                 base_size,
                 scale,
+                letter_spacing,
                 &mut measure,
                 std::mem::take(&mut current),
             );
@@ -122,7 +139,13 @@ pub fn layout(
             continue;
         }
         let size_px = base_size * (glyph.size_percent as f32 / 100.0) * scale as f32;
-        let w = measure(glyph.ch, &glyph, size_px);
+        let measured = measure(glyph.ch, &glyph, size_px);
+        let gap = if current.is_empty() {
+            0.0
+        } else {
+            letter_spacing
+        };
+        let mut w = measured + gap;
         if !current.is_empty() && glyph.ch != ' ' && width + w > max_width {
             if let Some(split) = current.iter().rposition(|g| g.ch == ' ') {
                 let mut rest = current.split_off(split + 1);
@@ -133,6 +156,7 @@ pub fn layout(
                     &mut lines,
                     base_size,
                     scale,
+                    letter_spacing,
                     &mut measure,
                     std::mem::take(&mut current),
                 );
@@ -140,16 +164,21 @@ pub fn layout(
                     rest.remove(0);
                 }
                 current = rest;
-                width = line_width(&current, base_size, scale, &mut measure);
+                width = line_width(&current, base_size, scale, letter_spacing, &mut measure);
+                if current.is_empty() {
+                    w = measured;
+                }
             } else {
                 push_line(
                     &mut lines,
                     base_size,
                     scale,
+                    letter_spacing,
                     &mut measure,
                     std::mem::take(&mut current),
                 );
                 width = 0.0;
+                w = measured;
             }
         }
         if glyph.ch == ' ' {
@@ -165,7 +194,14 @@ pub fn layout(
         current.pop();
     }
     if !current.is_empty() || lines.is_empty() {
-        push_line(&mut lines, base_size, scale, &mut measure, current);
+        push_line(
+            &mut lines,
+            base_size,
+            scale,
+            letter_spacing,
+            &mut measure,
+            current,
+        );
     }
     LaidRich {
         lines,
@@ -948,5 +984,28 @@ mod tests {
         assert_eq!(paged.starts[paged.page], 268);
         assert_eq!(paged.revealed, 450);
         assert!(paged.revealed >= paged.starts[paged.page]);
+    }
+    #[test]
+    fn letter_spacing_adds_gaps_between_glyphs_and_affects_wrap() {
+        let measure = |ch: char, _: &StyledGlyph, px: f32| if ch == ' ' { px * 0.5 } else { px };
+        let plain = layout("ab cd", 1.0, 10.0, 1000.0, measure);
+        let spaced = layout_with_spacing("ab cd", 1.0, 10.0, 1000.0, 5.0, measure);
+        assert_eq!(plain.lines.len(), 1);
+        assert_eq!(spaced.lines.len(), 1);
+        // 5 glyphs: plain 4*(10)+space 5 = 45; spaced adds 4 gaps of 5 = 65.
+        assert!(
+            (plain.lines[0].width - 45.0).abs() < 0.001,
+            "{}",
+            plain.lines[0].width
+        );
+        assert!(
+            (spaced.lines[0].width - 65.0).abs() < 0.001,
+            "{}",
+            spaced.lines[0].width
+        );
+        // At width 50 plain still fits on one line, spaced wraps into two.
+        let wrapped =
+            layout_with_spacing("ab cd", 1.0, 10.0, 50.0, 5.0, |c, g, px| measure(c, g, px));
+        assert!(wrapped.lines.len() > 1);
     }
 }

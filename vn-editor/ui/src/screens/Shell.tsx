@@ -44,6 +44,7 @@ function screenThumb(screen: PreviewScreenId) {
 export function Shell() {
   useI18n();
   const { locale } = useI18n();
+  const noticeKey = useEditor((state) => state.noticeKey);
   const screenPrefix = locale === "ru" ? "Экран предпросмотра" : "Preview screen";
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const [stripMode, setStripMode] = useState<StripMode>("moments");
@@ -131,7 +132,7 @@ export function Shell() {
       // Only clear the informational notice itself; never touch error banners
       // that may have appeared while it was showing.
       if (useEditor.getState().notice === value) {
-        useEditor.setState({ notice: null, noticeAutoDismiss: false });
+        useEditor.setState({ notice: null, noticeKey: null, noticeAutoDismiss: false });
       }
     }, 4000);
     return () => window.clearTimeout(timer);
@@ -356,7 +357,7 @@ export function Shell() {
           )}
           {notice && (
             <div className="notice" role="status">
-              {notice}{" "}
+              {noticeKey ? t(noticeKey) : notice}{" "}
               <button onClick={clearNotices}>{t("common.dismiss")}</button>
             </div>
           )}
@@ -398,6 +399,7 @@ export function Shell() {
                       gameState={fallbackState}
                       onScreen={setFallbackScreen}
                       onGameState={setFallbackState}
+                      hideScreenPicker
                     />
                   )}
                 </div>

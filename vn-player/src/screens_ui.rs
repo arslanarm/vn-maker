@@ -790,20 +790,23 @@ fn volume_at_x(x: f32, track: Area) -> f32 {
     quantize_volume((x - track.x) / track.w)
 }
 
+/// Draw a slider from ready track/fill/knob geometry. Shared by the Music tab
+/// volume slider and the Settings sliders so their art selection cannot drift.
+/// `state_art` gates only the filled-part picture and the hover/drag knob
+/// pictures; the track and usual knob pictures are always drawn.
 #[allow(clippy::too_many_arguments)]
-fn draw_slider_style(
-    area: Area,
+pub(crate) fn draw_slider_parts(
+    track: Area,
+    fill: Area,
+    knob: Area,
     style: &SliderStyle,
-    fraction: f32,
+    state_art: bool,
     active: bool,
     focused: bool,
     layout: &UiLayout,
     bundle: &Bundle,
     textures: &mut Textures,
 ) {
-    let track = slider_track_in(area, style, layout);
-    let fill = slider_fill_in(track, fraction);
-    let knob = slider_knob_in(track, style, fraction, layout);
     if let Some(texture) = style
         .track_image
         .as_deref()
@@ -826,9 +829,7 @@ fn draw_slider_style(
         );
     }
     if fill.w > 0.0 {
-        if let Some(texture) = style
-            .fill_image
-            .as_deref()
+        if let Some(texture) = crate::ui_blocks::slider_fill_image(style, state_art)
             .and_then(|image| textures.get(bundle, image))
         {
             draw_texture_ex(
@@ -851,20 +852,7 @@ fn draw_slider_style(
             );
         }
     }
-    let knob_image = if active {
-        style
-            .knob_active_image
-            .as_deref()
-            .or(style.knob_hover_image.as_deref())
-            .or(style.knob_image.as_deref())
-    } else if focused {
-        style
-            .knob_hover_image
-            .as_deref()
-            .or(style.knob_image.as_deref())
-    } else {
-        style.knob_image.as_deref()
-    };
+    let knob_image = crate::ui_blocks::slider_knob_image(style, state_art, active, focused);
     if let Some(texture) = knob_image.and_then(|image| textures.get(bundle, image)) {
         draw_texture_ex(
             &texture,
@@ -884,6 +872,25 @@ fn draw_slider_style(
             theme_color(&style.knob_color),
         );
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_slider_style(
+    area: Area,
+    style: &SliderStyle,
+    fraction: f32,
+    active: bool,
+    focused: bool,
+    layout: &UiLayout,
+    bundle: &Bundle,
+    textures: &mut Textures,
+) {
+    let track = slider_track_in(area, style, layout);
+    let fill = slider_fill_in(track, fraction);
+    let knob = slider_knob_in(track, style, fraction, layout);
+    draw_slider_parts(
+        track, fill, knob, style, true, active, focused, layout, bundle, textures,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1729,16 +1736,40 @@ fn draw_achievement_card(
         };
         let w = texture.width() * fit;
         let h = texture.height() * fit;
-        draw_texture_ex(
-            &texture,
-            parts.thumb.x + (parts.thumb.w - w) * 0.5,
-            parts.thumb.y + (parts.thumb.h - h) * 0.5,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(w, h)),
-                ..Default::default()
-            },
-        );
+        if style.thumb.frame_image.is_some() && style.thumb.fit == vn_core::theme::ThumbFit::Cover {
+            // A framed achievement clips the icon to the thumbnail like a
+            // save-card thumbnail. Without a frame the old unclipped drawing
+            // stays so migrated projects look unchanged.
+            let source = crate::ui_blocks::cover_crop_source(
+                texture.width(),
+                texture.height(),
+                parts.thumb.w,
+                parts.thumb.h,
+            )
+            .map(|(x, y, w, h)| Rect::new(x, y, w, h));
+            draw_texture_ex(
+                &texture,
+                parts.thumb.x,
+                parts.thumb.y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(parts.thumb.w, parts.thumb.h)),
+                    source,
+                    ..Default::default()
+                },
+            );
+        } else {
+            draw_texture_ex(
+                &texture,
+                parts.thumb.x + (parts.thumb.w - w) * 0.5,
+                parts.thumb.y + (parts.thumb.h - h) * 0.5,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(w, h)),
+                    ..Default::default()
+                },
+            );
+        }
     } else {
         let dim: f64 = match view {
             AchievementCardView::Unlocked { .. } => 1.0,
@@ -1779,6 +1810,18 @@ fn draw_achievement_card(
                 ..Default::default()
             },
         );
+    }
+    if let Some(frame) = style.thumb.frame_image.as_deref() {
+        if let Some(frame_texture) = textures.get(bundle, frame) {
+            let slice = style.thumb.frame_slice.clone().unwrap_or_default();
+            draw_nine_slice(
+                &frame_texture,
+                parts.thumb,
+                &slice,
+                layout.font_scale,
+                WHITE,
+            );
+        }
     }
     let title_font = style_font(fonts, style.title_style.font, FontRole::Ui);
     let title_size = layout.font_size(style.title_style.size);

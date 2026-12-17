@@ -3,7 +3,7 @@
 //! See `spec/theme` for the contract. The theme never changes story behaviour:
 //! saves and the story state machine are untouched. Every field is optional and
 //! layered over built-in defaults; canonical output omits fields equal to their
-//! default, so an all-default theme is exactly `{"theme_version":3}\n`.
+//! default, so an all-default theme is exactly `{"theme_version":4}\n`.
 
 use std::collections::BTreeSet;
 
@@ -14,8 +14,8 @@ use crate::error::{FormatError, Result};
 use crate::issues::{default_target, FixTarget};
 use crate::validate::{AssetIndex, Issue, IssueKind, Severity};
 
-/// Current theme format version. v1/v2 themes are read and saved as v3.
-pub const THEME_VERSION: u32 = 3;
+/// Current theme format version. Older themes are migrated and saved as v4.
+pub const THEME_VERSION: u32 = 4;
 /// File name inside the project folder and bundle.
 pub const THEME_FILE: &str = "theme.json";
 
@@ -101,6 +101,42 @@ impl Theme {
         })
     }
 
+    /// True when any caption style uses typography that needs the
+    /// `caption_styling_version` template gate (outline, shadow, align,
+    /// letter spacing or line spacing; frame rendering is older).
+    pub fn has_caption_styling(&self) -> bool {
+        self.captions.styles.values().any(|style| {
+            style.letter_spacing != 0.0
+                || style.line_spacing != 0.0
+                || style.align != Align::Center
+                || style.outline.is_some()
+                || style.shadow.is_some()
+        })
+    }
+
+    /// True when the theme uses newly wired drawn details that need the
+    /// `drawn_details_version` template gate: achievement thumbnail frames,
+    /// switch knob pictures, or the Settings slider fill/hover/drag art when
+    /// `menus.slider.settings_art` is on.
+    pub fn has_drawn_details(&self) -> bool {
+        let thumb = &self.extras.achievements.card.thumb;
+        if thumb.frame_image.is_some() {
+            return true;
+        }
+        let checkbox = &self.menus.checkbox;
+        if checkbox.knob_on_image.is_some()
+            || checkbox.knob_off_image.is_some()
+            || checkbox.knob_hover_image.is_some()
+        {
+            return true;
+        }
+        let slider = &self.menus.slider;
+        slider.settings_art
+            && (slider.fill_image.is_some()
+                || slider.knob_hover_image.is_some()
+                || slider.knob_active_image.is_some())
+    }
+
     /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {
@@ -159,9 +195,38 @@ struct CanonicalTheme {
     rest: Map<String, Value>,
 }
 
+fn remove_key_at(value: &mut Value, path: &[&str]) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    if rest.is_empty() {
+        object.remove(*first);
+    } else if let Some(child) = object.get_mut(*first) {
+        remove_key_at(child, rest);
+    }
+}
+
+fn non_empty_string_at(value: &Value, path: &[&str]) -> bool {
+    let mut current = value;
+    for key in path {
+        let Some(next) = current.get(*key) else {
+            return false;
+        };
+        current = next;
+    }
+    current.as_str().is_some_and(|text| !text.is_empty())
+}
+
 /// Migration hook: older themes gain `theme_version` and default new fields.
 /// v2 → v3: legacy `transitions.scene_fade_ms > 0` becomes the `scene` and
 /// `background` fade transitions (phase `in`, linear, legacy colour).
+/// v3 → v4: drop the 26 dead fields, reset values of fields that were never
+/// visible (captions typography, achievement frame, switch knobs, and the
+/// follow-up hotspot/credits fields), and add the Settings slider-art opt-out
+/// for themes that already used slider art on the Music tab.
 pub fn migrate(mut value: Value, from: u32) -> Result<Value> {
     if from > THEME_VERSION {
         return Err(FormatError::UnsupportedVersion {
@@ -192,6 +257,97 @@ pub fn migrate(mut value: Value, from: u32) -> Result<Value> {
                     });
                     transitions.insert("scene".into(), fade.clone());
                     transitions.insert("background".into(), fade);
+                }
+            }
+        }
+        if from < 4 {
+            // Remove dead fields dropped from the format.
+            if let Some(arrows) = map
+                .get_mut("hotspots")
+                .and_then(|h| h.get_mut("nav_arrows"))
+                .and_then(Value::as_object_mut)
+            {
+                for arrow in arrows.values_mut() {
+                    if let Some(arrow) = arrow.as_object_mut() {
+                        arrow.remove("hover_style");
+                    }
+                }
+            }
+            remove_key_at(&mut value, &["extras", "tabs", "items"]);
+            remove_key_at(&mut value, &["help", "tabs", "items"]);
+            remove_key_at(&mut value, &["save_slots", "grid", "align"]);
+            remove_key_at(&mut value, &["extras", "achievements", "grid", "align"]);
+
+            // Reset fields wired up now (and in the follow-up hotspot/credits
+            // task): they never had any visible effect before.
+            if let Some(styles) = value
+                .get_mut("captions")
+                .and_then(|c| c.get_mut("styles"))
+                .and_then(Value::as_object_mut)
+            {
+                for style in styles.values_mut() {
+                    if let Some(style) = style.as_object_mut() {
+                        for key in [
+                            "letter_spacing",
+                            "line_spacing",
+                            "align",
+                            "outline",
+                            "shadow",
+                        ] {
+                            style.remove(key);
+                        }
+                    }
+                }
+            }
+            remove_key_at(
+                &mut value,
+                &["extras", "achievements", "card", "thumb", "frame_image"],
+            );
+            remove_key_at(
+                &mut value,
+                &["extras", "achievements", "card", "thumb", "frame_slice"],
+            );
+            for key in ["knob_on_image", "knob_off_image", "knob_hover_image"] {
+                remove_key_at(&mut value, &["menus", "checkbox", key]);
+            }
+            remove_key_at(&mut value, &["hotspots", "tooltip", "style", "font"]);
+            remove_key_at(
+                &mut value,
+                &["hotspots", "tooltip", "style", "line_spacing"],
+            );
+            remove_key_at(&mut value, &["hotspots", "tooltip", "max_width"]);
+            remove_key_at(&mut value, &["hotspots", "progress", "background"]);
+            remove_key_at(&mut value, &["hotspots", "progress", "opacity"]);
+            remove_key_at(&mut value, &["hotspots", "progress", "style", "font"]);
+            remove_key_at(&mut value, &["hotspots", "outline", "opacity"]);
+            remove_key_at(
+                &mut value,
+                &["extras", "credits", "heading_style", "line_spacing"],
+            );
+            remove_key_at(
+                &mut value,
+                &["extras", "credits", "body_style", "line_spacing"],
+            );
+
+            // Slider art (fill + hover/drag knob) already worked on the Music
+            // tab. Keep the pictures and write the opt-out so old projects keep
+            // their plain Settings sliders.
+            let slider_has_art = ["fill_image", "knob_hover_image", "knob_active_image"]
+                .iter()
+                .any(|key| non_empty_string_at(&value, &["menus", "slider", key]));
+            if slider_has_art {
+                if let Some(map) = value.as_object_mut() {
+                    let menus = map
+                        .entry("menus".to_string())
+                        .or_insert_with(|| Value::Object(Map::new()));
+                    if let Some(menus) = menus.as_object_mut() {
+                        let slider = menus
+                            .entry("slider".to_string())
+                            .or_insert_with(|| Value::Object(Map::new()));
+                        if let Some(slider) = slider.as_object_mut() {
+                            slider.insert("settings_art".into(), Value::Bool(false));
+                        }
+                    }
                 }
             }
         }
@@ -1294,6 +1450,60 @@ impl Default for SliderStyle {
     }
 }
 
+/// Slider style for the menu volume slider: the shared [`SliderStyle`] plus
+/// the `settings_art` opt-out for the Settings screen's filled part and
+/// hover/drag knob pictures. Kept out of `SliderStyle` so the jukebox progress
+/// bar does not grow a menu-only field.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MenuSliderStyle {
+    #[serde(flatten)]
+    pub base: SliderStyle,
+    pub settings_art: bool,
+}
+
+impl<'de> Deserialize<'de> for MenuSliderStyle {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error as _;
+        let value = Value::deserialize(deserializer)?;
+        let Value::Object(mut object) = value else {
+            return Err(D::Error::custom("menus.slider must be an object"));
+        };
+        let settings_art = match object.remove("settings_art") {
+            Some(value) => serde_json::from_value(value).map_err(D::Error::custom)?,
+            None => true,
+        };
+        let base: SliderStyle =
+            serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)?;
+        Ok(MenuSliderStyle { base, settings_art })
+    }
+}
+
+impl Default for MenuSliderStyle {
+    fn default() -> Self {
+        MenuSliderStyle {
+            base: SliderStyle::default(),
+            settings_art: true,
+        }
+    }
+}
+
+impl std::ops::Deref for MenuSliderStyle {
+    type Target = SliderStyle;
+
+    fn deref(&self) -> &SliderStyle {
+        &self.base
+    }
+}
+
+impl std::ops::DerefMut for MenuSliderStyle {
+    fn deref_mut(&mut self) -> &mut SliderStyle {
+        &mut self.base
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CheckboxStyle {
@@ -1340,7 +1550,7 @@ pub struct Menus {
     pub heading: TextStyle,
     pub hint: TextStyle,
     pub button: ButtonStyle,
-    pub slider: SliderStyle,
+    pub slider: MenuSliderStyle,
     pub checkbox: CheckboxStyle,
     pub chrome: Chrome,
 }
@@ -1354,7 +1564,7 @@ impl Default for Menus {
             heading: text_style(FontRole::Ui, "#ffffff", 34.0),
             hint: text_style(FontRole::Ui, "#96aad2", 18.0),
             button: standard_button("#465a82", FontRole::Ui, 24.0),
-            slider: SliderStyle::default(),
+            slider: MenuSliderStyle::default(),
             checkbox: CheckboxStyle::default(),
             chrome: Chrome::default(),
         }
@@ -1992,7 +2202,49 @@ pub struct TabBarSpec {
     pub gap: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<Point>,
+}
+
+/// Options-screen tab bar: the shared look plus its configurable tabs.
+/// Extras/Help tabs come from content, so their [`TabBarSpec`] has no `items`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct OptionsTabBarSpec {
+    #[serde(flatten)]
+    pub base: TabBarSpec,
     pub items: Vec<TabItem>,
+}
+
+impl<'de> Deserialize<'de> for OptionsTabBarSpec {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error as _;
+        let value = Value::deserialize(deserializer)?;
+        let Value::Object(mut object) = value else {
+            return Err(D::Error::custom("options.tabs must be an object"));
+        };
+        let items = match object.remove("items") {
+            Some(value) => serde_json::from_value(value).map_err(D::Error::custom)?,
+            None => Vec::new(),
+        };
+        let base: TabBarSpec =
+            serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)?;
+        Ok(OptionsTabBarSpec { base, items })
+    }
+}
+
+impl std::ops::Deref for OptionsTabBarSpec {
+    type Target = TabBarSpec;
+
+    fn deref(&self) -> &TabBarSpec {
+        &self.base
+    }
+}
+
+impl std::ops::DerefMut for OptionsTabBarSpec {
+    fn deref_mut(&mut self) -> &mut TabBarSpec {
+        &mut self.base
+    }
 }
 
 impl Default for TabBarSpec {
@@ -2005,7 +2257,6 @@ impl Default for TabBarSpec {
             },
             gap: 12.0,
             position: None,
-            items: Vec::new(),
         }
     }
 }
@@ -2042,14 +2293,14 @@ pub const BUILTIN_OPTION_SETTINGS: [&str; 14] = [
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OptionsLayout {
-    pub tabs: TabBarSpec,
+    pub tabs: OptionsTabBarSpec,
     pub groups: Vec<OptionGroup>,
 }
 
 impl Default for OptionsLayout {
     fn default() -> Self {
         OptionsLayout {
-            tabs: TabBarSpec {
+            tabs: OptionsTabBarSpec {
                 items: vec![
                     TabItem {
                         id: "toggle".into(),
@@ -2064,7 +2315,7 @@ impl Default for OptionsLayout {
                         label_key: "options.tab.volume".into(),
                     },
                 ],
-                ..TabBarSpec::default()
+                ..OptionsTabBarSpec::default()
             },
             groups: Vec::new(),
         }
@@ -2118,7 +2369,6 @@ pub struct GridSpec {
     pub rows: u32,
     pub gap_x: f64,
     pub gap_y: f64,
-    pub align: Align,
 }
 
 impl Default for GridSpec {
@@ -2128,7 +2378,6 @@ impl Default for GridSpec {
             rows: 3,
             gap_x: 12.0,
             gap_y: 12.0,
-            align: Align::Center,
         }
     }
 }
@@ -2404,8 +2653,6 @@ pub struct HotspotNavArrow {
     pub size: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hover_image: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hover_style: Option<HotspotHighlight>,
     pub opacity: f64,
     pub visible: String,
 }
@@ -2417,7 +2664,6 @@ impl Default for HotspotNavArrow {
             position: Point { x: 0.04, y: 0.5 },
             size: 56.0,
             hover_image: None,
-            hover_style: None,
             opacity: 1.0,
             visible: "auto".into(),
         }
@@ -3021,7 +3267,7 @@ pub struct ThemeFieldPaths {
 }
 
 pub(crate) const PROBE_THEME_JSON: &str = r##"{
-  "theme_version": 3,
+  "theme_version": 4,
   "screen": { "icon": "assets/probe.png" },
   "dialogue": {
     "box": { "image": "assets/probe.png", "positioning": {"anchor":"center","offset":{"x":0,"y":0}} },
@@ -4593,9 +4839,6 @@ impl<'a> Validator<'a> {
                 self.number(&format!("{f}.size"), a.size, 16.0, 400.0);
                 self.asset(&format!("{f}.hover_image"), a.hover_image.as_deref());
                 self.unit(&format!("{f}.opacity"), a.opacity);
-                if let Some(style) = &a.hover_style {
-                    self.highlight(&format!("{f}.hover_style"), style);
-                }
                 if a.visible != "auto" {
                     self.theme_error(
                         &format!("{f}.visible"),
@@ -4902,7 +5145,7 @@ mod tests {
     fn default_theme_is_just_the_version() {
         assert_eq!(
             Theme::default().to_json().unwrap(),
-            "{\"theme_version\": 3}\n"
+            "{\"theme_version\": 4}\n"
         );
     }
 
@@ -4991,7 +5234,7 @@ mod tests {
         }"##;
         let theme = Theme::from_json(input).unwrap();
         let json = theme.to_json().unwrap();
-        assert!(json.starts_with("{\n  \"theme_version\": 3,"), "{json}");
+        assert!(json.starts_with("{\n  \"theme_version\": 4,"), "{json}");
         assert!(json.contains("\"opacity\": 0.9"), "{json}");
         assert!(json.contains("\"x\": 0.3"), "{json}");
         assert!(json.contains("\"width\": 0.7"), "{json}");
@@ -5009,13 +5252,13 @@ mod tests {
     fn v0_theme_is_migrated() {
         let theme =
             Theme::from_json(r#"{"theme_version":0,"screen":{"base_width":1920}}"#).unwrap();
-        assert_eq!(theme.theme_version, 3);
-        // v1 themes still load and are saved as v2.
+        assert_eq!(theme.theme_version, 4);
+        // v1 themes still load and are saved as the current version.
         let old = Theme::from_json(r#"{"theme_version":1,"screen":{"base_width":1600}}"#).unwrap();
         assert_eq!(old.screen.base_width, 1600);
-        assert_eq!(old.theme_version, 3);
+        assert_eq!(old.theme_version, 4);
         let text = old.to_json().unwrap();
-        assert!(text.starts_with("{\n  \"theme_version\": 3,"), "{text}");
+        assert!(text.starts_with("{\n  \"theme_version\": 4,"), "{text}");
         assert_eq!(theme.screen.base_width, 1920);
     }
     #[test]
@@ -5024,7 +5267,7 @@ mod tests {
             r##"{"theme_version":2,"transitions":{"scene_fade_ms":500,"color":"#112233"}}"##,
         )
         .unwrap();
-        assert_eq!(theme.theme_version, 3);
+        assert_eq!(theme.theme_version, 4);
         for t in [&theme.transitions.scene, &theme.transitions.background] {
             assert_eq!(t.kind, TransitionKind::Fade);
             assert_eq!(t.duration_ms, 500.0);
@@ -5099,7 +5342,7 @@ mod tests {
         let assets = AssetIndex::from_paths(std::iter::empty::<&str>());
         let mut theme = Theme {
             options: Some(OptionsLayout {
-                tabs: TabBarSpec {
+                tabs: OptionsTabBarSpec {
                     items: vec![
                         TabItem {
                             id: "one".into(),
@@ -5114,7 +5357,7 @@ mod tests {
                             label_key: "x".into(),
                         },
                     ],
-                    ..TabBarSpec::default()
+                    ..OptionsTabBarSpec::default()
                 },
                 groups: vec![OptionGroup {
                     id: "g".into(),
@@ -5161,12 +5404,12 @@ mod tests {
         ]);
         let mut theme = Theme {
             options: Some(OptionsLayout {
-                tabs: TabBarSpec {
+                tabs: OptionsTabBarSpec {
                     items: vec![TabItem {
                         id: "toggle".into(),
                         label_key: "x".into(),
                     }],
-                    ..TabBarSpec::default()
+                    ..OptionsTabBarSpec::default()
                 },
                 groups: vec![OptionGroup {
                     id: "all".into(),
@@ -5237,13 +5480,13 @@ mod tests {
                 "{input_rel}: update expected transitions"
             );
             let theme = Theme::from_json(&input).unwrap();
-            assert_eq!(theme.theme_version, 3, "{input_rel}");
+            assert_eq!(theme.theme_version, 4, "{input_rel}");
             let out = theme.to_json().unwrap();
             let v2 = std::fs::read_to_string(root.join("tests").join(canonical_v2)).unwrap();
-            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 3", 1);
+            let expected = v2.replacen("\"theme_version\": 2", "\"theme_version\": 4", 1);
             assert_eq!(
                 out, expected,
-                "{input_rel}: canonical v3 must equal canonical v2 apart from version"
+                "{input_rel}: canonical v4 must equal canonical v2 apart from version"
             );
         }
     }
@@ -5481,12 +5724,12 @@ mod tests {
         // options: unknown tab error and missing built-in id warning.
         let mut t = base.clone();
         t.options = Some(OptionsLayout {
-            tabs: TabBarSpec {
+            tabs: OptionsTabBarSpec {
                 items: vec![TabItem {
                     id: "one".into(),
                     label_key: "x".into(),
                 }],
-                ..TabBarSpec::default()
+                ..OptionsTabBarSpec::default()
             },
             groups: vec![OptionGroup {
                 id: "g".into(),
@@ -5606,10 +5849,7 @@ mod tests {
             ("down", &mut theme.hotspots.nav_arrows.down),
         ] {
             *arrow = Some(HotspotNavArrow {
-                hover_style: Some(HotspotHighlight {
-                    opacity: 1.5,
-                    ..Default::default()
-                }),
+                opacity: 1.5,
                 ..Default::default()
             });
             let _ = side;
@@ -5640,7 +5880,7 @@ mod tests {
             "1.5"
         );
         for side in ["left", "right", "up", "down"] {
-            let field = format!("hotspots.nav_arrows.{side}.hover_style.opacity");
+            let field = format!("hotspots.nav_arrows.{side}.opacity");
             let issue = find(&field, "range");
             assert_eq!(issue.code(), "theme_value.range");
             assert_eq!(issue.params.get("min").unwrap(), "0");

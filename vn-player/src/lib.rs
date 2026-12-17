@@ -10,8 +10,10 @@
 
 mod supported_versions;
 pub use supported_versions::{
-    SUPPORTED_ACHIEVEMENTS_VERSION, SUPPORTED_ANIMATIONS_VERSION, SUPPORTED_HOTSPOTS_VERSION,
-    SUPPORTED_PLACEMENT_VERSION, SUPPORTED_PLAYER_FONTS_VERSION, SUPPORTED_SCREENS_VERSION,
+    SUPPORTED_ACHIEVEMENTS_VERSION, SUPPORTED_ANIMATIONS_VERSION,
+    SUPPORTED_CAPTION_STYLING_VERSION, SUPPORTED_CHARACTER_PLACEMENT_VERSION,
+    SUPPORTED_DRAWN_DETAILS_VERSION, SUPPORTED_HOTSPOTS_VERSION, SUPPORTED_PLACEMENT_VERSION,
+    SUPPORTED_PLAYER_FONTS_VERSION, SUPPORTED_SCREENS_VERSION,
 };
 
 /// Plain text for the interim player before rich-text layout lands (#hpptk6y2):
@@ -61,6 +63,8 @@ pub mod layout;
 #[cfg(feature = "runtime")]
 mod nineslice;
 
+#[cfg(feature = "runtime")]
+mod premult;
 #[cfg(feature = "runtime")]
 pub mod runtime;
 #[cfg(feature = "runtime")]

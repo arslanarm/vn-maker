@@ -67,13 +67,11 @@ const FORBIDDEN_PATHS: [&str; 4] = [
 
 /// Structural lists (which buttons/options/tabs exist) belong to the project
 /// or to the Add-element palette, not to style patches.
-const FORBIDDEN_PREFIXES: [&str; 6] = [
+const FORBIDDEN_PREFIXES: [&str; 4] = [
     "title.buttons",
     "quick_bar.buttons",
     "options.groups",
     "options.tabs.items",
-    "help.tabs.items",
-    "extras.tabs.items",
 ];
 
 const CONTENT_KEYS: [&str; 6] = [
@@ -991,14 +989,6 @@ mod tests {
             label_key: "options.tab.text".into(),
         });
         theme.options = Some(options);
-        theme.help.tabs.items.push(TabItem {
-            id: "help_extra".into(),
-            label_key: "help.tab.extra".into(),
-        });
-        theme.extras.tabs.items.push(TabItem {
-            id: "extras_extra".into(),
-            label_key: "extras.tab.extra".into(),
-        });
         theme.dialogue.r#box.color = "#123456".into();
         theme.toasts.background = "#112233".into();
         theme.inserts.styles.get_mut("default").unwrap().background = Some("#445566".into());
@@ -1013,8 +1003,6 @@ mod tests {
             "\"buttons\"",
             "\"groups\"",
             "options.tabs.items",
-            "help.tabs.items",
-            "extras.tabs.items",
         ] {
             assert!(
                 !text.contains(forbidden),
@@ -1064,8 +1052,6 @@ mod tests {
             base.quick_bar.buttons.len()
         );
         assert_eq!(applied.theme.options, base.options);
-        assert_eq!(applied.theme.help.tabs.items, base.help.tabs.items);
-        assert_eq!(applied.theme.extras.tabs.items, base.extras.tabs.items);
         assert_eq!(applied.theme.dialogue.r#box.color, "#123456");
         assert_eq!(applied.theme.toasts.background, "#112233");
         assert_eq!(

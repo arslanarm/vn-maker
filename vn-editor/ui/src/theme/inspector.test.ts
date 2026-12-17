@@ -4,7 +4,9 @@ import { initSync, settings_field_schema } from "../wasm/vn_core_wasm.js";
 import { themeForEditing } from "./defaults";
 import { SETTINGS, settingFor } from "./settingsCatalog";
 import {
+  allSettingsForFocus,
   allSettingsForOwner,
+  inspectorFocusKey,
   inspectorRows,
   inspectorSettings,
   materializePath,
@@ -89,6 +91,17 @@ describe("settings inspector", () => {
     expect(changedCap.captions.styles.one.size).toBe(20);
   });
 
+  it("caption inspector shows outline, shadow and alignment among its main rows", () => {
+    const rows = inspectorRows("game.caption.default");
+    expect(rows.length).toBe(12);
+    const keys = rows.map((row) => row.key);
+    expect(keys).toContain("captions.styles.*.align");
+    expect(keys).toContain("captions.styles.*.outline");
+    expect(keys).toContain("captions.styles.*.shadow.color");
+    expect(keys).toContain("captions.styles.*.shadow.offset");
+    expect(keys).toContain("captions.styles.*.shadow.blur");
+  });
+
   it("dialogue box inspector combines box, text and name letters into 5–12 rows", () => {
     const rows = inspectorRows("game.dialogue.box");
     expect(rows.length).toBe(12);
@@ -119,5 +132,18 @@ describe("settings inspector", () => {
         expect(padAnchorFromStored(stored, variants)).toBe(pads[index]);
       }
     }
+  });
+});
+
+describe("theme setting focus routing", () => {
+  it("every theme setting is reachable from All settings focus", () => {
+    const theme = themeForEditing(null) as Theme;
+    for (const setting of SETTINGS.filter((entry) => entry.file === "theme")) {
+      const list = allSettingsForFocus("title.background", setting.path);
+      expect(list.some((entry) => entry.path === setting.path), setting.path).toBe(true);
+    }
+    expect(inspectorFocusKey("title.buttons", "title.button.text.color", theme)).toBe("title.button.text.color");
+    expect(inspectorFocusKey("title.buttons", "title.button.hover.image", theme)).toBeNull();
+    expect(inspectorFocusKey("title.decoration.0", "title.decorations[0]", theme)).not.toBeNull();
   });
 });
