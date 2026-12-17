@@ -348,6 +348,103 @@ export function createExit(
   }
 }
 
+export type ConnectChoiceMode = "replace" | "choose";
+
+export type ConnectScenesResult =
+  | { status: "connected"; project: Project; mode: "goto" | "choice_added" | "choice_created" }
+  | { status: "menu"; project: Project }
+  | { status: "branch"; project: Project }
+  | { status: "exists"; project: Project }
+  | { status: "noop"; project: Project };
+
+/** Connect two scenes by editing the source scene's exit (never by appending
+ * an unconditional jump that would bypass choices). Pure: returns a new
+ * project and the UI records it as one undo step. */
+export function connectScenes(
+  project: Project,
+  from: string,
+  to: string,
+  choiceMode?: ConnectChoiceMode,
+): ConnectScenesResult {
+  const source = project.scenes[from];
+  const target = project.scenes[to];
+  if (!source || !target) return { status: "noop", project };
+  const targetTitle = target.title || to;
+  switch (source.exit.type) {
+    case "end":
+      return {
+        status: "connected",
+        mode: "goto",
+        project: updateScene(project, from, (scene) => ({
+          ...scene,
+          exit: { type: "goto", scene: to },
+        })),
+      };
+    case "choice":
+      if (source.exit.options.some((option) => option.target === to)) {
+        return { status: "exists", project };
+      }
+      return {
+        status: "connected",
+        mode: "choice_added",
+        project: updateScene(project, from, (scene) => ({
+          ...scene,
+          exit: {
+            type: "choice",
+            options: [
+              ...(scene.exit.type === "choice" ? scene.exit.options : []),
+              { text: targetTitle, target: to },
+            ],
+          },
+        })),
+      };
+    case "goto": {
+      const current = source.exit.scene;
+      if (current === to) return { status: "exists", project };
+      if (choiceMode === "replace") {
+        return {
+          status: "connected",
+          mode: "goto",
+          project: updateScene(project, from, (scene) => ({
+            ...scene,
+            exit: { type: "goto", scene: to },
+          })),
+        };
+      }
+      if (choiceMode === "choose") {
+        const currentTitle = project.scenes[current]?.title ?? current;
+        const options = [
+          { text: currentTitle, target: current },
+          ...(current === to ? [] : [{ text: targetTitle, target: to }]),
+        ];
+        return {
+          status: "connected",
+          mode: "choice_created",
+          project: updateScene(project, from, (scene) => ({
+            ...scene,
+            exit: { type: "choice", options },
+          })),
+        };
+      }
+      return { status: "menu", project };
+    }
+    case "branch":
+      return { status: "branch", project };
+  }
+}
+
+/** @deprecated Use connectScenes; retained for callers that only need a jump. */
+export function connectScenesByJump(project: Project, from: string, to: string): Project {
+  const scene = project.scenes[from];
+  if (!scene || !project.scenes[to]) return project;
+  const step = createStep("jump", project, scene);
+  if (step.type !== "jump") return project;
+  return updateScene(project, from, (current) => ({
+    ...current,
+    steps: [...current.steps, { ...step, to }],
+  }));
+}
+
 export function createStepChoiceOption(
   project: Project,
   sceneId: string,

@@ -5,6 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
   coerceValue,
+  connectScenes,
   createBranchCase,
   createChoiceOption,
   createExit,
@@ -81,6 +82,67 @@ describe("scene model", () => {
     if (show.type === "show") expect(show.character).toBe("anna");
     expect(show.id).not.toBe(first.id);
     expect(stepSummary(first)).toBe("empty line");
+  });
+
+  it("connectScenes edits the exit for end/choice/goto/branch and never appends a bypassing jump", () => {
+    // end -> goto
+    const endProject = {
+      ...project,
+      scenes: { ...project.scenes, start: { ...project.scenes.start, exit: { type: "end" as const } } },
+    };
+    const endResult = connectScenes(endProject, "start", "next");
+    expect(endResult.status).toBe("connected");
+    expect(endResult.project.scenes.start.exit).toEqual({ type: "goto", scene: "next" });
+    expect(endResult.project.scenes.start.steps).toEqual([]);
+
+    // choice -> add an answer targeting the new scene
+    const choiceResult = connectScenes({
+      ...endProject,
+      scenes: {
+        ...endProject.scenes,
+        start: { ...endProject.scenes.start, exit: { type: "choice", options: [{ text: "Stay", target: "start" }] } },
+      },
+    }, "start", "next");
+    expect(choiceResult.status).toBe("connected");
+    expect(choiceResult.project.scenes.start.exit).toEqual({
+      type: "choice",
+      options: [
+        { text: "Stay", target: "start" },
+        { text: "Next", target: "next" },
+      ],
+    });
+
+    // goto -> menu first, then replace or give the player a choice
+    const gotoProject = {
+      ...endProject,
+      scenes: { ...endProject.scenes, start: { ...endProject.scenes.start, exit: { type: "goto" as const, scene: "start" } } },
+    };
+    const menu = connectScenes(gotoProject, "start", "next");
+    expect(menu.status).toBe("menu");
+    expect(menu.project).toBe(gotoProject);
+    const replaced = connectScenes(gotoProject, "start", "next", "replace");
+    expect(replaced.project.scenes.start.exit).toEqual({ type: "goto", scene: "next" });
+    const choose = connectScenes(gotoProject, "start", "next", "choose");
+    expect(choose.project.scenes.start.exit).toEqual({
+      type: "choice",
+      options: [
+        { text: "Start", target: "start" },
+        { text: "Next", target: "next" },
+      ],
+    });
+
+    // branch -> untouched, caller tells the artist
+    const branchProject = {
+      ...endProject,
+      scenes: {
+        ...endProject.scenes,
+        start: { ...endProject.scenes.start, exit: { type: "branch" as const, cases: [], default: "next" } },
+      },
+    };
+    const branch = connectScenes(branchProject, "start", "next");
+    expect(branch.status).toBe("branch");
+    expect(branch.project).toBe(branchProject);
+    expect(connectScenes(project, "start", "missing").status).toBe("noop");
   });
 
   it("uses variable display names in set-step summaries with id fallback", () => {
@@ -343,4 +405,28 @@ describe("v8 sprite placement semantics", () => {
     expect(SPRITE_SCALE_MIN).toBe(number("SPRITE_SCALE_MIN"));
     expect(SPRITE_SCALE_MAX).toBe(number("SPRITE_SCALE_MAX"));
   });
+  it("reports an existing exit connection instead of adding a duplicate answer", () => {
+    const choiceProject = {
+      ...project,
+      scenes: {
+        ...project.scenes,
+        start: {
+          ...project.scenes.start,
+          exit: { type: "choice" as const, options: [{ text: "Next", target: "next" }] },
+        },
+      },
+    };
+    const result = connectScenes(choiceProject, "start", "next");
+    expect(result.status).toBe("exists");
+    expect(result.project).toBe(choiceProject);
+    const gotoProject = {
+      ...project,
+      scenes: {
+        ...project.scenes,
+        start: { ...project.scenes.start, exit: { type: "goto" as const, scene: "next" } },
+      },
+    };
+    expect(connectScenes(gotoProject, "start", "next").status).toBe("exists");
+  });
+
 });

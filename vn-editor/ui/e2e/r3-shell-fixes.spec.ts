@@ -10,7 +10,7 @@ async function openDemo(page: Page) {
 
 test("F1: Help menu opens above the stage and is clickable on every shell page", async ({ page }) => {
   await openDemo(page);
-  for (const tab of ["Scenes", "Screens", "Assets", "Characters", "Project"]) {
+  for (const tab of ["Scenes", "Screens", "Library", "Project"]) {
     await page.locator(".rail button").filter({ hasText: tab }).first().click();
     await page.getByTestId("help-button").click();
     const menu = page.getByTestId("help-menu");

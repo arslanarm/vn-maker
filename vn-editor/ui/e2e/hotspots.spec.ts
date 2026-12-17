@@ -34,6 +34,6 @@ test("hotspots step: required/goto, preview overlay, views/nav and graph edge", 
   await expect(second.locator(".hotspot-substep")).toBeVisible();
 
   // Graph shows hotspot goto edge.
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.locator('[data-testid^="edge-label-"]').filter({ hasText: /hotspot_1|Open/ }).first()).toBeVisible();
 });
