@@ -18,3 +18,33 @@ test("Welcome rows are wide and Help does not overlap the title at 1440 and 1280
 });
 
 
+
+test("Tutorial at 1280 ru fits the panel; every task folds and hints are current", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByTestId("language-switch").selectOption("ru");
+  await page.getByTestId("welcome-start-tutorial").click();
+  await expect(page.getByTestId("tutorial-panel")).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const panel = document.querySelector('[data-testid="tutorial-panel"]') as HTMLElement;
+    const collapse = document.querySelector('[data-testid="tutorial-collapse"]')!.getBoundingClientRect();
+    return { fits: panel.scrollWidth <= panel.clientWidth, right: collapse.right, vw: innerWidth };
+  });
+  expect(layout.fits).toBe(true);
+  expect(layout.right).toBeLessThanOrEqual(layout.vw);
+  const ids = ["change_line", "add_choice", "swap_background", "apply_style", "change_box_colour", "move_quick_bar", "press_play", "export_web"];
+  for (const id of ids) {
+    await page.getByTestId(`tutorial-step-${id}`).locator("button.tutorial-step").click();
+    const open = page.getByTestId(`tutorial-step-${id}`).locator(".tutorial-task-open");
+    if (await open.count()) {
+      const hint = (await open.locator("p").textContent()) ?? "";
+      expect(hint).not.toMatch(/welcome|workshop|\bWeb\b|Настроить/);
+    }
+    if (id === "press_play") await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().closePreview());
+    if (id === "export_web") await page.getByTestId("export-close").click();
+    await page.getByTestId("tutorial-collapse").click();
+    await expect(page.getByTestId("tutorial-expand")).toBeVisible();
+    await page.getByTestId("tutorial-expand").click();
+    await expect(page.getByTestId("tutorial-panel")).toBeVisible();
+  }
+});

@@ -168,3 +168,21 @@ test("Problems: selecting an unreachable scene shows scene name only and selects
   await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
   await expect(page.getByTestId("moment-0").locator(".v2-moment-warn")).toBeVisible();
 });
+
+test("Problems: missing theme sound says sound and has no red frame", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    s.addIssues([{ severity: "warning", kind: "theme_missing_asset", scene: null, step: null, field: "dialogue.box.sounds.click", message: "missing sound", params: { asset: "assets/audio/click.ogg" }, target: { kind: "none", reason: "global" } }]);
+  });
+  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  const card = page.getByTestId("problem-card").filter({ hasText: /click\.ogg/ }).first();
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Players won’t hear this sound.");
+  await expect(card).not.toContainText("picture");
+  await card.locator(".v2-problem-main").click();
+  await expect(page.getByTestId("stage-problem")).toHaveClass(/plain/);
+  await expect(page.getByTestId("stage-problem")).toContainText("Players won’t hear this sound.");
+});

@@ -40,7 +40,6 @@ export function Welcome() {
         <header className="v2-welcome-head">
           <h1>{t("welcome.makeTitle")}</h1>
           <p className="v2-welcome-tagline">{t("welcome.makeTagline")}</p>
-          <div className="v2-welcome-tools"><HelpMenu /><LanguageSwitch /></div>
         </header>
         {error && <div className="error" role="alert">{error} <button onClick={clearNotices}>{t("common.dismiss")}</button></div>}
         {recent.length > 0 && (
@@ -84,6 +83,7 @@ export function Welcome() {
         )}
         <div className="v2-welcome-foot">
           <button type="button" className="v2-welcome-open-folder" disabled={saving} onClick={() => void openFolder()}>{t("welcome.openFolder")}</button>
+          <div className="v2-welcome-tools"><HelpMenu /><LanguageSwitch /></div>
         </div>
       </section>
       <div className="v2-welcome-art" aria-hidden="true"><img src="/welcome-demo.png" alt="" /></div>

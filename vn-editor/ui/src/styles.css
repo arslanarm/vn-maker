@@ -1659,3 +1659,14 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-welcome-foot { margin-top: 0 !important; padding-top: 0; }
 
 .v2-welcome .help-menu { position: absolute; left: 0; right: auto; top: calc(100% + 6px); z-index: 130; }
+/* R10 round 5 */
+.v2-shell .v2-panel .tutorial-panel { overflow-x: hidden; }
+.v2-shell .tutorial-head { display: flex !important; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.v2-shell .tutorial-head strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .tutorial-head .tutorial-progress { flex: none; white-space: nowrap; }
+.v2-shell .tutorial-steps, .v2-shell .tutorial-task-open { min-width: 0; max-width: 100%; }
+.v2-shell .tutorial-task-open p { overflow-wrap: anywhere; }
+.v2-welcome-head { text-align: left !important; flex-wrap: wrap; }
+.v2-welcome-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.v2-welcome-foot .v2-welcome-tools { margin-top: 0; }
+.v2-shell .v2-export-window .export-result .row button:not(.primary) { background: var(--v2-raise); color: var(--v2-ink); }

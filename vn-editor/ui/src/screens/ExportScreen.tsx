@@ -145,7 +145,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             <p className="muted">{t(("export.targetLabel." + report.target) as Parameters<typeof t>[0])} · {formatSize(report.bundle_size)}{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{report.credits && report.credits.toLowerCase() !== "none" ? ` · ${t("export.credits", { credits: report.credits })}` : ""}</p>
             <div className="row">
               <button type="button" className="primary" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
-              <button type="button" className="primary" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>
+              <button type="button" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>
             </div>
           </div>
         )}

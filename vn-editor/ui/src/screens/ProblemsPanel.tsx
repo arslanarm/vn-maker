@@ -20,11 +20,11 @@ export function isExitIssue(issue: Issue): boolean {
 }
 
 export function missingKind(issue: Issue, project: any): "background" | "character" | "sound" | "theme" | null {
-  if (issue.kind === "theme_missing_asset") return "theme";
-  if (issue.kind !== "missing_asset" && issue.kind !== "insert_missing_asset") return null;
+  if (issue.kind !== "missing_asset" && issue.kind !== "insert_missing_asset" && issue.kind !== "theme_missing_asset") return null;
   const params = (issue.params ?? {}) as Record<string, unknown>;
   const rawFile = params.asset ?? params.file ?? params.path ?? "";
   if (typeof rawFile === "string" && /\.(ogg|mp3|wav|flac)$/i.test(rawFile)) return "sound";
+  if (issue.kind === "theme_missing_asset") return "theme";
   const target = issue.target as any;
   const stepIndex = target?.stepIndex ?? issue.step;
   const scene = issue.scene ? project.scenes[issue.scene] : null;
@@ -45,7 +45,10 @@ export function issueMomentIndex(scene: Parameters<typeof groupSceneMoments>[0],
 
 function consequence(issue: Issue, ru: boolean, project: any): string | null {
   if (issue.kind === "insert_missing_asset") return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
-  if (issue.kind === "theme_missing_asset") return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
+  if (issue.kind === "theme_missing_asset") {
+    if (missingKind(issue, project) === "sound") return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
+    return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
+  }
   if (issue.kind === "missing_asset") {
     const kind = missingKind(issue, project);
     if (kind === "sound") return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
