@@ -24,19 +24,21 @@ const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.feelingLogic", types: ["music", "sound", "camera", "scene_effect", "camera_shake", "set", "jump"] },
 ];
 
-export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, onSelectScene, onInsert, onMode }: {
+export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
   scene: Scene;
   project: Project;
   selectedStep: number;
+  selectedMoment?: number;
   mode: StripMode;
   onSelectStep: (index: number) => void;
+  onSelectMoment?: (index: number) => void;
   onSelectScene: (id: string) => void;
   onInsert: (index: number, type: AddType) => void;
   onMode: (mode: StripMode) => void;
 }) {
   const steps = scene.steps as Step[];
   const moments = groupSceneMoments(steps, scene.exit);
-  const selectedMoment = momentForStep(moments, selectedStep);
+  const selectedMoment = selectedMomentProp ?? momentForStep(moments, selectedStep);
   const [menu, setMenu] = useState<{ slot: number; x: number; y: number; trigger: HTMLElement | null } | null>(null);
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
   const menuRef = useRef<HTMLDivElement>(null);
@@ -73,15 +75,16 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
     return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
   }, [menu]);
   useEffect(() => {
-    const c = scrollRef.current;
-    if (!c || selectedMoment < 0) return;
-    const el = c.querySelector<HTMLElement>(`[data-testid="moment-${selectedMoment}"]`);
-    if (!el) return;
+    const el = mode === "steps"
+      ? document.querySelector<HTMLElement>(`[data-testid="strip-step-${selectedStep}"]`)
+      : scrollRef.current?.querySelector<HTMLElement>(`[data-testid="moment-${selectedMoment}"]`);
+    const c = mode === "steps" ? el?.closest<HTMLElement>(".v2-strip") : scrollRef.current;
+    if (!c || !el) return;
     const cr = c.getBoundingClientRect();
     const er = el.getBoundingClientRect();
     if (er.left < cr.left) c.scrollLeft -= cr.left - er.left + 12;
     else if (er.right > cr.right) c.scrollLeft += er.right - cr.right + 12;
-  }, [selectedMoment, moments.length, mode]);
+  }, [selectedMoment, selectedStep, moments.length, mode]);
   function openMenu(event: MouseEvent<HTMLButtonElement>, slot: number) {
     event.stopPropagation();
     const r = event.currentTarget.getBoundingClientRect();
@@ -131,14 +134,18 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
                 const thumb = thumbs[index];
                 const chips = momentChips(moment, steps, t as any, project as any);
                 const wait = moment.exitOnly ? undefined : steps[moment.end];
-                const summary = wait ? stepSummary(wait, project.meta.variables) : t("step.choice");
+                const summary = moment.exitChoice
+                  ? t("step.choice")
+                  : wait?.type === "jump"
+                    ? `→ ${project.scenes[wait.to]?.title ?? wait.to}`
+                    : wait ? stepSummary(wait, project.meta.variables) : t("step.choice");
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
                 const lineText = wait?.type === "line" ? (wait.text || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
                 const fallback = thumb.background ? cleanAssetName(thumb.background) : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
                   <div className="v2-moment-col" key={moment.stepIds.join("|") || `exit-${index}`}>
-                    <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectStep(stepForMoment(moments, index))}>
+                    <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
                       <span className="v2-moment-n">{index + 1}</span>
                       <span className="v2-moment-pic" data-bg={thumb.background ?? ""} data-wait={thumb.waiting ?? ""}>
                         {picUrl ? <img src={picUrl} alt="" /> : fallback}
@@ -163,7 +170,7 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
                 {lanes.map((lane) => {
                   const a = momentForStep(moments, lane.from);
                   const b = momentForStep(moments, lane.to);
-                  return <span key={lane.key} style={{ gridColumn: `${Math.max(1, a + 1)} / ${Math.max(1, b + 2)}` }}>♪ {lane.label}</span>;
+                  return <span key={lane.key} style={{ gridColumn: `${Math.max(1, a + 1)} / ${Math.max(1, b + 2)}` }}><b className="v2-music-label">♪ {lane.label}</b></span>;
                 })}
               </div>
             )}

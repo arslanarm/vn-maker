@@ -124,6 +124,62 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
   });
   expect(rows).toBe(1);
   await expect(scroller).toBeVisible();
+  await page.getByTestId("strip-mode-toggle").click();
+  const stepFits = await page.evaluate(() => {
+    const c = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const a = document.querySelector(".v2-strip-card.active")!.getBoundingClientRect();
+    return a.left >= c.left - 1 && a.right <= c.right + 1;
+  });
+  expect(stepFits).toBe(true);
+});
+
+test("exit choice after a line is its own card; Page Down reaches it and adding a line adds a card; 1280 strip fits", async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.mutateProject((project: any) => {
+      const scene = project.scenes[store.sceneId];
+      return { ...project, scenes: { ...project.scenes, [scene.id]: {
+        ...scene,
+        steps: [
+          { id: "l1", type: "line", text: "First" },
+          { id: "l2", type: "line", text: "Second" },
+        ],
+        exit: { type: "choice", options: [{ text: "One", target: "hallway" }, { text: "Two", target: "talk" }] },
+      } } };
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(300);
+  const cards = page.locator(".v2-moment-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(2)).toContainText("Choice");
+  await expect(cards.nth(2)).toContainText("2 ways");
+  await page.getByTestId("moment-1").click();
+  await page.keyboard.press("PageDown");
+  await expect(page.getByTestId("moment-2")).toHaveClass(/active/);
+  await page.keyboard.press("PageUp");
+  await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+
+  const fit = await page.evaluate(() => {
+    const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const cards = [...document.querySelectorAll(".v2-moment-card, .v2-new-moment")].map((e) => e.getBoundingClientRect());
+    const toggle = document.querySelector('[data-testid="strip-mode-toggle"]')!.getBoundingClientRect();
+    const aspects = document.querySelector(".step-preview-aspects")!.getBoundingClientRect();
+    return {
+      cardsInside: cards.every((c) => c.bottom <= strip.bottom + 1 && c.top >= strip.top - 1),
+      toggleAtRight: Math.abs(toggle.right - (strip.right - 8)) < 3,
+      toggleClear: toggle.left >= aspects.right - 1,
+    };
+  });
+  expect(fit).toEqual({ cardsInside: true, toggleAtRight: true, toggleClear: true });
+
+  await page.locator(".v2-new-moment").click();
+  await page.getByTestId("moment-add-type-line").click();
+  await expect(cards).toHaveCount(4);
+  await expect(cards.last()).toContainText("2 ways");
+  await page.getByTestId("history-undo").click();
+  await expect(cards).toHaveCount(3);
 });
 
 test("add menu keyboard, outside close, caption insertion, and focus return", async ({ page }) => {

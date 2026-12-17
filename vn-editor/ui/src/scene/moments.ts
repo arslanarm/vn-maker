@@ -39,12 +39,18 @@ export function groupMoments(steps: Step[]): Moment[] {
 export function groupSceneMoments(steps: Step[], exit: import("../gen/Scene").Scene["exit"]): Moment[] {
   const moments = groupMoments(steps);
   if (exit.type !== "choice") return moments;
-  if (moments.length === 0) {
-    const index = 0;
-    return [{ index, start: 0, end: -1, stepIds: [], waits: true, exitChoice: exit.options.length, exitOnly: true }];
-  }
+  const exitMoment = (index: number): Moment => ({
+    index, start: steps.length, end: steps.length - 1, stepIds: [], waits: true,
+    exitChoice: exit.options.length, exitOnly: true,
+  });
+  if (moments.length === 0) return [exitMoment(0)];
   const last = moments[moments.length - 1];
-  moments[moments.length - 1] = { ...last, waits: true, exitChoice: exit.options.length };
+  const lastStep = steps[steps.length - 1];
+  if (!last.waits && lastStep?.type !== "jump") {
+    moments[moments.length - 1] = { ...last, waits: true, exitChoice: exit.options.length };
+    return moments;
+  }
+  moments.push(exitMoment(moments.length));
   return moments;
 }
 

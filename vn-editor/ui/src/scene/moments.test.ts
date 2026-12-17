@@ -40,12 +40,18 @@ describe("step → moments", () => {
     expect(isWaitStep(camera("a", true))).toBe(false);
     expect(groupMoments([bg("a"), camera("b", true), line("c")])).toHaveLength(1);
   });
-  it("adds a trailing exit choice to the last moment", () => {
-    const ms = groupSceneMoments([line("a"), bg("b")], { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] });
-    expect(ms).toHaveLength(2);
-    expect(ms[1]).toMatchObject({ waits: true, exitChoice: 2 });
-    expect(groupSceneMoments([line("a")], { type: "choice", options: [] })[0]).toMatchObject({ waits: true, exitChoice: 0 });
-    expect(groupSceneMoments([], { type: "choice", options: [{ text: "x", target: "one" }] })[0]).toMatchObject({ exitOnly: true, exitChoice: 1, stepIds: [] });
+  it("adds a trailing exit choice to the last moment, or its own card after a wait/jump", () => {
+    const choice2 = { type: "choice" as const, options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] };
+    const trailing = groupSceneMoments([line("a"), bg("b")], choice2);
+    expect(trailing).toHaveLength(2);
+    expect(trailing[1]).toMatchObject({ waits: true, exitChoice: 2 });
+    const afterLine = groupSceneMoments([line("a")], choice2);
+    expect(afterLine).toHaveLength(2);
+    expect(afterLine[1]).toMatchObject({ waits: true, exitChoice: 2, exitOnly: true, stepIds: [] });
+    expect(stepForMoment(afterLine, 1)).toBe(0);
+    const afterJump = groupSceneMoments([bg("a"), jump("j")], choice2);
+    expect(afterJump.map((m) => m.exitOnly === true)).toEqual([false, true]);
+    expect(groupSceneMoments([], choice2)[0]).toMatchObject({ exitOnly: true, exitChoice: 2, stepIds: [] });
     expect(groupSceneMoments([line("a")], { type: "end" })[0].exitChoice).toBeUndefined();
   });
   it("maps moments and steps both ways, including out-of-range fallbacks", () => {

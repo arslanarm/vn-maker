@@ -23,7 +23,7 @@ import { setSceneStepIndex, useSceneStepIndex, useThemeScreen } from "../v2/stag
 import { stepKindKey, stepSummary } from "../scene/model";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
-import { groupMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
 import { getSceneStepIndex } from "../v2/stage";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
@@ -43,6 +43,7 @@ export function Shell() {
   const screenPrefix = locale === "ru" ? "Экран предпросмотра" : "Preview screen";
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const [stripMode, setStripMode] = useState<StripMode>("moments");
+  const [exitSelected, setExitSelected] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
@@ -120,16 +121,18 @@ export function Shell() {
       const state = useEditor.getState();
       const scene = state.sceneId ? state.snapshot?.project.scenes[state.sceneId] : undefined;
       if (!scene) return;
-      const moments = groupMoments(scene.steps);
+      const moments = groupSceneMoments(scene.steps, scene.exit);
       if (moments.length === 0) return;
       event.preventDefault();
-      const current = momentForStep(moments, getSceneStepIndex());
+      const exitOnly = Boolean(moments[moments.length - 1]?.exitOnly);
+      const current = exitOnly && exitSelected ? moments.length - 1 : momentForStep(moments, getSceneStepIndex());
       const next = Math.min(moments.length - 1, Math.max(0, current + (event.key === "PageDown" ? 1 : -1)));
       setSceneStepIndex(stepForMoment(moments, next));
+      setExitSelected(Boolean(moments[next]?.exitOnly));
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tab, sceneView]);
+  }, [tab, sceneView, sceneId, exitSelected]);
 
   useEffect(() => {
     const begin = () => {
@@ -214,6 +217,15 @@ export function Shell() {
     else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
   const previewInTab = tab === "scenes" || tab === "theme";
+  const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
+  const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
+  const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
+  function selectMoment(index: number) {
+    const moment = sceneMoments[index];
+    if (!moment) return;
+    setSceneStepIndex(stepForMoment(sceneMoments, index));
+    setExitSelected(Boolean(moment.exitOnly));
+  }
   return (
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
       <header className="topbar">
@@ -347,8 +359,10 @@ export function Shell() {
                   scene={activeScene}
                   project={project}
                   selectedStep={sceneStep}
+                  selectedMoment={selectedMoment}
                   mode={stripMode}
-                  onSelectStep={setSceneStepIndex}
+                  onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
+                  onSelectMoment={selectMoment}
                   onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
                   onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
                   onMode={setStripMode}
