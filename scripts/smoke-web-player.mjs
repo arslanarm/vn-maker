@@ -511,7 +511,7 @@ async function runStageSmoke(browser) {
       async ({ sceneId, stepId, character }) => {
         const frame = document.createElement("iframe");
         frame.src = `/demo/index.html?scene=${sceneId}&step=${stepId}&still=1&audio=0&visual_edit=1`;
-        frame.style.cssText = "width:1280px;height:720px";
+        frame.style.cssText = "position:fixed;inset:0;z-index:9;border:0;width:1280px;height:720px";
         const waiting = new Map();
         const ready = new Promise((resolve) => {
           window.addEventListener("message", (event) => {
@@ -556,6 +556,7 @@ async function runStageSmoke(browser) {
           sprite: [find(before), find(after), find(unchanged)],
           font: font.bytes?.byteLength ?? 0,
           noFont: noFont.error,
+          stillBase64: btoa(String.fromCharCode(...new Uint8Array(first.bytes ?? []))),
           still: { key: first.key, head: [...new Uint8Array(first.bytes ?? []).slice(0, 2)], size: first.bytes?.byteLength },
         };
       },
@@ -575,6 +576,32 @@ async function runStageSmoke(browser) {
     check(result.text.rect && result.text.font.ascent > 0 && result.text.lines.length > 0, "text metrics");
     check(result.font > 1000 && result.noFont, "font bytes");
     check(result.still.head[0] === 0xff && result.still.head[1] === 0xd8 && result.still.size <= 32 * 1024, "still");
+    // Render targets are read bottom row first: the still must be the right way up.
+    const shot = (await page.locator("iframe").screenshot()).toString("base64");
+    const [upright, flipped] = await page.evaluate(
+      async ([live, still]) => {
+        const pixels = async (url, flip) => {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = 64;
+          canvas.height = 36;
+          const context = canvas.getContext("2d");
+          if (flip) context.setTransform(1, 0, 0, -1, 0, 36);
+          context.drawImage(image, 0, 0, 64, 36);
+          return context.getImageData(0, 0, 64, 36).data;
+        };
+        const stage = await pixels(`data:image/png;base64,${live}`, false);
+        const difference = async (flip) => {
+          const other = await pixels(`data:image/jpeg;base64,${still}`, flip);
+          return stage.reduce((sum, value, index) => sum + Math.abs(value - other[index]), 0) / stage.length;
+        };
+        return [await difference(false), await difference(true)];
+      },
+      [shot, result.stillBase64],
+    );
+    check(upright * 2 < flipped, `still orientation (upright ${upright}, flipped ${flipped})`);
     check(result.again.unchanged === true && result.unknown.error, "still answers");
     check(result.hidden === true, "a still must keep the stage's hidden text");
   } finally {

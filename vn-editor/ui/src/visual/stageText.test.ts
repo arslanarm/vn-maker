@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stageSpanStyle, stageTextStyle, type StageTextMetrics, type StageTextSpan } from "./stageText";
+import { measureFirstBaseline, stageSpanStyle, stageTextStyle, stageTextZoom, type StageTextMetrics, type StageTextSpan } from "./stageText";
 
 const faces = { regular: "assets/f.ttf", bold: null, italic: null, bold_italic: null };
 const metrics: StageTextMetrics = {
@@ -23,14 +23,54 @@ const span: StageTextSpan = {
 };
 
 describe("stage text field", () => {
-  it("puts the first baseline on the player's, whatever font box the browser measured", () => {
-    for (const box of [undefined, { ascent: 24, descent: 9 }]) {
-      const style = stageTextStyle(metrics, { width: 960, height: 540 }, box);
-      const { ascent, descent } = box ?? metrics.font;
-      const baseline = style.top + (30 - ascent - descent) / 2 + ascent;
-      expect(baseline).toBeCloseTo(0.7 * 540 + 22, 6);
+  it("puts the first baseline on the player's, wherever the browser has it in the block", () => {
+    for (const measured of [undefined, 22, 24.5]) {
+      const style = stageTextStyle(metrics, { width: 960, height: 540 }, measured);
+      const inBlock = measured ?? (30 - 20 - 5) / 2 + 20;
+      expect(style.top + inBlock).toBeCloseTo(0.7 * 540 + 22, 6);
       expect(style.left).toBeCloseTo(48, 6);
     }
+  });
+
+  it("measures the baseline relative to the block and leaves no probe behind", () => {
+    const children: object[] = [];
+    const probe = {
+      style: { cssText: "" },
+      getBoundingClientRect: () => ({ bottom: 423 }),
+      remove: () => children.splice(0, 1),
+    };
+    const block = {
+      ownerDocument: { createElement: () => probe },
+      prepend: (child: object) => children.unshift(child),
+      getBoundingClientRect: () => ({ top: 400.5 }),
+    } as unknown as HTMLElement;
+    expect(measureFirstBaseline(block)).toBe(22.5);
+    expect(children).toEqual([]);
+  });
+
+  it("enlarges the layout only where the browser rounds letter advances", () => {
+    const browser = (rounds: boolean) => {
+      const probe = {
+        style: { cssText: "", fontFamily: "", fontSize: "" },
+        textContent: "",
+        getBoundingClientRect() {
+          const advance = parseFloat(this.style.fontSize) * 0.443;
+          return { width: this.textContent.length * (rounds ? Math.round(advance) : advance) };
+        },
+        remove: () => {},
+      };
+      return { ownerDocument: { createElement: () => probe }, append: () => {} } as unknown as HTMLElement;
+    };
+    expect(stageTextZoom(browser(false), "f", 23)).toBe(1);
+    expect(stageTextZoom(browser(true), "f", 23)).toBe(8);
+
+    const style = stageTextStyle(metrics, { width: 960, height: 540 }, 22, 8);
+    expect(style).toMatchObject({ fontSize: 176, lineHeight: "240px", width: 6912, transform: "scale(0.125)" });
+    expect(style.top).toBeCloseTo(0.7 * 540, 6);
+    expect(stageSpanStyle({ ...span, size: 150, faux_bold: true, bold: true }, 20, 8)).toMatchObject({
+      fontSize: 240,
+      textShadow: "9.6px 0 0 currentColor",
+    });
   });
 
   it("uses the player's pixel metrics as they are (no second scaling)", () => {
@@ -40,7 +80,7 @@ describe("stage text field", () => {
 
   it("fakes bold and italic only when the font has no such face", () => {
     const faux = stageSpanStyle({ ...span, bold: true, italic: true, faux_bold: true, faux_italic: true }, 50);
-    expect(faux).toMatchObject({ fontWeight: 400, fontStyle: "oblique 13.5deg", textShadow: "2px 0 0 currentColor" });
+    expect(faux).toMatchObject({ fontWeight: 400, fontStyle: "italic", textShadow: "2px 0 0 currentColor" });
     const real = stageSpanStyle({ ...span, bold: true, italic: true }, 50);
     expect(real).toMatchObject({ fontWeight: 700, fontStyle: "italic" });
     expect(real).not.toHaveProperty("textShadow");

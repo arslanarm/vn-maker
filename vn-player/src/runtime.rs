@@ -5219,7 +5219,9 @@ fn render_moment(
     crate::visual_query::set_text_hidden(hidden);
     let image = target.texture.get_texture_data();
     crate::blur::release_rt(width, height, target);
-    let rgba = image::RgbaImage::from_raw(image.width as u32, image.height as u32, image.bytes)?;
+    // The GPU returns the bottom row first.
+    let pixels = flip_vertical(&image.bytes, image.width as usize, image.height as usize);
+    let rgba = image::RgbaImage::from_raw(image.width as u32, image.height as u32, pixels)?;
     crate::thumbnail::encode_frame_for_size(&rgba, large)
 }
 

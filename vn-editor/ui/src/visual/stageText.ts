@@ -53,23 +53,66 @@ export interface StageTextMetrics {
   spans: StageTextSpan[];
 }
 
-/** Style of the field's text block, relative to the iframe. The first baseline
- * lands on the player's: CSS centres the font's ascent + descent in the line
- * box. `fontBox` is what the browser measured for the loaded font
- * (`fontBoundingBoxAscent/Descent`); without it the player's metrics are used. */
+/** How many times bigger to lay the field out, before scaling it back down.
+ * WebKitGTK rounds every letter's advance to a whole pixel: a line drifts by up
+ * to 20 px and wraps elsewhere. Enlarged, that rounding is a fraction of a
+ * pixel. Browsers that place letters exactly (Chromium) stay at 1, where their
+ * letters sit closest to the player's. Call it after the font has loaded. */
+export function stageTextZoom(element: HTMLElement, fontFamily: string, fontSize: number): number {
+  const probe = element.ownerDocument.createElement("span");
+  const width = (zoom: number) => {
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;white-space:pre;font-kerning:none;text-rendering:geometricPrecision";
+    probe.style.fontFamily = fontFamily;
+    probe.style.fontSize = `${fontSize * zoom}px`;
+    return probe.getBoundingClientRect().width / zoom;
+  };
+  const sample = "aeinorst";
+  element.append(probe);
+  const drift = Math.max(
+    ...[...sample].map((letter) => {
+      probe.textContent = letter.repeat(20);
+      return Math.abs(width(1) - width(ROUNDED_TEXT_ZOOM)) / 20;
+    }),
+  );
+  probe.remove();
+  return drift > 0.05 ? ROUNDED_TEXT_ZOOM : 1;
+}
+
+const ROUNDED_TEXT_ZOOM = 8;
+
+/** Distance from the top of a laid out text block to its first baseline.
+ * Browsers round the line box each in their own way, so measure it rather than
+ * calculate it. Call it after the field's font has loaded. */
+export function measureFirstBaseline(element: HTMLElement): number {
+  const probe = element.ownerDocument.createElement("span");
+  probe.style.cssText = "display:inline-block;width:0;height:0";
+  element.prepend(probe);
+  const baseline = probe.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+  probe.remove();
+  return baseline;
+}
+
+/** Style of the field's text block, relative to the iframe. Apply it, then
+ * apply it again with the block's own `measureFirstBaseline`: its first
+ * baseline then lands on the player's. Without a measurement the place is an
+ * estimate (off by up to two pixels). */
 export function stageTextStyle(
   metrics: StageTextMetrics,
   frame: { width: number; height: number },
-  fontBox: { ascent: number; descent: number } = metrics.font,
+  measuredBaseline?: number,
+  zoom = 1,
 ) {
   const { font } = metrics;
-  const cssBaseline = (font.line_height - fontBox.ascent - fontBox.descent) / 2 + fontBox.ascent;
+  const cssBaseline =
+    measuredBaseline ?? (font.line_height - font.ascent - font.descent) / 2 + font.ascent;
   return {
     left: metrics.rect.x * frame.width,
     top: metrics.rect.y * frame.height + font.baseline - cssBaseline,
-    width: metrics.wrap_width,
-    fontSize: font.size,
-    lineHeight: `${font.line_height}px`,
+    width: metrics.wrap_width * zoom,
+    fontSize: font.size * zoom,
+    lineHeight: `${font.line_height * zoom}px`,
+    ...(zoom === 1 ? {} : { transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }),
     color: font.color,
     // The player places letters one by one: no kerning, no ligatures.
     fontKerning: "none" as const,
@@ -79,25 +122,21 @@ export function stageTextStyle(
   };
 }
 
-/** Slope the player leans upright letters by when the font has no italic. */
-const FAUX_ITALIC_DEGREES = (Math.atan(0.24) * 180) / Math.PI;
-
-/** Style of one rich run inside that block. */
-export function stageSpanStyle(span: StageTextSpan, fontSize: number) {
+/** Style of one rich run inside that block; `fontSize` is the player's
+ * (`metrics.font.size`), `zoom` the block's. */
+export function stageSpanStyle(span: StageTextSpan, fontSize: number, zoom = 1) {
   const size = Math.max(1, Math.round((fontSize * span.size) / 100));
   const lines = [span.underline && "underline", span.strike && "line-through"].filter(Boolean);
   return {
-    fontSize: size,
+    fontSize: size * zoom,
     // A bigger or smaller run must not move the baseline of its line.
     lineHeight: 0,
     fontWeight: span.bold && !span.faux_bold ? 700 : 400,
-    fontStyle: span.italic
-      ? span.faux_italic
-        ? `oblique ${FAUX_ITALIC_DEGREES.toFixed(1)}deg`
-        : "italic"
-      : "normal",
+    // Without an italic face the browser slants the letters about as much as the
+    // player does (0.25 against 0.24). `oblique 13.5deg` would not slant at all.
+    fontStyle: span.italic ? "italic" : "normal",
     // The player fakes bold by drawing the letters twice, not by widening them.
-    ...(span.faux_bold ? { textShadow: `${Math.max(0.5, size * 0.04)}px 0 0 currentColor` } : {}),
+    ...(span.faux_bold ? { textShadow: `${Math.max(0.5, size * 0.04) * zoom}px 0 0 currentColor` } : {}),
     ...(span.color ? { color: span.color } : {}),
     ...(lines.length > 0 ? { textDecoration: lines.join(" ") } : {}),
   };
