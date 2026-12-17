@@ -99,13 +99,25 @@ export function Shell() {
       if (action === "undo") state.undo();
       else state.redo();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Capture phase: stage popovers stop keydown propagation, but global
+    // history shortcuts must still work while their controls have focus.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   useEffect(() => {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
   }, [tab]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const value = notice;
+    const timer = window.setTimeout(() => {
+      const state = useEditor.getState();
+      if (state.notice === value) state.clearNotices();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     const begin = () => {
