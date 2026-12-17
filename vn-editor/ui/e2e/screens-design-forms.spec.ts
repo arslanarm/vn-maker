@@ -142,8 +142,8 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   await width.blur();
   const inline = page.locator('[data-theme-issues="screen.base_width"]');
   await expect(inline).toContainText("between 640 and 3840");
-  await expect(inline.locator('[data-testid="details-fold"]')).toBeVisible();
-  await expect(inline.locator('[data-testid="details-fold"]')).not.toHaveAttribute("open", "");
+  await expect(inline.locator('[data-testid="details-fold"]').first()).toBeVisible();
+  await expect(inline.locator('[data-testid="details-fold"]').first()).not.toHaveAttribute("open", "");
   await expect(inline).toContainText("now 100");
   await expect(inline).toContainText("isn’t 16:9 or 4:3");
   await expect(inline).not.toContainText("«»");
