@@ -346,22 +346,24 @@ function button(root: string, owner: string | null, of: Of, o: { prefix?: Text; 
   if (o.inactive) for (const entry of ALL.slice(from)) entry.inactive = o.inactive;
 }
 
-function slider(root: string, owner: string, part: Text | undefined, o: { hoverArt: boolean; artNote?: Text }) {
+function slider(root: string, owner: string, part: Text | undefined, o: { hoverArt: boolean; settingsArt?: boolean }) {
   const add = scope(root, owner, part);
   const unused = o.hoverArt ? {} : { inactive: NOT_YET };
   const plain = tx("Plain colour", "Простой цвет");
-  const note = o.artNote ? { en: `. ${o.artNote.en}`, ru: `. ${o.artNote.ru}` } : { en: "", ru: "" };
   add("track_color", tx("Line colour", "Цвет линии"), tx("The empty part of the slider", "Пустая часть ползунка"), color);
   add("track_height", tx("Line thickness", "Толщина линии"), tx("How thick the slider line is. It cannot be thicker than the knob", "Толщина линии ползунка. Она не может быть толще бегунка"), px(2, 60));
   add("fill_color", tx("Filled part", "Заполненная часть"), tx("The part of the line before the knob", "Часть линии до бегунка"), color);
   add("knob_color", tx("Knob colour", "Цвет бегунка"), tx("The round knob the player drags", "Круглый бегунок, который тянет игрок"), color);
   add("knob_size", tx("Knob size", "Размер бегунка"), tx("A bigger knob is easier to grab", "Крупный бегунок легче схватить"), px(6, 60));
   add("knob_image", tx("Knob picture", "Картинка бегунка"), tx("Your own drawing instead of the round knob", "Ваш рисунок вместо круглого бегунка"), picture, { whenEmpty: plain });
-  add("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx(`The knob while the slider is chosen${note.en}`, `Бегунок, пока ползунок выбран${note.ru}`), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
-  add("knob_active_image", tx("Knob picture, dragged", "Картинка бегунка при движении"), tx(`The knob while the player drags it${note.en}`, `Бегунок, пока игрок его тянет${note.ru}`), picture, { whenEmpty: tx("Same as pointed at", "Как при наведении"), ...unused });
+  add("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the slider is chosen or the pointer is on it", "Бегунок, пока ползунок выбран или на него наведён указатель"), picture, { whenEmpty: tx("Same as usual", "Как обычно"), ...unused });
+  add("knob_active_image", tx("Knob picture, dragged", "Картинка бегунка при движении"), tx("The knob while the player drags it", "Бегунок, пока игрок его тянет"), picture, { whenEmpty: tx("Same as pointed at", "Как при наведении"), ...unused });
   add("track_image", tx("Line picture", "Картинка линии"), tx("Your own drawing for the empty part", "Ваш рисунок для пустой части"), picture, { whenEmpty: plain });
   pictureEdges(add, "track_slice");
-  add("fill_image", tx("Filled part picture", "Картинка заполнения"), tx(`Your own drawing for the part before the knob${note.en}`, `Ваш рисунок для части до бегунка${note.ru}`), picture, { whenEmpty: plain, ...unused });
+  add("fill_image", tx("Filled part picture", "Картинка заполнения"), tx("Your own drawing for the part before the knob", "Ваш рисунок для части до бегунка"), picture, { whenEmpty: plain, ...unused });
+  if (o.settingsArt) {
+    add("settings_art", tx("Use these pictures in Settings too", "Эти картинки и в «Настройках»"), tx("The filled part, and the knob when pointed at or dragged. When off, these pictures show only on the Music tab.", "Заполнение и бегунок при наведении и движении. Если выключить, эти картинки видны только на вкладке «Музыка»"), toggle);
+  }
   add("padding", tx("Space around", "Отступ вокруг"), tx("Shortens the line at both ends and enlarges the knob", "Укорачивает линию с обоих концов и увеличивает бегунок"), px(0, 200, W.space));
 }
 
@@ -392,7 +394,6 @@ function grid(root: string, owner: string, of: Of, limits: boolean) {
   add("rows", tx("Rows", "Строки"), tx(`How many rows of ${of.en} are seen at once`, `Сколько рядов ${of.ru} видно сразу`), limits ? count(1, 8) : count());
   add("gap_x", tx("Space between columns", "Между столбцами"), tx(`Gap between ${of.en} side by side`, `Расстояние между столбцами ${of.ru}`), gap);
   add("gap_y", tx("Space between rows", "Между строками"), tx(`Gap between ${of.en} above each other`, `Расстояние между рядами ${of.ru}`), gap);
-  add("align", tx("Side", "Сторона"), tx("The grid already fills the whole width", "Сетка и так занимает всю ширину"), pick(ALIGN, W.align), { inactive: tx("The grid always fills the whole width, so there is nothing to align.", "Сетка всегда занимает всю ширину, выравнивать нечего.") });
 }
 
 function tabs(root: string, owner: string, o: { items: boolean }) {
@@ -400,10 +401,11 @@ function tabs(root: string, owner: string, o: { items: boolean }) {
   add("orientation", tx("Arranged as", "Расположение"), tx("Tabs in a row along the top, or in a column at the side", "Вкладки в ряд сверху или столбиком сбоку"), pick(FLOW));
   add("gap", tx("Space between tabs", "Между вкладками"), tx("Gap between neighbouring tabs", "Расстояние между соседними вкладками"), px(0, 80, W.space));
   place(add, "position", tx("the row of tabs", "полоса вкладок"), { whenEmpty: USUAL_PLACE });
-  const items = o.items ? {} : { inactive: tx("These tabs come from the content of the game.", "Эти вкладки берутся из содержимого игры.") };
-  const item = scope(`${root}.items[]`, owner, tx("One tab", "Одна вкладка"));
-  item("id", tx("Inner name", "Внутреннее имя"), tx("Connects the tab with its groups. Players never see it", "Связывает вкладку с её группами. Игроки его не видят"), { control: "words", search: W.id }, items);
-  item("label_key", tx("Word on the tab", "Слово на вкладке"), tx("What the player reads on this tab", "Что игрок читает на этой вкладке"), typed(o.items ? 80 : undefined), items);
+  if (o.items) {
+    const item = scope(`${root}.items[]`, owner, tx("One tab", "Одна вкладка"));
+    item("id", tx("Inner name", "Внутреннее имя"), tx("Connects the tab with its groups. Players never see it", "Связывает вкладку с её группами. Игроки его не видят"), { control: "words", search: W.id });
+    item("label_key", tx("Word on the tab", "Слово на вкладке"), tx("What the player reads on this tab", "Что игрок читает на этой вкладке"), typed(80));
+  }
   button(`${root}.style`, owner, tx("the tabs", "вкладок"));
 }
 
@@ -637,10 +639,7 @@ for (const [key, en, ru, hintEn, hintRu] of [
 letters(scope("menus", "menus.heading"), "heading", tx("the headings of menus", "заголовков меню"));
 letters(scope("menus", "menus.hint"), "hint", tx("the help line at the bottom of menus", "строки-подсказки внизу меню"));
 button("menus.button", "menus.buttons", tx("the menu buttons", "кнопок меню"), { sounds: "both" });
-slider("menus.slider", "menus.slider", undefined, {
-  hoverArt: true,
-  artNote: tx("For now it shows only on the Music tab's volume slider, not in Settings.", "Пока видно только у громкости на вкладке «Музыка», в «Настройках» ползунок без картинки."),
-});
+slider("menus.slider", "menus.slider", undefined, { hoverArt: true, settingsArt: true });
 const check = scope("menus.checkbox", "menus.checkbox");
 check("on_color", tx("Colour when on", "Цвет, когда включено"), tx("A switch that is turned on", "Включённый переключатель"), color);
 check("off_color", tx("Colour when off", "Цвет, когда выключено"), tx("A switch that is turned off", "Выключенный переключатель"), color);
@@ -650,9 +649,9 @@ check("height", tx("Height", "Высота"), tx("How tall a switch is", "Выс
 const drawn = { whenEmpty: tx("Drawn with the colours", "Рисуется цветами") };
 check("on_image", tx("Picture when on", "Картинка, когда включено"), tx("Your own drawing of a switch that is on", "Ваш рисунок включённого переключателя"), picture, drawn);
 check("off_image", tx("Picture when off", "Картинка, когда выключено"), tx("Your own drawing of a switch that is off", "Ваш рисунок выключенного переключателя"), picture, drawn);
-check("knob_on_image", tx("Knob picture when on", "Картинка бегунка, когда включено"), tx("Draw the knob as part of the switch picture instead", "Нарисуйте бегунок на самой картинке переключателя"), picture, { ...drawn, inactive: NOT_YET });
-check("knob_off_image", tx("Knob picture when off", "Картинка бегунка, когда выключено"), tx("Draw the knob as part of the switch picture instead", "Нарисуйте бегунок на самой картинке переключателя"), picture, { ...drawn, inactive: NOT_YET });
-check("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the pointer is on the switch", "Бегунок, пока указатель на переключателе"), picture, { ...drawn, inactive: NOT_YET });
+check("knob_on_image", tx("Knob picture when on", "Картинка бегунка, когда включено"), tx("Your own drawing of the moving knob when the switch is on", "Ваш рисунок бегунка включённого переключателя"), picture, drawn);
+check("knob_off_image", tx("Knob picture when off", "Картинка бегунка, когда выключено"), tx("Your own drawing of the moving knob when the switch is off", "Ваш рисунок бегунка выключенного переключателя"), picture, drawn);
+check("knob_hover_image", tx("Knob picture, pointed at", "Картинка бегунка при наведении"), tx("The knob while the pointer is on the switch", "Бегунок, пока указатель на переключателе"), picture, drawn);
 
 decoration("menus.chrome.decorations", "menus.chrome.decoration.*");
 const frozen = scope("menus.chrome.backdrop", "menus.chrome.backdrop");
@@ -837,7 +836,7 @@ letters(scope("extras.jukebox", JUKEBOX, tx("Track name", "Название тр
 const AWARDS = "extras.achievements";
 grid("extras.achievements.grid", AWARDS, tx("achievements", "достижений"), true);
 scope("extras.achievements", AWARDS, tx("Secret ones", "Секретные"))("locked_text", tx("Words instead of a secret", "Слова вместо секрета"), tx("Shown for hidden achievements and locked tracks", "Видны вместо скрытых достижений и закрытых треков"), typed(40), { find: ["locked hidden", "закрыто скрыто"] });
-card("extras.achievements.card", AWARDS, tx("an achievement", "достижения"), { owner: AWARDS, min: 20, what: tx("the picture", "картинки"), frame: false });
+card("extras.achievements.card", AWARDS, tx("an achievement", "достижения"), { owner: AWARDS, min: 20, what: tx("the picture", "картинки"), frame: true });
 const credits = scope("extras.credits", "extras.credits", tx("Headings", "Заголовки"));
 letters(credits, "heading_style", tx("the headings in the credits", "заголовков в титрах"));
 letters(credits, "body_style", tx("the names in the credits", "имён в титрах"), { part: tx("Names", "Имена") });
@@ -908,7 +907,6 @@ for (const [key, en, ru] of [["left", "left", "влево"], ["right", "right", 
   add("size", tx("Size", "Размер"), tx("A bigger arrow is easier to press", "На крупную стрелку легче попасть"), px(16, 400));
   add("opacity", tx("See-through", "Прозрачность"), tx("Higher values make the arrow fainter", "Чем больше, тем бледнее стрелка"), seeThrough);
   add("visible", tx("When it is shown", "Когда видна"), tx("The arrow is there only when the view can turn that way", "Стрелка есть, только если в эту сторону можно повернуть"), pick({ auto: tx("When there is a way", "Когда есть путь") }));
-  zoneLook(`hotspots.nav_arrows.${key}.hover_style`, tx(`${part.en}, pointed at`, `${part.ru}, при наведении`), tx("this arrow", "этой стрелки"), tx(" when pointed at", " при наведении"), NOT_YET);
 }
 const hint = scope("hotspots.hint_button", ZONES, tx("Hint button", "Кнопка подсказки"));
 hint("image", tx("Picture", "Картинка"), tx("Your own drawing for the hint button", "Ваш рисунок для кнопки подсказки"), picture, { whenEmpty: tx("A box with a sign", "Прямоугольник со знаком") });
@@ -953,14 +951,14 @@ const caption = scope("captions.styles.*", CAPTION, tx("Letters", "Буквы"))
 caption("font", tx("Font", "Шрифт"), tx("The font of words written straight on the scene", "Шрифт надписи прямо поверх сцены"), { control: "font", options: FONT_ROLES, search: W.font }, { whenEmpty: FONT_ROLES.dialogue });
 caption("size", tx("Letter size", "Размер букв"), tx("How big a caption is", "Насколько крупная надпись"), px(12, 240, W.letters));
 caption("color", tx("Text colour", "Цвет текста"), tx("The colour of a caption", "Цвет надписи"), color);
-caption("letter_spacing", tx("Space between letters", "Между буквами"), tx("Less than 0 brings the letters closer", "Меньше 0 сближает буквы"), px(-20, 80, words("letter spacing tracking", "разрядка интервал буквы")), { inactive: NOT_YET });
-caption("line_spacing", tx("Space between lines", "Между строками"), tx("Extra gap between the lines of a caption", "Дополнительный промежуток между строками надписи"), px(0, 200, W.lines), { inactive: NOT_YET });
-caption("align", tx("Lines stand", "Строки стоят"), tx("Which side the lines are lined up on", "По какой стороне выровнены строки"), pick(ALIGN, W.align), { inactive: tx("Captions are always centred for now.", "Пока надписи всегда стоят по центру.") });
+caption("letter_spacing", tx("Space between letters", "Между буквами"), tx("Less than 0 brings the letters closer", "Меньше 0 сближает буквы"), px(-20, 80, words("letter spacing tracking", "разрядка интервал буквы")));
+caption("line_spacing", tx("Space between lines", "Между строками"), tx("Extra gap between the lines of a caption", "Дополнительный промежуток между строками надписи"), px(0, 200, W.lines));
+caption("align", tx("Lines stand", "Строки стоят"), tx("Which side the lines are lined up on", "По какой стороне выровнены строки"), pick(ALIGN, W.align));
 const captionEdge = within(caption, "outline", tx("Outline", "Обводка"));
-const noOutline = { join: "captions.styles.*.outline", whenEmpty: tx("No outline", "Без обводки"), inactive: NOT_YET };
+const noOutline = { join: "captions.styles.*.outline", whenEmpty: tx("No outline", "Без обводки") };
 captionEdge("color", tx("Outline colour", "Цвет обводки"), tx("The line around the letters", "Линия вокруг букв"), { ...color, control: "border", search: W.border }, noOutline);
 captionEdge("width", tx("Outline thickness", "Толщина обводки"), tx("How thick the line around the letters is", "Толщина линии вокруг букв"), { ...px(0, 20, W.border), control: "border" }, noOutline);
-shadow(caption, { what: tx("the letters", "буквами"), inactive: NOT_YET });
+shadow(caption, { what: tx("the letters", "буквами") });
 const captionPlace = scope("captions.styles.*", CAPTION, tx("Place", "Место"));
 place(captionPlace, "position", tx("the caption", "надпись"));
 captionPlace("max_width", tx("Width", "Ширина"), tx("How much of the screen width a caption can take before a new line", "Какую часть ширины экрана занимает надпись, прежде чем перейти на новую строку"), percent(0.05, 1));
@@ -1161,7 +1159,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "game.choices": [...under_("choices", "layout", "position", "width", "height", "gap"), ...under_("choices.button", "normal.color", "normal.opacity", "normal.border", "hover.color", "text.font", "text.size", "text.color")],
   "game.hotspots.overlay": ["hotspots.highlight.fill", "hotspots.highlight.opacity", "hotspots.focus.fill", "hotspots.focus.opacity", "hotspots.outline", "hotspots.hover_image", "hotspots.visited.dim", "hotspots.visited.mark", "hotspots.tooltip.style.size", "hotspots.tooltip.background", "hotspots.dialogue", "hotspots.hint_seconds"],
   "game.toast": ["toasts.positioning.anchor", ...under_("toasts", "background", "border", "radius", "padding", "font", "size", "color", "icon_size")],
-  "game.caption.*": under_("captions.styles.*", "font", "size", "color", "position", "max_width", "max_height", "frame.image", "frame.color", "frame.opacity", "frame.padding"),
+  "game.caption.*": under_("captions.styles.*", "font", "size", "color", "align", "outline", "shadow.color", "shadow.offset", "shadow.blur", "position", "max_width", "frame.image", "frame.color"),
   "game.insert.*": under_("inserts.styles.*", "frame", "border", "background", "padding", "opacity", "shadow.color", "shadow.offset", "shadow.blur"),
   "title.background": ["title.background", "title.background_color"],
   "title.logo": ["title.logo", "title.logo_positioning.anchor", "title.logo_positioning.offset", ...under_("title.logo_reflection", "enabled", "gap", "height", "opacity")],

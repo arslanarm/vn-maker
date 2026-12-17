@@ -1,5 +1,5 @@
 {
-  "theme_version": 3,
+  "theme_version": 4,
   "screen": {
     "base_width": 1280,
     "base_height": 720,
@@ -585,8 +585,7 @@
       "columns": 2,
       "rows": 3,
       "gap_x": 14.0,
-      "gap_y": 14.0,
-      "align": "center"
+      "gap_y": 14.0
     },
     "pages": {
       "enabled": true,
@@ -738,8 +737,7 @@
         "columns": 2,
         "rows": 2,
         "gap_x": 14.0,
-        "gap_y": 14.0,
-        "align": "center"
+        "gap_y": 14.0
       },
       "locked_text": "???",
       "card": {

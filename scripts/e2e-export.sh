@@ -104,6 +104,18 @@ if "character_placement_version" not in template:
 if int(template["character_placement_version"]) != 1:
     print(f"template.json declares character placement v{template['character_placement_version']}, expected 1")
     sys.exit(1)
+if "caption_styling_version" not in template:
+    print("template.json has no caption_styling_version")
+    sys.exit(1)
+if int(template["caption_styling_version"]) != 1:
+    print(f"template.json declares caption styling v{template['caption_styling_version']}, expected 1")
+    sys.exit(1)
+if "drawn_details_version" not in template:
+    print("template.json has no drawn_details_version")
+    sys.exit(1)
+if int(template["drawn_details_version"]) != 1:
+    print(f"template.json declares drawn details v{template['drawn_details_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

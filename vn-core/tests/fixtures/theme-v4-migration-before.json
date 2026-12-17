@@ -1,0 +1,66 @@
+{
+  "theme_version": 3,
+  "title": { "background_color": "#101020" },
+  "menus": {
+    "slider": {
+      "fill_image": "assets/images/fill.png",
+      "knob_hover_image": "assets/images/hover.png",
+      "knob_active_image": "assets/images/active.png"
+    },
+    "checkbox": {
+      "knob_on_image": "assets/images/knob_on.png",
+      "knob_off_image": "assets/images/knob_off.png",
+      "knob_hover_image": "assets/images/knob_hover.png"
+    }
+  },
+  "extras": {
+    "tabs": { "orientation": "vertical", "items": [{ "id": "x", "label_key": "x" }] },
+    "achievements": {
+      "grid": { "columns": 2, "rows": 2, "align": "left" },
+      "card": {
+        "thumb": {
+          "frame_image": "assets/images/frame.png",
+          "frame_slice": { "left": 4, "right": 4, "top": 4, "bottom": 4, "scale": 2 }
+        }
+      }
+    },
+    "credits": {
+      "heading_style": { "line_spacing": 12 },
+      "body_style": { "line_spacing": 9 }
+    }
+  },
+  "help": { "tabs": { "orientation": "vertical", "items": [{ "id": "y", "label_key": "y" }] } },
+  "save_slots": { "grid": { "columns": 2, "rows": 2, "align": "right" } },
+  "hotspots": {
+    "nav_arrows": {
+      "left": {
+        "image": "assets/images/arrow.png",
+        "hover_style": { "fill": "#ffffff", "opacity": 0.5 }
+      }
+    },
+    "tooltip": {
+      "style": { "font": "ui", "size": 20, "line_spacing": 5 },
+      "max_width": 400
+    },
+    "progress": {
+      "background": "#112233",
+      "opacity": 0.5,
+      "style": { "font": "ui", "size": 18 }
+    },
+    "outline": { "color": "#ffffff", "width": 2, "opacity": 0.3 }
+  },
+  "captions": {
+    "styles": {
+      "default": {
+        "size": 40,
+        "color": "#ffeeaa",
+        "letter_spacing": 4,
+        "line_spacing": 8,
+        "align": "left",
+        "outline": { "color": "#000000", "width": 3 },
+        "shadow": { "color": "#222222", "offset_x": 2, "offset_y": 3, "blur": 4 },
+        "frame": { "image": "assets/images/cf.png", "color": "#000000" }
+      }
+    }
+  }
+}

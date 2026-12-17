@@ -274,7 +274,7 @@ the rest of the theme:
   layout" removes the `options` section.
 - **Save / Load** (`save_slots`): pages enabled, manual pages 1..10, page arrow
   variant, page labels and included page kinds; slots per page columns 1..3 ×
-  rows 1..6; grid columns/rows/gaps/alignment; card background, opacity, border,
+  rows 1..6; grid columns/rows/gaps; card background, opacity, border,
   padding, card image + 9-slice, thumbnail size/fit and frame image + 9-slice.
   The form shows the manual slot total, the thumbnail limit (large ≤ 16 slots,
   small/off ≤ 60) and the §5.3 web storage estimate next to the pages controls;
@@ -298,7 +298,11 @@ player choices to their defaults); the section reset also clears these blocks.
   normal/hover/pressed/disabled. An unset disabled state is shown as dimmed
   normal; saving omits a disabled state equal to that implicit value.
 - **Slider and checkbox art** (`menus.slider`, `menus.checkbox`): optional
-  knob/track/fill/off/on images; empty means the colour fallbacks are used.
+  knob/track/fill/off/on images and switch knob images; empty means the colour
+  fallbacks are used. `menus.slider.settings_art` (default on) also uses the
+  filled-part and hover/drag knob pictures on the Settings sliders; old projects
+  with slider art get it switched off by the theme migration so their Settings
+  screen keeps its old plain look.
 - **Title extras** (`title.logo_reflection`, `title.version_label`,
   `title.decorations`): reflection, version label and title decorations
   (same decoration editor as menu chrome).

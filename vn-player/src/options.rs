@@ -132,7 +132,7 @@ pub fn resolve_layout(theme: &Theme) -> (Vec<OptionsTab>, TabBarSpec, bool) {
                         .collect(),
                 })
                 .collect();
-            return (tabs, options.tabs.clone(), true);
+            return (tabs, options.tabs.base.clone(), true);
         }
     }
     let mk = |id: &str, title: &str, col: u32, items: &[&str]| OptionGroup {
@@ -195,16 +195,7 @@ pub fn resolve_layout(theme: &Theme) -> (Vec<OptionsTab>, TabBarSpec, bool) {
             ],
         },
     ];
-    let spec = TabBarSpec {
-        items: tabs
-            .iter()
-            .map(|t| vn_core::theme::TabItem {
-                id: t.id.clone(),
-                label_key: t.label_key.clone(),
-            })
-            .collect(),
-        ..TabBarSpec::default()
-    };
+    let spec = TabBarSpec::default();
     (tabs, spec, false)
 }
 
@@ -464,7 +455,7 @@ pub fn fullscreen_enabled() -> bool {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
-    use vn_core::theme::OptionsLayout;
+    use vn_core::theme::{OptionsLayout, OptionsTabBarSpec};
 
     fn theme_with(options: Option<OptionsLayout>) -> Theme {
         let mut t = Theme::default();
@@ -500,7 +491,7 @@ mod tests {
     #[test]
     fn theme_layout_two_tabs_two_columns_has_non_overlapping_rects() {
         let options = OptionsLayout {
-            tabs: TabBarSpec {
+            tabs: OptionsTabBarSpec {
                 items: vec![
                     vn_core::theme::TabItem {
                         id: "one".into(),
@@ -584,7 +575,7 @@ mod tests {
     #[test]
     fn theme_omitting_a_setting_does_not_show_it() {
         let options = OptionsLayout {
-            tabs: TabBarSpec {
+            tabs: OptionsTabBarSpec {
                 items: vec![vn_core::theme::TabItem {
                     id: "one".into(),
                     label_key: "options.tab.text".into(),

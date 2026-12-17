@@ -17,17 +17,17 @@ fn update(name: &str, text: &str) {
 
 #[test]
 fn theme_v3_without_placement_is_byte_identical_after_load_and_save() {
-    assert_eq!(THEME_VERSION, 3);
+    assert_eq!(THEME_VERSION, 4);
     let input = std::fs::read_to_string(fixture("theme-v3-input.json")).unwrap();
     let theme = Theme::from_json(&input).unwrap();
-    assert_eq!(theme.theme_version, 3);
+    assert_eq!(theme.theme_version, 4);
     assert!(theme.dialogue.r#box.positioning.is_none());
     assert_eq!(theme.toasts, Default::default());
     assert!(!theme.has_placement());
     let out = theme.to_json().unwrap();
     update("theme-v3-input.json", &out);
     assert_eq!(out, input);
-    assert!(out.starts_with("{\n  \"theme_version\": 3,"), "{out}");
+    assert!(out.starts_with("{\n  \"theme_version\": 4,"), "{out}");
     assert!(!out.contains("positioning"));
     assert!(!out.contains("toasts"));
 }
@@ -36,7 +36,7 @@ fn theme_v3_without_placement_is_byte_identical_after_load_and_save() {
 fn theme_v3_positioning_and_toasts_round_trip_canonically() {
     let input = std::fs::read_to_string(fixture("theme-v3-positioning.json")).unwrap();
     let theme = Theme::from_json(&input).unwrap();
-    assert_eq!(theme.theme_version, 3);
+    assert_eq!(theme.theme_version, 4);
     assert!(theme.has_placement());
     let out = theme.to_json().unwrap();
     update("theme-v3-positioning-canonical.json", &out);

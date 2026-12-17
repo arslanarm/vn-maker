@@ -16,7 +16,7 @@ pub struct SchemaField {
 
 #[derive(Clone, Debug, Default)]
 struct Model {
-    structs: BTreeMap<String, Vec<(String, String)>>,
+    structs: BTreeMap<String, Vec<(String, String, bool)>>,
     enums: BTreeMap<String, Vec<String>>,
 }
 
@@ -45,17 +45,21 @@ fn parse_model(source: &str) -> Model {
         if let Some(rest) = line.strip_prefix("pub struct ") {
             if let Some(name) = rest.strip_suffix(" {") {
                 let mut fields = Vec::new();
+                let mut flatten = false;
                 index += 1;
                 while index < lines.len() && lines[index] != "}" {
                     let field_line = lines[index];
-                    if let Some(body) = field_line
+                    if field_line.trim() == "#[serde(flatten)]" {
+                        flatten = true;
+                    } else if let Some(body) = field_line
                         .strip_prefix("    pub ")
                         .and_then(|value| value.strip_suffix(','))
                     {
                         if let Some((name, ty)) = body.split_once(": ") {
                             let name = name.strip_prefix("r#").unwrap_or(name);
-                            fields.push((name.to_string(), ty.to_string()));
+                            fields.push((name.to_string(), ty.to_string(), flatten));
                         }
+                        flatten = false;
                     }
                     index += 1;
                 }
@@ -124,13 +128,17 @@ fn collect(model: &Model, ty: &str, path: &str, optional: bool, out: &mut Vec<Sc
         }
     }
     if let Some(fields) = model.structs.get(&name) {
-        for (field, field_type) in fields {
-            let next = if path.is_empty() {
-                field.clone()
+        for (field, field_type, flatten) in fields {
+            if *flatten {
+                collect(model, field_type, path, false, out);
             } else {
-                format!("{path}.{field}")
-            };
-            collect(model, field_type, &next, false, out);
+                let next = if path.is_empty() {
+                    field.clone()
+                } else {
+                    format!("{path}.{field}")
+                };
+                collect(model, field_type, &next, false, out);
+            }
         }
         return;
     }
@@ -177,6 +185,6 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|field| field["path"] == "hotspots.nav_arrows.up.hover_style.glow"));
+            .any(|field| field["path"] == "hotspots.highlight.glow"));
     }
 }
