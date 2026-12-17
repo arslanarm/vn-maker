@@ -18,6 +18,7 @@ import {
   padAnchorFromStored,
   storedAnchorFromPad,
   shownSettingValue,
+  storedSettingValue,
   updateSettingDocument,
 } from "./inspector";
 import type { Theme } from "../api/types";
@@ -164,6 +165,33 @@ describe("screens inspector focus routing", () => {
     expect(inspectorFocusKey("extras.credits.main", "credits[0]", screens, "screens")).toBe("credits[].title");
     expect(inspectorFocusKey("extras.credits.main", "credits[0].sections[0]", screens, "screens")).toBe("credits[].sections[].heading");
     expect(inspectorFocusKey("extras.jukebox.track.theme", "jukebox.tracks[0]", screens, "screens")).toBe("jukebox.tracks[].title");
-    expect(inspectorFocusKey("extras.achievement.first", "achievements[0].condition", screens, "screens")).toBeNull();
+    expect(inspectorFocusKey("extras.achievement.first", "achievements[0].condition", screens, "screens")).toBe("achievements[].condition");
+  });
+});
+
+describe("screens record indices", () => {
+  it("materializes every array index from the focused field and selected element id", () => {
+    const screens = emptyScreens();
+    screens.help = [
+      { id: "keys", title: "Keys", rows: [{ keys: "H", action: "Old" }, { keys: "J", action: "Next" }, { keys: "K", action: "More" }, { keys: "L", action: "Last" }] },
+    ];
+    screens.credits = [{ id: "main", title: "Credits", sections: [{ heading: "A", body: "a" }, { heading: "B", body: "b" }, { heading: "C", body: "c" }] }];
+    screens.achievements = [
+      { id: "first", title: "First", description: "One", hidden: false, icon: null, condition: { all: [] } },
+      { id: "second", title: "Second", description: "Two", hidden: false, icon: null, condition: { all: [] } },
+    ];
+    expect(materializePath("help[].rows[].keys", screens, undefined, "help[0].rows[3].action")).toBe("help[0].rows[3].keys");
+    expect(materializePath("credits[].sections[].body", screens, undefined, "credits[0].sections[2].body")).toBe("credits[0].sections[2].body");
+    expect(materializePath("achievements[].title", screens, "extras.achievement.second")).toBe("achievements[1].title");
+
+    const keys = settingFor("help[].rows[].keys", "screens")!;
+    const next = updateSettingDocument(screens, keys, "Edited", true, undefined, "help[0].rows[3].action") as typeof screens;
+    expect(next.help?.[0].rows?.[3].keys).toBe("Edited");
+    expect(next.help?.[0].rows?.[0].keys).toBe("H");
+    const title = settingFor("achievements[].title", "screens")!;
+    const updated = updateSettingDocument(next, title, "Renamed", true, "extras.achievement.second") as typeof screens;
+    expect(updated.achievements?.[1].title).toBe("Renamed");
+    expect(updated.achievements?.[0].title).toBe("First");
+    expect(storedSettingValue(updated, title, "extras.achievement.second")).toBe("Renamed");
   });
 });

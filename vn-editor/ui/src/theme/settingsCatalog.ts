@@ -1193,7 +1193,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "extras.tabs": ["extras_order", ...under_("extras.tabs", "orientation", "gap", "position"), ...under_("extras.tabs.style", "variant", "normal.color", "hover.color", "text.font", "text.size", "text.color")],
   "extras.divider": under_("extras.divider", "image", "width", "opacity"),
   "extras.jukebox": [...under_("jukebox.tracks[]", "title", "asset", "requires_achievement"), ...under_("extras.jukebox.transport_style", "normal.color", "hover.color", "text.color"), ...under_("extras.jukebox.progress", "track_color", "fill_color", "knob_color"), "extras.jukebox.now_playing_style.size", "extras.jukebox.now_playing_style.color"],
-  "extras.achievements": [...under_("extras.achievements.grid", "columns", "rows", "gap_x", "gap_y"), "extras.achievements.locked_text", ...under_("extras.achievements.card", "background", "opacity", "image", "border", "title_style.size", "thumb.width", "thumb.height")],
+  "extras.achievements": ["achievements[].title", "achievements[].description", "achievements[].condition", ...under_("extras.achievements.grid", "columns", "rows", "gap_x", "gap_y"), ...under_("extras.achievements.card", "background", "opacity", "image", "border", "title_style.size")],
   "extras.credits": [...under_("extras.credits.heading_style", "font", "size", "color"), ...under_("extras.credits.body_style", "font", "size", "color"), "credits[].title", "credits[].sections[].heading", "credits[].sections[].body"],
 };
 

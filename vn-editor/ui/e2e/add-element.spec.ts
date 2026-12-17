@@ -61,6 +61,25 @@ function screensDetails(page: Page): Promise<{
   });
 }
 
+function screensSnapshot(page: Page): Promise<any> {
+  return page.evaluate(() => {
+    const store = (window as unknown as {
+      __VN_EDITOR_STORE__: { getState: () => { snapshot: { screens: unknown } | null } };
+    }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot?.screens ?? {};
+  });
+}
+
+async function fillHighlighted(page: Page, value: string): Promise<string> {
+  const row = page.locator(".v2-inspector .issue-focus");
+  await expect(row).toHaveCount(1);
+  const field = row.locator("input, textarea").first();
+  await expect(field).toBeVisible();
+  await field.fill(value);
+  await expect.poll(() => field.inputValue()).toBe(value);
+  return (await row.getAttribute("data-setting-path")) ?? "";
+}
+
 function requestedScreensField(page: Page): Promise<string | null> {
   return page.evaluate(() => {
     const store = (window as unknown as {
@@ -101,6 +120,23 @@ async function insertAndUndo(page: Page, kind: string, expectedSelected: RegExp 
   expect(after, `${kind} should change the project`).not.toBe(before);
   await page.getByTestId("history-undo").click();
   await expect.poll(() => snapshotJson(page)).toBe(before);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string | null) => void } } }).__VN_EDITOR_STORE__;
+    store.getState().setVisualSelectedId(null);
+  });
+  await expect(page.getByTestId("add-element-palette")).toBeVisible();
+}
+
+async function undoToBaseline(page: Page, baseline: unknown) {
+  const wanted = JSON.stringify(baseline);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (JSON.stringify(await screensSnapshot(page)) === wanted) break;
+    const undo = page.getByTestId("history-undo");
+    if (await undo.isDisabled()) break;
+    await undo.click();
+    await page.waitForTimeout(120);
+  }
+  expect(JSON.stringify(await screensSnapshot(page))).toBe(wanted);
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { setVisualSelectedId: (id: string | null) => void } } }).__VN_EDITOR_STORE__;
     store.getState().setVisualSelectedId(null);
@@ -431,4 +467,168 @@ test("F3: Undo after Add element clears the removed element's inspector", async 
   await expect(page.getByTestId("v2-inspector")).toHaveCount(0);
   await expect.poll(() => selectedId(page)).toBeNull();
   await expect(page.getByTestId("add-element-palette")).toBeVisible();
+});
+
+test("F1: editing the highlighted inspector field changes the newly added record, not an earlier one", async ({ page }) => {
+  await openScreensDesign(page);
+
+  // Splash message.
+  await chooseScreen(page, "splash");
+  const splashBaseline = await screensSnapshot(page);
+  const splashBefore = splashBaseline.splash as Array<{ text: string }>;
+  await page.getByTestId("palette-add-splash").click();
+  expect(await fillHighlighted(page, "New splash text")).toBe("splash[].text");
+  let screens = await screensSnapshot(page);
+  expect(screens.splash.at(-1).text).toBe("New splash text");
+  expect(screens.splash.slice(0, -1)).toEqual(splashBefore);
+  await undoToBaseline(page, splashBaseline);
+
+  // Help section (new section, first row).
+  await chooseScreen(page, "help");
+  const helpBaseline = await screensSnapshot(page);
+  const helpBefore = helpBaseline.help as Array<{ rows: Array<{ keys: string; action: string }> }>;
+  await page.getByTestId("palette-add-help_section").click();
+  expect(await fillHighlighted(page, "New section key")).toBe("help[].rows[].keys");
+  screens = await screensSnapshot(page);
+  expect(screens.help.at(-1).rows[0].keys).toBe("New section key");
+  expect(screens.help.slice(0, -1)).toEqual(helpBefore);
+  await undoToBaseline(page, helpBaseline);
+
+  // Help row (a later row in the last section; value and highlight survive 1.8s).
+  await chooseScreen(page, "help");
+  const rowBaseline = await screensSnapshot(page);
+  const rowBefore = rowBaseline.help as Array<{ rows: Array<{ keys: string; action: string }> }>;
+  await page.getByTestId("palette-add-help_row").click();
+  const helpRow = page.locator(".v2-inspector .issue-focus");
+  expect(await fillHighlighted(page, "Added row key")).toBe("help[].rows[].keys");
+  await page.waitForTimeout(2000);
+  await expect(helpRow.locator("input, textarea").first()).toHaveValue("Added row key");
+  await expect(helpRow).toHaveCount(1);
+  screens = await screensSnapshot(page);
+  const lastSection = screens.help.at(-1)!;
+  const addedRow = rowBefore.at(-1)!.rows.length;
+  expect(lastSection.rows[addedRow].keys).toBe("Added row key");
+  expect(lastSection.rows.slice(0, addedRow)).toEqual(rowBefore.at(-1)!.rows);
+  expect(screens.help.slice(0, -1)).toEqual(rowBefore.slice(0, -1));
+  await undoToBaseline(page, rowBaseline);
+
+  // Credits page.
+  await chooseScreen(page, "extras");
+  const creditsBaseline = await screensSnapshot(page);
+  const creditsBefore = creditsBaseline.credits as Array<{ title: string; sections: Array<{ heading: string; body: string }> }>;
+  await page.getByTestId("palette-add-credit_page").click();
+  expect(await fillHighlighted(page, "Added page title")).toBe("credits[].title");
+  screens = await screensSnapshot(page);
+  expect(screens.credits.at(-1).title).toBe("Added page title");
+  expect(screens.credits.slice(0, -1)).toEqual(creditsBefore);
+  await undoToBaseline(page, creditsBaseline);
+
+  // Credits block (new block in the last page).
+  await chooseScreen(page, "extras");
+  const blockBaseline = await screensSnapshot(page);
+  const blockBefore = blockBaseline.credits as Array<{ title: string; sections: Array<{ heading: string; body: string }> }>;
+  await page.getByTestId("palette-add-credit_block").click();
+  expect(await fillHighlighted(page, "Added block heading")).toBe("credits[].sections[].heading");
+  screens = await screensSnapshot(page);
+  const pageNow = screens.credits.at(-1)!;
+  const addedBlock = blockBefore.at(-1)!.sections.length;
+  expect(pageNow.sections[addedBlock].heading).toBe("Added block heading");
+  expect(pageNow.sections.slice(0, addedBlock)).toEqual(blockBefore.at(-1)!.sections);
+  expect(screens.credits.slice(0, -1)).toEqual(blockBefore.slice(0, -1));
+  await undoToBaseline(page, blockBaseline);
+
+  // Jukebox track.
+  await chooseScreen(page, "extras");
+  const trackBaseline = await screensSnapshot(page);
+  const tracksBefore = trackBaseline.jukebox.tracks as Array<{ title: string }>;
+  await page.getByRole("button", { name: "Choose Music track" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "theme.ogg" }).click();
+  await dialog.getByRole("button", { name: "Use selected" }).click();
+  await page.getByTestId("palette-add-jukebox_track").click();
+  expect(await fillHighlighted(page, "Added track title")).toBe("jukebox.tracks[].title");
+  screens = await screensSnapshot(page);
+  expect(screens.jukebox.tracks.at(-1).title).toBe("Added track title");
+  expect(screens.jukebox.tracks.slice(0, -1)).toEqual(tracksBefore);
+  await undoToBaseline(page, trackBaseline);
+
+  // Achievement (the name row is highlighted after adding).
+  await chooseScreen(page, "extras");
+  const achievementsBefore = (await screensSnapshot(page)).achievements as Array<{ title: string; description: string }>;
+  await page.getByTestId("palette-add-achievement").click();
+  const achievementRow = page.locator(".v2-inspector .issue-focus");
+  await expect(achievementRow).toHaveAttribute("data-setting-path", "achievements[].title");
+  await expect(page.locator(".v2-inspector").getByRole("heading", { name: "One achievement" })).toBeVisible();
+  expect(await fillHighlighted(page, "Added achievement name")).toBe("achievements[].title");
+  screens = await screensSnapshot(page);
+  expect(screens.achievements.at(-1).title).toBe("Added achievement name");
+  expect(screens.achievements.slice(0, -1)).toEqual(achievementsBefore);
+  await expect(page.getByTestId("open-condition-editor")).toBeVisible();
+});
+
+test("F1: Problems content targets with index > 0 edit the indexed record", async ({ page }) => {
+  await openScreensDesign(page);
+  const screens = await screensSnapshot(page);
+  expect(screens.credits[0].sections.length).toBeGreaterThan(2);
+
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "screens_invalid", field: "credits[0].sections[2].body", severity: "warning", message: "probe" });
+  });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "extras.credits.main");
+  const bodyRow = inspector.locator('[data-setting-path="credits[].sections[].body"].issue-focus');
+  await expect(bodyRow).toHaveCount(1);
+  const body = bodyRow.locator("input, textarea").first();
+  await expect(body).toHaveValue(screens.credits[0].sections[2].body);
+  await body.fill("Edited third credit body");
+  await expect.poll(async () => (await screensSnapshot(page)).credits[0].sections[2].body).toBe("Edited third credit body");
+  const afterCredits = await screensSnapshot(page);
+  expect(afterCredits.credits[0].sections[0].body).toBe(screens.credits[0].sections[0].body);
+
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "screens_invalid", field: "help[0].rows[3].action", severity: "warning", message: "probe" });
+  });
+  await expect(inspector).toHaveAttribute("data-owner", "help.section.keys");
+  const actionRow = inspector.locator('[data-setting-path="help[].rows[].action"].issue-focus');
+  await expect(actionRow).toHaveCount(1);
+  const action = actionRow.locator("input, textarea").first();
+  await expect(action).toHaveValue(screens.help[0].rows[3].action);
+  await action.fill("Edited fourth help action");
+  await expect.poll(async () => (await screensSnapshot(page)).help[0].rows[3].action).toBe("Edited fourth help action");
+  const afterHelp = await screensSnapshot(page);
+  expect(afterHelp.help[0].rows[0].action).toBe(screens.help[0].rows[0].action);
+});
+
+test("F1: All settings edits the selected achievement and opens the condition builder, never a string field", async ({ page }) => {
+  await openScreensDesign(page);
+  await chooseScreen(page, "extras");
+  await page.getByTestId("palette-add-achievement").click();
+  const before = await screensSnapshot(page);
+  const newAchievement = before.achievements.at(-1);
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  const titleRow = page.locator('.v2-all-settings [data-setting-path="achievements[].title"]');
+  await expect(titleRow.locator("input, textarea").first()).toHaveValue(newAchievement.title);
+  await titleRow.locator("input, textarea").first().fill("All settings name");
+  await expect.poll(async () => (await screensSnapshot(page)).achievements.at(-1).title).toBe("All settings name");
+  expect((await screensSnapshot(page)).achievements[0].title).toBe(before.achievements[0].title);
+
+  const conditionRow = page.locator('.v2-all-settings [data-setting-path="achievements[].condition"]');
+  await expect(conditionRow.locator("input, textarea")).toHaveCount(0);
+  const button = conditionRow.getByRole("button", { name: /condition/i });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
+  const last = (await screensSnapshot(page)).achievements.length - 1;
+  await expect(page.locator(`[data-screens-field="achievements[${last}]"]`)).toHaveClass(/focused/);
+  const conditionField = page.locator(`[data-screens-field="achievements[${last}].condition"]`);
+  await expect(conditionField).toBeVisible();
+  await expect(conditionField.locator(":focus")).toHaveCount(1);
+  const condition = await page.evaluate((index) => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { snapshot: { screens: any } } } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.screens.achievements[index].condition;
+  }, last);
+  expect(typeof condition).toBe("object");
 });

@@ -111,6 +111,7 @@ export function ThemeScreen() {
   const [showAllSettings, setShowAllSettings] = useState(false);
   const [allFocusPath, setAllFocusPath] = useState<string | null>(null);
   const [highlightPath, setHighlightPath] = useState<{ path: string } | null>(null);
+  const openContentFieldRef = useRef<string | null>(null);
   const allForSelectedRef = useRef<string | null>(null);
   const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
@@ -146,6 +147,14 @@ export function ThemeScreen() {
   useEffect(() => {
     if (requestedScreensField == null) return;
     const field = requestedScreensField;
+    if (openContentFieldRef.current === field) {
+      // Explicit "Set condition…" button: this content field always opens the
+      // builder in Content, even though the inspector has a condition row.
+      openContentFieldRef.current = null;
+      setStylePreviewTheme(null);
+      setWorkspaceMode("content");
+      return;
+    }
     const fromAdvanced = workspaceMode === "fields" || workspaceMode === "content";
     let cancelled = false;
     void loadVisualElements(snapshot?.theme ?? null, screens)
@@ -224,6 +233,29 @@ export function ThemeScreen() {
     setPreviewScreen,
     setVisualSelectedId,
   ]);
+
+  useEffect(() => {
+    const open = (event: Event) => {
+      const field = (event as CustomEvent<{ field?: string | null } | null>).detail?.field ?? null;
+      setStylePreviewTheme(null);
+      setShowAllSettings(false);
+      setAllFocusPath(null);
+      setHighlightPath(null);
+      openContentFieldRef.current = field;
+      setWorkspaceMode("content");
+      if (field?.startsWith("splash")) setPreviewScreen("splash");
+      else if (field?.startsWith("help")) setPreviewScreen("help");
+      else if (
+        field?.startsWith("credits") ||
+        field?.startsWith("jukebox") ||
+        field?.startsWith("achievements")
+      ) {
+        setPreviewScreen("extras");
+      }
+    };
+    window.addEventListener("vn-open-screens-content", open);
+    return () => window.removeEventListener("vn-open-screens-content", open);
+  }, [setPreviewScreen]);
 
   useEffect(() => {
     if (!requestedThemeWorkspace && !requestedPreviewScreen) return;
@@ -343,12 +375,6 @@ export function ThemeScreen() {
     visualRegistry,
     setVisualSelectedId,
   ]);
-
-  useEffect(() => {
-    if (!highlightPath) return;
-    const timer = window.setTimeout(() => setHighlightPath(null), 1800);
-    return () => window.clearTimeout(timer);
-  }, [highlightPath]);
 
   useEffect(() => {
     const next = themeForEditing(useEditor.getState().snapshot?.theme ?? null);

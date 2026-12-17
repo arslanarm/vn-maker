@@ -345,8 +345,8 @@ export interface PaletteStore {
   ): void;
 }
 
-export function paletteFocusField(kind: PaletteSupportedKind, editorPath: string): string {
-  return kind === "achievement" ? `${editorPath}.condition` : editorPath;
+export function paletteFocusField(_kind: PaletteSupportedKind, editorPath: string): string {
+  return editorPath;
 }
 
 export function applyPaletteInsertion(

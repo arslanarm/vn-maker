@@ -192,35 +192,87 @@ export function defaultOwnerForScreen(screen: PreviewScreenId): string {
 }
 
 /** Replace catalog wildcards (`[]`, `*`) with the concrete path for the selected owner/document. */
-export function materializePath(pattern: string, document: unknown, owner?: string | null): string {
+function pathSegments(path: string): { name: string; indices: number[] }[] {
+  return path.split(".").map((segment) => {
+    const match = segment.match(/^([^\[]*)((?:\[\d+\])*)$/);
+    const name = match?.[1] ?? segment;
+    const indices = Array.from((match?.[2] ?? "").matchAll(/\[(\d+)\]/g)).map((item) => Number(item[1]));
+    return { name, indices };
+  });
+}
+
+function ownerCollection(owner?: string | null): { segment: string; root: string; id: string } | null {
+  if (!owner) return null;
+  const keyed = owner.match(
+    /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\.(.+)$/,
+  );
+  if (!keyed) return null;
+  switch (keyed[1]) {
+    case "splash.text":
+      return { segment: "splash", root: "splash", id: keyed[2] };
+    case "help.section":
+      return { segment: "help", root: "help", id: keyed[2] };
+    case "extras.credits":
+      return { segment: "credits", root: "credits", id: keyed[2] };
+    case "extras.achievement":
+      return { segment: "achievements", root: "achievements", id: keyed[2] };
+    default:
+      return { segment: "tracks", root: "jukebox.tracks", id: keyed[2] };
+  }
+}
+
+function ownerIndex(document: unknown, owner?: string | null, segment?: string): number | null {
+  const collection = ownerCollection(owner);
+  if (!collection || (segment && collection.segment !== segment)) return null;
+  const list = getValueAtPath(document, collection.root);
+  if (!Array.isArray(list)) return null;
+  const index = list.findIndex(
+    (item) => item && typeof item === "object" && (item as { id?: unknown }).id === collection.id,
+  );
+  return index >= 0 ? index : null;
+}
+
+/** Turn a catalog pattern into a concrete document path. `focusPath` supplies
+ * the selected record indices (e.g. `help[2].rows[1]`), falling back to the
+ * selected element id; remaining empty indices become 0. */
+export function materializePath(
+  pattern: string,
+  document: unknown,
+  owner?: string | null,
+  focusPath?: string | null,
+): string {
   let path = pattern;
   if (owner) {
     const caption = owner.match(/^game\.(?:caption|insert)\.(.+)$/);
     if (caption) path = path.replace(/\*/g, caption[1]);
     const decoration = owner.match(/^title\.decoration\.(\d+)$/);
     if (decoration) path = path.replace(/\[\]/g, `[${decoration[1]}]`);
-    const keyed = owner.match(
-      /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\.(.+)$/,
-    );
-    if (keyed) {
-      const root =
-        keyed[1] === "splash.text"
-          ? "splash"
-          : keyed[1] === "help.section"
-            ? "help"
-            : keyed[1] === "extras.credits"
-              ? "credits"
-              : keyed[1] === "extras.achievement"
-                ? "achievements"
-                : "jukebox.tracks";
-      const collection = getValueAtPath(document, root);
-      if (Array.isArray(collection) && path.includes("[]")) {
-        const index = collection.findIndex(
-          (item) => item && typeof item === "object" && (item as { id?: unknown }).id === keyed[2],
-        );
-        if (index >= 0) path = path.replace("[]", `[${index}]`);
-      }
-    }
+  }
+  if (path.includes("[]")) {
+    const focusSegments = focusPath ? pathSegments(focusPath) : [];
+    path = path
+      .split(".")
+      .map((part) => {
+        if (!part.includes("[]")) return part;
+        const name = part.match(/^([^\[]*)/)?.[1] ?? part;
+        const focus = focusSegments.find((segment) => segment.name === name);
+        let focusIndex = 0;
+        let usedOwner = false;
+        return part.replace(/\[\]/g, () => {
+          if (focus && focus.indices[focusIndex] !== undefined) {
+            return `[${focus.indices[focusIndex++]}]`;
+          }
+          if (!usedOwner) {
+            const index = ownerIndex(document, owner, name);
+            if (index !== null) {
+              usedOwner = true;
+              return `[${index}]`;
+            }
+          }
+          return "[0]";
+        });
+      })
+      .join(".");
   }
   path = path.replace(/\[\]/g, "[0]");
   while (path.includes("*")) {
@@ -235,14 +287,24 @@ export function materializePath(pattern: string, document: unknown, owner?: stri
   return path;
 }
 
-export function storedSettingValue(document: unknown, setting: Setting, owner?: string | null): unknown {
-  const path = materializePath(setting.path, document, owner);
+export function storedSettingValue(
+  document: unknown,
+  setting: Setting,
+  owner?: string | null,
+  focusPath?: string | null,
+): unknown {
+  const path = materializePath(setting.path, document, owner, focusPath);
   const value = getValueAtPath(document, path);
   return value === undefined || value === null ? defaultAt(path) : value;
 }
 
-export function shownSettingValue(document: unknown, setting: Setting, owner?: string | null): unknown {
-  const value = storedSettingValue(document, setting, owner);
+export function shownSettingValue(
+  document: unknown,
+  setting: Setting,
+  owner?: string | null,
+  focusPath?: string | null,
+): unknown {
+  const value = storedSettingValue(document, setting, owner, focusPath);
   if (typeof value === "number") return shownValue(setting.show, value);
   if (setting.control === "place" && value && typeof value === "object" && setting.show === "percent") {
     const point = value as { x?: number; y?: number };
@@ -261,8 +323,9 @@ export function updateSettingDocument<T extends Theme | Screens>(
   shown: unknown,
   isScreens: boolean,
   owner?: string | null,
+  focusPath?: string | null,
 ): T {
-  const path = materializePath(setting.path, document, owner);
+  const path = materializePath(setting.path, document, owner, focusPath);
   let stored = shown;
   if (typeof shown === "number") {
     stored = storedValue(setting.show, shown);
@@ -279,9 +342,14 @@ export function updateSettingDocument<T extends Theme | Screens>(
   return next as T;
 }
 
-export function settingChanged(document: unknown, setting: Setting, owner?: string | null): boolean {
-  const path = materializePath(setting.path, document, owner);
-  const value = storedSettingValue(document, setting, owner);
+export function settingChanged(
+  document: unknown,
+  setting: Setting,
+  owner?: string | null,
+  focusPath?: string | null,
+): boolean {
+  const path = materializePath(setting.path, document, owner, focusPath);
+  const value = storedSettingValue(document, setting, owner, focusPath);
   return JSON.stringify(value) !== JSON.stringify(defaultAt(path));
 }
 
