@@ -591,6 +591,13 @@ function scrollRowInContainer(node: HTMLElement, container: HTMLElement | null) 
   container.scrollTop = Math.max(0, target);
 }
 
+function focusFirstControl(node: HTMLElement) {
+  const control = node.querySelector<HTMLElement>(
+    "input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), button:not(:disabled)",
+  );
+  (control ?? node).focus({ preventScroll: true });
+}
+
 function resetPaths({
   paths,
   setting,
@@ -664,8 +671,7 @@ export function InspectorPanel({
     );
     if (!node) return;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-inspector-scroll"));
-    const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
-    (control ?? node).focus({ preventScroll: true });
+    focusFirstControl(node);
   }, [focusKey, owner]);
   return (
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
@@ -677,8 +683,8 @@ export function InspectorPanel({
         {rows.length === 0 ? (
           <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
         ) : (
-          groups.map((group) => (
-            <section className="v2-inspector-group" key={group.label}>
+          groups.map((group, index) => (
+            <section className="v2-inspector-group" key={`${index}:${group.label}`}>
               <h4>{group.label}</h4>
               {group.rows.map((row) => {
                 const isScreens = row.settings[0].file === "screens";
@@ -793,9 +799,8 @@ export function AllSettingsPanel({
     );
     if (!node) return;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
-    const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
-    (control ?? node).focus({ preventScroll: true });
-  }, [focusKey]);
+    focusFirstControl(node);
+  }, [focusKey, owner]);
   const targetSetting = focusPath && !query.trim() ? settingFor(focusPath) : undefined;
   const focusOutsideOwner = Boolean(
     targetSetting &&
