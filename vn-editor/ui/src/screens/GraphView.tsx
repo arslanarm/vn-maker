@@ -20,9 +20,10 @@ import {
 import "@xyflow/react/dist/style.css";
 import { buildGraph } from "../graph/model";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
-import { connectScenesByJump, stepKindKey, stepSummary, updateScene } from "../scene/model";
+import { connectScenesByJump, stepKindKey, updateScene } from "../scene/model";
+import { variableLabel } from "../variables/variables";
 import { scenePictureAsset } from "../graph/picture";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 import {
   resolveTransition,
   transitionThemePatch,
@@ -180,6 +181,49 @@ function SceneEdgeView({
   );
 }
 
+function momentSummary(step: import("../gen/Step").Step, project: import("../gen/Project").Project): string {
+  const kind = t(stepKindKey(step.type));
+  switch (step.type) {
+    case "background":
+    case "music":
+    case "sound":
+    case "camera":
+    case "camera_shake":
+    case "scene_effect":
+    case "insert_hide":
+    case "hotspots":
+      return kind;
+    case "insert_show":
+      return step.character
+        ? `${kind}: ${project.characters[step.character]?.display_name ?? kind}`
+        : kind;
+    case "show":
+    case "hide":
+      return `${kind}: ${project.characters[step.character]?.display_name ?? kind}`;
+    case "line": {
+      const speaker = step.speaker
+        ? project.characters[step.speaker]?.display_name ?? step.speaker
+        : "";
+      const text = step.text.replace(/\{[^{}]*\}/g, "").trim();
+      return `${kind}${speaker ? ` — ${speaker}` : ""}${text ? `: ${text}` : ""}`;
+    }
+    case "jump": {
+      const target = project.scenes[step.to]?.title ?? t("map.missingScene");
+      return `${kind}: ${target}`;
+    }
+    case "choice":
+      return `${kind}: ${tp("scene.optionCount", step.options.length)}`;
+    case "set": {
+      const value = typeof step.value === "boolean"
+        ? t(step.value ? "project.yes" : "project.no")
+        : String(step.value);
+      return `${kind}: ${variableLabel(project, step.variable)} = ${value}`;
+    }
+    default:
+      return kind;
+  }
+}
+
 function MapSceneCard({
   project,
   sceneId,
@@ -209,7 +253,7 @@ function MapSceneCard({
               <li key={step.id || index}>
                 <span className="map-moment-index">{index + 1}</span>
                 <span className="map-moment-kind">{t(stepKindKey(step.type))}</span>
-                <em>{stepSummary(step, project.meta.variables)}</em>
+                <em>{momentSummary(step, project)}</em>
               </li>
             ))}
           </ol>
