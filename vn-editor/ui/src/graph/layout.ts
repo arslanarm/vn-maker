@@ -13,7 +13,7 @@ export interface LayoutEdge {
 
 /// Node box used by both dagre and the canvas; keep them in sync in CSS
 /// (`.graph-node` is sized from these numbers).
-export const SCENE_NODE_SIZE = { width: 220, height: 96 } as const;
+export const SCENE_NODE_SIZE = { width: 220, height: 180 } as const;
 
 /// A scene at the format default `(0, 0)` has never been placed by hand: it is
 /// laid out automatically. Any other position is the artist's choice.
@@ -56,8 +56,8 @@ export function layoutPositions(
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({
     rankdir: "LR",
-    ranksep: 96,
-    nodesep: 36,
+    ranksep: 140,
+    nodesep: 56,
     marginx: 24,
     marginy: 24,
   });
@@ -73,7 +73,23 @@ export function layoutPositions(
 
   dagre.layout(graph);
 
+  const ordered = storyOrderedIds(nodeIds, edges, startId);
   const positions: Record<string, GraphPosition> = {};
+  if (ordered.length > 6) {
+    // Long story chains wrap into readable rows instead of one tiny strip.
+    const columns = 5;
+    const gapX = 80;
+    const gapY = 72;
+    ordered.forEach((id, index) => {
+      const row = Math.floor(index / columns);
+      const col = index % columns;
+      positions[id] = {
+        x: col * (SCENE_NODE_SIZE.width + gapX),
+        y: row * (SCENE_NODE_SIZE.height + gapY),
+      };
+    });
+    return positions;
+  }
   for (const id of nodeIds) {
     const node = graph.node(id) as { x: number; y: number } | undefined;
     if (!node) continue;

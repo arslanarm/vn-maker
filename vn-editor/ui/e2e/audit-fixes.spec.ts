@@ -50,8 +50,8 @@ test("A-20: renaming a used asset rewrites references and says what cannot be un
   await card.getByRole("button", { name: "Rename" }).click();
   await card.locator("input").fill("bg_rooftop_renamed.png");
   await card.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Renamed to “bg_rooftop_renamed.png”");
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("can’t be undone");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_rooftop_renamed.png”");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Can’t undo, but you can rename it back");
   await expect(page.locator(".asset-card").filter({ hasText: "bg rooftop renamed" })).toBeVisible();
   const state = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -71,8 +71,7 @@ test("A-20: renaming a used asset rewrites references and says what cannot be un
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.issues.length;
   })).toBe(0);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });
 
 test("A-21: dropping a file on Scenes opens Assets import with the file instead of losing it", async ({ page }) => {
@@ -100,7 +99,7 @@ test("A-22: removing a used expression asks, lists where it is used, and refuses
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
-  await page.locator("tr").filter({ hasText: "smile" }).first().getByRole("button", { name: "Remove", exact: true }).click();
+  await page.locator(".expressions .expression-card").filter({ hasText: "smile" }).first().getByRole("button", { name: "Remove", exact: true }).click();
   const dialog = page.getByTestId("expression-remove-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(/used/i);
@@ -108,7 +107,7 @@ test("A-22: removing a used expression asks, lists where it is used, and refuses
   await expect(dialog).toContainText(/talk/i);
   await expect(page.getByTestId("expression-remove-confirm")).toHaveCount(0);
   await page.getByTestId("expression-remove-close").click();
-  await expect(page.locator("tr").filter({ hasText: "smile" })).toHaveCount(1);
+  await expect(page.locator(".expressions .expression-card").filter({ hasText: "smile" })).toHaveCount(1);
 });
 
 test("A-22: removing an unused expression still confirms before removing", async ({ page }) => {
@@ -116,7 +115,7 @@ test("A-22: removing an unused expression still confirms before removing", async
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await addExpression(page, "temporary", "anna_smile.png");
-  const row = page.locator("tr").filter({ has: page.locator('input[value="temporary"]') }).first();
+  const row = page.locator(".expressions .expression-card").filter({ has: page.locator('input[value="temporary"]') }).first();
   await row.getByRole("button", { name: "Remove", exact: true }).click();
   const dialog = page.getByTestId("expression-remove-dialog");
   await expect(dialog).toBeVisible();
@@ -148,7 +147,7 @@ test("ru: asset rename rewrite and expression usage texts are translated", async
   await openDemo(page, "ru");
   await page.getByRole("button", { name: "Библиотека", exact: true }).click();
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
-  await page.locator("tr").filter({ hasText: "smile" }).first().getByRole("button", { name: "Убрать", exact: true }).click();
+  await page.locator(".expressions .expression-card").filter({ hasText: "smile" }).first().getByRole("button", { name: "Убрать", exact: true }).click();
   const dialog = page.getByTestId("expression-remove-dialog");
   await expect(dialog).toContainText("используется в истории");
   await expect(dialog).toContainText("1 ссылка");
@@ -159,8 +158,8 @@ test("ru: asset rename rewrite and expression usage texts are translated", async
   await card.locator("input").fill("bg_rooftop_renamed.png");
   await card.getByRole("button", { name: "ОК", exact: true }).click();
   const notice = page.locator(".notice[role=\"status\"]");
-  await expect(notice).toContainText("Файл переименован");
-  await expect(notice).toContainText("нельзя отменить");
+  await expect(notice).toContainText("Теперь файл называется");
+  await expect(notice).toContainText("Отменить нельзя, но можно переименовать обратно");
   await expect(notice).not.toContainText("title.background");
 });
 

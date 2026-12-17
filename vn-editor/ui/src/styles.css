@@ -1246,3 +1246,46 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-detail-panel .asset-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .library-detail-panel .asset-picker-field > * { min-width: 0; max-width: 100%; }
 .library-detail-panel .asset-picker-field button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+
+/* R9 map node: picture first, title + moment count under it */
+.graph-node { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 220px; min-height: 180px; padding: 6px; box-sizing: border-box; }
+.graph-node-picture { width: 100%; height: 112px; border-radius: 6px; overflow: hidden; background: #15171c; display: grid; place-items: center; color: var(--v2-mute); font-size: 22px; }
+.graph-node-picture img { width: 100%; height: 100%; object-fit: cover; }
+.graph-node-text { min-width: 0; display: grid; gap: 2px; }
+.graph-node-moments { color: var(--v2-mute); font-size: 10.5px; }
+.react-flow__node.map-connect-target .graph-node { border-color: #6f95dd; box-shadow: 0 0 0 3px #6f95dd88; }
+.map-connect-chip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 12; background: #1f2a3d; color: #dce8ff; border: 1px solid #6f95dd; border-radius: 6px; padding: 5px 10px; font-size: 12px; pointer-events: none; box-shadow: 0 8px 24px #000a; }
+.map-connect-notice { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 6px; background: var(--v2-chrome); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 6px; padding: 5px 8px; font-size: 12px; max-width: 560px; }
+.map-connect-menu { position: fixed; z-index: 40; display: grid; gap: 4px; padding: 6px; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 8px; box-shadow: 0 18px 44px #000d; min-width: 220px; }
+.map-connect-menu button { text-align: left; padding: 5px 8px; font-size: 12px; }
+
+/* R9 toast banners do not push the layout down */
+.v2-shell { position: relative; }
+.v2-shell > .error, .v2-shell > .notice { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 70; max-width: min(760px, calc(100% - 24px)); margin: 4px 0; border-radius: 7px; box-shadow: 0 12px 34px #000b; }
+
+/* R9 library cards and character detail per design frame 18 */
+.library-filters button.active { background: var(--v2-here); color: #171717; border-color: var(--v2-here); font-weight: 600; }
+.library-card.character-card .library-picture { aspect-ratio: 1 / 1; }
+.library-card.character-card .library-picture img { object-fit: contain; background: #15171c; }
+.library-card.character-card .muted { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+.library-card.character-card strong { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.asset-card-pick .thumb.kind { text-transform: none; font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.library-detail-panel .character-head-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.library-detail-panel .character-head-fields .name-colour-field { min-width: 92px; }
+.library-detail-panel .character-head-fields .name-colour-field input[type="color"] { width: 100%; height: 28px; }
+.library-detail-panel .character-reach-banner { background: #3b2a5c; color: #efe6ff; border: 1px solid #7b5bb8; border-radius: 6px; padding: 5px 7px; font-size: 11px; }
+.library-detail-panel .character-appears { display: grid; gap: 4px; margin: 0; }
+.library-detail-panel .appearance-cards { display: flex; flex-wrap: wrap; gap: 4px; }
+.library-detail-panel .appearance-card { padding: 2px 6px; font-size: 11px; border-radius: 5px; border: 1px solid var(--v2-line); background: var(--v2-raise); color: var(--v2-ink); cursor: pointer; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.library-detail-panel .expression-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.library-detail-panel .expression-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 5px; padding: 6px; border: 1px solid var(--v2-line); border-radius: 6px; background: #1b1b1d; align-items: center; }
+.library-detail-panel .expression-card-art { grid-row: span 2; min-width: 0; }
+.library-detail-panel .expression-card-art .asset-picker-field { display: block; }
+.library-detail-panel .expression-card-art .asset-picker-value { display: block; }
+.library-detail-panel .expression-card-art .asset-name { display: none; }
+.library-detail-panel .expression-card-art .asset-thumb { width: 64px; height: 64px; object-fit: contain; border-radius: 5px; display: grid; place-items: center; background: #11151e; overflow: hidden; }
+.library-detail-panel .expression-card-art .asset-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.library-detail-panel .expression-card-art button { width: 100%; margin-top: 3px; }
+.library-detail-panel .expression-card > input, .library-detail-panel .expression-card > select { grid-column: 2; width: 100%; min-width: 0; box-sizing: border-box; }
+.library-detail-panel .expression-card > button { grid-column: 2; justify-self: start; }
+.library-detail-panel .expression-card > .talk-preview { grid-column: 2; max-width: 100%; }

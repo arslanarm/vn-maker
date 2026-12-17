@@ -15,6 +15,7 @@ test("R9 map: drag a scene onto another to connect, undo, and double-click opens
   await expect(source).toBeVisible();
   await expect(target).toBeVisible();
   const before = await page.locator(".react-flow__edge").count();
+  await page.waitForTimeout(400);
 
   const a = await source.boundingBox();
   const b = await target.boundingBox();
@@ -25,19 +26,24 @@ test("R9 map: drag a scene onto another to connect, undo, and double-click opens
   await page.mouse.up();
 
   await expect.poll(() => page.locator(".react-flow__edge").count()).toBe(before + 1);
-  const state = () =>
+  const exitState = () =>
     page.evaluate(() => {
       const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
-      const project = store.getState().snapshot.project;
-      return project.scenes.rooftop.steps.map((step: { type: string; to?: string }) =>
-        step.type === "jump" ? step.to : null,
-      ).filter(Boolean) as string[];
+      const scene = store.getState().snapshot.project.scenes.rooftop;
+      return { exit: scene.exit, steps: scene.steps };
     });
-  expect(await state()).toContain("hallway");
+  const connectedOptions = (await exitState()).exit.options as Array<{ target: string }>;
+  expect((await exitState()).exit.type).toBe("choice");
+  expect(connectedOptions.filter((option) => option.target === "hallway")).toHaveLength(2);
+  expect((await exitState()).steps.some((step: { type: string }) => step.type === "jump")).toBe(false);
 
   await page.getByTestId("history-undo").click();
   await expect.poll(() => page.locator(".react-flow__edge").count()).toBe(before);
-  expect(await state()).not.toContain("hallway");
+  expect(
+    ((await exitState()).exit.options as Array<{ target: string }>).filter(
+      (option) => option.target === "hallway",
+    ),
+  ).toHaveLength(1);
 
   await page.getByTestId("scene-node-talk").dblclick();
   await expect(page.getByRole("button", { name: "Scene editor" })).toHaveClass(/active/);
@@ -52,7 +58,7 @@ test("R9 map: Russian controls and edge labels are translated; minimap readable"
   await expect(page.getByRole("button", { name: "Zoom In" })).toHaveCount(0);
   const label = page.locator(".graph-edge-label").first();
   await expect(label).toHaveAttribute("aria-label", /Связь из/);
-  await expect(page.locator(".react-flow__minimap")).toBeVisible();
+  await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
 });
 
 test("R9 library: search/filter joins characters and assets without licence clutter", async ({ page }) => {
@@ -87,10 +93,11 @@ test("R9 library: renaming a used asset rewrites references and leaves no proble
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
   await card.getByRole("button", { name: "Rename" }).click();
-  await card.locator("input").fill("bg_rooftop_new.png");
+  await expect(card.locator("input")).toHaveValue("bg_rooftop");
+  await card.locator("input").fill("bg_rooftop_new");
   await card.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Renamed to “bg_rooftop_new.png”");
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("can’t be undone");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_rooftop_new.png”");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Can’t undo, but you can rename it back");
   const result = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     const snapshot = store.getState().snapshot;
@@ -108,8 +115,8 @@ test("R9 library: renaming a used asset rewrites references and leaves no proble
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.issues.length;
   })).toBe(0);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
+  // The rename persisted its references with the file, so there is nothing left to save.
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });
 
 test("R9 library: Russian labels, character fields and plain talk hint", async ({ page }) => {
@@ -119,9 +126,9 @@ test("R9 library: Russian labels, character fields and plain talk hint", async (
   await expect(page.getByLabel("Поиск персонажей и ресурсов")).toBeVisible();
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Анна", exact: true })).toBeVisible();
-  await expect(page.getByText("ID", { exact: true })).toBeVisible();
   await expect(page.getByText(/Анимации речи проигрываются/)).toBeVisible();
   await expect(page.getByLabel("Экспрессия для превью")).toBeVisible();
+  await expect(page.getByTestId("character-reach-banner")).toContainText("одинаков во всех сценах");
   // A new character has no own name colour: show that plainly.
   await page.getByRole("button", { name: "Добавить", exact: true }).click();
   await expect(page.getByText("Используется цвет темы")).toBeVisible();
@@ -221,4 +228,76 @@ test("R9 stress: 16 scenes and 45 assets with long Russian names do not overflow
   const card = page.getByTestId("map-scene-card");
   await expect(card).toBeVisible();
   expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(page.locator(".react-flow__minimap")).toBeVisible();
+});
+
+
+test("A2: renaming a used asset saves only the rewritten references; closing without saving stays consistent", async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().renameScene("rooftop", "Unsaved Rooftop");
+  });
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
+  await card.getByRole("button", { name: "Rename" }).click();
+  await card.locator("input").fill("bg_night");
+  await card.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_night.png”");
+  expect(await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.project.scenes.rooftop.title;
+  })).toBe("Unsaved Rooftop");
+
+  // Close without saving (reopen from disk) — references are consistent, the
+  // unsaved scene title was not written.
+  await page.evaluate(async () => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    await store.getState().openPath("demo");
+  });
+  await expect(page.getByRole("heading", { name: "Scenes", exact: true })).toBeVisible();
+  const disk = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const snapshot = store.getState().snapshot;
+    return {
+      title: snapshot.project.scenes.rooftop.title,
+      sceneAsset: snapshot.project.scenes.rooftop.steps[0].asset,
+      themeBackground: snapshot.theme.title.background,
+      assets: snapshot.assets.map((asset: { path: string }) => asset.path),
+      issues: snapshot.issues.length,
+    };
+  });
+  expect(disk.title).toBe("Rooftop");
+  expect(disk.sceneAsset).toBe("assets/images/bg_night.png");
+  expect(disk.themeBackground).toBe("assets/images/bg_night.png");
+  expect(disk.assets).toContain("assets/images/bg_night.png");
+  expect(disk.assets).not.toContain("assets/images/bg_rooftop.png");
+  expect(disk.issues).toBe(0);
+});
+
+test("A3: rename field takes the name without extension and appends the original extension", async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
+  await card.getByRole("button", { name: "Rename" }).click();
+  const input = card.locator("input");
+  await expect(input).toHaveValue("bg_rooftop");
+  await input.fill("bg_night");
+  await card.getByRole("button", { name: "OK", exact: true }).click();
+  const state = await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const snapshot = store.getState().snapshot;
+    return {
+      assets: snapshot.assets.map((asset: { path: string }) => asset.path),
+      sceneAsset: snapshot.project.scenes.rooftop.steps[0].asset,
+      themeBackground: snapshot.theme.title.background,
+      issues: snapshot.issues.length,
+    };
+  });
+  expect(state.assets).toContain("assets/images/bg_night.png");
+  expect(state.sceneAsset).toBe("assets/images/bg_night.png");
+  expect(state.themeBackground).toBe("assets/images/bg_night.png");
+  expect(state.issues).toBe(0);
 });

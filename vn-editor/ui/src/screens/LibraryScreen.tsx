@@ -37,6 +37,21 @@ export function assetDisplayName(path: string): string {
   return base || fileLabel(path);
 }
 
+function assetStem(path: string): string {
+  return fileLabel(path).replace(/(\.anim\.json|\.[^.]+)$/i, "");
+}
+
+function withAssetExtension(path: string, input: string): string {
+  const extension = /\.anim\.json$/i.test(path)
+    ? ".anim.json"
+    : (/\.[^.]+$/.exec(fileLabel(path))?.[0] ?? "");
+  let stem = input.trim();
+  if (extension && stem.toLowerCase().endsWith(extension.toLowerCase())) {
+    stem = stem.slice(0, -extension.length);
+  }
+  return `${stem}${extension}`;
+}
+
 function humanSize(bytes: number): string {
   if (bytes < 1024) return t("assets.humanSize.bytes", { value: String(bytes) });
   if (bytes < 1024 * 1024) return t("assets.humanSize.kb", { value: (bytes / 1024).toFixed(1) });
@@ -94,6 +109,13 @@ function Picture({ path }: { path: string | null }) {
   );
 }
 
+function kindIcon(kind: AssetEntry["kind"]): string {
+  if (kind === "audio") return "♪";
+  if (kind === "font") return "Aa";
+  if (kind === "animation") return "▶";
+  return "▧";
+}
+
 function CharacterCard({ character, project, active, onOpen }: {
   character: Character;
   project: Project;
@@ -106,8 +128,10 @@ function CharacterCard({ character, project, active, onOpen }: {
     <button type="button" className={`library-card character-card${active ? " active" : ""}`} onClick={onOpen}>
       <Picture path={first} />
       <strong>{character.display_name}</strong>
-      <span className="muted">{t("assets.characterName")}</span>
-      <span className="muted">{t("assets.usedInScenes", { count: tp("assets.sceneCount", scenes) })}</span>
+      <span className="muted">
+        {tp("assets.expressionCount", Object.keys(character.expressions).length)},{" "}
+        {tp("assets.sceneCountShort", scenes)}
+      </span>
     </button>
   );
 }
@@ -139,6 +163,7 @@ function AssetDetail({
   newName,
   setNewName,
   onRenameStart,
+  onPlay,
   onRenameCancel,
   onRename,
   onDelete,
@@ -153,6 +178,7 @@ function AssetDetail({
   newName: string;
   setNewName: (value: string) => void;
   onRenameStart: () => void;
+  onPlay: () => void | Promise<void>;
   onRenameCancel: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -164,6 +190,9 @@ function AssetDetail({
       <h3>{assetDisplayName(asset.path)}</h3>
       <p className="muted">{assetKindLabel(asset.kind, asset.animation_source)} · {humanSize(asset.bytes)}</p>
       <div className="row">
+        {asset.kind === "audio" && (
+          <button type="button" className="small" onClick={() => void onPlay()}>{t("assets.play")}</button>
+        )}
         <button type="button" className="small" onClick={onRenameStart}>{t("common.rename")}</button>
         <button type="button" className="small danger" onClick={onDelete}>{t("common.delete")}</button>
       </div>
@@ -299,6 +328,13 @@ export function LibraryScreen() {
     setSelectedAsset(null);
   }
 
+  async function playAsset(asset: AssetEntry) {
+    const url = await api.assetPreview(asset.path);
+    if (!url) return;
+    const audio = new Audio(url);
+    void audio.play().catch(() => undefined);
+  }
+
   async function refresh() {
     const assets = await api.assetsList();
     invalidateAllPreviews();
@@ -368,7 +404,11 @@ export function LibraryScreen() {
     try {
       const result = await api.assetsDelete({ asset: asset.path, force });
       if (!result.removed && result.references.length > 0) {
-        setPendingDelete({ asset, refs: result.references });
+        const current = useEditor.getState().snapshot;
+        const readable = current
+          ? assetReferences(current.project, current.theme, current.screens, asset.path).map(formatAssetReference)
+          : [];
+        setPendingDelete({ asset, refs: readable.length > 0 ? readable : result.references });
         return;
       }
       setPendingDelete(null);
@@ -382,12 +422,15 @@ export function LibraryScreen() {
 
   async function rename(asset: AssetEntry) {
     setError(null);
-    const nextName = newName.trim();
-    if (!nextName) return;
+    const nextName = withAssetExtension(asset.path, newName);
+    if (!nextName || nextName === fileLabel(asset.path)) {
+      if (nextName === fileLabel(asset.path)) setRenaming(null);
+      return;
+    }
     try {
       const oldPath = asset.path;
       const result = await api.assetsRename({ asset: oldPath, new_name: nextName });
-      applyAssetRename(oldPath, result.asset);
+      await applyAssetRename(oldPath, result.asset);
       if (selectedAsset === oldPath) setSelectedAsset(result.asset);
       setRenaming(null);
       setNewName("");
@@ -415,7 +458,7 @@ export function LibraryScreen() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             aria-label={t("assets.librarySearch")}
-            placeholder={t("assets.librarySearch")}
+            placeholder={t("assets.searchPlaceholder")}
           />
           <div className="library-filters" role="group" aria-label={t("assets.library")}>
             <button
@@ -496,7 +539,7 @@ export function LibraryScreen() {
                       ) : asset.kind === "image" ? (
                         <Thumb path={asset.path} />
                       ) : (
-                        <div className="thumb kind">{assetKindLabel(asset.kind, asset.animation_source)}</div>
+                        <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
                       )}
                       <strong>{assetDisplayName(asset.path)}</strong>
                       <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
@@ -504,12 +547,22 @@ export function LibraryScreen() {
                     {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
                     {!asset.animation_source && (
                       <div className="row asset-card-actions">
+                        {asset.kind === "audio" && (
+                          <button
+                            type="button"
+                            className="small"
+                            aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
+                            onClick={() => void playAsset(asset)}
+                          >
+                            ▶
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="small"
                           onClick={() => {
                             setRenaming(asset.path);
-                            setNewName(fileLabel(asset.path));
+                            setNewName(assetStem(asset.path));
                           }}
                         >
                           {t("common.rename")}
@@ -559,8 +612,9 @@ export function LibraryScreen() {
             setNewName={setNewName}
             onRenameStart={() => {
               setRenaming(selectedAssetEntry.path);
-              setNewName(fileLabel(selectedAssetEntry.path));
+              setNewName(assetStem(selectedAssetEntry.path));
             }}
+            onPlay={() => playAsset(selectedAssetEntry)}
             onRenameCancel={() => setRenaming(null)}
             onRename={() => void rename(selectedAssetEntry)}
             onDelete={() => void remove(selectedAssetEntry, false)}

@@ -370,3 +370,24 @@ describe("mock screens.json", () => {
     expect(report.screens_issues[0].params?.reason).toBe("missing_asset");
   });
 });
+
+
+describe("mock asset rename extension", () => {
+  it("rejects a wrong extension like the native host", async () => {
+    resetMock();
+    seedMock({
+      project,
+      theme: null,
+      screens: null,
+      assets: [{ path: "assets/images/a.png", kind: "image", bytes: 1 }],
+      issues: [],
+    });
+    await expect(
+      mockApi.assetsRename({ asset: "assets/images/a.png", new_name: "a.ogg" }),
+    ).rejects.toMatchObject({
+      code: "asset.rename.not_kind",
+      params: { name: "a.ogg" },
+      target: { kind: "asset", assetPath: "assets/images/a.png" },
+    });
+  });
+});

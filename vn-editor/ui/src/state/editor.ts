@@ -161,7 +161,7 @@ export interface EditorState {
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
-  applyAssetRename(from: string, to: string): number;
+  applyAssetRename(from: string, to: string): Promise<number>;
   getScreens(): Screens | null;
   setScreens(screens: Screens | null): void;
   patchScreens(patch: Partial<Screens> | ((screens: Screens) => Screens)): void;
@@ -899,7 +899,7 @@ export function createEditorStore(api: EditorApi) {
       if (project === snapshot.project) return;
       commit({ project, theme: snapshot.theme, screens: snapshot.screens });
     },
-    applyAssetRename(from, to) {
+    async applyAssetRename(from, to) {
       const snapshot = get().snapshot;
       if (!snapshot || isEditingBlocked() || from === to) return 0;
       const before = sliceOf(snapshot);
@@ -909,6 +909,37 @@ export function createEditorStore(api: EditorApi) {
         const rewritten = rewriteAssetReferences(slices.project, slices.theme, slices.screens, from, to);
         return { project: rewritten.project, theme: rewritten.theme, screens: rewritten.screens };
       });
+      // The file is renamed on disk right away. Write the saved baseline with
+      // only its references rewritten, so a later close/reopen stays consistent
+      // without saving other unsaved edits.
+      if (savedBaseline) {
+        const baselineResult = rewriteAssetReferences(
+          savedBaseline.project,
+          savedBaseline.theme,
+          savedBaseline.screens,
+          from,
+          to,
+        );
+        const baselineNext = {
+          project: baselineResult.project,
+          theme: baselineResult.theme,
+          screens: baselineResult.screens,
+        };
+        try {
+          await api.projectSave({
+            project: baselineNext.project,
+            theme: baselineNext.theme,
+            screens: baselineNext.screens,
+          });
+          savedBaseline = baselineNext;
+        } catch (error) {
+          set({
+            ...apiErrorFields(error),
+            errorProblems: false,
+            errorPreviewSource: null,
+          });
+        }
+      }
       const notice = t("assets.renameDone", {
         old: from.split("/").pop() ?? from,
         next: to.split("/").pop() ?? to,

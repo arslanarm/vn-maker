@@ -42,7 +42,7 @@ test("graph: drag persists position, edge click selects target, controls visible
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Branching graph" }).click();
-  await expect(page.locator(".react-flow__minimap")).toBeVisible();
+  await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Zoom In" })).toBeVisible();
 
   // Drag the Rooftop node: the snapshot becomes dirty (graph_pos changed).

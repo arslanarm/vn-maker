@@ -81,7 +81,7 @@ test("characters, project meta and variables undo/redo as separate steps", async
   await redo(page).click();
   expect(Object.keys((await state(page)).snapshot.project.characters.character.expressions)).toEqual(["smile"]);
 
-  await page.locator(".expressions tr").first().getByRole("button", { name: "Remove" }).click();
+  await page.locator(".expressions .expression-card").first().getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("expression-remove-dialog")).toContainText("not used");
   await page.getByTestId("expression-remove-confirm").click();
   expect(Object.keys((await state(page)).snapshot.project.characters.character.expressions)).toEqual([]);

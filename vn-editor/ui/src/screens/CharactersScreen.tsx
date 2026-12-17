@@ -80,7 +80,7 @@ export function CharactersScreen({
               ("speaker" in step && step.speaker === current.id),
           ),
         )
-        .map((scene) => scene.title || scene.id)
+        .map((scene) => ({ id: scene.id, title: scene.title || scene.id }))
     : [];
 
   useEffect(() => {
@@ -219,11 +219,12 @@ export function CharactersScreen({
               <h2>{current.display_name}</h2>
               <button className="danger small" onClick={() => removeCharacter(current.id, false)}>{t("characters.delete")}</button>
             </div>
-            <div className="form">
-              <div className="read-only-field">
-                <span className="muted">{t("characters.id")}</span>
-                <code>{current.id}</code>
+            {appearedScenes.length > 0 && (
+              <div className="character-reach-banner" data-testid="character-reach-banner">
+                {t("characters.reachBanner")}
               </div>
+            )}
+            <div className="form character-head-fields">
               <label>
                 {t("characters.displayName")}
                 <input value={current.display_name} onChange={(event) => update(current.id, (character) => ({ ...character, display_name: event.target.value }))} />
@@ -257,52 +258,70 @@ export function CharactersScreen({
               </div>
             </div>
 
-            <p className="muted character-appears" data-testid="character-appears">
-              {appearedScenes.length > 0
-                ? t("characters.appearsIn", { scenes: appearedScenes.join(", ") })
-                : t("characters.notUsed")}
-            </p>
+            <div className="character-appears" data-testid="character-appears">
+              <span className="muted">{t("characters.appearsInTitle")}</span>
+              {appearedScenes.length > 0 ? (
+                <div className="appearance-cards">
+                  {appearedScenes.map((scene) => (
+                    <button
+                      type="button"
+                      key={scene.id}
+                      className="appearance-card"
+                      onClick={() => {
+                        useEditor.getState().selectScene(scene.id);
+                        useEditor.getState().setSceneView("editor");
+                        useEditor.getState().setTab("scenes");
+                      }}
+                    >
+                      {scene.title}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="muted">{t("characters.notUsed")}</span>
+              )}
+            </div>
             <div className="character-body">
               <div>
                 <h3>{t("characters.expressions")}</h3>
                 <p className="muted">{t("characters.talkHint")}</p>
-                <table className="expressions">
-                  <tbody>
-                    {Object.entries(current.expressions).map(([name, path]) => (
-                      <tr key={name}>
-                        <td><input defaultValue={name} onBlur={(event) => renameExpression(current.id, name, event.target.value)} aria-label={t("characters.expressionName", { name })} /></td>
-                        <td>
-                          <AssetPicker
-                            label={t("characters.imageFor", { name })}
-                            kind="image"
-                            assets={snapshot.assets}
-                            value={path}
-                            field={`expressions.${name}`}
-                            onChange={(next) => setExpression(current.id, name, next ?? "")}
-                            hideLabel
-                          />
-                        </td>
-                        <td>
-                          <select
-                            aria-label={t("characters.talkFor", { name })}
-                            value={current.talk?.[name] ?? ""}
-                            onChange={(event) => setTalk(current.id, name, event.target.value)}
-                          >
-                            <option value="">{t("characters.noTalk")}</option>
-                            {snapshot.assets.filter((asset) => asset.kind === "animation").map((asset) => (
-                              <option key={asset.path} value={asset.path}>{asset.path.split("/").pop()}</option>
-                            ))}
-                          </select>
-                          <button className="small" onClick={() => setTalkImportFor(name)}>{t("characters.newTalk")}</button>
-                          {current.talk?.[name] && (
-                            <AnimatedImage asset={current.talk[name]} className="talk-preview" />
-                          )}
-                        </td>
-                        <td><button className="small danger" onClick={() => askRemoveExpression(current.id, name)}>{t("characters.removeExpression")}</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="expressions expression-cards">
+                  {Object.entries(current.expressions).map(([name, path]) => (
+                    <div className="expression-card" key={name}>
+                      <div className="expression-card-art">
+                        <AssetPicker
+                          label={t("characters.imageFor", { name })}
+                          kind="image"
+                          assets={snapshot.assets}
+                          value={path}
+                          field={`expressions.${name}`}
+                          onChange={(next) => setExpression(current.id, name, next ?? "")}
+                          hideLabel
+                        />
+                      </div>
+                      <input
+                        defaultValue={name}
+                        onBlur={(event) => renameExpression(current.id, name, event.target.value)}
+                        aria-label={t("characters.expressionName", { name })}
+                      />
+                      <select
+                        aria-label={t("characters.talkFor", { name })}
+                        value={current.talk?.[name] ?? ""}
+                        onChange={(event) => setTalk(current.id, name, event.target.value)}
+                      >
+                        <option value="">{t("characters.noTalk")}</option>
+                        {snapshot.assets.filter((asset) => asset.kind === "animation").map((asset) => (
+                          <option key={asset.path} value={asset.path}>{asset.path.split("/").pop()}</option>
+                        ))}
+                      </select>
+                      <button className="small" type="button" onClick={() => setTalkImportFor(name)}>{t("characters.newTalk")}</button>
+                      {current.talk?.[name] && (
+                        <AnimatedImage asset={current.talk[name]} className="talk-preview" />
+                      )}
+                      <button type="button" className="small danger" onClick={() => askRemoveExpression(current.id, name)}>{t("characters.removeExpression")}</button>
+                    </div>
+                  ))}
+                </div>
                 <ExpressionAdder
                   onAdd={(name, path) =>
                     setExpression(

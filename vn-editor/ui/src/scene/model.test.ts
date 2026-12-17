@@ -5,7 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
   coerceValue,
-  connectScenesByJump,
+  connectScenes,
   createBranchCase,
   createChoiceOption,
   createExit,
@@ -84,15 +84,65 @@ describe("scene model", () => {
     expect(stepSummary(first)).toBe("empty line");
   });
 
-  it("connects two scenes by appending one jump step as a single edit", () => {
-    const connected = connectScenesByJump(project, "start", "next");
-    const steps = connected.scenes.start.steps;
-    expect(steps).toHaveLength(1);
-    expect(steps[0]).toMatchObject({ type: "jump", to: "next" });
-    expect(steps[0].id).toMatch(/^[a-z0-9_]+$/);
-    // Unknown scenes are a no-op.
-    expect(connectScenesByJump(project, "start", "missing")).toBe(project);
-    expect(connectScenesByJump(project, "missing", "next")).toBe(project);
+  it("connectScenes edits the exit for end/choice/goto/branch and never appends a bypassing jump", () => {
+    // end -> goto
+    const endProject = {
+      ...project,
+      scenes: { ...project.scenes, start: { ...project.scenes.start, exit: { type: "end" as const } } },
+    };
+    const endResult = connectScenes(endProject, "start", "next");
+    expect(endResult.status).toBe("connected");
+    expect(endResult.project.scenes.start.exit).toEqual({ type: "goto", scene: "next" });
+    expect(endResult.project.scenes.start.steps).toEqual([]);
+
+    // choice -> add an answer targeting the new scene
+    const choiceResult = connectScenes({
+      ...endProject,
+      scenes: {
+        ...endProject.scenes,
+        start: { ...endProject.scenes.start, exit: { type: "choice", options: [{ text: "Stay", target: "start" }] } },
+      },
+    }, "start", "next");
+    expect(choiceResult.status).toBe("connected");
+    expect(choiceResult.project.scenes.start.exit).toEqual({
+      type: "choice",
+      options: [
+        { text: "Stay", target: "start" },
+        { text: "Next", target: "next" },
+      ],
+    });
+
+    // goto -> menu first, then replace or give the player a choice
+    const gotoProject = {
+      ...endProject,
+      scenes: { ...endProject.scenes, start: { ...endProject.scenes.start, exit: { type: "goto" as const, scene: "start" } } },
+    };
+    const menu = connectScenes(gotoProject, "start", "next");
+    expect(menu.status).toBe("menu");
+    expect(menu.project).toBe(gotoProject);
+    const replaced = connectScenes(gotoProject, "start", "next", "replace");
+    expect(replaced.project.scenes.start.exit).toEqual({ type: "goto", scene: "next" });
+    const choose = connectScenes(gotoProject, "start", "next", "choose");
+    expect(choose.project.scenes.start.exit).toEqual({
+      type: "choice",
+      options: [
+        { text: "Start", target: "start" },
+        { text: "Next", target: "next" },
+      ],
+    });
+
+    // branch -> untouched, caller tells the artist
+    const branchProject = {
+      ...endProject,
+      scenes: {
+        ...endProject.scenes,
+        start: { ...endProject.scenes.start, exit: { type: "branch" as const, cases: [], default: "next" } },
+      },
+    };
+    const branch = connectScenes(branchProject, "start", "next");
+    expect(branch.status).toBe("branch");
+    expect(branch.project).toBe(branchProject);
+    expect(connectScenes(project, "start", "missing").status).toBe("noop");
   });
 
   it("uses variable display names in set-step summaries with id fallback", () => {
