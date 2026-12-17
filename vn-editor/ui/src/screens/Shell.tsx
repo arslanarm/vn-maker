@@ -289,6 +289,9 @@ export function Shell() {
   const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
+  const playScene = activeScene ?? (project.meta.start_scene ? project.scenes[project.meta.start_scene] : undefined);
+  const playMoment = tab === "scenes" && activeScene ? selectedMoment + 1 : 1;
+  const playLabel = t("shell.playFromHereAt", { scene: playScene?.title ?? "", number: playMoment });
   function selectMoment(index: number) {
     const moment = sceneMoments[index];
     if (!moment) return;
@@ -337,7 +340,8 @@ export function Shell() {
           </button>
           <button
             disabled={saving}
-            title={t("shell.savePlayTitle")}
+            title={playLabel}
+            aria-label={playLabel}
             onClick={() => void startPreview()}
           >
             {t("shell.playFromHere")}

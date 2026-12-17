@@ -21,6 +21,7 @@ function formatSize(bytes: number): string {
 
 export function ExportScreen({ onClose, active = true }: { onClose?: () => void; active?: boolean }) {
   const { api, snapshot, addIssues, saveIfDirty } = useEditor();
+  const requestedExportTarget = useEditor((state) => state.requestedExportTarget ?? null);
   const { locale } = useI18n();
   const [targets, setTargets] = useState<TargetInfo[]>([]);
   const [font, setFont] = useState<FontStatus | null>(null);
@@ -47,6 +48,11 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   }, [api]);
 
   useEffect(() => { if (report) resultRef.current?.scrollIntoView({ block: "nearest" }); }, [report]);
+  useEffect(() => {
+    if (!requestedExportTarget) return;
+    if (targets.some((item) => item.target === requestedExportTarget && item.available)) setTarget(requestedExportTarget as TargetInfo["target"]);
+    useEditor.setState({ requestedExportTarget: null });
+  }, [requestedExportTarget, targets]);
 
 
   if (!snapshot) return null;

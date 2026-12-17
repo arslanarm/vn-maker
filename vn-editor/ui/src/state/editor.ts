@@ -121,6 +121,7 @@ export interface EditorState {
   /// Theme field path requested by a Problems click (Design form).
   requestedThemeField: string | null;
   requestedAsset?: string | null;
+  requestedExportTarget?: string | null;
   requestedThemeWorkspace: "design" | "content" | "styles" | null;
   requestedPreviewScreen: string | null;
   tutorialInfo: TutorialInfo | null;

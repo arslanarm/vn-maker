@@ -51,8 +51,8 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       return true;
     case "export_target":
       if (!opts.keepTab) {
+        set({ requestedExportTarget: target.target });
         state.setTab("export");
-        window.dispatchEvent(new CustomEvent("vn-export-target", { detail: { target: target.target, action: target.action } }));
       }
       return true;
     case "project_folder":
