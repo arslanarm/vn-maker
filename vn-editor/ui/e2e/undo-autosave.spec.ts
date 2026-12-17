@@ -324,6 +324,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.getByRole("button", { name: /Hallway/ }).click();
   await page.getByRole("button", { name: /Rooftop/ }).click();

@@ -12,7 +12,7 @@ import { AssetsScreen } from "./AssetsScreen";
 import { CharactersScreen } from "./CharactersScreen";
 import { ExportScreen } from "./ExportScreen";
 import { GraphView } from "./GraphView";
-import { ProblemsPanel } from "./ProblemsPanel";
+import { ProblemsPanel, issueKey, missingKind, isExitIssue } from "./ProblemsPanel";
 import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
@@ -133,6 +133,7 @@ export function Shell() {
     window.addEventListener("vn-problem-select", onProblem);
     return () => window.removeEventListener("vn-problem-select", onProblem);
   }, []);
+  useEffect(() => { if (tab !== "problems") setProblemIssue(null); }, [tab]);
 
   useEffect(() => {
     setExitSelected(false);
@@ -260,6 +261,7 @@ export function Shell() {
   const scenes = sceneStoryOrder(project).map((id) => project.scenes[id]).filter(Boolean);
   const allIssues = [...snapshot.issues, ...runtimeIssues];
   const problems = allIssues.length;
+  useEffect(() => { if (problemIssue && !allIssues.some((issue: Issue) => issueKey(issue) === issueKey(problemIssue))) setProblemIssue(null); }, [allIssues, problemIssue]);
 
   const activeScene = sceneId ? project.scenes[sceneId] : undefined;
   function openOverlay(next: Tab) {
@@ -275,12 +277,16 @@ export function Shell() {
   const sceneMarks = activeScene ? allIssues.filter((issue) => issue.scene === activeScene.id).flatMap((issue: Issue) => {
     const moments = groupSceneMoments(activeScene.steps, activeScene.exit);
     if (moments.length === 0) return [];
-    const exitLike = issue.field.startsWith("exit") || (issue.step == null && issue.field !== "scene");
-    const moment = exitLike || issue.step == null ? moments.length - 1 : Math.max(0, momentForStep(moments, issue.step));
+    const exitLike = issue.kind !== "unreachable_scene" && (issue.field.startsWith("exit") || (issue.step == null && issue.field !== "scene"));
+    const moment = issue.kind === "unreachable_scene" ? 0 : exitLike || issue.step == null ? moments.length - 1 : Math.max(0, momentForStep(moments, issue.step));
     return [{ moment, severity: issue.severity as "error" | "warning" }];
   }) : [];
   const problemPresented = problemIssue ? presentIssue(problemIssue, locale) : null;
   const problemTarget = problemPresented?.action?.target;
+  const missing = problemIssue ? missingKind(problemIssue, project) : null;
+  const missingVisual = missing === "background" || missing === "character" || missing === "theme";
+  const exitLike = problemIssue ? isExitIssue(problemIssue) : false;
+  const soundMissing = missing === "sound";
   const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
@@ -410,26 +416,17 @@ export function Shell() {
               {tab === "scenes" && sceneView === "graph" && (
                 <div className="v2-window v2-graph-window"><div className="v2-window-head"><strong>{t("shell.branchingGraph")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><GraphView /></div>
               )}
-              {tab === "problems" && problemIssue && (problemIssue.kind === "missing_asset" || problemIssue.kind === "theme_missing_asset" || problemIssue.kind === "insert_missing_asset") && (
+              {tab === "problems" && problemIssue && missingVisual && (
                 <div className="v2-stage-problem" data-testid="stage-problem">
-                  <strong>{ru ? "Не хватает картинки" : "The background picture is missing"}</strong>
-                  {(() => { const params = (problemIssue.params ?? {}) as Record<string, unknown>; const raw = params.asset ?? params.file ?? params.path ?? params.image; return typeof raw === "string" && raw ? <span className="v2-stage-problem-file">{cleanAssetName(raw)}</span> : null; })()}
+                  <strong>{missing === "character" ? (ru ? "Не хватает картинки персонажа" : "The character picture is missing") : missing === "theme" ? (ru ? "Не хватает картинки" : "A theme picture is missing") : (ru ? "Не хватает фоновой картинки" : "The background picture is missing")}</strong>
+                  {(() => { const params = (problemIssue.params ?? {}) as Record<string, unknown>; const raw = params.asset ?? params.file ?? params.path ?? params.image; return typeof raw === "string" && raw ? <span className="v2-stage-problem-file">{raw.split("/").pop() ?? raw}</span> : null; })()}
                   {problemTarget && targetIsFixable(problemTarget) && <button type="button" className="v2-repair primary" onClick={() => navigateToTarget(problemTarget, {})}>{targetActionLabel(problemTarget, locale)}</button>}
                 </div>
               )}
-              {tab === "problems" && problemIssue && !(problemIssue.kind === "missing_asset" || problemIssue.kind === "theme_missing_asset" || problemIssue.kind === "insert_missing_asset") && (!problemTarget || (problemTarget.kind !== "story_field" && problemTarget.kind !== "story_scene")) && (
-                <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{problemPresented?.message}</p></div>
+              {tab === "problems" && problemIssue && !missingVisual && (soundMissing || exitLike || !problemTarget || (problemTarget.kind !== "story_field" && problemTarget.kind !== "story_scene")) && (
+                <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{soundMissing ? (ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.") : exitLike ? problemPresented?.message : problemPresented?.message}</p></div>
               )}
-              {tab === "problems" && (!problemIssue || (problemTarget && (problemTarget.kind === "story_field" || problemTarget.kind === "story_scene"))) && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
-              {!previewInTab && snapshot && (
-                <ScreenPreview
-                  theme={fallbackTheme}
-                  screen={fallbackScreen}
-                  gameState={fallbackState}
-                  onScreen={setFallbackScreen}
-                  onGameState={setFallbackState}
-                />
-              )}
+              {tab === "problems" && (!problemIssue || (!missingVisual && !soundMissing && !exitLike && problemTarget && (problemTarget.kind === "story_field" || problemTarget.kind === "story_scene"))) && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
             </div>
             <div className="v2-strip" data-testid="v2-strip" aria-label={tab === "scenes" ? t("scene.steps") : undefined}>
               {(tab === "scenes" || tab === "problems") && activeScene ? (

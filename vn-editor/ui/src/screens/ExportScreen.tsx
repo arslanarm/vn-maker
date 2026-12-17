@@ -56,6 +56,9 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   const presented = error !== null ? errorPresentation(error) : null;
   const plainError = error !== null ? errorMessage(error) : null;
   const targetName = target ? t(LABELS[target]) : t("export.targetName.web");
+  const checkAssets = !snapshot.issues.some((issue) => issue.kind === "missing_asset" || issue.kind === "theme_missing_asset" || issue.kind === "insert_missing_asset");
+  const checkScenes = !snapshot.issues.some((issue) => issue.kind === "unreachable_scene" || issue.kind === "dead_end");
+  const checkFonts = font?.source !== "missing";
   const reason = errors > 0 ? t("export.needProblems", { count: errors }) : !selected?.available ? t("export.needTarget") : outDir.trim() === "" ? t("export.needFolder") : "";
 
   async function runErrorAction(target: FixTarget) {
@@ -99,21 +102,28 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
               {targets.map((item) => (
                 <label key={item.target} className={`v2-export-target${item.available ? "" : " unavailable"}`}>
                   <input type="radio" name="export-target" value={item.target} checked={target === item.target} disabled={!item.available} onChange={() => setTarget(item.target)} />
-                  <span className="v2-export-target-name">{t(("export." + item.target) as Parameters<typeof t>[0])}</span>
-                  {!item.available && <span className="muted">{item.problem ? presentError(item.problem, locale).message : item.reason}</span>}
+                  <span className="v2-export-target-text">
+                    <span className="v2-export-target-name">{t(("export.targetLabel." + item.target) as Parameters<typeof t>[0])}</span>
+                    {t(("export.targetDesc." + item.target) as Parameters<typeof t>[0]) && <span className="muted">{t(("export.targetDesc." + item.target) as Parameters<typeof t>[0])}</span>}
+                    {!item.available && <span className="muted">{staleTargets.includes(item.target) ? t("export.missingPart") : item.problem ? presentError(item.problem, locale).message : item.reason}</span>}
+                  </span>
                 </label>
               ))}
             </fieldset>
             <section className="v2-export-checks" aria-label={t("export.checks")}>
               <h3>{t("export.checks")}</h3>
-              <p className="muted">{t("export.font", { font: font ? `${font.source === "full" ? t("export.fontSource.full") : font.source === "placeholder" ? t("export.fontSource.placeholder") : t("export.fontSource.missing")}${font.path ? ` (${font.path})` : ""}` : t("export.checking") })}</p>
-              {staleTargets.length > 0 && <div className="v2-export-warning"><p>{t("export.missingPart")}</p>{canBuild && <button type="button" disabled={building || running} onClick={() => void buildTemplates()}>{building ? t("export.buildingTemplates") : t("export.buildTemplates")}</button>}</div>}
+              <ul>
+                <li className={checkAssets ? "ok" : "bad"}>{checkAssets ? "✓" : "✕"} {t("export.check.assets")}</li>
+                <li className={checkScenes ? "ok" : "bad"}>{checkScenes ? "✓" : "✕"} {t("export.check.scenes")}</li>
+                <li className={checkFonts ? "ok" : "bad"}>{checkFonts ? "✓" : "✕"} {t("export.check.fonts")}</li>
+              </ul>
               {errors > 0 && <p className="v2-export-warning" role="note">{tp("export.errorCount", errors)}</p>}
+              {canBuild && staleTargets.length > 0 && <button type="button" disabled={building || running} onClick={() => void buildTemplates()}>{building ? t("export.buildingTemplates") : t("export.buildTemplates")}</button>}
             </section>
             <label className="v2-export-save">
               <span>{t("export.saveTo")}</span>
               <span className="row">
-                <input aria-label={t("export.outputFolder")} value={outDir} onChange={(event) => setOutDir(event.target.value)} placeholder="/path/to/exports" />
+                <input aria-label={t("export.outputFolder")} value={outDir} onChange={(event) => setOutDir(event.target.value)} placeholder={t("export.outputPlaceholder")} />
                 <button type="button" onClick={() => void pickFolder()}>{t("export.chooseFolder")}</button>
               </span>
             </label>
@@ -134,7 +144,10 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
             <strong>{t("export.finished")}</strong>
             <p>{report.output}</p>
             <p className="muted">{t(("export." + report.target) as Parameters<typeof t>[0])} · {formatSize(report.bundle_size)}{report.warnings.length > 0 && ` · ${tp("export.warningCount", report.warnings.length)}`}{` · ${t("export.credits", { credits: report.credits ?? t("common.none") })}`}</p>
-            <button type="button" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
+            <div className="row">
+              <button type="button" onClick={() => void api.revealExport()}>{t("export.openFolder")}</button>
+              <button type="button" className="primary" data-testid="export-again" onClick={() => { setReport(null); setLog([]); setError(null); }}>{t("export.again")}</button>
+            </div>
           </div>
         )}
       </div>

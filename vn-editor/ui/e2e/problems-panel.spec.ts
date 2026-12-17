@@ -115,3 +115,56 @@ test("Problems: an exit problem selects and marks the last moment", async ({ pag
   await expect(cards.nth(count - 1)).toHaveClass(/active/);
   await expect(cards.nth(count - 1).locator(".v2-moment-warn")).toBeVisible();
 });
+
+test("Problems: missing picture red frame button is clickable; missing sound is separate and has no red frame", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    s.mutateProject((p: any) => {
+      const scene = p.scenes.rooftop;
+      return { ...p, scenes: { ...p.scenes, rooftop: { ...scene, steps: [
+        ...scene.steps,
+        { id: "bad_bg", type: "background", asset: "assets/images/missing_bg.png" },
+        { id: "bad_snd", type: "sound", asset: "assets/audio/missing_sound.ogg" },
+      ] } } };
+    });
+    const steps = s.snapshot.project.scenes.rooftop.steps;
+    const bgIndex = steps.findIndex((x: any) => x.id === "bad_bg");
+    const sndIndex = steps.findIndex((x: any) => x.id === "bad_snd");
+    s.addIssues([
+      { severity: "error", kind: "missing_asset", scene: "rooftop", step: bgIndex, field: "asset", message: "missing bg", params: { asset: "assets/images/missing_bg.png" }, target: { kind: "story_field", sceneId: "rooftop", stepIndex: bgIndex, field: "asset" } },
+      { severity: "error", kind: "missing_asset", scene: "rooftop", step: sndIndex, field: "asset", message: "missing sound", params: { asset: "assets/audio/missing_sound.ogg" }, target: { kind: "story_field", sceneId: "rooftop", stepIndex: sndIndex, field: "asset" } },
+    ]);
+  });
+  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  const cards = page.getByTestId("problem-card");
+  const bg = cards.filter({ hasText: /missing_bg/ }).first();
+  const sound = cards.filter({ hasText: /missing_sound/ }).first();
+  await expect(bg).toContainText("Players would see a black screen.");
+  await expect(sound).toContainText("Players won’t hear this sound.");
+  await sound.locator(".v2-problem-main").click();
+  await expect(page.getByTestId("stage-problem")).toHaveClass(/plain/);
+  await expect(page.getByTestId("stage-problem")).toContainText("Players won’t hear this sound.");
+  await bg.locator(".v2-problem-main").click();
+  const stage = page.getByTestId("stage-problem");
+  await expect(stage).toContainText("The background picture is missing");
+  await expect(stage).toContainText("missing_bg.png");
+  await stage.locator("button").click();
+  await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");
+});
+
+test("Problems: selecting an unreachable scene shows scene name only and selects moment 1", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "+ Scene" }).click();
+  await page.locator(".add-step select").selectOption("line");
+  await page.getByRole("button", { name: "Add step" }).click();
+  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  const card = page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first();
+  await expect(card).not.toContainText(/moment/i);
+  await card.locator(".v2-problem-main").click();
+  await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+  await expect(page.getByTestId("moment-0").locator(".v2-moment-warn")).toBeVisible();
+});
