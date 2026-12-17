@@ -350,7 +350,7 @@ function slider(root: string, owner: string, part: Text | undefined, o: { hoverA
   const add = scope(root, owner, part);
   const unused = o.hoverArt ? {} : { inactive: NOT_YET };
   const plain = tx("Plain colour", "Простой цвет");
-  const note = o.artNote ? { en: ` ${o.artNote.en}`, ru: ` ${o.artNote.ru}` } : { en: "", ru: "" };
+  const note = o.artNote ? { en: `. ${o.artNote.en}`, ru: `. ${o.artNote.ru}` } : { en: "", ru: "" };
   add("track_color", tx("Line colour", "Цвет линии"), tx("The empty part of the slider", "Пустая часть ползунка"), color);
   add("track_height", tx("Line thickness", "Толщина линии"), tx("How thick the slider line is. It cannot be thicker than the knob", "Толщина линии ползунка. Она не может быть толще бегунка"), px(2, 60));
   add("fill_color", tx("Filled part", "Заполненная часть"), tx("The part of the line before the knob", "Часть линии до бегунка"), color);
@@ -639,7 +639,7 @@ letters(scope("menus", "menus.hint"), "hint", tx("the help line at the bottom of
 button("menus.button", "menus.buttons", tx("the menu buttons", "кнопок меню"), { sounds: "both" });
 slider("menus.slider", "menus.slider", undefined, {
   hoverArt: true,
-  artNote: tx("Used on the Music tab's volume slider; Settings sliders use plain colours.", "Работает у ползунка громкости на вкладке «Музыка»; ползунки настроек — цветами."),
+  artNote: tx("For now it shows only on the Music tab's volume slider, not in Settings.", "Пока видно только у громкости на вкладке «Музыка», в «Настройках» ползунок без картинки."),
 });
 const check = scope("menus.checkbox", "menus.checkbox");
 check("on_color", tx("Colour when on", "Цвет, когда включено"), tx("A switch that is turned on", "Включённый переключатель"), color);
