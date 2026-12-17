@@ -397,6 +397,7 @@ export function Shell() {
                   gameState={fallbackState}
                   onScreen={setFallbackScreen}
                   onGameState={setFallbackState}
+                  hideScreenPicker
                 />
               )}
             </div>
