@@ -45,6 +45,16 @@ test("graph: drag persists position, edge click selects target, controls visible
   await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Zoom In" })).toBeVisible();
 
+  // The map fits itself one frame after it mounts. Measure the node only once the
+  // viewport has left its initial identity transform, or the press misses it.
+  await expect
+    .poll(() =>
+      page
+        .locator(".react-flow__viewport")
+        .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).isIdentity),
+    )
+    .toBe(false);
+
   // Drag the Rooftop node: the snapshot becomes dirty (graph_pos changed).
   const node = page.getByTestId("scene-node-rooftop");
   const box = await node.boundingBox();
