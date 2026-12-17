@@ -1,0 +1,134 @@
+/** What the stage, the panel and the shelf share while a scene is edited, and
+ * the edits they make. One edit is one undo step. */
+import { create } from "zustand";
+import { useEditor } from "../store";
+import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
+import type { StageClient } from "./stageProtocol";
+import {
+  dropOnMoment,
+  placeCharacter,
+  placeInsert,
+  placementAt,
+  type SceneEdit,
+  type ShelfItem,
+} from "./storyElements";
+import { boxAt, newCharacterBox, type Placement, type SpriteBox } from "./storyPlacement";
+
+export interface StageCharacter {
+  box: SpriteBox;
+  expression: string;
+}
+
+interface ShelfDrag {
+  item: ShelfItem;
+  /** Picture of the item; its natural size gives the character's shape. */
+  image: string | null;
+  aspect: number;
+  x: number;
+  y: number;
+  alt: boolean;
+}
+
+interface StageSession {
+  client: StageClient | null;
+  /** `pending` until the player answers; `still` for an old player template. */
+  mode: "pending" | "live" | "still";
+  characters: Record<string, StageCharacter>;
+  shelfDrag: ShelfDrag | null;
+  /** Set by the stage: where the dragged item would land, null outside it. */
+  dropPlace: Placement | null;
+}
+
+export const useStage = create<StageSession>(() => ({
+  client: null,
+  mode: "pending",
+  characters: {},
+  shelfDrag: null,
+  dropPlace: null,
+}));
+
+function commit(make: (sceneId: string, stepIndex: number) => SceneEdit | null): boolean {
+  const { sceneId, mutateProject } = useEditor.getState();
+  if (!sceneId) return false;
+  const edit = make(sceneId, getSceneStepIndex());
+  if (!edit) return false;
+  mutateProject(() => edit.project);
+  setSceneStepIndex(edit.stepIndex);
+  return true;
+}
+
+const project = () => useEditor.getState().snapshot?.project;
+
+/** The character as it stands in the project right now. The stage's own answer
+ * can be a frame or two older than the last edit. */
+export function currentCharacter(character: string): StageCharacter | null {
+  const { sceneId } = useEditor.getState();
+  const data = project();
+  if (!sceneId || !data) return null;
+  const place = placementAt(data, sceneId, getSceneStepIndex(), character);
+  const known = useStage.getState().characters[character];
+  if (known) return place ? { ...known, box: boxAt(known.box, place) } : known;
+  if (!place) return null;
+  // No live player: size and feet are those of the whole picture.
+  const steps = data.scenes[sceneId]?.steps.slice(0, getSceneStepIndex() + 1) ?? [];
+  const last = steps.filter((step) => step.type === "show" && step.character === character).pop();
+  return {
+    box: newCharacterBox(place, 0.5, 16 / 9, { background: null, zoom: 1 }),
+    expression: last?.type === "show" ? last.expression : "",
+  };
+}
+
+export function moveCharacter(character: string, place: Placement): void {
+  const data = project();
+  const current = currentCharacter(character);
+  if (!data || !current) return;
+  const done = commit((sceneId, stepIndex) =>
+    placeCharacter(data, sceneId, stepIndex, character, current.expression, place),
+  );
+  if (done) void useStage.getState().client?.patch({ sprites: { [character]: place } });
+}
+
+export function moveInsert(insert: string, position: { x: number; y: number }): void {
+  const data = project();
+  if (!data) return;
+  const done = commit((sceneId, stepIndex) => placeInsert(data, sceneId, stepIndex, insert, position));
+  if (done) void useStage.getState().client?.patch({ inserts: { [insert]: position } });
+}
+
+export function addFromShelf(item: ShelfItem, place: Placement): void {
+  const data = project();
+  if (!data) return;
+  const done = commit((sceneId, stepIndex) => dropOnMoment(data, sceneId, stepIndex, item, place));
+  if (done && item.kind === "character") {
+    useEditor.getState().setVisualSelectedId(`game.sprite.${item.character}`);
+  }
+}
+
+/** Copy files into the project, then put them on this moment: a picture
+ * becomes the background, a sound plays. */
+export async function importOntoStage(files: File[], place: Placement): Promise<void> {
+  const groups = { image: [] as File[], audio: [] as File[] };
+  for (const file of files) {
+    if (/\.(png|jpe?g|webp)$/i.test(file.name)) groups.image.push(file);
+    else if (/\.(ogg|wav|mp3|flac)$/i.test(file.name)) groups.audio.push(file);
+  }
+  const { api } = useEditor.getState();
+  for (const kind of ["image", "audio"] as const) {
+    if (groups[kind].length === 0) continue;
+    const sources = await Promise.all(
+      groups[kind].map(async (file) => ({
+        kind: "bytes" as const,
+        name: file.name,
+        bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+      })),
+    );
+    const report = await api.assetsImport({ kind, sources });
+    if (report.errors.length > 0) throw report.errors[0];
+    await useEditor.getState().refreshAssets();
+    // Several pictures at once: they are all in the shelf, the first is shown.
+    const added = kind === "image" ? report.imported.slice(0, 1) : report.imported;
+    for (const asset of added) {
+      addFromShelf({ kind: kind === "image" ? "background" : "sound", asset }, place);
+    }
+  }
+}

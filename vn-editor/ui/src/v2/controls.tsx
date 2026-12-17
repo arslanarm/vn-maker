@@ -224,20 +224,21 @@ export function NinePointPad({ value, onChange, label }: { value: Anchor; onChan
 }
 
 export type Point = { x: number; y: number };
-export function FreePlacePad({ value, onChange, label }: { value: Point; onChange: (v: Point) => void; label: string }) {
+/** `rangeX`/`rangeY`: what the numbers accept. The little stage is 0–100. */
+export function FreePlacePad({ value, onChange, label, rangeX = [0, 100], rangeY = [0, 100] }: { value: Point; onChange: (v: Point) => void; label: string; rangeX?: [number, number]; rangeY?: [number, number] }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const set = (x: number, y: number) => onChange({ x: Math.round(clamp(x, 0, 100) * 10) / 10, y: Math.round(clamp(y, 0, 100) * 10) / 10 });
-  const fromEvent = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); set(((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100); };
+  const set = (x: number, y: number) => onChange({ x: Math.round(clamp(x, ...rangeX) * 10) / 10, y: Math.round(clamp(y, ...rangeY) * 10) / 10 });
+  const fromEvent = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); set(clamp(((e.clientX - r.left) / r.width) * 100, 0, 100), clamp(((e.clientY - r.top) / r.height) * 100, 0, 100)); };
   const text = v2Text();
   return (
     <span className="v2-freeplace">
-      <span ref={ref} className="v2-free-stage" role="presentation" aria-label={label} style={{ "--v2-x": `${value.x}%`, "--v2-y": `${value.y}%` } as CSSProperties}
+      <span ref={ref} className="v2-free-stage" role="presentation" aria-label={label} style={{ "--v2-x": `${clamp(value.x, 0, 100)}%`, "--v2-y": `${clamp(value.y, 0, 100)}%` } as CSSProperties}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); fromEvent(e); }} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture?.(e.pointerId)) fromEvent(e); }}>
-        <b style={{ left: `${value.x}%`, top: `${value.y}%` }} />
+        <b style={{ left: `${clamp(value.x, 0, 100)}%`, top: `${clamp(value.y, 0, 100)}%` }} />
       </span>
       <span className="v2-free-fields">
-        <label><i aria-hidden="true">↔</i><NumberField label={`${label} X`} value={value.x} min={0} max={100} step={0.1} onChange={(x) => set(x, value.y)} /><em>{text.percent}</em></label>
-        <label><i aria-hidden="true">↕</i><NumberField label={`${label} Y`} value={value.y} min={0} max={100} step={0.1} onChange={(y) => set(value.x, y)} /><em>{text.percent}</em></label>
+        <label><i aria-hidden="true">↔</i><NumberField label={`${label} X`} value={value.x} min={rangeX[0]} max={rangeX[1]} step={0.1} onChange={(x) => set(x, value.y)} /><em>{text.percent}</em></label>
+        <label><i aria-hidden="true">↕</i><NumberField label={`${label} Y`} value={value.y} min={rangeY[0]} max={rangeY[1]} step={0.1} onChange={(y) => set(value.x, y)} /><em>{text.percent}</em></label>
       </span>
     </span>
   );

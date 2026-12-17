@@ -234,3 +234,57 @@ export function nudgePlacement(
     Math.max(STAGE_SCALE_MAX, place.scale),
   );
 }
+
+/** The camera as the player reports it: the whole background picture on the
+ * screen, and the zoom. */
+export interface StageCamera {
+  background: Rect | null;
+  zoom: number;
+}
+
+function cameraOrigin({ background, zoom }: StageCamera): Point {
+  if (!background) return { x: 0.5 - zoom / 2, y: 0.5 - zoom / 2 };
+  // The stage is the middle part of the background picture.
+  return {
+    x: background.x + (background.w - zoom) / 2,
+    y: background.y + (background.h - zoom) / 2,
+  };
+}
+
+/** A point of the screen in fractions of the game stage. */
+export function screenToStage(point: Point, camera: StageCamera): Point {
+  const origin = cameraOrigin(camera);
+  return { x: (point.x - origin.x) / camera.zoom, y: (point.y - origin.y) / camera.zoom };
+}
+
+/** Where a character that is not on the stage yet will stand. `aspect` is its
+ * picture's width by height, `stageAspect` the stage's. */
+export function newCharacterBox(
+  placement: Placement,
+  aspect: number,
+  stageAspect: number,
+  camera: StageCamera,
+): SpriteBox {
+  const origin = cameraOrigin(camera);
+  const h = BASE_HEIGHT * placement.scale * camera.zoom;
+  const w = (h * aspect) / stageAspect;
+  return {
+    placement,
+    rect: {
+      x: origin.x + placement.x * camera.zoom - w / 2,
+      y: origin.y + placement.y * camera.zoom - h,
+      w,
+      h,
+    },
+    visible: null,
+  };
+}
+
+/** A dropped character stands at the usual height, under the pointer, and
+ * snaps to the usual columns. */
+export function dropPlacement(point: Point, camera: StageCamera, settings: SnapSettings): Placement {
+  const { x } = screenToStage(point, camera);
+  const limit = (settings.thresholdPx ?? 3 * SNAP_PX) / (settings.stage.w * camera.zoom);
+  const snapped = settings.off ? null : nearest(x, USUAL_X, limit);
+  return clampPlacement({ ...USUAL_PLACE, x: snapped ?? x });
+}

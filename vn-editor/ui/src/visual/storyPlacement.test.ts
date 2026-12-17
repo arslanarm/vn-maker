@@ -3,6 +3,9 @@ import {
   boxAt,
   clampPlacement,
   dragCharacter,
+  dropPlacement,
+  newCharacterBox,
+  screenToStage,
   nudgePlacement,
   resizeCharacter,
   scaleKeepingFeet,
@@ -125,5 +128,31 @@ describe("arrow keys", () => {
     expect((usual.x - step.x) * 1280).toBeCloseTo(1, 0);
     expect((nudgePlacement(usual, "ArrowDown", true, stage)!.y - usual.y) * 720).toBeCloseTo(10, 0);
     expect(nudgePlacement(usual, "Enter", false, stage)).toBeNull();
+  });
+});
+
+describe("dropping", () => {
+  // A 2:1 background on a 16:9 stage, zoomed 1.5 times and aimed off centre.
+  const zoom = 1.5;
+  const wide = 1.125 * zoom;
+  const camera = { zoom, background: { x: -0.4, y: -0.2, w: wide, h: zoom } };
+
+  it("finds the same place on the stage that the player draws", () => {
+    const box = newCharacterBox({ x: 0.3, y: 0.92, scale: 1 }, 0.5, 16 / 9, camera);
+    const feet = shownFeet(box);
+    const back = screenToStage(feet, camera);
+    expect(back.x).toBeCloseTo(0.3, 9);
+    expect(back.y).toBeCloseTo(0.92, 9);
+    expect(box.rect.h).toBeCloseTo(0.8 * zoom, 9);
+    // The middle of the stage is the middle of the background.
+    const middle = screenToStage({ x: -0.4 + wide / 2, y: -0.2 + zoom / 2 }, camera);
+    expect(middle.x).toBeCloseTo(0.5, 9);
+    expect(middle.y).toBeCloseTo(0.5, 9);
+  });
+
+  it("stands a dropped character at the usual height, snapped to a column", () => {
+    const plain = { zoom: 1, background: null };
+    expect(dropPlacement({ x: 0.51, y: 0.2 }, plain, { stage })).toEqual(usual);
+    expect(dropPlacement({ x: 0.65, y: 0.2 }, plain, { stage })).toEqual({ ...usual, x: 0.65 });
   });
 });

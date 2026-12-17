@@ -2,8 +2,8 @@
  * written. Pure: no DOM, no store. */
 import type { Project } from "../gen/Project";
 import type { Step } from "../gen/Step";
-import { freshStepId } from "../scene/model";
-import { groupMoments, momentForStep } from "../scene/moments";
+import { freshStepId, positionPoint } from "../scene/model";
+import { groupMoments, isWaitStep, momentForStep } from "../scene/moments";
 import { SPRITE_DEFAULT_SCALE, SPRITE_DEFAULT_Y } from "../scene/spriteLimits";
 import type { Placement } from "./storyPlacement";
 import { USUAL_X } from "./storyPlacement";
@@ -74,6 +74,34 @@ export function positionFor(place: Placement): ShowStep["position"] {
   if (place.y !== SPRITE_DEFAULT_Y) return { x: place.x, y: place.y };
   const preset = USUAL_X.indexOf(place.x as (typeof USUAL_X)[number]);
   return preset >= 0 ? (["left", "center", "right"] as const)[preset] : { x: place.x };
+}
+
+/** The character's place in the story at this step; null when no step of this
+ * scene up to here shows it. */
+export function placementAt(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  character: string,
+): Placement | null {
+  const steps = project.scenes[sceneId]?.steps ?? [];
+  for (let index = Math.min(stepIndex, steps.length - 1); index >= 0; index -= 1) {
+    const step = steps[index];
+    if (step.type === "show" && step.character === character) {
+      return { ...positionPoint(step.position), scale: step.scale ?? SPRITE_DEFAULT_SCALE };
+    }
+  }
+  return null;
+}
+
+/** Characters on the stage at this step, in the order they came. */
+export function charactersAt(project: Project, sceneId: string, stepIndex: number): string[] {
+  const shown = new Set<string>();
+  for (const step of (project.scenes[sceneId]?.steps ?? []).slice(0, stepIndex + 1)) {
+    if (step.type === "show") shown.add(step.character);
+    else if (step.type === "hide") shown.delete(step.character);
+  }
+  return [...shown];
 }
 
 export interface SceneEdit {
@@ -155,4 +183,77 @@ export function placeInsert(
     (step) => ({ ...step, position }),
     (id, earlier) => earlier ? { ...earlier, id, position } : null,
   );
+}
+
+/** A step that plays in this moment, just before the player has to click. */
+function addToMoment(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  make: (id: string) => Step,
+): SceneEdit | null {
+  const scene = project.scenes[sceneId];
+  if (!scene) return null;
+  const current = scene.steps[stepIndex];
+  const beforeCurrent = current !== undefined && (isWaitStep(current) || current.type === "jump");
+  const at = beforeCurrent ? stepIndex : Math.min(stepIndex + 1, scene.steps.length);
+  const steps = [...scene.steps.slice(0, at), make(freshStepId(scene)), ...scene.steps.slice(at)];
+  return {
+    project: { ...project, scenes: { ...project.scenes, [sceneId]: { ...scene, steps } } },
+    stepIndex: beforeCurrent ? stepIndex + 1 : at,
+  };
+}
+
+/** Something from the shelf. */
+export type ShelfItem =
+  | { kind: "background"; asset: string }
+  | { kind: "character"; character: string; expression: string; asset: string }
+  | { kind: "music"; asset: string }
+  | { kind: "sound"; asset: string };
+
+export function dropOnMoment(
+  project: Project,
+  sceneId: string,
+  stepIndex: number,
+  item: ShelfItem,
+  place: Placement,
+): SceneEdit | null {
+  switch (item.kind) {
+    case "background":
+      return editInMoment<Extract<Step, { type: "background" }>>(
+        project,
+        sceneId,
+        stepIndex,
+        (step): step is Extract<Step, { type: "background" }> => step.type === "background",
+        (step) => ({ ...step, asset: item.asset }),
+        (id) => ({ type: "background", id, asset: item.asset }),
+      );
+    case "character": {
+      const edit = placeCharacter(project, sceneId, stepIndex, item.character, item.expression, place);
+      if (!edit) return null;
+      // The step may have shown the character with another expression.
+      const scene = edit.project.scenes[sceneId]!;
+      let at = Math.min(edit.stepIndex, scene.steps.length - 1);
+      const shows = (step: Step) => step.type === "show" && step.character === item.character;
+      while (at >= 0 && !shows(scene.steps[at])) at -= 1;
+      const steps = scene.steps.map((step, index) =>
+        index === at && step.type === "show" ? { ...step, expression: item.expression } : step,
+      );
+      return {
+        ...edit,
+        project: { ...edit.project, scenes: { ...edit.project.scenes, [sceneId]: { ...scene, steps } } },
+      };
+    }
+    case "music":
+      return editInMoment<Extract<Step, { type: "music" }>>(
+        project,
+        sceneId,
+        stepIndex,
+        (step): step is Extract<Step, { type: "music" }> => step.type === "music",
+        (step) => ({ ...step, asset: item.asset }),
+        (id) => ({ type: "music", id, asset: item.asset, loop: true }),
+      );
+    case "sound":
+      return addToMoment(project, sceneId, stepIndex, (id) => ({ type: "sound", id, asset: item.asset }));
+  }
 }

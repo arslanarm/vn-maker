@@ -1,7 +1,9 @@
 /** Editor side of the Editor v2 stage protocol (see `vn-player/src/stage.rs`).
  * Everything here talks to a preview player opened with `visual_edit=1`. */
 
+import { parseVisualResult } from "./protocol";
 import type { StageTextMetrics } from "./stageText";
+import type { VisualResultPayload } from "./types";
 
 export interface StageCapabilities {
   visualQuery: number;
@@ -133,6 +135,11 @@ export class StageClient {
       for (const resolve of done) resolve(ack);
     }
     this.patchInFlight = false;
+  }
+
+  /** Everything on the stage now, the lowest first. */
+  async elements(): Promise<VisualResultPayload | null> {
+    return parseVisualResult(await this.request({ type: "vn-preview-visual", op: "elements" }));
   }
 
   /** Measure the line on screen; null when there is no text box to type in. */

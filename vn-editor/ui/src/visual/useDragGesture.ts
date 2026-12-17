@@ -16,6 +16,7 @@ export interface DragGestureOptions {
   layout: VisualLayout | null;
   others: Rect[];
   iframeRef: RefObject<HTMLIFrameElement>;
+  clickThrough?: boolean;
   onDraft?: (patches: ThemePatch[] | null) => void;
   onGuides?: (guides: SnapGuide[]) => void;
 }
@@ -33,7 +34,7 @@ interface Gesture {
 
 /** Pointer drag/resize + keyboard nudge controller for the selected element. */
 export function useDragGesture(options: DragGestureOptions) {
-  const { active, element, hit, layout, others, iframeRef, onDraft, onGuides } = options;
+  const { active, element, hit, layout, others, iframeRef, onDraft, onGuides, clickThrough = false } = options;
   const layoutPx = useMemo<VisualLayout | null>(() => {
     if (!layout) return null;
     return {
@@ -79,6 +80,7 @@ export function useDragGesture(options: DragGestureOptions) {
     const current = gesture.current;
     if (!current || !element || !layout || !layoutPx || !iframeRef.current) return;
     const box = iframeRef.current.getBoundingClientRect();
+    if (!current.moved && event.clientX === current.clientX && event.clientY === current.clientY) return;
     const delta = {
       x: (event.clientX - current.clientX) * (layout.viewport.w / Math.max(1, box.width)),
       y: (event.clientY - current.clientY) * (layout.viewport.h / Math.max(1, box.height)),
@@ -121,7 +123,8 @@ export function useDragGesture(options: DragGestureOptions) {
     const current = gesture.current;
     if (!current || !element) return;
     gesture.current = null;
-    swallowNextClick();
+    const still = event.clientX === current.clientX && event.clientY === current.clientY;
+    if (!clickThrough || !still) swallowNextClick();
     setGuides([]);
     setDraftRect(null);
     onGuides?.([]);
@@ -179,7 +182,7 @@ export function useDragGesture(options: DragGestureOptions) {
       }
       if (gesture.current || !canMove || isTyping(event.target)) return;
       const target = event.target as HTMLElement | null;
-      if (!target || typeof target.closest !== "function" || !target.closest(".visual-overlay")) return;
+      if (!target || typeof target.closest !== "function" || !target.closest(".visual-overlay, .stage-overlay")) return;
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
       event.stopPropagation();

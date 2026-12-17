@@ -9,7 +9,7 @@ import { DEFAULT_THEME } from "../theme/defaults";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
-import { VisualEditOverlay } from "../visual/VisualEditOverlay";
+import { StoryStage } from "../visual/StoryStage";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
@@ -71,11 +71,6 @@ export function StepPreview({
   const loadedAssetSignature = useRef("");
   const [reloadTick, setReloadTick] = useState(0);
   const hotspotEdit = useHotspotEdit();
-  const expectedState = step?.type === "choice" || stateAt?.choice?.length
-    ? "choice"
-    : stateAt?.finished
-      ? "end"
-      : "normal";
   const frameA = useRef<HTMLIFrameElement>(null);
   const frameB = useRef<HTMLIFrameElement>(null);
   const slotUrlsRef = useRef<Record<SlotId, string>>({ a: "", b: "" });
@@ -534,13 +529,15 @@ export function StepPreview({
                 stateAt={stateAt}
               />
             )}
-            <VisualEditOverlay
-              active={step?.type !== "hotspots"}
-              iframeRef={visibleSlot === "a" ? frameA : frameB}
-              frameVersion={`${visibleSlot}:${slotUrls[visibleSlot] ?? ""}:${stateAt?.scene ?? scene.id}:${step?.id ?? ""}:${expectedState}:${stateAt ? "loaded" : "empty"}`}
-              screen="game"
-              state={expectedState}
-            />
+            {step?.type !== "hotspots" && (
+              <StoryStage
+                sceneId={scene.id}
+                stepIndex={stepIndex}
+                stateAt={stateAt}
+                iframeRef={visibleSlot === "a" ? frameA : frameB}
+                frameUrl={slotUrls[visibleSlot] ? `${visibleSlot}:${slotUrls[visibleSlot]}` : ""}
+              />
+            )}
             {!slotUrls.a && !slotUrls.b && <span className="muted">{t("common.loadingPreview")}</span>}
           </div>
         </>
