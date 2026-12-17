@@ -23,7 +23,7 @@ test("scene transition picker drives graph badge, lock and shared fields", async
   await exit.getByLabel("Transition duration (ms)").fill("400");
   await exit.getByLabel("Skippable (click skips)").uncheck();
 
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const badge = page.getByTestId("edge-transition-rooftop:choice:0");
   await expect(badge).toBeVisible();
   await expect(badge).toContainText(/Slide/i);

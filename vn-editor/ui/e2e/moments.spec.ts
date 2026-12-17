@@ -86,8 +86,8 @@ test("selected moment survives switching sections and back", async ({ page }) =>
   await page.getByTestId("moment-1").click();
   await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
   const rail = page.locator(".rail");
-  await rail.getByRole("button", { name: "Characters" }).click();
-  await expect(page.getByRole("heading", { name: "Characters" })).toBeVisible();
+  await rail.getByRole("button", { name: "Library" }).click();
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   await rail.getByRole("button", { name: "Scenes" }).click();
   await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
   await rail.getByRole("button", { name: "Project" }).click();

@@ -1052,6 +1052,21 @@ export const mockApi: EditorApi = {
     const references = mockReferences(snapshot.project, req.asset);
     const folder = req.asset.split("/").slice(0, -1).join("/");
     const newPath = `${folder}/${req.new_name}`;
+    const ext = req.new_name.split(".").pop()?.toLowerCase() ?? "";
+    const accepted = folder.endsWith("/images")
+      ? ["png", "jpg", "jpeg", "webp", "gif"]
+      : folder.endsWith("/audio")
+        ? ["ogg", "mp3", "wav"]
+        : folder.endsWith("/fonts")
+          ? ["ttf", "otf"]
+          : [];
+    if (!req.asset.endsWith(".anim.json") && accepted.length > 0 && !accepted.includes(ext)) {
+      const kind = folder.endsWith("/images") ? "image" : folder.endsWith("/audio") ? "audio" : "font";
+      failApp("asset.rename.not_kind", `\`${req.new_name}\` does not look like a ${kind} file`, {
+        params: { name: req.new_name },
+        target: assetTarget(req.asset),
+      });
+    }
     if (req.asset.endsWith(".anim.json")) {
       if (!req.new_name.endsWith(".anim.json")) {
         failApp("asset.rename.invalid_name", "Animation names must be bare names ending in .anim.json.", {
@@ -1133,6 +1148,8 @@ export const mockApi: EditorApi = {
     if (url) {
       previews.delete(req.asset);
       previews.set(newPath, url);
+    } else {
+      previews.set(newPath, `/mock-demo/${req.asset}`);
     }
     const content = contents.get(req.asset);
     if (content) {

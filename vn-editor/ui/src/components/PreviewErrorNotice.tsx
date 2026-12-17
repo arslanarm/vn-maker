@@ -57,7 +57,7 @@ export function PreviewErrorNotice({
         setTab("theme");
         break;
       case "asset":
-        setTab("assets");
+        setTab("library");
         break;
       case "screens_field":
       case "screens_element":

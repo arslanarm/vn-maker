@@ -4,6 +4,7 @@ import {
   isBackEdge,
   isUnplaced,
   layoutPositions,
+  storyOrderedIds,
 } from "./layout";
 
 const edges = [
@@ -38,6 +39,15 @@ describe("graph layout", () => {
     );
     expect(positions.b).toEqual({ x: 400, y: 120 });
     expect(positions.a.x).toBeLessThan(positions.c.x);
+  });
+
+  it("orders the story from the start scene before disconnected scenes", () => {
+    expect(storyOrderedIds(["z", "a", "m"], edges, "m")).toEqual(["m", "a", "z"]);
+    expect(storyOrderedIds(["z", "a", "m"], edges)).toEqual(["a", "m", "z"]);
+    // layoutPositions accepts the start scene and keeps determinism.
+    const positions = layoutPositions(["a", "b", "c"], edges, "a");
+    expect(positions.a.x).toBeLessThan(positions.b.x);
+    expect(positions.b.x).toBeLessThan(positions.c.x);
   });
 
   it("marks backward edges and self-loops, not forward ones", () => {
