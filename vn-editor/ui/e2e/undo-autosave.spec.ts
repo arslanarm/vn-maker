@@ -224,7 +224,7 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
   expect((await state(page)).snapshot.project.scenes[newId]).toBeTruthy();
 
   // Graph Arrange is one step and undo restores all positions.
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const beforePos = (await state(page)).snapshot.project.scenes;
   await page.getByRole("button", { name: "Arrange" }).click();
   await page.keyboard.press("Control+z");

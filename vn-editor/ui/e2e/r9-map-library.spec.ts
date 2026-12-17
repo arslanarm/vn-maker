@@ -7,11 +7,11 @@ async function openDemo(page: Page, lang: "en" | "ru" = "en") {
   await expect(page.getByRole("heading", { name: lang === "ru" ? "Сцены" : "Scenes", exact: true })).toBeVisible();
 }
 
-test("R9 map: drag a scene onto another to connect, undo, and double-click opens it", async ({ page }) => {
+test("R9 map: drag a scene onto another to connect, already-connected notice, undo, and double-click opens it", async ({ page }) => {
   await openDemo(page);
-  await page.getByRole("button", { name: "Branching graph" }).click();
-  const source = page.getByTestId("scene-node-rooftop");
-  const target = page.getByTestId("scene-node-hallway");
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  const source = page.getByTestId("scene-node-hallway");
+  const target = page.getByTestId("scene-node-talk");
   await expect(source).toBeVisible();
   await expect(target).toBeVisible();
   const before = await page.locator(".react-flow__edge").count();
@@ -26,33 +26,39 @@ test("R9 map: drag a scene onto another to connect, undo, and double-click opens
   await page.mouse.up();
 
   await expect.poll(() => page.locator(".react-flow__edge").count()).toBe(before + 1);
-  const exitState = () =>
-    page.evaluate(() => {
+  const exitState = (sceneId: string) =>
+    page.evaluate((id) => {
       const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
-      const scene = store.getState().snapshot.project.scenes.rooftop;
+      const scene = store.getState().snapshot.project.scenes[id];
       return { exit: scene.exit, steps: scene.steps };
-    });
-  const connectedOptions = (await exitState()).exit.options as Array<{ target: string }>;
-  expect((await exitState()).exit.type).toBe("choice");
-  expect(connectedOptions.filter((option) => option.target === "hallway")).toHaveLength(2);
-  expect((await exitState()).steps.some((step: { type: string }) => step.type === "jump")).toBe(false);
+    }, sceneId);
+  expect((await exitState("hallway")).exit).toEqual({ type: "goto", scene: "talk" });
+  expect((await exitState("hallway")).steps.some((step: { type: string }) => step.type === "jump")).toBe(false);
 
   await page.getByTestId("history-undo").click();
   await expect.poll(() => page.locator(".react-flow__edge").count()).toBe(before);
-  expect(
-    ((await exitState()).exit.options as Array<{ target: string }>).filter(
-      (option) => option.target === "hallway",
-    ),
-  ).toHaveLength(1);
+  expect((await exitState("hallway")).exit).toEqual({ type: "end" });
+
+  // Connecting a pair that is already connected adds no duplicate answer.
+  const roof = await page.getByTestId("scene-node-rooftop").boundingBox();
+  const hall = await page.getByTestId("scene-node-hallway").boundingBox();
+  if (!roof || !hall) throw new Error("map nodes not visible");
+  await page.mouse.move(roof.x + roof.width / 2, roof.y + roof.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hall.x + hall.width / 2, hall.y + hall.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByTestId("map-connect-notice")).toContainText("Already connected");
+  await expect.poll(() => page.locator(".react-flow__edge").count()).toBe(before);
+  expect((await exitState("rooftop")).exit.options).toHaveLength(2);
 
   await page.getByTestId("scene-node-talk").dblclick();
-  await expect(page.getByRole("button", { name: "Scene editor" })).toHaveClass(/active/);
+  await expect(page.locator(".rail").getByRole("button", { name: "Scenes", exact: true })).toHaveClass(/active/);
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
 test("R9 map: Russian controls and edge labels are translated; minimap readable", async ({ page }) => {
   await openDemo(page, "ru");
-  await page.getByRole("button", { name: "Граф ветвлений" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Карта", exact: true }).click();
   await expect(page.getByRole("button", { name: "Увеличить" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Показать всё" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Zoom In" })).toHaveCount(0);
@@ -127,7 +133,7 @@ test("R9 library: Russian labels, character fields and plain talk hint", async (
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Анна", exact: true })).toBeVisible();
   await expect(page.getByText(/Анимации речи проигрываются/)).toBeVisible();
-  await expect(page.getByLabel("Экспрессия для превью")).toBeVisible();
+  await expect(page.getByLabel("Эмоция для превью")).toBeVisible();
   await expect(page.getByTestId("character-reach-banner")).toContainText("одинаков во всех сценах");
   // A new character has no own name colour: show that plainly.
   await page.getByRole("button", { name: "Добавить", exact: true }).click();
@@ -156,7 +162,7 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
         expect(fits, `${lang} ${size.width} filter ${await button.innerText()}`).toBe(true);
       }
       await page.getByRole("button", { name: lang === "ru" ? "Сцены" : "Scenes", exact: true }).click();
-      await page.getByRole("button", { name: lang === "ru" ? "Граф ветвлений" : "Branching graph" }).click();
+      await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Карта" : "Map", exact: true }).click();
       await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
       for (const title of await page.locator(".graph-node-title").all()) {
         const visible = await title.evaluate((el) => {
@@ -221,7 +227,7 @@ test("R9 stress: 16 scenes and 45 assets with long Russian names do not overflow
   expect(panelOverflow).toBeLessThanOrEqual(1);
   await expect.poll(() => page.locator(".asset-card").count()).toBeGreaterThanOrEqual(40);
   await page.getByRole("button", { name: "Сцены", exact: true }).click();
-  await page.getByRole("button", { name: "Граф ветвлений" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Карта", exact: true }).click();
   await expect(page.getByTestId("scene-node-stress_13")).toBeVisible();
   const mapOverflow = await page.locator(".v2-map-surface").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(mapOverflow).toBeLessThanOrEqual(1);

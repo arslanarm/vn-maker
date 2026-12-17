@@ -59,7 +59,7 @@ import type { JukeboxTrack } from "../gen/JukeboxTrack";
 import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
 
-export type Tab = "scenes" | "project" | "library" | "theme" | "problems" | "export";
+export type Tab = "scenes" | "map" | "project" | "library" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
 
 export const RECOVERY_FIRST_DELAY_MS = 2000;
@@ -916,6 +916,7 @@ export function createEditorStore(api: EditorApi) {
       // The file is renamed on disk right away. Write the saved baseline with
       // only its references rewritten, so a later close/reopen stays consistent
       // without saving other unsaved edits.
+      let saveFailure: unknown = null;
       if (savedBaseline) {
         const baselineResult = rewriteAssetReferences(
           savedBaseline.project,
@@ -937,17 +938,13 @@ export function createEditorStore(api: EditorApi) {
           });
           savedBaseline = baselineNext;
         } catch (error) {
-          set({
-            ...apiErrorFields(error),
-            errorProblems: false,
-            errorPreviewSource: null,
-          });
+          saveFailure = error;
         }
       }
       const notice = t("assets.renameDone", {
         old: from.split("/").pop() ?? from,
         next: to.split("/").pop() ?? to,
-        count: tp("assets.referenceCount", result.replaced),
+        count: String(result.replaced),
       });
       set({
         snapshot: {
@@ -962,9 +959,13 @@ export function createEditorStore(api: EditorApi) {
         screens: next.screens,
         dirty: dirtyFor(next),
         ...historyFlags(),
-        notice,
-        error: null,
-        errorAction: null,
+        notice: saveFailure ? null : notice,
+        error: saveFailure
+          ? t("assets.renameSaveFailed", {
+              message: apiErrorFields(saveFailure).error,
+            })
+          : null,
+        errorAction: saveFailure ? apiErrorFields(saveFailure).errorAction : null,
         errorProblems: false,
         errorPreviewSource: null,
       });
@@ -1433,8 +1434,8 @@ export function createEditorStore(api: EditorApi) {
     showSceneOnGraph(id) {
       const seq = (get().graphFocus?.seq ?? 0) + 1;
       set({
-        tab: "scenes",
-        sceneView: "graph",
+        tab: "map",
+        sceneView: "editor",
         sceneId: id,
         graphFocus: { sceneId: id, seq },
       });

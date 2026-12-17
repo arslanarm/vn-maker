@@ -354,6 +354,7 @@ export type ConnectScenesResult =
   | { status: "connected"; project: Project; mode: "goto" | "choice_added" | "choice_created" }
   | { status: "menu"; project: Project }
   | { status: "branch"; project: Project }
+  | { status: "exists"; project: Project }
   | { status: "noop"; project: Project };
 
 /** Connect two scenes by editing the source scene's exit (never by appending
@@ -380,6 +381,9 @@ export function connectScenes(
         })),
       };
     case "choice":
+      if (source.exit.options.some((option) => option.target === to)) {
+        return { status: "exists", project };
+      }
       return {
         status: "connected",
         mode: "choice_added",
@@ -396,6 +400,7 @@ export function connectScenes(
       };
     case "goto": {
       const current = source.exit.scene;
+      if (current === to) return { status: "exists", project };
       if (choiceMode === "replace") {
         return {
           status: "connected",

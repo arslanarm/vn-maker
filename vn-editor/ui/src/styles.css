@@ -1364,3 +1364,34 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-detail-panel .expression-card { grid-template-columns: 68px minmax(0, 1fr); }
 .library-detail-panel .expression-card-art .asset-thumb { width: 68px; height: 64px; }
 .library-detail-panel .expression-card-art button { font-size: 10px; padding: 1px 2px; white-space: nowrap; }
+
+/* R9 round 3: Map is its own rail section with an overlay toolbar */
+@media (max-width: 1360px) {
+  .v2-shell .body.v2-body-full { grid-template-columns: 48px minmax(0, 1fr); }
+}
+.v2-map-surface .graph-shell { padding: 0; }
+.v2-map-surface .graph-view { border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
+.map-toolbar { position: absolute; top: 8px; left: 8px; z-index: 14; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: calc(100% - 336px); padding: 4px; background: var(--v2-chrome); border: 1px solid var(--v2-line); border-radius: 7px; box-shadow: 0 6px 18px #0008; }
+.map-toolbar button { height: 26px; min-height: 26px; padding: 0 8px; font-size: 11px; }
+.map-toolbar .map-search { width: 150px; height: 26px; font-size: 11px; padding: 0 6px; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; box-sizing: border-box; }
+.map-scene-card { top: 16px; right: 16px; width: 300px; max-height: calc(100% - 32px); padding: 10px; }
+.map-scene-card-moments { gap: 5px; }
+.map-scene-card-moments ol { gap: 5px; }
+.map-scene-card-moments li { grid-template-columns: 64px minmax(0, 1fr); gap: 6px; align-items: start; padding: 3px 0; border-top: 1px solid #262628; }
+.map-scene-card-moments li:first-child { border-top: 0; }
+.map-moment-picture { width: 64px; height: 40px; border-radius: 4px; overflow: hidden; background: #11151e; display: grid; place-items: center; color: var(--v2-mute); font-size: 9px; flex: none; }
+.map-moment-picture img { width: 100%; height: 100%; object-fit: cover; }
+.map-moment-picture.empty { padding: 3px; box-sizing: border-box; text-align: left; line-height: 1.1; overflow: hidden; }
+.map-moment-picture.empty span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.map-moment-text { display: flex; align-items: flex-start; gap: 4px; min-width: 0; font-size: 11px; line-height: 1.25; }
+.map-moment-text > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.map-moment-index { flex: none; }
+.graph-node.search-dim { opacity: 0.22; }
+.graph-node-picture.empty { padding: 6px; box-sizing: border-box; color: var(--v2-mute); font-size: 10.5px; line-height: 1.2; text-align: left; align-content: center; }
+.graph-node-placeholder-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.map-connect-chip { background: #2a2a2c; color: var(--v2-ink); border: 1px solid #77777d; box-shadow: 0 8px 24px #000a; }
+.react-flow__node.map-connect-target .graph-node { border-color: #c8c8ce; box-shadow: 0 0 0 3px #c8c8ce66; }
+.graph-edge-label { max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.graph-edge-label .graph-edge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-edge-label .graph-transition-badge { margin-left: 3px; }
+.map-zoom-compact .graph-edge-label:not(.selected) { display: none; }

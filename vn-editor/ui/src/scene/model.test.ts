@@ -405,4 +405,28 @@ describe("v8 sprite placement semantics", () => {
     expect(SPRITE_SCALE_MIN).toBe(number("SPRITE_SCALE_MIN"));
     expect(SPRITE_SCALE_MAX).toBe(number("SPRITE_SCALE_MAX"));
   });
+  it("reports an existing exit connection instead of adding a duplicate answer", () => {
+    const choiceProject = {
+      ...project,
+      scenes: {
+        ...project.scenes,
+        start: {
+          ...project.scenes.start,
+          exit: { type: "choice" as const, options: [{ text: "Next", target: "next" }] },
+        },
+      },
+    };
+    const result = connectScenes(choiceProject, "start", "next");
+    expect(result.status).toBe("exists");
+    expect(result.project).toBe(choiceProject);
+    const gotoProject = {
+      ...project,
+      scenes: {
+        ...project.scenes,
+        start: { ...project.scenes.start, exit: { type: "goto" as const, scene: "next" } },
+      },
+    };
+    expect(connectScenes(gotoProject, "start", "next").status).toBe("exists");
+  });
+
 });

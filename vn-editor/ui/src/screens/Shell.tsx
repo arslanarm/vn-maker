@@ -27,9 +27,10 @@ import { getSceneStepIndex } from "../v2/stage";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
 
-const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", theme: "layout-template", library: "images", project: "settings" };
+const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", map: "map", theme: "layout-template", library: "images", project: "settings" };
 const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "scenes", labelKey: "shell.tab.scenes" },
+  { id: "map", labelKey: "shell.tab.map" },
   { id: "theme", labelKey: "shell.tab.theme" },
   { id: "library", labelKey: "shell.tab.library" },
   { id: "project", labelKey: "shell.tab.project" },
@@ -73,7 +74,6 @@ export function Shell() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const state = useEditor.getState();
-      if (state.tab === "scenes" && state.sceneView === "graph") { state.setSceneView("editor"); return; }
       if (state.tab !== "problems" && state.tab !== "export") return;
       setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
     };
@@ -128,7 +128,7 @@ export function Shell() {
   }, [notice, noticeAutoDismiss]);
 
   useEffect(() => {
-    if (tab !== "scenes" || sceneView === "graph") return;
+    if (tab !== "scenes") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTarget(event.target)) return;
       if (event.key !== "PageUp" && event.key !== "PageDown") return;
@@ -227,11 +227,10 @@ export function Shell() {
     setTab(next);
   }
   function closeOverlay() {
-    if (tab === "scenes" && sceneView === "graph") setSceneView("editor");
-    else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
+    setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
   const previewInTab = tab === "scenes" || tab === "theme";
-  const fullBleed = tab === "library" || (tab === "scenes" && sceneView === "graph");
+  const fullBleed = tab === "library" || tab === "map";
   const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
@@ -404,25 +403,7 @@ export function Shell() {
 
               <aside className="v2-panel" data-testid="v2-panel">
                 <main className="content">
-                  {tab === "scenes" && (
-                    <div className="scene-workspace">
-                      <div className="view-toggle">
-                        <button
-                          className={sceneView === "editor" ? "active" : ""}
-                          onClick={() => setSceneView("editor")}
-                        >
-                          {t("shell.sceneEditor")}
-                        </button>
-                        <button
-                          className={sceneView === "graph" ? "active" : ""}
-                          onClick={() => setSceneView("graph")}
-                        >
-                          {t("shell.branchingGraph")}
-                        </button>
-                      </div>
-                      <SceneEditor />
-                    </div>
-                  )}
+                  {tab === "scenes" && <SceneEditor />}
 
                   {tab === "project" && <ProjectScreen />}
                   {tab === "theme" && <ThemeScreen />}
