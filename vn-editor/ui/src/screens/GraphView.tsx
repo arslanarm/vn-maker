@@ -141,7 +141,7 @@ function SceneEdgeView({
   markerEnd,
   data,
 }: EdgeProps<SceneEdge>) {
-  const [path, labelX, labelY] = getBezierPath({
+  const [path] = getBezierPath({
     sourceX,
     sourceY,
     targetX,
@@ -149,6 +149,8 @@ function SceneEdgeView({
     sourcePosition,
     targetPosition,
   });
+  const labelX = sourceX + 6;
+  const labelY = sourceY + (data?.labelOffset ?? 0);
   return (
     <>
       <BaseEdge id={id} path={path} markerEnd={markerEnd} />
@@ -161,7 +163,7 @@ function SceneEdgeView({
           }`}
           style={{
             position: "absolute",
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY + (data?.labelOffset ?? 0)}px)`,
+            transform: `translate(0, -50%) translate(${labelX}px, ${labelY}px)`,
           }}
           title={data?.full}
           aria-label={`${t("graph.edgeFrom", {
@@ -225,9 +227,29 @@ function momentText(
     const text = plainText(line.text);
     return `${speaker ? `${speaker}: ` : ""}${text}`;
   }
-  if (moment.exitChoice) return tp("scene.optionCount", moment.exitChoice);
+  if (moment.exitChoice) {
+    if (scene.exit.type === "choice") {
+      const answers = scene.exit.options
+        .map((option) => option.text.trim() || project.scenes[option.target]?.title || "")
+        .filter(Boolean);
+      if (answers.length > 0) return answers.join(" / ");
+    }
+    return tp("scene.optionCount", moment.exitChoice);
+  }
   const choice = steps.find((step) => step.type === "choice");
-  if (choice && choice.type === "choice") return tp("scene.optionCount", choice.options.length);
+  if (choice && choice.type === "choice") {
+    const labels = choice.options
+      .map((option) => {
+        if (option.label.trim()) return option.label.trim();
+        const then = option.then;
+        return typeof then === "object" && then !== null && "goto" in then
+          ? project.scenes[then.goto]?.title ?? ""
+          : "";
+      })
+      .filter(Boolean);
+    if (labels.length > 0) return labels.join(" / ");
+    return tp("scene.optionCount", choice.options.length);
+  }
   const jump = steps.find((step) => step.type === "jump");
   if (jump && jump.type === "jump") return project.scenes[jump.to]?.title ?? t("map.missingScene");
   const wait = steps.find((step) => step.type === "hotspots");
@@ -462,6 +484,19 @@ function GraphCanvas({
     if (!instance || !wrapper) return;
     const items = instance.getNodes().filter((node) => !node.hidden);
     if (items.length === 0) return;
+    if (mode === "focus" && graphFocus?.sceneId && !items.some((node) => node.id === graphFocus.sceneId)) {
+      let tries = 0;
+      const retry = () => {
+        if (tries++ > 30 || !flow.current) return;
+        if (!flow.current.getNodes().some((node) => node.id === graphFocus.sceneId)) {
+          requestAnimationFrame(retry);
+          return;
+        }
+        fitMap(mode, duration);
+      };
+      requestAnimationFrame(retry);
+      return;
+    }
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -477,8 +512,8 @@ function GraphCanvas({
     const rect = wrapper.getBoundingClientRect();
     const leftPad = 24;
     const topPad = 64;
-    const bottomPad = 24;
-    const rightPad = cardVisible ? 340 : 24;
+    const bottomPad = 48;
+    const rightPad = (cardVisible ? 340 : 24) + 140;
     const freeWidth = Math.max(120, rect.width - leftPad - rightPad);
     const freeHeight = Math.max(80, rect.height - topPad - bottomPad);
     const boundsWidth = Math.max(1, maxX - minX);
@@ -538,7 +573,7 @@ function GraphCanvas({
         position: layout.positions[id] ?? { x: 720, y: 0 },
         selected: false,
         data: {
-          title: t("graph.missing", { target }),
+          title: t("map.missingScene"),
           sceneId: target,
           start: false,
           errors: 1,
@@ -553,15 +588,14 @@ function GraphCanvas({
   const initialEdges: Edge[] = useMemo(() => {
     const groups = new Map<string, string[]>();
     for (const edge of model.edges) {
-      const key = `${edge.source}->${edge.target}`;
-      groups.set(key, [...(groups.get(key) ?? []), edge.id]);
+      groups.set(edge.source, [...(groups.get(edge.source) ?? []), edge.id]);
     }
     return model.edges.map((edge) => {
-      const group = groups.get(`${edge.source}->${edge.target}`) ?? [edge.id];
+      const group = groups.get(edge.source) ?? [edge.id];
       const index = group.indexOf(edge.id);
-      const labelOffset = (index - (group.length - 1) / 2) * 20;
+      const labelOffset = (index - (group.length - 1) / 2) * 26;
       const missing = model.missingTargets.includes(edge.target);
-      const full = missing ? t("graph.missing", { target: edge.target }) : (edge.label ?? "");
+      const full = missing ? t("map.missingScene") : (edge.label ?? "");
       const className = `graph-edge ${edge.kind}${edge.conditional ? " conditional" : ""}${
         missing ? " missing" : ""
       }${layout.back.has(edge.id) ? " back" : ""}`;
@@ -724,7 +758,7 @@ function GraphCanvas({
             className="small"
             onClick={() => {
               const id = useEditor.getState().addScene();
-              if (id) selectScene(id);
+              if (id) useEditor.getState().showSceneOnGraph(id);
             }}
           >
             {t("map.newScene")}

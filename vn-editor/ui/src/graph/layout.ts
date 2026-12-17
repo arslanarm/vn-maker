@@ -56,7 +56,7 @@ export function layoutPositions(
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({
     rankdir: "LR",
-    ranksep: 140,
+    ranksep: 160,
     nodesep: 56,
     marginx: 24,
     marginy: 24,
@@ -78,7 +78,7 @@ export function layoutPositions(
   if (ordered.length > 6) {
     // Long story chains wrap into readable rows instead of one tiny strip.
     const columns = 5;
-    const gapX = 80;
+    const gapX = 160;
     const gapY = 72;
     ordered.forEach((id, index) => {
       const row = Math.floor(index / columns);

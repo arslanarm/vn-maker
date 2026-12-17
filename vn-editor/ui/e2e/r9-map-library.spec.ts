@@ -67,6 +67,7 @@ test("R9 map: Russian controls and edge labels are translated; minimap readable"
   await expect(page.getByRole("button", { name: "Редактор сцен" })).toHaveCount(0);
   await expect(page.getByText(/Слева направо/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Zoom In" })).toHaveCount(0);
+  await expect(page.getByTestId("map-scene-card")).toContainText("Say hello / 好的 — уйти");
   const label = page.locator(".graph-edge-label").first();
   await expect(label).toHaveAttribute("aria-label", /Связь из/);
   await expect(label).toHaveAttribute("aria-label", /Rooftop|Talking with Anna|Hallway/);
@@ -211,11 +212,16 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
         const overlap = box.x < cardBox.x + cardBox.width && box.x + box.width > cardBox.x && box.y < cardBox.y + cardBox.height && box.y + box.height > cardBox.y;
         expect(overlap, `${lang} ${size.width} card covers a scene node`).toBe(false);
       }
+      const sceneBoxes = (await Promise.all((await page.locator(".react-flow__node").all()).map((node) => node.boundingBox()))).filter((box): box is NonNullable<typeof box> => Boolean(box));
       for (const edge of await page.locator(".graph-edge-label").all()) {
         const box = await edge.boundingBox();
         if (!box) continue;
         const overlap = box.x < cardBox.x + cardBox.width && box.x + box.width > cardBox.x && box.y < cardBox.y + cardBox.height && box.y + box.height > cardBox.y;
         expect(overlap, `${lang} ${size.width} card covers an edge label`).toBe(false);
+        for (const nodeBox of sceneBoxes) {
+          const onScene = box.x < nodeBox.x + nodeBox.width && box.x + box.width > nodeBox.x && box.y < nodeBox.y + nodeBox.height && box.y + box.height > nodeBox.y;
+          expect(onScene, `${lang} ${size.width} edge label lies on a scene card`).toBe(false);
+        }
       }
     }
   }
@@ -232,7 +238,7 @@ test("R9 stress: 16 scenes and 45 assets with long Russian names do not overflow
     const state = store.getState();
     const project = state.snapshot.project;
     const scenes = { ...project.scenes };
-    for (let i = 1; i <= 13; i += 1) {
+    for (let i = 1; i <= 16; i += 1) {
       scenes[`stress_${i}`] = {
         id: `stress_${i}`,
         title: `Очень длинное название сцены для проверки переноса и отсутствия обрезки ${i}`,
@@ -269,13 +275,110 @@ test("R9 stress: 16 scenes and 45 assets with long Russian names do not overflow
   await expect.poll(() => page.locator(".asset-card").count()).toBeGreaterThanOrEqual(40);
   await page.getByRole("button", { name: "Сцены", exact: true }).click();
   await page.locator(".rail").getByRole("button", { name: "Карта", exact: true }).click();
-  await expect(page.getByTestId("scene-node-stress_13")).toBeVisible();
+  await expect(page.getByTestId("scene-node-stress_16")).toBeVisible();
   const mapOverflow = await page.locator(".v2-map-surface").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(mapOverflow).toBeLessThanOrEqual(1);
   const card = page.getByTestId("map-scene-card");
   await expect(card).toBeVisible();
   expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await expect(page.locator(".react-flow__minimap")).toBeVisible();
+
+  // Fit all 19 scenes: neither nodes nor any visible edge label lies under the scene card.
+  await page.getByRole("button", { name: "Показать всё" }).click();
+  await page.waitForTimeout(350);
+  const cardBox = await card.boundingBox();
+  if (!cardBox) throw new Error("scene card missing");
+  const overlaps = (box: { x: number; y: number; width: number; height: number }) =>
+    box.x < cardBox.x + cardBox.width && box.x + box.width > cardBox.x && box.y < cardBox.y + cardBox.height && box.y + box.height > cardBox.y;
+  for (const node of await page.locator(".react-flow__node").all()) {
+    const box = await node.boundingBox();
+    if (box) expect(overlaps(box), "card covers a scene in the 19-scene map").toBe(false);
+  }
+  const nodeBoxes: Array<{ x: number; y: number; width: number; height: number }> = [];
+  for (const node of await page.locator(".react-flow__node").all()) {
+    const box = await node.boundingBox();
+    if (box) nodeBoxes.push(box);
+  }
+  const labelBoxes: Array<{ x: number; y: number; width: number; height: number }> = [];
+  for (const label of await page.locator(".graph-edge-label").all()) {
+    const box = await label.boundingBox();
+    if (!box) continue;
+    labelBoxes.push(box);
+    expect(overlaps(box), "card covers an edge label in the 19-scene map").toBe(false);
+  }
+  for (const label of labelBoxes) {
+    for (const node of nodeBoxes) {
+      const hit = label.x < node.x + node.width && label.x + label.width > node.x && label.y < node.y + node.height && label.y + label.height > node.y;
+      expect(hit, "edge label lies on a scene card in the 19-scene map").toBe(false);
+    }
+  }
+
+  // Clicking the middle of the card keeps its own scene selected (no label steals the click).
+  const title = card.locator(".map-scene-card-head strong");
+  await title.click();
+  await expect(page.getByTestId("scene-node-rooftop")).toHaveClass(/selected/);
+  await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
+
+  // A long scene title is ellipsized and leaves the close button inside the card.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().selectScene("stress_16");
+  });
+  await expect(card.getByRole("button", { name: "Закрыть" })).toBeVisible();
+  const longCard = await card.boundingBox();
+  const closeBox = await card.getByRole("button", { name: "Закрыть" }).boundingBox();
+  const longTitle = await title.boundingBox();
+  if (!longCard || !closeBox || !longTitle) throw new Error("long title card boxes missing");
+  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(longCard.x + longCard.width + 1);
+  expect(longTitle.x + longTitle.width).toBeLessThanOrEqual(closeBox.x + 1);
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});
+
+test("R9 map: New scene fits above zoom controls, errors sit below the toolbar, missing scenes have no id", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openDemo(page, "ru");
+  await page.locator(".rail").getByRole("button", { name: "Карта", exact: true }).click();
+  await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
+  await page.waitForTimeout(350);
+
+  // Error strip must not cover the map toolbar.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { setState: (value: unknown) => void } }).__VN_EDITOR_STORE__;
+    store.setState({ error: "Ошибка проверки карты", errorAction: null });
+  });
+  const toolbarBox = await page.getByTestId("map-toolbar").boundingBox();
+  const errorBox = await page.locator(".v2-banners .error").boundingBox();
+  if (!toolbarBox || !errorBox) throw new Error("toolbar or error strip missing");
+  expect(errorBox.y).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height - 1);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { setState: (value: unknown) => void } }).__VN_EDITOR_STORE__;
+    store.setState({ error: null, errorAction: null });
+  });
+
+  // New scene is fully inside the map and clear of the bottom-left zoom controls.
+  await page.getByRole("button", { name: "Новая сцена", exact: true }).click();
+  await expect(page.getByTestId("scene-node-scene_1")).toBeVisible();
+  await page.waitForTimeout(400);
+  const nodeBox = await page.getByTestId("scene-node-scene_1").boundingBox();
+  const mapBox = await page.locator(".graph-view").boundingBox();
+  const controlsBox = await page.locator(".graph-controls").boundingBox();
+  if (!nodeBox || !mapBox || !controlsBox) throw new Error("new scene boxes missing");
+  expect(nodeBox.y).toBeGreaterThanOrEqual(mapBox.y);
+  expect(nodeBox.y + nodeBox.height).toBeLessThanOrEqual(mapBox.y + mapBox.height);
+  expect(nodeBox.x).toBeGreaterThanOrEqual(mapBox.x);
+  expect(nodeBox.x + nodeBox.width).toBeLessThanOrEqual(mapBox.x + mapBox.width);
+  const hitsControls = nodeBox.x < controlsBox.x + controlsBox.width && nodeBox.x + nodeBox.width > controlsBox.x && nodeBox.y < controlsBox.y + controlsBox.height && nodeBox.y + nodeBox.height > controlsBox.y;
+  expect(hitsControls, "new scene overlaps zoom controls").toBe(false);
+  await expect(page.getByTestId("map-scene-card")).toContainText("Новая сцена");
+
+  // A missing target is labelled "Нет сцены" without exposing its id.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().setExit("hallway", { type: "goto", scene: "ghost_target" });
+  });
+  await expect(page.locator(".graph-node-title").filter({ hasText: "Нет сцены" })).toHaveCount(1);
+  await expect(page.locator(".graph-node-title")).not.toContainText(["ghost_target"]);
+  await expect(page.locator(".graph-edge-label")).not.toContainText(["ghost_target"]);
 });
 
 

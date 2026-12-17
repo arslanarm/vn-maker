@@ -1456,3 +1456,22 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .library-layout .library-detail-panel .emotions-grid button.emotion-tile { height: auto !important; min-height: 0 !important; padding: 4px !important; display: grid !important; white-space: normal !important; line-height: 1.2 !important; }
 .library-layout button.asset-picker-tile { height: auto !important; min-height: 0 !important; padding: 6px !important; display: grid !important; gap: 4px; justify-items: center; align-content: start; white-space: normal !important; line-height: 1.2 !important; border-radius: 6px; background: #1b1b1d; border: 1px solid var(--v2-line); }
 .library-detail .library-picture.kind { max-width: 180px; width: 100%; aspect-ratio: 16 / 9; display: grid; place-items: center; background: #11151e; border: 1px solid var(--v2-line); border-radius: 5px; color: var(--v2-mute); font-size: 26px; font-weight: 600; text-transform: none; }
+
+/* R9 round 3 map review fixes */
+.map-scene-card { z-index: 30; }
+.map-scene-card-head strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-scene-card-head button { flex: none; }
+.v2-shell[data-tab="map"] > .error, .v2-shell[data-tab="map"] > .notice { top: 96px; }
+.v2-shell .graph-edge-label { max-width: 140px; }
+
+/* R9 round 3 map review fixes */
+.map-scene-card { z-index: 30; }
+.map-scene-card-head strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-scene-card-head button { flex: none; }
+.v2-shell[data-tab="map"] > .error, .v2-shell[data-tab="map"] > .notice { top: 96px; }
+.v2-shell .graph-edge-label { max-width: 140px; }
+.v2-shell[data-tab="map"] .v2-banners { top: 96px; }
+.map-scene-card { grid-template-columns: minmax(0, 1fr); }
+.map-scene-card > * { min-width: 0; max-width: 100%; }
+.map-scene-card-head { min-width: 0; width: 100%; overflow: hidden; }
+.v2-shell .graph-edge-label { max-width: 112px; }

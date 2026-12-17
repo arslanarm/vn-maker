@@ -241,7 +241,7 @@ export function Shell() {
     setExitSelected(Boolean(moment.exitOnly));
   }
   return (
-    <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
+    <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`} data-tab={tab}>
       <header className="topbar">
         <div>
           <strong>{project.meta.title}</strong>
