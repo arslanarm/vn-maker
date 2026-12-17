@@ -17,12 +17,13 @@ export const STRENGTH: Record<"shake" | "wave", Step<"weak" | "medium" | "strong
   ],
 };
 
-/** Typing speed in plain words. "Instant" is the player's fastest (4×). */
-export const SPEEDS: Step<"slow" | "normal" | "fast" | "instant">[] = [
+/** Typing speed in plain words. "Very fast" is the player's fastest (4×):
+ * the format has no instant typing, so nothing is called that. */
+export const SPEEDS: Step<"slow" | "normal" | "fast" | "veryFast">[] = [
   { name: "slow", label: "stage.format.slow", value: 0.5 },
   { name: "normal", label: "stage.format.normal", value: 1 },
   { name: "fast", label: "stage.format.fast", value: 2 },
-  { name: "instant", label: "stage.format.instant", value: 4 },
+  { name: "veryFast", label: "stage.format.veryFast", value: 4 },
 ];
 
 /** The named step closest to a value (on a ratio scale): a line written by

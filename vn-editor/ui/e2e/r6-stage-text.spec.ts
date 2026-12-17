@@ -236,7 +236,7 @@ test("the bar sits over the selected words; without words only the pause works; 
   await expect(bar.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "false");
   await bar.getByRole("button", { name: "More" }).click();
   const more = page.getByTestId("stage-format-more");
-  await expect(more.getByRole("radio", { name: "Fast" })).toBeDisabled();
+  await expect(more.getByRole("radio", { name: "Fast", exact: true })).toBeDisabled();
   await expect(more.getByRole("slider", { name: "Pause before the next word" })).toBeEnabled();
   await bar.getByRole("button", { name: "More" }).click();
   // Select "seven" at the end: the bar moves over it and stays in the stage.
@@ -255,9 +255,9 @@ test("the bar sits over the selected words; without words only the pause works; 
     return inside && centred;
   }).toBe(true);
   await bar.getByRole("button", { name: "More" }).click();
-  await more.getByRole("radio", { name: "Fast" }).click();
+  await more.getByRole("radio", { name: "Fast", exact: true }).click();
   await expect.poll(async () => (await lines(page))[0].text).toBe("One two three four five six {speed=2}seven{/speed}");
-  await expect(more.getByRole("radio", { name: "Fast" })).toHaveAttribute("aria-checked", "true");
+  await expect(more.getByRole("radio", { name: "Fast", exact: true })).toHaveAttribute("aria-checked", "true");
   await more.getByRole("radio", { name: "Shake" }).click();
   await more.getByRole("radio", { name: "Strong" }).click();
   await expect.poll(async () => (await lines(page))[0].text).toContain("{shake=16}");
@@ -267,6 +267,11 @@ test("the bar sits over the selected words; without words only the pause works; 
     const tops = await panel.getByRole("radiogroup", { name: group }).getByRole("radio").evaluateAll((radios) => radios.map((radio) => Math.round(radio.getBoundingClientRect().top)));
     expect(new Set(tops).size).toBe(1);
   }
+  // A long name wraps inside its segment; the letters keep their size.
+  await expect(panel.getByRole("radio", { name: "Very fast" })).toHaveCSS("font-size", "12px");
+  // ...and no name is cut off.
+  const cut = await panel.getByRole("radio").evaluateAll((radios) => radios.filter((radio) => radio.scrollWidth > radio.clientWidth + 1).map((radio) => radio.textContent));
+  expect(cut).toEqual([]);
 });
 
 test("the last answer stays; answers are reordered by dragging in the panel", async ({ page }) => {

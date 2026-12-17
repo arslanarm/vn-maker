@@ -107,8 +107,8 @@ written in another of the game's fonts. A small bar over the selected words
 does this. It never covers the line: it sits above the dialogue box, or under
 it when there is no room above. **More** (Ещё) makes letters shake or wave
 (**Weak**, **Medium**, **Strong** / Слабо, Средне, Сильно), sets the typing
-speed (**Slow**, **Normal**, **Fast**, **Instant** / Медленно, Обычно, Быстро,
-Мгновенно; Instant is the player's fastest speed, four times the usual), and
+speed (**Slow**, **Normal**, **Fast**, **Very fast** / Медленно, Обычно, Быстро,
+Очень быстро; Very fast is four times the usual speed, the player's fastest), and
 adds a pause in seconds before the next word. Until you select words, only the
 pause works; it goes at the cursor. You never see tags such as `{b}`: only the
 formatting. The same settings are in the panel under **Selected words**

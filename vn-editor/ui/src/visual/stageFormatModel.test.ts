@@ -5,7 +5,7 @@ describe("named steps", () => {
   it("shows the step nearest to a written value", () => {
     expect(nearestStep(SPEEDS, 1)).toBe("normal");
     expect(nearestStep(SPEEDS, 0.25)).toBe("slow");
-    expect(nearestStep(SPEEDS, 3)).toBe("instant");
+    expect(nearestStep(SPEEDS, 3)).toBe("veryFast");
     expect(nearestStep(SPEEDS, 1.25)).toBe("normal");
     expect(nearestStep(STRENGTH.shake, 8)).toBe("medium");
     expect(nearestStep(STRENGTH.shake, 25)).toBe("strong");
