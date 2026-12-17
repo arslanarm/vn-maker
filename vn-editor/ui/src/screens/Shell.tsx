@@ -8,8 +8,7 @@ import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
 import { useEditor } from "../store";
-import { AssetsScreen } from "./AssetsScreen";
-import { CharactersScreen } from "./CharactersScreen";
+import { LibraryScreen } from "./LibraryScreen";
 import { ExportScreen } from "./ExportScreen";
 import { GraphView } from "./GraphView";
 import { ProblemsPanel } from "./ProblemsPanel";
@@ -24,12 +23,11 @@ import { stepKindKey, stepSummary } from "../scene/model";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
 
-const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", theme: "layout-template", assets: "images", characters: "user-round", project: "settings" };
+const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", theme: "layout-template", library: "images", project: "settings" };
 const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "scenes", labelKey: "shell.tab.scenes" },
   { id: "theme", labelKey: "shell.tab.theme" },
-  { id: "assets", labelKey: "shell.tab.assets" },
-  { id: "characters", labelKey: "shell.tab.characters" },
+  { id: "library", labelKey: "shell.tab.library" },
   { id: "project", labelKey: "shell.tab.project" },
 ];
 
@@ -133,7 +131,7 @@ export function Shell() {
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
       setPendingDrop(files);
-      setTab("assets");
+      setTab("library");
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
@@ -152,7 +150,7 @@ export function Shell() {
   const fallbackTheme = useMemo(() => themeForEditing(snapshot?.theme ?? null), [snapshot?.theme]);
 
   useEffect(() => {
-    if (tab !== "assets" || !pendingDrop) return;
+    if (tab !== "library" || !pendingDrop) return;
     const files = pendingDrop;
     setPendingDrop(null);
     window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
@@ -365,8 +363,7 @@ export function Shell() {
               )}
 
               {tab === "project" && <ProjectScreen />}
-              {tab === "characters" && <CharactersScreen />}
-              {tab === "assets" && <AssetsScreen />}
+              {tab === "library" && <LibraryScreen />}
               {tab === "theme" && <ThemeScreen />}
 
             </main>

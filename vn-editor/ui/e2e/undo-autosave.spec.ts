@@ -43,6 +43,7 @@ const heading = (page: Page) => page.getByRole("heading", { name: "Scenes" });
 test("characters, project meta and variables undo/redo as separate steps", async ({ page }) => {
   await openDemo(page);
   // Characters: add, rename display name, colour, expression, remove expression, delete character.
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
   expect((await state(page)).snapshot.project.characters.character).toBeTruthy();
@@ -55,11 +56,16 @@ test("characters, project meta and variables undo/redo as separate steps", async
   await redo(page).click();
   await expect(display).toHaveValue("QA Hero");
 
+  await page.getByRole("button", { name: "Use own colour", exact: true }).click();
   const colour = page.getByLabel("Name colour", { exact: true });
   await colour.fill("#112233");
   await expect.poll(async () => (await state(page)).snapshot.project.characters.character.name_color).toBe("#112233");
   await undo(page).click();
+  expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#e8eefc");
+  await undo(page).click();
   expect((await state(page)).snapshot.project.characters.character.name_color).toBeUndefined();
+  await redo(page).click();
+  expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#e8eefc");
   await redo(page).click();
   expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#112233");
 
@@ -319,7 +325,9 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await openDemo(page);
   // Navigation/selection before any edit.
   await page.getByRole("button", { name: "Project", exact: true }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
@@ -329,6 +337,7 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   expect((await state(page)).canRedo).toBe(false);
 
   // Asset import via the Assets dialog must not add history or touch dirty.
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const png = Buffer.from(

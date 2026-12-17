@@ -167,6 +167,18 @@ export class History {
     this.group = null;
   }
 
+  /** Apply a pure snapshot transform to every past/future entry, so a
+   * non-undoable disk rename never reintroduces a stale path through undo. */
+  rewriteSnapshots(transform: (slices: SnapshotSlices) => SnapshotSlices): void {
+    const rewrite = (entry: HistoryEntry): HistoryEntry => ({
+      ...entry,
+      before: transform(entry.before),
+      after: transform(entry.after),
+    });
+    this.past = this.past.map(rewrite);
+    this.future = this.future.map(rewrite);
+  }
+
   /** Record one committed edit. No-op snapshot changes record nothing and keep
    * the redo stack. A new edit clears redo. */
   push(before: SnapshotSlices, after: SnapshotSlices, now: number = Date.now()): void {

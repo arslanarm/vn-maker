@@ -22,9 +22,36 @@ export function isUnplaced(position: GraphPosition): boolean {
 }
 
 /// Deterministic left-to-right layout: starts on the left, ends on the right.
+export function storyOrderedIds(
+  nodeIds: readonly string[],
+  edges: readonly LayoutEdge[],
+  startId?: string | null,
+): string[] {
+  const sorted = [...nodeIds].sort((a, b) => a.localeCompare(b));
+  if (!startId || !nodeIds.includes(startId)) return sorted;
+  const outgoing = new Map<string, string[]>();
+  for (const edge of [...edges].sort((a, b) => a.id.localeCompare(b.id))) {
+    const list = outgoing.get(edge.source) ?? [];
+    list.push(edge.target);
+    outgoing.set(edge.source, list);
+  }
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id) || !nodeIds.includes(id)) return;
+    seen.add(id);
+    ordered.push(id);
+    for (const target of outgoing.get(id) ?? []) visit(target);
+  };
+  visit(startId);
+  for (const id of sorted) visit(id);
+  return ordered;
+}
+
 export function layoutPositions(
   nodeIds: readonly string[],
   edges: readonly LayoutEdge[],
+  startId?: string | null,
 ): Record<string, GraphPosition> {
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({
@@ -36,7 +63,7 @@ export function layoutPositions(
   });
   graph.setDefaultEdgeLabel(() => ({}));
 
-  for (const id of [...nodeIds].sort((a, b) => a.localeCompare(b))) {
+  for (const id of storyOrderedIds(nodeIds, edges, startId)) {
     graph.setNode(id, { ...SCENE_NODE_SIZE });
   }
   for (const edge of [...edges].sort((a, b) => a.id.localeCompare(b.id))) {
@@ -63,10 +90,12 @@ export function layoutPositions(
 export function arrangeNodes(
   nodes: readonly { id: string; position: GraphPosition; manual: boolean }[],
   edges: readonly LayoutEdge[],
+  startId?: string | null,
 ): Record<string, GraphPosition> {
   const computed = layoutPositions(
     nodes.map((node) => node.id),
     edges,
+    startId,
   );
   const result: Record<string, GraphPosition> = {};
   for (const node of nodes) {

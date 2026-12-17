@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import { errorMessage, errorPresentation, previewErrorInfo, type PreviewErrorSource } from "../errors";
+import { rewriteAssetReferences } from "../project/references";
 import {
   isValidVariableId,
   variableDefault,
   withRenamedVariable,
 } from "../variables/variables";
-import { getLocale, t } from "../i18n";
+import { getLocale, t, tp } from "../i18n";
 import { History, slicesEqual, type SnapshotSlices } from "./history";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";
 import type { Issue } from "../gen/Issue";
@@ -58,7 +59,7 @@ import type { JukeboxTrack } from "../gen/JukeboxTrack";
 import type { Achievement } from "../gen/Achievement";
 import type { SplashEntry } from "../gen/SplashEntry";
 
-export type Tab = "scenes" | "project" | "characters" | "assets" | "theme" | "problems" | "export";
+export type Tab = "scenes" | "project" | "library" | "theme" | "problems" | "export";
 export type SceneView = "editor" | "graph";
 
 export const RECOVERY_FIRST_DELAY_MS = 2000;
@@ -160,6 +161,7 @@ export interface EditorState {
   addIssues(issues: Issue[]): void;
   clearNotices(): void;
   mutateProject(mutator: (project: Project) => Project): void;
+  applyAssetRename(from: string, to: string): number;
   getScreens(): Screens | null;
   setScreens(screens: Screens | null): void;
   patchScreens(patch: Partial<Screens> | ((screens: Screens) => Screens)): void;
@@ -895,6 +897,44 @@ export function createEditorStore(api: EditorApi) {
       const project = mutator(snapshot.project);
       if (project === snapshot.project) return;
       commit({ project, theme: snapshot.theme, screens: snapshot.screens });
+    },
+    applyAssetRename(from, to) {
+      const snapshot = get().snapshot;
+      if (!snapshot || isEditingBlocked() || from === to) return 0;
+      const before = sliceOf(snapshot);
+      const result = rewriteAssetReferences(before.project, before.theme, before.screens, from, to);
+      const next = { project: result.project, theme: result.theme, screens: result.screens };
+      history.rewriteSnapshots((slices) => {
+        const rewritten = rewriteAssetReferences(slices.project, slices.theme, slices.screens, from, to);
+        return { project: rewritten.project, theme: rewritten.theme, screens: rewritten.screens };
+      });
+      const notice = t("assets.renameDone", {
+        old: from.split("/").pop() ?? from,
+        next: to.split("/").pop() ?? to,
+        count: tp("assets.referenceCount", result.replaced),
+      });
+      set({
+        snapshot: {
+          ...snapshot,
+          project: next.project,
+          theme: next.theme,
+          screens: next.screens,
+          assets: snapshot.assets.map((asset) =>
+            asset.path === from ? { ...asset, path: to } : asset,
+          ),
+        },
+        screens: next.screens,
+        dirty: dirtyFor(next),
+        ...historyFlags(),
+        notice,
+        error: null,
+        errorAction: null,
+        errorProblems: false,
+        errorPreviewSource: null,
+      });
+      scheduleValidation(get);
+      syncRecoveryAfterEdit();
+      return result.replaced;
     },
     getScreens() {
       return get().snapshot?.screens ?? get().screens;

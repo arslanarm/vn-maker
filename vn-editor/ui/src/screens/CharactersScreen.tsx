@@ -41,18 +41,51 @@ function Sprite({ path }: { path: string | undefined }) {
   return url ? <img className="sprite-preview" src={url} alt="" /> : <div className="sprite-preview" />;
 }
 
-export function CharactersScreen() {
+export function CharactersScreen({
+  search = "",
+  focusId = null,
+}: {
+  search?: string;
+  focusId?: string | null;
+} = {}) {
   const { snapshot, mutateProject, api } = useEditor();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(focusId);
+  const [previewExpression, setPreviewExpression] = useState<string | null>(null);
   const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
   const [pendingExpression, setPendingExpression] = useState<{ id: string; name: string; refs: string[] } | null>(null);
 
   if (!snapshot) return null;
   const project = snapshot.project;
-  const characters = Object.values(project.characters).sort((a, b) => a.id.localeCompare(b.id));
-  const currentId = selected && project.characters[selected] ? selected : characters[0]?.id ?? null;
+  const allCharacters = Object.values(project.characters).sort((a, b) => a.id.localeCompare(b.id));
+  const query = search.trim().toLowerCase();
+  const characters = query
+    ? allCharacters.filter((character) =>
+        `${character.display_name} ${character.id}`.toLowerCase().includes(query),
+      )
+    : allCharacters;
+  const currentId = selected && project.characters[selected]
+    ? selected
+    : characters[0]?.id ?? allCharacters[0]?.id ?? null;
   const current = currentId ? project.characters[currentId] : undefined;
   const [pendingDelete, setPendingDelete] = useState<{ id: string; refs: string[] } | null>(null);
+  const appearedScenes = current
+    ? Object.values(project.scenes)
+        .filter((scene) =>
+          scene.steps.some(
+            (step) =>
+              ("character" in step && step.character === current.id) ||
+              ("speaker" in step && step.speaker === current.id),
+          ),
+        )
+        .map((scene) => scene.title || scene.id)
+    : [];
+
+  useEffect(() => {
+    if (focusId && project.characters[focusId]) setSelected(focusId);
+  }, [focusId, project.characters]);
+  useEffect(() => {
+    setPreviewExpression(null);
+  }, [currentId]);
 
   function update(id: string, change: (character: Character) => Character) {
     mutateProject((project) => ({
@@ -187,20 +220,48 @@ export function CharactersScreen() {
               <button className="danger small" onClick={() => removeCharacter(current.id, false)}>{t("characters.delete")}</button>
             </div>
             <div className="form">
-              <label>
-                {t("characters.id")}
-                <input value={current.id} readOnly />
-              </label>
+              <div className="read-only-field">
+                <span className="muted">{t("characters.id")}</span>
+                <code>{current.id}</code>
+              </div>
               <label>
                 {t("characters.displayName")}
                 <input value={current.display_name} onChange={(event) => update(current.id, (character) => ({ ...character, display_name: event.target.value }))} />
               </label>
-              <label>
-                {t("characters.nameColour")}
-                <input type="color" value={current.name_color ?? "#e8eefc"} onChange={(event) => update(current.id, (character) => ({ ...character, name_color: event.target.value }))} />
-              </label>
+              <div className="name-colour-field">
+                <label>
+                  {t("characters.nameColour")}
+                  {current.name_color != null ? (
+                    <input type="color" value={current.name_color} onChange={(event) => update(current.id, (character) => ({ ...character, name_color: event.target.value }))} />
+                  ) : (
+                    <span className="muted name-colour-unset">{t("characters.noColour")}</span>
+                  )}
+                </label>
+                {current.name_color != null ? (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => update(current.id, (character) => ({ ...character, name_color: undefined }))}
+                  >
+                    {t("characters.clearColour")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => update(current.id, (character) => ({ ...character, name_color: "#e8eefc" }))}
+                  >
+                    {t("characters.useColour")}
+                  </button>
+                )}
+              </div>
             </div>
 
+            <p className="muted character-appears" data-testid="character-appears">
+              {appearedScenes.length > 0
+                ? t("characters.appearsIn", { scenes: appearedScenes.join(", ") })
+                : t("characters.notUsed")}
+            </p>
             <div className="character-body">
               <div>
                 <h3>{t("characters.expressions")}</h3>
@@ -263,7 +324,30 @@ export function CharactersScreen() {
               </div>
               <div>
                 <h3>{t("characters.preview")}</h3>
-                <Sprite path={Object.values(current.expressions)[0]} />
+                {Object.keys(current.expressions).length > 0 && (
+                  <label>
+                    {t("assets.previewExpression")}
+                    <select
+                      value={
+                        previewExpression && current.expressions[previewExpression] !== undefined
+                          ? previewExpression
+                          : Object.keys(current.expressions)[0]
+                      }
+                      onChange={(event) => setPreviewExpression(event.target.value)}
+                    >
+                      {Object.keys(current.expressions).map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <Sprite
+                  path={
+                    previewExpression && current.expressions[previewExpression] !== undefined
+                      ? current.expressions[previewExpression]
+                      : Object.values(current.expressions)[0]
+                  }
+                />
               </div>
             </div>
             {talkImportFor && current && (

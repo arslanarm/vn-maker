@@ -348,6 +348,19 @@ export function createExit(
   }
 }
 
+/** Connect two scenes by appending one jump step to the source scene. One
+ * project edit, so the editor records it as one undo step. */
+export function connectScenesByJump(project: Project, from: string, to: string): Project {
+  const scene = project.scenes[from];
+  if (!scene || !project.scenes[to]) return project;
+  const step = createStep("jump", project, scene);
+  if (step.type !== "jump") return project;
+  return updateScene(project, from, (current) => ({
+    ...current,
+    steps: [...current.steps, { ...step, to }],
+  }));
+}
+
 export function createStepChoiceOption(
   project: Project,
   sceneId: string,

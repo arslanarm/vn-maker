@@ -76,6 +76,7 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
 test("font import merges multiple licence files", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   await page.getByLabel("Kind").selectOption("font");
@@ -90,7 +91,7 @@ test("font import merges multiple licence files", async ({ page }) => {
   ]);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByText(/licences 2/)).toBeVisible();
-  await expect(page.getByText("assets/fonts/game_LICENSE.txt")).toBeVisible();
+  await expect(page.locator(".asset-card", { hasText: "game_LICENSE.txt" })).toHaveCount(0);
   const merged = await page.evaluate(() =>
     (
       window as unknown as {

@@ -26,6 +26,7 @@ async function addExpression(page: Page, name: string, file: string) {
 
 test("A-19: Cyrillic expression names get distinct ids and never overwrite each other", async ({ page }) => {
   await openDemo(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await addExpression(page, "Радость", "anna_smile.png");
   await addExpression(page, "Грусть", "anna_neutral.png");
@@ -41,27 +42,37 @@ test("A-19: Cyrillic expression names get distinct ids and never overwrite each 
   await expect(page.getByLabel("Expression name grust")).toBeVisible();
 });
 
-test("A-20: renaming a used asset is blocked with a visible count and places", async ({ page }) => {
+test("A-20: renaming a used asset rewrites references and says what cannot be undone", async ({ page }) => {
   await openDemo(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   const card = page.locator(".asset-card").filter({ hasText: "bg_rooftop.png" }).first();
   await card.getByRole("button", { name: "Rename" }).click();
   await card.locator("input").fill("bg_rooftop_renamed.png");
   await card.getByRole("button", { name: "OK", exact: true }).click();
-  const warning = page.getByTestId("asset-rename-warning");
-  await expect(warning).toBeVisible();
-  await expect(warning).toContainText(/2 references/i);
-  await expect(warning).toContainText(/rooftop/i);
-  await expect(warning).toContainText("Title screen › Background › Picture");
-  await expect(warning).not.toContainText("title.background");
-  const assets = await page.evaluate(() => {
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Renamed to “bg_rooftop_renamed.png”");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("can’t be undone");
+  await expect(page.locator(".asset-card").filter({ hasText: "bg_rooftop_renamed.png" })).toBeVisible();
+  const state = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
-    return store.getState().snapshot.assets.map((asset: { path: string }) => asset.path) as string[];
+    const snapshot = store.getState().snapshot;
+    return {
+      assets: snapshot.assets.map((asset: { path: string }) => asset.path) as string[],
+      sceneAsset: snapshot.project.scenes.rooftop.steps[0].asset as string,
+      themeBackground: (snapshot.theme as { title?: { background?: string } }).title?.background,
+      issues: snapshot.issues as Array<{ kind: string; message: string }>,
+    };
   });
-  expect(assets).toContain("assets/images/bg_rooftop.png");
-  expect(assets).not.toContain("assets/images/bg_rooftop_renamed.png");
-  await warning.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(warning).toHaveCount(0);
+  expect(state.assets).toContain("assets/images/bg_rooftop_renamed.png");
+  expect(state.assets).not.toContain("assets/images/bg_rooftop.png");
+  expect(state.sceneAsset).toBe("assets/images/bg_rooftop_renamed.png");
+  expect(state.themeBackground).toBe("assets/images/bg_rooftop_renamed.png");
+  await expect.poll(() => page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    return store.getState().snapshot.issues.length;
+  })).toBe(0);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Saved");
 });
 
 test("A-21: dropping a file on Scenes opens Assets import with the file instead of losing it", async ({ page }) => {
@@ -87,6 +98,7 @@ test("A-21: dropping a file on Scenes opens Assets import with the file instead 
 
 test("A-22: removing a used expression asks, lists where it is used, and refuses while in use", async ({ page }) => {
   await openDemo(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await page.locator("tr").filter({ hasText: "smile" }).first().getByRole("button", { name: "Remove", exact: true }).click();
   const dialog = page.getByTestId("expression-remove-dialog");
@@ -101,6 +113,7 @@ test("A-22: removing a used expression asks, lists where it is used, and refuses
 
 test("A-22: removing an unused expression still confirms before removing", async ({ page }) => {
   await openDemo(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await addExpression(page, "temporary", "anna_smile.png");
   const row = page.locator("tr").filter({ has: page.locator('input[value="temporary"]') }).first();
@@ -131,8 +144,9 @@ test("A-45: VN-Maker on Russian style cards is not broken across lines", async (
   await expect(author).toHaveCSS("white-space", "nowrap");
 });
 
-test("ru: asset rename block and expression usage texts are translated", async ({ page }) => {
+test("ru: asset rename rewrite and expression usage texts are translated", async ({ page }) => {
   await openDemo(page, "ru");
+  await page.getByRole("button", { name: "Библиотека", exact: true }).click();
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
   await page.locator("tr").filter({ hasText: "smile" }).first().getByRole("button", { name: "Убрать", exact: true }).click();
   const dialog = page.getByTestId("expression-remove-dialog");
@@ -144,10 +158,10 @@ test("ru: asset rename block and expression usage texts are translated", async (
   await card.getByRole("button", { name: "Переименовать" }).click();
   await card.locator("input").fill("bg_rooftop_renamed.png");
   await card.getByRole("button", { name: "ОК", exact: true }).click();
-  const warning = page.getByTestId("asset-rename-warning");
-  await expect(warning).toContainText("Файл ещё используется — 2 ссылки");
-  await expect(warning).toContainText("Титульный экран › Фон › Картинка");
-  await expect(warning).not.toContainText("title.background");
+  const notice = page.locator(".notice[role=\"status\"]");
+  await expect(notice).toContainText("Файл переименован");
+  await expect(notice).toContainText("нельзя отменить");
+  await expect(notice).not.toContainText("title.background");
 });
 
 test("v8 Show step: Y and Size edit without rewriting x/Position and survive save → reopen", async ({ page }) => {

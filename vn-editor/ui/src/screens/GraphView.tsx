@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BaseEdge,
-  Controls,
   EdgeLabelRenderer,
   Handle,
   MarkerType,
@@ -22,7 +21,8 @@ import "@xyflow/react/dist/style.css";
 import { buildGraph } from "../graph/model";
 import { truncateLabel } from "../graph/condition";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
-import { updateScene } from "../scene/model";
+import { connectScenesByJump, updateScene } from "../scene/model";
+import { scenePictureAsset } from "../graph/picture";
 import { t } from "../i18n";
 import {
   resolveTransition,
@@ -39,9 +39,35 @@ interface SceneNodeData extends Record<string, unknown> {
   errors: number;
   warnings: number;
   missing?: boolean;
+  picture?: string | null;
 }
 
 type SceneNode = Node<SceneNodeData, "scene">;
+
+function SceneNodePicture({ path }: { path?: string | null }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    setUrl(null);
+    if (!path) return;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  return (
+    <div className="graph-node-picture" aria-hidden="true">
+      {url ? <img src={url} alt="" /> : <span>{path ? "▧" : "🎬"}</span>}
+    </div>
+  );
+}
 
 function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
   const severity = data.missing
@@ -61,8 +87,11 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
         position={Position.Left}
         className="graph-handle"
       />
-      <div className="graph-node-title">{data.title}</div>
-      <div className="graph-node-id">{data.sceneId}</div>
+      <SceneNodePicture path={data.picture} />
+      <div className="graph-node-text">
+        <div className="graph-node-title">{data.title}</div>
+        <div className="graph-node-id">{data.sceneId}</div>
+      </div>
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
         {data.errors > 0 && <span className="badge error">{data.errors}</span>}
@@ -104,6 +133,7 @@ type SceneEdge = Edge<SceneEdgeData, "scene">;
 
 function SceneEdgeView({
   id,
+  source,
   target,
   sourceX,
   sourceY,
@@ -135,6 +165,7 @@ function SceneEdgeView({
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
           }}
           title={data?.full}
+          aria-label={`${t("graph.edgeFrom", { source: source ?? "", target: target ?? "" })}: ${data?.full ?? ""}`}
           data-testid={`edge-label-${id}`}
           onClick={(event) => {
             event.stopPropagation();
@@ -253,7 +284,7 @@ function GraphCanvas({
         ? `missing:${edge.target}`
         : edge.target,
     }));
-    const positions = arrangeNodes([...sceneNodes, ...missingNodes], edges);
+    const positions = arrangeNodes([...sceneNodes, ...missingNodes], edges, snapshot.project.meta.start_scene);
     const back = new Set<string>();
     for (const edge of edges) {
       const source = positions[edge.source];
@@ -261,7 +292,7 @@ function GraphCanvas({
       if (source && target && isBackEdge(source, target)) back.add(edge.id);
     }
     return { positions, back, edges };
-  }, [model]);
+  }, [model, snapshot.project.meta.start_scene]);
 
   const initialNodes: SceneNode[] = useMemo(() => {
     const nodes: SceneNode[] = model.nodes.map((node) => ({
@@ -269,7 +300,11 @@ function GraphCanvas({
       type: "scene" as const,
       position: layout.positions[node.id] ?? node.position,
       selected: node.id === sceneId,
-      data: { ...node.data, sceneId: node.id },
+      data: {
+        ...node.data,
+        sceneId: node.id,
+        picture: scenePictureAsset(snapshot.project.scenes[node.id]),
+      },
     }));
     model.missingTargets.forEach((target) => {
       const id = `missing:${target}`;
@@ -289,7 +324,7 @@ function GraphCanvas({
       });
     });
     return nodes;
-  }, [model.nodes, model.missingTargets, layout, sceneId]);
+  }, [model.nodes, model.missingTargets, layout, sceneId, snapshot.project.scenes]);
 
   const initialEdges: Edge[] = useMemo(() => {
     return model.edges.map((edge) => {
@@ -376,7 +411,7 @@ function GraphCanvas({
 
   const arrange = () => {
     const ids = model.nodes.map((node) => node.id);
-    const computed = layoutPositions(ids, layout.edges);
+    const computed = layoutPositions(ids, layout.edges, snapshot.project.meta.start_scene);
     mutateProject((project) =>
       ids.reduce(
         (next, id) =>
@@ -399,6 +434,7 @@ function GraphCanvas({
         <span className="muted">
           {t("graph.hint")}
         </span>
+        <span className="muted graph-connect-hint">{t("graph.connectHint")}</span>
       </div>
       <div className="graph-view">
         <ReactFlow
@@ -422,9 +458,43 @@ function GraphCanvas({
           onEdgeClick={(_event, edge) => {
             if (!edge.target.startsWith("missing:")) selectScene(edge.target);
           }}
-          onNodeDragStop={(_event, _node, dragged) => {
+          onConnect={(connection) => {
+            if (
+              !connection.source ||
+              !connection.target ||
+              connection.source === connection.target ||
+              connection.source.startsWith("missing:") ||
+              connection.target.startsWith("missing:")
+            ) {
+              return;
+            }
+            mutateProject((project) =>
+              connectScenesByJump(project, connection.source!, connection.target!),
+            );
+          }}
+          onNodeDragStop={(_event, node, dragged) => {
             const moved = dragged.filter((item) => !item.id.startsWith("missing:"));
             if (moved.length === 0) return;
+            // Dropping a scene onto another connects them; a normal drag moves.
+            const source = moved[0];
+            const width = source.measured?.width ?? source.width ?? 220;
+            const height = source.measured?.height ?? source.height ?? 96;
+            const cx = source.position.x + width / 2;
+            const cy = source.position.y + height / 2;
+            const target = nodes.find((item) => {
+              if (item.id === source.id || item.id.startsWith("missing:")) return false;
+              const w = item.measured?.width ?? item.width ?? 220;
+              const h = item.measured?.height ?? item.height ?? 96;
+              return (
+                cx >= item.position.x && cx <= item.position.x + w &&
+                cy >= item.position.y && cy <= item.position.y + h
+              );
+            });
+            if (target) {
+              mutateProject((project) => connectScenesByJump(project, source.id, target.id));
+              return;
+            }
+            void node;
             mutateProject((project) =>
               moved.reduce(
                 (next, item) =>
@@ -442,9 +512,44 @@ function GraphCanvas({
           maxZoom={2}
         >
           <Background gap={16} />
-          <Controls />
-          <MiniMap pannable zoomable />
+          <MiniMap
+            pannable
+            zoomable
+            bgColor="#18181a"
+            maskColor="rgba(10,10,12,0.66)"
+            nodeColor="#8a8a90"
+            nodeStrokeColor="#c8c8ce"
+          />
         </ReactFlow>
+        <div className="graph-controls" role="group" aria-label={t("graph.controls")}>
+          <button
+            type="button"
+            className="small"
+            aria-label={t("graph.zoomIn")}
+            title={t("graph.zoomIn")}
+            onClick={() => void flow.current?.zoomIn({ duration: 150 })}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="small"
+            aria-label={t("graph.zoomOut")}
+            title={t("graph.zoomOut")}
+            onClick={() => void flow.current?.zoomOut({ duration: 150 })}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="small"
+            aria-label={t("graph.fitView")}
+            title={t("graph.fitView")}
+            onClick={() => void flow.current?.fitView({ padding: 0.2, duration: 200 })}
+          >
+            ⤢
+          </button>
+        </div>
       </div>
     </div>
   );

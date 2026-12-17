@@ -8,6 +8,7 @@ const PNG = Buffer.from(
 test("imports a PNG frame sequence, animates the thumbnail and sets talk", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
 
   await page.getByTestId("import-animation").click();
@@ -40,6 +41,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
   await picker.getByLabel("Close").click();
 
   // Animated thumbnail cycles frames (not a single static image).
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   const thumb = page.locator('[data-animation-thumb="assets/images/talk_seq.anim.json"]').first();
   await expect(thumb).toBeVisible();
@@ -47,6 +49,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 
   // Set talk for Anna's neutral expression; the picker keeps the value and shows
   // the animated talk preview.
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   const talk = page.getByLabel("Talk animation for neutral");
   await talk.selectOption("assets/images/talk_seq.anim.json");

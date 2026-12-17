@@ -5,6 +5,7 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import {
   coerceValue,
+  connectScenesByJump,
   createBranchCase,
   createChoiceOption,
   createExit,
@@ -81,6 +82,17 @@ describe("scene model", () => {
     if (show.type === "show") expect(show.character).toBe("anna");
     expect(show.id).not.toBe(first.id);
     expect(stepSummary(first)).toBe("empty line");
+  });
+
+  it("connects two scenes by appending one jump step as a single edit", () => {
+    const connected = connectScenesByJump(project, "start", "next");
+    const steps = connected.scenes.start.steps;
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ type: "jump", to: "next" });
+    expect(steps[0].id).toMatch(/^[a-z0-9_]+$/);
+    // Unknown scenes are a no-op.
+    expect(connectScenesByJump(project, "start", "missing")).toBe(project);
+    expect(connectScenesByJump(project, "missing", "next")).toBe(project);
   });
 
   it("uses variable display names in set-step summaries with id fallback", () => {

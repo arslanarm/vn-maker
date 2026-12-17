@@ -11,7 +11,6 @@ import { AnimatedImage } from "../components/AnimatedImage";
 import { AnimationImportDialog } from "../components/AnimationImportDialog";
 import type { AnimationInfo, AnimationImportResult } from "../api/types";
 import { estimateAnimationMemory } from "../assets/animation";
-import { assetReferences, formatAssetReference, type AssetReference } from "../project/references";
 
 const KINDS = [
   { id: "image", labelKey: "assets.kind.image" },
@@ -74,8 +73,24 @@ function AnimationSummary({ asset }: { asset: string }) {
   );
 }
 
-export function AssetsScreen() {
-  const { snapshot, api, infoMock } = useEditor();
+function humanSize(bytes: number): string {
+  if (bytes < 1024) return t("assets.humanSize.bytes", { value: String(bytes) });
+  if (bytes < 1024 * 1024) return t("assets.humanSize.kb", { value: (bytes / 1024).toFixed(1) });
+  return t("assets.humanSize.mb", { value: (bytes / (1024 * 1024)).toFixed(1) });
+}
+
+export function AssetsScreen({
+  search = "",
+  dropFiles = null,
+  onDropConsumed,
+  focusPath = null,
+}: {
+  search?: string;
+  dropFiles?: File[] | null;
+  onDropConsumed?: () => void;
+  focusPath?: string | null;
+} = {}) {
+  const { snapshot, api, infoMock, applyAssetRename } = useEditor();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("image");
   const [files, setFiles] = useState<File[]>([]);
@@ -86,8 +101,24 @@ export function AssetsScreen() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
-  const [renameWarning, setRenameWarning] = useState<{ asset: string; refs: AssetReference[] } | null>(null);
   const [animationOpen, setAnimationOpen] = useState(false);
+
+  useEffect(() => {
+    if (!dropFiles || dropFiles.length === 0) return;
+    setKind("image");
+    setFiles(dropFiles);
+    setLicences([]);
+    setReport(null);
+    setError(null);
+    setOpen(true);
+    onDropConsumed?.();
+  }, [dropFiles, onDropConsumed]);
+
+  useEffect(() => {
+    if (!focusPath) return;
+    setRenaming(focusPath);
+    setNewName(focusPath.split("/").pop() ?? "");
+  }, [focusPath]);
 
   useEffect(() => {
     const receive = (event: Event) => {
@@ -196,30 +227,29 @@ export function AssetsScreen() {
 
   async function rename(asset: AssetEntry) {
     setError(null);
-    setRenameWarning(null);
-    const current = useEditor.getState().snapshot;
-    const refs = current
-      ? assetReferences(current.project, current.theme, current.screens, asset.path)
-      : [];
-    if (refs.length > 0) {
-      setRenaming(null);
-      setNewName("");
-      setRenameWarning({ asset: asset.path, refs });
-      return;
-    }
+        const nextName = newName.trim();
+    if (!nextName) return;
     try {
-      await api.assetsRename({ asset: asset.path, new_name: newName.trim() });
+      const oldPath = asset.path;
+      const report = await api.assetsRename({ asset: oldPath, new_name: nextName });
+      applyAssetRename(oldPath, report.asset);
       setRenaming(null);
       setNewName("");
       await refresh();
     } catch (cause) {
-      {
-        const presented = errorPresentation(cause);
-        setError(presented?.message ?? errorMessage(cause));
-        setErrorAction(presented?.action?.label ?? null);
-      }
+      const presented = errorPresentation(cause);
+      setError(presented?.message ?? errorMessage(cause));
+      setErrorAction(presented?.action?.label ?? null);
     }
   }
+
+  const query = search.trim().toLowerCase();
+  const artAssets = snapshot.assets.filter(
+    (asset) =>
+      asset.kind !== "licence" &&
+      (!query ||
+        `${asset.path.split("/").pop() ?? asset.path} ${asset.kind}`.toLowerCase().includes(query)),
+  );
 
   return (
     <section className="panel grow assets-panel">
@@ -235,24 +265,12 @@ export function AssetsScreen() {
         </div>
       </div>
       <p className="muted">{t("assets.dropHint")}</p>
-      {renameWarning && (
-        <div className="reference-warning" role="status" data-testid="asset-rename-warning">
-          <p>{t("assets.renameBlocked", { count: tp("assets.referenceCount", renameWarning.refs.length) })}</p>
-          <p>{t("assets.usedBy")}</p>
-          <ul>
-            {renameWarning.refs.map((ref, index) => (
-              <li key={`${ref.kind}-${index}`}>{formatAssetReference(ref)}</li>
-            ))}
-          </ul>
-          <button onClick={() => setRenameWarning(null)}>{t("common.close")}</button>
-        </div>
-      )}
-      {snapshot.assets.length === 0 ? (
+      {artAssets.length === 0 ? (
         <p className="placeholder">{t("assets.empty")}</p>
       ) : (
         <ul className="asset-grid">
-          {snapshot.assets.map((asset) => (
-            <li key={asset.path} className="asset-card">
+          {artAssets.map((asset) => (
+            <li key={asset.path} className="asset-card" data-asset-path={asset.path}>
               {asset.kind === "animation" ? (
                 <AnimatedImage asset={asset.path} className="thumb" />
               ) : asset.kind === "image" ? (
@@ -260,13 +278,12 @@ export function AssetsScreen() {
               ) : (
                 <div className="thumb kind">{assetKindLabel(asset.kind, asset.animation_source)}</div>
               )}
-              <strong>{asset.path.split("/").pop()}</strong>
-              <span className="muted">{asset.path}</span>
-              <span className="muted">{asset.bytes} B</span>
+              <strong title={asset.path}>{asset.path.split("/").pop()}</strong>
+              <span className="muted asset-size">{humanSize(asset.bytes)}</span>
               {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
               {!asset.animation_source && (
                 <div className="row">
-                  <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); setRenameWarning(null); }}>
+                  <button className="small" onClick={() => { setRenaming(asset.path); setNewName(asset.path.split("/").pop() ?? ""); }}>
                     {t("common.rename")}
                   </button>
                   <button className="small danger" onClick={() => void remove(asset, false)}>

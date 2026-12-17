@@ -6,6 +6,7 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
 
   // Without a licence the import is refused with a readable message.
@@ -25,5 +26,5 @@ test("font import requires a licence and writes a <stem>_LICENSE.txt sidecar", a
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("licences 1");
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".asset-card", { hasText: "qa_font.otf" })).toBeVisible();
-  await expect(page.locator(".asset-card", { hasText: "qa_font_LICENSE.txt" })).toBeVisible();
+  await expect(page.locator(".asset-card", { hasText: "qa_font_LICENSE.txt" })).toHaveCount(0);
 });

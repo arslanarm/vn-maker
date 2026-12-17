@@ -199,7 +199,17 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .graph-node.error { border-color: #a5495b; }
 .graph-node.selected { box-shadow: 0 0 0 3px #aac8ff; }
 .graph-open-scene { margin-top: 0.35rem; font-size: 0.72rem; padding: 0.15rem 0.4rem; }
-.graph-node-title { font-weight: 600; }
+.graph-node { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; }
+.graph-node-picture { width: 64px; height: 48px; border-radius: 6px; overflow: hidden; background: #11151e; display: grid; place-items: center; color: #8ea1c4; font-size: 18px; }
+.graph-node-picture img { width: 100%; height: 100%; object-fit: cover; }
+.graph-node-text { min-width: 0; }
+.graph-node-title { font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.graph-controls { position: absolute; left: 10px; bottom: 10px; z-index: 8; display: flex; gap: 4px; }
+.graph-controls button { width: 26px; height: 26px; padding: 0; font-size: 15px; line-height: 1; border-radius: 5px; }
+.graph-view { position: relative; }
+.v2-shell .react-flow__minimap { border: 1px solid var(--v2-line); border-radius: 6px; }
+.v2-shell .react-flow__minimap svg { background: #18181a !important; }
+.v2-shell .react-flow__handle { width: 12px; height: 12px; border: 2px solid var(--v2-chrome); background: #8fb0ff; }
 .graph-node-id { color: #8ea1c4; font-size: 0.75rem; }
 .graph-node-badges { display: flex; gap: 0.2rem; margin-top: 0.25rem; }
 .badge.error { background: #a5495b; }
@@ -1041,3 +1051,32 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-stage { min-height: 0; height: auto; aspect-ratio: 16 / 9; overflow: visible; }
 .v2-shell .v2-stage > :not(.v2-window) { position: absolute; inset: 0; }
 .v2-shell .v2-window { inset: 8px; }
+
+/* R9 Library */
+.library-screen { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.library-head { display: grid; gap: 6px; }
+.library-head h2 { margin: 0; }
+.library-head input[type="search"] { width: 100%; background: #151516; color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; padding: 5px 7px; }
+.library-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.library-filters button.active { background: var(--v2-raise2); border-color: var(--v2-here); color: var(--v2-ink); }
+.library-all { display: grid; gap: 6px; }
+.library-all h3 { margin: 4px 0 0; font-size: 12px; }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.library-card { display: grid; gap: 2px; text-align: left; padding: 5px; border: 1px solid var(--v2-line); border-radius: 6px; background: #1b1b1d; color: var(--v2-ink); min-width: 0; cursor: pointer; }
+.library-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.library-card .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+.library-picture { width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: #11151e; display: grid; place-items: center; overflow: hidden; color: var(--v2-mute); font-size: 10px; }
+.library-picture img { width: 100%; height: 100%; object-fit: cover; }
+.library-picture.kind { text-transform: uppercase; letter-spacing: .04em; }
+.v2-shell .v2-panel .library-screen .characters, .v2-shell .v2-panel .library-screen .assets-panel { display: flex; flex-direction: column; gap: 6px; }
+.v2-shell .v2-panel .library-screen .character-list ul { max-height: 120px; overflow: auto; }
+.v2-shell .v2-panel .library-screen .character-detail { padding: 0; border: 0; background: transparent; }
+.v2-shell .v2-panel .library-screen .asset-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+
+.v2-shell .v2-panel .expressions { width: 100%; }
+.v2-shell .v2-panel .expressions td:first-child { min-width: 86px; }
+.v2-shell .v2-panel .expressions input { min-width: 76px; width: 100%; }
+.v2-shell .v2-panel .character-appears { margin: 4px 0; font-size: 11px; }
+.v2-shell .v2-panel .name-colour-field { display: grid; gap: 4px; }
+.v2-shell .v2-panel .read-only-field { display: grid; gap: 2px; font-size: 11px; }
+.v2-shell .v2-panel .read-only-field code { background: #151516; border: 1px solid var(--v2-line); border-radius: 4px; padding: 3px 5px; }
