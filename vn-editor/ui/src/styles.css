@@ -1221,3 +1221,28 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
 }
+
+/* R9 library detail: stack the character editor inside the 260/284 px panel */
+.library-detail-panel .characters.embedded { display: block; }
+.library-detail-panel .character-detail { padding: 0; border: 0; background: transparent; gap: 8px; }
+.library-detail-panel .character-detail h2 { font-size: 15px; margin: 0; overflow-wrap: anywhere; }
+.library-detail-panel .character-detail h3 { font-size: 12px; margin: 4px 0; }
+.library-detail-panel .read-only-field { display: grid; gap: 2px; font-size: 11px; }
+.library-detail-panel .read-only-field code { display: block; background: #151516; border: 1px solid var(--v2-line); border-radius: 4px; padding: 3px 5px; }
+.library-detail-panel .name-colour-field { display: grid; gap: 4px; }
+.library-detail-panel .character-appears { margin: 0; font-size: 11px; overflow-wrap: anywhere; }
+.library-detail-panel .character-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.library-detail-panel .expressions, .library-detail-panel .expressions tbody { display: block; width: 100%; }
+.library-detail-panel .expressions tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px; margin-bottom: 6px; border: 1px solid var(--v2-line); border-radius: 6px; background: #1b1b1d; }
+.library-detail-panel .expressions td { display: block; padding: 0; min-width: 0; }
+.library-detail-panel .expressions td:first-child { min-width: 0; }
+.library-detail-panel .expressions input, .library-detail-panel .expressions select { width: 100%; min-width: 0; box-sizing: border-box; }
+.library-detail-panel .expressions .asset-picker-field { display: flex; flex-wrap: wrap; gap: 4px; }
+.library-detail-panel .expressions .asset-picker-value { flex-wrap: wrap; }
+.library-detail-panel .add-expression { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.library-detail-panel .add-expression button { width: 100%; }
+.library-detail-panel .sprite-preview { max-width: 100%; }
+.v2-shell .graph-edge-label { font-size: 12px; font-weight: 500; }
+.library-detail-panel .asset-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.library-detail-panel .asset-picker-field > * { min-width: 0; max-width: 100%; }
+.library-detail-panel .asset-picker-field button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
