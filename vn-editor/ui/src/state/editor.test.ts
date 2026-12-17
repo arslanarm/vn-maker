@@ -511,4 +511,19 @@ describe("save before export", () => {
     expect(client.projectSave).toHaveBeenCalledOnce();
   });
 
+  it("drops the stale Saved notice key when a rename reports its own notice", async () => {
+    const client = api();
+    const withAsset: ProjectSnapshot = {
+      ...snapshot,
+      assets: [{ path: "assets/images/old.png", kind: "image", bytes: 1 }],
+    };
+    client.projectOpen = vi.fn(async () => withAsset);
+    const store = createEditorStore(client);
+    await store.getState().openPath("demo");
+    await store.getState().save();
+    expect(store.getState().noticeKey).toBe("notice.saved");
+    await store.getState().applyAssetRename("assets/images/old.png", "assets/images/new.png");
+    expect(store.getState().notice).toContain("new.png");
+    expect(store.getState().noticeKey).toBeNull();
+  });
 });

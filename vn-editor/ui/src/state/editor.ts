@@ -963,6 +963,8 @@ export function createEditorStore(api: EditorApi) {
         dirty: dirtyFor(next),
         ...historyFlags(),
         notice: saveFailure ? null : notice,
+        // The Shell shows noticeKey before notice; a stale "Saved" key would hide this text.
+        noticeKey: null,
         error: saveFailure
           ? t("assets.renameSaveFailed", {
               message: apiErrorFields(saveFailure).error,
