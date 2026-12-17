@@ -13,7 +13,7 @@ export interface LayoutEdge {
 
 /// Node box used by both dagre and the canvas; keep them in sync in CSS
 /// (`.graph-node` is sized from these numbers).
-export const SCENE_NODE_SIZE = { width: 220, height: 96 } as const;
+export const SCENE_NODE_SIZE = { width: 220, height: 180 } as const;
 
 /// A scene at the format default `(0, 0)` has never been placed by hand: it is
 /// laid out automatically. Any other position is the artist's choice.
@@ -22,21 +22,48 @@ export function isUnplaced(position: GraphPosition): boolean {
 }
 
 /// Deterministic left-to-right layout: starts on the left, ends on the right.
+export function storyOrderedIds(
+  nodeIds: readonly string[],
+  edges: readonly LayoutEdge[],
+  startId?: string | null,
+): string[] {
+  const sorted = [...nodeIds].sort((a, b) => a.localeCompare(b));
+  if (!startId || !nodeIds.includes(startId)) return sorted;
+  const outgoing = new Map<string, string[]>();
+  for (const edge of [...edges].sort((a, b) => a.id.localeCompare(b.id))) {
+    const list = outgoing.get(edge.source) ?? [];
+    list.push(edge.target);
+    outgoing.set(edge.source, list);
+  }
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id) || !nodeIds.includes(id)) return;
+    seen.add(id);
+    ordered.push(id);
+    for (const target of outgoing.get(id) ?? []) visit(target);
+  };
+  visit(startId);
+  for (const id of sorted) visit(id);
+  return ordered;
+}
+
 export function layoutPositions(
   nodeIds: readonly string[],
   edges: readonly LayoutEdge[],
+  startId?: string | null,
 ): Record<string, GraphPosition> {
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({
     rankdir: "LR",
-    ranksep: 96,
-    nodesep: 36,
+    ranksep: 160,
+    nodesep: 56,
     marginx: 24,
     marginy: 24,
   });
   graph.setDefaultEdgeLabel(() => ({}));
 
-  for (const id of [...nodeIds].sort((a, b) => a.localeCompare(b))) {
+  for (const id of storyOrderedIds(nodeIds, edges, startId)) {
     graph.setNode(id, { ...SCENE_NODE_SIZE });
   }
   for (const edge of [...edges].sort((a, b) => a.id.localeCompare(b.id))) {
@@ -46,7 +73,23 @@ export function layoutPositions(
 
   dagre.layout(graph);
 
+  const ordered = storyOrderedIds(nodeIds, edges, startId);
   const positions: Record<string, GraphPosition> = {};
+  if (ordered.length > 6) {
+    // Long story chains wrap into readable rows instead of one tiny strip.
+    const columns = 5;
+    const gapX = 160;
+    const gapY = 72;
+    ordered.forEach((id, index) => {
+      const row = Math.floor(index / columns);
+      const col = index % columns;
+      positions[id] = {
+        x: col * (SCENE_NODE_SIZE.width + gapX),
+        y: row * (SCENE_NODE_SIZE.height + gapY),
+      };
+    });
+    return positions;
+  }
   for (const id of nodeIds) {
     const node = graph.node(id) as { x: number; y: number } | undefined;
     if (!node) continue;
@@ -63,10 +106,12 @@ export function layoutPositions(
 export function arrangeNodes(
   nodes: readonly { id: string; position: GraphPosition; manual: boolean }[],
   edges: readonly LayoutEdge[],
+  startId?: string | null,
 ): Record<string, GraphPosition> {
   const computed = layoutPositions(
     nodes.map((node) => node.id),
     edges,
+    startId,
   );
   const result: Record<string, GraphPosition> = {};
   for (const node of nodes) {

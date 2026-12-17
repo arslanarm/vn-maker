@@ -8,19 +8,17 @@ import type { Tab } from "../state/editor";
 import { isSaveShortcut, saveDisabled } from "../save";
 import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
 import { useEditor } from "../store";
-import { AssetsScreen } from "./AssetsScreen";
-import { CharactersScreen } from "./CharactersScreen";
+import { LibraryScreen } from "./LibraryScreen";
 import { ExportScreen } from "./ExportScreen";
 import { GraphView } from "./GraphView";
 import { ProblemsPanel, issueKey, missingKind, isExitIssue } from "./ProblemsPanel";
-import { ProjectScreen } from "./ProjectScreen";
-import { SceneEditor } from "./SceneEditor";
-import { ThemeScreen } from "./ThemeScreen";
 import { StepPreview } from "./StepPreview";
 import type { Issue } from "../gen/Issue";
 import { presentIssue, targetActionLabel } from "../problems/present";
-import { navigateToTarget, targetIsFixable, targetStepIndex } from "../problems/navigate";
-import { cleanAssetName } from "../scene/moments";
+import { navigateToTarget, targetIsFixable } from "../problems/navigate";
+import { ProjectScreen } from "./ProjectScreen";
+import { SceneEditor } from "./SceneEditor";
+import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
@@ -33,12 +31,12 @@ import { getSceneStepIndex } from "../v2/stage";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
 
-const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", theme: "layout-template", assets: "images", characters: "user-round", project: "settings" };
+const TAB_ICONS: Record<string, string> = { scenes: "clapperboard", map: "map", theme: "layout-template", library: "images", project: "settings" };
 const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "scenes", labelKey: "shell.tab.scenes" },
+  { id: "map", labelKey: "shell.tab.map" },
   { id: "theme", labelKey: "shell.tab.theme" },
-  { id: "assets", labelKey: "shell.tab.assets" },
-  { id: "characters", labelKey: "shell.tab.characters" },
+  { id: "library", labelKey: "shell.tab.library" },
   { id: "project", labelKey: "shell.tab.project" },
 ];
 
@@ -87,7 +85,6 @@ export function Shell() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const state = useEditor.getState();
-      if (state.tab === "scenes" && state.sceneView === "graph") { state.setSceneView("editor"); return; }
       if (state.tab !== "problems" && state.tab !== "export") return;
       setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
     };
@@ -130,13 +127,6 @@ export function Shell() {
 
 
   useEffect(() => {
-    const onProblem = (event: Event) => setProblemIssue(((event as CustomEvent<{ issue?: Issue | null }>).detail?.issue ?? null));
-    window.addEventListener("vn-problem-select", onProblem);
-    return () => window.removeEventListener("vn-problem-select", onProblem);
-  }, []);
-  useEffect(() => { if (tab !== "problems") setProblemIssue(null); }, [tab]);
-
-  useEffect(() => {
     setExitSelected(false);
   }, [sceneId]);
 
@@ -154,7 +144,7 @@ export function Shell() {
   }, [notice, noticeAutoDismiss]);
 
   useEffect(() => {
-    if (tab !== "scenes" || sceneView === "graph") return;
+    if (tab !== "scenes") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTarget(event.target)) return;
       if (event.key !== "PageUp" && event.key !== "PageDown") return;
@@ -208,7 +198,7 @@ export function Shell() {
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
       setPendingDrop(files);
-      setTab("assets");
+      setTab("library");
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
@@ -235,7 +225,7 @@ export function Shell() {
   const fallbackTheme = useMemo(() => themeForEditing(snapshot?.theme ?? null), [snapshot?.theme]);
 
   useEffect(() => {
-    if (tab !== "assets" || !pendingDrop) return;
+    if (tab !== "library" || !pendingDrop) return;
     const files = pendingDrop;
     setPendingDrop(null);
     window.dispatchEvent(new CustomEvent("vn-assets-drop", { detail: files }));
@@ -262,7 +252,13 @@ export function Shell() {
   const scenes = sceneStoryOrder(project).map((id) => project.scenes[id]).filter(Boolean);
   const allIssues = [...snapshot.issues, ...runtimeIssues];
   const problems = allIssues.length;
+  useEffect(() => {
+    const onProblem = (event: Event) => setProblemIssue(((event as CustomEvent<{ issue?: Issue | null }>).detail?.issue ?? null));
+    window.addEventListener("vn-problem-select", onProblem);
+    return () => window.removeEventListener("vn-problem-select", onProblem);
+  }, []);
   useEffect(() => { if (problemIssue && !allIssues.some((issue: Issue) => issueKey(issue) === issueKey(problemIssue))) setProblemIssue(null); }, [allIssues, problemIssue]);
+  useEffect(() => { if (tab !== "problems") setProblemIssue(null); }, [tab]);
 
   const activeScene = sceneId ? project.scenes[sceneId] : undefined;
   function openOverlay(next: Tab) {
@@ -270,12 +266,10 @@ export function Shell() {
     setTab(next);
   }
   function closeOverlay() {
-    if (tab === "scenes" && sceneView === "graph") setSceneView("editor");
-    else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
+    setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
   const previewInTab = tab === "scenes" || tab === "theme" || tab === "problems";
-  const ru = locale === "ru";
-  const sceneMarks = activeScene ? allIssues.filter((issue) => issue.scene === activeScene.id).flatMap((issue: Issue) => {
+  const sceneMarks = activeScene ? allIssues.filter((issue: Issue) => issue.scene === activeScene.id).flatMap((issue: Issue) => {
     const moments = groupSceneMoments(activeScene.steps, activeScene.exit);
     if (moments.length === 0) return [];
     const exitLike = issue.kind !== "unreachable_scene" && (issue.field.startsWith("exit") || (issue.step == null && issue.field !== "scene"));
@@ -288,6 +282,7 @@ export function Shell() {
   const missingVisual = missing === "background" || missing === "character" || missing === "theme";
   const exitLike = problemIssue ? isExitIssue(problemIssue) : false;
   const soundMissing = missing === "sound";
+  const fullBleed = tab === "library" || tab === "map";
   const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
@@ -298,7 +293,7 @@ export function Shell() {
     setExitSelected(Boolean(moment.exitOnly));
   }
   return (
-    <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
+    <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`} data-tab={tab}>
       <header className="topbar">
         <div>
           <strong>{project.meta.title}</strong>
@@ -345,13 +340,6 @@ export function Shell() {
             {t("shell.playFromHere")}
           </button>
           <button
-            className={tab === "problems" ? "active" : ""}
-            aria-label={t("shell.tab.problems")}
-            onClick={() => openOverlay("problems")}
-          >
-            {t("shell.tab.problems")}{problems > 0 ? ` (${problems})` : ""}
-          </button>
-          <button
             className={tab === "export" ? "active" : ""}
             aria-label={t("shell.tab.export")}
             onClick={() => openOverlay("export")}
@@ -395,7 +383,7 @@ export function Shell() {
       )}
 
       <StageContext.Provider value={stageEl}>
-        <div className="body">
+        <div className={`body${fullBleed ? " v2-body-full" : ""}`}>
           <nav className="rail" aria-label={t("shell.tab.scenes")}>
             {TABS.map((item) => (
               <button
@@ -410,121 +398,122 @@ export function Shell() {
                 <span>{t(item.labelKey)}</span>
               </button>
             ))}
+            <button
+              type="button"
+              className={`v2-rail-problems${tab === "problems" ? " active" : ""}`}
+              aria-label={t("shell.tab.problems")}
+              title={t("shell.tab.problems")}
+              onClick={() => openOverlay("problems")}
+            >
+              <img src="/icons/v2/triangle-alert.svg" alt="" aria-hidden="true" />
+              <span>{t("shell.tab.problems")}</span>
+              {problems > 0 && <i className="v2-rail-count" data-testid="rail-problems-count">{problems}</i>}
+            </button>
           </nav>
 
-          <section className="v2-center">
-            <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
-              {tab === "scenes" && sceneView === "graph" && (
-                <div className="v2-window v2-graph-window"><div className="v2-window-head"><strong>{t("shell.branchingGraph")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><GraphView /></div>
-              )}
-              {tab === "problems" && problemIssue && missingVisual && (
-                <div className="v2-stage-problem" data-testid="stage-problem">
-                  <strong>{problemIssue.kind === "insert_missing_asset" ? (ru ? "Не хватает картинки" : "The picture is missing") : missing === "character" ? (ru ? "Не хватает картинки персонажа" : "The character picture is missing") : missing === "theme" ? (ru ? "Не хватает картинки" : "A theme picture is missing") : (ru ? "Не хватает фоновой картинки" : "The background picture is missing")}</strong>
-                  {(() => { const params = (problemIssue.params ?? {}) as Record<string, unknown>; const raw = params.asset ?? params.file ?? params.path ?? params.image; return typeof raw === "string" && raw ? <span className="v2-stage-problem-file">{raw.split("/").pop() ?? raw}</span> : null; })()}
-                  {problemTarget && targetIsFixable(problemTarget) && <button type="button" className="v2-repair primary" onClick={() => navigateToTarget(problemTarget, {})}>{targetActionLabel(problemTarget, locale)}</button>}
-                </div>
-              )}
-              {tab === "problems" && problemIssue && !missingVisual && (soundMissing || exitLike || !problemTarget || (problemTarget.kind !== "story_field" && problemTarget.kind !== "story_scene")) && (
-                <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{soundMissing ? (ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.") : exitLike ? problemPresented?.message : problemPresented?.message}</p></div>
-              )}
-              {tab === "problems" && (!problemIssue || (!missingVisual && !soundMissing && !exitLike && problemTarget && (problemTarget.kind === "story_field" || problemTarget.kind === "story_scene"))) && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
-              {!previewInTab && snapshot && (
-                <ScreenPreview theme={fallbackTheme} screen={fallbackScreen} gameState={fallbackState} onScreen={setFallbackScreen} onGameState={setFallbackState} hideScreenPicker />
-              )}
+          {fullBleed ? (
+            <div className={`v2-full-surface${tab === "library" ? " v2-library-surface" : " v2-map-surface"}`} data-testid="v2-full-surface">
+              {tab === "library" ? <LibraryScreen /> : <GraphView />}
             </div>
-            <div className="v2-strip" data-testid="v2-strip" aria-label={tab === "scenes" ? t("scene.steps") : undefined}>
-              {(tab === "scenes" || tab === "problems") && activeScene ? (
-                <MomentStrip
-                  scene={activeScene}
-                  project={project}
-                  selectedStep={sceneStep}
-                  selectedMoment={tab === "problems" ? undefined : selectedMoment}
-                  marks={sceneMarks}
-                  mode={stripMode}
-                  onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
-                  onSelectMoment={selectMoment}
-                  onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
-                  onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
-                  onMode={setStripMode}
-                />
-              ) : tab === "theme" || tab === "scenes" ? (
-                <>
-                  <div className="v2-strip-cards">
-                    {PREVIEW_SCREENS.map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`}
-                        className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"}
-                        data-testid={`strip-card-${id}`}
-                        onClick={() => setThemeScreen(id as PreviewScreenId)}
-                      >
-                        {screenThumb(id)}
-                        <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                      </button>
-                    ))}
-                  </div>
-                  {tab === "theme" && themeScreen === "game" && (
-                    <div className="v2-strip-with" data-testid="show-it-with">
-                      <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
-                      {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
-                        <button
-                          key={state}
-                          type="button"
-                          className={themeGameState === state ? "v2-strip-card active" : "v2-strip-card"}
-                          data-testid={`show-with-${state}`}
-                          onClick={() => setThemeGameState(state)}
-                        >
-                          <b>{t(("preview.state." + state) as Parameters<typeof t>[0])}</b>
+          ) : (
+            <>
+              <section className="v2-center">
+                <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
+                  {tab === "problems" && problemIssue && missingVisual && (
+                    <div className="v2-stage-problem" data-testid="stage-problem">
+                      <strong>{problemIssue.kind === "insert_missing_asset" ? (locale === "ru" ? "Не хватает картинки" : "The picture is missing") : missing === "character" ? (locale === "ru" ? "Не хватает картинки персонажа" : "The character picture is missing") : missing === "theme" ? (locale === "ru" ? "Не хватает картинки" : "A theme picture is missing") : (locale === "ru" ? "Не хватает фоновой картинки" : "The background picture is missing")}</strong>
+                      {(() => { const params = (problemIssue.params ?? {}) as Record<string, unknown>; const raw = params.asset ?? params.file ?? params.path ?? params.image; return typeof raw === "string" && raw ? <span className="v2-stage-problem-file">{raw.split("/").pop() ?? raw}</span> : null; })()}
+                      {problemTarget && targetIsFixable(problemTarget) && <button type="button" className="v2-repair primary" onClick={() => navigateToTarget(problemTarget, {})}>{targetActionLabel(problemTarget, locale)}</button>}
+                    </div>
+                  )}
+                  {tab === "problems" && problemIssue && !missingVisual && (soundMissing || exitLike || !problemTarget || (problemTarget.kind !== "story_field" && problemTarget.kind !== "story_scene")) && (
+                    <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{soundMissing ? (locale === "ru" ? "Игроки не услышат этот звук." : "Players won’t hear this sound.") : problemPresented?.message}</p></div>
+                  )}
+                  {tab === "problems" && (!problemIssue || (!missingVisual && !soundMissing && !exitLike && problemTarget && (problemTarget.kind === "story_field" || problemTarget.kind === "story_scene"))) && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
+                  {!previewInTab && snapshot && (
+                    <ScreenPreview
+                      theme={fallbackTheme}
+                      screen={fallbackScreen}
+                      gameState={fallbackState}
+                      onScreen={setFallbackScreen}
+                      onGameState={setFallbackState}
+                      hideScreenPicker
+                    />
+                  )}
+                </div>
+                <div className="v2-strip" data-testid="v2-strip" aria-label={tab === "scenes" ? t("scene.steps") : undefined}>
+                  {(tab === "scenes" || tab === "problems") && activeScene ? (
+                    <MomentStrip
+                      scene={activeScene}
+                      project={project}
+                      selectedStep={sceneStep}
+                      selectedMoment={tab === "problems" ? undefined : selectedMoment}
+                      marks={sceneMarks}
+                      mode={stripMode}
+                      onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
+                      onSelectMoment={selectMoment}
+                      onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
+                      onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
+                      onMode={setStripMode}
+                    />
+                  ) : tab === "theme" || tab === "scenes" ? (
+                    <>
+                      <div className="v2-strip-cards">
+                        {PREVIEW_SCREENS.map((id) => (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`}
+                            className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"}
+                            data-testid={`strip-card-${id}`}
+                            onClick={() => setThemeScreen(id as PreviewScreenId)}
+                          >
+                            {screenThumb(id)}
+                            <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                          </button>
+                        ))}
+                      </div>
+                      {tab === "theme" && themeScreen === "game" && (
+                        <div className="v2-strip-with" data-testid="show-it-with">
+                          <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
+                          {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
+                            <button
+                              key={state}
+                              type="button"
+                              className={themeGameState === state ? "v2-strip-card active" : "v2-strip-card"}
+                              data-testid={`show-with-${state}`}
+                              onClick={() => setThemeGameState(state)}
+                            >
+                              <b>{t(("preview.state." + state) as Parameters<typeof t>[0])}</b>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="v2-strip-cards">
+                      {PREVIEW_SCREENS.map((id) => (
+                        <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
+                          {screenThumb(id)}
+                          <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
                         </button>
                       ))}
                     </div>
                   )}
-                </>
-              ) : (
-                <div className="v2-strip-cards">
-                  {PREVIEW_SCREENS.map((id) => (
-                    <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
-                      {screenThumb(id)}
-                      <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                    </button>
-                  ))}
                 </div>
-              )}
-            </div>
-          </section>
+              </section>
 
-          <aside className="v2-panel" data-testid="v2-panel">
-            <main className="content">
-              {tab === "scenes" && (
-                <div className="scene-workspace">
-                  <div className="view-toggle">
-                    <button
-                      className={sceneView === "editor" ? "active" : ""}
-                      onClick={() => setSceneView("editor")}
-                    >
-                      {t("shell.sceneEditor")}
-                    </button>
-                    <button
-                      className={sceneView === "graph" ? "active" : ""}
-                      onClick={() => setSceneView("graph")}
-                    >
-                      {t("shell.branchingGraph")}
-                    </button>
-                  </div>
-                  {sceneView === "graph" ? null : <SceneEditor />}
-                </div>
-              )}
-
-              {tab === "project" && <ProjectScreen />}
-              {tab === "characters" && <CharactersScreen />}
-              {tab === "assets" && <AssetsScreen />}
-              {tab === "theme" && <ThemeScreen />}
-              {tab === "problems" && <ProblemsPanel onClose={closeOverlay} />}
-
-            </main>
-            <TutorialPanel />
-          </aside>
+              <aside className="v2-panel" data-testid="v2-panel">
+                <main className="content">
+                  {tab === "scenes" && <SceneEditor />}
+                  {tab === "project" && <ProjectScreen />}
+                  {tab === "theme" && <ThemeScreen />}
+                  {tab === "problems" && <ProblemsPanel onClose={closeOverlay} />}
+                </main>
+                <TutorialPanel />
+              </aside>
+            </>
+          )}
         </div>
       </StageContext.Provider>
 

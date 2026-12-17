@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("branching graph: nodes, choice labels, node click selects the scene", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
 
   await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
   await expect(page.getByTestId("scene-node-hallway")).toBeVisible();
@@ -13,7 +13,7 @@ test("branching graph: nodes, choice labels, node click selects the scene", asyn
   ).toHaveCount(1);
 
   await page.getByTestId("scene-node-hallway").click();
-  await page.getByRole("button", { name: "Scene editor" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Scenes", exact: true }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Hallway");
 });
 
@@ -37,9 +37,19 @@ test("problems: filter tabs and jump-to-scene", async ({ page }) => {
 test("graph: drag persists position, edge click selects target, controls visible", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Branching graph" }).click();
-  await expect(page.locator(".react-flow__minimap")).toBeVisible();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Zoom In" })).toBeVisible();
+
+  // The map fits itself one frame after it mounts. Measure the node only once the
+  // viewport has left its initial identity transform, or the press misses it.
+  await expect
+    .poll(() =>
+      page
+        .locator(".react-flow__viewport")
+        .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).isIdentity),
+    )
+    .toBe(false);
 
   // Drag the Rooftop node: the snapshot becomes dirty (graph_pos changed).
   const node = page.getByTestId("scene-node-rooftop");
@@ -47,13 +57,13 @@ test("graph: drag persists position, edge click selects target, controls visible
   if (!box) throw new Error("node not visible");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 40, { steps: 8 });
+  await page.mouse.move(box.x + box.width / 2 - 50, box.y + box.height / 2 + 30, { steps: 8 });
   await page.mouse.up();
   await expect(page.locator(".dirty")).toBeVisible();
 
   // Click the "Say hello" edge: it selects the target scene (Talk).
   await page.locator(".graph-edge-label", { hasText: "Say hello" }).click();
-  await page.getByRole("button", { name: "Scene editor" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Scenes", exact: true }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
@@ -140,22 +150,22 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
 test("graph and scene editor navigate to each other, keeping the selection", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
 
   // Double-click a node opens that scene in the scene editor.
   await page.getByTestId("scene-node-talk").dblclick();
-  await expect(page.getByRole("button", { name: "Scene editor" })).toHaveClass(/active/);
+  await expect(page.locator(".rail").getByRole("button", { name: "Scenes", exact: true })).toHaveClass(/active/);
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 
   // "Show on graph" switches back, centres and selects the same node.
   await page.getByRole("button", { name: "Show on graph" }).click();
-  await expect(page.getByRole("button", { name: "Branching graph" })).toHaveClass(/active/);
+  await expect(page.locator(".rail").getByRole("button", { name: "Map", exact: true })).toHaveClass(/active/);
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
   await expect(page.getByTestId("scene-node-talk")).toHaveClass(/selected/);
-  await expect(page.getByRole("button", { name: "Open scene" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open on the stage" })).toBeVisible();
 
   // The node's own button opens the scene too.
-  await page.getByRole("button", { name: "Open scene" }).click();
+  await page.getByRole("button", { name: "Open on the stage" }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
@@ -192,14 +202,11 @@ test("graph: condition on a choice edge is readable, long text is truncated with
     });
   });
 
-  await page.getByRole("button", { name: "Branching graph" }).click();
-  const label = page
-    .locator(".graph-edge-label")
-    .filter({ hasText: "Say hello · trust ≥ 2" });
-  await expect(label).toHaveCount(1);
-  await expect(page.locator(".react-flow__edge.conditional")).toHaveCount(2);
-  const caption = page.locator(".graph-edge-label", { hasText: "Say hello" });
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  const caption = page.locator(".graph-edge-label", { hasText: "Say hello · tru…" });
+  await expect(caption).toHaveCount(1);
   await expect(caption).toHaveAttribute("title", "Say hello · trust ≥ 2");
+  await expect(page.locator(".react-flow__edge.conditional")).toHaveCount(2);
 
   // Arrange keeps the graph usable and saves positions.
   await page.getByRole("button", { name: "Arrange" }).click();
@@ -213,7 +220,7 @@ test("Arrange fits once: later selection and drag keep the user's zoom and pan",
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
 
   await page.getByRole("button", { name: "Arrange" }).click();
@@ -261,9 +268,9 @@ test("jump step with a condition appears on the graph", async ({ page }) => {
   await expect(jumpForm.locator(".condition-row")).toHaveCount(1);
   await expect(page.locator(".steps .step", { hasText: "→ talk [if" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   await expect(
-    page.locator(".graph-edge-label.jump").filter({ hasText: "met_anna" }),
+    page.locator(".graph-edge-label.jump").filter({ hasText: "Met Anna" }),
   ).toHaveCount(2);
 });
 
@@ -287,10 +294,10 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
     .selectOption("talk");
   await expect(page.locator(".steps .step", { hasText: "? 2 options" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Branching graph" }).click();
-  await expect(
-    page.locator(".graph-edge-label").filter({ hasText: "Leave · met_anna" }),
-  ).toHaveCount(1);
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
+  const leave = page.locator(".graph-edge-label").filter({ hasText: "Leave · Met Ann…" });
+  await expect(leave).toHaveCount(1);
+  await expect(leave).toHaveAttribute("title", "Leave · Met Anna = false");
 });
 
 test("jump and choice target errors focus their target selects", async ({ page }) => {

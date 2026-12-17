@@ -6,7 +6,7 @@ test("Problems beside stage: single list, selected card moves stage/strip, detai
   await page.getByRole("button", { name: "+ Scene" }).click();
   await page.locator(".add-step select").selectOption("line");
   await page.getByRole("button", { name: "Add step" }).click();
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   await expect(page.getByTestId("problems-panel")).toBeVisible();
   await expect(page.locator(".problems-tabs")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
@@ -30,7 +30,7 @@ test("Problems: empty state says Nothing to fix", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().setRuntimeIssues([]));
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     store.mutateProject((p: any) => ({
@@ -52,7 +52,7 @@ test("Problems: selecting a theme problem keeps Problems open; repair button ope
     store.updateTheme({ ...theme, dialogue: { ...theme.dialogue, box: { ...theme.dialogue.box, image: "assets/images/missing_theme.png" } } });
     await store.validateNow();
   });
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /dialogue box uses an image|missing/i }).first();
   await expect(card).toBeVisible();
   await card.locator(".v2-problem-main").click();
@@ -72,7 +72,7 @@ test("Problems: selection survives an unrelated edit, clears when fixed, and mar
     const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     return s.sceneId;
   });
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first();
   await card.locator(".v2-problem-main").click();
   await expect(card).toHaveClass(/selected/);
@@ -105,7 +105,7 @@ test("Problems: an exit problem selects and marks the last moment", async ({ pag
     s.mutateProject((p: any) => ({ ...p, scenes: { ...p.scenes, talk: { ...p.scenes.talk, exit: { type: "goto", scene: "missing" } } } }));
     await s.validateNow();
   });
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /missing scene “missing”/ }).first();
   await expect(card).toBeVisible();
   await card.locator(".v2-problem-main").click();
@@ -138,7 +138,7 @@ test("Problems: missing picture red frame button is clickable; missing sound is 
       { severity: "error", kind: "missing_asset", scene: "rooftop", step: sndIndex, field: "asset", message: "missing sound", params: { asset: "assets/audio/missing_sound.ogg" }, target: { kind: "story_field", sceneId: "rooftop", stepIndex: sndIndex, field: "asset" } },
     ]);
   });
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const cards = page.getByTestId("problem-card");
   const bg = cards.filter({ hasText: /missing_bg/ }).first();
   const sound = cards.filter({ hasText: /missing_sound/ }).first();
@@ -161,7 +161,7 @@ test("Problems: selecting an unreachable scene shows scene name only and selects
   await page.getByRole("button", { name: "+ Scene" }).click();
   await page.locator(".add-step select").selectOption("line");
   await page.getByRole("button", { name: "Add step" }).click();
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first();
   await expect(card).not.toContainText(/moment/i);
   await card.locator(".v2-problem-main").click();
@@ -177,7 +177,7 @@ test("Problems: missing theme sound says sound and has no red frame", async ({ p
     const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     s.addIssues([{ severity: "warning", kind: "theme_missing_asset", scene: null, step: null, field: "dialogue.box.sounds.click", message: "missing sound", params: { asset: "assets/audio/click.ogg" }, target: { kind: "none", reason: "global" } }]);
   });
-  await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
   const card = page.getByTestId("problem-card").filter({ hasText: /click\.ogg/ }).first();
   await expect(card).toBeVisible();
   await expect(card).toContainText("Players won’t hear this sound.");

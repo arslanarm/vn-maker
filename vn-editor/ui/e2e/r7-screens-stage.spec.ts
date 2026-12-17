@@ -333,16 +333,14 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
   });
   expect(splitWords).toEqual([]);
 
-  await page.getByRole("button", { name: "Characters", exact: true }).click();
-  const firstCharacter = page.locator(".character-list button.scene").first();
-  if (await firstCharacter.count()) await firstCharacter.click();
+  await page.locator(".rail").getByRole("button", { name: "Library", exact: true }).click();
   const colour = page.getByLabel("Name colour", { exact: true });
   await expect(colour).toBeVisible();
   const colourBox = await colour.boundingBox();
   expect(colourBox?.width ?? 0).toBeGreaterThanOrEqual(40);
   expect(colourBox?.height ?? 0).toBeGreaterThanOrEqual(24);
 
-  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.locator(".rail").getByRole("button", { name: "Screens", exact: true }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   await page.getByTestId("strip-card-game").click();

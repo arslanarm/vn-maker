@@ -38,6 +38,38 @@ export function PreviewErrorNotice({
       ? t(prefixKey, { message: info.message })
       : info.message;
   function navigate(target: FixTarget) { void navigateToTarget(target, {}); }
+  function _legacyNavigate(target: FixTarget) {
+    const state = useEditor.getState();
+    switch (target.kind) {
+      case "project_field":
+        setTab("project");
+        break;
+      case "export_target":
+        setTab("export");
+        break;
+      case "story_field":
+        state.selectScene(target.sceneId);
+        state.setTab("scenes");
+        state.setSceneView("editor");
+        break;
+      case "story_scene":
+        state.selectScene(target.sceneId);
+        state.setTab("scenes");
+        break;
+      case "theme_field":
+        setTab("theme");
+        break;
+      case "asset":
+        setTab("library");
+        break;
+      case "screens_field":
+      case "screens_element":
+        setTab("theme");
+        break;
+      default:
+        break;
+    }
+  }
   const action = presented?.action;
   return (
     <div className={className} role={role} data-testid={testId}>

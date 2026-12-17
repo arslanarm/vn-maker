@@ -1,0 +1,926 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
+import type { Character } from "../gen/Character";
+import type { Project } from "../gen/Project";
+import { AnimatedImage } from "../components/AnimatedImage";
+import { AnimationImportDialog } from "../components/AnimationImportDialog";
+import type { AnimationImportResult } from "../api/types";
+import { estimateAnimationMemory } from "../assets/animation";
+import { invalidateAllPreviews } from "../assets/preview";
+import { useEditor } from "../store";
+import { DetailsFold } from "../components/DetailsFold";
+import { t, tp, getLocale } from "../i18n";
+import { errorMessage, errorPresentation } from "../errors";
+import { presentError } from "../problems/present";
+import { assetReferences, formatAssetReference } from "../project/references";
+import { CharactersScreen } from "./CharactersScreen";
+import { loadAudioSupport, startAudioPreview } from "../assets/audio";
+
+type Section = "characters" | "backgrounds" | "pictures" | "music" | "fonts";
+
+const SECTIONS: { id: Section; labelKey: Parameters<typeof t>[0] }[] = [
+  { id: "characters", labelKey: "assets.tab.characters" },
+  { id: "backgrounds", labelKey: "assets.tab.backgrounds" },
+  { id: "pictures", labelKey: "assets.tab.pictures" },
+  { id: "music", labelKey: "assets.tab.music" },
+  { id: "fonts", labelKey: "assets.tab.fonts" },
+];
+
+const KINDS = [
+  { id: "image", labelKey: "assets.kind.image" },
+  { id: "audio", labelKey: "assets.kind.audio" },
+  { id: "font", labelKey: "assets.kind.font" },
+] as const;
+type Kind = (typeof KINDS)[number]["id"];
+
+function assetSection(
+  asset: AssetEntry,
+  project: Project,
+  theme: ReturnType<typeof useEditor.getState>["snapshot"] extends infer S
+    ? S extends { theme: infer T } ? T : never : never,
+  screens: ReturnType<typeof useEditor.getState>["snapshot"] extends infer S
+    ? S extends { screens: infer T } ? T : never : never,
+): Exclude<Section, "characters"> {
+  if (asset.kind === "audio") return "music";
+  if (asset.kind === "font") return "fonts";
+  if (asset.kind !== "image" && asset.kind !== "animation") return "pictures";
+  const refs = assetReferences(project, theme, screens, asset.path);
+  const isBackground = refs.some(
+    (ref) =>
+      (ref.kind === "scene" && ref.type === "background") ||
+      ((ref.kind === "theme" || ref.kind === "screens") && /background/i.test(ref.path)),
+  );
+  return isBackground ? "backgrounds" : "pictures";
+}
+
+function fileLabel(path: string): string {
+  return path.split("/").pop() ?? path;
+}
+
+/** Artist-facing name: no folder, no extension, readable spacing. */
+export function assetDisplayName(path: string): string {
+  const base = fileLabel(path)
+    .replace(/\.anim\.json$/i, "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  return base || fileLabel(path);
+}
+
+function assetStem(path: string): string {
+  return fileLabel(path).replace(/(\.anim\.json|\.[^.]+)$/i, "");
+}
+
+function withAssetExtension(path: string, input: string): string {
+  const extension = /\.anim\.json$/i.test(path)
+    ? ".anim.json"
+    : (/\.[^.]+$/.exec(fileLabel(path))?.[0] ?? "");
+  let stem = input.trim();
+  if (extension && stem.toLowerCase().endsWith(extension.toLowerCase())) {
+    stem = stem.slice(0, -extension.length);
+  }
+  return `${stem}${extension}`;
+}
+
+function humanSize(bytes: number): string {
+  if (bytes < 1024) return t("assets.humanSize.bytes", { value: String(bytes) });
+  if (bytes < 1024 * 1024) return t("assets.humanSize.kb", { value: (bytes / 1024).toFixed(1) });
+  return t("assets.humanSize.mb", { value: (bytes / (1024 * 1024)).toFixed(1) });
+}
+
+function assetKindLabel(kind: AssetEntry["kind"], source = false): string {
+  if (source) return t("assets.kind.source");
+  switch (kind) {
+    case "animation": return t("assets.kind.animation");
+    case "image": return t("assets.kind.image");
+    case "audio": return t("assets.kind.audio");
+    case "font": return t("assets.kind.font");
+    case "licence": return t("assets.kind.licence");
+    default: return t("assets.kind.other");
+  }
+}
+
+function characterScenes(project: Project, id: string): number {
+  let count = 0;
+  for (const scene of Object.values(project.scenes)) {
+    const used = scene.steps.some(
+      (step) =>
+        ("character" in step && step.character === id) ||
+        ("speaker" in step && step.speaker === id),
+    );
+    if (used) count += 1;
+  }
+  return count;
+}
+
+function Picture({ path }: { path: string | null }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    setUrl(null);
+    if (!path || path.endsWith(".anim.json")) return;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  if (path?.endsWith(".anim.json")) return <AnimatedImage asset={path} className="library-picture" />;
+  return (
+    <div className="library-picture">
+      {url ? <img src={url} alt="" /> : <span aria-hidden="true">▧</span>}
+    </div>
+  );
+}
+
+function kindIcon(kind: AssetEntry["kind"]): string {
+  if (kind === "audio") return "♪";
+  if (kind === "font") return "Aa";
+  if (kind === "animation") return "▶";
+  return "▧";
+}
+
+function CharacterCard({ character, project, active, onOpen }: {
+  character: Character;
+  project: Project;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const first = Object.values(character.expressions)[0] ?? null;
+  const scenes = characterScenes(project, character.id);
+  return (
+    <button type="button" className={`library-card character-card${active ? " active" : ""}`} onClick={onOpen}>
+      <Picture path={first} />
+      <strong>{character.display_name}</strong>
+      <span className="muted">
+        {tp("assets.expressionCount", Object.keys(character.expressions).length)},{" "}
+        {tp("assets.sceneCountShort", scenes)}
+      </span>
+    </button>
+  );
+}
+
+function AnimationSummary({ asset }: { asset: string }) {
+  const api = useEditor((state) => state.api);
+  const [info, setInfo] = useState<import("../api/types").AnimationInfo | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void api.animationInfo(asset).then((value) => { if (alive) setInfo(value); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [api, asset]);
+  if (!info) return null;
+  const estimate = estimateAnimationMemory(info);
+  return (
+    <div className="animation-summary" data-testid="animation-summary">
+      <span className="muted">{t("animation.frames")}: {info.frame_count} · {info.mode} · ×{info.scale}</span>
+      <span className="muted">{t("animation.estimate", { frames: info.frame_count, width: estimate.width, height: estimate.height, mb: estimate.mb.toFixed(1) })}</span>
+    </div>
+  );
+}
+
+function AssetDetail({
+  asset,
+  project,
+  theme,
+  screens,
+  renaming,
+  newName,
+  setNewName,
+  onRenameStart,
+  onPlay,
+  onRenameCancel,
+  onRename,
+  onDelete,
+}: {
+  asset: AssetEntry;
+  project: Project;
+  theme: ReturnType<typeof useEditor.getState>["snapshot"] extends infer S
+    ? S extends { theme: infer T } ? T : never : never;
+  screens: ReturnType<typeof useEditor.getState>["snapshot"] extends infer S
+    ? S extends { screens: infer T } ? T : never : never;
+  renaming: boolean;
+  newName: string;
+  setNewName: (value: string) => void;
+  onRenameStart: () => void;
+  onPlay: () => void | Promise<void>;
+  onRenameCancel: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  const refs = assetReferences(project, theme, screens, asset.path);
+  return (
+    <div className="library-detail" data-testid="library-asset-detail">
+      {asset.kind === "image" || asset.kind === "animation" ? (
+        <Picture path={asset.path} />
+      ) : (
+        <div className="library-picture kind" aria-hidden="true">{kindIcon(asset.kind)}</div>
+      )}
+      <h3>{assetDisplayName(asset.path)}</h3>
+      <p className="muted">{assetKindLabel(asset.kind, asset.animation_source)} · {humanSize(asset.bytes)}</p>
+      <div className="row">
+        {asset.kind === "audio" && (
+          <button type="button" className="small" onClick={() => void onPlay()}>{t("assets.play")}</button>
+        )}
+        <button type="button" className="small" onClick={onRenameStart}>{t("common.rename")}</button>
+        <button type="button" className="small danger" onClick={onDelete}>{t("common.delete")}</button>
+      </div>
+      {renaming && (
+        <div className="library-detail-rename">
+          <input
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            aria-label={t("assets.newName", { path: assetDisplayName(asset.path) })}
+          />
+          <div className="row">
+            <button type="button" className="small" onClick={onRename}>{t("common.ok")}</button>
+            <button type="button" className="small" onClick={onRenameCancel}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
+      <div className="library-usage">
+        <strong>{t("assets.usedBy")}</strong>
+        {refs.length === 0 ? (
+          <p className="muted">{t("assets.notUsed")}</p>
+        ) : (
+          <ul>
+            {refs.map((ref, index) => (
+              <li key={`${ref.kind}-${index}`}>{formatAssetReference(ref)}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function LibraryScreen() {
+  const { snapshot, api, infoMock, applyAssetRename, mutateProject } = useEditor();
+  const [section, setSection] = useState<Section>("characters");
+  const [query, setQuery] = useState("");
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
+  const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<Kind>("image");
+  const [files, setFiles] = useState<File[]>([]);
+  const [licences, setLicences] = useState<File[]>([]);
+  const [nativeFiles, setNativeFiles] = useState<string[]>([]);
+  const [nativeLicences, setNativeLicences] = useState<string[]>([]);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState(false);
+  const [errorAction, setErrorAction] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
+  const [animationOpen, setAnimationOpen] = useState(false);
+  const audioStop = useRef<(() => void) | null>(null);
+  useEffect(() => () => audioStop.current?.(), []);
+  useEffect(() => {
+    if (error !== null && error !== t("assets.audioUnavailable")) setAudioError(false);
+  }, [error]);
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+      if (!path) return;
+      const latest = useEditor.getState().snapshot;
+      const asset = latest?.assets.find((item) => item.path === path);
+      if (!latest || !asset) return;
+      setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
+      setSelectedCharacter(null);
+      setSelectedAsset(path);
+    };
+    window.addEventListener("vn-open-asset", onOpen);
+    return () => window.removeEventListener("vn-open-asset", onOpen);
+  }, []);
+  useEffect(() => {
+    if (!importMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setImportMenuOpen(false);
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest(".library-import-wrap")) setImportMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [importMenuOpen]);
+
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const dropped = (event as CustomEvent<File[]>).detail ?? [];
+      if (dropped.length === 0) return;
+      setSection("pictures");
+      setKind("image");
+      setFiles(dropped);
+      setLicences([]);
+      setNativeFiles([]);
+      setNativeLicences([]);
+      setReport(null);
+      setError(null);
+      setOpen(true);
+    };
+    window.addEventListener("vn-assets-drop", receive);
+    return () => window.removeEventListener("vn-assets-drop", receive);
+  }, []);
+
+  const project = snapshot?.project;
+  const characters = useMemo(
+    () =>
+      project
+        ? Object.values(project.characters).sort((a, b) => a.display_name.localeCompare(b.display_name))
+        : [],
+    [project],
+  );
+  const artAssets = useMemo(
+    () =>
+      (snapshot?.assets ?? [])
+        .filter((asset) => asset.kind !== "licence")
+        .sort((a, b) => assetDisplayName(a.path).localeCompare(assetDisplayName(b.path))),
+    [snapshot?.assets],
+  );
+
+  const sectionAssets = useMemo(() => {
+    if (!project || !snapshot || section === "characters") return [];
+    return artAssets.filter(
+      (asset) => assetSection(asset, project, snapshot.theme, snapshot.screens) === section,
+    );
+  }, [artAssets, project, section, snapshot]);
+
+  useEffect(() => {
+    if (!project) return;
+    if (section === "characters" && (!selectedCharacter || !project.characters[selectedCharacter])) {
+      setSelectedCharacter(characters[0]?.id ?? null);
+    }
+  }, [project, section, characters, selectedCharacter]);
+
+  useEffect(() => {
+    if (section === "characters") {
+      setSelectedAsset(null);
+      return;
+    }
+    if (selectedAsset && sectionAssets.some((asset) => asset.path === selectedAsset)) return;
+    setSelectedAsset(sectionAssets[0]?.path ?? null);
+    setSelectedCharacter(null);
+  }, [section, sectionAssets, selectedAsset]);
+
+  if (!snapshot || !project) return null;
+  const needle = query.trim().toLowerCase();
+  const filteredCharacters = characters.filter(
+    (character) =>
+      !needle || `${character.display_name} ${character.id}`.toLowerCase().includes(needle),
+  );
+  const filteredAssets = sectionAssets.filter(
+    (asset) =>
+      !needle ||
+      `${assetDisplayName(asset.path)} ${fileLabel(asset.path)} ${asset.kind}`
+        .toLowerCase()
+        .includes(needle),
+  );
+  const selectedAssetEntry = selectedAsset
+    ? sectionAssets.find((asset) => asset.path === selectedAsset) ?? null
+    : null;
+
+  function addCharacter() {
+    if (!project) return;
+    const base = "character";
+    let id = base;
+    let index = 2;
+    while (project.characters[id]) id = `${base}_${index++}`;
+    mutateProject((current) => ({
+      ...current,
+      characters: {
+        ...current.characters,
+        [id]: {
+          id,
+          display_name: t("characters.newCharacter"),
+          name_color: undefined,
+          expressions: {},
+        },
+      },
+    }));
+    setSection("characters");
+    setQuery("");
+    setSelectedCharacter(id);
+    setSelectedAsset(null);
+  }
+
+  async function playAsset(asset: AssetEntry) {
+    audioStop.current?.();
+    audioStop.current = null;
+    const support = await loadAudioSupport(api);
+    if (!support.available) {
+      setError(t("assets.audioUnavailable"));
+      setAudioError(true);
+      setErrorAction(null);
+      return;
+    }
+    const url = await api.assetPreview(asset.path);
+    if (!url) return;
+    setError(null);
+    audioStop.current = startAudioPreview(url, {
+      available: support.available,
+      unavailableMessage: support.reason ?? undefined,
+      onStatus: (status) => {
+        if (status.state === "unavailable") {
+          setError(t("assets.audioUnavailable"));
+          setAudioError(true);
+          setErrorAction(null);
+        }
+      },
+    });
+  }
+
+  function selectAssetInSection(path: string) {
+    const latest = useEditor.getState().snapshot;
+    const asset = latest?.assets.find((item) => item.path === path);
+    if (!latest || !asset) return;
+    setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
+    setQuery("");
+    setSelectedAsset(path);
+    setSelectedCharacter(null);
+  }
+
+  async function refresh() {
+    const assets = await api.assetsList();
+    invalidateAllPreviews();
+    window.dispatchEvent(new Event("vn-assets-changed"));
+    const current = useEditor.getState().snapshot;
+    if (current) useEditor.setState({ snapshot: { ...current, assets } });
+  }
+
+  async function pickNativeFiles(nextKind: Kind | "licence") {
+    setError(null);
+    try {
+      const paths = await api.pickImportFiles(nextKind);
+      if (nextKind === "licence") setNativeLicences(paths);
+      else setNativeFiles(paths);
+    } catch (cause) {
+      const presented = errorPresentation(cause);
+      setError(presented?.message ?? errorMessage(cause));
+      setErrorAction(presented?.action?.label ?? null);
+    }
+  }
+
+  async function runImport() {
+    setError(null);
+    setReport(null);
+    try {
+      let sources: AssetSource[] = [];
+      if (infoMock) {
+        sources = await Promise.all(
+          files.map(async (file) => ({
+            kind: "bytes" as const,
+            name: file.name,
+            bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+          })),
+        );
+        if (kind === "font") {
+          for (const licence of licences) {
+            sources.push({
+              kind: "bytes",
+              name: licence.name,
+              bytes: Array.from(new Uint8Array(await licence.arrayBuffer())),
+            });
+          }
+        }
+      } else {
+        // Native: the modal's choose buttons store paths; Import without a
+        // prior choice opens one picker and imports exactly that selection.
+        let paths = nativeFiles;
+        if (paths.length === 0) {
+          paths = await api.pickImportFiles(kind);
+          if (paths.length > 0) setNativeFiles(paths);
+        }
+        sources = paths.map((path) => ({ kind: "path" as const, path }));
+        if (kind === "font") {
+          let licencePaths = nativeLicences;
+          if (licencePaths.length === 0) {
+            licencePaths = await api.pickImportFiles("licence");
+            if (licencePaths.length > 0) setNativeLicences(licencePaths);
+          }
+          sources.push(...licencePaths.map((path) => ({ kind: "path" as const, path })));
+        }
+      }
+      if (sources.length === 0) {
+        setError(t("assets.chooseFile"));
+        return;
+      }
+      if (kind === "font") {
+        const hasLicence = infoMock
+          ? licences.length > 0
+          : sources.some((source) => source.kind === "path" && /\.(txt|md)$/i.test(source.path ?? ""));
+        if (!hasLicence) {
+          setError(t("assets.fontLicence"));
+          return;
+        }
+      }
+      const result = await api.assetsImport({ kind, sources });
+      setReport(result);
+      await refresh();
+      if (result.imported.length > 0) selectAssetInSection(result.imported[0]);
+      if (result.errors.length === 0) {
+        setFiles([]);
+        setLicences([]);
+        setNativeFiles([]);
+        setNativeLicences([]);
+      }
+    } catch (cause) {
+      const presented = errorPresentation(cause);
+      setError(presented?.message ?? errorMessage(cause));
+      setErrorAction(presented?.action?.label ?? null);
+    }
+  }
+
+  async function remove(asset: AssetEntry, force: boolean) {
+    try {
+      const result = await api.assetsDelete({ asset: asset.path, force });
+      if (!result.removed && result.references.length > 0) {
+        const current = useEditor.getState().snapshot;
+        const readable = current
+          ? assetReferences(current.project, current.theme, current.screens, asset.path).map(formatAssetReference)
+          : [];
+        setPendingDelete({ asset, refs: readable.length > 0 ? readable : result.references });
+        return;
+      }
+      setPendingDelete(null);
+      await refresh();
+    } catch (cause) {
+      const presented = errorPresentation(cause);
+      setError(presented?.message ?? errorMessage(cause));
+      setErrorAction(presented?.action?.label ?? null);
+    }
+  }
+
+  async function rename(asset: AssetEntry) {
+    setError(null);
+    const nextName = withAssetExtension(asset.path, newName);
+    if (!nextName || nextName === fileLabel(asset.path)) {
+      if (nextName === fileLabel(asset.path)) setRenaming(null);
+      return;
+    }
+    try {
+      const oldPath = asset.path;
+      const result = await api.assetsRename({ asset: oldPath, new_name: nextName });
+      await applyAssetRename(oldPath, result.asset);
+      if (selectedAsset === oldPath) setSelectedAsset(result.asset);
+      setRenaming(null);
+      setNewName("");
+      await refresh();
+    } catch (cause) {
+      const presented = errorPresentation(cause);
+      setError(presented?.message ?? errorMessage(cause));
+      setErrorAction(presented?.action?.label ?? null);
+    }
+  }
+
+  const showCharacterDetail = section === "characters";
+  const showAssetDetail = section !== "characters";
+  const assetMatches = (asset: AssetEntry) =>
+    !needle || `${assetDisplayName(asset.path)} ${fileLabel(asset.path)} ${asset.kind}`.toLowerCase().includes(needle);
+  const otherMatches = needle
+    ? SECTIONS.filter((item) => item.id !== section)
+        .map((item) => ({
+          ...item,
+          count:
+            item.id === "characters"
+              ? characters.filter((character) => `${character.display_name} ${character.id}`.toLowerCase().includes(needle)).length
+              : artAssets.filter(
+                  (asset) =>
+                    assetSection(asset, project, snapshot.theme, snapshot.screens) === item.id &&
+                    assetMatches(asset),
+                ).length,
+        }))
+        .filter((item) => item.count > 0)
+    : [];
+  const emptyResult = () =>
+    needle ? (
+      <div className="library-empty" data-testid="library-empty">
+        <p className="muted">{t("assets.nothingFound")}</p>
+        {otherMatches.length > 0 && (
+          <div className="library-empty-links">
+            {otherMatches.map((item) => (
+              <button key={item.id} type="button" onClick={() => setSection(item.id)}>
+                {`${t(item.labelKey)}: ${item.count}`}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : (
+      <p className="muted">{t("assets.empty")}</p>
+    );
+  const detailCharacter = selectedCharacter && characters.some((c) => c.id === selectedCharacter)
+    ? selectedCharacter
+    : null;
+
+  return (
+    <div className="library-layout" data-testid="library-screen">
+      <main className="library-main">
+        <div className="library-head">
+          <h2>{t("assets.library")}</h2>
+          <div className="library-search-row">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={t("assets.librarySearch")}
+              placeholder={t("assets.searchPlaceholder")}
+            />
+            <div className="library-import-wrap">
+              <button
+                type="button"
+                className="primary library-import-button"
+                aria-haspopup="menu"
+                aria-expanded={importMenuOpen}
+                onClick={() => setImportMenuOpen((value) => !value)}
+              >
+                {t("assets.import")}
+              </button>
+              {importMenuOpen && (
+                <div className="library-import-menu" role="menu" data-testid="library-import-menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setImportMenuOpen(false);
+                      setKind(section === "music" ? "audio" : section === "fonts" ? "font" : "image");
+                      setNativeFiles([]);
+                      setNativeLicences([]);
+                      setOpen(true);
+                    }}
+                  >
+                    {t("assets.importFiles")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setImportMenuOpen(false);
+                      addCharacter();
+                    }}
+                  >
+                    {t("characters.newCharacter")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="import-animation"
+                    onClick={() => {
+                      setImportMenuOpen(false);
+                      setAnimationOpen(true);
+                    }}
+                  >
+                    {t("assets.importAnimation")}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="library-filters" role="group" aria-label={t("assets.library")}>
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={section === item.id}
+                className={section === item.id ? "active" : ""}
+                onClick={() => setSection(item.id)}
+                data-testid={`library-tab-${item.id}`}
+              >
+                {t(item.labelKey)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {section === "characters" ? (
+          filteredCharacters.length === 0 ? (
+            emptyResult()
+          ) : (
+            <div className="library-grid">
+              {filteredCharacters.map((character) => (
+                <CharacterCard
+                  key={character.id}
+                  character={character}
+                  project={project}
+                  active={selectedAsset === null && detailCharacter === character.id}
+                  onOpen={() => {
+                    setSelectedCharacter(character.id);
+                    setSelectedAsset(null);
+                  }}
+                />
+              ))}
+            </div>
+          )
+        ) : filteredAssets.length === 0 ? (
+          emptyResult()
+        ) : (
+          <ul className="asset-grid library-asset-grid">
+            {filteredAssets.map((asset) => (
+              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
+                <button
+                  type="button"
+                  className="asset-card-pick"
+                  onClick={() => {
+                    setSelectedAsset(asset.path);
+                    setSelectedCharacter(null);
+                  }}
+                >
+                  {asset.kind === "animation" ? (
+                    <AnimatedImage asset={asset.path} className="thumb" />
+                  ) : asset.kind === "image" ? (
+                    <Thumb path={asset.path} />
+                  ) : (
+                    <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
+                  )}
+                  <strong>{assetDisplayName(asset.path)}</strong>
+                  <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
+                </button>
+                {asset.kind === "audio" && (
+                  <button
+                    type="button"
+                    className="small asset-card-play"
+                    aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
+                    onClick={() => void playAsset(asset)}
+                  >
+                    ▶
+                  </button>
+                )}
+                {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && !open && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}{audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}</div>}
+      </main>
+
+      <aside className="library-detail-panel" data-testid="library-detail">
+        {showAssetDetail && selectedAssetEntry ? (
+          <>
+            <AssetDetail
+              asset={selectedAssetEntry}
+              project={project}
+              theme={snapshot.theme}
+              screens={snapshot.screens}
+              renaming={renaming === selectedAssetEntry.path}
+              newName={newName}
+              setNewName={setNewName}
+              onRenameStart={() => {
+                setRenaming(selectedAssetEntry.path);
+                setNewName(assetStem(selectedAssetEntry.path));
+              }}
+              onPlay={() => playAsset(selectedAssetEntry)}
+              onRenameCancel={() => setRenaming(null)}
+              onRename={() => void rename(selectedAssetEntry)}
+              onDelete={() => void remove(selectedAssetEntry, false)}
+            />
+            {pendingDelete?.asset.path === selectedAssetEntry.path && (
+              <div className="reference-warning">
+                <p>{t("assets.usedBy")}</p>
+                <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
+                <button type="button" className="danger" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
+                <button type="button" onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
+              </div>
+            )}
+          </>
+        ) : showCharacterDetail && detailCharacter ? (
+          <CharactersScreen
+            hideList
+            selectedId={detailCharacter}
+            onSelect={(id) => {
+              setSelectedCharacter(id);
+              setSelectedAsset(null);
+            }}
+          />
+        ) : (
+          <p className="muted">{t("assets.selectItem")}</p>
+        )}
+      </aside>
+
+      {animationOpen && (
+        <AnimationImportDialog
+          onClose={() => setAnimationOpen(false)}
+          onImported={(result: AnimationImportResult) => {
+            setAnimationOpen(false);
+            setReport({ imported: [result.asset], skipped: [], errors: [] });
+            void refresh().then(() => selectAssetInSection(result.asset));
+          }}
+        />
+      )}
+
+      {open && (
+        <div className="modal" role="dialog" aria-label={t("assets.importTitle")}>
+          <div className="panel form">
+            <h2>{t("assets.importTitle")}</h2>
+            <label>
+              {t("assets.kind")}
+              <select
+                value={kind}
+                onChange={(event) => {
+                  setKind(event.target.value as Kind);
+                  setNativeFiles([]);
+                  setNativeLicences([]);
+                }}
+              >
+                {KINDS.map((item) => <option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
+              </select>
+            </label>
+            <label>
+              {t("assets.files")}
+              {infoMock ? (
+                <input type="file" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
+              ) : (
+                <span className="row">
+                  <button type="button" onClick={() => void pickNativeFiles(kind)}>
+                    {t("assets.chooseFiles")}
+                  </button>
+                  <span className="muted">
+                    {nativeFiles.length > 0
+                      ? nativeFiles.map((path) => path.split(/[\\/]/).pop() ?? path).join(", ")
+                      : t("assets.noFilesChosen")}
+                  </span>
+                </span>
+              )}
+            </label>
+            {kind === "font" && (
+              <label>
+                {t("assets.licenceFiles")}
+                {infoMock ? (
+                  <input type="file" multiple accept=".txt,.md,text/plain,text/markdown" onChange={(event) => setLicences(Array.from(event.target.files ?? []))} />
+                ) : (
+                  <span className="row">
+                    <button type="button" onClick={() => void pickNativeFiles("licence")}>
+                      {t("assets.chooseFiles")}
+                    </button>
+                    <span className="muted">
+                      {nativeLicences.length > 0
+                        ? nativeLicences.map((path) => path.split(/[\\/]/).pop() ?? path).join(", ")
+                        : t("assets.noFilesChosen")}
+                    </span>
+                  </span>
+                )}
+              </label>
+            )}
+            {error && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}{audioError && <DetailsFold details={{ code: "audio.preview.unavailable", raw: t("audio.unavailable") }} />}</div>}
+            {report && (
+              <div className="notice" role="status">
+                {t("assets.imported", { imported: report.imported.length, errors: report.errors.length, skipped: report.skipped.length })}
+                {report.licences ? `; ${t("assets.licences", { count: report.licences })}` : ""}
+                {report.errors.length > 0 && (
+                  <ul>
+                    {report.errors.map((item, index) => {
+                      const presented = presentError(item, getLocale());
+                      return (
+                        <li key={`${item.code}-${index}`} title={presented.details.raw}>
+                          {presented.message}
+                          {presented.action ? ` — ${presented.action.label}` : ""}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {report.skipped.length > 0 && <ul>{report.skipped.map((item) => <li key={item}>{item}</li>)}</ul>}
+              </div>
+            )}
+            <div className="row">
+              <button type="button" className="primary" onClick={() => void runImport()}>{t("assets.importButton")}</button>
+              <button type="button" onClick={() => { setOpen(false); setError(null); setReport(null); setNativeFiles([]); setNativeLicences([]); }}>{t("common.close")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Thumb({ path }: { path: string }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  return url ? <img className="thumb" src={url} alt="" /> : <div className="thumb" aria-hidden="true" />;
+}

@@ -43,8 +43,10 @@ const heading = (page: Page) => page.getByRole("heading", { name: "Scenes" });
 test("characters, project meta and variables undo/redo as separate steps", async ({ page }) => {
   await openDemo(page);
   // Characters: add, rename display name, colour, expression, remove expression, delete character.
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New character", exact: true }).click();
   expect((await state(page)).snapshot.project.characters.character).toBeTruthy();
   const display = page.getByLabel("Display name", { exact: true });
   await display.fill("QA Hero");
@@ -55,14 +57,20 @@ test("characters, project meta and variables undo/redo as separate steps", async
   await redo(page).click();
   await expect(display).toHaveValue("QA Hero");
 
+  await page.getByRole("button", { name: "Use own colour", exact: true }).click();
   const colour = page.getByLabel("Name colour", { exact: true });
   await colour.fill("#112233");
   await expect.poll(async () => (await state(page)).snapshot.project.characters.character.name_color).toBe("#112233");
   await undo(page).click();
+  expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#e8eefc");
+  await undo(page).click();
   expect((await state(page)).snapshot.project.characters.character.name_color).toBeUndefined();
+  await redo(page).click();
+  expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#e8eefc");
   await redo(page).click();
   expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#112233");
 
+  await page.getByTestId("add-expression-toggle").click();
   await page.getByLabel("New expression name").fill("smile");
   await page.locator(".add-expression .asset-picker-field button").first().click();
   const dialog = page.getByRole("dialog");
@@ -75,7 +83,7 @@ test("characters, project meta and variables undo/redo as separate steps", async
   await redo(page).click();
   expect(Object.keys((await state(page)).snapshot.project.characters.character.expressions)).toEqual(["smile"]);
 
-  await page.locator(".expressions tr").first().getByRole("button", { name: "Remove" }).click();
+  await page.locator(".expressions .expression-card").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("expression-remove-dialog")).toContainText("not used");
   await page.getByTestId("expression-remove-confirm").click();
   expect(Object.keys((await state(page)).snapshot.project.characters.character.expressions)).toEqual([]);
@@ -218,7 +226,7 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
   expect((await state(page)).snapshot.project.scenes[newId]).toBeTruthy();
 
   // Graph Arrange is one step and undo restores all positions.
-  await page.getByRole("button", { name: "Branching graph" }).click();
+  await page.locator(".rail").getByRole("button", { name: "Map", exact: true }).click();
   const beforePos = (await state(page)).snapshot.project.scenes;
   await page.getByRole("button", { name: "Arrange" }).click();
   await page.keyboard.press("Control+z");
@@ -321,8 +329,10 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await openDemo(page);
   // Navigation/selection before any edit.
   await page.getByRole("button", { name: "Project", exact: true }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Pictures", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
@@ -332,8 +342,10 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   expect((await state(page)).canRedo).toBe(false);
 
   // Asset import via the Assets dialog must not add history or touch dirty.
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
-  await page.getByRole("button", { name: "Import…" }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Pictures", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
     "base64",
@@ -345,12 +357,10 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await expect.poll(async () => (await state(page)).snapshot.assets.some((a) => a.path.endsWith("qa.png"))).toBe(true);
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).dirty).toBe(false);
-  const assetRow = page.locator(".asset-card").filter({ hasText: "qa.png" }).first();
-  if (await assetRow.count()) {
-    await assetRow.getByRole("button", { name: /Delete/ }).click();
-  } else {
-    await page.locator("li", { hasText: "qa.png" }).first().getByRole("button", { name: /Delete/ }).click();
-  }
+  await page.getByRole("button", { name: "Pictures", exact: true }).click();
+  const assetRow = page.locator(".asset-card").filter({ hasText: "qa" }).first();
+  await assetRow.locator(".asset-card-pick").click();
+  await page.getByTestId("library-detail").getByRole("button", { name: /Delete/ }).click();
   await expect.poll(async () => (await state(page)).snapshot.assets.some((a) => a.path.endsWith("qa.png"))).toBe(false);
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).dirty).toBe(false);

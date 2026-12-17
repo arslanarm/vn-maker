@@ -41,18 +41,83 @@ function Sprite({ path }: { path: string | undefined }) {
   return url ? <img className="sprite-preview" src={url} alt="" /> : <div className="sprite-preview" />;
 }
 
-export function CharactersScreen() {
+function ExpressionThumb({ path }: { path: string }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    setUrl(null);
+    if (path.endsWith(".anim.json")) return;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  if (path.endsWith(".anim.json")) {
+    return <AnimatedImage asset={path} className="emotion-thumb" />;
+  }
+  return (
+    <div className="emotion-thumb">
+      {url ? <img src={url} alt="" /> : <span aria-hidden="true">▧</span>}
+    </div>
+  );
+}
+
+export function CharactersScreen({
+  search = "",
+  selectedId,
+  onSelect,
+  hideList = false,
+}: {
+  search?: string;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  hideList?: boolean;
+}) {
   const { snapshot, mutateProject, api } = useEditor();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [previewExpression, setPreviewExpression] = useState<string | null>(null);
+  const [openExpression, setOpenExpression] = useState<string | null>(null);
+  const [addingExpression, setAddingExpression] = useState(false);
   const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
   const [pendingExpression, setPendingExpression] = useState<{ id: string; name: string; refs: string[] } | null>(null);
 
   if (!snapshot) return null;
   const project = snapshot.project;
-  const characters = Object.values(project.characters).sort((a, b) => a.id.localeCompare(b.id));
-  const currentId = selected && project.characters[selected] ? selected : characters[0]?.id ?? null;
+  const allCharacters = Object.values(project.characters).sort((a, b) => a.id.localeCompare(b.id));
+  const query = search.trim().toLowerCase();
+  const characters = query
+    ? allCharacters.filter((character) =>
+        `${character.display_name} ${character.id}`.toLowerCase().includes(query),
+      )
+    : allCharacters;
+  const currentId = selectedId && project.characters[selectedId]
+    ? selectedId
+    : characters[0]?.id ?? allCharacters[0]?.id ?? null;
   const current = currentId ? project.characters[currentId] : undefined;
   const [pendingDelete, setPendingDelete] = useState<{ id: string; refs: string[] } | null>(null);
+  const appearedScenes = current
+    ? Object.values(project.scenes)
+        .filter((scene) =>
+          scene.steps.some(
+            (step) =>
+              ("character" in step && step.character === current.id) ||
+              ("speaker" in step && step.speaker === current.id),
+          ),
+        )
+        .map((scene) => ({ id: scene.id, title: scene.title || scene.id }))
+    : [];
+
+  useEffect(() => {
+    setPreviewExpression(null);
+    setOpenExpression(null);
+    setAddingExpression(false);
+  }, [currentId]);
 
   function update(id: string, change: (character: Character) => Character) {
     mutateProject((project) => ({
@@ -79,7 +144,7 @@ export function CharactersScreen() {
       ...project,
       characters: { ...project.characters, [id]: character },
     }));
-    setSelected(id);
+    onSelect(id);
   }
 
   function removeCharacter(id: string, force: boolean) {
@@ -94,7 +159,7 @@ export function CharactersScreen() {
       delete characters[id];
       return { ...project, characters };
     });
-    setSelected(null);
+    onSelect(null);
   }
 
   function setExpression(id: string, name: string, path: string) {
@@ -128,6 +193,7 @@ export function CharactersScreen() {
       if (talk) delete talk[name];
       return { ...character, expressions, talk };
     });
+    setOpenExpression((value) => (value === name ? null : value));
     setPendingExpression(null);
   }
 
@@ -155,8 +221,8 @@ export function CharactersScreen() {
   }
 
   return (
-    <section className="characters">
-      <aside className="panel list character-list">
+    <section className={`characters${hideList ? " embedded" : ""}`}>
+      {!hideList && <aside className="panel list character-list">
         <div className="row spread">
           <h2>{t("characters.title")}</h2>
           <button className="small" onClick={addCharacter}>{t("characters.add")}</button>
@@ -167,7 +233,7 @@ export function CharactersScreen() {
           <ul>
             {characters.map((character) => (
               <li key={character.id}>
-                <button className={`scene ${character.id === currentId ? "active" : ""}`} onClick={() => setSelected(character.id)}>
+                <button className={`scene ${character.id === currentId ? "active" : ""}`} onClick={() => onSelect(character.id)}>
                   <span>{character.display_name}</span>
                   <span className="muted">{character.id}</span>
                 </button>
@@ -175,7 +241,7 @@ export function CharactersScreen() {
             ))}
           </ul>
         )}
-      </aside>
+      </aside>}
 
       <section className="panel grow character-detail">
         {!current ? (
@@ -186,72 +252,159 @@ export function CharactersScreen() {
               <h2>{current.display_name}</h2>
               <button className="danger small" onClick={() => removeCharacter(current.id, false)}>{t("characters.delete")}</button>
             </div>
-            <div className="form">
-              <label>
-                {t("characters.id")}
-                <input value={current.id} readOnly />
-              </label>
+            {appearedScenes.length > 0 && (
+              <div className="character-reach-banner" data-testid="character-reach-banner">
+                {t("characters.reachBanner")}
+              </div>
+            )}
+            <div className="form character-head-fields">
               <label>
                 {t("characters.displayName")}
                 <input value={current.display_name} onChange={(event) => update(current.id, (character) => ({ ...character, display_name: event.target.value }))} />
               </label>
-              <label>
-                {t("characters.nameColour")}
-                <input type="color" value={current.name_color ?? "#e8eefc"} onChange={(event) => update(current.id, (character) => ({ ...character, name_color: event.target.value }))} />
-              </label>
+              <div className="name-colour-field">
+                <label>
+                  {t("characters.nameColour")}
+                  {current.name_color != null ? (
+                    <input type="color" value={current.name_color} onChange={(event) => update(current.id, (character) => ({ ...character, name_color: event.target.value }))} />
+                  ) : (
+                    <span className="muted name-colour-unset">{t("characters.noColour")}</span>
+                  )}
+                </label>
+                {current.name_color != null ? (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => update(current.id, (character) => ({ ...character, name_color: undefined }))}
+                  >
+                    {t("characters.clearColour")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => update(current.id, (character) => ({ ...character, name_color: "#e8eefc" }))}
+                  >
+                    {t("characters.useColour")}
+                  </button>
+                )}
+              </div>
             </div>
 
+            <div className="character-appears" data-testid="character-appears">
+              <span className="muted">{t("characters.appearsInTitle")}</span>
+              {appearedScenes.length > 0 ? (
+                <div className="appearance-cards">
+                  {appearedScenes.map((scene) => (
+                    <button
+                      type="button"
+                      key={scene.id}
+                      className="appearance-card"
+                      onClick={() => {
+                        useEditor.getState().selectScene(scene.id);
+                        useEditor.getState().setSceneView("editor");
+                        useEditor.getState().setTab("scenes");
+                      }}
+                    >
+                      {scene.title}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="muted">{t("characters.notUsed")}</span>
+              )}
+            </div>
             <div className="character-body">
               <div>
                 <h3>{t("characters.expressions")}</h3>
-                <p className="muted">{t("characters.talkHint")}</p>
-                <table className="expressions">
-                  <tbody>
-                    {Object.entries(current.expressions).map(([name, path]) => (
-                      <tr key={name}>
-                        <td><input defaultValue={name} onBlur={(event) => renameExpression(current.id, name, event.target.value)} aria-label={t("characters.expressionName", { name })} /></td>
-                        <td>
-                          <AssetPicker
-                            label={t("characters.imageFor", { name })}
-                            kind="image"
-                            assets={snapshot.assets}
-                            value={path}
-                            field={`expressions.${name}`}
-                            onChange={(next) => setExpression(current.id, name, next ?? "")}
-                            hideLabel
-                          />
-                        </td>
-                        <td>
-                          <select
-                            aria-label={t("characters.talkFor", { name })}
-                            value={current.talk?.[name] ?? ""}
-                            onChange={(event) => setTalk(current.id, name, event.target.value)}
-                          >
-                            <option value="">{t("characters.noTalk")}</option>
-                            {snapshot.assets.filter((asset) => asset.kind === "animation").map((asset) => (
-                              <option key={asset.path} value={asset.path}>{asset.path.split("/").pop()}</option>
-                            ))}
-                          </select>
-                          <button className="small" onClick={() => setTalkImportFor(name)}>{t("characters.newTalk")}</button>
-                          {current.talk?.[name] && (
-                            <AnimatedImage asset={current.talk[name]} className="talk-preview" />
-                          )}
-                        </td>
-                        <td><button className="small danger" onClick={() => askRemoveExpression(current.id, name)}>{t("characters.removeExpression")}</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <ExpressionAdder
-                  onAdd={(name, path) =>
-                    setExpression(
-                      current.id,
-                      uniqueSlug(name, Object.keys(current.expressions), "character"),
-                      path,
-                    )
-                  }
-                  assets={snapshot.assets}
-                />
+                <div className="emotions-grid">
+                  {Object.entries(current.expressions).map(([name, path]) => (
+                    <button
+                      type="button"
+                      key={name}
+                      className={`emotion-tile${openExpression === name ? " active" : ""}`}
+                      data-testid={`emotion-${name}`}
+                      aria-expanded={openExpression === name}
+                      onClick={() => setOpenExpression((value) => (value === name ? null : name))}
+                    >
+                      <ExpressionThumb path={path} />
+                      <span>{name}</span>
+                    </button>
+                  ))}
+                </div>
+                {openExpression && current.expressions[openExpression] !== undefined && (
+                  <div className="expressions">
+                  <div className="expression-card" key={openExpression} data-testid={`emotion-editor-${openExpression}`}>
+                    <AssetPicker
+                      label={t("characters.imageFor", { name: openExpression })}
+                      kind="image"
+                      assets={snapshot.assets}
+                      value={current.expressions[openExpression]}
+                      field={`expressions.${openExpression}`}
+                      onChange={(next) => {
+                        if (next) setExpression(current.id, openExpression, next);
+                      }}
+                      hideLabel
+                    />
+                    <label>
+                      {t("characters.expressionPlaceholder")}
+                      <input
+                        key={openExpression}
+                        defaultValue={openExpression}
+                        onBlur={(event) => {
+                          const next = event.target.value.trim();
+                          if (!next || next === openExpression) return;
+                          if (current.expressions[next] !== undefined) return;
+                          renameExpression(current.id, openExpression, next);
+                          setOpenExpression(next);
+                        }}
+                        aria-label={t("characters.expressionName", { name: openExpression })}
+                      />
+                    </label>
+                    <label title={t("characters.talkHint")}>
+                      {t("characters.talk")}
+                      <select
+                        title={t("characters.talkHint")}
+                        aria-label={t("characters.talkFor", { name: openExpression })}
+                        value={current.talk?.[openExpression] ?? ""}
+                        onChange={(event) => setTalk(current.id, openExpression, event.target.value)}
+                      >
+                        <option value="">{t("characters.noTalk")}</option>
+                        {snapshot.assets.filter((asset) => asset.kind === "animation").map((asset) => (
+                          <option key={asset.path} value={asset.path}>{asset.path.split("/").pop()}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {current.talk?.[openExpression] && (
+                      <AnimatedImage asset={current.talk[openExpression]} className="talk-preview" />
+                    )}
+                    <div className="row emotion-editor-actions">
+                      <button type="button" className="small" onClick={() => setTalkImportFor(openExpression)}>{t("characters.newTalk")}</button>
+                      <button type="button" className="small danger" onClick={() => askRemoveExpression(current.id, openExpression)}>{t("characters.removeExpression")}</button>
+                    </div>
+                  </div>
+                  </div>
+                )}
+                {addingExpression ? (
+                  <ExpressionAdder
+                    onAdd={(name, path) => {
+                      const slug = uniqueSlug(name, Object.keys(current.expressions), "character");
+                      setExpression(current.id, slug, path);
+                      setOpenExpression(slug);
+                      setAddingExpression(false);
+                    }}
+                    assets={snapshot.assets}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="small add-expression-toggle"
+                    data-testid="add-expression-toggle"
+                    onClick={() => setAddingExpression(true)}
+                  >
+                    {t("characters.addExpression")}
+                  </button>
+                )}
                 {pendingDelete?.id === current.id && (
                   <div className="reference-warning">
                     <p>{t("characters.usedBy")}</p>
@@ -263,7 +416,30 @@ export function CharactersScreen() {
               </div>
               <div>
                 <h3>{t("characters.preview")}</h3>
-                <Sprite path={Object.values(current.expressions)[0]} />
+                {Object.keys(current.expressions).length > 0 && (
+                  <label>
+                    {t("assets.previewExpression")}
+                    <select
+                      value={
+                        previewExpression && current.expressions[previewExpression] !== undefined
+                          ? previewExpression
+                          : Object.keys(current.expressions)[0]
+                      }
+                      onChange={(event) => setPreviewExpression(event.target.value)}
+                    >
+                      {Object.keys(current.expressions).map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <Sprite
+                  path={
+                    previewExpression && current.expressions[previewExpression] !== undefined
+                      ? current.expressions[previewExpression]
+                      : Object.values(current.expressions)[0]
+                  }
+                />
               </div>
             </div>
             {talkImportFor && current && (

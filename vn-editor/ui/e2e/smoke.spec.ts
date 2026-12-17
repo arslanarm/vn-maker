@@ -76,9 +76,11 @@ test("command errors are readable, not [object Object]", async ({ page }) => {
 test("font import merges multiple licence files", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
-  await page.getByRole("button", { name: "Import…" }).click();
-  await page.getByLabel("Kind").selectOption("font");
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "Import assets" });
+  await modal.getByLabel("Kind").selectOption("font");
   await page.getByLabel("Files", { exact: true }).setInputFiles({
     name: "game.otf",
     mimeType: "font/otf",
@@ -88,9 +90,9 @@ test("font import merges multiple licence files", async ({ page }) => {
     { name: "OFL.txt", mimeType: "text/plain", buffer: Buffer.from("ofl body") },
     { name: "NOTICE.md", mimeType: "text/markdown", buffer: Buffer.from("notice body") },
   ]);
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.getByText(/licences 2/)).toBeVisible();
-  await expect(page.getByText("assets/fonts/game_LICENSE.txt")).toBeVisible();
+  await modal.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(modal.getByText(/licences 2/)).toBeVisible();
+  await expect(page.locator(".asset-card", { hasText: "game_LICENSE.txt" })).toHaveCount(0);
   const merged = await page.evaluate(() =>
     (
       window as unknown as {
