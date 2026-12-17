@@ -21,6 +21,10 @@ import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
 import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
+import { sceneStoryOrder } from "../scene/storyOrder";
+import { MomentStrip, type StripMode } from "../scene/MomentStrip";
+import { groupSceneMoments, momentForStep, stepForMoment } from "../scene/moments";
+import { getSceneStepIndex } from "../v2/stage";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
 
@@ -43,6 +47,8 @@ export function Shell() {
   const { locale } = useI18n();
   const screenPrefix = locale === "ru" ? "Экран предпросмотра" : "Preview screen";
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
+  const [stripMode, setStripMode] = useState<StripMode>("moments");
+  const [exitSelected, setExitSelected] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
@@ -111,6 +117,27 @@ export function Shell() {
   useEffect(() => {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
   }, [tab]);
+
+  useEffect(() => {
+    if (tab !== "scenes" || sceneView === "graph") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isEditableTarget(event.target)) return;
+      if (event.key !== "PageUp" && event.key !== "PageDown") return;
+      const state = useEditor.getState();
+      const scene = state.sceneId ? state.snapshot?.project.scenes[state.sceneId] : undefined;
+      if (!scene) return;
+      const moments = groupSceneMoments(scene.steps, scene.exit);
+      if (moments.length === 0) return;
+      event.preventDefault();
+      const exitOnly = Boolean(moments[moments.length - 1]?.exitOnly);
+      const current = exitOnly && exitSelected ? moments.length - 1 : momentForStep(moments, getSceneStepIndex());
+      const next = Math.min(moments.length - 1, Math.max(0, current + (event.key === "PageDown" ? 1 : -1)));
+      setSceneStepIndex(stepForMoment(moments, next));
+      setExitSelected(Boolean(moments[next]?.exitOnly));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, sceneView, sceneId, exitSelected]);
 
   useEffect(() => {
     let pointerHeld = false;
@@ -190,7 +217,7 @@ export function Shell() {
     ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
     : error;
   const project = snapshot.project;
-  const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
+  const scenes = sceneStoryOrder(project).map((id) => project.scenes[id]).filter(Boolean);
   const allIssues = [...snapshot.issues, ...runtimeIssues];
   const problems = allIssues.length;
 
@@ -204,6 +231,15 @@ export function Shell() {
     else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
   const previewInTab = tab === "scenes" || tab === "theme";
+  const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
+  const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
+  const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
+  function selectMoment(index: number) {
+    const moment = sceneMoments[index];
+    if (!moment) return;
+    setSceneStepIndex(stepForMoment(sceneMoments, index));
+    setExitSelected(Boolean(moment.exitOnly));
+  }
   return (
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
       <header className="topbar">
@@ -331,51 +367,60 @@ export function Shell() {
                 />
               )}
             </div>
-            <div className="v2-strip" data-testid="v2-strip" aria-label={t("scene.steps")}>
-              <div className="v2-strip-cards">
-                {tab === "scenes" && activeScene ? activeScene.steps.map((step, index) => (
-                  <button
-                    key={step.id}
-                    type="button"
-                    aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
-                    className={index === sceneStep ? "v2-strip-card active" : "v2-strip-card"}
-                    onClick={() => setSceneStepIndex(index)}
-                  >
-                    <span>{index + 1}</span>
-                    <b>{t(stepKindKey(step.type))}</b>
-                    <em>{stepSummary(step, snapshot.project.meta.variables)}</em>
-                  </button>
-                )) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`}
-                    className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"}
-                    data-testid={`strip-card-${id}`}
-                    onClick={() => setThemeScreen(id as PreviewScreenId)}
-                  >
-                    {screenThumb(id)}
-                    <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                  </button>
-                )) : PREVIEW_SCREENS.map((id) => (
-                  <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
-                    {screenThumb(id)}
-                    <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                  </button>
-                ))}
-              </div>
-              {tab === "theme" && themeScreen === "game" && (
-                <div className="v2-strip-with" data-testid="show-it-with">
-                  <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
-                  {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
-                    <button
-                      key={state}
-                      type="button"
-                      className={themeGameState === state ? "v2-strip-card active" : "v2-strip-card"}
-                      data-testid={`show-with-${state}`}
-                      onClick={() => setThemeGameState(state)}
-                    >
-                      <b>{t(("preview.state." + state) as Parameters<typeof t>[0])}</b>
+            <div className="v2-strip" data-testid="v2-strip" aria-label={tab === "scenes" ? t("scene.steps") : undefined}>
+              {tab === "scenes" && activeScene ? (
+                <MomentStrip
+                  scene={activeScene}
+                  project={project}
+                  selectedStep={sceneStep}
+                  selectedMoment={selectedMoment}
+                  mode={stripMode}
+                  onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
+                  onSelectMoment={selectMoment}
+                  onSelectScene={(id) => { selectScene(id); setSceneView("editor"); }}
+                  onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
+                  onMode={setStripMode}
+                />
+              ) : tab === "theme" || tab === "scenes" ? (
+                <>
+                  <div className="v2-strip-cards">
+                    {PREVIEW_SCREENS.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`}
+                        className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"}
+                        data-testid={`strip-card-${id}`}
+                        onClick={() => setThemeScreen(id as PreviewScreenId)}
+                      >
+                        {screenThumb(id)}
+                        <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                      </button>
+                    ))}
+                  </div>
+                  {tab === "theme" && themeScreen === "game" && (
+                    <div className="v2-strip-with" data-testid="show-it-with">
+                      <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
+                      {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
+                        <button
+                          key={state}
+                          type="button"
+                          className={themeGameState === state ? "v2-strip-card active" : "v2-strip-card"}
+                          data-testid={`show-with-${state}`}
+                          onClick={() => setThemeGameState(state)}
+                        >
+                          <b>{t(("preview.state." + state) as Parameters<typeof t>[0])}</b>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="v2-strip-cards">
+                  {PREVIEW_SCREENS.map((id) => (
+                    <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
+                      {screenThumb(id)}
+                      <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
                     </button>
                   ))}
                 </div>

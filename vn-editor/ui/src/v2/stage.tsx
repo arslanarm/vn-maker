@@ -11,6 +11,7 @@ export function StagePortal({ children }: { children: ReactNode }) {
 
 let stepIndex = 0;
 const listeners = new Set<() => void>();
+export function getSceneStepIndex() { return stepIndex; }
 export function setSceneStepIndex(next: number) {
   if (stepIndex === next) return;
   stepIndex = next;
