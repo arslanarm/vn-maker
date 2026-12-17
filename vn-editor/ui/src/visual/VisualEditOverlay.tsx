@@ -30,16 +30,14 @@ interface ResolvedVisual {
 }
 
 export function VisualEditToggle() {
-  const active = useEditor((state) => state.visualEditMode);
-  const setVisualEditMode = useEditor((state) => state.setVisualEditMode);
   return (
     <button
       type="button"
-      className={active ? "small active" : "small"}
+      className="small active"
       data-testid="visual-edit-toggle"
-      aria-pressed={active}
+      aria-pressed={true}
       title={t("visual.editModeTitle")}
-      onClick={() => setVisualEditMode(!active)}
+      onClick={() => undefined}
     >
       {t("visual.editMode")}
     </button>
