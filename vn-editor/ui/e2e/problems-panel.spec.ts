@@ -149,6 +149,8 @@ test("Problems: missing picture red frame button is clickable; missing sound is 
   const bg = cards.filter({ hasText: /missing_bg/ }).first();
   const sound = cards.filter({ hasText: /missing_sound/ }).first();
   await expect(bg).toContainText("Players would see a black screen.");
+  const bgMain = (await bg.locator(".v2-problem-main").textContent()) ?? "";
+  expect(bgMain).not.toMatch(/assets\/|missing_asset|theme_value/);
   await expect(sound).toContainText("Players won’t hear this sound.");
   await sound.locator(".v2-problem-main").click();
   await expect(page.getByTestId("stage-problem")).toHaveClass(/plain/);
@@ -191,4 +193,36 @@ test("Problems: missing theme sound says sound and has no red frame", async ({ p
   await card.locator(".v2-problem-main").click();
   await expect(page.getByTestId("stage-problem")).toHaveClass(/plain/);
   await expect(page.getByTestId("stage-problem")).toContainText("Players won’t hear this sound.");
+});
+
+test("Problems: open error retranslates en↔ru without losing selection", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "+ Scene" }).click();
+  await page.locator(".add-step select").selectOption("line");
+  await page.getByRole("button", { name: "Add step" }).click();
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
+  const card = page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first();
+  await card.locator(".v2-problem-main").click();
+  await expect(card).toHaveClass(/selected/);
+  const before = await card.locator(".v2-problem-main").textContent();
+  await page.getByTestId("language-switch").selectOption("ru");
+  await expect(page.getByTestId("problem-card").filter({ hasText: /нельзя достичь/ }).first()).toHaveClass(/selected/);
+  await expect(page.getByTestId("problem-card").filter({ hasText: /нельзя достичь/ }).first().locator(".v2-problem-main")).not.toHaveText(before ?? "");
+  await page.getByTestId("language-switch").selectOption("en");
+  await expect(page.getByTestId("problem-card").filter({ hasText: /be reached from the start/i }).first()).toHaveClass(/selected/);
+});
+
+test("Problems: missing asset main text has no raw asset paths or stable codes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  await page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    s.addIssues([{ severity: "error", kind: "missing_asset", scene: "rooftop", step: 0, field: "asset", message: "missing asset", params: { asset: "assets/images/gone_pic.png" }, target: { kind: "story_field", sceneId: "rooftop", stepIndex: 0, field: "asset" } }]);
+  });
+  await page.locator(".rail").getByRole("button", { name: /Problems/ }).click();
+  const main = page.getByTestId("problem-card").filter({ hasText: /gone_pic/ }).locator(".v2-problem-main");
+  const text = (await main.textContent()) ?? "";
+  expect(text).not.toMatch(/assets\/|missing_asset|theme_value|field/);
 });

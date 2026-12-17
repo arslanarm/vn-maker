@@ -255,6 +255,8 @@ test("styles: importing a bad file shows its issues and refuses Apply", async ({
   await importFile(page, forbidden);
   await expect(page.getByTestId("style-error")).toContainText("resolution or structure");
   await expect(page.getByTestId("style-error")).not.toContainText("[object Object]");
+  await expect(page.getByTestId("style-error").getByTestId("details-fold")).toBeVisible();
+  await expect(page.getByTestId("style-error").getByTestId("details-fold")).not.toHaveAttribute("open", "");
 
   // Russian UI shows translated error strings and preset names.
   await page.getByTestId("language-switch").selectOption("ru");
