@@ -1,136 +1,72 @@
 import { useState } from "react";
 import type { Issue } from "../gen/Issue";
-import { t } from "../i18n";
-import {
-  filterIssues,
-  issueCategory,
-  problemCounts,
-  type IssueSource,
-  type ProblemTab,
-} from "../problems/filter";
-import { issueDetail, issueText } from "../problems/translate";
+import { useI18n } from "../I18nProvider";
+import { presentIssue, targetActionLabel } from "../problems/present";
+import { filterIssues, problemCounts } from "../problems/filter";
+import { navigateToTarget, targetIsFixable, targetStepIndex } from "../problems/navigate";
 import { useEditor } from "../store";
-
-const TABS: { id: ProblemTab; labelKey: Parameters<typeof t>[0] }[] = [
-  { id: "all", labelKey: "problems.tab.all" },
-  { id: "story", labelKey: "problems.tab.story" },
-  { id: "theme", labelKey: "problems.tab.theme" },
-  { id: "screens", labelKey: "problems.tab.screens" },
-  { id: "runtime", labelKey: "problems.tab.runtime" },
-];
-
-const EMPTY: Record<ProblemTab, Parameters<typeof t>[0]> = {
-  all: "problems.empty.all",
-  story: "problems.empty.story",
-  theme: "problems.empty.theme",
-  screens: "problems.empty.screens",
-  runtime: "problems.empty.runtime",
-};
+import { DetailsFold } from "../components/DetailsFold";
+import { setSceneStepIndex } from "../v2/stage";
 
 export function ProblemsPanel() {
+  const { locale } = useI18n();
   const snapshot = useEditor((state) => state.snapshot);
-  const focusIssue = useEditor((state) => state.focusIssue);
   const runtimeIssues = useEditor((state) => state.runtimeIssues);
-  const [tab, setTab] = useState<ProblemTab>("all");
+  const [selected, setSelected] = useState<Issue | null>(null);
   if (!snapshot) return null;
-
+  const ru = locale === "ru";
   const counts = problemCounts(snapshot.issues, runtimeIssues);
-  const issues = filterIssues(snapshot.issues, tab, runtimeIssues);
+  const issues = filterIssues(snapshot.issues, "all", runtimeIssues);
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.filter((issue) => issue.severity === "warning");
-
-  return (
-    <section className="panel grow problems">
-      <h2>{t("problems.title")}</h2>
-      <div className="problems-tabs">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            className={tab === item.id ? "active" : ""}
-            onClick={() => setTab(item.id)}
-          >
-            {t(item.labelKey)}
-            <span className="count">{counts[item.id]}</span>
+  const selectedPresented = selected ? presentIssue(selected, locale) : null;
+  function pick(issue: Issue) {
+    setSelected(issue);
+    const presented = presentIssue(issue, locale);
+    const target = presented.action?.target;
+    if (target && targetIsFixable(target)) navigateToTarget(target, { keepTab: true });
+    const step = target ? targetStepIndex(target) : null;
+    if (issue.scene) {
+      const s = useEditor.getState();
+      s.selectScene(issue.scene);
+      if (step == null && issue.step != null) setSceneStepIndex(issue.step);
+    }
+    window.dispatchEvent(new CustomEvent("vn-problem-select", { detail: { stepIndex: step ?? issue.step ?? null, issue } }));
+  }
+  const card = (issue: Issue, index: number) => {
+    const p = presentIssue(issue, locale);
+    const target = p.action?.target;
+    const active = selected === issue;
+    return (
+      <li key={`${issue.kind}-${issue.scene ?? ""}-${issue.step ?? ""}-${issue.field}-${index}`}>
+        <div className={`v2-problem-card ${issue.severity}${active ? " selected" : ""}`} data-testid="problem-card">
+          <button type="button" className="v2-problem-main" data-testid="issue-row" onClick={() => pick(issue)}>
+            <span className="issue-message">{p.message}</span>
           </button>
-        ))}
-      </div>
-
-      {issues.length === 0 ? (
-        <p className="muted">{t(EMPTY[tab])}</p>
-      ) : (
-        <div className="problems-groups">
-          {errors.length > 0 && (
-            <Group
-              title={t("problems.errors")}
-              issues={errors}
-              onPick={focusIssue}
-              snapshot={snapshot}
-              runtimeIssues={runtimeIssues}
-            />
-          )}
-          {warnings.length > 0 && (
-            <Group
-              title={t("problems.warnings")}
-              issues={warnings}
-              onPick={focusIssue}
-              snapshot={snapshot}
-              runtimeIssues={runtimeIssues}
-            />
+          {p.action && targetIsFixable(target) && (
+            <button type="button" className={`small${active ? " primary" : ""}`} data-testid="problem-action" onClick={() => pick(issue)}>
+              {targetActionLabel(target!, locale)}
+            </button>
           )}
         </div>
-      )}
-    </section>
-  );
-}
-
-function Group({
-  title,
-  issues,
-  onPick,
-  snapshot,
-  runtimeIssues,
-}: {
-  title: string;
-  issues: Issue[];
-  onPick: (issue: Issue) => void;
-  snapshot: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>;
-  runtimeIssues: Issue[];
-}) {
+      </li>
+    );
+  };
   return (
-    <div className="problems-group">
-      <h3>{title}</h3>
-      <ul className="issues">
-        {issues.map((issue, index) => {
-          const source: IssueSource = runtimeIssues.includes(issue)
-            ? "runtime"
-            : issueCategory(issue);
-          const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
-          const location = [
-            scene ? `${scene.title} (${scene.id})` : issue.scene,
-            issue.step == null ? null : t("problems.step", { number: issue.step + 1 }),
-            issue.field || null,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <li key={`${issue.kind}-${issue.scene ?? ""}-${issue.step ?? ""}-${issue.field}-${index}`}>
-              <button
-                className={`issue-row ${issue.severity}`}
-                title={location}
-                onClick={() => onPick(issue)}
-              >
-                <span className="badge">{issue.severity === "error" ? t("problems.severity.error") : t("problems.severity.warning")}</span>
-                <span className="muted issue-source">
-                  {t(`problems.source.${source}` as Parameters<typeof t>[0])}
-                </span>
-                <span className="issue-message">{issueText(issue)}</span>
-                {issueDetail(issue) && <span className="muted issue-detail">{issueDetail(issue)}</span>}
-                {location && <span className="muted issue-location">{location}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <section className="v2-problems" data-testid="problems-panel">
+      <div className="v2-problems-head"><h2>{ru ? "Проблемы" : "Problems"}</h2><span className="muted">{errors.length + warnings.length}</span></div>
+      {issues.length === 0 ? (
+        <p className="v2-problems-empty" data-testid="problems-empty">{ru ? "Нечего исправлять" : "Nothing to fix"}</p>
+      ) : (
+        <div className="v2-problems-body">
+          {errors.length > 0 && <><h3>{ru ? "Ошибки" : "Errors"}</h3><ul className="issues">{errors.map(card)}</ul></>}
+          {warnings.length > 0 && <><h3>{ru ? "Стоит посмотреть" : "Worth a look"}</h3><ul className="issues">{warnings.map(card)}</ul></>}
+        </div>
+      )}
+      <div className="v2-problems-details">
+        {selectedPresented ? <DetailsFold details={selectedPresented.details} /> : <p className="muted">{ru ? "Выберите проблему, чтобы увидеть подробности." : "Select a problem to see details."}</p>}
+      </div>
+      <span hidden data-testid="problem-count">{counts.all}</span>
+    </section>
   );
 }

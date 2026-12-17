@@ -16,6 +16,7 @@ import { ProblemsPanel } from "./ProblemsPanel";
 import { ProjectScreen } from "./ProjectScreen";
 import { SceneEditor } from "./SceneEditor";
 import { ThemeScreen } from "./ThemeScreen";
+import { StepPreview } from "./StepPreview";
 import { ScreenPreview } from "./ScreenPreview";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
@@ -44,6 +45,7 @@ export function Shell() {
   const [prevTab, setPrevTab] = useState<Tab>("scenes");
   const [stripMode, setStripMode] = useState<StripMode>("moments");
   const [exitSelected, setExitSelected] = useState(false);
+  const [warnStep, setWarnStep] = useState<number | null>(null);
   const [pendingDrop, setPendingDrop] = useState<File[] | null>(null);
   const {
     snapshot,
@@ -115,6 +117,12 @@ export function Shell() {
   useEffect(() => {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
   }, [tab]);
+
+  useEffect(() => {
+    const onProblem = (event: Event) => setWarnStep((event as CustomEvent<{ stepIndex?: number | null }>).detail?.stepIndex ?? null);
+    window.addEventListener("vn-problem-select", onProblem);
+    return () => window.removeEventListener("vn-problem-select", onProblem);
+  }, []);
 
   useEffect(() => {
     setExitSelected(false);
@@ -236,7 +244,7 @@ export function Shell() {
     if (tab === "scenes" && sceneView === "graph") setSceneView("editor");
     else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
-  const previewInTab = tab === "scenes" || tab === "theme";
+  const previewInTab = tab === "scenes" || tab === "theme" || tab === "problems";
   const sceneMoments = activeScene ? groupSceneMoments(activeScene.steps, activeScene.exit) : [];
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
@@ -366,7 +374,7 @@ export function Shell() {
               {tab === "scenes" && sceneView === "graph" && (
                 <div className="v2-window v2-graph-window"><div className="v2-window-head"><strong>{t("shell.branchingGraph")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><GraphView /></div>
               )}
-              {tab === "problems" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.problems")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ProblemsPanel /></div>}
+              {tab === "problems" && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
               {tab === "export" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.export")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ExportScreen /></div>}
               {!previewInTab && snapshot && (
                 <ScreenPreview
@@ -379,12 +387,13 @@ export function Shell() {
               )}
             </div>
             <div className="v2-strip" data-testid="v2-strip" aria-label={tab === "scenes" ? t("scene.steps") : undefined}>
-              {tab === "scenes" && activeScene ? (
+              {(tab === "scenes" || tab === "problems") && activeScene ? (
                 <MomentStrip
                   scene={activeScene}
                   project={project}
                   selectedStep={sceneStep}
-                  selectedMoment={selectedMoment}
+                  selectedMoment={tab === "problems" ? undefined : selectedMoment}
+                  warnStep={warnStep}
                   mode={stripMode}
                   onSelectStep={(index) => { setSceneStepIndex(index); setExitSelected(false); }}
                   onSelectMoment={selectMoment}
@@ -430,6 +439,7 @@ export function Shell() {
               {tab === "characters" && <CharactersScreen />}
               {tab === "assets" && <AssetsScreen />}
               {tab === "theme" && <ThemeScreen />}
+              {tab === "problems" && <ProblemsPanel />}
 
             </main>
             <TutorialPanel />
