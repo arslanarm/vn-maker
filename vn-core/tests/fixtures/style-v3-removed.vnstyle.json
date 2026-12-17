@@ -1,0 +1,21 @@
+{
+  "style_version": 1,
+  "id": "old_removed_fields",
+  "name": "Old removed fields",
+  "license": "CC0-1.0",
+  "theme": {
+    "dialogue": { "box": { "color": "#112233" } },
+    "hotspots": {
+      "nav_arrows": {
+        "left": { "hover_style": { "fill": "#ff0000", "opacity": 0.5 } },
+        "right": { "hover_style": { "fill": "#00ff00" } }
+      }
+    },
+    "extras": {
+      "tabs": { "items": [{ "id": "credits", "label_key": "x" }] },
+      "achievements": { "grid": { "align": "right" } }
+    },
+    "help": { "tabs": { "items": [{ "id": "keys", "label_key": "x" }] } },
+    "save_slots": { "grid": { "align": "center", "columns": 3 } }
+  }
+}
