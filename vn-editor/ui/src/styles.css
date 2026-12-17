@@ -1041,3 +1041,29 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-stage { min-height: 0; height: auto; aspect-ratio: 16 / 9; overflow: visible; }
 .v2-shell .v2-stage > :not(.v2-window) { position: absolute; inset: 0; }
 .v2-shell .v2-window { inset: 8px; }
+
+
+/* v2 inspector and all-settings side panels */
+.v2-shell .body:has(.v2-inspector), .v2-shell .body:has(.v2-all-settings) { grid-template-columns: 64px minmax(0, 1fr) var(--v2-panel-all); }
+.v2-inspector, .v2-all-settings { display: flex; flex-direction: column; gap: 6px; padding: 8px; margin-bottom: 8px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); color: var(--v2-ink); }
+.v2-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--v2-line); }
+.v2-panel-head h3 { margin: 0; font-size: 13px; }
+.v2-scope-note { color: #b79cff; font-size: 11px; }
+.v2-setting-row { padding: 4px 0; border-bottom: 1px dashed var(--v2-line); }
+.v2-setting-row.changed .v2-panel-head, .v2-setting-row.changed .v2-label { color: #b79cff; }
+.v2-setting-hint { margin: 2px 0 0; font-size: 11px; color: var(--v2-mute); display: flex; gap: 6px; flex-wrap: wrap; }
+.v2-setting-hint em { color: #b79cff; font-style: normal; }
+.v2-inactive { opacity: 0.55; }
+.v2-inactive-note { margin: 2px 0 0; font-size: 11px; color: var(--v2-mute); }
+.v2-all-search { width: 100%; box-sizing: border-box; }
+.v2-all-list { display: flex; flex-direction: column; gap: 2px; max-height: 55vh; overflow: auto; }
+.v2-all-owner { display: inline-block; margin: 4px 0 0; font-size: 10.5px; color: #b79cff; text-transform: uppercase; letter-spacing: 0.04em; }
+.v2-font-picker { display: grid; gap: 4px; width: 100%; }
+.v2-font-choice { display: grid; gap: 2px; text-align: left; padding: 6px 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); cursor: pointer; }
+.v2-font-choice.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
+.v2-font-sample { display: block; font-size: 16px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-font-check { font-style: normal; font-size: 10.5px; color: var(--v2-mute); }
+
+.v2-shell .v2-strip-with { display: flex; align-items: center; gap: 6px; padding-left: 8px; border-left: 1px solid var(--v2-line); flex: none; }
+.v2-shell .v2-strip-with > span { font-size: 11px; color: var(--v2-mute); white-space: nowrap; }
+.v2-shell .v2-strip-with .v2-strip-card { width: auto; min-height: 34px; display: flex; align-items: center; padding: 4px 8px; }

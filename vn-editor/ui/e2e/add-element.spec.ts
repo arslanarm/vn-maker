@@ -114,21 +114,17 @@ test("Add element palette inserts every supported kind as one undo step and sele
   await insertAndUndo(page, "menu_chrome_decoration", /^menus\.chrome\.decoration\.\d+$/);
 });
 
-test("Add element palette shows unsupported kinds disabled with the notice in en and ru", async ({ page }) => {
+test("Add element palette lists only working items in en and ru", async ({ page }) => {
   await openScreens(page);
+  await expect(page.getByTestId("add-element-palette")).toBeVisible();
+  await expect(page.getByTestId("palette-unsupported")).toHaveCount(0);
   for (const kind of ["custom_element", "new_screen", "nvl", "per_screen_element"]) {
-    const button = page.getByTestId(`palette-unsupported-${kind}`);
-    await expect(button).toBeVisible();
-    await expect(button).toBeDisabled();
-    await expect(button).toContainText("Not supported yet");
+    await expect(page.getByTestId(`palette-unsupported-${kind}`)).toHaveCount(0);
   }
+  await expect(page.getByTestId("add-element-palette")).not.toContainText("Not supported yet");
   await page.getByTestId("language-switch").selectOption("ru");
-  for (const kind of ["custom_element", "new_screen", "nvl", "per_screen_element"]) {
-    const button = page.getByTestId(`palette-unsupported-${kind}`);
-    await expect(button).toBeDisabled();
-    await expect(button).toContainText("Пока не поддерживается");
-  }
   await expect(page.getByTestId("add-element-palette")).toContainText("Добавить элемент");
+  await expect(page.getByTestId("add-element-palette")).not.toContainText("Пока не поддерживается");
 });
 
 test("a new achievement opens straight at its condition and shows the unlocks_immediately warning", async ({ page }) => {

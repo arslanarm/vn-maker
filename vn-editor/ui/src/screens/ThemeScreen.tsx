@@ -11,12 +11,14 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { StagePortal, useThemeScreen } from "../v2/stage";
+import { StagePortal, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
+import { AllSettingsPanel, InspectorPanel } from "../v2/SettingsPanels";
+import { defaultOwnerForScreen } from "../theme/inspector";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
@@ -24,6 +26,7 @@ import { editThemePath, setValueAtPath } from "../theme/themeEdit";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
 import { themeTargetPath } from "../theme/issueFields";
+import { settingFor, shownValue, storedValue } from "../theme/settingsCatalog";
 
 function isImagePath(path: string): boolean {
   return isImageThemePath(path);
@@ -78,15 +81,20 @@ export function ThemeScreen() {
   const recordTutorialStyle = useEditor((state) => state.recordTutorialStyle);
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
+  const screens = snapshot?.screens ?? null;
+  const setScreens = useEditor((state) => state.setScreens);
+  const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
+  const [showAllSettings, setShowAllSettings] = useState(false);
   const [stylePreviewTheme, setStylePreviewTheme] = useState<Theme | null>(null);
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
-  const [gameState, setGameState] = useState<PreviewGameState>("normal");
+  const selectedOwner = visualSelectedId ?? defaultOwnerForScreen(previewScreen);
+  const [gameState, setGameState] = useThemeGameState<PreviewGameState>();
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
@@ -339,6 +347,14 @@ export function ThemeScreen() {
             <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
           <h2>{t("shell.tab.theme")}</h2>
+          <button
+            type="button"
+            className={showAllSettings ? "small active" : "small"}
+            data-testid="open-all-settings"
+            onClick={() => setShowAllSettings((open) => !open)}
+          >
+            {t("visual.allSettings")}
+          </button>
           <h3 style={{ marginTop: 0 }}>{t("theme.title")}</h3>
           <button
             className="small"
@@ -353,6 +369,27 @@ export function ThemeScreen() {
           </button>
         </div>
         <AddElementPalette screen={previewScreen} />
+        {showAllSettings ? (
+          <AllSettingsPanel
+            theme={theme}
+            screens={screens}
+            assets={assets}
+            project={snapshot?.project ?? null}
+            owner={selectedOwner}
+            onTheme={replaceTheme}
+            onScreens={(next) => setScreens(next)}
+          />
+        ) : (
+          <InspectorPanel
+            theme={theme}
+            screens={screens}
+            assets={assets}
+            project={snapshot?.project ?? null}
+            owner={selectedOwner}
+            onTheme={replaceTheme}
+            onScreens={(next) => setScreens(next)}
+          />
+        )}
         <input
           className="theme-search"
           type="search"
@@ -830,6 +867,13 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
   }
 
   if (composite.kind === "colorOpacity") {
+    const opacitySetting = settingFor(composite.paths[1], "theme");
+    const storedOpacity = Number(values[1] ?? 1);
+    const shownOpacity = opacitySetting ? shownValue(opacitySetting.show, storedOpacity) : storedOpacity;
+    const opacityMax = opacitySetting?.show === "percent" || opacitySetting?.show === "see_through" ? 100 : 1;
+    const opacityStep = 0.01;
+    const setOpacity = (shown: number) =>
+      set(1, opacitySetting ? storedValue(opacitySetting.show, shown) : shown);
     return (
       <>
         <div className="theme-field theme-composite" data-theme-path={composite.root}>
@@ -841,19 +885,19 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
               <input
                 type="range"
                 min={0}
-                max={1}
-                step={0.01}
-                value={Number(values[1] ?? 1)}
-                onChange={(event) => set(1, Number(event.target.value))}
+                max={opacityMax}
+                step={opacityStep}
+                value={shownOpacity}
+                onChange={(event) => setOpacity(Number(event.target.value))}
               />
               <input
                 type="number"
                 data-theme-subfield={composite.paths[1]}
                 min={0}
-                max={1}
-                step={0.01}
-                value={Number(values[1] ?? 1)}
-                onChange={(event) => set(1, Number(event.target.value))}
+                max={opacityMax}
+                step={opacityStep}
+                value={shownOpacity}
+                onChange={(event) => setOpacity(Number(event.target.value))}
               />
             </label>
           </div>
@@ -948,9 +992,20 @@ function Field({
   ctx: RenderContext;
 }) {
   const key = path.split(".").pop() ?? "";
-  const set = (next: unknown) => ctx.change(path, next);
-  const numericValue = typeof value === "number" ? value : 0;
-  const range = typeof value === "number" ? sliderRange(path, value) : null;
+  const setting = settingFor(path);
+  const set = (next: unknown) =>
+    ctx.change(path, typeof next === "number" && setting ? storedValue(setting.show, next) : next);
+  const numericValue = typeof value === "number" ? (setting ? shownValue(setting.show, value) : value) : 0;
+  const baseRange = typeof value === "number" ? sliderRange(path, numericValue) : null;
+  const range: [number, number, number] | null = baseRange
+    ? (() => {
+        if (!setting) return baseRange;
+        const a = shownValue(setting.show, baseRange[0]);
+        const b = shownValue(setting.show, baseRange[1]);
+        const step = setting.show === "percent" || setting.show === "see_through" ? 1 : setting.show === "seconds" ? 0.01 : baseRange[2];
+        return [Math.min(a, b), Math.max(a, b), step];
+      })()
+    : null;
 
   let control: React.ReactNode;
   if (typeof value === "boolean") {

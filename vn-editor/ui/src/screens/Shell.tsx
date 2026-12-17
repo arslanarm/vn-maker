@@ -19,7 +19,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex, useSceneStepIndex, useThemeScreen } from "../v2/stage";
+import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
@@ -146,6 +146,7 @@ export function Shell() {
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const [sceneStep] = useSceneStepIndex();
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
+  const [themeGameState, setThemeGameState] = useThemeGameState<PreviewGameState>();
 
   const [fallbackScreen, setFallbackScreen] = useState<PreviewScreenId>("title");
   const [fallbackState, setFallbackState] = useState<PreviewGameState>("normal");
@@ -339,6 +340,22 @@ export function Shell() {
                   <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
                 </button>
               ))}
+              {tab === "theme" && themeScreen === "game" && (
+                <div className="v2-strip-with" data-testid="show-it-with">
+                  <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
+                  {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
+                    <button
+                      key={state}
+                      type="button"
+                      className={themeGameState === state ? "v2-strip-card active" : "v2-strip-card"}
+                      data-testid={`show-with-${state}`}
+                      onClick={() => setThemeGameState(state)}
+                    >
+                      <b>{t(("preview.state." + state) as Parameters<typeof t>[0])}</b>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
 

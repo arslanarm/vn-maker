@@ -8,7 +8,6 @@ import type { PreviewScreenId } from "../screens/preview-intent";
 import {
   QUICK_BUTTON_ACTIONS,
   TITLE_BUTTON_ACTIONS,
-  UNSUPPORTED_PALETTE_KINDS,
   actionsForKind,
   applyPaletteInsertion,
   defaultPaletteAction,
@@ -18,7 +17,6 @@ import {
   paletteKindsForScreen,
   parseScreensFocusTarget,
   type PaletteSupportedKind,
-  type PaletteUnsupportedKind,
 } from "./palette";
 
 const ADD_LABEL_KEYS: Record<PaletteSupportedKind, string> = {
@@ -33,13 +31,6 @@ const ADD_LABEL_KEYS: Record<PaletteSupportedKind, string> = {
   quick_button: "visual.addQuickButton",
   title_decoration: "visual.addDecoration",
   menu_chrome_decoration: "visual.addDecoration",
-};
-
-const UNSUPPORTED_LABEL_KEYS: Record<PaletteUnsupportedKind, string> = {
-  custom_element: "visual.addUnsupported.customElement",
-  new_screen: "visual.addUnsupported.newScreen",
-  nvl: "visual.addUnsupported.nvl",
-  per_screen_element: "visual.addUnsupported.perScreenElement",
 };
 
 function labelFor(kind: PaletteSupportedKind): string {
@@ -229,20 +220,6 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
             </div>
           );
         })}
-      </div>
-      <div className="palette-unsupported" data-testid="palette-unsupported">
-        {UNSUPPORTED_PALETTE_KINDS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className="small"
-            disabled
-            data-testid={`palette-unsupported-${kind}`}
-            title={t("visual.notSupportedYet")}
-          >
-            {t(UNSUPPORTED_LABEL_KEYS[kind] as Parameters<typeof t>[0])} — {t("visual.notSupportedYet")}
-          </button>
-        ))}
       </div>
       {error && (
         <p className="error-text" role="alert" data-testid="palette-error">
