@@ -140,7 +140,8 @@ async function openChoiceOnStage(page: Page) {
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const stage = page.getByTestId("story-stage");
   await expect(page.locator('[data-stage-item="game.choices"]')).toBeAttached({ timeout: 15_000 });
-  const point = await pointOn(stage, 0.5, 0.45);
+  // Between the two answers: a click on an answer's words types it (R6).
+  const point = await pointOn(stage, 0.5, 0.47);
   await page.mouse.move(point.x, point.y);
   await expect(page.getByTestId("stage-hover")).toHaveAttribute("data-stage-id", "game.choices");
   await expect(page.getByTestId("stage-hover")).toHaveText("Choices, every scene");

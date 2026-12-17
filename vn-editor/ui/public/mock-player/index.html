@@ -24,9 +24,14 @@
       #still-stage .still-line.caption { left: 10%; width: 80%; top: 12%; height: auto; background: none; border: 0; text-align: center; font: 600 clamp(18px, 4vw, 48px) Georgia, serif; letter-spacing: 0.06em; }
       #still-stage .rich-tag { color: #8fb7ff; }
       #still-stage .rich-shake, #still-stage .rich-wave { display: inline; }
-      #still-stage .still-speaker { font-weight: 700; margin-right: 10px; }
-      #still-stage .still-choices { position: absolute; left: 20%; right: 20%; top: 45%; display: grid; gap: 8px; }
-      #still-stage .still-choices div { background: #141a28; border: 2px solid #50648c; padding: 8px; text-align: center; }
+      @font-face { font-family: "Mock Golos"; src: url("../fonts/golos/golos-text-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+      @font-face { font-family: "Mock Golos"; src: url("../fonts/golos/golos-text-latin-wght-normal.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+      #still-stage .still-line:not(.caption) { overflow: visible; }
+      /* Same places as the elements this mock reports: name 0.07/0.66, text 0.08/0.75 of the stage. */
+      #still-stage .still-line:not(.caption) .still-speaker { position: absolute; left: 3.26%; top: -8.33%; padding: 2px 10px; background: #1b2740; border: 1px solid #7896d2; font-weight: 700; }
+      #still-stage .still-line:not(.caption) .still-text { position: absolute; left: 4.348%; top: 29.17%; width: 91.3%; font-family: "Mock Golos", sans-serif; font-size: 16px; line-height: 22px; }
+      #still-stage .still-choices { position: absolute; left: 20%; right: 20%; top: 32%; display: grid; gap: 2vh; }
+      #still-stage .still-choices div { box-sizing: border-box; height: 14vh; display: grid; place-items: center; background: #141a28; border: 2px solid #50648c; padding: 0 8px; text-align: center; color: #fff; }
       #still-stage .still-hotspots { position: absolute; inset: 0; pointer-events: none; }
       #still-stage .still-hotspot { position: absolute; pointer-events: auto; border: 2px dashed rgba(130, 190, 255, .8); background: rgba(90, 150, 240, .12); padding: 0; cursor: pointer; color: transparent; }
       #still-stage .still-hotspot:hover, #still-stage .still-hotspot:focus-visible { background: rgba(120, 180, 255, .35); outline: 2px solid #fff; }
@@ -62,9 +67,10 @@
         <div id="still-sprites"></div>
         <div class="still-inserts" id="still-inserts"></div>
         <div id="still-hotspots" class="still-hotspots"></div>
-        <div id="still-choices" class="still-choices"></div>
-        <div class="still-line" id="still-line"></div>
       </div>
+      <!-- Like the player: the camera moves the scene, never the line or the answers. -->
+      <div id="still-choices" class="still-choices"></div>
+      <div class="still-line" id="still-line"></div>
     </div>
     <script>
       const params = new URLSearchParams(location.search);
@@ -446,9 +452,10 @@
           if (caption && state.line.caption_style) line.dataset.captionStyle = state.line.caption_style;
           const text = document.createElement("span");
           text.className = "still-text";
-          if (!caption && state.line.speaker_name) text.appendChild(document.createTextNode("«"));
           renderRuns(text, state.line.runs, state.line.text);
-          if (!caption && state.line.speaker_name) text.appendChild(document.createTextNode("»"));
+          // The editor types over the line: the player hides its own letters.
+          if (window.__mockTextHidden && !caption) text.style.visibility = "hidden";
+          line.dataset.source = state.line.text;
           line.appendChild(text);
           if (caption) applyCaptionStyle(line, state.captionStyle);
         } else {
@@ -890,7 +897,24 @@
             el("game.dialogue.name", r(0.07, 0.66, 0.25, 0.09)),
             el("game.dialogue.text", r(0.08, 0.75, 0.84, 0.12)),
           ];
-          if (state === "choice") {
+          const drawnChoices = Array.from(document.querySelectorAll("#still-choices > div"));
+          if (state === "choice" && drawnChoices.length && shownState) {
+            // The mock draws its buttons under the camera; the player's stay on
+            // the screen, and so must a theme element's rectangle.
+            const clip = (rect) => {
+              const x = Math.max(0, rect.x), y = Math.max(0, rect.y);
+              return r(x, y, Math.max(0.01, Math.min(1, rect.x + rect.w) - x), Math.max(0.01, Math.min(1, rect.y + rect.h) - y));
+            };
+            const rects = drawnChoices.map((node) => clip(screenRect(node)));
+            const left = Math.min(...rects.map((one) => one.x));
+            const top = Math.min(...rects.map((one) => one.y));
+            const right = Math.max(...rects.map((one) => one.x + one.w));
+            const bottom = Math.max(...rects.map((one) => one.y + one.h));
+            items.push(el("game.choices", r(left, top, right - left, bottom - top)));
+            rects.forEach((rect, index) => {
+              items.push(el("game.choice." + index, rect, { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none", scene_id: shownState.scene }));
+            });
+          } else if (state === "choice") {
             items.push(el("game.choices", r(0.2, 0.32, 0.6, 0.3)));
             items.push(el("game.choice.0", r(0.2, 0.32, 0.6, 0.14), { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none" }));
             items.push(el("game.choice.1", r(0.2, 0.48, 0.6, 0.14), { child_of: "game.choices", kind: "choice", source: "theme", move: "none", resize: "none" }));
@@ -900,6 +924,49 @@
           else items.push(el("game.quick.inline", positioned(r(0.1, 0.92, 0.8, 0.07), quickPos, "qb_off")));
           return items;
         }
+        // The line on screen as the player measures it (see `text_response`).
+        const FONT_FILE = "golos-text-cyrillic-wght-normal.woff2";
+        function textMetrics(hide) {
+          const node = document.querySelector("#still-line:not([hidden]):not(.caption) .still-text");
+          const nameNode = document.querySelector("#still-line:not([hidden]):not(.caption) .still-speaker");
+          window.__mockTextHidden = hide;
+          if (node) node.style.visibility = hide ? "hidden" : "";
+          if (!node) return { rect: null, name_rect: null, wrap_width: null, hidden: hide };
+          const stage = document.getElementById("still-stage").getBoundingClientRect();
+          const box = node.getBoundingClientRect();
+          const probe = document.createElement("span");
+          probe.style.cssText = "display:inline-block;width:0;height:0";
+          node.prepend(probe);
+          const baseline = probe.getBoundingClientRect().bottom - box.top;
+          probe.remove();
+          const plain = node.textContent;
+          const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
+          return {
+            rect: screenRect(node),
+            name_rect: nameNode ? screenRect(nameNode) : null,
+            wrap_width: box.width,
+            hidden: hide,
+            source: document.getElementById("still-line").dataset.source || "",
+            font: { family: null, color: "#ffffff", size: 16, line_height: 22, ascent: 15, descent: 4, baseline, name_size: 16, name_line_height: 22 },
+            font_file: FONT_FILE,
+            font_faces: { dialogue: faces, name: faces, ui: faces },
+            lines: [{ start: 0, end: plain.length, width: box.width }],
+            spans: [],
+            _stage: { w: stage.width, h: stage.height },
+          };
+        }
+        window.addEventListener("message", function (event) {
+          const data = event.data || {};
+          if (event.source !== window.parent || data.type !== "vn-preview-font") return;
+          const answer = (extra) => window.parent.postMessage({ type: "vn-preview-font-result", seq: data.seq, ...extra }, "*");
+          // Tests: a font the player cannot send.
+          if (localStorage.getItem("vn-mock-broken-font") === "1" || data.file !== FONT_FILE) return answer({ error: "not a font" });
+          void fetch("../fonts/golos/" + FONT_FILE).then((response) => response.arrayBuffer()).then((bytes) => {
+            const hash = "golos-" + bytes.byteLength;
+            if (data.have === hash) answer({ hash, unchanged: true });
+            else answer({ hash, bytes });
+          });
+        });
         function inside(hit, x, y) {
           const rect = hit.rect;
           return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
@@ -926,6 +993,8 @@
               layout,
               elements: list(),
             }, "*");
+          } else if (data.op === "text") {
+            window.parent.postMessage({ type: "vn-preview-visual-result", seq: data.seq, op: "text", screen, state, revision, text: textMetrics(Boolean(data.hide_text)) }, "*");
           } else if (data.op === "element_at") {
             const x = Number(data.x);
             const y = Number(data.y);

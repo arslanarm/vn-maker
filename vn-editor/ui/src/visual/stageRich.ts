@@ -260,7 +260,7 @@ export function applyStyle(doc: RichDoc, start: number, end: number, patch: Styl
       if (index < start || index >= end) return style;
       const next: Record<string, unknown> = { ...style };
       for (const [key, value] of Object.entries(patch)) {
-        if (value === null || value === undefined || value === false) delete next[key];
+        if (value === null || value === undefined) delete next[key];
         else next[key] = value;
       }
       if (patch.shake) delete next.wave;

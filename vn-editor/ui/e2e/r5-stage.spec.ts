@@ -331,16 +331,24 @@ test("an old player template: the stage is a picture and the panel still edits",
   expect((await shown(page))[0].position).toEqual({ x: 0.7 });
 });
 
-test("a double click or Enter on the line goes to its text in the panel", async ({ page }) => {
-  await openStage(page);
+test("a click on the words types there; Enter on the line too; Esc steps back", async ({ page }) => {
+  const stage = await openStage(page);
   const line = await rect(page.locator('[data-stage-item="game.dialogue.text"]'));
-  const text = page.locator(".v2-panel textarea").first();
-  await page.mouse.dblclick(line.x + line.width * 0.9, line.y + line.height / 2);
+  await page.mouse.click(line.x + 4, line.y + line.height / 2);
   await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.dialogue.text");
-  await expect(text).toBeFocused();
-  await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+  await expect(page.getByRole("textbox", { name: "Type the line" })).toBeFocused();
+  // Esc: typing → the line stays selected → nothing.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-text")).toHaveCount(0);
+  await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.dialogue.text");
   await page.keyboard.press("Enter");
-  await expect(text).toBeFocused();
+  await expect(page.getByTestId("stage-text")).toHaveAttribute("data-ready", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-text")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-selected")).toHaveCount(0);
+  await expect(stage).toBeFocused();
 });
 
 test("character tiles are small squares, two or three in a row", async ({ page }) => {
@@ -360,18 +368,13 @@ test("chosen tabs and places are neutral grey: violet means every scene", async 
   await expect(page.getByTestId("stage-inspector").getByRole("radio", { name: "Centre" })).toHaveCSS("background-color", grey);
 });
 
-test("the unfinished text field is not in a normal build", async ({ page }) => {
+test("the build has no test-only switch for the text field", async () => {
   // Playwright serves the same `npm run build` the desktop app ships.
   const { readdirSync, readFileSync } = await import("node:fs");
   const scripts = readdirSync("dist/assets").filter((name) => name.endsWith(".js"));
-  expect(scripts.length).toBeGreaterThan(0);
   const source = scripts.map((name) => readFileSync(`dist/assets/${name}`, "utf8")).join("");
-  expect(source).toContain("story-stage");
-  expect(source).not.toContain("stage-composing");
-  expect(scripts.filter((name) => name.includes("StageText"))).toEqual([]);
-  const stage = await openStage(page);
-  const line = await rect(page.locator('[data-stage-item^="game.line"], [data-stage-item="game.dialogue.text"]').first());
-  await page.mouse.dblclick(line.x + 20, line.y + line.height / 2);
-  await expect(page.locator("[contenteditable]")).toHaveCount(0);
-  await expect(stage).toBeVisible();
+  expect(source).toContain("stage-text-field");
+  expect(source).not.toContain("STAGE_TEXT_PROBE");
+  expect(scripts.filter((name) => name.includes("Probe"))).toEqual([]);
+  expect(readFileSync("vite.config.ts", "utf8")).not.toContain("__STAGE");
 });

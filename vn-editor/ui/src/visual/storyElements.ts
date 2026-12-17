@@ -19,7 +19,9 @@ export type StoryTarget =
   | { kind: "background" }
   | { kind: "sprite"; character: string }
   | { kind: "insert"; insert: string }
-  | { kind: "text" };
+  | { kind: "text" }
+  /** An answer button of a choice: its words are the story's. */
+  | { kind: "answer"; index: number };
 
 const SPRITE = "game.sprite.";
 const INSERT = "game.scene_insert.";
@@ -28,6 +30,8 @@ const TEXTS = new Set(["game.dialogue.text", "game.dialogue.adv.text"]);
 /** Null for elements of the theme: those belong to every scene. */
 export function storyTarget(hit: Pick<VisualElementHit, "id" | "source">): StoryTarget | null {
   if (TEXTS.has(hit.id)) return { kind: "text" };
+  const answer = /^game\.choice\.(\d+)$/.exec(hit.id);
+  if (answer) return { kind: "answer", index: Number(answer[1]) };
   if (hit.source !== "scene") return null;
   if (hit.id === "game.background") return { kind: "background" };
   if (hit.id.startsWith(SPRITE)) return { kind: "sprite", character: hit.id.slice(SPRITE.length) };

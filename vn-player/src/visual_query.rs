@@ -2080,10 +2080,26 @@ pub fn text_response(
     overlay: Option<&TextOverlay>,
 ) -> serde_json::Value {
     let find = |id: &str| snapshot.elements.iter().find(|element| element.id == id);
-    let text = find("game.dialogue.text").filter(|_| overlay.is_some());
-    let name = find("game.dialogue.name").filter(|_| overlay.is_some());
+    let adv = theme.dialogue.mode == vn_core::theme::DialogueMode::Adv;
+    let text = find(if adv {
+        "game.dialogue.adv.text"
+    } else {
+        "game.dialogue.text"
+    })
+    .filter(|_| overlay.is_some());
+    // ADV writes the name inside the text block: there is no plate to click.
+    let name = find("game.dialogue.name").filter(|_| overlay.is_some() && !adv);
     let layout = &snapshot.layout;
-    let name_style = &theme.dialogue.name.text;
+    let name_style = if adv {
+        &theme.dialogue.adv.name_style
+    } else {
+        &theme.dialogue.name.text
+    };
+    let text_style = if adv {
+        &theme.dialogue.adv.text_style
+    } else {
+        &theme.dialogue.text
+    };
     let mut value = serde_json::json!({
         "rect": text.map(|element| norm_area(element.rect, layout)),
         "name_rect": name.map(|element| norm_area(element.rect, layout)),
@@ -2104,8 +2120,8 @@ pub fn text_response(
     };
     value["source"] = serde_json::json!(overlay.text);
     value["font"] = serde_json::json!({
-        "family": theme.dialogue.text.font,
-        "color": theme.dialogue.text.color,
+        "family": text_style.font,
+        "color": text_style.color,
         "size": overlay.size,
         "line_height": overlay.line_height,
         "ascent": overlay.ascent,
@@ -3518,10 +3534,14 @@ mod tests {
     }
 
     fn stage_snapshot(step: usize, at: Option<(f32, f32)>) -> VisualSnapshot {
+        stage_snapshot_with(&Theme::default(), step, at)
+    }
+
+    fn stage_snapshot_with(theme: &Theme, step: usize, at: Option<(f32, f32)>) -> VisualSnapshot {
         let project = stage_project();
         let view = stage_view_at(&project, step);
         visual_query_with_env(
-            &Theme::default(),
+            theme,
             &project,
             None,
             "game",
@@ -3770,6 +3790,40 @@ mod tests {
         let top = text["rect"]["y"].as_f64().unwrap() * 720.0;
         let baseline = top + text["font"]["baseline"].as_f64().unwrap();
         assert!((baseline - overlay.first_baseline as f64).abs() < 0.01);
+    }
+
+    #[test]
+    fn text_response_measures_an_adv_line_from_its_block() {
+        let mut theme = Theme::default();
+        theme.dialogue.mode = vn_core::theme::DialogueMode::Adv;
+        theme.dialogue.adv.text_style.color = "#abcdef".into();
+        let snap = stage_snapshot_with(&theme, 6, None);
+        let block = snap
+            .elements
+            .iter()
+            .find(|element| element.id == "game.dialogue.adv.text")
+            .expect("an ADV line on the stage")
+            .rect;
+        let overlay = TextOverlay {
+            text: "Hi".into(),
+            first_baseline: block.y + 40.0,
+            size: 30,
+            line_height: 36.0,
+            ascent: 26.0,
+            descent: 7.0,
+            lines: vec![(0, 2, 31.5)],
+            faces: [
+                [Some("assets/f.ttf".into()), None, None, None],
+                [None, None, None, None],
+                [None, None, None, None],
+            ],
+            spans: vec![],
+        };
+        let text = text_response(&theme, &snap, Some(&overlay));
+        assert_eq!(text["font"]["color"], "#abcdef");
+        assert!(text["name_rect"].is_null(), "the ADV name is in the block");
+        assert!((text["font"]["baseline"].as_f64().unwrap() - 40.0).abs() < 0.01);
+        assert!((text["wrap_width"].as_f64().unwrap() - block.w as f64).abs() < 0.01);
     }
 
     #[test]

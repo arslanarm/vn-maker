@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { t } from "../i18n";
@@ -13,7 +13,11 @@ import { visualElementLabel } from "./elementLabel";
 import { clientToNormalized, resolveHit } from "./protocol";
 import { loadVisualElements } from "./registry";
 import { parseStageCapabilities, StageClient, stageMode } from "./stageProtocol";
-import { currentCharacter, importOntoStage, moveCharacter, moveInsert, useStage } from "./stageSession";
+import { homeOnStage, StageAnswers } from "./StageAnswers";
+import { removeAnswer } from "./stageChoices";
+import { removeStep } from "./stageLines";
+import { currentCharacter, importOntoStage, moveCharacter, moveInsert, undoNote, useStage } from "./stageSession";
+import { StageTyping, type LineFallback } from "./StageTyping";
 import { cycleHit, hitsAt, outlineRect, reachOf, storyTarget, type Reach } from "./storyElements";
 import {
   CORNERS,
@@ -33,9 +37,6 @@ import {
   type StageGuide,
 } from "./storyPlacement";
 import type { VisualElementHit, VisualElementInfo, VisualLayout, VisualRect } from "./types";
-
-declare const __STAGE_TEXT_PROBE__: boolean;
-const StageTextProbe = __STAGE_TEXT_PROBE__ ? lazy(() => import("./StageTextProbe")) : null;
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_START_PX = 3;
@@ -103,7 +104,9 @@ export function StoryStage({
   const [importError, setImportError] = useState<string | null>(null);
   const [note, setNote] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [probe, setProbe] = useState(false);
+  const [typing, setTyping] = useState<{ stepId: string; start: { x: number; y: number } | { offset: number }; serial: number } | null>(null);
+  const [answerTyping, setAnswerTyping] = useState<number | null>(null);
+  const sessionNote = useStage((state) => state.note);
   const overlay = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -244,7 +247,7 @@ export function StoryStage({
       hits.filter(
         (hit) =>
           hit.interactive !== false &&
-          !hit.child_of &&
+          (!hit.child_of || storyTarget(hit)?.kind === "answer") &&
           (storyTarget(hit) || (hit.source !== "scene" && resolveHit(hit, registry))),
       ),
     [hits, registry],
@@ -266,6 +269,7 @@ export function StoryStage({
       return cleanAssetName(stateAt?.visual.inserts?.[target.insert]?.asset) || t("stage.insert");
     }
     if (target?.kind === "text") return t("stage.line");
+    if (target?.kind === "answer") return t("stage.answer", { n: target.index + 1 });
     const info = resolveHit(hit, registry)?.element;
     return info ? visualElementLabel(info) : hit.id;
   }, [snapshot?.project, stateAt, registry]);
@@ -293,7 +297,7 @@ export function StoryStage({
   // ---- pointer -------------------------------------------------------------
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button, .visual-drag-root, .stage-text-field")) return;
+    if (event.button !== 0 || (event.target as HTMLElement).closest(`button, .visual-drag-root, ${OWN_CONTROLS}`)) return;
     event.preventDefault();
     overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
@@ -416,7 +420,7 @@ export function StoryStage({
   });
 
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest("button, .stage-text-field")) return;
+    if ((event.target as HTMLElement).closest(`button, ${OWN_CONTROLS}`)) return;
     const point = pointOf(event);
     if (!point) return;
     const stage = size();
@@ -424,19 +428,44 @@ export function StoryStage({
     const same = last !== null && Math.hypot((point.x - last.x) * stage.w, (point.y - last.y) * stage.h) <= SAME_PLACE_PX;
     lastClick.current = point;
     const stack = hitsAt(selectable, point.x, point.y);
-    // The second click of a double click on the line. Not `dblclick`: the first
-    // click can change what lies under the pointer, and then it gets lost.
-    if (event.detail === 2 && stack[0] && storyTarget(stack[0])?.kind === "text") {
-      select(stack[0].id);
-      editLine();
-      return;
-    }
-    select(cycleHit(stack, selectedId, same)?.id ?? null);
+    // While typing, the line's own clicks place the cursor (Esc first to reach
+    // what lies under it).
+    if (typing && stack[0] && storyTarget(stack[0])?.kind === "text") return;
+    const next = cycleHit(stack, selectedId, same);
+    select(next?.id ?? null);
+    // A click on the words puts the cursor there; on an answer, types it.
+    const kind = next && storyTarget(next);
+    if (kind?.kind === "text" && !same) editLine({ x: event.clientX, y: event.clientY });
+    else if (kind?.kind === "answer" && !same) setAnswerTyping(kind.index);
   }
 
-  function editLine() {
-    if (StageTextProbe) setProbe(true);
+  /** The step whose line is on the stage. */
+  function shownLineStep(): string | null {
+    const hit = hits.find((item) => storyTarget(item)?.kind === "text");
+    if (hit?.step_id) return hit.step_id;
+    const all = useEditor.getState().snapshot?.project.scenes[sceneId]?.steps ?? [];
+    for (let index = Math.min(stepIndex, all.length - 1); index >= 0; index -= 1) {
+      if (all[index].type === "line") return all[index].id;
+    }
+    return null;
+  }
+
+  function editLine(start: { x: number; y: number } | { offset: number } = { offset: Number.MAX_SAFE_INTEGER }) {
+    const stepId = shownLineStep();
+    if (mode === "live" && stepId) setTyping({ stepId, start, serial: Date.now() });
     else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+  }
+
+  function lineFallback(reason: LineFallback) {
+    setTyping(null);
+    useStage.setState({ note: { text: t(`stage.fallback.${reason}`) } });
+    useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+  }
+
+  function stopTyping() {
+    setTyping(null);
+    useStage.setState({ textField: null });
+    overlay.current?.focus({ preventScroll: true });
   }
 
   function loadGhost(character: string) {
@@ -478,10 +507,18 @@ export function StoryStage({
       overlay.current?.querySelector<HTMLElement>(`[data-stage-item="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true });
       return;
     }
+    const kind = selected && storyTarget(selected);
+    if ((event.key === "Delete" || event.key === "Backspace") && kind && (kind.kind === "text" || kind.kind === "answer")) {
+      event.preventDefault();
+      removeSelected(kind);
+      return;
+    }
     if (event.key === "Enter" && selected) {
       event.preventDefault();
-      if (storyTarget(selected)?.kind === "text") {
+      if (kind?.kind === "text") {
         editLine();
+      } else if (kind?.kind === "answer") {
+        setAnswerTyping(kind.index);
       } else document.querySelector<HTMLElement>(":is([data-testid=stage-inspector], .stage-theme) :is(input, button:not([data-testid=stage-back]))")?.focus();
       return;
     }
@@ -508,6 +545,24 @@ export function StoryStage({
         void moveInsert(target.insert, { x: insertLimit(moved.x), y: insertLimit(moved.y) }).then(() => refreshRef.current());
       }
     }
+  }
+
+  function removeSelected(kind: { kind: "text" } | { kind: "answer"; index: number }) {
+    const store = useEditor.getState();
+    const project = store.snapshot?.project;
+    if (!project) return;
+    if (kind.kind === "text") {
+      const stepId = shownLineStep();
+      if (!stepId) return;
+      store.mutateProject((current) => removeStep(current, sceneId, stepId));
+      undoNote(t("stage.lineRemoved"));
+    } else {
+      const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined);
+      if (!home) return;
+      store.mutateProject((current) => removeAnswer(current, home, kind.index));
+      undoNote(t("stage.answerRemoved"));
+    }
+    select(null);
   }
 
   function stateInsert(insert: string): { x: number; y: number } | null {
@@ -568,6 +623,30 @@ export function StoryStage({
     ? newCharacterBox(dropAt, shelfDrag.aspect, stageAspect, camera)
     : null;
 
+  // ---- answers -------------------------------------------------------------
+
+  const answerButtons = useMemo(
+    () =>
+      hits.flatMap((hit) => {
+        const target = storyTarget(hit);
+        return target?.kind === "answer" ? [{ index: target.index, rect: hit.rect, hit }] : [];
+      }),
+    [hits],
+  );
+  const answerHome = snapshot ? homeOnStage(snapshot.project, sceneId, stepIndex, answerButtons[0]?.hit) : null;
+  // A new answer is on the stage once the player has drawn it: ask again.
+  useEffect(() => {
+    if (answerTyping === null || answerButtons.some((button) => button.index === answerTyping)) return;
+    const timer = window.setTimeout(() => refreshRef.current(), 150);
+    return () => window.clearTimeout(timer);
+  }, [answerTyping, answerButtons]);
+
+  useEffect(() => {
+    if (!sessionNote) return;
+    const timer = window.setTimeout(() => useStage.setState({ note: null }), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [sessionNote]);
+
   // ---- drawing -------------------------------------------------------------
 
   const draftRect = draft ? (draft.kind === "character" ? shownRect(draft.now) : draft.now) : null;
@@ -575,12 +654,15 @@ export function StoryStage({
     const rect = kind === "selected" && draft?.id === hit.id && draftRect ? draftRect : outlineRect(hit);
     const reach: Reach = reachOf(hit);
     const above = rect.y > 0.05;
+    // A line's name plate sits at its left end: the tag goes to the right one.
+    const end = storyTarget(hit)?.kind === "text";
+    const side = end ? { right: 0 } : { left: rect.x < 0 ? `${(-rect.x / rect.w) * 100}%` : 0 };
     return (
       <div className={`stage-outline ${kind} reach-${reach}`} style={percent(rect)} data-testid={`stage-${kind}`} data-stage-id={hit.id} key={kind}>
         <span
-          className={`stage-tag${above ? "" : " inside"}`}
+          className={`stage-tag${above ? "" : " inside"}${end ? " end" : ""}`}
           // Keep the name in view when the thing reaches past the stage.
-          style={{ left: rect.x < 0 ? `${(-rect.x / rect.w) * 100}%` : 0, ...(above ? {} : { top: `${(Math.max(0, -rect.y) / rect.h) * 100}%` }) }}
+          style={{ ...side, ...(above ? {} : { top: `${(Math.max(0, -rect.y) / rect.h) * 100}%` }) }}
         >
           {labelOf(hit)}
         </span>
@@ -653,9 +735,11 @@ export function StoryStage({
       {hovered && hovered.id !== selected?.id && !draft && outline(hovered, "hover")}
       {selected && outline(selected, "selected")}
       {draft?.kind === "character" && draft.resizing && draftRect && feet && (
-        <div className="stage-feet" style={{ left: `${draftRect.x * 100}%`, width: `${draftRect.w * 100}%`, top: `${Math.min(0.995, feet.y) * 100}%` }} data-testid="stage-feet">
-          <span>{t("stage.guide.feet")}</span>
-        </div>
+        <>
+          <div className="stage-feet" style={{ left: `${draftRect.x * 100}%`, width: `${draftRect.w * 100}%`, top: `${Math.min(0.995, feet.y) * 100}%` }} data-testid="stage-feet" />
+          {/* At the stage's left edge, on the line's height: never over the corners. */}
+          <span className="stage-feet-label" style={{ top: `${Math.min(0.995, feet.y) * 100}%` }} data-testid="stage-feet-label">{t("stage.guide.feet")}</span>
+        </>
       )}
       {place && feet && draft?.kind === "character" && (
         <span className="stage-readout" style={{ left: `${Math.min(0.9, Math.max(0.1, feet.x)) * 100}%`, top: `${Math.min(0.94, feet.y) * 100}%` }} data-testid="stage-readout">
@@ -683,10 +767,45 @@ export function StoryStage({
         : <div className="stage-before" style={percent(dropBox.rect)} data-testid="stage-drop-character" />)}
       {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
       {importError && <p className="stage-old" role="alert">{importError}</p>}
-      {StageTextProbe && probe && useStage.getState().client && (
-        <Suspense fallback={null}>
-          <StageTextProbe client={useStage.getState().client!} onClose={() => setProbe(false)} />
-        </Suspense>
+      {typing && (
+        <StageTyping
+          key={`${typing.stepId}-${typing.serial}`}
+          sceneId={sceneId}
+          stepId={typing.stepId}
+          start={typing.start}
+          frame={{ width: size().w, height: size().h }}
+          box={hits.find((hit) => hit.id === "game.dialogue.box" || hit.id === "game.dialogue.adv.gradient")?.rect ?? null}
+          onClose={stopTyping}
+          onFallback={lineFallback}
+          onNext={(stepId) => setTyping({ stepId, start: { offset: 0 }, serial: Date.now() })}
+        />
+      )}
+      {answerHome && answerButtons.length > 0 && mode === "live" && (
+        <StageAnswers
+          sceneId={sceneId}
+          home={answerHome}
+          buttons={answerButtons}
+          typing={answerTyping}
+          frameHeight={size().h}
+          onType={(index) => {
+            setAnswerTyping(index);
+            if (index === null) overlay.current?.focus({ preventScroll: true });
+            else select(`game.choice.${index}`);
+          }}
+          onFallback={() => {
+            setAnswerTyping(null);
+            useStage.setState({ note: { text: t("stage.fallback.tags") } });
+            useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: `options[${answerTyping ?? 0}].label` });
+          }}
+        />
+      )}
+      {sessionNote && !note && (
+        <p className="stage-note" role="status" data-testid="stage-note">
+          {sessionNote.text}{" "}
+          {sessionNote.action && (
+            <button type="button" onClick={() => { sessionNote.action!.run(); useStage.setState({ note: null }); }}>{sessionNote.action.label}</button>
+          )}
+        </p>
       )}
       {note && (
         <p className="stage-note" role="status" data-testid="stage-note">
@@ -697,6 +816,9 @@ export function StoryStage({
     </div>
   );
 }
+
+/** The editor's own controls on the stage: clicks there are not for the player. */
+const OWN_CONTROLS = ".stage-text-field, .stage-answer-field, .stage-destination, .stage-speaker, .stage-format-place, .stage-menu, .stage-note";
 
 function insertLimit(value: number): number {
   return round(Math.min(1, Math.max(0, value)));
