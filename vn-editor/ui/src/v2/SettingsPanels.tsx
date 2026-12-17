@@ -4,7 +4,7 @@ import type { AssetEntry, Theme } from "../api/types";
 import type { Project } from "../gen/Project";
 import type { Screens } from "../gen/Screens";
 import type { Setting, Text } from "../theme/settingsCatalog";
-import { shownValue } from "../theme/settingsCatalog";
+import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import { defaultAt } from "../theme/defaults";
@@ -464,6 +464,7 @@ export function SettingRow({
   showHint,
   onFocusPath,
   testId,
+  highlighted,
 }: {
   rowSettings: Setting[];
   document: Doc;
@@ -478,6 +479,7 @@ export function SettingRow({
   showHint?: boolean;
   onFocusPath?: (path: string | null, kind: "theme" | "screens") => void;
   testId?: string;
+  highlighted?: boolean;
 }) {
   const first = rowSettings[0];
   const kind = first.file === "screens" ? "screens" : "theme";
@@ -546,7 +548,7 @@ export function SettingRow({
 
   return (
     <div
-      className={`v2-setting-row${changed ? " changed" : ""}`}
+      className={`v2-setting-row${changed ? " changed" : ""}${highlighted ? " issue-focus" : ""}`}
       data-setting-path={rowKey}
       data-testid={testId}
       onPointerDownCapture={() => useEditor.getState().beginHistoryGroup()}
@@ -624,6 +626,7 @@ export function InspectorPanel({
   onTheme,
   onScreens,
   onOpenAllSettings,
+  focusPath,
 }: {
   theme: Theme;
   screens: Screens | null;
@@ -633,6 +636,7 @@ export function InspectorPanel({
   onTheme: (next: Theme) => void;
   onScreens: (next: Screens) => void;
   onOpenAllSettings: () => void;
+  focusPath?: string | null;
 }) {
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
@@ -642,6 +646,40 @@ export function InspectorPanel({
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
+  const focusKey = useMemo(() => {
+    if (!focusPath) return null;
+    const target = settingFor(focusPath);
+    for (const row of rows) {
+      if (
+        target &&
+        (row.key === target.path ||
+          row.key === target.join ||
+          row.settings.some((setting) => setting.path === target.path || (target.join && setting.join === target.join)))
+      ) {
+        return row.key;
+      }
+      if (
+        !target &&
+        row.settings.some((setting) => {
+          const actual = materializePath(setting.path, theme, owner);
+          return actual === focusPath || actual.startsWith(`${focusPath}.`) || focusPath.startsWith(`${actual}.`) || focusPath.startsWith(`${actual}[`);
+        })
+      ) {
+        return row.key;
+      }
+    }
+    return null;
+  }, [focusPath, rows, theme, owner]);
+  useEffect(() => {
+    if (!focusKey) return;
+    const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-inspector [data-setting-path]")).find(
+      (element) => element.dataset.settingPath === focusKey,
+    );
+    if (!node) return;
+    node.scrollIntoView({ block: "center" });
+    const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
+    (control ?? node).focus({ preventScroll: true });
+  }, [focusKey, owner]);
   return (
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
       <header className="v2-panel-head">
@@ -675,6 +713,7 @@ export function InspectorPanel({
                       if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
                     }}
                     onFocusPath={focus}
+                    highlighted={row.key === focusKey}
                   />
                 );
               })}
@@ -703,6 +742,7 @@ export function AllSettingsPanel({
   onClose,
   onResetAll,
   search,
+  focusPath,
 }: {
   theme: Theme;
   screens: Screens | null;
@@ -714,6 +754,7 @@ export function AllSettingsPanel({
   onClose?: () => void;
   onResetAll?: () => void;
   search?: string;
+  focusPath?: string | null;
 }) {
   const ru = getLocale() === "ru";
   const sample = useMemo(() => firstStoryLine(project), [project]);
@@ -739,6 +780,32 @@ export function AllSettingsPanel({
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
+  const focusKey = useMemo(() => {
+    if (!focusPath) return null;
+    const target = settingFor(focusPath);
+    for (const group of grouped) {
+      for (const setting of group.settings) {
+        if (
+          target
+            ? setting.path === target.path || (target.join && setting.join === target.join)
+            : setting.path === focusPath
+        ) {
+          return setting.join ?? setting.path;
+        }
+      }
+    }
+    return null;
+  }, [focusPath, grouped]);
+  useEffect(() => {
+    if (!focusKey) return;
+    const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-all-settings [data-setting-path]")).find(
+      (element) => element.dataset.settingPath === focusKey,
+    );
+    if (!node) return;
+    node.scrollIntoView({ block: "center" });
+    const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
+    (control ?? node).focus({ preventScroll: true });
+  }, [focusKey]);
   let lastPart = "";
   return (
     <section className="v2-all-settings" data-testid="v2-all-settings">
@@ -806,6 +873,7 @@ export function AllSettingsPanel({
                     if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
                   }}
                   onFocusPath={focus}
+                  highlighted={focusKey === (first.join ?? first.path)}
                 />
                 {first.inactive && <p className="v2-inactive-note">{ru ? first.inactive.ru : first.inactive.en}</p>}
               </div>

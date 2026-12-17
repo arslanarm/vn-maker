@@ -132,7 +132,9 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   // Theme issue opens the Theme tab.
   await page.getByRole("button", { name: /Problems/ }).click();
   await page.locator(".issue-row", { hasText: "colour “red” isn’t valid" }).click();
-  await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
+  await expect(page.locator('.v2-inspector [data-setting-path="dialogue.box.color"].issue-focus')).toHaveCount(1);
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
 
   // Runtime issue is listed on its own tab and jumps to its scene.
   await page.getByRole("button", { name: /Problems/ }).click();

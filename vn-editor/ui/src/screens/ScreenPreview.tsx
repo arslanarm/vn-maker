@@ -27,6 +27,8 @@ export function ScreenPreview({
   onScreen,
   onGameState,
   hidePickers = false,
+  hideScreenPicker = false,
+  revealOnClick = false,
 }: {
   theme: Theme;
   screen: PreviewScreenId;
@@ -34,6 +36,8 @@ export function ScreenPreview({
   onScreen: (screen: PreviewScreenId) => void;
   onGameState: (state: PreviewGameState) => void;
   hidePickers?: boolean;
+  hideScreenPicker?: boolean;
+  revealOnClick?: boolean;
 }) {
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
@@ -144,13 +148,15 @@ export function ScreenPreview({
   const height = size === "1280x720" ? 720 : 1080;
   return (
     <section className="panel theme-preview" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {!hidePickers && (
+      {!hidePickers && (!hideScreenPicker || screen === "game") && (
         <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-          <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
-            {PREVIEW_SCREENS.map((id) => (
-              <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>
-            ))}
-          </select>
+          {!hideScreenPicker && (
+            <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
+              {PREVIEW_SCREENS.map((id) => (
+                <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>
+              ))}
+            </select>
+          )}
           {screen === "game" && (
             <select aria-label={t("preview.state")} value={gameState} onChange={(e) => onGameState(e.target.value as PreviewGameState)}>
               {(SUPPORTED_GAME_STATES.length ? SUPPORTED_GAME_STATES : PREVIEW_GAME_STATES).map((id) => (
@@ -190,7 +196,7 @@ export function ScreenPreview({
           frameVersion={`${screen}:${gameState}:${url}`}
           screen={screen}
           state={screen === "game" ? gameState : screen}
-          suppressReveal
+          suppressReveal={!revealOnClick}
           suppressPopover
         />
       </div>
