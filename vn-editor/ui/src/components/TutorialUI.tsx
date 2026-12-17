@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { useEditor } from "../store";
-import { completedSteps, sameProgress } from "./detection";
-import { isTutorialProjectPath, TUTORIAL_STEP_IDS, type TutorialStepId } from "./types";
+import { completedSteps, sameProgress } from "../tutorial/detection";
+import { isTutorialProjectPath, TUTORIAL_STEP_IDS, type TutorialStepId } from "../tutorial/types";
 
 export function TutorialController() {
   const { locale } = useI18n();

@@ -36,8 +36,11 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await expect(page.getByRole("heading", { name: "Сцены" })).toBeVisible();
 
   const rail = page.locator(".rail");
-  for (const tab of ["Проект", "Персонажи", "Ресурсы", "Экраны", "Проблемы", "Экспорт"]) {
+  for (const tab of ["Проект", "Персонажи", "Ресурсы", "Экраны"]) {
     await expect(rail.getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
+  }
+  for (const tab of ["Проблемы", "Экспорт"]) {
+    await expect(page.locator("header").getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
   }
 
   await rail.getByRole("button", { name: "Проект" }).click();
@@ -61,12 +64,12 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await expect(page.getByRole("button", { name: "Дизайн", exact: true })).toBeVisible();
   await expectNoEnglishUi(page);
 
-  await rail.getByRole("button", { name: "Проблемы" }).click();
+  await page.locator("header").getByRole("button", { name: /^Проблемы/ }).click();
   await expect(page.getByRole("heading", { name: "Проблемы", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Все/ })).toBeVisible();
   await expectNoEnglishUi(page);
 
-  await rail.getByRole("button", { name: "Экспорт" }).click();
+  await page.locator("header").getByRole("button", { name: "Экспорт", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Экспорт", exact: true })).toBeVisible();
   await expect(page.getByText("Папка экспорта")).toBeVisible();
   await expectNoEnglishUi(page);
@@ -86,7 +89,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await page.getByRole("button", { name: "Редактор сцен" }).click();
 
   await page.getByRole("button", { name: "+ Сцена" }).click();
-  await rail.getByRole("button", { name: "Проблемы" }).click();
+  await page.locator("header").getByRole("button", { name: /^Проблемы/ }).click();
   await expect(page.getByText(/нельзя достичь из стартовой/)).toBeVisible();
   await expect(page.locator(".issue-row").first()).toContainText("Сцену «");
   const severity = page.locator(".issue-row .badge").first();
