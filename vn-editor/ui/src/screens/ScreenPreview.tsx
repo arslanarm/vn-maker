@@ -93,6 +93,36 @@ export function ScreenPreview({
     return () => window.removeEventListener("message", onMessage);
   }, [screen]);
 
+  // Browser mock player is static HTML; tint its title screen with the active
+  // theme colours so style try-on and theme edits remain visible on the stage.
+  useEffect(() => {
+    if (!mock || !ready) return;
+    const doc = frameRef.current?.contentDocument;
+    if (!doc) return;
+    const styleId = "vn-mock-theme-preview";
+    const existing = doc.getElementById(styleId);
+    if (existing) existing.remove();
+    if (screen !== "title" && screen !== "splash") return;
+    const title = (theme as Record<string, any>)?.title ?? {};
+    const hasBgImage = typeof title.background === "string" && title.background.length > 0;
+    if (hasBgImage) return;
+    const bg = typeof title.background_color === "string" ? title.background_color : "";
+    if (!bg) return;
+    const titleColor = title.title_text?.color ?? "#f6e7cf";
+    const subColor = title.subtitle_text?.color ?? titleColor;
+    const btnBg = title.button?.normal?.color ?? "#3a2618";
+    const btnFg = title.button?.normal?.text?.color ?? titleColor;
+    const btnBorder = title.button?.normal?.border?.color ?? btnBg;
+    const style = doc.createElement("style");
+    style.id = styleId;
+    style.textContent = `#still-stage { background: ${bg} !important; }
+      #still-stage > div { color: ${titleColor} !important; }
+      #still-stage h1 { color: ${titleColor} !important; }
+      #still-stage p { color: ${subColor} !important; }
+      #still-stage > div > div > div { background: ${btnBg} !important; color: ${btnFg} !important; border-color: ${btnBorder} !important; }`;
+    doc.head.appendChild(style);
+  }, [mock, ready, screen, theme, url]);
+
   const width = size === "1280x720" ? 1280 : 1920;
   const height = size === "1280x720" ? 720 : 1080;
   return (
