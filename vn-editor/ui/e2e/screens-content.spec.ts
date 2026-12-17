@@ -107,11 +107,12 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   const issue = page.locator(".issue-row", { hasText: "used by Screens is missing" });
   await expect(issue).toBeVisible();
   await issue.click();
-  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  const focused = page.locator('[data-screens-field="jukebox.tracks[2]"]');
-  await expect(focused).toHaveClass(/focused/);
-  await expect(focused).toContainText("missing_e2e.ogg");
-  await expect(focused.locator(".screens-issue")).toContainText("used by Screens is missing");
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toBeVisible();
+  const assetRow = inspector.locator('[data-setting-path="jukebox.tracks[].asset"].issue-focus');
+  await expect(assetRow).toHaveCount(1);
+  await expect(assetRow).toContainText("missing_e2e.ogg");
+  await expect(page.locator(".screens-content")).toHaveCount(0);
 });
 
 test("deleting a referenced achievement clears the jukebox requires_achievement", async ({ page }) => {

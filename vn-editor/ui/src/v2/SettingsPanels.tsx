@@ -455,6 +455,11 @@ function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
   return part ? (ru ? part.ru : part.en) : (ru ? "Ещё" : "More");
 }
 
+function openScreensContentField(field: string) {
+  useEditor.setState({ requestedScreensField: field, requestedThemeField: null });
+  window.dispatchEvent(new CustomEvent("vn-open-screens-content", { detail: { field } }));
+}
+
 function borderDefaults(_join: string) {
   return { color: "#000000", width: 0 };
 }
@@ -474,6 +479,7 @@ export function SettingRow({
   onFocusPath,
   testId,
   highlighted,
+  pathHint,
 }: {
   rowSettings: Setting[];
   document: Doc;
@@ -489,15 +495,16 @@ export function SettingRow({
   onFocusPath?: (path: string | null, kind: "theme" | "screens") => void;
   testId?: string;
   highlighted?: boolean;
+  pathHint?: string | null;
 }) {
   const first = rowSettings[0];
   const kind = first.file === "screens" ? "screens" : "theme";
   const joined = rowSettings.length > 1 ? first.join : undefined;
-  const joinedPath = joined ? materializePath(joined, document, owner) : null;
+  const joinedPath = joined ? materializePath(joined, document, owner, pathHint) : null;
   const joinedValue = joinedPath ? getValueAtPath(document, joinedPath) : undefined;
   const rowKey = joined ?? first.path;
-  const changed = rowSettings.some((setting) => settingChanged(document, setting, owner));
-  const focusPath = joinedPath ?? materializePath(first.path, document, owner);
+  const changed = rowSettings.some((setting) => settingChanged(document, setting, owner, pathHint));
+  const rowFocusPath = joinedPath ?? materializePath(first.path, document, owner, pathHint);
   const hint = {
     title: rowLabel(rowSettings, ru),
     text: rowHint(rowSettings, ru),
@@ -534,6 +541,7 @@ export function SettingRow({
                   merged,
                   isScreens,
                   owner,
+                  pathHint,
                 ),
               );
             }}
@@ -551,7 +559,7 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner))}
+          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint))}
         />
       );
     }
@@ -568,12 +576,25 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner))}
+          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint))}
         />
       );
     }
     return rowSettings.map((setting) => {
-      const actualPath = materializePath(setting.path, document, owner);
+      const actualPath = materializePath(setting.path, document, owner, pathHint);
+      if (setting.control === "condition") {
+        return (
+          <button
+            key={setting.path}
+            type="button"
+            className="small"
+            data-testid="open-condition-editor"
+            onClick={() => openScreensContentField(actualPath)}
+          >
+            {ru ? "Настроить условие…" : "Set condition…"}
+          </button>
+        );
+      }
       const current = getValueAtPath(document, actualPath);
       const value = current === undefined ? defaultAt(actualPath) : current;
       const resolvedShown = typeof value === "number" ? shownValue(setting.show, value) : value;
@@ -586,7 +607,7 @@ export function SettingRow({
           ru={ru}
           sample={sample}
           theme={theme}
-          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner))}
+          onChange={(next) => onChange(updateSettingDocument(document, setting, next, isScreens, owner, pathHint))}
         />
       );
     });
@@ -600,8 +621,8 @@ export function SettingRow({
       onPointerDownCapture={() => useEditor.getState().beginHistoryGroup()}
       onPointerUpCapture={() => useEditor.getState().endHistoryGroup()}
       onPointerCancelCapture={() => useEditor.getState().endHistoryGroup()}
-      onPointerEnter={() => onFocusPath?.(focusPath, kind)}
-      onFocus={() => onFocusPath?.(focusPath, kind)}
+      onPointerEnter={() => onFocusPath?.(rowFocusPath, kind)}
+      onFocus={() => onFocusPath?.(rowFocusPath, kind)}
       onPointerLeave={() => onFocusPath?.(null, kind)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) useEditor.getState().endHistoryGroup();
@@ -611,7 +632,7 @@ export function SettingRow({
         label={rowLabel(rowSettings, ru)}
         changed={changed}
         scope="all"
-        onReset={() => onReset(joined && joinedPath ? [joinedPath] : rowSettings.map((setting) => materializePath(setting.path, document, owner)))}
+        onReset={() => onReset(joined && joinedPath ? [joinedPath] : rowSettings.map((setting) => materializePath(setting.path, document, owner, pathHint)))}
         resetLabel={ru ? "Сбросить" : "Reset"}
         hint={hint}
       >
@@ -744,7 +765,17 @@ export function InspectorPanel({
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
-  const focusKey = useMemo(() => inspectorFocusKey(owner, focusPath ?? null, theme), [focusPath, theme, owner]);
+  const screensOwner = rows.some((row) => row.settings[0]?.file === "screens");
+  const focusKey = useMemo(
+    () =>
+      inspectorFocusKey(
+        owner,
+        focusPath ?? null,
+        screensOwner ? currentScreens : theme,
+        screensOwner ? "screens" : "theme",
+      ),
+    [focusPath, theme, owner, screensOwner, currentScreens],
+  );
   useEffect(() => {
     if (!focusKey) return;
     const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-inspector [data-setting-path]")).find(
@@ -781,6 +812,7 @@ export function InspectorPanel({
                     ru={ru}
                     sample={sample}
                     owner={owner}
+                    pathHint={focusPath ?? null}
                     onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
                     onReset={(paths) => {
                       const next = resetPaths({ paths, setting: row.settings[0], document: isScreens ? currentScreens : theme, isScreens, owner });
@@ -859,9 +891,9 @@ export function AllSettingsPanel({
   };
   const focusKey = useMemo(() => {
     if (!focusPath) return null;
-    const target = settingFor(focusPath);
     for (const group of grouped) {
       for (const setting of group.settings) {
+        const target = settingFor(focusPath, setting.file);
         if (
           target
             ? setting.path === target.path || (target.join && setting.join === target.join)
@@ -882,7 +914,10 @@ export function AllSettingsPanel({
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
     focusFirstControl(node);
   }, [focusKey, owner]);
-  const targetSetting = focusPath && !query.trim() ? settingFor(focusPath) : undefined;
+  const targetSetting =
+    focusPath && !query.trim()
+      ? settingFor(focusPath) ?? settingFor(focusPath, "screens")
+      : undefined;
   const focusOutsideOwner = Boolean(
     targetSetting &&
       !query.trim() &&
@@ -928,6 +963,10 @@ export function AllSettingsPanel({
           const first = group.settings[0];
           const isScreens = first.file === "screens";
           const concreteOwner = ownerPatternMatches(first.owner, owner) ? owner : undefined;
+          const selectedScreensOwner = /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\./.test(owner)
+            ? owner
+            : undefined;
+          const materialOwner = concreteOwner ?? (isScreens ? selectedScreensOwner : undefined);
           const showPart = !query.trim() && group.part && group.part !== lastPart;
           if (showPart) lastPart = group.part;
           return (
@@ -947,11 +986,12 @@ export function AllSettingsPanel({
                   assets={assets}
                   ru={ru}
                   sample={sample}
-                  owner={concreteOwner}
+                  owner={materialOwner}
+                  pathHint={focusPath ?? null}
                   showHint
                   onChange={(next) => (isScreens ? onScreens(next as Screens) : onTheme(next as Theme))}
                   onReset={(paths) => {
-                    const next = resetPaths({ paths, setting: first, document: isScreens ? currentScreens : theme, isScreens, owner: concreteOwner });
+                    const next = resetPaths({ paths, setting: first, document: isScreens ? currentScreens : theme, isScreens, owner: materialOwner });
                     if (isScreens) onScreens(next as Screens); else onTheme(next as Theme);
                   }}
                   onFocusPath={focus}
