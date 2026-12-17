@@ -1126,3 +1126,9 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-new-moment { width: 100px; height: 58px; }
   .v2-shell .v2-moment-plus { right: -14px; top: 19px; }
 }
+.v2-shell .v2-strip { padding-bottom: 4px; }
+.v2-shell .v2-moment-card { height: 96px; min-height: 0; overflow: hidden; }
+.v2-shell .v2-moment-pic { height: 34px; flex: none; }
+.v2-shell .v2-moment-tx { -webkit-line-clamp: 1; white-space: nowrap; display: block; text-overflow: ellipsis; }
+.v2-shell .v2-moment-chips { flex-wrap: nowrap; overflow: hidden; height: 16px; flex: none; }
+.v2-shell .v2-music-lane span { height: 16px; line-height: 16px; }

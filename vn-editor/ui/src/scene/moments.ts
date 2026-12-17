@@ -81,10 +81,10 @@ export function characterName(project: { characters?: Record<string, { display_n
 export function momentChips(moment: Moment, steps: Step[], translate: (key: any, vars?: Record<string, string | number>) => string, project?: { characters?: Record<string, { display_name?: string }> }): MomentChip[] {
   const chips: MomentChip[] = [];
   for (const step of steps.slice(moment.start, moment.end + 1)) {
-    if (step.type === "background") chips.push({ kind: "background", label: translate("step.background") });
+    if (step.type === "background") chips.push({ kind: "background", label: "" });
     else if (step.type === "show") chips.push({ kind: "show", label: `+ ${characterName(project ?? {}, step.character)}` });
     else if (step.type === "hide") chips.push({ kind: "hide", label: `− ${characterName(project ?? {}, step.character)}` });
-    else if (step.type === "music") chips.push({ kind: "music", label: cleanAssetName(step.asset) || translate("step.music") });
+    else if (step.type === "music") chips.push({ kind: "music", label: "" });
     else if (step.type === "sound") chips.push({ kind: "sound", label: cleanAssetName(step.asset) || translate("step.sound") });
     else if (step.type === "choice") chips.push({ kind: "choice", label: translate("step.choice") });
     else if (step.type === "jump") chips.push({ kind: "jump", label: translate("step.jump") });

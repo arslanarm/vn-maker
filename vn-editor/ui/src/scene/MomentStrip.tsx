@@ -145,7 +145,7 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
                       </span>
                       <span className="v2-moment-tx">{speaker ? <><b>{speaker}</b> {lineText}</> : lineText}</span>
                       <span className="v2-moment-chips">
-                        {chips.map((chip, ci) => <i key={`${chip.kind}-${ci}`} data-kind={chip.kind} className={`v2-chip v2-chip-${chip.kind}`}>{CHIP_ICON[chip.kind] && <img src={`/icons/v2/${CHIP_ICON[chip.kind]}.svg`} alt="" width="11" height="11" />}{chip.label}</i>)}
+                        {chips.map((chip, ci) => <i key={`${chip.kind}-${ci}`} data-kind={chip.kind} className={`v2-chip v2-chip-${chip.kind}`} title={chip.label || (chip.kind === "background" ? t("step.background") : chip.kind === "music" ? t("step.music") : "")} aria-label={chip.label || (chip.kind === "background" ? t("step.background") : chip.kind === "music" ? t("step.music") : undefined)}>{CHIP_ICON[chip.kind] && <img src={`/icons/v2/${CHIP_ICON[chip.kind]}.svg`} alt="" width="11" height="11" />}{chip.label}</i>)}
                       </span>
                     </button>
                     {index < moments.length - 1 && (
