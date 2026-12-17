@@ -1065,9 +1065,24 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-music-lane span { height: 18px; border-radius: 3px; background: #34343a; color: var(--v2-mute); font-size: 11px; line-height: 18px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-shell .v2-next { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; flex: 1 1 100%; font-size: 11.5px; color: var(--v2-mute); }
 .v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; }
-.v2-shell .v2-add-menu { position: fixed; z-index: 120; width: 560px; max-width: calc(100vw - 16px); background: #262629; border: 1px solid #4a4a4f; border-radius: 8px; box-shadow: 0 10px 34px #000b; padding: 8px; color: var(--v2-ink); font: 12px var(--v2-font); }
-.v2-shell .v2-add-menu-title { font-size: 11.5px; color: var(--v2-mute); padding: 2px 8px 6px; }
-.v2-shell .v2-add-menu-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 6px; }
-.v2-shell .v2-add-menu-group { font-size: 11.5px; color: var(--v2-mute); padding: 6px 8px 3px; }
-.v2-shell .v2-add-menu button { display: flex; width: 100%; align-items: center; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--v2-ink); font: 12px var(--v2-font); text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.v2-shell .v2-add-menu button:hover { background: var(--v2-raise2); }
+.v2-add-menu { position: fixed; z-index: 120; width: 560px; max-width: calc(100vw - 16px); background: #262629; border: 1px solid #4a4a4f; border-radius: 8px; box-shadow: 0 10px 34px #000b; padding: 8px; color: var(--v2-ink); font: 12px var(--v2-font); }
+.v2-add-menu-title { font-size: 11.5px; color: var(--v2-mute); padding: 2px 8px 6px; }
+.v2-add-menu-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 6px; }
+.v2-add-menu-group { font-size: 11.5px; color: var(--v2-mute); padding: 6px 8px 3px; }
+.v2-add-menu button { display: flex; width: 100%; align-items: center; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--v2-ink); font: 12px var(--v2-font); text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-add-menu button:hover { background: var(--v2-raise2); }
+/* R4 strip sizing */
+.v2-shell .v2-strip { position: relative; padding-top: 38px; padding-bottom: 6px; gap: 6px; align-items: flex-start; }
+.v2-shell .v2-strip > .v2-strip-tools, .v2-shell .v2-moments-wrap .v2-strip-tools { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 6; }
+.v2-shell .v2-moments-wrap { position: static; }
+.v2-shell .v2-moment-card { width: 126px; min-height: 88px; }
+.v2-shell .v2-moment-pic { height: 44px; }
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-stage { max-width: calc((100vh - 192px) * 16 / 9); }
+  .v2-shell .v2-strip { padding-top: 34px; padding-bottom: 4px; }
+  .v2-shell .v2-moments { flex-wrap: nowrap; overflow-x: auto; align-items: center; }
+  .v2-shell .v2-moment-card { width: 116px; min-height: 0; height: 58px; padding: 3px; }
+  .v2-shell .v2-moment-tx, .v2-shell .v2-moment-chips, .v2-shell .v2-music-lane { display: none; }
+  .v2-shell .v2-moment-pic { height: 100%; }
+  .v2-shell .v2-next { flex: none; flex-wrap: nowrap; font-size: 11px; }
+}
