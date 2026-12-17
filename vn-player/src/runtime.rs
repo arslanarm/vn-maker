@@ -9283,18 +9283,19 @@ pub(crate) fn caption_frame_rect(
 }
 
 /// Maximum outline copies per glyph, so the count stays bounded on huge
-/// windows. Within this budget the ring step is 1.5 px for a smooth outline.
-const MAX_OUTLINE_OFFSETS: usize = 2000;
+/// windows. Within this budget the ring step is 1 px for a smooth, pinhole-free
+/// outline.
+const MAX_OUTLINE_OFFSETS: usize = 5000;
 
 /// Offsets that cover a disk of radius `width` for a text outline: concentric
-/// rings spaced 1.5 px apart with points at most 1.5 px apart along each ring,
-/// plus the centre. The copied caption is cached in a render target, so this
-/// dense sampling is paid only when the caption changes, not every frame.
+/// rings spaced 1 px apart with points at most 1 px apart along each ring,
+/// plus the centre. The copied caption is cached in render targets, so this
+/// dense sampling is paid only when a new glyph appears, not every frame.
 fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
     if !(width > 0.0) {
         return Vec::new();
     }
-    const STEP: f32 = 1.5;
+    const STEP: f32 = 1.0;
     let mut ring_step = STEP;
     loop {
         let mut offsets = Vec::new();
@@ -9313,6 +9314,40 @@ fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
         }
         ring_step *= 1.12;
     }
+}
+
+/// Faux-italic outline ring: keep the outer boundary dense (smooth silhouette)
+/// and sample the interior more coarsely, where shifted glyph copies overlap.
+fn italic_outline_offsets(width: f32) -> Vec<(f32, f32)> {
+    if !(width > 0.0) {
+        return Vec::new();
+    }
+    const OUTER_STEP: f32 = 1.0;
+    let mut offsets = Vec::new();
+    let outer_count = ((std::f32::consts::TAU * width) / OUTER_STEP)
+        .ceil()
+        .max(1.0) as usize;
+    for index in 0..outer_count {
+        let angle = index as f32 * std::f32::consts::TAU / outer_count as f32;
+        offsets.push((angle.cos() * width, angle.sin() * width));
+    }
+    let inner_step = 2.0;
+    let mut ring = width - inner_step;
+    while ring > 0.0 {
+        let count = ((std::f32::consts::TAU * ring) / inner_step)
+            .ceil()
+            .max(1.0) as usize;
+        for index in 0..count {
+            let angle = index as f32 * std::f32::consts::TAU / count as f32;
+            offsets.push((angle.cos() * ring, angle.sin() * ring));
+        }
+        ring -= inner_step;
+    }
+    offsets.push((0.0, 0.0));
+    if offsets.len() > MAX_OUTLINE_OFFSETS {
+        return outline_offsets(width, 0.0);
+    }
+    offsets
 }
 
 struct CaptionGlyphDraw<'a> {
@@ -9400,6 +9435,9 @@ fn draw_caption_shadow(
     let dx = layout.w(shadow.offset_x);
     let dy = layout.h(shadow.offset_y);
     let blur = layout.w(shadow.blur).max(0.0);
+    if glyph.faux_italic {
+        crate::premult::begin_premult();
+    }
     if blur <= 0.5 {
         draw_rich_glyph(
             text,
@@ -9414,6 +9452,9 @@ fn draw_caption_shadow(
             None,
             1,
         );
+        if glyph.faux_italic {
+            crate::premult::end_premult();
+        }
         return;
     }
     // A few translucent copies around the offset approximate a soft text
@@ -9440,6 +9481,9 @@ fn draw_caption_shadow(
             1,
         );
     }
+    if glyph.faux_italic {
+        crate::premult::end_premult();
+    }
 }
 
 fn draw_caption_outline(
@@ -9457,6 +9501,25 @@ fn draw_caption_outline(
     let stroke = glyph.size * 0.06;
     let mut buf = [0u8; 4];
     let text: &str = glyph.ch.encode_utf8(&mut buf);
+    if glyph.faux_italic {
+        let offsets = italic_outline_offsets(width);
+        let font_key = format!("{:p}", glyph.font);
+        let scaled: Vec<(f32, f32)> = offsets.iter().map(|(ox, oy)| (*ox, *oy * ratio)).collect();
+        if crate::italic::draw_italic_offsets(
+            text,
+            glyph.font,
+            &font_key,
+            glyph.size,
+            color,
+            glyph.x,
+            glyph.y,
+            1,
+            glyph.faux_bold,
+            &scaled,
+        ) {
+            return;
+        }
+    }
     for (ox, oy) in outline_offsets(width, stroke) {
         draw_rich_glyph(
             text,
@@ -9478,7 +9541,9 @@ struct CaptionCache {
     key: u64,
     w: u32,
     h: u32,
-    rt: RenderTarget,
+    shadow: Option<RenderTarget>,
+    outline: Option<RenderTarget>,
+    drawn: usize,
 }
 
 thread_local! {
@@ -9490,29 +9555,40 @@ thread_local! {
 fn clear_caption_cache() {
     CAPTION_CACHE.with(|cell| {
         if let Some(old) = cell.borrow_mut().take() {
-            CAPTION_RETIRED.with(|retired| retired.borrow_mut().retire(old.rt));
+            CAPTION_RETIRED.with(|retired| {
+                let mut retired = retired.borrow_mut();
+                if let Some(rt) = old.shadow {
+                    retired.retire(rt);
+                }
+                if let Some(rt) = old.outline {
+                    retired.retire(rt);
+                }
+            });
         }
     });
 }
 
+/// Key for the caption effect cache. Deliberately excludes the reveal count:
+/// typing only appends the new glyph's shadow/outline to the cached targets.
 fn caption_cache_key(
     dialogue: &Dialogue,
     style: &vn_core::theme::CaptionStyle,
     layout: &UiLayout,
     sw: f32,
     sh: f32,
+    dpi: f32,
 ) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     dialogue.raw.hash(&mut hasher);
     dialogue.page.hash(&mut hasher);
-    dialogue.typing.revealed.to_bits().hash(&mut hasher);
     dialogue.text_size.hash(&mut hasher);
     serde_json::to_string(style)
         .unwrap_or_default()
         .hash(&mut hasher);
     sw.to_bits().hash(&mut hasher);
     sh.to_bits().hash(&mut hasher);
+    dpi.to_bits().hash(&mut hasher);
     layout.area.x.to_bits().hash(&mut hasher);
     layout.area.y.to_bits().hash(&mut hasher);
     layout.area.w.to_bits().hash(&mut hasher);
@@ -9523,24 +9599,40 @@ fn caption_cache_key(
     hasher.finish()
 }
 
-fn draw_caption_styled_glyphs(
+fn draw_caption_shadow_glyphs(
+    glyphs: &[CaptionGlyphDraw],
+    shadow: &vn_core::theme::TextShadow,
+    layout: &UiLayout,
+) {
+    for glyph in glyphs {
+        draw_caption_shadow(glyph, shadow, layout);
+    }
+}
+
+fn draw_caption_outline_glyphs(
+    glyphs: &[CaptionGlyphDraw],
+    outline: &vn_core::theme::TextOutline,
+    layout: &UiLayout,
+) {
+    for glyph in glyphs {
+        draw_caption_outline(glyph, outline, layout);
+    }
+}
+
+fn draw_caption_fill_glyphs(
     glyphs: &[CaptionGlyphDraw],
     style: &vn_core::theme::CaptionStyle,
     layout: &UiLayout,
 ) {
-    if let Some(shadow) = &style.shadow {
-        for glyph in glyphs {
-            draw_caption_shadow(glyph, shadow, layout);
-        }
-    }
-    if let Some(outline) = &style.outline {
-        for glyph in glyphs {
-            draw_caption_outline(glyph, outline, layout);
-        }
-    }
+    // Fill is cheap (one draw per glyph) and is drawn straight to the screen on
+    // top of the cached shadow/outline textures.
+    let _ = (style, layout);
     for glyph in glyphs {
         let mut buf = [0u8; 4];
         let text: &str = glyph.ch.encode_utf8(&mut buf);
+        if glyph.faux_italic {
+            crate::premult::begin_premult();
+        }
         draw_rich_glyph(
             text,
             glyph.font,
@@ -9554,6 +9646,9 @@ fn draw_caption_styled_glyphs(
             None,
             1,
         );
+        if glyph.faux_italic {
+            crate::premult::end_premult();
+        }
         let advance = measure_text(text, Some(glyph.font), glyph.size as u16, 1.0).width;
         if glyph.underline {
             draw_rectangle(
@@ -9576,10 +9671,38 @@ fn draw_caption_styled_glyphs(
     }
 }
 
-/// Draw the styled caption once into a cached render target and composite it
-/// with one textured quad on later frames. Returns false when the caller should
-/// draw directly (target-size gate or nested faux-italic render target).
-fn draw_caption_cached(
+fn with_caption_target(rt: &RenderTarget, sw: f32, sh: f32, clear: bool, draw: impl FnOnce()) {
+    push_camera_state();
+    let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+    camera.render_target = Some(rt.clone());
+    set_camera(&camera);
+    if clear {
+        clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+    }
+    draw();
+    pop_camera_state();
+}
+
+fn draw_caption_target(rt: &RenderTarget, sw: f32, sh: f32) {
+    // RenderTarget from Camera2D is vertically flipped: sample v inverted.
+    let mesh = Mesh {
+        vertices: vec![
+            Vertex::new(0.0, 0.0, 0.0, 0.0, 1.0, WHITE),
+            Vertex::new(sw, 0.0, 0.0, 1.0, 1.0, WHITE),
+            Vertex::new(sw, sh, 0.0, 1.0, 0.0, WHITE),
+            Vertex::new(0.0, sh, 0.0, 0.0, 0.0, WHITE),
+        ],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        texture: Some(rt.texture.clone()),
+    };
+    crate::premult::draw_mesh_premultiplied(&mesh);
+}
+
+/// Maintain the cached shadow and outline render targets and draw them. New
+/// glyphs are appended as the typewriter reveals them; nothing is redrawn
+/// while the text is unchanged. Returns false when the caller must draw the
+/// effects directly (target too large or no render target available).
+fn draw_caption_effects_cached(
     key: u64,
     glyphs: &[CaptionGlyphDraw],
     style: &vn_core::theme::CaptionStyle,
@@ -9587,43 +9710,86 @@ fn draw_caption_cached(
     sw: f32,
     sh: f32,
 ) -> bool {
-    let w = sw.round().max(1.0) as u32;
-    let h = sh.round().max(1.0) as u32;
+    let dpi = screen_dpi_scale().max(1.0);
+    let w = (sw * dpi).round().max(1.0) as u32;
+    let h = (sh * dpi).round().max(1.0) as u32;
     if w < 2 || h < 2 || w > 4096 || h > 4096 {
         return false;
     }
     CAPTION_CACHE.with(|cell| {
         let mut guard = cell.borrow_mut();
-        let hit = guard
-            .as_ref()
-            .is_some_and(|cache| cache.key == key && cache.w == w && cache.h == h);
-        if !hit {
-            let rt = render_target(w, h);
-            rt.texture.set_filter(FilterMode::Linear);
-            let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
-            camera.render_target = Some(rt.clone());
-            set_camera(&camera);
-            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
-            draw_caption_styled_glyphs(glyphs, style, layout);
-            set_default_camera();
-            let old = guard.replace(CaptionCache { key, w, h, rt });
-            if let Some(old) = old {
-                CAPTION_RETIRED.with(|retired| retired.borrow_mut().retire(old.rt));
-            }
-        }
-        let texture = guard.as_ref().unwrap().rt.texture.clone();
-        // RenderTarget from Camera2D is vertically flipped: sample v inverted.
-        let mesh = Mesh {
-            vertices: vec![
-                Vertex::new(0.0, 0.0, 0.0, 0.0, 1.0, WHITE),
-                Vertex::new(sw, 0.0, 0.0, 1.0, 1.0, WHITE),
-                Vertex::new(sw, sh, 0.0, 1.0, 0.0, WHITE),
-                Vertex::new(0.0, sh, 0.0, 0.0, 0.0, WHITE),
-            ],
-            indices: vec![0, 1, 2, 0, 2, 3],
-            texture: Some(texture),
+        let reset = match guard.as_ref() {
+            Some(cache) => cache.key != key || cache.w != w || cache.h != h,
+            None => true,
         };
-        draw_mesh(&mesh);
+        if reset {
+            if let Some(old) = guard.take() {
+                CAPTION_RETIRED.with(|retired| {
+                    let mut retired = retired.borrow_mut();
+                    if let Some(rt) = old.shadow {
+                        retired.retire(rt);
+                    }
+                    if let Some(rt) = old.outline {
+                        retired.retire(rt);
+                    }
+                });
+            }
+            let shadow = style.shadow.as_ref().map(|_| render_target(w, h));
+            let outline = style
+                .outline
+                .as_ref()
+                .filter(|outline| layout.w(outline.width) > 0.0)
+                .map(|_| render_target(w, h));
+            if let Some(rt) = &shadow {
+                rt.texture.set_filter(FilterMode::Linear);
+                with_caption_target(rt, sw, sh, true, || {});
+            }
+            if let Some(rt) = &outline {
+                rt.texture.set_filter(FilterMode::Linear);
+                with_caption_target(rt, sw, sh, true, || {});
+            }
+            *guard = Some(CaptionCache {
+                key,
+                w,
+                h,
+                shadow,
+                outline,
+                drawn: 0,
+            });
+        }
+        let cache = guard.as_mut().unwrap();
+        if glyphs.len() < cache.drawn {
+            // The reveal moved backwards (page change/rollback): restart both.
+            if let Some(rt) = cache.shadow.clone() {
+                with_caption_target(&rt, sw, sh, true, || {});
+            }
+            if let Some(rt) = cache.outline.clone() {
+                with_caption_target(&rt, sw, sh, true, || {});
+            }
+            cache.drawn = 0;
+        }
+        if cache.drawn < glyphs.len() {
+            let start = cache.drawn;
+            let slice = &glyphs[start..];
+            if let (Some(rt), Some(shadow)) = (cache.shadow.clone(), style.shadow.as_ref()) {
+                with_caption_target(&rt, sw, sh, false, || {
+                    draw_caption_shadow_glyphs(slice, shadow, layout);
+                });
+            }
+            if let (Some(rt), Some(outline)) = (cache.outline.clone(), style.outline.as_ref()) {
+                with_caption_target(&rt, sw, sh, false, || {
+                    draw_caption_outline_glyphs(slice, outline, layout);
+                });
+            }
+            cache.drawn = glyphs.len();
+        }
+        let cache = guard.as_ref().unwrap();
+        if let Some(rt) = &cache.shadow {
+            draw_caption_target(rt, sw, sh);
+        }
+        if let Some(rt) = &cache.outline {
+            draw_caption_target(rt, sw, sh);
+        }
         true
     })
 }
@@ -9729,14 +9895,30 @@ fn draw_caption(
             block_w,
             style.align,
         );
-        let faux_italic_any = glyphs.iter().any(|glyph| glyph.faux_italic);
-        let key = caption_cache_key(dialogue, &style, layout, sw, sh);
-        if faux_italic_any
-            || std::env::var_os("VN_NO_CAPTION_RT").is_some()
-            || !draw_caption_cached(key, &glyphs, &style, layout, sw, sh)
-        {
-            draw_caption_styled_glyphs(&glyphs, &style, layout);
+        // Prepare faux-italic glyph textures before switching to a caption
+        // render target so no nested camera switch happens inside it.
+        for glyph in glyphs.iter().filter(|glyph| glyph.faux_italic) {
+            let mut buf = [0u8; 4];
+            let text: &str = glyph.ch.encode_utf8(&mut buf);
+            crate::italic::prewarm_italic_run(
+                text,
+                glyph.font,
+                &format!("{:p}", glyph.font),
+                glyph.size,
+                glyph.faux_bold,
+            );
         }
+        let dpi = screen_dpi_scale().max(1.0);
+        let key = caption_cache_key(dialogue, &style, layout, sw, sh, dpi);
+        if !draw_caption_effects_cached(key, &glyphs, &style, layout, sw, sh) {
+            if let Some(shadow) = &style.shadow {
+                draw_caption_shadow_glyphs(&glyphs, shadow, layout);
+            }
+            if let Some(outline) = &style.outline {
+                draw_caption_outline_glyphs(&glyphs, outline, layout);
+            }
+        }
+        draw_caption_fill_glyphs(&glyphs, &style, layout);
         return;
     }
     let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;

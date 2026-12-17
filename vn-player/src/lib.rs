@@ -64,6 +64,8 @@ pub mod layout;
 mod nineslice;
 
 #[cfg(feature = "runtime")]
+mod premult;
+#[cfg(feature = "runtime")]
 pub mod runtime;
 #[cfg(feature = "runtime")]
 pub mod sprite_bounds;

@@ -277,27 +277,35 @@ test("Caption outline color and thickness both create a full outline from null (
   await expect(outlineRow).not.toHaveClass(/changed/);
   await expect(outlineRow.locator('input[type="number"]')).toHaveValue("0");
 
-  // Resetting a shadow field removes the optional shadow block entirely.
+  // Resetting a shadow shift or softness keeps the colour and the other field.
+  const shadow = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.theme?.captions?.styles?.default?.shadow ?? null;
+    });
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     const state = store.getState();
     const theme = structuredClone(state.snapshot.theme);
-    theme.captions.styles.default = { shadow: { color: "#123456", offset_x: 2, offset_y: 2, blur: 2 } };
+    theme.captions.styles.default = { shadow: { color: "#123456", offset_x: 4, offset_y: 5, blur: 7 } };
     state.updateTheme(theme);
   });
+  const offsetRow = inspector.locator(".v2-setting-row").filter({ hasText: "Сдвиг" }).first();
+  await offsetRow.hover();
+  await offsetRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(shadow).toEqual({ color: "#123456", offset_x: 0, offset_y: 2, blur: 7 });
+  const blurRow = inspector.locator(".v2-setting-row").filter({ hasText: "Мягкость" }).first();
+  await blurRow.hover();
+  await blurRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(shadow).toEqual({ color: "#123456", offset_x: 0, offset_y: 2, blur: 2 });
+
+  // Resetting the shadow colour removes the optional shadow block entirely.
   const shadowRow = inspector.locator(".v2-setting-row").filter({ hasText: "Цвет тени" }).first();
   await expect(shadowRow).toHaveClass(/changed/);
   await shadowRow.hover();
   await page.waitForTimeout(100);
   await shadowRow.getByRole("button", { name: "Сбросить" }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
-        return store.getState().snapshot.theme?.captions?.styles?.default?.shadow ?? null;
-      }),
-    )
-    .toBeNull();
+  await expect.poll(shadow).toBeNull();
 
   // Wrapped alignment buttons fit their Russian labels at 1280.
   const align = inspector.locator('.v2-setting-row [role="radiogroup"]').filter({ hasText: "По центру" });
