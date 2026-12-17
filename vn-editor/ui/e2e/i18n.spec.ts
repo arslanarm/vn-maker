@@ -75,6 +75,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await expect(page.getByLabel("Папка экспорта")).toBeVisible();
   await expectNoEnglishUi(page);
 
+  await page.getByTestId("export-close").click();
   await rail.getByRole("button", { name: "Сцены" }).click();
   await expect(page.getByRole("heading", { name: "Сцены" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Добавить шаг" })).toBeVisible();

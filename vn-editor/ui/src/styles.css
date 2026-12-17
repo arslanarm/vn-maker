@@ -902,8 +902,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-panel .content .muted, .v2-shell .v2-panel .content p { color: var(--v2-mute); }
 .v2-shell .v2-panel .content .panel { background: var(--v2-chrome); border-color: var(--v2-line); }
 .v2-shell .v2-panel .content input, .v2-shell .v2-panel .content select, .v2-shell .v2-panel .content textarea { background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
-.v2-shell .v2-panel .content button:not(.v2-repair):not(.v2-problem-main) { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
-.v2-shell .v2-panel .content button.primary:not(.v2-repair), .v2-shell .v2-panel .content .view-toggle button.active { background: var(--v2-raise2); color: var(--v2-ink); }
+.v2-shell .v2-panel .content button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .v2-panel .content button.primary, .v2-shell .v2-panel .content .view-toggle button.active { background: var(--v2-raise2); color: var(--v2-ink); }
 .v2-shell .v2-panel .content .view-toggle { display: flex; flex-wrap: wrap; height: auto; gap: 3px; }
 .v2-shell .v2-panel .content .view-toggle button { height: auto; min-height: 26px; padding: 4px 8px; white-space: normal; line-height: 1.2; }
 .v2-shell .v2-panel .content .style-card, .v2-shell .v2-panel .content .theme-section, .v2-shell .v2-panel .content .theme-forms details { background: #1b1b1d; border-color: var(--v2-line); }
@@ -987,7 +987,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-panel .scene.active, .v2-shell .v2-panel .step.active, .v2-shell .v2-panel .hotspot-item.selected, .v2-shell .v2-panel .style-card.selected { background: var(--v2-raise2); color: var(--v2-ink); box-shadow: inset 0 0 0 1px var(--v2-here); }
 /* neutral all shell */
 .v2-shell .tutorial-panel, .v2-shell .tutorial-expand, .v2-shell .tutorial-step, .v2-shell .add-element-palette, .v2-shell .graph-shell, .v2-shell .react-flow, .v2-shell .scene-panel, .v2-shell .scene-list, .v2-shell .steps, .v2-shell .inspector, .v2-shell .character-detail, .v2-shell .character-list { background: var(--v2-chrome); color: var(--v2-ink); border-color: var(--v2-line); }
-.v2-shell .tutorial-panel button, .v2-shell .graph-shell button, .v2-shell .add-element-palette button, .v2-shell .v2-panel .content button:not(.v2-repair):not(.v2-problem-main) { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
+.v2-shell .tutorial-panel button, .v2-shell .graph-shell button, .v2-shell .add-element-palette button, .v2-shell .v2-panel .content button { background: var(--v2-raise); color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .tutorial-step { background: transparent; color: var(--v2-ink); }
 .v2-shell .tutorial-step:hover { background: var(--v2-raise); }
 .v2-shell .tutorial-panel .muted, .v2-shell .graph-shell .muted { color: var(--v2-mute); }
@@ -1576,3 +1576,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-export-backdrop { inset: 0; left: 0; right: 0; top: 0; bottom: 0; }
   .v2-shell .v2-export-window { width: min(760px, calc(100vw - 24px)); height: auto; max-height: calc(100vh - 24px); }
 }
+
+.v2-shell .v2-panel .content .v2-problem-main { background: none; border: 0; color: var(--v2-ink); }
+.v2-shell .v2-panel .content .v2-problem-main:hover { background: none; }
