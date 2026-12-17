@@ -735,6 +735,7 @@ export function ThemeScreen() {
         </div>
         {showAllSettings ? (
           <AllSettingsPanel
+            key={selectedOwner}
             theme={theme}
             screens={screens}
             assets={assets}
@@ -756,6 +757,7 @@ export function ThemeScreen() {
           />
         ) : hasSelection ? (
           <InspectorPanel
+            key={selectedOwner}
             theme={theme}
             screens={screens}
             assets={assets}
