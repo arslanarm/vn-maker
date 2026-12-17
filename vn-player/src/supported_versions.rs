@@ -33,6 +33,15 @@ pub const SUPPORTED_CAPTION_STYLING_VERSION: u32 = 1;
 /// pictures, Settings slider fill/hover/drag art).
 pub const SUPPORTED_DRAWN_DETAILS_VERSION: u32 = 1;
 
+/// Narrow gate for hotspot tooltip wrapping/font/line spacing, progress
+/// background/opacity/font and outline opacity.
+#[allow(dead_code)]
+pub const SUPPORTED_HOTSPOT_STYLING_VERSION: u32 = 1;
+
+/// Narrow gate for credits heading/body line spacing.
+#[allow(dead_code)]
+pub const SUPPORTED_CREDITS_STYLING_VERSION: u32 = 1;
+
 /// Narrow gate for character placement/scale (`show` position `y`, `scale`).
 #[allow(dead_code)]
 pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;

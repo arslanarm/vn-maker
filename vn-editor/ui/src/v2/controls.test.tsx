@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AssetThumb, ControlRow, DraggableNumber, FreePlacePad, HintLine, InsetSides, NinePointPad, PaceCurves, Segments, SliderNumber, Stepper, Swatch, Switch, TimeSlider } from "./controls";
 import { ControlsSheet } from "./ControlsSheet";
+import { assetKind } from "./SettingsPanels";
 import { useState } from "react";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,6 +16,12 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); root = null; host 
 const byLabel = (r: HTMLElement, label: string) => r.querySelector(`[aria-label="${label}"]`)!;
 
 describe("v2 shared controls", () => {
+  it("classifies missing hover images as images, not audio", () => {
+    expect(assetKind({ path: "hotspots.hover_image" })).toBe("image");
+    expect(assetKind({ path: "menus.button.hover.image" })).toBe("image");
+    expect(assetKind({ path: "menus.button.sounds.hover" })).toBe("audio");
+    expect(assetKind({ path: "extras.jukebox.tracks[].asset" })).toBe("audio");
+  });
   it("slider clamps value and syncs number input", () => {
     const onChange = vi.fn();
     const r = mount(<SliderNumber label="Size" value={18} min={8} max={120} onChange={onChange} />);

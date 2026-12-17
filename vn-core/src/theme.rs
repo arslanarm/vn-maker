@@ -137,6 +137,30 @@ impl Theme {
                 || slider.knob_active_image.is_some())
     }
 
+    /// True when hotspot tooltip wrapping/font/line spacing, progress
+    /// background/opacity/font or outline opacity use the new
+    /// `hotspot_styling_version` template gate.
+    pub fn has_hotspot_styling(&self) -> bool {
+        let default = HotspotsStyle::default();
+        let h = &self.hotspots;
+        h.tooltip.style.font != default.tooltip.style.font
+            || h.tooltip.style.line_spacing != default.tooltip.style.line_spacing
+            || h.tooltip.max_width != default.tooltip.max_width
+            || h.progress.background != default.progress.background
+            || h.progress.opacity != default.progress.opacity
+            || h.progress.style.font != default.progress.style.font
+            || h.outline.opacity != default.outline.opacity
+    }
+
+    /// True when credits heading or body text uses non-default line spacing
+    /// and needs the `credits_styling_version` template gate.
+    pub fn has_credits_styling(&self) -> bool {
+        let default = CreditsStyle::default();
+        let credits = &self.extras.credits;
+        credits.heading_style.line_spacing != default.heading_style.line_spacing
+            || credits.body_style.line_spacing != default.body_style.line_spacing
+    }
+
     /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {

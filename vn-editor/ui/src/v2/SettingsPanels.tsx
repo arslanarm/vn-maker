@@ -239,8 +239,9 @@ export function FontPicker({
   );
 }
 
-function assetKind(setting: Setting): "image" | "audio" {
-  return /sound|audio|music|click|hover/.test(setting.path) ? "audio" : "image";
+export function assetKind(setting: Pick<Setting, "path">): "image" | "audio" {
+  if (/(?:^|[._])(?:image|icon|picture|background)$/.test(setting.path)) return "image";
+  return /sound|audio|music|click|hover|\.asset$/.test(setting.path) ? "audio" : "image";
 }
 
 export function SettingControl({
