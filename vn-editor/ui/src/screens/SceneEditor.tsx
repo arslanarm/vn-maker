@@ -38,6 +38,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
+import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import {
   SPRITE_SCALE_MAX,
@@ -107,9 +108,9 @@ export function SceneEditor() {
   const scenes = useMemo(
     () =>
       snapshot
-        ? Object.values(snapshot.project.scenes).sort((a, b) =>
-            a.id.localeCompare(b.id),
-          )
+        ? sceneStoryOrder(snapshot.project)
+            .map((id) => snapshot.project.scenes[id])
+            .filter(Boolean)
         : [],
     [snapshot],
   );
@@ -122,8 +123,9 @@ export function SceneEditor() {
   // pending "jump to this step" request for the scene being opened.
   useEffect(() => {
     if (lastScene.current === sceneId) return;
+    const previous = lastScene.current;
     lastScene.current = sceneId;
-    if (requestedStep?.sceneId !== sceneId) setStepIndex(0);
+    if (previous !== null && requestedStep?.sceneId !== sceneId) setStepIndex(0);
   }, [sceneId, requestedStep]);
 
   const targetStep =
@@ -195,7 +197,6 @@ export function SceneEditor() {
                   onClick={() => selectScene(item.id)}
                 >
                   <span>{item.title}</span>
-                  <span className="muted">{item.id}</span>
                   <span className="scene-meta">
                     {item.id === snapshot.project.meta.start_scene && (
                       <span className="badge">{t("shell.start")}</span>
@@ -220,7 +221,6 @@ export function SceneEditor() {
                 value={scene.title}
                 onChange={(event) => renameScene(scene.id, event.target.value)}
               />
-              <span className="muted">{t("scene.id", { id: scene.id })}</span>
             </div>
             <div className="row scene-actions">
               <button
