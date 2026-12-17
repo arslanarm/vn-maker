@@ -234,6 +234,21 @@ pub fn emit_debug_state(payload: &str) {
     }
 }
 
+/// Packing turns MP3 files into OGG and renames them; the editor's snapshot still
+/// has the project's own names.
+fn packed_audio(bundle: &vn_core::bundle::Bundle, path: &mut String) {
+    let Some((stem, extension)) = path.rsplit_once('.') else {
+        return;
+    };
+    if !extension.eq_ignore_ascii_case("mp3") || bundle.entry_hash(path).is_some() {
+        return;
+    }
+    let ogg = format!("{stem}.ogg");
+    if bundle.entry_hash(&ogg).is_some() {
+        *path = ogg;
+    }
+}
+
 /// Parse + validate the request's `screens_json` snapshot. Empty/`"null"` and
 /// an all-empty `Screens` value normalize to `None` (no screens content).
 pub fn swap_screens(
@@ -245,10 +260,13 @@ pub fn swap_screens(
     if text.is_empty() || text == "null" {
         return Ok(None);
     }
-    let screens = vn_core::screens::Screens::from_json(text)
+    let mut screens = vn_core::screens::Screens::from_json(text)
         .map_err(|error| format!("Preview swap failed: invalid screens snapshot: {error}"))?;
     if screens.is_empty() {
         return Ok(None);
+    }
+    for track in &mut screens.jukebox.tracks {
+        packed_audio(bundle, &mut track.asset);
     }
     let assets = vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string));
     if let Some(issue) = vn_core::screens::validate(&screens, project, &assets)
@@ -284,8 +302,21 @@ pub fn validate_swap(
     ),
     String,
 > {
-    let project: vn_core::Project = serde_json::from_str(&request.project_json)
+    let mut project: vn_core::Project = serde_json::from_str(&request.project_json)
         .map_err(|error| format!("Preview swap failed: invalid project snapshot: {error}"))?;
+    for step in project
+        .scenes
+        .values_mut()
+        .flat_map(|scene| &mut scene.steps)
+    {
+        match step {
+            vn_core::Step::Music {
+                asset: Some(path), ..
+            } => packed_audio(bundle, path),
+            vn_core::Step::Sound { asset, .. } => packed_audio(bundle, asset),
+            _ => {}
+        }
+    }
     let theme_text = request.theme_json.as_deref().unwrap_or("null").trim();
     let theme = if theme_text.is_empty() || theme_text == "null" {
         vn_core::theme::Theme::default()
@@ -1071,6 +1102,59 @@ mod tests {
             error.contains("missing.png") || error.to_lowercase().contains("missing"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn swap_takes_mp3_names_for_the_packed_ogg_files() {
+        let screens = |extension: &str| {
+            format!(
+                r#"{{"screens_version":1,"jukebox":{{"tracks":[{{"id":"t","title":"T","asset":"assets/audio/song.{extension}"}}]}}}}"#
+            )
+        };
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(
+            "project.json".to_string(),
+            br#"{"format_version":6,"title":"T","start_scene":"s"}"#.to_vec(),
+        );
+        files.insert(
+            "scenes/s.json".into(),
+            br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[{"type":"line","id":"l1","text":"Line"}],"exit":{"type":"end"}}"#.to_vec(),
+        );
+        files.insert("screens.json".into(), screens("ogg").into_bytes());
+        files.insert("assets/audio/song.ogg".into(), b"OggS".to_vec());
+        let bytes = vn_core::bundle::pack(&files).unwrap();
+        let bundle = vn_core::bundle::Bundle::open(&bytes).unwrap();
+        let request = |song: &str| {
+            SwapRequest {
+            project_json: serde_json::json!({
+                "meta": {"format_version": 6, "title": "T", "start_scene": "s", "variables": []},
+                "characters": {},
+                "scenes": {"s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0}, "steps": [
+                    {"type": "music", "id": "m", "asset": song},
+                    {"type": "sound", "id": "b", "asset": song},
+                    {"type": "line", "id": "l1", "text": "Line"}
+                ], "exit": {"type": "end"}}}
+            })
+            .to_string(),
+            theme_json: None,
+            screens_json: Some(screens("mp3")),
+        }
+        };
+        let (project, _, swapped) =
+            validate_swap(&bundle, &request("assets/audio/song.mp3")).unwrap();
+        assert!(!swap_changes_screens(&bundle, swapped.as_ref()));
+        for step in &project.scenes["s"].steps[..2] {
+            let (vn_core::Step::Music {
+                asset: Some(asset), ..
+            }
+            | vn_core::Step::Sound { asset, .. }) = step
+            else {
+                panic!("expected audio steps");
+            };
+            assert_eq!(asset, "assets/audio/song.ogg");
+        }
+        // A sound that is not in the bundle still asks for a reload.
+        assert!(validate_swap(&bundle, &request("assets/audio/new.mp3")).is_err());
     }
 
     #[test]

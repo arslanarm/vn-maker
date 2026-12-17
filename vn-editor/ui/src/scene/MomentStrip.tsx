@@ -19,7 +19,7 @@ const ICON: Record<string, string> = {
   music: "music", sound: "volume-2", camera: "video", scene_effect: "sparkles",
   camera_shake: "vibrate", set: "flag", jump: "arrow-right",
 };
-const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", hide: "log-out", music: "music", sound: "volume-2", choice: "split" };
+const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", move: "move", face: "user-round", hide: "log-out", music: "music", sound: "volume-2", choice: "split" };
 const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.playerClicks", types: ["line", "choice", "hotspots", "caption"] },
   { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show"] },

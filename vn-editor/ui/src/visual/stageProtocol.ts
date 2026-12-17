@@ -1,7 +1,9 @@
 /** Editor side of the Editor v2 stage protocol (see `vn-player/src/stage.rs`).
  * Everything here talks to a preview player opened with `visual_edit=1`. */
 
+import { parseVisualResult } from "./protocol";
 import type { StageTextMetrics } from "./stageText";
+import type { VisualResultPayload } from "./types";
 
 export interface StageCapabilities {
   visualQuery: number;
@@ -148,6 +150,11 @@ export class StageClient {
     this.patchInFlight = false;
   }
 
+  /** Everything on the stage now, the lowest first. */
+  async elements(): Promise<VisualResultPayload | null> {
+    return parseVisualResult(await this.request({ type: "vn-preview-visual", op: "elements" }));
+  }
+
   /** Measure the line on screen; null when there is no text box to type in. */
   async text(hideText: boolean): Promise<StageTextMetrics | null> {
     const answer = await this.request({ type: "vn-preview-visual", op: "text", hide_text: hideText });
@@ -188,4 +195,24 @@ function parseAck(answer: Answer | null): PatchAck | null {
   if (typeof answer.error === "string") return { ok: false, error: answer.error };
   if (typeof answer.revision !== "number" || typeof answer.frame_ms !== "number") return null;
   return { ok: true, revision: answer.revision, frameMs: answer.frame_ms };
+}
+
+/** Resolves when the player in `frame` has drawn its first picture, so it can be
+ * shown without a black flash. Older players cannot tell: for them at once. */
+export async function firstPicture(frame: Window, timeoutMs = 10_000): Promise<void> {
+  const client = new StageClient((message) => frame.postMessage(message, "*"), timeoutMs);
+  let listen: (event: MessageEvent) => void = () => undefined;
+  const older = new Promise<void>((resolve) => {
+    listen = (event) => {
+      if (event.source !== frame) return;
+      client.handle(event.data);
+      const caps = parseStageCapabilities(event.data);
+      if (caps && caps.visualQuery < 1) resolve();
+    };
+  });
+  window.addEventListener("message", listen);
+  frame.postMessage({ type: "preview_capabilities_request" }, "*");
+  await Promise.race([client.elements(), older]);
+  window.removeEventListener("message", listen);
+  client.dispose();
 }

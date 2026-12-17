@@ -62,7 +62,7 @@ describe("stage text field", () => {
       return { ownerDocument: { createElement: () => probe }, append: () => {} } as unknown as HTMLElement;
     };
     expect(stageTextZoom(browser(false), "f", 23)).toBe(1);
-    expect(stageTextZoom(browser(true), "f", 23)).toBe(8);
+    expect(stageTextZoom(browser(true), "f", 23)).toBe(32);
 
     const style = stageTextStyle(metrics, { width: 960, height: 540 }, 22, 8);
     expect(style).toMatchObject({ fontSize: 176, lineHeight: "240px", width: 6912, transform: "scale(0.125)" });

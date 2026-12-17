@@ -55,7 +55,7 @@ export interface StageTextMetrics {
 
 /** How many times bigger to lay the field out, before scaling it back down.
  * WebKitGTK rounds every letter's advance to a whole pixel: a line drifts by up
- * to 20 px and wraps elsewhere. Enlarged, that rounding is a fraction of a
+ * to 20 px and wraps elsewhere. Enlarged, that rounding is a hundredth of a
  * pixel. Browsers that place letters exactly (Chromium) stay at 1, where their
  * letters sit closest to the player's. Call it after the font has loaded. */
 export function stageTextZoom(element: HTMLElement, fontFamily: string, fontSize: number): number {
@@ -79,7 +79,7 @@ export function stageTextZoom(element: HTMLElement, fontFamily: string, fontSize
   return drift > 0.05 ? ROUNDED_TEXT_ZOOM : 1;
 }
 
-const ROUNDED_TEXT_ZOOM = 8;
+const ROUNDED_TEXT_ZOOM = 32;
 
 /** Distance from the top of a laid out text block to its first baseline.
  * Browsers round the line box each in their own way, so measure it rather than

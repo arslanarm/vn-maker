@@ -9760,10 +9760,6 @@ fn draw_dialogue(
         textures,
         layout,
     );
-    if crate::visual_query::text_hidden() {
-        return;
-    }
-
     let name_style = &dialog.name;
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
     let text_size = scaled_layout.font_size(dialog.text.size);
@@ -9811,7 +9807,10 @@ fn draw_dialogue(
     let base_color = theme_color(&dialog.text.color);
     let mut line_index = 0usize;
     let revealed = dialogue.typing.revealed.floor() as usize;
-    if let Some(lines) = dialogue.pages.get(dialogue.page) {
+    // While the editor's text field is open only the line itself goes: the name
+    // and the arrow stay, so nothing else on the box blinks.
+    let typed_over = crate::visual_query::text_hidden();
+    if let Some(lines) = dialogue.pages.get(dialogue.page).filter(|_| !typed_over) {
         for line in lines {
             let mut x = geometry.inner_x;
             let mut gi = 0usize;

@@ -14,6 +14,7 @@ export function DragHandles({
   layout,
   others,
   iframeRef,
+  clickThrough = false,
   onDraft,
 }: {
   active: boolean;
@@ -22,9 +23,11 @@ export function DragHandles({
   layout: VisualLayout | null;
   others: Rect[];
   iframeRef: RefObject<HTMLIFrameElement>;
+  /** A press without movement stays a click for what is around. */
+  clickThrough?: boolean;
   onDraft?: (patches: import("./gesture").ThemePatch[] | null) => void;
 }) {
-  const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft });
+  const drag = useDragGesture({ active, element, hit, layout, others, iframeRef, onDraft, clickThrough });
   const [frameSize, setFrameSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const measure = () => {
