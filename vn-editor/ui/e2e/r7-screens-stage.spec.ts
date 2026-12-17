@@ -407,3 +407,60 @@ test("designer round 1: labels, Auto, font popup, search owner and padding hover
   await search.fill("margin");
   await expect(panel.locator(".v2-all-owner").first()).toContainText("Dialogue box");
 });
+
+
+test("two decorations: clicking the second opens its inspector and edits only the second", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = state.snapshot.theme;
+    const make = (x: number, y: number, color: string, width: number) => ({
+      image: null, color, anchor: "top_left", position: { x, y }, width, height: 120, opacity: 1, layer: "front",
+    });
+    state.updateTheme({ ...theme, title: { ...theme.title, decorations: [make(0.2, 0.2, "#ff0000", 100), make(0.6, 0.2, "#00ff00", 150)] } });
+  });
+  const overlay = page.getByTestId("visual-overlay");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await page.waitForTimeout(900);
+  const box = await overlay.boundingBox();
+  if (!box) throw new Error("no overlay");
+  const x = box.x + box.width * (0.6 + 150 / 1280 / 2);
+  const y = box.y + box.height * (0.2 + 120 / 720 / 2);
+  await page.mouse.move(x, y);
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute("data-visual-element-id", "title.decoration.1");
+  await page.mouse.click(x, y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "title.decoration.1");
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "title.decoration.1");
+  const width = inspector.locator('[data-setting-path="title.decorations[].width"]');
+  await expect(width).toBeVisible();
+  const input = width.locator('input[type="number"]').first();
+  await input.fill("220");
+  await input.press("Tab");
+  await expect.poll(async () => {
+    const decos = (await theme(page)).title?.decorations;
+    return [decos?.[0]?.width, decos?.[1]?.width];
+  }).toEqual([100, 220]);
+});
+
+
+test("Reset all lives in All settings and asks before discarding the look", async ({ page }) => {
+  await openGame(page);
+  await page.getByTestId("open-all-settings").click();
+  const reset = page.getByTestId("reset-all-theme");
+  await expect(reset).toBeVisible();
+  await expect(reset).toContainText("Reset all");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("Reset everything to the original look?");
+    await dialog.dismiss();
+  });
+  await reset.click();
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#2a1420");
+  page.once("dialog", (dialog) => dialog.accept());
+  await reset.click();
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).not.toBe("#2a1420");
+});

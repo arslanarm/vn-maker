@@ -671,9 +671,7 @@ export function ThemeScreen() {
               <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
               <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
             </div>
-            <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
           </div>
-          <AddElementPalette screen={previewScreen} />
           <StyleGallery
             theme={theme}
             assets={assets}
@@ -704,20 +702,6 @@ export function ThemeScreen() {
             <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
             <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
-          <button
-            type="button"
-            className="small"
-            aria-label={t("common.resetAll")}
-            title={t("common.resetAll")}
-            onClick={() => {
-              const defaults = themeForEditing(null);
-              themeRef.current = defaults;
-              setTheme(defaults);
-              updateTheme(defaults);
-            }}
-          >
-            ↺
-          </button>
         </div>
         {showAllSettings ? (
           <AllSettingsPanel
@@ -729,6 +713,12 @@ export function ThemeScreen() {
             onTheme={replaceTheme}
             onScreens={(next) => setScreens(next)}
             onClose={() => setShowAllSettings(false)}
+            onResetAll={() => {
+              const defaults = themeForEditing(null);
+              themeRef.current = defaults;
+              setTheme(defaults);
+              updateTheme(defaults);
+            }}
           />
         ) : hasSelection ? (
           <InspectorPanel

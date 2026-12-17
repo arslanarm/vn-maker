@@ -1304,3 +1304,29 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
   .v2-shell .v2-next { width: auto; align-self: center; }
 }
+/* R7 design QA round 2 */
+.v2-shell .v2-strip:has(.v2-strip-cards) { padding-top: 34px !important; position: relative; }
+.v2-shell .v2-stage .theme-preview > .row { top: calc(100% + 14px); left: 8px; }
+.v2-inspector .v2-row-label { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.v2-inspector .v2-row-label > span { overflow-wrap: normal; word-break: normal; }
+.v2-inspector .v2-row > :not(.v2-row-label):not(.v2-reset) { flex: 1 1 auto; min-width: 0; }
+.v2-inspector .v2-segments { flex: 1 1 auto; min-width: 0; width: auto; }
+.v2-inspector .v2-segment { flex: 1 1 0; min-width: 0; padding: 2px 4px; white-space: normal; }
+.v2-inspector .v2-reset { flex: none; padding: 0 !important; }
+.v2-all-row .v2-row-label { flex: 0 1 auto; max-width: 56%; }
+.v2-all-row .v2-row > :not(.v2-row-label):not(.v2-reset) { flex: 1 1 auto; min-width: 0; }
+.v2-swatch.v2-swatch-compact { min-width: 24px; width: 24px; padding: 2px; justify-content: center; }
+.v2-swatch.v2-swatch-compact i { width: 18px; height: 18px; }
+.v2-inspector-foot { padding: 6px 0 0 !important; }
+.v2-inspector-foot .v2-link-button { margin-left: 8px; }
+.v2-inspector-foot .v2-hint-line, .v2-all-foot .v2-hint-line { margin: 0 !important; width: 100%; border-radius: 0; }
+.v2-all-foot { padding: 0 !important; }
+.v2-all-reset { margin-right: 2px; white-space: nowrap; }
+.v2-shell .v2-stage .visual-box.selected:hover { border-color: #c9a2ff !important; }
+.v2-inspector .v2-row-label { flex: 0 0 auto; max-width: 62%; }
+.v2-inspector .v2-row > :not(.v2-row-label):not(.v2-reset) { flex: 1 1 0; min-width: 0; }
+.v2-all-row .v2-row-label { flex: 0 0 auto; max-width: 60%; }
+.v2-all-row .v2-row > :not(.v2-row-label):not(.v2-reset) { flex: 1 1 0; min-width: 0; }
+.v2-inspector .v2-inset { grid-template: "t t t" 18px "l c r" 18px "b b b" 18px / 34px 40px 34px; gap: 1px 2px; }
+.v2-inspector .v2-inset input { width: 36px; height: 20px; padding: 0 2px; font-size: 11px; }
+.v2-inspector .v2-inset i { width: 40px; height: 18px; line-height: 16px; font-size: 10px; }

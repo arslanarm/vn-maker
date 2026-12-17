@@ -310,7 +310,7 @@ export function SettingControl({
   }
   if (control === "color" || control === "border") {
     const value = typeof shown === "string" && shown ? shown : "#000000";
-    return <Swatch value={value} label={label} onChange={onChange} />;
+    return <Swatch value={value} label={label} onChange={onChange} hideValue={control === "border"} />;
   }
   if (control === "segments" && optionKeys.length > 0) {
     if (optionKeys.length <= 4) {
@@ -421,6 +421,18 @@ function rowLabel(rowSettings: Setting[], ru: boolean): string {
   return label;
 }
 
+function rowHint(rowSettings: Setting[], ru: boolean): string {
+  const first = rowSettings[0];
+  const joined = rowSettings.length > 1 ? first.join : undefined;
+  if (joined && first.control === "inset") {
+    if (joined.startsWith("dialogue.box.padding")) {
+      return ru ? "Расстояние от края окна до слов" : "Gap between the edge of the box and the words";
+    }
+    return ru ? "Расстояние от края до содержимого" : "Gap between the edge and what is inside";
+  }
+  return settingHint(first, ru);
+}
+
 function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
   if (owner === "game.dialogue.box") {
     if (row.key === "dialogue.text.font" || row.key === "dialogue.text.size" || row.key === "dialogue.text.color" || row.key === "dialogue.name.text.color") {
@@ -472,7 +484,7 @@ export function SettingRow({
   const focusPath = joinedPath ?? materializePath(first.path, document, owner);
   const hint = {
     title: rowLabel(rowSettings, ru),
-    text: settingHint(first, ru),
+    text: rowHint(rowSettings, ru),
     range: settingHintRange(first, ru),
   };
   const controls: ReactNode = (() => {
@@ -684,6 +696,7 @@ export function AllSettingsPanel({
   onTheme,
   onScreens,
   onClose,
+  onResetAll,
   search,
 }: {
   theme: Theme;
@@ -694,6 +707,7 @@ export function AllSettingsPanel({
   onTheme: (next: Theme) => void;
   onScreens: (next: Screens) => void;
   onClose?: () => void;
+  onResetAll?: () => void;
   search?: string;
 }) {
   const ru = getLocale() === "ru";
@@ -727,6 +741,18 @@ export function AllSettingsPanel({
         <h3>{ru ? "Все настройки" : "All settings"}</h3>
         <span className="v2-all-head-right">
           {!query.trim() && <span className="v2-scope-note">{ru ? "Только выбранный элемент" : "Selected element only"}</span>}
+          {onResetAll && (
+            <button
+              type="button"
+              className="small v2-all-reset"
+              data-testid="reset-all-theme"
+              onClick={() => {
+                if (window.confirm(ru ? "Вернуть всё к исходному виду?" : "Reset everything to the original look?")) onResetAll();
+              }}
+            >
+              {ru ? "Сбросить всё" : "Reset all"}
+            </button>
+          )}
           {onClose && (
             <button type="button" className="v2-all-close" data-testid="close-all-settings" aria-label={ru ? "Закрыть" : "Close"} title={ru ? "Закрыть" : "Close"} onClick={onClose}>×</button>
           )}

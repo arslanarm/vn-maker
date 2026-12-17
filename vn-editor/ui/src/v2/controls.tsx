@@ -38,7 +38,7 @@ const setFocusHint = (id: string, hint: Hint | null) => { focusHint = hint ? { i
 const clearFocusHint = (id: string) => { if (focusHint?.id === id) { focusHint = null; emitHint(); } };
 
 export function ResetIcon() {
-  return <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.7-3.8M3 2v3h3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style={{ width: 13, height: 13, display: "block", flex: "none" }}><path d="M3 8a5 5 0 1 0 1.7-3.8M3 2v3h3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 export function ControlRow({ label, small, changed = false, scope, onReset, resetLabel, children, hint, onHint, twoLine }: {
@@ -175,13 +175,13 @@ export function Stepper({ value, min, max, step = 1, onChange, label, unit }: {
   );
 }
 
-export function Swatch({ value, onChange, label, palette, disabled }: { value: string; onChange: (v: string) => void; label: string; palette?: string[]; disabled?: boolean }) {
+export function Swatch({ value, onChange, label, palette, disabled, hideValue = false }: { value: string; onChange: (v: string) => void; label: string; palette?: string[]; disabled?: boolean; hideValue?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <span>
       <span className="v2-field-unit">
-        <button type="button" className="v2-swatch" aria-label={label} disabled={disabled} onClick={() => input.current?.click()}>
-          <i style={{ background: value }} /><span>{value.toUpperCase()}</span>
+        <button type="button" className={hideValue ? "v2-swatch v2-swatch-compact" : "v2-swatch"} aria-label={label} disabled={disabled} onClick={() => input.current?.click()}>
+          <i style={{ background: value }} />{!hideValue && <span>{value.toUpperCase()}</span>}
         </button>
         <input ref={input} type="color" aria-hidden="true" tabIndex={-1} value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"} style={{ position: "absolute", opacity: 0, width: 0, height: 0 }} onChange={(e) => onChange(e.target.value)} />
       </span>

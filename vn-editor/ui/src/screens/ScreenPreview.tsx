@@ -93,6 +93,23 @@ export function ScreenPreview({
     return () => window.removeEventListener("message", onMessage);
   }, [screen]);
 
+  useEffect(() => {
+    if (!ready || !url) return;
+    try {
+      frameRef.current?.contentWindow?.postMessage(
+        {
+          type: "swap_project",
+          project_json: projectJson,
+          theme_json: themeJson,
+          screens_json: screensJson,
+        },
+        "*",
+      );
+    } catch {
+      // cross-origin preview (real player) receives the snapshot another way
+    }
+  }, [projectJson, ready, screensJson, themeJson, url]);
+
   // Browser mock player is static HTML; tint its title screen with the active
   // theme colours so style try-on and theme edits remain visible on the stage.
   useEffect(() => {
@@ -174,6 +191,7 @@ export function ScreenPreview({
           screen={screen}
           state={screen === "game" ? gameState : screen}
           suppressReveal
+          suppressPopover
         />
       </div>
       <div className="muted" style={{ fontSize: 11 }}>{width}×{height}</div>

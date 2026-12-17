@@ -98,6 +98,7 @@ export function VisualEditOverlay({
   screen,
   state,
   suppressReveal = false,
+  suppressPopover = false,
 }: {
   active: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
@@ -105,6 +106,7 @@ export function VisualEditOverlay({
   screen: string;
   state: string;
   suppressReveal?: boolean;
+  suppressPopover?: boolean;
 }) {
   useI18n();
   const snapshot = useEditor((store) => store.snapshot);
@@ -337,7 +339,7 @@ export function VisualEditOverlay({
   function selectResolved(resolved: ResolvedVisual | null) {
     setSelected(resolved);
     setVisualSelectedId(resolved?.hit.id ?? null);
-    setPopoverOpen(Boolean(resolved));
+    setPopoverOpen(Boolean(resolved) && !suppressPopover);
     if (resolved && !suppressReveal) revealForm(resolved.element);
   }
 
@@ -476,7 +478,7 @@ export function VisualEditOverlay({
           iframeRef={iframeRef}
         />
       )}
-      {hovered && (
+      {hovered && hovered.hit.id !== selected?.hit.id && (
         <FaceOutline
           hit={hovered.hit}
           label={visualElementLabel(hovered.element)}
