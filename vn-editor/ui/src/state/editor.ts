@@ -200,7 +200,7 @@ export interface EditorState {
   renameScene(sceneId: string, title: string): void;
   setStartScene(sceneId: string): void;
   addStep(sceneId: string, type: StepType): void;
-  insertStep(sceneId: string, index: number, type: StepType): void;
+  insertStep(sceneId: string, index: number, type: StepType | "caption"): void;
   updateStep(sceneId: string, index: number, step: Step): void;
   removeStep(sceneId: string, index: number): void;
   duplicateAt(sceneId: string, index: number): void;
@@ -1113,7 +1113,9 @@ export function createEditorStore(api: EditorApi) {
       if (!snapshot) return;
       const scene = snapshot.project.scenes[sceneId];
       if (!scene) return;
-      const step = createStep(type, snapshot.project, scene);
+      const step = type === "caption"
+        ? { ...(createStep("line", snapshot.project, scene) as Extract<Step, { type: "line" }>), presentation: "caption" as const }
+        : createStep(type, snapshot.project, scene);
       const at = Math.max(0, Math.min(index, scene.steps.length));
       get().mutateProject((project) =>
         updateScene(project, sceneId, (scene) => ({

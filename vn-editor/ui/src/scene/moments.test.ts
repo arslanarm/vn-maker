@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../gen/Step";
-import { groupMoments, isWaitStep, momentForStep, stepForMoment } from "./moments";
+import { groupMoments, groupSceneMoments, isWaitStep, momentForStep, stepForMoment } from "./moments";
 
 const line = (id: string) => ({ id, type: "line", text: "x" }) as Step;
 const bg = (id: string) => ({ id, type: "background", asset: "a" }) as Step;
@@ -36,10 +36,17 @@ describe("step → moments", () => {
     expect(groupMoments([bg("a"), jump("b"), line("c")]).map((m) => m.stepIds)).toEqual([["a", "b"], ["c"]]);
     expect(groupMoments([])).toEqual([]);
   });
-  it("treats camera wait as a wait and camera without wait as setup", () => {
-    expect(isWaitStep(camera("a", true))).toBe(true);
-    expect(isWaitStep(camera("b", false))).toBe(false);
-    expect(groupMoments([bg("a"), camera("b", false), camera("c", true)])).toHaveLength(1);
+  it("never treats camera moves as player waits, even with wait", () => {
+    expect(isWaitStep(camera("a", true))).toBe(false);
+    expect(groupMoments([bg("a"), camera("b", true), line("c")])).toHaveLength(1);
+  });
+  it("adds a trailing exit choice to the last moment", () => {
+    const ms = groupSceneMoments([line("a"), bg("b")], { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] });
+    expect(ms).toHaveLength(2);
+    expect(ms[1]).toMatchObject({ waits: true, exitChoice: 2 });
+    expect(groupSceneMoments([line("a")], { type: "choice", options: [] })[0]).toMatchObject({ waits: true, exitChoice: 0 });
+    expect(groupSceneMoments([], { type: "choice", options: [{ text: "x", target: "one" }] })[0]).toMatchObject({ exitOnly: true, exitChoice: 1, stepIds: [] });
+    expect(groupSceneMoments([line("a")], { type: "end" })[0].exitChoice).toBeUndefined();
   });
   it("maps moments and steps both ways, including out-of-range fallbacks", () => {
     const ms = groupMoments([bg("a"), line("b"), bg("c"), line("d")]);
@@ -54,18 +61,20 @@ describe("step → moments", () => {
   });
 });
 
-import { momentChips, momentMusicLane, momentThumbnail, nextSceneTargets } from "./moments";
+import { cleanAssetName, momentChips, momentMusicLane, momentThumbnail, nextSceneTargets } from "./moments";
 describe("moments extras", () => {
-  it("builds chips, thumbnail background and music lane", () => {
-    const steps = [bg("a"), line("b")] as Step[];
-    const m = groupMoments(steps)[0];
-    expect(momentChips(m, steps, ((k: string) => k) as any).map((c) => c.kind)).toEqual(["background"]);
-    expect(momentThumbnail(m, steps)).toMatchObject({ background: "a", waiting: "line", src: null });
-    const musicSteps = [{ id: "m1", type: "music", asset: "assets/audio/a.ogg" }, { id: "m2", type: "music", asset: "assets/audio/b.ogg" }, line("l")] as unknown as Step[];
-    expect(momentMusicLane(musicSteps, "scene").map((l) => [l.label, l.from, l.to])).toEqual([["a.ogg", 0, 0], ["b.ogg", 1, 2]]);
+  it("builds cleaner chips, carried background thumbnail and play-stop-play music lane", () => {
+    const steps = [{ id: "b0", type: "background", asset: "assets/images/a.png" }, line("b"), line("c")] as Step[];
+    const ms = groupMoments(steps);
+    expect(momentChips(ms[0], steps, ((k: string) => k) as any).map((c) => c.kind)).toEqual(["background"]);
+    expect(momentThumbnail(ms[1], steps)).toMatchObject({ background: "assets/images/a.png", waiting: "line", src: null });
+    expect(cleanAssetName("assets/audio/theme.ogg")).toBe("theme");
+    const musicSteps = [{ id: "m1", type: "music", asset: "assets/audio/a.ogg" }, { id: "m2", type: "music", asset: null }, { id: "m3", type: "music", asset: "assets/audio/b.ogg" }, line("l")] as unknown as Step[];
+    expect(momentMusicLane(musicSteps, "scene").map((l) => [l.label, l.from, l.to])).toEqual([["a", 0, 1], ["b", 2, 3]]);
   });
   it("collects next destinations from exit and trailing jumps", () => {
     expect(nextSceneTargets({ steps: [{ id: "j", type: "jump", to: "roof" } as any], exit: { type: "goto", scene: "hall" } })).toEqual(["roof", "hall"]);
+    expect(nextSceneTargets({ steps: [{ id: "c", type: "choice", options: [{ label: "a", then: { goto: "mid" } }, { label: "b", then: "continue" }] } as any], exit: { type: "end" } })).toEqual(["mid"]);
     expect(nextSceneTargets({ steps: [line("a")], exit: { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] } })).toEqual(["one", "two"]);
     expect(nextSceneTargets({ steps: [], exit: { type: "end" } })).toEqual([]);
   });

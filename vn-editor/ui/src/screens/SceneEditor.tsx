@@ -123,8 +123,9 @@ export function SceneEditor() {
   // pending "jump to this step" request for the scene being opened.
   useEffect(() => {
     if (lastScene.current === sceneId) return;
+    const previous = lastScene.current;
     lastScene.current = sceneId;
-    if (requestedStep?.sceneId !== sceneId) setStepIndex(0);
+    if (previous !== null && requestedStep?.sceneId !== sceneId) setStepIndex(0);
   }, [sceneId, requestedStep]);
 
   const targetStep =
@@ -220,7 +221,6 @@ export function SceneEditor() {
                 value={scene.title}
                 onChange={(event) => renameScene(scene.id, event.target.value)}
               />
-              <span className="muted">{t("scene.id", { id: scene.id })}</span>
             </div>
             <div className="row scene-actions">
               <button

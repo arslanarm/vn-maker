@@ -43,12 +43,13 @@ test("moments strip: cards, Page Up/Down, every-step switch keeps selection, en/
 
   await page.getByTestId("language-switch").selectOption("ru");
   await expect(page.getByTestId("strip-mode-toggle")).toHaveText("Показать все шаги");
-  await expect(page.getByTestId("moment-strip")).toContainText("Дальше история идёт в");
+  await expect(page.getByTestId("moment-strip")).toContainText("Дальше история идёт сюда");
 });
 
 test("add between moments inserts a step at the boundary and one undo removes it", async ({ page }) => {
   await openDemo(page);
   const before = await sceneSteps(page);
+  await page.getByTestId("moment-0").hover();
   await page.getByTestId("moment-add-1").click();
   await expect(page.getByTestId("moment-add-menu")).toBeVisible();
   await expect(page.getByTestId("moment-add-menu")).toContainText("The player clicks through");
@@ -78,4 +79,79 @@ test("where-next opens its scene and scenes follow story order without ids", asy
   const railOptions = await page.locator(".scene-list button.scene").allTextContents();
   expect(railOptions[0]).toContain(startTitle);
   await expect(page.locator(".scene-list button.scene .muted")).toHaveCount(0);
+});
+
+test("selected moment survives switching sections and back", async ({ page }) => {
+  await openDemo(page);
+  await page.getByTestId("moment-1").click();
+  await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+  const rail = page.locator(".rail");
+  await rail.getByRole("button", { name: "Characters" }).click();
+  await expect(page.getByRole("heading", { name: "Characters" })).toBeVisible();
+  await rail.getByRole("button", { name: "Scenes" }).click();
+  await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+  await rail.getByRole("button", { name: "Project" }).click();
+  await rail.getByRole("button", { name: "Scenes" }).click();
+  await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+});
+
+test("many moments stay in one scrollable row, Page Down scrolls the active card into view, and exit choice is a moment", async ({ page }) => {
+  await openDemo(page);
+  await expect(page.locator(".v2-moment-card").last()).toContainText("2 ways");
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.mutateProject((project: any) => {
+      const scene = project.scenes[store.sceneId];
+      const extra = Array.from({ length: 10 }, (_, i) => ({ id: `extra_${i}`, type: "line", text: `Extra line ${i}` }));
+      return { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, steps: [...scene.steps, ...extra] } } };
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(300);
+  const scroller = page.getByTestId("strip-moments");
+  for (let i = 0; i < 8; i += 1) await page.keyboard.press("PageDown");
+  const active = page.locator(".v2-moment-card.active");
+  await expect(active).toBeVisible();
+  const fits = await page.evaluate(() => {
+    const c = document.querySelector('[data-testid="strip-moments"]')!.getBoundingClientRect();
+    const a = document.querySelector(".v2-moment-card.active")!.getBoundingClientRect();
+    return a.left >= c.left - 1 && a.right <= c.right + 1;
+  });
+  expect(fits).toBe(true);
+  const rows = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll(".v2-moment-card")].map((el) => Math.round(el.getBoundingClientRect().top));
+    return new Set(cards).size;
+  });
+  expect(rows).toBe(1);
+  await expect(scroller).toBeVisible();
+});
+
+test("add menu keyboard, outside close, caption insertion, and focus return", async ({ page }) => {
+  await openDemo(page);
+  const before = await sceneSteps(page);
+  await page.locator(".v2-new-moment").click();
+  const menu = page.getByTestId("moment-add-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.locator("button").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.locator("button").nth(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator(".v2-new-moment")).toBeFocused();
+
+  await page.locator(".v2-new-moment").click();
+  await page.mouse.click(400, 300);
+  await expect(menu).toHaveCount(0);
+
+  await page.locator(".v2-new-moment").click();
+  await page.getByTestId("moment-add-type-caption").click();
+  await expect.poll(() => sceneSteps(page)).toBe(before + 1);
+  const caption = await page.evaluate(() => {
+    const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    const step = s.snapshot.project.scenes[s.sceneId].steps.at(-1);
+    return { type: step.type, presentation: step.presentation };
+  });
+  expect(caption).toEqual({ type: "line", presentation: "caption" });
+  await page.getByTestId("history-undo").click();
+  await expect.poll(() => sceneSteps(page)).toBe(before);
 });

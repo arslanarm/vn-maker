@@ -1,17 +1,25 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
 import { stepKindKey, stepSummary } from "./model";
-import { groupMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
-import { t, tp } from "../i18n";
+import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
+import { previewFor } from "../assets/preview";
+import { t } from "../i18n";
 
 export type StripMode = "moments" | "steps";
-
-const ADD_GROUPS: { title: string; types: StepType[] }[] = [
-  { title: "strip.playerClicks", types: ["line", "choice", "hotspots"] },
+type AddType = StepType | "caption";
+const ICON: Record<string, string> = {
+  line: "message-square", choice: "split", hotspots: "mouse-pointer-click", caption: "type",
+  background: "image", show: "user-round", hide: "log-out", insert_show: "images",
+  music: "music", sound: "volume-2", camera: "video", scene_effect: "sparkles",
+  camera_shake: "vibrate", set: "flag", jump: "arrow-right",
+};
+const CHIP_ICON: Record<string, string> = { background: "image", show: "log-in", hide: "log-out", music: "music", sound: "volume-2", choice: "split" };
+const ADD_GROUPS: { title: string; types: AddType[] }[] = [
+  { title: "strip.playerClicks", types: ["line", "choice", "hotspots", "caption"] },
   { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show"] },
   { title: "strip.feelingLogic", types: ["music", "sound", "camera", "scene_effect", "camera_shake", "set", "jump"] },
 ];
@@ -23,45 +31,90 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
   mode: StripMode;
   onSelectStep: (index: number) => void;
   onSelectScene: (id: string) => void;
-  onInsert: (index: number, type: StepType) => void;
+  onInsert: (index: number, type: AddType) => void;
   onMode: (mode: StripMode) => void;
 }) {
   const steps = scene.steps as Step[];
-  const moments = groupMoments(steps);
+  const moments = groupSceneMoments(steps, scene.exit);
   const selectedMoment = momentForStep(moments, selectedStep);
-  const [menu, setMenu] = useState<{ slot: number; x: number; y: number } | null>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setMenu(null); };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [menu]);
+  const [menu, setMenu] = useState<{ slot: number; x: number; y: number; trigger: HTMLElement | null } | null>(null);
+  const [previews, setPreviews] = useState<Record<string, string | null>>({});
+  const menuRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const lanes = momentMusicLane(steps, scene.id);
   const next = nextSceneTargets(scene);
+  const thumbs = moments.map((m) => momentThumbnail(m, steps));
+  const bgKey = thumbs.map((x) => x.background).filter(Boolean).join("|");
+  useEffect(() => {
+    let alive = true;
+    const paths = [...new Set(thumbs.map((x) => x.background).filter(Boolean) as string[])];
+    void Promise.all(paths.map(async (path) => [path, await previewFor(path).catch(() => null)] as const)).then((pairs) => {
+      if (alive) setPreviews(Object.fromEntries(pairs));
+    });
+    return () => { alive = false; };
+  }, [bgKey]);
+  useEffect(() => {
+    if (!menu) return;
+    const first = menuRef.current?.querySelector<HTMLButtonElement>("button");
+    first?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      menu.trigger?.focus();
+      setMenu(null);
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (menuRef.current?.contains(target) || menu.trigger?.contains(target))) return;
+      setMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true); };
+  }, [menu]);
+  useEffect(() => {
+    const c = scrollRef.current;
+    if (!c || selectedMoment < 0) return;
+    const el = c.querySelector<HTMLElement>(`[data-testid="moment-${selectedMoment}"]`);
+    if (!el) return;
+    const cr = c.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    if (er.left < cr.left) c.scrollLeft -= cr.left - er.left + 12;
+    else if (er.right > cr.right) c.scrollLeft += er.right - cr.right + 12;
+  }, [selectedMoment, moments.length, mode]);
   function openMenu(event: MouseEvent<HTMLButtonElement>, slot: number) {
     event.stopPropagation();
     const r = event.currentTarget.getBoundingClientRect();
-    setMenu({ slot, x: Math.max(8, Math.min(r.left, window.innerWidth - 580)), y: Math.max(8, r.top - 310) });
+    setMenu({ slot, x: Math.max(8, Math.min(r.left, window.innerWidth - 580)), y: Math.max(8, r.top - 310), trigger: event.currentTarget });
   }
-  function insert(slot: number, type: StepType) {
-    const index = slot <= 0 ? 0 : (moments[slot - 1]?.end ?? steps.length - 1) + 1;
+  function insert(slot: number, type: AddType) {
+    const index = slot <= 0 ? 0 : Math.min(steps.length, (moments[slot - 1]?.end ?? steps.length - 1) + 1);
     onInsert(Math.min(index, steps.length), type);
     setMenu(null);
   }
-  const menuTitle = (slot: number) => slot <= 0 ? t("strip.addBefore", { number: 1 }) : slot >= moments.length ? t("strip.addEnd") : t("strip.addAfter", { number: slot });
-  const plus = (slot: number, className = "") => (
-    <button type="button" className={`v2-moment-plus ${className}`} data-testid={`moment-add-${slot}`} aria-label={slot <= 0 ? t("strip.addBefore", { number: 1 }) : slot >= moments.length ? t("strip.addEnd") : t("strip.addAfter", { number: slot })} onClick={(e) => openMenu(e, slot)}>+</button>
-  );
+  function switchMode() {
+    setMenu(null);
+    onMode(mode === "moments" ? "steps" : "moments");
+  }
+  function menuKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    event.preventDefault();
+    const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[nextIndex].focus();
+  }
+  const menuTitle = (slot: number) => slot >= moments.length ? t("strip.addEnd") : t("strip.addAfter", { number: slot });
   return (
     <div className="v2-moments-wrap" data-testid="moment-strip">
       <div className="v2-strip-tools">
-        <button type="button" className="v2-mode-toggle" data-testid="strip-mode-toggle" onClick={() => onMode(mode === "moments" ? "steps" : "moments")}>
+        <button type="button" className="v2-mode-toggle" data-testid="strip-mode-toggle" onClick={switchMode}>
           {mode === "moments" ? t("strip.showEveryStep") : t("strip.showMoments")}
         </button>
       </div>
       {mode === "steps" ? (
         <div className="v2-strip-cards" data-testid="strip-steps" aria-label={t("strip.stepsTitle")}>
-          {steps.length === 0 && <span className="v2-strip-empty">{t("scene.noStep")}</span>}
           {steps.map((step, index) => (
             <button key={step.id} type="button" data-testid={`strip-step-${index}`} aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`} className={index === selectedStep ? "v2-strip-card active" : "v2-strip-card"} onClick={() => onSelectStep(index)}>
               <span>{index + 1}</span>
@@ -71,49 +124,60 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
           ))}
         </div>
       ) : (
-        <div className="v2-moments" data-testid="strip-moments">
-          {moments.length === 0 && <span className="v2-strip-empty">{t("strip.newMoment")}</span>}
-          {moments.map((moment, index) => {
-            const thumb = momentThumbnail(moment, steps);
-            const chips = momentChips(moment, steps, t as any);
-            const wait = steps[moment.end];
-            const summary = wait ? stepSummary(wait, project.meta.variables) : "";
-            return (
-              <div className="v2-moment-slot" key={moment.stepIds.join("|") || index}>
-                {plus(index)}
-                <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectStep(stepForMoment(moments, index))}>
-                  <span className="v2-moment-n">{index + 1}</span>
-                  <span className="v2-moment-pic" data-bg={thumb.background ?? ""} data-wait={thumb.waiting ?? ""}>
-                    {thumb.background ? thumb.background.split("/").pop() : (wait ? t(stepKindKey(wait.type)) : t("strip.newMoment"))}
-                  </span>
-                  <span className="v2-moment-tx">{wait?.type === "line" ? (wait.text || t(stepKindKey(wait.type))) : summary || t(stepKindKey(wait?.type ?? "line"))}</span>
-                  <span className="v2-moment-chips">
-                    {chips.map((chip, ci) => <i key={`${chip.kind}-${ci}`} data-kind={chip.kind} className={`v2-chip v2-chip-${chip.kind}`}>{chip.label}</i>)}
-                  </span>
-                </button>
-              </div>
-            );
-          })}
-          {plus(moments.length, "end")}
-          {lanes.length > 0 && (
-            <div className="v2-music-lane" data-testid="moment-music-lane" style={{ gridTemplateColumns: `repeat(${Math.max(1, moments.length)}, minmax(118px, 1fr))` }}>
-              {lanes.map((lane) => {
-                const a = momentForStep(moments, lane.from);
-                const b = momentForStep(moments, lane.to);
-                return <span key={lane.key} style={{ gridColumn: `${Math.max(1, a + 1)} / ${Math.max(1, b + 2)}` }}>♪ {lane.label}</span>;
+        <div className="v2-moments-scroll" data-testid="strip-moments" ref={scrollRef}>
+          <div className="v2-moments-track">
+            <div className="v2-moment-row">
+              {moments.map((moment, index) => {
+                const thumb = thumbs[index];
+                const chips = momentChips(moment, steps, t as any, project as any);
+                const wait = moment.exitOnly ? undefined : steps[moment.end];
+                const summary = wait ? stepSummary(wait, project.meta.variables) : t("step.choice");
+                const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
+                const lineText = wait?.type === "line" ? (wait.text || t("summary.emptyLine")) : summary;
+                const picUrl = thumb.background ? previews[thumb.background] : null;
+                const fallback = thumb.background ? cleanAssetName(thumb.background) : t(stepKindKey((thumb.waiting ?? "line") as any));
+                return (
+                  <div className="v2-moment-col" key={moment.stepIds.join("|") || `exit-${index}`}>
+                    <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectStep(stepForMoment(moments, index))}>
+                      <span className="v2-moment-n">{index + 1}</span>
+                      <span className="v2-moment-pic" data-bg={thumb.background ?? ""} data-wait={thumb.waiting ?? ""}>
+                        {picUrl ? <img src={picUrl} alt="" /> : fallback}
+                      </span>
+                      <span className="v2-moment-tx">{speaker ? <><b>{speaker}</b> {lineText}</> : lineText}</span>
+                      <span className="v2-moment-chips">
+                        {chips.map((chip, ci) => <i key={`${chip.kind}-${ci}`} data-kind={chip.kind} className={`v2-chip v2-chip-${chip.kind}`}>{CHIP_ICON[chip.kind] && <img src={`/icons/v2/${CHIP_ICON[chip.kind]}.svg`} alt="" width="11" height="11" />}{chip.label}</i>)}
+                      </span>
+                    </button>
+                    {index < moments.length - 1 && (
+                      <button type="button" className="v2-moment-plus" data-testid={`moment-add-${index + 1}`} aria-label={t("strip.addAfter", { number: index + 1 })} onClick={(e) => openMenu(e, index + 1)}>+</button>
+                    )}
+                  </div>
+                );
               })}
+              <button type="button" className="v2-new-moment" data-testid={`moment-add-${moments.length}`} onClick={(e) => openMenu(e, moments.length)}>
+                <span>+</span>{t("strip.newMoment")}
+              </button>
             </div>
-          )}
-          <div className="v2-next" data-testid="moment-next">
-            <b>{next.length ? t("strip.next") : t("strip.end")}</b>
-            {next.map((id, index) => project.scenes[id] && (
-              <button key={id} type="button" data-testid={`moment-next-${id}`} aria-label={`${t("strip.nextScene")} ${index + 1}`} onClick={() => onSelectScene(id)}>{project.scenes[id].title}</button>
-            ))}
+            {lanes.length > 0 && (
+              <div className="v2-music-lane" data-testid="moment-music-lane" style={{ gridTemplateColumns: `repeat(${Math.max(1, moments.length)}, 126px)` }}>
+                {lanes.map((lane) => {
+                  const a = momentForStep(moments, lane.from);
+                  const b = momentForStep(moments, lane.to);
+                  return <span key={lane.key} style={{ gridColumn: `${Math.max(1, a + 1)} / ${Math.max(1, b + 2)}` }}>♪ {lane.label}</span>;
+                })}
+              </div>
+            )}
+            <div className="v2-next" data-testid="moment-next">
+              <b>{next.length ? t("strip.next") : t("strip.end")}</b>
+              {next.map((id, index) => project.scenes[id] && (
+                <button key={id} type="button" data-testid={`moment-next-${id}`} aria-label={`${t("strip.nextScene")} ${index + 1}`} onClick={() => onSelectScene(id)}>{project.scenes[id].title}</button>
+              ))}
+            </div>
           </div>
         </div>
       )}
       {menu && createPortal(
-        <div className="v2-add-menu" role="dialog" aria-label={menuTitle(menu.slot)} style={{ left: menu.x, top: menu.y }} data-testid="moment-add-menu">
+        <div className="v2-add-menu" role="dialog" aria-label={menuTitle(menu.slot)} style={{ left: menu.x, top: menu.y }} data-testid="moment-add-menu" ref={menuRef} onKeyDown={menuKey}>
           <div className="v2-add-menu-title">{menuTitle(menu.slot)}</div>
           <div className="v2-add-menu-cols">
             {ADD_GROUPS.map((group) => (
@@ -121,6 +185,7 @@ export function MomentStrip({ scene, project, selectedStep, mode, onSelectStep, 
                 <div className="v2-add-menu-group">{t(group.title as any)}</div>
                 {group.types.map((type) => (
                   <button key={type} type="button" data-testid={`moment-add-type-${type}`} onClick={() => insert(menu.slot, type)}>
+                    {ICON[type] && <img src={`/icons/v2/${ICON[type]}.svg`} alt="" width="15" height="15" />}
                     {t(("strip.add." + type) as any)}
                   </button>
                 ))}
