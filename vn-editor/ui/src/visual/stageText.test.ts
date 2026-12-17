@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measureFirstBaseline, stageSpanStyle, stageTextStyle, stageTextZoom, type StageTextMetrics, type StageTextSpan } from "./stageText";
+import { letterOrigin, measureFirstBaseline, stageSpanStyle, stageTextStyle, stageTextZoom, type StageTextMetrics, type StageTextSpan } from "./stageText";
 
 const faces = { regular: "assets/f.ttf", bold: null, italic: null, bold_italic: null };
 const metrics: StageTextMetrics = {
@@ -27,8 +27,20 @@ describe("stage text field", () => {
     for (const measured of [undefined, 22, 24.5]) {
       const style = stageTextStyle(metrics, { width: 960, height: 540 }, measured);
       const inBlock = measured ?? (30 - 20 - 5) / 2 + 20;
-      expect(style.top + inBlock).toBeCloseTo(0.7 * 540 + 22, 6);
-      expect(style.left).toBeCloseTo(48, 6);
+      expect(letterOrigin(style).top + inBlock).toBeCloseTo(0.7 * 540 + 22, 6);
+      expect(letterOrigin(style).left).toBeCloseTo(48, 6);
+    }
+  });
+
+  it("puts the block on whole pixels and the letters on the exact place", () => {
+    const odd = { ...metrics, rect: { ...metrics.rect, x: 0.05031, y: 0.70047 } };
+    for (const zoom of [1, 32]) {
+      const style = stageTextStyle(odd, { width: 956, height: 537.75 }, 22, zoom);
+      expect(Number.isInteger(style.left) && Number.isInteger(style.top)).toBe(true);
+      expect(style.paddingLeft).toBeGreaterThanOrEqual(0);
+      expect(style.paddingLeft / zoom).toBeLessThan(1);
+      expect(letterOrigin(style, zoom).left).toBeCloseTo(0.05031 * 956, 6);
+      expect(letterOrigin(style, zoom).top + 22).toBeCloseTo(0.70047 * 537.75 + odd.font.baseline, 6);
     }
   });
 
@@ -45,6 +57,7 @@ describe("stage text field", () => {
       getBoundingClientRect: () => ({ top: 400.5 }),
     } as unknown as HTMLElement;
     expect(measureFirstBaseline(block)).toBe(22.5);
+    expect(measureFirstBaseline(block, 0.25)).toBe(22.25);
     expect(children).toEqual([]);
   });
 
@@ -66,7 +79,7 @@ describe("stage text field", () => {
 
     const style = stageTextStyle(metrics, { width: 960, height: 540 }, 22, 8);
     expect(style).toMatchObject({ fontSize: 176, lineHeight: "240px", width: 6912, transform: "scale(0.125)" });
-    expect(style.top).toBeCloseTo(0.7 * 540, 6);
+    expect(letterOrigin(style, 8).top).toBeCloseTo(0.7 * 540, 6);
     expect(stageSpanStyle({ ...span, size: 150, faux_bold: true, bold: true }, 20, 8)).toMatchObject({
       fontSize: 240,
       textShadow: "9.6px 0 0 currentColor",

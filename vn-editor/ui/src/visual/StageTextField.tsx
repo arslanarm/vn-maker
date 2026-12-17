@@ -176,7 +176,8 @@ export function StageTextField({
     const node = field.current;
     if (!node || !layout || layout.baseline !== undefined) return;
     draw(null);
-    setLayout({ ...layout, baseline: measureFirstBaseline(node) });
+    // The padding (in the block's enlarged pixels) is not part of the letters.
+    setLayout({ ...layout, baseline: measureFirstBaseline(node, (parseFloat(node.style.paddingTop) || 0) / layout.zoom) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
 
@@ -348,6 +349,9 @@ export function StageTextField({
     ...stageTextStyle(metrics, frame, layout?.baseline, layout?.zoom),
     fontFamily: families.current.dialogue,
     minHeight: metrics.font.line_height * (layout?.zoom ?? 1),
+    // The player's ADV quotes: drawn around the letters, never typed over.
+    ["--stage-quote-open" as string]: JSON.stringify(metrics.quote_open ?? ""),
+    ["--stage-quote-close" as string]: JSON.stringify(metrics.quote_close ?? ""),
     visibility: ready ? "visible" : "hidden",
   };
   return (

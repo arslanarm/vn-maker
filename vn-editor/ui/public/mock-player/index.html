@@ -453,6 +453,12 @@
           const text = document.createElement("span");
           text.className = "still-text";
           renderRuns(text, state.line.runs, state.line.text);
+          // Tests: ADV quotes around a spoken line, as the player draws them.
+          if (localStorage.getItem("vn-mock-adv-quotes") === "1" && !caption && state.line.speaker_name) {
+            text.prepend(document.createTextNode("«"));
+            text.append(document.createTextNode("»"));
+            line.dataset.quoted = "1";
+          } else delete line.dataset.quoted;
           // The editor types over the line: the player hides its own letters.
           if (window.__mockTextHidden && !caption) text.style.visibility = "hidden";
           line.dataset.source = state.line.text;
@@ -939,7 +945,8 @@
           node.prepend(probe);
           const baseline = probe.getBoundingClientRect().bottom - box.top;
           probe.remove();
-          const plain = node.textContent;
+          const quoted = document.getElementById("still-line").dataset.quoted === "1";
+          const plain = quoted ? node.textContent.slice(1, -1) : node.textContent;
           const faces = { regular: FONT_FILE, bold: null, italic: null, bold_italic: null };
           return {
             rect: screenRect(node),
@@ -947,6 +954,8 @@
             wrap_width: box.width,
             hidden: hide,
             source: document.getElementById("still-line").dataset.source || "",
+            quote_open: quoted ? "«" : "",
+            quote_close: quoted ? "»" : "",
             font: { family: null, color: "#ffffff", size: 16, line_height: 22, ascent: 15, descent: 4, baseline, name_size: 16, name_line_height: 22 },
             font_file: FONT_FILE,
             font_faces: { dialogue: faces, name: faces, ui: faces },

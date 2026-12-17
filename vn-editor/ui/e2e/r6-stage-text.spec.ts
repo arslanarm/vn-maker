@@ -296,3 +296,33 @@ test("the last answer stays; answers are reordered by dragging in the panel", as
   await expect(page.getByTestId("stage-note")).toContainText("A choice needs at least one answer.");
   await expect.poll(async () => (await options()).length).toBe(1);
 });
+
+test("an ADV line keeps the player's quotes around the field, outside the typed words", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-adv-quotes", "1"));
+  await openScene(page);
+  const field = await typeInLine(page);
+  await expect(field).toHaveText("One two three");
+  const quotes = await field.evaluate((node) => [getComputedStyle(node, "::before").content, getComputedStyle(node, "::after").content]);
+  expect(quotes).toEqual(['"«"', '"»"']);
+  // The first letter of the field sits on the player's first letter, after its quote.
+  const editor = await field.evaluate((node) => {
+    const range = document.createRange();
+    range.setStart(node.firstChild!.firstChild!, 0);
+    range.setEnd(node.firstChild!.firstChild!, 1);
+    return range.getBoundingClientRect().left;
+  });
+  const frameBox = (await page.locator("iframe:not([hidden])").first().boundingBox())!;
+  const player = await frame(page).locator("#still-line .still-text").evaluate((node) => {
+    const range = document.createRange();
+    const text = node.childNodes[1];
+    range.setStart(text.firstChild ?? text, 0);
+    range.setEnd(text.firstChild ?? text, 1);
+    return range.getBoundingClientRect().left;
+  });
+  expect(Math.abs(editor - (frameBox.x + player))).toBeLessThan(1);
+  await page.keyboard.press("Home");
+  await page.keyboard.type("Oh. ");
+  await expect.poll(async () => (await lines(page))[0].text).toBe("Oh. One two three");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("stage-text")).toHaveCount(0);
+});

@@ -1816,6 +1816,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-text-field { position: absolute; pointer-events: auto; outline: none; caret-color: transparent; user-select: text; cursor: text; overflow-wrap: normal; }
 .stage-text-field::selection, .stage-text-field *::selection { background: rgb(91 182 255 / 0.45); }
 .stage-caret, .stage-composing { position: absolute; pointer-events: none; }
+.stage-text-field::before { content: var(--stage-quote-open, ""); }
+.stage-text-field::after { content: var(--stage-quote-close, ""); }
 .stage-caret { animation: stage-caret 1.06s steps(1) infinite; }
 @keyframes stage-caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .stage-caret { animation: none; } }

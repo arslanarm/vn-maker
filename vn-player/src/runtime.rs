@@ -4996,8 +4996,18 @@ fn text_overlay(
         let (_, faux_bold, faux_italic) = fonts.resolve_rich(role, bold, italic);
         (faux_bold, faux_italic)
     });
+    // ADV quotes are the player's, not the line's: report them apart (see
+    // `ingame::adv_display_text`, which adds them to spoken lines only).
+    let (quote_open, quote_close, text) = ingame::split_adv_quotes(
+        &dialogue.raw,
+        speaker,
+        theme.dialogue.mode,
+        &theme.dialogue.adv,
+    );
     Some(crate::visual_query::TextOverlay {
-        text: dialogue.raw.clone(),
+        text,
+        quote_open,
+        quote_close,
         first_baseline,
         size,
         line_height,

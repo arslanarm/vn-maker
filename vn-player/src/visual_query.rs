@@ -2055,15 +2055,21 @@ pub fn visual_response(
 /// The text block of the line on screen, measured by the player.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextOverlay {
-    /// Source text with its rich tags, exactly as drawn.
+    /// Source text with its rich tags, as written in the line: without the
+    /// ADV quotes the player adds around it.
     pub text: String,
+    /// ADV quotes drawn before and after `text` (empty when there are none).
+    /// The editor draws them around its field, outside the typed letters.
+    pub quote_open: String,
+    pub quote_close: String,
     /// First baseline in window pixels.
     pub first_baseline: f32,
     pub size: u16,
     pub line_height: f32,
     pub ascent: f32,
     pub descent: f32,
-    /// Plain-text character range and width of every line on the page.
+    /// Plain-text character range and width of every line on the page,
+    /// counted in the text as drawn (with the quotes).
     pub lines: Vec<(usize, usize, f32)>,
     /// Regular/bold/italic/bold-italic font files of the dialogue, name and ui
     /// roles (a run can switch role with `{font=…}`).
@@ -2119,6 +2125,8 @@ pub fn text_response(
         })
     };
     value["source"] = serde_json::json!(overlay.text);
+    value["quote_open"] = serde_json::json!(overlay.quote_open);
+    value["quote_close"] = serde_json::json!(overlay.quote_close);
     value["font"] = serde_json::json!({
         "family": text_style.font,
         "color": text_style.color,
@@ -2136,10 +2144,14 @@ pub fn text_response(
         "name": faces(1),
         "ui": faces(2),
     });
+    // Lines count letters of the source: the opening quote is not one of them.
+    let quote = overlay.quote_open.chars().count();
     value["lines"] = overlay
         .lines
         .iter()
-        .map(|(start, end, width)| serde_json::json!({"start": start, "end": end, "width": width}))
+        .map(|(start, end, width)| {
+            serde_json::json!({"start": start.saturating_sub(quote), "end": end.saturating_sub(quote), "width": width})
+        })
         .collect();
     value["spans"] = serde_json::json!(overlay.spans);
     value
@@ -3770,6 +3782,8 @@ mod tests {
         let geometry = crate::layout::DialogueGeometry::new(&theme, &snap.layout, true);
         let overlay = TextOverlay {
             text: "Hi".into(),
+            quote_open: String::new(),
+            quote_close: String::new(),
             first_baseline: geometry.first_text_baseline(true, 28.0, 30.0),
             size: 30,
             line_height: geometry.line_height,
@@ -3806,12 +3820,14 @@ mod tests {
             .rect;
         let overlay = TextOverlay {
             text: "Hi".into(),
+            quote_open: "«".into(),
+            quote_close: "»".into(),
             first_baseline: block.y + 40.0,
             size: 30,
             line_height: 36.0,
             ascent: 26.0,
             descent: 7.0,
-            lines: vec![(0, 2, 31.5)],
+            lines: vec![(0, 4, 50.0)],
             faces: [
                 [Some("assets/f.ttf".into()), None, None, None],
                 [None, None, None, None],
@@ -3824,6 +3840,13 @@ mod tests {
         assert!(text["name_rect"].is_null(), "the ADV name is in the block");
         assert!((text["font"]["baseline"].as_f64().unwrap() - 40.0).abs() < 0.01);
         assert!((text["wrap_width"].as_f64().unwrap() - block.w as f64).abs() < 0.01);
+        // The line as written, with the player's quotes beside it; lines count
+        // the line's own letters.
+        assert_eq!(text["source"], "Hi");
+        assert_eq!(text["quote_open"], "«");
+        assert_eq!(text["quote_close"], "»");
+        assert_eq!(text["lines"][0]["start"], 0);
+        assert_eq!(text["lines"][0]["end"], 3);
     }
 
     #[test]

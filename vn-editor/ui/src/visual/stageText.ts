@@ -33,6 +33,10 @@ export interface StageTextMetrics {
   hidden: boolean;
   /** The line as written, with its rich tags. */
   source: string;
+  /** ADV quotes the player draws around a spoken line (not part of it).
+   * Missing from players before R6. */
+  quote_open?: string;
+  quote_close?: string;
   font: {
     family: string | null;
     color: string;
@@ -84,11 +88,18 @@ const ROUNDED_TEXT_ZOOM = 32;
 /** Distance from the top of a laid out text block to its first baseline.
  * Browsers round the line box each in their own way, so measure it rather than
  * calculate it. Call it after the field's font has loaded. */
-export function measureFirstBaseline(element: HTMLElement): number {
+/** Where the letters start inside a block from `stageTextStyle`: its
+ * whole-pixel place plus the padding that carries the rest. */
+export function letterOrigin(style: { left: number; top: number; paddingLeft: number; paddingTop: number }, zoom = 1) {
+  return { left: style.left + style.paddingLeft / zoom, top: style.top + style.paddingTop / zoom };
+}
+
+/** The first baseline from the top of the block's letters (padding left out). */
+export function measureFirstBaseline(element: HTMLElement, padding = 0): number {
   const probe = element.ownerDocument.createElement("span");
   probe.style.cssText = "display:inline-block;width:0;height:0";
   element.prepend(probe);
-  const baseline = probe.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+  const baseline = probe.getBoundingClientRect().bottom - element.getBoundingClientRect().top - padding;
   probe.remove();
   return baseline;
 }
@@ -106,9 +117,19 @@ export function stageTextStyle(
   const { font } = metrics;
   const cssBaseline =
     measuredBaseline ?? (font.line_height - font.ascent - font.descent) / 2 + font.ascent;
+  const left = metrics.rect.x * frame.width;
+  const top = metrics.rect.y * frame.height + font.baseline - cssBaseline;
+  // The box sits on whole pixels and the rest of the way is padding inside it:
+  // WebKitGTK draws a scaled box from a whole pixel, which put every letter
+  // about 0.3 px off the player's. The letters land on the exact place.
+  const x = Math.floor(left);
+  const y = Math.floor(top);
   return {
-    left: metrics.rect.x * frame.width,
-    top: metrics.rect.y * frame.height + font.baseline - cssBaseline,
+    left: x,
+    top: y,
+    paddingLeft: (left - x) * zoom,
+    paddingTop: (top - y) * zoom,
+    boxSizing: "content-box" as const,
     width: metrics.wrap_width * zoom,
     fontSize: font.size * zoom,
     lineHeight: `${font.line_height * zoom}px`,

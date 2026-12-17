@@ -93,7 +93,9 @@ export function StageTyping({
     }
     void measureShown(source, false).then((answer) => {
       if (cancelled) return;
-      if (!answer) onFallback("place");
+      // An older player may show the line differently (with its ADV quotes
+      // in the source): the field would not sit on it.
+      if (!answer || answer.source !== source) onFallback("place");
       else if (onSeveralPages(answer)) onFallback("pages");
       else {
         opened.current = true;
