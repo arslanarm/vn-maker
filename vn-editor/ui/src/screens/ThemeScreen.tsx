@@ -18,7 +18,7 @@ import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, bu
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
 import { AllSettingsPanel, InspectorPanel } from "../v2/SettingsPanels";
-import { defaultOwnerForScreen } from "../theme/inspector";
+import { defaultOwnerForScreen, inspectorFocusKey } from "../theme/inspector";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { PREVIEW_SCREENS, screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
@@ -102,16 +102,22 @@ export function ThemeScreen() {
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles" | "fields">("design");
   const [showAllSettings, setShowAllSettings] = useState(false);
-  const [allSearch, setAllSearch] = useState("");
+  const [allFocusPath, setAllFocusPath] = useState<string | null>(null);
   const [highlightPath, setHighlightPath] = useState<{ path: string } | null>(null);
+  const allForSelectedRef = useRef<string | null>(null);
   const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
   const selectedOwner = visualSelectedId ?? defaultOwnerForScreen(previewScreen);
   const hasSelection = Boolean(visualSelectedId);
   useEffect(() => {
     if (!visualSelectedId) return;
-    setShowAllSettings(false);
-    setAllSearch("");
+    if (allForSelectedRef.current === visualSelectedId) {
+      allForSelectedRef.current = null;
+    } else {
+      allForSelectedRef.current = null;
+      setShowAllSettings(false);
+      setAllFocusPath(null);
+    }
     const content = document.querySelector<HTMLElement>(".v2-panel .content");
     content?.scrollTo({ top: 0 });
     const scroller = document.querySelector<HTMLElement>(".v2-inspector-scroll");
@@ -157,27 +163,36 @@ export function ThemeScreen() {
         if (element) {
           setStylePreviewTheme(null);
           setWorkspaceMode("design");
-          setShowAllSettings(false);
-          setAllSearch("");
           setVisualSelectedId(element.id);
           setPreviewScreen(previewScreenForElement(element, previewScreen));
-          setHighlightPath({ path: field });
+          if (inspectorFocusKey(element.id, field, themeRef.current)) {
+            allForSelectedRef.current = null;
+            setShowAllSettings(false);
+            setAllFocusPath(null);
+            setHighlightPath({ path: field });
+          } else {
+            allForSelectedRef.current = element.id;
+            setHighlightPath(null);
+            setAllFocusPath(field);
+            setShowAllSettings(true);
+          }
         } else {
-          const setting = settingFor(field);
           setStylePreviewTheme(null);
           setWorkspaceMode("design");
           setVisualSelectedId(null);
-          setAllSearch(setting?.path ?? field);
-          setShowAllSettings(true);
           setHighlightPath(null);
+          allForSelectedRef.current = null;
+          setAllFocusPath(field);
+          setShowAllSettings(true);
         }
         clearRequestedThemeField();
       })
       .catch(() => {
         if (cancelled) return;
-        const setting = settingFor(field);
         setWorkspaceMode("design");
-        setAllSearch(setting?.path ?? field);
+        setHighlightPath(null);
+        allForSelectedRef.current = null;
+        setAllFocusPath(field);
         setShowAllSettings(true);
         clearRequestedThemeField();
       });
@@ -729,7 +744,7 @@ export function ThemeScreen() {
             onScreens={(next) => setScreens(next)}
             onClose={() => {
               setShowAllSettings(false);
-              setAllSearch("");
+              setAllFocusPath(null);
             }}
             onResetAll={() => {
               const defaults = themeForEditing(null);
@@ -737,8 +752,7 @@ export function ThemeScreen() {
               setTheme(defaults);
               updateTheme(defaults);
             }}
-            search={allSearch}
-            focusPath={allSearch || null}
+            focusPath={allFocusPath}
           />
         ) : hasSelection ? (
           <InspectorPanel
@@ -750,7 +764,7 @@ export function ThemeScreen() {
             onTheme={replaceTheme}
             onScreens={(next) => setScreens(next)}
             onOpenAllSettings={() => {
-              setAllSearch("");
+              setAllFocusPath(null);
               setShowAllSettings(true);
             }}
             focusPath={highlightPath?.path ?? null}
@@ -761,7 +775,7 @@ export function ThemeScreen() {
             <div className="v2-empty-hint">
               <b>{t("visual.editMode")}</b>
               <p className="muted">{t("visual.editModeTitle")}</p>
-              <button type="button" className="small" data-testid="open-all-settings" onClick={() => { setAllSearch(""); setShowAllSettings(true); }}>
+              <button type="button" className="small" data-testid="open-all-settings" onClick={() => { setAllFocusPath(null); setShowAllSettings(true); }}>
                 {t("visual.allSettings")}
               </button>
               <button type="button" className="small" data-testid="open-legacy-fields" onClick={() => setWorkspaceMode("fields")}>

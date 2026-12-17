@@ -10,7 +10,9 @@ import { emptyScreens } from "../project/screens";
 import { defaultAt } from "../theme/defaults";
 import { getValueAtPath } from "../theme/themeEdit";
 import {
+  allSettingsForFocus,
   allSettingsForOwner,
+  inspectorFocusKey,
   inspectorOwnerLabel,
   inspectorRows,
   materializePath,
@@ -646,30 +648,7 @@ export function InspectorPanel({
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
-  const focusKey = useMemo(() => {
-    if (!focusPath) return null;
-    const target = settingFor(focusPath);
-    for (const row of rows) {
-      if (
-        target &&
-        (row.key === target.path ||
-          row.key === target.join ||
-          row.settings.some((setting) => setting.path === target.path || (target.join && setting.join === target.join)))
-      ) {
-        return row.key;
-      }
-      if (
-        !target &&
-        row.settings.some((setting) => {
-          const actual = materializePath(setting.path, theme, owner);
-          return actual === focusPath || actual.startsWith(`${focusPath}.`) || focusPath.startsWith(`${actual}.`) || focusPath.startsWith(`${actual}[`);
-        })
-      ) {
-        return row.key;
-      }
-    }
-    return null;
-  }, [focusPath, rows, theme, owner]);
+  const focusKey = useMemo(() => inspectorFocusKey(owner, focusPath ?? null, theme), [focusPath, theme, owner]);
   useEffect(() => {
     if (!focusKey) return;
     const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-inspector [data-setting-path]")).find(
@@ -760,8 +739,11 @@ export function AllSettingsPanel({
   const sample = useMemo(() => firstStoryLine(project), [project]);
   const [query, setQuery] = useState(search ?? "");
   useEffect(() => setQuery(search ?? ""), [search]);
+  useEffect(() => {
+    if (focusPath) setQuery("");
+  }, [focusPath]);
   const grouped = useMemo(() => {
-    const list = query.trim() ? searchSettings(query, ru, owner) : allSettingsForOwner(owner);
+    const list = query.trim() ? searchSettings(query, ru, owner) : allSettingsForFocus(owner, focusPath ?? null);
     const groups: { key: string; settings: Setting[]; part: string }[] = [];
     const byKey = new Map<string, (typeof groups)[number]>();
     for (const setting of list) {
@@ -775,7 +757,7 @@ export function AllSettingsPanel({
       group.settings.push(setting);
     }
     return groups;
-  }, [query, owner, ru]);
+  }, [focusPath, query, owner, ru]);
   const currentScreens = screens ?? emptyScreens();
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
@@ -806,13 +788,19 @@ export function AllSettingsPanel({
     const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
     (control ?? node).focus({ preventScroll: true });
   }, [focusKey]);
+  const targetSetting = focusPath && !query.trim() ? settingFor(focusPath) : undefined;
+  const focusOutsideOwner = Boolean(
+    targetSetting &&
+      !query.trim() &&
+      !allSettingsForOwner(owner).some((setting) => setting.path === targetSetting.path),
+  );
   let lastPart = "";
   return (
     <section className="v2-all-settings" data-testid="v2-all-settings">
       <header className="v2-panel-head">
         <h3>{ru ? "Все настройки" : "All settings"}</h3>
         <span className="v2-all-head-right">
-          {!query.trim() && <span className="v2-scope-note">{ru ? "Только выбранный элемент" : "Selected element only"}</span>}
+          {!query.trim() && !focusOutsideOwner && <span className="v2-scope-note">{ru ? "Только выбранный элемент" : "Selected element only"}</span>}
           {onResetAll && (
             <button
               type="button"
@@ -856,7 +844,7 @@ export function AllSettingsPanel({
                 data-testid={`all-setting-${first.path}`}
                 data-all-owner={first.owner ?? ""}
               >
-                {query.trim() && <span className="v2-all-owner">{settingOwnerText(first, ru)}</span>}
+                {(query.trim() || focusOutsideOwner) && <span className="v2-all-owner">{settingOwnerText(first, ru)}</span>}
                 <SettingRow
                   rowSettings={group.settings}
                   document={isScreens ? currentScreens : theme}

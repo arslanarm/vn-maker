@@ -54,7 +54,7 @@ test("A requested theme field with an element opens its inspector and highlights
   await expect(inspector.locator('[data-setting-path="title.title_text.font"].issue-focus')).toHaveCount(1);
 });
 
-test("A requested theme field with no stage element opens All settings at that field", async ({ page }) => {
+test("A requested theme field with no stage element opens All settings at that field, with an empty search", async ({ page }) => {
   await openScreensDesign(page);
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -62,8 +62,36 @@ test("A requested theme field with no stage element opens All settings at that f
   });
   await expect(page.getByTestId("v2-all-settings")).toBeVisible();
   await expect(page.locator(".theme-forms")).toHaveCount(0);
-  await expect(page.locator('[data-setting-path="transitions.scene.duration_ms"]')).toBeVisible();
-  await expect(page.getByTestId("all-settings-search")).toHaveValue("transitions.scene.duration_ms");
+  await expect(page.getByTestId("all-settings-search")).toHaveValue("");
+  const row = page.locator('.v2-all-settings [data-setting-path="transitions.scene.duration_ms"]');
+  await expect(row).toBeVisible();
+  await expect(row).toHaveClass(/issue-focus/);
+  await expect(row.locator("input:focus")).toHaveCount(1);
+});
+
+test("A requested theme field that is not a main inspector row opens All settings at that field", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "theme_invalid", field: "title.button.hover.image", severity: "warning", message: "probe" });
+  });
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("all-settings-search")).toHaveValue("");
+  const row = page.locator('.v2-all-settings [data-setting-path="title.button.hover.image"]');
+  await expect(row).toBeVisible();
+  await expect(row).toHaveClass(/issue-focus/);
+  await expect(row.locator(":focus")).toHaveCount(1);
+  const inView = await row.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const panel = element.closest(".v2-all-settings")!.getBoundingClientRect();
+    return rect.top >= panel.top && rect.bottom <= panel.bottom;
+  });
+  expect(inView).toBe(true);
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { visualSelectedId: string | null } } })
+      .__VN_EDITOR_STORE__.getState().visualSelectedId),
+  ).toBe("title.buttons");
 });
 
 test("The duplicate Title screen picker is gone from the old forms and Project", async ({ page }) => {

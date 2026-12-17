@@ -112,6 +112,42 @@ export function allSettingsForOwner(owner: string): Setting[] {
   return SETTINGS.filter((setting) => ownerPatternMatches(setting.owner, matchOwner));
 }
 
+/** Row key in the element inspector that matches a requested concrete field, or null when the inspector has no row for it. */
+export function inspectorFocusKey(owner: string, focusPath: string | null, document: unknown): string | null {
+  if (!focusPath) return null;
+  const target = settingFor(focusPath);
+  for (const row of inspectorRows(owner)) {
+    if (
+      target &&
+      (row.key === target.path ||
+        row.key === target.join ||
+        row.settings.some((setting) => setting.path === target.path || (target.join && setting.join === target.join)))
+    ) {
+      return row.key;
+    }
+    if (
+      !target &&
+      row.settings.some((setting) => {
+        const actual = materializePath(setting.path, document, owner);
+        return actual === focusPath || actual.startsWith(`${focusPath}.`) || focusPath.startsWith(`${actual}.`) || focusPath.startsWith(`${actual}[`);
+      })
+    ) {
+      return row.key;
+    }
+  }
+  return null;
+}
+
+/** All settings list when no search is typed; includes the focused field's group even outside the selected owner. */
+export function allSettingsForFocus(owner: string, focusPath: string | null): Setting[] {
+  const base = allSettingsForOwner(owner);
+  if (!focusPath) return base;
+  const target = settingFor(focusPath);
+  if (!target || base.some((setting) => setting.path === target.path)) return base;
+  if (target.owner) return allSettingsForOwner(target.owner);
+  return SETTINGS.filter((setting) => setting.owner === null && setting.area === target.area);
+}
+
 export function defaultOwnerForScreen(screen: PreviewScreenId): string {
   switch (screen) {
     case "title":
