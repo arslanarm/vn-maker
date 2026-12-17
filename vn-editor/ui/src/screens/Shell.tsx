@@ -427,6 +427,9 @@ export function Shell() {
                 <div className="v2-stage-problem plain" data-testid="stage-problem"><p>{soundMissing ? (ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.") : exitLike ? problemPresented?.message : problemPresented?.message}</p></div>
               )}
               {tab === "problems" && (!problemIssue || (!missingVisual && !soundMissing && !exitLike && problemTarget && (problemTarget.kind === "story_field" || problemTarget.kind === "story_scene"))) && activeScene && <StepPreview scene={activeScene} step={activeScene.steps[sceneStep]} stepIndex={sceneStep} />}
+              {!previewInTab && snapshot && (
+                <ScreenPreview theme={fallbackTheme} screen={fallbackScreen} gameState={fallbackState} onScreen={setFallbackScreen} onGameState={setFallbackState} hideScreenPicker />
+              )}
             </div>
             <div className="v2-strip" data-testid="v2-strip" aria-label={tab === "scenes" ? t("scene.steps") : undefined}>
               {(tab === "scenes" || tab === "problems") && activeScene ? (

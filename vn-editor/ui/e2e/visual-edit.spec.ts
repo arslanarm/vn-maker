@@ -134,9 +134,9 @@ test("step preview: selection switches to the form and highlights it", async ({ 
     "game.dialogue.box",
   );
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
-  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Screens" })).toBeVisible();
-  await expect(page.locator('.theme-forms [data-theme-path="dialogue.box"]').first()).toBeVisible();
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.locator(".v2-inspector .issue-focus")).toHaveCount(1);
 });
 
 test("step preview choice: hover and click select the choices block", async ({ page }) => {
@@ -155,7 +155,9 @@ test("step preview choice: hover and click select the choices block", async ({ p
   );
   await expect(page.getByTestId("visual-outline-hover-label")).toHaveText("Choices");
   await page.mouse.click(point.x, point.y);
-  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.choices");
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.locator(".v2-inspector .issue-focus")).toHaveCount(1);
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });

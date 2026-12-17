@@ -37,7 +37,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   // ADV dialogue and drawer quick bar; preview switches to In-game and shows drawer.
   await page.locator('[data-theme-path="dialogue.mode"] select').selectOption("adv");
   await page.locator('[data-theme-path="quick_bar.mode"] select').selectOption("drawer");
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(frame).toHaveAttribute("src", /screen=game/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
 
