@@ -352,6 +352,14 @@ test("character tiles are small squares, two or three in a row", async ({ page }
   expect(two.y).toBe(one.y);
 });
 
+test("chosen tabs and places are neutral grey: violet means every scene", async ({ page }) => {
+  await openStage(page);
+  const grey = "rgb(55, 55, 59)";
+  await expect(page.getByTestId("stage-shelf").getByRole("radio", { name: "Pictures" })).toHaveCSS("background-color", grey);
+  await anna(page).focus();
+  await expect(page.getByTestId("stage-inspector").getByRole("radio", { name: "Centre" })).toHaveCSS("background-color", grey);
+});
+
 test("the unfinished text field is not in a normal build", async ({ page }) => {
   // Playwright serves the same `npm run build` the desktop app ships.
   const { readdirSync, readFileSync } = await import("node:fs");

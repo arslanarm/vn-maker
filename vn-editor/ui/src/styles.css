@@ -1810,8 +1810,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* Reset and name tag in the corner of a frame follow its reach (R3 design QA). */
 .v2-shell .stage-overlay .visual-drag-move { outline: none; }
 .v2-shell .stage-overlay .visual-resize-handle { border-color: var(--v2-all); }
-.v2-shell .v2-panel .content .stage-panel .v2-segment[aria-checked="true"] { background: var(--v2-here); color: #111; }
-.v2-shell .v2-panel .content .stage-shelf .v2-segment[aria-checked="true"] { background: var(--v2-raise2); color: var(--v2-ink); }
+.v2-shell .v2-panel .content .stage-panel .v2-segment[aria-checked="true"] { background: var(--v2-raise2); color: var(--v2-ink); }
 .v2-shell .v2-panel .content .stage-panel :is(.v2-scope, .v2-hint-line) { max-width: none; }
 .stage-text { position: absolute; inset: 0; }
 .stage-text-field { position: absolute; outline: none; caret-color: transparent; user-select: text; cursor: text; overflow-wrap: normal; }
