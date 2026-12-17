@@ -390,6 +390,8 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
       await page.getByRole("button", { name: lang === "ru" ? "Сцены" : "Scenes", exact: true }).click();
       await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Карта" : "Map", exact: true }).click();
       await expect(page.getByTestId("scene-node-rooftop")).toBeVisible();
+      // Before the first fit the map is drawn at 1:1 and a scene may lie under the card.
+      await mapSettled(page);
       for (const title of await page.locator(".graph-node-title").all()) {
         const visible = await title.evaluate((el) => {
           const style = getComputedStyle(el);
