@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import { styleErrorMessage } from "../api/style";
+import { ErrorNotice } from "../components/ErrorNotice";
 import { useEditor } from "../store";
 import { t } from "../i18n";
 import { StagePortal } from "../v2/stage";
@@ -389,8 +390,8 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
         </div>
       </div>
 
-      {loadError !== null && <div className="error" role="alert">{styleErrorMessage(loadError)}</div>}
-      {error !== null && <div className="error" role="alert" data-testid="style-error">{styleErrorMessage(error)}</div>}
+      <ErrorNotice error={loadError} />
+      <ErrorNotice error={error} testId="style-error" />
       {status && <div className="notice" role="status" data-testid="style-status">{status}</div>}
 
       <div className="style-grid" data-testid="style-presets">
@@ -439,7 +440,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
               {t("visual.stylePlacementNote")}
             </p>
           )}
-          {previewError !== null && <div className="error" role="alert">{styleErrorMessage(previewError)}</div>}
+          <ErrorNotice error={previewError} />
           {detailMissing.length > 0 && (
             <div className="error" role="alert" data-testid="style-missing-assets">
               {t("visual.styleMissingAsset", { list: detailMissing.join(", ") })}
@@ -506,7 +507,7 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
                 ))}
               </select>
             </label>
-            {saveError !== null && <div className="error" role="alert" data-testid="style-save-error">{styleErrorMessage(saveError)}</div>}
+            <ErrorNotice error={saveError} testId="style-save-error" />
             <div className="row spread">
               <span className="muted" data-testid="style-save-id">
                 id: {uniqueStyleId(styleIdFromName(meta.name), usedStyleIds)}
