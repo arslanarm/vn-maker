@@ -33,13 +33,19 @@ export function useThemeScreen<T = any>(): [T, (next: T) => void] {
   return [value as T, setThemeScreen as (next: T) => void];
 }
 
-import { useEffect as useEffectGameState } from "react";
-import { useSyncExternalStore as useSyncGameState } from "react";
+
 let themeGameState: any = "normal";
 const gameStateListeners = new Set<() => void>();
 export function setThemeGameState(next: any) { if (themeGameState === next) return; themeGameState = next; gameStateListeners.forEach((l) => l()); }
 export function useThemeGameState<T = any>(): [T, (next: T) => void] {
-  const value = useSyncGameState((cb) => { gameStateListeners.add(cb); return () => gameStateListeners.delete(cb); }, () => themeGameState, () => themeGameState);
+  const value = useSyncExternalStore((cb) => { gameStateListeners.add(cb); return () => gameStateListeners.delete(cb); }, () => themeGameState, () => themeGameState);
   return [value as T, setThemeGameState as (next: T) => void];
 }
-void useEffectGameState;
+
+let themeStylePreview: any = null;
+const stylePreviewListeners = new Set<() => void>();
+export function setThemeStylePreview(next: any) { if (themeStylePreview === next) return; themeStylePreview = next; stylePreviewListeners.forEach((l) => l()); }
+export function useThemeStylePreview<T = any>(): [T, (next: T) => void] {
+  const value = useSyncExternalStore((cb) => { stylePreviewListeners.add(cb); return () => stylePreviewListeners.delete(cb); }, () => themeStylePreview, () => themeStylePreview);
+  return [value as T, setThemeStylePreview as (next: T) => void];
+}

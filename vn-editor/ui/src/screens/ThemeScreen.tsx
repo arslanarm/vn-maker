@@ -11,7 +11,7 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { StagePortal, useThemeGameState, useThemeScreen } from "../v2/stage";
+import { StagePortal, useThemeGameState, useThemeScreen, useThemeStylePreview } from "../v2/stage";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
@@ -91,7 +91,7 @@ export function ThemeScreen() {
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
   const [showAllSettings, setShowAllSettings] = useState(false);
-  const [stylePreviewTheme, setStylePreviewTheme] = useState<Theme | null>(null);
+  const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
   const selectedOwner = visualSelectedId ?? defaultOwnerForScreen(previewScreen);
   const [gameState, setGameState] = useThemeGameState<PreviewGameState>();

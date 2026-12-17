@@ -1067,3 +1067,24 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-strip-with { display: flex; align-items: center; gap: 6px; padding-left: 8px; border-left: 1px solid var(--v2-line); flex: none; }
 .v2-shell .v2-strip-with > span { font-size: 11px; color: var(--v2-mute); white-space: nowrap; }
 .v2-shell .v2-strip-with .v2-strip-card { width: auto; min-height: 34px; display: flex; align-items: center; padding: 4px 8px; }
+
+/* R7 strip mini previews (try-on style previews on the strip as well as the stage) */
+.v2-shell .v2-strip-card.with-thumb { position: relative; width: 118px; min-height: 62px; padding: 28px 5px 4px; overflow: hidden; background: var(--thumb-bg, #1d2433); color: var(--thumb-fg, #f6e7cf); border-color: #3a3a40; }
+.v2-shell .v2-strip-card.with-thumb .v2-strip-thumb { position: absolute; inset: 0; pointer-events: none; background: var(--thumb-bg, #1d2433); }
+.v2-shell .v2-strip-card.with-thumb .v2-strip-thumb span { position: absolute; left: 12%; right: 12%; bottom: 8%; height: 26%; border-radius: 2px; background: var(--thumb-accent, #080a12); opacity: .85; }
+.v2-shell .v2-strip-card.with-thumb b { position: relative; z-index: 1; align-self: end; justify-self: start; max-width: 100%; padding: 1px 3px; border-radius: 3px; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 10.5px; line-height: 1.15; }
+.v2-shell .v2-strip-card.with-thumb.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); }
+/* R7 reviewer follow-ups: R3 design QA leftovers and neutral overlay chrome */
+.v2-shell .v2-panel .theme-forms, .v2-shell .v2-panel .content { overflow-wrap: normal; }
+.v2-shell .v2-panel .theme-forms .theme-field > span, .v2-shell .v2-panel .theme-forms .theme-field > label, .v2-shell .v2-panel .theme-forms .field > span, .v2-shell .v2-panel .theme-forms label { overflow-wrap: normal; word-break: normal; hyphens: none; }
+.v2-shell .v2-panel .theme-forms .theme-field > span { min-width: max-content; max-width: 100%; }
+.v2-shell .v2-panel .theme-forms > .add-element-palette, .v2-shell .v2-panel .theme-content-column > .add-element-palette { max-height: none; overflow: visible; }
+.v2-shell .v2-panel .characters .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.v2-shell .v2-panel .characters .row > label { flex: 1 1 150px; min-width: 0; display: grid; gap: 3px; }
+.v2-shell .v2-panel .characters .row input[type="color"], .v2-shell .v2-panel .content input[type="color"] { width: 56px; min-width: 56px; height: 32px; padding: 2px; flex: none; }
+.v2-shell .v2-stage .visual-tag, .v2-shell .v2-stage .visual-tag.selected { background: #171718 !important; color: #fff !important; border: 1px solid #6a6a72 !important; text-shadow: none; }
+.v2-shell .v2-stage .visual-reset-position { background: #171718 !important; color: #fff !important; border: 1px solid #6a6a72 !important; font-weight: 600; }
+.v2-shell .v2-stage .visual-reset-position:hover { background: #2a2a2e !important; }
+.v2-shell .v2-inspector .v2-panel-head, .v2-shell .v2-all-settings .v2-panel-head { flex-wrap: wrap; }
+.v2-shell .v2-setting-row .v2-label, .v2-shell .v2-all-row .v2-label { overflow-wrap: normal; word-break: normal; }
+.v2-shell .v2-all-settings .v2-all-list { max-height: 60vh; }

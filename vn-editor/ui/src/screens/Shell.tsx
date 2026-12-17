@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { t, tp } from "../i18n";
 import { useI18n } from "../I18nProvider";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -19,7 +19,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
+import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen, useThemeStylePreview } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
@@ -32,6 +32,30 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "characters", labelKey: "shell.tab.characters" },
   { id: "project", labelKey: "shell.tab.project" },
 ];
+
+
+function stripPreviewColors(screen: PreviewScreenId, theme: Record<string, any>) {
+  const color = (value: unknown, fallback: string) => (typeof value === "string" && value ? value : fallback);
+  if (screen === "game") {
+    return {
+      bg: color(theme?.dialogue?.box?.color ?? theme?.title?.background_color, "#080a12"),
+      fg: color(theme?.dialogue?.text?.color, "#f6e7cf"),
+      accent: color(theme?.dialogue?.box?.border?.color ?? theme?.dialogue?.box?.color, "#7896d2"),
+    };
+  }
+  if (screen === "title" || screen === "splash") {
+    return {
+      bg: color(theme?.title?.background_color, "#1d2433"),
+      fg: color(theme?.title?.text?.color ?? theme?.title?.button?.normal?.text?.color, "#f6e7cf"),
+      accent: color(theme?.title?.button?.normal?.color ?? theme?.dialogue?.box?.color, "#3a2618"),
+    };
+  }
+  return {
+    bg: color(theme?.menus?.chrome?.background ?? theme?.save_slots?.card?.background ?? theme?.title?.background_color, "#1d2433"),
+    fg: color(theme?.menus?.button?.normal?.text?.color ?? theme?.dialogue?.text?.color, "#f6e7cf"),
+    accent: color(theme?.menus?.button?.normal?.color ?? theme?.save_slots?.card?.background, "#3a2618"),
+  };
+}
 
 export function Shell() {
   useI18n();
@@ -147,6 +171,8 @@ export function Shell() {
   const [sceneStep] = useSceneStepIndex();
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
   const [themeGameState, setThemeGameState] = useThemeGameState<PreviewGameState>();
+  const [stylePreviewTheme] = useThemeStylePreview<Record<string, any> | null>();
+  const stripTheme = stylePreviewTheme ?? themeForEditing(snapshot?.theme ?? null);
 
   const [fallbackScreen, setFallbackScreen] = useState<PreviewScreenId>("title");
   const [fallbackState, setFallbackState] = useState<PreviewGameState>("normal");
@@ -331,11 +357,16 @@ export function Shell() {
                   <b>{t(stepKindKey(step.type))}</b>
                   <em>{stepSummary(step, snapshot.project.meta.variables)}</em>
                 </button>
-              )) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => (
-                <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setThemeScreen(id as PreviewScreenId)}>
+              )) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => {
+                const palette = stripPreviewColors(id, stripTheme);
+                const style = { "--thumb-bg": palette.bg, "--thumb-fg": palette.fg, "--thumb-accent": palette.accent } as CSSProperties;
+                return (
+                <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={`v2-strip-card with-thumb${themeScreen === id ? " active" : ""}`} data-testid={`strip-card-${id}`} data-style-preview={stylePreviewTheme ? "1" : "0"} style={style} onClick={() => setThemeScreen(id as PreviewScreenId)}>
+                  <i className="v2-strip-thumb" aria-hidden="true"><span /></i>
                   <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
                 </button>
-              )) : PREVIEW_SCREENS.map((id) => (
+                );
+              }) : PREVIEW_SCREENS.map((id) => (
                 <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
                   <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
                 </button>
