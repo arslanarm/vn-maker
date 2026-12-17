@@ -1117,3 +1117,11 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-new-moment { width: 100px; height: 58px; }
   .v2-shell .v2-moment-plus { top: 19px; }
 }
+/* R4 round 3 */
+.v2-shell .v2-strip { overflow: hidden; }
+.v2-shell .v2-strip-cards { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 100%; width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.v2-shell .v2-next { width: max-content; align-self: flex-start; }
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
+  .v2-shell .v2-next { width: auto; align-self: center; }
+}

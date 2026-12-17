@@ -78,7 +78,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
     const el = mode === "steps"
       ? document.querySelector<HTMLElement>(`[data-testid="strip-step-${selectedStep}"]`)
       : scrollRef.current?.querySelector<HTMLElement>(`[data-testid="moment-${selectedMoment}"]`);
-    const c = mode === "steps" ? el?.closest<HTMLElement>(".v2-strip") : scrollRef.current;
+    const c = mode === "steps" ? el?.closest<HTMLElement>(".v2-strip-cards") : scrollRef.current;
     if (!c || !el) return;
     const cr = c.getBoundingClientRect();
     const er = el.getBoundingClientRect();
@@ -134,11 +134,12 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 const thumb = thumbs[index];
                 const chips = momentChips(moment, steps, t as any, project as any);
                 const wait = moment.exitOnly ? undefined : steps[moment.end];
-                const summary = moment.exitChoice
-                  ? t("step.choice")
+                const plainChoice = Boolean(moment.exitChoice) || wait?.type === "choice";
+                const summary = plainChoice
+                  ? t("strip.add.choice")
                   : wait?.type === "jump"
                     ? `→ ${project.scenes[wait.to]?.title ?? wait.to}`
-                    : wait ? stepSummary(wait, project.meta.variables) : t("step.choice");
+                    : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
                 const lineText = wait?.type === "line" ? (wait.text || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;

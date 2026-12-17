@@ -106,10 +106,22 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
       return { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, steps: [...scene.steps, ...extra] } } };
     });
   });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 14; i += 1) await page.keyboard.press("PageDown");
+  const nextVisible = await page.evaluate(() => {
+    const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const next = document.querySelector('[data-testid^="moment-next-"]');
+    if (!next) return true;
+    const r = next.getBoundingClientRect();
+    return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.top >= strip.top && r.bottom <= strip.bottom;
+  });
+  expect(nextVisible).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("PageDown");
   const scroller = page.getByTestId("strip-moments");
-  for (let i = 0; i < 8; i += 1) await page.keyboard.press("PageDown");
   const active = page.locator(".v2-moment-card.active");
   await expect(active).toBeVisible();
   const fits = await page.evaluate(() => {
@@ -126,11 +138,25 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
   await expect(scroller).toBeVisible();
   await page.getByTestId("strip-mode-toggle").click();
   const stepFits = await page.evaluate(() => {
-    const c = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const c = document.querySelector(".v2-strip-cards")!.getBoundingClientRect();
     const a = document.querySelector(".v2-strip-card.active")!.getBoundingClientRect();
     return a.left >= c.left - 1 && a.right <= c.right + 1;
   });
   expect(stepFits).toBe(true);
+  const toggleFixed = await page.evaluate(() => {
+    const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const toggle = document.querySelector('[data-testid="strip-mode-toggle"]')!.getBoundingClientRect();
+    return Math.abs(toggle.right - (strip.right - 8)) < 3 && toggle.left >= strip.left;
+  });
+  expect(toggleFixed).toBe(true);
+  const nextFits = await page.evaluate(() => {
+    const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const next = document.querySelector('[data-testid^="moment-next-"]');
+    if (!next) return true;
+    const r = next.getBoundingClientRect();
+    return r.left >= strip.left - 1 && r.right <= strip.right + 1;
+  });
+  expect(nextFits).toBe(true);
 });
 
 test("exit choice after a line is its own card; Page Down reaches it and adding a line adds a card; 1280 strip fits", async ({ page }) => {
@@ -167,7 +193,7 @@ test("exit choice after a line is its own card; Page Down reaches it and adding 
     const toggle = document.querySelector('[data-testid="strip-mode-toggle"]')!.getBoundingClientRect();
     const aspects = document.querySelector(".step-preview-aspects")!.getBoundingClientRect();
     return {
-      cardsInside: cards.every((c) => c.bottom <= strip.bottom + 1 && c.top >= strip.top - 1),
+      cardsInside: cards.every((c) => c.bottom <= strip.bottom - 2 && c.top >= strip.top - 1),
       toggleAtRight: Math.abs(toggle.right - (strip.right - 8)) < 3,
       toggleClear: toggle.left >= aspects.right - 1,
     };
