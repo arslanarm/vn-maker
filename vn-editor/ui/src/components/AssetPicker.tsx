@@ -324,7 +324,7 @@ export function AssetPicker({
     <>
       <label className={`asset-picker-field${hideLabel ? " compact" : ""}`} data-issue-field={field}>
         {!hideLabel && <span>{label}</span>}
-        <div className="asset-picker-value">
+        <div className="asset-picker-value" title={value ? assetFileName(value) : undefined}>
           {value && kind === "image" && <AssetThumb asset={{ path: value, kind, bytes: 0 }} />}
           {value && kind === "audio" && <span className="asset-thumb kind">♪</span>}
           <span className="asset-name">{assetFileName(value)}</span>

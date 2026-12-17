@@ -1,6 +1,8 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import { initSync, settings_field_schema } from "../wasm/vn_core_wasm.js";
 import { themeForEditing } from "./defaults";
-import { settingFor } from "./settingsCatalog";
+import { SETTINGS, settingFor } from "./settingsCatalog";
 import {
   allSettingsForOwner,
   inspectorRows,
@@ -8,10 +10,15 @@ import {
   materializePath,
   searchSettings,
   settingChanged,
+  anchorVariantsForSetting,
+  padAnchorFromStored,
+  storedAnchorFromPad,
   shownSettingValue,
   updateSettingDocument,
 } from "./inspector";
 import type { Theme } from "../api/types";
+
+initSync({ module: fs.readFileSync(new URL("../wasm/vn_core_wasm_bg.wasm", import.meta.url)) });
 
 describe("settings inspector", () => {
   it("selects 5–12 main settings for the dialogue box", () => {
@@ -89,5 +96,25 @@ describe("settings inspector", () => {
     expect(keys).toContain("dialogue.text.size");
     expect(keys).toContain("dialogue.text.color");
     expect(keys).toContain("dialogue.name.text.color");
+  });
+  it("maps all nine pad points to schema enum values for every anchor setting", () => {
+    const schema = JSON.parse(settings_field_schema()) as { theme: { path: string; variants?: string[] }[]; screens: { path: string; variants?: string[] }[] };
+    const schemaAnchors = [...schema.theme, ...schema.screens].filter((field) => field.path.endsWith(".anchor") && field.variants?.length);
+    expect(schemaAnchors.length).toBeGreaterThan(0);
+    const settings = SETTINGS.filter((setting) => setting.control === "anchor");
+    expect(settings.length).toBeGreaterThan(0);
+    const pads = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
+    const expected = ["top_left", "top_center", "top_right", "center_left", "center", "center_right", "bottom_left", "bottom_center", "bottom_right"];
+    for (const setting of settings) {
+      const variants = anchorVariantsForSetting(setting);
+      expect(variants.length, setting.path).toBeGreaterThan(0);
+      for (const variant of variants) expect(Object.keys(setting.options ?? {}), setting.path).toContain(variant);
+      for (let index = 0; index < pads.length; index += 1) {
+        const stored = storedAnchorFromPad(pads[index], variants);
+        expect(stored, `${setting.path} ${pads[index]}`).toBe(expected[index]);
+        expect(variants, `${setting.path} ${pads[index]}`).toContain(stored);
+        expect(padAnchorFromStored(stored, variants)).toBe(pads[index]);
+      }
+    }
   });
 });

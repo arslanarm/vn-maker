@@ -1395,3 +1395,21 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 @media (max-width: 1360px) {
   .v2-shell:has(.v2-stage [data-testid="preview-error"], .v2-stage [data-testid="screen-preview-error"]) .v2-banners { top: 100px; }
 }
+/* R7 design QA round 3 */
+.v2-shell .v2-panel .theme-layout.v2-design-layout { height: 100%; align-items: stretch; min-height: 0; }
+.v2-shell .v2-panel .theme-layout.v2-design-layout > .v2-design-panel { height: 100%; }
+.v2-shell .v2-reset { padding: 0 !important; flex: none; }
+.v2-all-row .v2-reset { width: 22px; height: 22px; }
+.v2-shell .v2-pad button[aria-pressed="true"] { background: var(--v2-all); }
+.v2-inspector .v2-row > .v2-swatch-control { flex: 0 0 auto !important; width: 24px; }
+.v2-shell .v2-swatch.v2-swatch-compact { flex: none; }
+.v2-inspector .v2-slider-row { flex: 1 1 0; min-width: 0; }
+.v2-inspector .v2-slider-wrap { flex: 1 1 0; min-width: 28px; }
+.v2-inspector .asset-picker-value .asset-name { display: none; }
+.v2-inspector .asset-picker-value .small { max-width: none; overflow: visible; text-overflow: clip; padding: 0 5px; }
+.v2-inspector .v2-segments { flex-wrap: nowrap; }
+.v2-inspector .v2-segment { white-space: nowrap; padding: 2px 3px; font-size: 11px; }
+.v2-shell .style-tryon-bar .small { background: #2a2a2d !important; color: #f0efec !important; border: 1px solid #55555c; }
+.v2-shell .style-tryon-bar .primary { background: #f0efec !important; color: #171717 !important; border-color: #f0efec; font-weight: 600; }
+.v2-shell .v2-panel .theme-layout.v2-design-layout { display: flex; flex-direction: column; }
+.v2-shell .v2-all-settings .v2-all-list { max-height: none !important; flex: 1 1 0; min-height: 0; }

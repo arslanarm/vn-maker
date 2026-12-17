@@ -21,6 +21,9 @@ import {
   settingHintRange,
   settingLabel,
   settingOwnerText,
+  anchorVariantsForSetting,
+  padAnchorFromStored,
+  storedAnchorFromPad,
   updateSettingDocument,
   type InspectorRow,
 } from "../theme/inspector";
@@ -342,8 +345,9 @@ export function SettingControl({
     );
   }
   if (control === "anchor") {
-    const value = String(shown ?? optionKeys[0] ?? "center").replace(/_/g, "-");
-    return <NinePointPad value={value as any} label={label} onChange={(next) => onChange(next.replace(/-/g, "_"))} />;
+    const variants = anchorVariantsForSetting(setting);
+    const value = padAnchorFromStored(String(shown ?? optionKeys[0] ?? "center"), variants);
+    return <NinePointPad value={value as any} label={label} onChange={(next) => onChange(storedAnchorFromPad(next, variants))} />;
   }
   if (control === "font") {
     if (optionKeys.length > 0) {

@@ -178,7 +178,7 @@ export function Stepper({ value, min, max, step = 1, onChange, label, unit }: {
 export function Swatch({ value, onChange, label, palette, disabled, hideValue = false }: { value: string; onChange: (v: string) => void; label: string; palette?: string[]; disabled?: boolean; hideValue?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <span>
+    <span className={hideValue ? "v2-swatch-control" : undefined}>
       <span className="v2-field-unit">
         <button type="button" className={hideValue ? "v2-swatch v2-swatch-compact" : "v2-swatch"} aria-label={label} disabled={disabled} onClick={() => input.current?.click()}>
           <i style={{ background: value }} />{!hideValue && <span>{value.toUpperCase()}</span>}

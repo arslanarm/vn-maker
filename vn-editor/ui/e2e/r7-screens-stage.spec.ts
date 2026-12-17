@@ -406,6 +406,53 @@ test("designer round 1: labels, Auto, font popup, search owner and padding hover
   await expect(panel.locator(".v2-all-owner").first()).toContainText("Dialogue box");
   await search.fill("margin");
   await expect(panel.locator(".v2-all-owner").first()).toContainText("Dialogue box");
+
+  const resetSvg = page.locator(".v2-all-settings .v2-reset:not([hidden]) svg").first();
+  await expect(resetSvg).toBeVisible();
+  const resetBox = await resetSvg.boundingBox();
+  expect(resetBox?.width ?? 0).toBeGreaterThan(10);
+  const panelBoxNow = await page.getByTestId("v2-panel").boundingBox();
+  const hintBox = await page.locator(".v2-all-foot .v2-hint-line").boundingBox();
+  expect(Math.abs((hintBox!.y + hintBox!.height) - (panelBoxNow!.y + panelBoxNow!.height))).toBeLessThanOrEqual(2);
+});
+
+test("all nine anchor points write schema values, validate and show the selected point violet", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = state.snapshot.theme;
+    state.updateTheme({
+      ...theme,
+      title: { ...theme.title, decorations: [{ image: null, color: "#ff0000", anchor: "center", position: { x: 0.5, y: 0.5 }, width: 150, height: 120, opacity: 1, layer: "front" }] },
+    });
+    state.setVisualSelectedId("title.decoration.0");
+  });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "title.decoration.0");
+  const anchorRow = inspector.locator('[data-setting-path="title.decorations[].anchor"]');
+  const buttons = anchorRow.locator(".v2-pad button");
+  await expect(buttons).toHaveCount(9);
+  const expected = ["top_left", "top_center", "top_right", "center_left", "center", "center_right", "bottom_left", "bottom_center", "bottom_right"];
+  for (let index = 0; index < expected.length; index += 1) {
+    await buttons.nth(index).click();
+    await expect.poll(async () => (await theme(page)).title?.decorations?.[0]?.anchor).toBe(expected[index]);
+    await expect(buttons.nth(index)).toHaveAttribute("aria-pressed", "true");
+    const bg = await buttons.nth(index).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bg).toBe("rgb(219, 160, 255)");
+    await page.waitForTimeout(350);
+    await expect(page.locator(".status")).toContainText("0 problems");
+  }
+  await buttons.nth(1).click();
+  await expect.poll(async () => (await theme(page)).title?.decorations?.[0]?.anchor).toBe("top_center");
+  const panelBox = await page.getByTestId("v2-panel").boundingBox();
+  const hintBox = await page.locator(".v2-inspector-foot .v2-hint-line").boundingBox();
+  expect(Math.abs((hintBox!.y + hintBox!.height) - (panelBox!.y + panelBox!.height))).toBeLessThanOrEqual(2);
+  const resetSvg = page.locator(".v2-inspector .v2-reset:not([hidden]) svg").first();
+  await expect(resetSvg).toBeVisible();
+  expect((await resetSvg.boundingBox())?.width ?? 0).toBeGreaterThan(10);
 });
 
 

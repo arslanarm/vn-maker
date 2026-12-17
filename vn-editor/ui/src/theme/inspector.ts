@@ -12,6 +12,7 @@ import {
 } from "./settingsCatalog";
 import { editScreensPath, editThemePath, getValueAtPath } from "./themeEdit";
 import type { PreviewScreenId } from "../screens/preview-intent";
+import { settings_field_schema } from "../wasm/vn_core_wasm.js";
 import { visualElementLabel } from "../visual/elementLabel";
 import type { VisualElementInfo } from "../visual/types";
 
@@ -306,6 +307,79 @@ export function settingLabel(setting: Setting, ru: boolean): string {
 
 export function settingHint(setting: Setting, ru: boolean): string {
   return ru ? setting.hint.ru : setting.hint.en;
+}
+
+/** Pad position -> vertical/horizontal names; the stored enum value comes from the core schema. */
+const PAD_PARTS: Record<string, [string, string]> = {
+  "top-left": ["top", "left"],
+  "top": ["top", "center"],
+  "top-right": ["top", "right"],
+  "left": ["center", "left"],
+  "center": ["center", "center"],
+  "right": ["center", "right"],
+  "bottom-left": ["bottom", "left"],
+  "bottom": ["bottom", "center"],
+  "bottom-right": ["bottom", "right"],
+};
+
+function variantParts(variant: string): [string, string] {
+  const parts = variant.split("_");
+  const vertical = parts.includes("top") ? "top" : parts.includes("bottom") ? "bottom" : "center";
+  const horizontal = parts.includes("left") ? "left" : parts.includes("right") ? "right" : "center";
+  return [vertical, horizontal];
+}
+
+let anchorSchemaCache: { path: string; variants: string[] }[] | null = null;
+
+function anchorSchemaFields(): { path: string; variants: string[] }[] {
+  if (anchorSchemaCache) return anchorSchemaCache;
+  try {
+    const parsed = JSON.parse(settings_field_schema()) as {
+      theme?: { path: string; variants?: string[] }[];
+      screens?: { path: string; variants?: string[] }[];
+    };
+    anchorSchemaCache = [...(parsed.theme ?? []), ...(parsed.screens ?? [])]
+      .filter((field) => Array.isArray(field.variants) && field.variants.length > 0 && field.path.endsWith(".anchor"))
+      .map((field) => ({ path: field.path, variants: field.variants ?? [] }));
+    return anchorSchemaCache;
+  } catch {
+    return [];
+  }
+}
+
+/** Allowed stored anchor values for a setting, read from the exported core schema (catalog options as fallback). */
+export function anchorVariantsForSetting(setting: Setting): string[] {
+  const pattern = setting.path;
+  const fields = anchorSchemaFields();
+  const exact = fields.find((field) => field.path === pattern);
+  if (exact) return exact.variants;
+  const matched = fields.find((field) => {
+    const normalized = field.path.replace(/\[\]/g, "[]");
+    if (pattern.includes("*")) return pattern.split("*").every((part, index, all) => index === 0 ? normalized.startsWith(part) : index === all.length - 1 ? normalized.endsWith(part) : normalized.includes(part));
+    return false;
+  });
+  if (matched) return matched.variants;
+  const leaf = pattern.split(".").pop() ?? "";
+  const byLeaf = fields.find((field) => (field.path.split(".").pop() ?? "") === leaf);
+  if (byLeaf) return byLeaf.variants;
+  return setting.options ? Object.keys(setting.options) : [];
+}
+
+export function storedAnchorFromPad(pad: string, variants: string[]): string {
+  const wanted = PAD_PARTS[pad] ?? ["center", "center"];
+  const found = variants.find((variant) => {
+    const parts = variantParts(variant);
+    return parts[0] === wanted[0] && parts[1] === wanted[1];
+  });
+  return found ?? wanted.join("_");
+}
+
+export function padAnchorFromStored(stored: string, _variants?: string[]): string {
+  const parts = variantParts(stored);
+  for (const [pad, wanted] of Object.entries(PAD_PARTS)) {
+    if (wanted[0] === parts[0] && wanted[1] === parts[1]) return pad;
+  }
+  return stored.replace(/_/g, "-");
 }
 
 export function settingForPath(path: string, file?: Setting["file"]): Setting | undefined {

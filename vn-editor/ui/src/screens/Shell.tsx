@@ -121,6 +121,7 @@ export function Shell() {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
   }, [tab]);
 
+
   useEffect(() => {
     if (!notice || !noticeAutoDismiss) return;
     const value = notice;
@@ -202,6 +203,13 @@ export function Shell() {
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const [sceneStep] = useSceneStepIndex();
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
+  useEffect(() => {
+    if (tab !== "theme") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-testid="strip-card-${themeScreen}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [tab, themeScreen]);
   const [themeGameState, setThemeGameState] = useThemeGameState<PreviewGameState>();
 
   const [fallbackScreen, setFallbackScreen] = useState<PreviewScreenId>("title");
