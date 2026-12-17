@@ -41,6 +41,34 @@ function Sprite({ path }: { path: string | undefined }) {
   return url ? <img className="sprite-preview" src={url} alt="" /> : <div className="sprite-preview" />;
 }
 
+function ExpressionThumb({ path }: { path: string }) {
+  const api = useEditor((state) => state.api);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let created: string | null = null;
+    setUrl(null);
+    if (path.endsWith(".anim.json")) return;
+    void api.assetPreview(path).then((value) => {
+      if (!alive) return;
+      if (value?.startsWith("blob:")) created = value;
+      setUrl(value);
+    });
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, path]);
+  if (path.endsWith(".anim.json")) {
+    return <AnimatedImage asset={path} className="emotion-thumb" />;
+  }
+  return (
+    <div className="emotion-thumb">
+      {url ? <img src={url} alt="" /> : <span aria-hidden="true">▧</span>}
+    </div>
+  );
+}
+
 export function CharactersScreen({
   search = "",
   selectedId,
@@ -54,6 +82,7 @@ export function CharactersScreen({
 }) {
   const { snapshot, mutateProject, api } = useEditor();
   const [previewExpression, setPreviewExpression] = useState<string | null>(null);
+  const [openExpression, setOpenExpression] = useState<string | null>(null);
   const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
   const [pendingExpression, setPendingExpression] = useState<{ id: string; name: string; refs: string[] } | null>(null);
 
@@ -85,6 +114,7 @@ export function CharactersScreen({
 
   useEffect(() => {
     setPreviewExpression(null);
+    setOpenExpression(null);
   }, [currentId]);
 
   function update(id: string, change: (character: Character) => Character) {
@@ -161,6 +191,7 @@ export function CharactersScreen({
       if (talk) delete talk[name];
       return { ...character, expressions, talk };
     });
+    setOpenExpression((value) => (value === name ? null : value));
     setPendingExpression(null);
   }
 
@@ -285,51 +316,79 @@ export function CharactersScreen({
               <div>
                 <h3>{t("characters.expressions")}</h3>
                 <p className="muted">{t("characters.talkHint")}</p>
-                <div className="expressions expression-cards">
+                <div className="emotions-grid">
                   {Object.entries(current.expressions).map(([name, path]) => (
-                    <div className="expression-card" key={name}>
-                      <div className="expression-card-art">
-                        <AssetPicker
-                          label={t("characters.imageFor", { name })}
-                          kind="image"
-                          assets={snapshot.assets}
-                          value={path}
-                          field={`expressions.${name}`}
-                          onChange={(next) => setExpression(current.id, name, next ?? "")}
-                          hideLabel
-                        />
-                      </div>
+                    <button
+                      type="button"
+                      key={name}
+                      className={`emotion-tile${openExpression === name ? " active" : ""}`}
+                      data-testid={`emotion-${name}`}
+                      aria-expanded={openExpression === name}
+                      onClick={() => setOpenExpression((value) => (value === name ? null : name))}
+                    >
+                      <ExpressionThumb path={path} />
+                      <span>{name}</span>
+                    </button>
+                  ))}
+                </div>
+                {openExpression && current.expressions[openExpression] !== undefined && (
+                  <div className="expressions">
+                  <div className="expression-card" key={openExpression} data-testid={`emotion-editor-${openExpression}`}>
+                    <AssetPicker
+                      label={t("characters.imageFor", { name: openExpression })}
+                      kind="image"
+                      assets={snapshot.assets}
+                      value={current.expressions[openExpression]}
+                      field={`expressions.${openExpression}`}
+                      onChange={(next) => {
+                        if (next) setExpression(current.id, openExpression, next);
+                      }}
+                      hideLabel
+                    />
+                    <label>
+                      {t("characters.expressionPlaceholder")}
                       <input
-                        defaultValue={name}
-                        onBlur={(event) => renameExpression(current.id, name, event.target.value)}
-                        aria-label={t("characters.expressionName", { name })}
+                        key={openExpression}
+                        defaultValue={openExpression}
+                        onBlur={(event) => {
+                          const next = event.target.value.trim();
+                          if (!next || next === openExpression) return;
+                          if (current.expressions[next] !== undefined) return;
+                          renameExpression(current.id, openExpression, next);
+                          setOpenExpression(next);
+                        }}
+                        aria-label={t("characters.expressionName", { name: openExpression })}
                       />
+                    </label>
+                    <label>
+                      {t("characters.talk")}
                       <select
-                        aria-label={t("characters.talkFor", { name })}
-                        value={current.talk?.[name] ?? ""}
-                        onChange={(event) => setTalk(current.id, name, event.target.value)}
+                        aria-label={t("characters.talkFor", { name: openExpression })}
+                        value={current.talk?.[openExpression] ?? ""}
+                        onChange={(event) => setTalk(current.id, openExpression, event.target.value)}
                       >
                         <option value="">{t("characters.noTalk")}</option>
                         {snapshot.assets.filter((asset) => asset.kind === "animation").map((asset) => (
                           <option key={asset.path} value={asset.path}>{asset.path.split("/").pop()}</option>
                         ))}
                       </select>
-                      <button className="small" type="button" onClick={() => setTalkImportFor(name)}>{t("characters.newTalk")}</button>
-                      {current.talk?.[name] && (
-                        <AnimatedImage asset={current.talk[name]} className="talk-preview" />
-                      )}
-                      <button type="button" className="small danger" onClick={() => askRemoveExpression(current.id, name)}>{t("characters.removeExpression")}</button>
+                    </label>
+                    {current.talk?.[openExpression] && (
+                      <AnimatedImage asset={current.talk[openExpression]} className="talk-preview" />
+                    )}
+                    <div className="row emotion-editor-actions">
+                      <button type="button" className="small" onClick={() => setTalkImportFor(openExpression)}>{t("characters.newTalk")}</button>
+                      <button type="button" className="small danger" onClick={() => askRemoveExpression(current.id, openExpression)}>{t("characters.removeExpression")}</button>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                  </div>
+                )}
                 <ExpressionAdder
-                  onAdd={(name, path) =>
-                    setExpression(
-                      current.id,
-                      uniqueSlug(name, Object.keys(current.expressions), "character"),
-                      path,
-                    )
-                  }
+                  onAdd={(name, path) => {
+                    const slug = uniqueSlug(name, Object.keys(current.expressions), "character");
+                    setExpression(current.id, slug, path);
+                    setOpenExpression(slug);
+                  }}
                   assets={snapshot.assets}
                 />
                 {pendingDelete?.id === current.id && (

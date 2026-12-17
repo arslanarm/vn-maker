@@ -51,12 +51,18 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await rail.getByRole("button", { name: "Библиотека" }).click();
   await expect(page.getByRole("heading", { name: "Библиотека", exact: true })).toBeVisible();
   await expect(page.getByLabel("Поиск персонажей и ресурсов")).toBeVisible();
+  for (const tab of ["Персонажи", "Фоны", "Картинки", "Музыка и звуки", "Шрифты"]) {
+    await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
+  }
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Добавить", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Импорт", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Новый персонаж", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Импортировать анимацию…", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Импорт", exact: true }).click();
   await expectNoEnglishUi(page);
 
-  await page.getByRole("button", { name: "Ресурсы", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Импорт…" })).toBeVisible();
+  await page.getByRole("button", { name: "Фоны", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Импорт", exact: true })).toBeVisible();
   await expectNoEnglishUi(page);
 
   await rail.getByRole("button", { name: "Экраны" }).click();

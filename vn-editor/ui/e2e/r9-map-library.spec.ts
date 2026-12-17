@@ -61,9 +61,16 @@ test("R9 map: Russian controls and edge labels are translated; minimap readable"
   await page.locator(".rail").getByRole("button", { name: "Карта", exact: true }).click();
   await expect(page.getByRole("button", { name: "Увеличить" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Показать всё" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Новая сцена" })).toBeVisible();
+  await expect(page.getByLabel("Найти сцену")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Граф ветвлений" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Редактор сцен" })).toHaveCount(0);
+  await expect(page.getByText(/Слева направо/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Zoom In" })).toHaveCount(0);
   const label = page.locator(".graph-edge-label").first();
   await expect(label).toHaveAttribute("aria-label", /Связь из/);
+  await expect(label).toHaveAttribute("aria-label", /Rooftop|Talking with Anna|Hallway/);
+  await expect(label).not.toHaveAttribute("aria-label", /rooftop|talk|hallway/);
   await expect(page.locator(".react-flow__minimap")).toHaveCount(0);
 });
 
@@ -72,20 +79,23 @@ test("R9 library: search/filter joins characters and assets without licence clut
   await page.getByRole("button", { name: "Library", exact: true }).click();
   const search = page.getByLabel("Search characters and assets");
   await expect(search).toBeVisible();
+  for (const tab of ["Characters", "Backgrounds", "Pictures", "Music & sounds", "Fonts"]) {
+    await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
+  }
   await expect(page.getByTestId("library-screen")).toContainText("Анна");
-  await expect(page.getByTestId("library-screen")).toContainText("bg rooftop");
   await expect(page.getByTestId("library-screen")).not.toContainText("game_LICENSE");
   await expect(page.locator(".library-main")).not.toContainText(".png");
   await expect(page.locator(".library-main")).not.toContainText("assets/");
 
   await search.fill("anna");
   await expect(page.locator(".library-card.character-card").filter({ hasText: "Анна" })).toBeVisible();
-  await expect(page.locator(".asset-card").filter({ hasText: "theme panel" })).toHaveCount(0);
+  await expect(page.locator(".library-card.character-card").filter({ hasText: "Мира" })).toHaveCount(0);
+
+  await page.getByTestId("library-tab-backgrounds").click();
   await search.fill("bg_rooftop");
   await expect(page.locator(".asset-card").filter({ hasText: "bg rooftop" })).toBeVisible();
+  await expect(page.locator(".asset-card").filter({ hasText: "theme panel" })).toHaveCount(0);
   await expect(page.locator(".library-card.character-card")).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
   const sizes = await page.locator(".asset-card .asset-size").allTextContents();
   expect(sizes.length).toBeGreaterThan(0);
   expect(sizes.every((text) => /\d/.test(text) && /\b(KB|MB|B)\b/.test(text))).toBe(true);
@@ -96,12 +106,14 @@ test("R9 library: search/filter joins characters and assets without licence clut
 test("R9 library: renaming a used asset rewrites references and leaves no problems", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  await page.getByRole("button", { name: "Backgrounds", exact: true }).click();
   const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
-  await card.getByRole("button", { name: "Rename" }).click();
-  await expect(card.locator("input")).toHaveValue("bg_rooftop");
-  await card.locator("input").fill("bg_rooftop_new");
-  await card.getByRole("button", { name: "OK", exact: true }).click();
+  await card.locator(".asset-card-pick").click();
+  const detail = page.getByTestId("library-detail");
+  await detail.getByRole("button", { name: "Rename" }).click();
+  await expect(detail.locator(".library-detail-rename input")).toHaveValue("bg_rooftop");
+  await detail.locator(".library-detail-rename input").fill("bg_rooftop_new");
+  await detail.getByRole("button", { name: "OK", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_rooftop_new.png”");
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Can’t undo, but you can rename it back");
   const result = await page.evaluate(() => {
@@ -121,6 +133,10 @@ test("R9 library: renaming a used asset rewrites references and leaves no proble
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     return store.getState().snapshot.issues.length;
   })).toBe(0);
+  // The preview still loads under the new name (mock preview follows the rename).
+  const detailImage = page.getByTestId("library-asset-detail").locator("img");
+  await expect(detailImage).toHaveCount(1);
+  await expect.poll(() => detailImage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   // The rename persisted its references with the file, so there is nothing left to save.
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });
@@ -136,7 +152,8 @@ test("R9 library: Russian labels, character fields and plain talk hint", async (
   await expect(page.getByLabel("Эмоция для превью")).toBeVisible();
   await expect(page.getByTestId("character-reach-banner")).toContainText("одинаков во всех сценах");
   // A new character has no own name colour: show that plainly.
-  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await page.getByRole("button", { name: "Импорт", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый персонаж", exact: true }).click();
   await expect(page.getByText("Используется цвет темы")).toBeVisible();
   await expect(page.getByRole("button", { name: "Свой цвет", exact: true })).toBeVisible();
 });
@@ -155,6 +172,14 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
       expect(overflow, `${lang} ${size.width} library grid overflow`).toBeLessThanOrEqual(1);
       const panelWidth = await page.locator(".library-detail-panel").evaluate((el) => el.getBoundingClientRect().width);
       expect(Math.round(panelWidth), `${lang} ${size.width} library narrow panel`).toBe(size.width >= 1440 ? 284 : 260);
+      const railWidth = await page.locator(".rail").evaluate((el) => el.getBoundingClientRect().width);
+      expect(railWidth, `${lang} ${size.width} rail`).toBe(size.width === 1440 ? 64 : 48);
+      await expect(page.locator(".library-main button.primary")).toHaveCount(1);
+      for (const tab of lang === "ru"
+        ? ["Персонажи", "Фоны", "Картинки", "Музыка и звуки", "Шрифты"]
+        : ["Characters", "Backgrounds", "Pictures", "Music & sounds", "Fonts"]) {
+        await expect(layout.getByRole("button", { name: tab, exact: true })).toBeVisible();
+      }
       await expect(page.locator('[data-testid="v2-strip"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="v2-stage"]')).toHaveCount(0);
       for (const button of await page.locator(".library-filters button").all()) {
@@ -175,8 +200,23 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
       expect(mapOverflow, `${lang} ${size.width} map overflow`).toBeLessThanOrEqual(1);
       await expect(page.locator('[data-testid="v2-panel"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="v2-strip"]')).toHaveCount(0);
-      await expect(page.getByTestId("map-scene-card")).toBeVisible();
+      const mapCard = page.getByTestId("map-scene-card");
+      await expect(mapCard).toBeVisible();
       await expect(page.getByRole("button", { name: lang === "ru" ? "Увеличить" : "Zoom In" })).toBeVisible();
+      const cardBox = await mapCard.boundingBox();
+      if (!cardBox) throw new Error("map card has no box");
+      for (const node of await page.locator(".react-flow__node").all()) {
+        const box = await node.boundingBox();
+        if (!box) continue;
+        const overlap = box.x < cardBox.x + cardBox.width && box.x + box.width > cardBox.x && box.y < cardBox.y + cardBox.height && box.y + box.height > cardBox.y;
+        expect(overlap, `${lang} ${size.width} card covers a scene node`).toBe(false);
+      }
+      for (const edge of await page.locator(".graph-edge-label").all()) {
+        const box = await edge.boundingBox();
+        if (!box) continue;
+        const overlap = box.x < cardBox.x + cardBox.width && box.x + box.width > cardBox.x && box.y < cardBox.y + cardBox.height && box.y + box.height > cardBox.y;
+        expect(overlap, `${lang} ${size.width} card covers an edge label`).toBe(false);
+      }
     }
   }
 });
@@ -223,6 +263,7 @@ test("R9 stress: 16 scenes and 45 assets with long Russian names do not overflow
     store.setState({ snapshot: { ...latest.snapshot, assets } });
   });
   await page.getByRole("button", { name: "Библиотека", exact: true }).click();
+  await page.getByRole("button", { name: "Картинки", exact: true }).click();
   const panelOverflow = await page.locator(".library-main").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(panelOverflow).toBeLessThanOrEqual(1);
   await expect.poll(() => page.locator(".asset-card").count()).toBeGreaterThanOrEqual(40);
@@ -245,11 +286,13 @@ test("A2: renaming a used asset saves only the rewritten references; closing wit
     store.getState().renameScene("rooftop", "Unsaved Rooftop");
   });
   await page.getByRole("button", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  await page.getByRole("button", { name: "Backgrounds", exact: true }).click();
   const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
-  await card.getByRole("button", { name: "Rename" }).click();
-  await card.locator("input").fill("bg_night");
-  await card.getByRole("button", { name: "OK", exact: true }).click();
+  await card.locator(".asset-card-pick").click();
+  const detail = page.getByTestId("library-detail");
+  await detail.getByRole("button", { name: "Rename" }).click();
+  await detail.locator(".library-detail-rename input").fill("bg_night");
+  await detail.getByRole("button", { name: "OK", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_night.png”");
   expect(await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -285,13 +328,15 @@ test("A2: renaming a used asset saves only the rewritten references; closing wit
 test("A3: rename field takes the name without extension and appends the original extension", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Assets", exact: true }).click();
+  await page.getByRole("button", { name: "Backgrounds", exact: true }).click();
   const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
-  await card.getByRole("button", { name: "Rename" }).click();
-  const input = card.locator("input");
+  await card.locator(".asset-card-pick").click();
+  const detail = page.getByTestId("library-detail");
+  await detail.getByRole("button", { name: "Rename" }).click();
+  const input = detail.locator(".library-detail-rename input");
   await expect(input).toHaveValue("bg_rooftop");
   await input.fill("bg_night");
-  await card.getByRole("button", { name: "OK", exact: true }).click();
+  await detail.getByRole("button", { name: "OK", exact: true }).click();
   const state = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     const snapshot = store.getState().snapshot;

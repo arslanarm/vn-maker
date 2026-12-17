@@ -1148,6 +1148,8 @@ export const mockApi: EditorApi = {
     if (url) {
       previews.delete(req.asset);
       previews.set(newPath, url);
+    } else {
+      previews.set(newPath, `/mock-demo/${req.asset}`);
     }
     const content = contents.get(req.asset);
     if (content) {

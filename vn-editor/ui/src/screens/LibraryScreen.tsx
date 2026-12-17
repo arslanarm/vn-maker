@@ -14,7 +14,15 @@ import { presentError } from "../problems/present";
 import { assetReferences, formatAssetReference } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
 
-type Section = "all" | "characters" | "assets";
+type Section = "characters" | "backgrounds" | "pictures" | "music" | "fonts";
+
+const SECTIONS: { id: Section; labelKey: Parameters<typeof t>[0] }[] = [
+  { id: "characters", labelKey: "assets.tab.characters" },
+  { id: "backgrounds", labelKey: "assets.tab.backgrounds" },
+  { id: "pictures", labelKey: "assets.tab.pictures" },
+  { id: "music", labelKey: "assets.tab.music" },
+  { id: "fonts", labelKey: "assets.tab.fonts" },
+];
 
 const KINDS = [
   { id: "image", labelKey: "assets.kind.image" },
@@ -186,7 +194,11 @@ function AssetDetail({
   const refs = assetReferences(project, theme, screens, asset.path);
   return (
     <div className="library-detail" data-testid="library-asset-detail">
-      <Picture path={asset.path} />
+      {asset.kind === "image" || asset.kind === "animation" ? (
+        <Picture path={asset.path} />
+      ) : (
+        <div className="library-picture kind" aria-hidden="true">{kindIcon(asset.kind)}</div>
+      )}
       <h3>{assetDisplayName(asset.path)}</h3>
       <p className="muted">{assetKindLabel(asset.kind, asset.animation_source)} · {humanSize(asset.bytes)}</p>
       <div className="row">
@@ -227,8 +239,9 @@ function AssetDetail({
 
 export function LibraryScreen() {
   const { snapshot, api, infoMock, applyAssetRename, mutateProject } = useEditor();
-  const [section, setSection] = useState<Section>("all");
+  const [section, setSection] = useState<Section>("characters");
   const [query, setQuery] = useState("");
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -247,7 +260,7 @@ export function LibraryScreen() {
     const receive = (event: Event) => {
       const dropped = (event as CustomEvent<File[]>).detail ?? [];
       if (dropped.length === 0) return;
-      setSection("assets");
+      setSection("pictures");
       setKind("image");
       setFiles(dropped);
       setLicences([]);
@@ -275,19 +288,38 @@ export function LibraryScreen() {
     [snapshot?.assets],
   );
 
-  useEffect(() => {
-    if (!project) return;
-    if (!selectedCharacter || !project.characters[selectedCharacter]) {
-      setSelectedCharacter(characters[0]?.id ?? null);
-    }
-  }, [project, characters, selectedCharacter]);
+  const sectionAssets = useMemo(() => {
+    if (!project || !snapshot || section === "characters") return [];
+    return artAssets.filter((asset) => {
+      if (section === "music") return asset.kind === "audio";
+      if (section === "fonts") return asset.kind === "font";
+      if (asset.kind !== "image" && asset.kind !== "animation") return false;
+      const refs = assetReferences(project, snapshot.theme, snapshot.screens, asset.path);
+      const isBackground = refs.some(
+        (ref) =>
+          (ref.kind === "scene" && ref.type === "background") ||
+          ((ref.kind === "theme" || ref.kind === "screens") && /background/i.test(ref.path)),
+      );
+      return section === "backgrounds" ? isBackground : !isBackground;
+    });
+  }, [artAssets, project, section, snapshot]);
 
   useEffect(() => {
-    if (section !== "assets") return;
-    if (selectedAsset && artAssets.some((asset) => asset.path === selectedAsset)) return;
-    setSelectedAsset(artAssets[0]?.path ?? null);
+    if (!project) return;
+    if (section === "characters" && (!selectedCharacter || !project.characters[selectedCharacter])) {
+      setSelectedCharacter(characters[0]?.id ?? null);
+    }
+  }, [project, section, characters, selectedCharacter]);
+
+  useEffect(() => {
+    if (section === "characters") {
+      setSelectedAsset(null);
+      return;
+    }
+    if (selectedAsset && sectionAssets.some((asset) => asset.path === selectedAsset)) return;
+    setSelectedAsset(sectionAssets[0]?.path ?? null);
     setSelectedCharacter(null);
-  }, [section, artAssets, selectedAsset]);
+  }, [section, sectionAssets, selectedAsset]);
 
   if (!snapshot || !project) return null;
   const needle = query.trim().toLowerCase();
@@ -295,7 +327,7 @@ export function LibraryScreen() {
     (character) =>
       !needle || `${character.display_name} ${character.id}`.toLowerCase().includes(needle),
   );
-  const filteredAssets = artAssets.filter(
+  const filteredAssets = sectionAssets.filter(
     (asset) =>
       !needle ||
       `${assetDisplayName(asset.path)} ${fileLabel(asset.path)} ${asset.kind}`
@@ -303,7 +335,7 @@ export function LibraryScreen() {
         .includes(needle),
   );
   const selectedAssetEntry = selectedAsset
-    ? artAssets.find((asset) => asset.path === selectedAsset) ?? null
+    ? sectionAssets.find((asset) => asset.path === selectedAsset) ?? null
     : null;
 
   function addCharacter() {
@@ -442,7 +474,7 @@ export function LibraryScreen() {
     }
   }
 
-  const showCharacterDetail = section !== "assets";
+  const showCharacterDetail = section === "characters";
   const showAssetDetail = section !== "characters";
   const detailCharacter = selectedCharacter && characters.some((c) => c.id === selectedCharacter)
     ? selectedCharacter
@@ -453,172 +485,168 @@ export function LibraryScreen() {
       <main className="library-main">
         <div className="library-head">
           <h2>{t("assets.library")}</h2>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label={t("assets.librarySearch")}
-            placeholder={t("assets.searchPlaceholder")}
-          />
+          <div className="library-search-row">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={t("assets.librarySearch")}
+              placeholder={t("assets.searchPlaceholder")}
+            />
+            <div className="library-import-wrap">
+              <button
+                type="button"
+                className="primary library-import-button"
+                aria-haspopup="menu"
+                aria-expanded={importMenuOpen}
+                onClick={() => setImportMenuOpen((value) => !value)}
+              >
+                {t("assets.import")}
+              </button>
+              {importMenuOpen && (
+                <div className="library-import-menu" role="menu" data-testid="library-import-menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setImportMenuOpen(false);
+                      setKind(section === "music" ? "audio" : section === "fonts" ? "font" : "image");
+                      setOpen(true);
+                    }}
+                  >
+                    {t("assets.importFiles")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setImportMenuOpen(false);
+                      addCharacter();
+                    }}
+                  >
+                    {t("characters.newCharacter")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="import-animation"
+                    onClick={() => {
+                      setImportMenuOpen(false);
+                      setAnimationOpen(true);
+                    }}
+                  >
+                    {t("assets.importAnimation")}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
           <div className="library-filters" role="group" aria-label={t("assets.library")}>
-            <button
-              type="button"
-              className={section === "all" ? "active" : ""}
-              onClick={() => setSection("all")}
-            >
-              {t("assets.libraryAll")}
-            </button>
-            <button
-              type="button"
-              className={section === "characters" ? "active" : ""}
-              onClick={() => setSection("characters")}
-            >
-              {t("assets.libraryCharacters")}
-            </button>
-            <button
-              type="button"
-              className={section === "assets" ? "active" : ""}
-              onClick={() => setSection("assets")}
-            >
-              {t("assets.libraryAssets")}
-            </button>
-            <span className="library-head-spacer" />
-            <button type="button" className="primary" onClick={addCharacter}>{t("characters.add")}</button>
-            <button type="button" className="primary" onClick={() => setOpen(true)}>
-              {t("assets.import")}
-            </button>
-            <button type="button" className="primary" onClick={() => setAnimationOpen(true)} data-testid="import-animation">
-              {t("assets.importAnimation")}
-            </button>
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={section === item.id}
+                className={section === item.id ? "active" : ""}
+                onClick={() => setSection(item.id)}
+                data-testid={`library-tab-${item.id}`}
+              >
+                {t(item.labelKey)}
+              </button>
+            ))}
           </div>
         </div>
 
-        {section !== "assets" && (
-          <>
-            <h3>{t("assets.libraryCharacters")}</h3>
-            {filteredCharacters.length === 0 ? (
-              <p className="muted">{t("assets.empty")}</p>
-            ) : (
-              <div className="library-grid">
-                {filteredCharacters.map((character) => (
-                  <CharacterCard
-                    key={character.id}
-                    character={character}
-                    project={project}
-                    active={selectedAsset === null && detailCharacter === character.id}
-                    onOpen={() => {
-                      setSelectedCharacter(character.id);
-                      setSelectedAsset(null);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-
-        {section !== "characters" && (
-          <>
-            <h3>{t("assets.libraryAssets")}</h3>
-            {filteredAssets.length === 0 ? (
-              <p className="muted">{t("assets.empty")}</p>
-            ) : (
-              <ul className="asset-grid library-asset-grid">
-                {filteredAssets.map((asset) => (
-                  <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
-                    <button
-                      type="button"
-                      className="asset-card-pick"
-                      onClick={() => {
-                        setSelectedAsset(asset.path);
-                        setSelectedCharacter(null);
-                      }}
-                    >
-                      {asset.kind === "animation" ? (
-                        <AnimatedImage asset={asset.path} className="thumb" />
-                      ) : asset.kind === "image" ? (
-                        <Thumb path={asset.path} />
-                      ) : (
-                        <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
-                      )}
-                      <strong>{assetDisplayName(asset.path)}</strong>
-                      <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
-                    </button>
-                    {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
-                    {!asset.animation_source && (
-                      <div className="row asset-card-actions">
-                        {asset.kind === "audio" && (
-                          <button
-                            type="button"
-                            className="small"
-                            aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
-                            onClick={() => void playAsset(asset)}
-                          >
-                            ▶
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => {
-                            setRenaming(asset.path);
-                            setNewName(assetStem(asset.path));
-                          }}
-                        >
-                          {t("common.rename")}
-                        </button>
-                        <button type="button" className="small danger" onClick={() => void remove(asset, false)}>
-                          {t("common.delete")}
-                        </button>
-                      </div>
-                    )}
-                    {renaming === asset.path && (
-                      <div className="row asset-card-rename">
-                        <input
-                          value={newName}
-                          onChange={(event) => setNewName(event.target.value)}
-                          aria-label={t("assets.newName", { path: assetDisplayName(asset.path) })}
-                        />
-                        <button type="button" className="small" onClick={() => void rename(asset)}>{t("common.ok")}</button>
-                        <button type="button" className="small" onClick={() => setRenaming(null)}>{t("common.cancel")}</button>
-                      </div>
-                    )}
-                    {pendingDelete?.asset.path === asset.path && (
-                      <div className="reference-warning">
-                        <p>{t("assets.usedBy")}</p>
-                        <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
-                        <button type="button" className="danger" onClick={() => void remove(asset, true)}>{t("assets.deleteAnyway")}</button>
-                        <button type="button" onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+        {section === "characters" ? (
+          filteredCharacters.length === 0 ? (
+            <p className="muted">{t("assets.empty")}</p>
+          ) : (
+            <div className="library-grid">
+              {filteredCharacters.map((character) => (
+                <CharacterCard
+                  key={character.id}
+                  character={character}
+                  project={project}
+                  active={selectedAsset === null && detailCharacter === character.id}
+                  onOpen={() => {
+                    setSelectedCharacter(character.id);
+                    setSelectedAsset(null);
+                  }}
+                />
+              ))}
+            </div>
+          )
+        ) : filteredAssets.length === 0 ? (
+          <p className="muted">{t("assets.empty")}</p>
+        ) : (
+          <ul className="asset-grid library-asset-grid">
+            {filteredAssets.map((asset) => (
+              <li key={asset.path} className={`asset-card${selectedAsset === asset.path ? " active" : ""}`} data-asset-path={asset.path}>
+                <button
+                  type="button"
+                  className="asset-card-pick"
+                  onClick={() => {
+                    setSelectedAsset(asset.path);
+                    setSelectedCharacter(null);
+                  }}
+                >
+                  {asset.kind === "animation" ? (
+                    <AnimatedImage asset={asset.path} className="thumb" />
+                  ) : asset.kind === "image" ? (
+                    <Thumb path={asset.path} />
+                  ) : (
+                    <div className="thumb kind" title={assetKindLabel(asset.kind, asset.animation_source)} aria-label={assetKindLabel(asset.kind, asset.animation_source)}>{kindIcon(asset.kind)}</div>
+                  )}
+                  <strong>{assetDisplayName(asset.path)}</strong>
+                  <span className="muted asset-size">{asset.kind === "animation" ? assetKindLabel(asset.kind) : humanSize(asset.bytes)}</span>
+                </button>
+                {asset.kind === "audio" && (
+                  <button
+                    type="button"
+                    className="small asset-card-play"
+                    aria-label={`${t("assets.play")}: ${assetDisplayName(asset.path)}`}
+                    onClick={() => void playAsset(asset)}
+                  >
+                    ▶
+                  </button>
+                )}
+                {asset.kind === "animation" && <AnimationSummary asset={asset.path} />}
+              </li>
+            ))}
+          </ul>
         )}
         {error && !open && <div className="error" role="alert">{error}{errorAction ? ` — ${errorAction}` : ""}</div>}
       </main>
 
       <aside className="library-detail-panel" data-testid="library-detail">
         {showAssetDetail && selectedAssetEntry ? (
-          <AssetDetail
-            asset={selectedAssetEntry}
-            project={project}
-            theme={snapshot.theme}
-            screens={snapshot.screens}
-            renaming={renaming === selectedAssetEntry.path}
-            newName={newName}
-            setNewName={setNewName}
-            onRenameStart={() => {
-              setRenaming(selectedAssetEntry.path);
-              setNewName(assetStem(selectedAssetEntry.path));
-            }}
-            onPlay={() => playAsset(selectedAssetEntry)}
-            onRenameCancel={() => setRenaming(null)}
-            onRename={() => void rename(selectedAssetEntry)}
-            onDelete={() => void remove(selectedAssetEntry, false)}
-          />
+          <>
+            <AssetDetail
+              asset={selectedAssetEntry}
+              project={project}
+              theme={snapshot.theme}
+              screens={snapshot.screens}
+              renaming={renaming === selectedAssetEntry.path}
+              newName={newName}
+              setNewName={setNewName}
+              onRenameStart={() => {
+                setRenaming(selectedAssetEntry.path);
+                setNewName(assetStem(selectedAssetEntry.path));
+              }}
+              onPlay={() => playAsset(selectedAssetEntry)}
+              onRenameCancel={() => setRenaming(null)}
+              onRename={() => void rename(selectedAssetEntry)}
+              onDelete={() => void remove(selectedAssetEntry, false)}
+            />
+            {pendingDelete?.asset.path === selectedAssetEntry.path && (
+              <div className="reference-warning">
+                <p>{t("assets.usedBy")}</p>
+                <ul>{pendingDelete.refs.map((ref) => <li key={ref}>{ref}</li>)}</ul>
+                <button type="button" className="danger" onClick={() => void remove(selectedAssetEntry, true)}>{t("assets.deleteAnyway")}</button>
+                <button type="button" onClick={() => setPendingDelete(null)}>{t("assets.keep")}</button>
+              </div>
+            )}
+          </>
         ) : showCharacterDetail && detailCharacter ? (
           <CharactersScreen
             hideList
