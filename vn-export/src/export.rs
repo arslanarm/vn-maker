@@ -71,6 +71,12 @@ pub struct TemplateMeta {
     /// Settings slider fill/hover/drag art).
     #[serde(default)]
     pub drawn_details_version: u32,
+    /// Narrow gate for hotspot tooltip/progress/outline styling.
+    #[serde(default)]
+    pub hotspot_styling_version: u32,
+    /// Narrow gate for credits heading/body line spacing.
+    #[serde(default)]
+    pub credits_styling_version: u32,
     pub player_version: String,
 }
 
@@ -88,6 +94,8 @@ impl TemplateMeta {
             character_placement_version: SUPPORTED_CHARACTER_PLACEMENT_VERSION,
             caption_styling_version: SUPPORTED_CAPTION_STYLING_VERSION,
             drawn_details_version: SUPPORTED_DRAWN_DETAILS_VERSION,
+            hotspot_styling_version: SUPPORTED_HOTSPOT_STYLING_VERSION,
+            credits_styling_version: SUPPORTED_CREDITS_STYLING_VERSION,
             player_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
@@ -599,6 +607,22 @@ pub fn export(
     } else {
         0
     };
+    let hotspot_styling_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_hotspot_styling())
+    {
+        SUPPORTED_HOTSPOT_STYLING_VERSION
+    } else {
+        0
+    };
+    let credits_styling_version = if theme
+        .as_ref()
+        .is_some_and(|theme| theme.has_credits_styling())
+    {
+        SUPPORTED_CREDITS_STYLING_VERSION
+    } else {
+        0
+    };
     let character_placement_version = if project.scenes.values().any(|scene| {
         scene.steps.iter().any(|step| match step {
             vn_core::Step::Show {
@@ -635,6 +659,8 @@ pub fn export(
         character_placement_version,
         caption_styling_version,
         drawn_details_version,
+        hotspot_styling_version,
+        credits_styling_version,
     )?;
 
     say("Packing the game bundle");
@@ -1167,6 +1193,8 @@ pub fn check_template(
     project_character_placement: u32,
     project_caption_styling: u32,
     project_drawn_details: u32,
+    project_hotspot_styling: u32,
+    project_credits_styling: u32,
 ) -> Result<(), ExportError> {
     let template_dir = templates_dir.join(target.as_str());
     let path = template_dir.join(TEMPLATE_META_FILE);
@@ -1219,6 +1247,14 @@ pub fn check_template(
             Ok(meta) if meta.drawn_details_version < project_drawn_details => Some(format!(
                 "it supports drawn details v{} but the project uses drawn details v{}; player {}",
                 meta.drawn_details_version, project_drawn_details, meta.player_version
+            )),
+            Ok(meta) if meta.hotspot_styling_version < project_hotspot_styling => Some(format!(
+                "it supports hotspot styling v{} but the project uses hotspot styling v{}; player {}",
+                meta.hotspot_styling_version, project_hotspot_styling, meta.player_version
+            )),
+            Ok(meta) if meta.credits_styling_version < project_credits_styling => Some(format!(
+                "it supports credits styling v{} but the project uses credits styling v{}; player {}",
+                meta.credits_styling_version, project_credits_styling, meta.player_version
             )),
             Ok(_) => None,
             Err(error) => Some(format!("`{}` is invalid: {error}", path.display())),

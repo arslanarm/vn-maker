@@ -1122,7 +1122,7 @@ pub(super) fn draw(
             .as_deref()
             .map(theme_color)
             .unwrap_or_else(|| theme_color(&styles.outline.color));
-        outline.a *= alpha;
+        outline.a *= alpha * styles.outline.opacity.clamp(0.0, 1.0) as f32;
         let visited_dim = if h.visited {
             1.0 - styles.visited.dim.clamp(0.0, 1.0)
         } else {
@@ -1239,15 +1239,41 @@ pub(super) fn draw(
     if let (true, Some((done, total))) = (styles.progress.show, story.hotspot_progress()) {
         let text = hotspots::progress_text(&styles.progress.format, done, total);
         let size = layout.font_size(styles.progress.style.size);
+        let font = style_font(
+            fonts,
+            styles.progress.style.font,
+            vn_core::theme::FontRole::Ui,
+        );
         let p = styles.progress.position;
         let x = p.x * sw as f64;
         let y = p.y * sh as f64;
+        let dims = measure_text(&text, Some(font), size, 1.0);
+        if let Some(bg) = styles.progress.background.as_deref() {
+            let pad_x = 6.0;
+            let pad_y = 4.0;
+            let bg_rect = progress_background_rect(
+                x as f32,
+                y as f32,
+                dims.width,
+                dims.height,
+                dims.offset_y,
+                pad_x,
+                pad_y,
+            );
+            draw_rectangle(
+                bg_rect.x,
+                bg_rect.y,
+                bg_rect.w,
+                bg_rect.h,
+                with_opacity(theme_color(bg), styles.progress.opacity.clamp(0.0, 1.0)),
+            );
+        }
         draw_text_ex(
             &text,
             x as f32,
             y as f32,
             TextParams {
-                font: Some(&fonts.ui),
+                font: Some(font),
                 font_size: size,
                 color: theme_color(&styles.progress.style.color),
                 ..Default::default()
@@ -1503,29 +1529,91 @@ fn transformed_shape(shape: &ScreenShape, scale: f32, ox: f32, oy: f32) -> Scree
     }
 }
 
+/// Pure tooltip box layout: wraps at `max_width`, measures each line and
+/// computes the box width/height and baseline spacing.
+struct TooltipBox {
+    lines: Vec<String>,
+    base_height: f32,
+    line_height: f32,
+    width: f32,
+    height: f32,
+}
+
+fn layout_tooltip(
+    text: &str,
+    max_width: f32,
+    line_spacing: f32,
+    padding: f32,
+    mut measure: impl FnMut(&str) -> (f32, f32),
+) -> TooltipBox {
+    let lines = crate::layout::wrap_with(text, max_width.max(1.0), |trial| measure(trial).0);
+    let mut max_w = 0.0f32;
+    let mut base_height = 0.0f32;
+    for line in &lines {
+        let (w, h) = measure(line);
+        max_w = max_w.max(w);
+        base_height = base_height.max(h);
+    }
+    let line_height = base_height + line_spacing.max(0.0);
+    let height = base_height + line_height * lines.len().saturating_sub(1) as f32 + padding * 2.0;
+    TooltipBox {
+        lines,
+        base_height,
+        line_height,
+        width: max_w + padding * 2.0,
+        height,
+    }
+}
+
+fn progress_background_rect(
+    x: f32,
+    y: f32,
+    text_w: f32,
+    text_h: f32,
+    offset_y: f32,
+    pad_x: f32,
+    pad_y: f32,
+) -> Area {
+    Area {
+        x: x - pad_x,
+        y: y - offset_y - pad_y,
+        w: text_w + pad_x * 2.0,
+        h: text_h + pad_y * 2.0,
+    }
+}
+
 fn draw_tooltip(text: &str, x: f32, y: f32, theme: &Theme, layout: &UiLayout, fonts: &FontRoles) {
     let ts = &theme.hotspots.tooltip;
     let size = layout.font_size(ts.style.size);
-    let dims = measure_text(text, Some(&fonts.ui), size, 1.0);
+    let font = style_font(fonts, ts.style.font, vn_core::theme::FontRole::Ui);
+    let max_width = layout.w(ts.max_width).max(1.0);
+    let line_spacing = layout.h(ts.style.line_spacing).max(0.0);
     let pad = 8.0;
-    let w = dims.width + pad * 2.0;
-    let h = dims.height + pad * 2.0;
-    let bx = (x + 14.0).min(layout.window_w as f32 - w);
-    let by = (y + 18.0).min(layout.window_h as f32 - h);
+    let boxed = layout_tooltip(text, max_width, line_spacing, pad, |trial| {
+        let dims = measure_text(trial, Some(font), size, 1.0);
+        (dims.width, dims.height)
+    });
+    let w = boxed.width;
+    let h = boxed.height;
+    let bx = (x + 14.0).min(layout.window_w as f32 - w).max(0.0);
+    let by = (y + 18.0).min(layout.window_h as f32 - h).max(0.0);
     if let Some(bg) = ts.background.as_deref() {
         draw_rectangle(bx, by, w, h, with_opacity(theme_color(bg), ts.opacity));
     }
-    draw_text_ex(
-        text,
-        bx + pad,
-        by + pad + dims.height,
-        TextParams {
-            font: Some(&fonts.ui),
-            font_size: size,
-            color: theme_color(&ts.style.color),
-            ..Default::default()
-        },
-    );
+    let color = theme_color(&ts.style.color);
+    for (index, line) in boxed.lines.iter().enumerate() {
+        draw_text_ex(
+            line,
+            bx + pad,
+            by + pad + boxed.base_height + index as f32 * boxed.line_height,
+            TextParams {
+                font: Some(font),
+                font_size: size,
+                color,
+                ..Default::default()
+            },
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1533,6 +1621,41 @@ mod tests {
     use super::*;
     use vn_core::model::{Easing, TransitionKind};
     use vn_core::transitions::ResolvedTransition;
+
+    #[test]
+    fn tooltip_layout_wraps_at_max_width_and_uses_line_spacing() {
+        let measure = |text: &str| (text.chars().count() as f32 * 10.0, 20.0);
+        let tight = layout_tooltip("Find the hidden key", 100.0, 0.0, 8.0, measure);
+        assert!(tight.lines.len() > 1, "{:?}", tight.lines);
+        for line in &tight.lines {
+            assert!(measure(line).0 <= 100.0, "line too wide: {line:?}");
+        }
+        assert_eq!(tight.lines.join(" "), "Find the hidden key");
+        assert_eq!(tight.base_height, 20.0);
+        assert_eq!(tight.line_height, 20.0);
+        assert_eq!(tight.width, 116.0);
+        assert_eq!(tight.height, 20.0 * tight.lines.len() as f32 + 16.0);
+
+        let spaced = layout_tooltip("Find the hidden key", 100.0, 6.0, 8.0, measure);
+        assert_eq!(spaced.line_height, 26.0);
+        assert_eq!(
+            spaced.height - tight.height,
+            6.0 * (tight.lines.len() - 1) as f32
+        );
+
+        let single = layout_tooltip("Door", 100.0, 0.0, 8.0, measure);
+        assert_eq!(single.lines, vec!["Door"]);
+        assert_eq!(single.height, 36.0);
+    }
+
+    #[test]
+    fn progress_background_rect_wraps_the_measured_text() {
+        let rect = progress_background_rect(100.0, 80.0, 40.0, 18.0, 14.0, 6.0, 4.0);
+        assert_eq!(rect.x, 94.0);
+        assert_eq!(rect.y, 62.0);
+        assert_eq!(rect.w, 52.0);
+        assert_eq!(rect.h, 26.0);
+    }
 
     #[test]
     fn hotspot_hover_holds_scale_and_unhover_returns_to_one() {

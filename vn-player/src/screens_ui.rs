@@ -949,7 +949,8 @@ fn credit_lines(
             let style = credits_text_style(kind, theme);
             let font = style_font(fonts, style.font, FontRole::Ui);
             let size = layout.font_size(style.size).min(120);
-            let line_h = size as f32 * 1.25 + layout.h(6.0);
+            let line_h =
+                credit_line_height(size as f32, layout.h(6.0), layout.h(style.line_spacing));
             for line in wrap(text, Some(font), size, max_width) {
                 out.push(CreditLine {
                     text: line,
@@ -960,6 +961,12 @@ fn credit_lines(
         }
     }
     out
+}
+
+/// Base credits line height (`size * 1.25 + gap`) keeps the old look when
+/// `line_spacing` is 0; extra spacing is added on top.
+fn credit_line_height(size_px: f32, base_gap_px: f32, line_spacing_px: f32) -> f32 {
+    size_px * 1.25 + base_gap_px + line_spacing_px.max(0.0)
 }
 
 fn credits_scroll_limits(lines: &[CreditLine], content_h: f32) -> (usize, usize) {
@@ -2835,5 +2842,11 @@ mod tests {
         assert!(splash.x >= lay.area.x && splash.x + splash.w <= lay.area.x + lay.area.w);
         assert!(splash.y >= lay.area.y && splash.y + splash.h <= lay.area.y + lay.area.h);
         assert_eq!(splash.w, lay.area.w * 0.8);
+    }
+    #[test]
+    fn credits_line_height_keeps_default_gap_and_adds_line_spacing() {
+        assert_eq!(credit_line_height(40.0, 6.0, 0.0), 56.0);
+        assert_eq!(credit_line_height(40.0, 6.0, 10.0), 66.0);
+        assert_eq!(credit_line_height(40.0, 6.0, -5.0), 56.0);
     }
 }

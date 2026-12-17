@@ -50,7 +50,7 @@ fn fake_templates(root: &Path) {
         write(&root.join(target).join("OFL.txt"), b"OFL licence text");
         write(
             &root.join(target).join("template.json"),
-            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"player_version":"test"}"#,
+            br#"{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":1,"credits_styling_version":1,"player_version":"test"}"#,
         );
     }
     write(&root.join("linux/vn-player"), b"linux-player-bytes");
@@ -2806,7 +2806,7 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
     let out = dir.join("out");
     let meta = |caption: u32, drawn: u32| {
         format!(
-            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"player_version":"test"}}"#
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":{caption},"drawn_details_version":{drawn},"hotspot_styling_version":1,"credits_styling_version":1,"player_version":"test"}}"#
         )
     };
     // A plain v4 theme needs neither narrow gate.
@@ -2901,5 +2901,98 @@ fn caption_styling_and_drawn_details_gates_are_narrow() {
         ExportOptions::default(),
     )
     .unwrap();
+    std::fs::remove_dir_all(dir).ok();
+}
+#[test]
+fn hotspot_and_credits_gates_are_narrow() {
+    let dir = temp_dir("hotspot-credits-gates");
+    let project = dir.join("project");
+    let templates = dir.join("templates");
+    minimal_project(&project, "");
+    fake_templates(&templates);
+    let out = dir.join("out");
+    let meta = |hotspot: u32, credits: u32| {
+        format!(
+            r#"{{"format_version":8,"theme_version":4,"animations_version":1,"screens_version":1,"hotspots_version":1,"achievements_version":1,"player_fonts_version":1,"placement_version":1,"character_placement_version":1,"caption_styling_version":1,"drawn_details_version":1,"hotspot_styling_version":{hotspot},"credits_styling_version":{credits},"player_version":"test"}}"#
+        )
+    };
+    write(
+        &project.join("theme.json"),
+        br#"{"theme_version":4,"screen":{"base_width":1280}}"#,
+    );
+    std::fs::write(templates.join("linux/template.json"), meta(0, 0)).unwrap();
+    export(
+        &project,
+        ExportTarget::Linux,
+        &templates,
+        &out,
+        ExportOptions::default(),
+    )
+    .unwrap();
+
+    for theme in [
+        r#"{"theme_version":4,"hotspots":{"tooltip":{"max_width":400}}}"#,
+        r#"{"theme_version":4,"hotspots":{"tooltip":{"style":{"font":"name"}}}}"#,
+        r#"{"theme_version":4,"hotspots":{"tooltip":{"style":{"line_spacing":4}}}}"#,
+        r##"{"theme_version":4,"hotspots":{"progress":{"background":"#123456"}}}"##,
+        r#"{"theme_version":4,"hotspots":{"progress":{"opacity":0.5}}}"#,
+        r#"{"theme_version":4,"hotspots":{"progress":{"style":{"font":"name"}}}}"#,
+        r#"{"theme_version":4,"hotspots":{"outline":{"opacity":0.5}}}"#,
+    ] {
+        write(&project.join("theme.json"), theme.as_bytes());
+        std::fs::write(templates.join("linux/template.json"), meta(0, 1)).unwrap();
+        let err = export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, ExportError::OutdatedTemplate { .. }),
+            "{theme}: {err:?}"
+        );
+        assert!(err.to_string().contains("hotspot styling v1"), "{err}");
+        std::fs::write(templates.join("linux/template.json"), meta(1, 0)).unwrap();
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap();
+    }
+
+    for theme in [
+        r#"{"theme_version":4,"extras":{"credits":{"heading_style":{"line_spacing":5}}}}"#,
+        r#"{"theme_version":4,"extras":{"credits":{"body_style":{"line_spacing":5}}}}"#,
+    ] {
+        write(&project.join("theme.json"), theme.as_bytes());
+        std::fs::write(templates.join("linux/template.json"), meta(1, 0)).unwrap();
+        let err = export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, ExportError::OutdatedTemplate { .. }),
+            "{theme}: {err:?}"
+        );
+        assert!(err.to_string().contains("credits styling v1"), "{err}");
+        std::fs::write(templates.join("linux/template.json"), meta(1, 1)).unwrap();
+        export(
+            &project,
+            ExportTarget::Linux,
+            &templates,
+            &out,
+            ExportOptions::default(),
+        )
+        .unwrap();
+    }
     std::fs::remove_dir_all(dir).ok();
 }

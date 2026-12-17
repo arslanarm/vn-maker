@@ -116,6 +116,18 @@ if "drawn_details_version" not in template:
 if int(template["drawn_details_version"]) != 1:
     print(f"template.json declares drawn details v{template['drawn_details_version']}, expected 1")
     sys.exit(1)
+if "hotspot_styling_version" not in template:
+    print("template.json has no hotspot_styling_version")
+    sys.exit(1)
+if int(template["hotspot_styling_version"]) != 1:
+    print(f"template.json declares hotspot styling v{template['hotspot_styling_version']}, expected 1")
+    sys.exit(1)
+if "credits_styling_version" not in template:
+    print("template.json has no credits_styling_version")
+    sys.exit(1)
+if int(template["credits_styling_version"]) != 1:
+    print(f"template.json declares credits styling v{template['credits_styling_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")
