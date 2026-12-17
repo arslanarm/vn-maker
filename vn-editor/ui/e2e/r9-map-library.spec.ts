@@ -1,40 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mapSettled, mapTransform } from "./map";
 
 async function openDemo(page: Page, lang: "en" | "ru" = "en") {
   await page.goto("/");
   if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
   await page.getByRole("button", { name: lang === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: lang === "ru" ? "Сцены" : "Scenes", exact: true })).toBeVisible();
-}
-
-const mapTransform = (page: Page) =>
-  page.locator(".react-flow__viewport").evaluate((element) => getComputedStyle(element).transform);
-
-/** Wait until the map has fitted itself and stopped moving: the viewport has left its initial
- * identity transform (and `from`, when a new fit is expected), every scene is measured, and
- * nothing moves for several frames in a row. */
-async function mapSettled(page: Page, from?: string) {
-  const settled = () =>
-    page.evaluate(async (previous) => {
-      const read = () => {
-        const viewport = document.querySelector(".react-flow__viewport");
-        const nodes = [...document.querySelectorAll<HTMLElement>(".react-flow__node")];
-        if (!viewport || nodes.length === 0) return null;
-        const transform = getComputedStyle(viewport).transform;
-        if (new DOMMatrix(transform).isIdentity || transform === previous) return null;
-        if (nodes.some((node) => getComputedStyle(node).visibility !== "visible")) return null;
-        return [transform, ...nodes.map((node) => node.style.transform)].join("|");
-      };
-      const first = read();
-      if (first === null) return false;
-      for (let frame = 0; frame < 5; frame += 1) {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        if (read() !== first) return false;
-      }
-      return true;
-    }, from ?? null);
-  // Not waitForFunction: it does not await an async predicate, so it would pass at once.
-  await expect.poll(settled).toBe(true);
 }
 
 test("R9 map: drag a scene onto another to connect, already-connected notice, undo, and double-click opens it", async ({ page }) => {
@@ -44,8 +15,9 @@ test("R9 map: drag a scene onto another to connect, already-connected notice, un
   const target = page.getByTestId("scene-node-talk");
   await expect(source).toBeVisible();
   await expect(target).toBeVisible();
-  const before = await page.locator(".react-flow__edge").count();
+  // Arrows are drawn only once the cards are measured: count them after that, not before.
   await mapSettled(page);
+  const before = await page.locator(".react-flow__edge").count();
 
   const a = await source.boundingBox();
   const b = await target.boundingBox();
