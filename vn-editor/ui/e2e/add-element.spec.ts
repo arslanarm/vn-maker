@@ -133,8 +133,11 @@ async function undoToBaseline(page: Page, baseline: unknown) {
     if (JSON.stringify(await screensSnapshot(page)) === wanted) break;
     const undo = page.getByTestId("history-undo");
     if (await undo.isDisabled()) break;
+    const current = JSON.stringify(await screensSnapshot(page));
     await undo.click();
-    await page.waitForTimeout(120);
+    await expect
+      .poll(async () => JSON.stringify(await screensSnapshot(page)), `undo step ${attempt}`)
+      .not.toBe(current);
   }
   expect(JSON.stringify(await screensSnapshot(page))).toBe(wanted);
   await page.evaluate(() => {
@@ -647,8 +650,11 @@ test("F1 r2: Undo resets a stale row index and selecting another section shows i
   expect(await fillHighlighted(page, "Added row key")).toBe("help[].rows[].keys");
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if ((await screensSnapshot(page)).help[sectionIndex].rows.length === before.help[sectionIndex].rows.length) break;
+    const current = JSON.stringify(await screensSnapshot(page));
     await page.getByTestId("history-undo").click();
-    await page.waitForTimeout(120);
+    await expect
+      .poll(async () => JSON.stringify(await screensSnapshot(page)), `undo step ${attempt}`)
+      .not.toBe(current);
   }
   expect((await screensSnapshot(page)).help[sectionIndex].rows.length).toBe(before.help[sectionIndex].rows.length);
   const keyField = page.locator(".v2-inspector .v2-setting-row").filter({ hasText: "Key" }).locator("input, textarea").first();
