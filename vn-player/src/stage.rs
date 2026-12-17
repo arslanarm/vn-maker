@@ -463,6 +463,36 @@ pub fn theme_font_files(theme: &Theme) -> impl Iterator<Item = &str> {
         })
 }
 
+/// Larger fonts are not copied into the editor, which then uses its own UI font.
+pub const MAX_STAGE_FONT_BYTES: usize = 16 * 1024 * 1024;
+
+/// What to do with a font request. `hash` is the file's content hash, `None` for
+/// a file that is no font of this game.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FontPlan {
+    /// The editor already holds this content.
+    Unchanged,
+    Send,
+    Refuse(String),
+}
+
+pub fn plan_font(file: &str, hash: Option<&str>, have: Option<&str>, size: usize) -> FontPlan {
+    let Some(hash) = hash else {
+        return FontPlan::Refuse(format!("`{file}` is not a font of this game"));
+    };
+    if have == Some(hash) {
+        return FontPlan::Unchanged;
+    }
+    if size > MAX_STAGE_FONT_BYTES {
+        return FontPlan::Refuse(format!(
+            "`{file}` is too large to edit text with it ({} MB, the limit is {} MB)",
+            size.div_ceil(1024 * 1024),
+            MAX_STAGE_FONT_BYTES / (1024 * 1024)
+        ));
+    }
+    FontPlan::Send
+}
+
 // ---------------------------------------------------------------------------
 // Moment stills
 // ---------------------------------------------------------------------------
@@ -785,6 +815,25 @@ mod tests {
             json!(200.0),
             "the player clamps sizes to 50..200%"
         );
+    }
+
+    #[test]
+    fn fonts_are_sent_once_per_content_and_only_up_to_the_cap() {
+        assert_eq!(plan_font("f.ttf", Some("h"), None, 10), FontPlan::Send);
+        assert_eq!(
+            plan_font("f.ttf", Some("h"), Some("h"), 10),
+            FontPlan::Unchanged
+        );
+        assert_eq!(
+            plan_font("f.ttf", Some("new"), Some("h"), MAX_STAGE_FONT_BYTES),
+            FontPlan::Send
+        );
+        for (hash, size) in [(None, 10), (Some("h"), MAX_STAGE_FONT_BYTES + 1)] {
+            let FontPlan::Refuse(reason) = plan_font("f.ttf", hash, None, size) else {
+                panic!("{hash:?} {size}");
+            };
+            assert!(reason.contains("f.ttf"), "{reason}");
+        }
     }
 
     #[test]

@@ -4973,6 +4973,7 @@ fn text_overlay(
 #[cfg(target_arch = "wasm32")]
 fn service_font_requests(bundle: &Bundle) {
     use crate::preview::{take_stage_request, StageQueue};
+    use crate::stage::{plan_font, FontPlan};
     while let Some(text) = take_stage_request(StageQueue::Font) {
         let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
             continue;
@@ -4987,20 +4988,25 @@ fn service_font_requests(bundle: &Bundle) {
             || bundle
                 .theme()
                 .is_some_and(|theme| crate::stage::theme_font_files(theme).any(|f| f == file));
-        let bytes = if file == BUILTIN_FONT {
-            Some(FONT_BYTES.to_vec())
+        let (hash, bytes) = if file == BUILTIN_FONT {
+            (Some(BUILTIN_FONT), Some(FONT_BYTES.to_vec()))
         } else if is_font {
-            bundle.asset(file).ok().flatten()
+            (bundle.entry_hash(file), bundle.asset(file).ok().flatten())
         } else {
-            None
+            (None, None)
         };
-        match bytes {
-            Some(bytes) => crate::preview::emit_stage_bytes(&answer.to_string(), &bytes),
-            None => {
-                answer["error"] = serde_json::json!(format!("`{file}` is not a font of this game"));
-                crate::preview::emit_visual_result(&answer.to_string());
+        let bytes = bytes.unwrap_or_default();
+        let hash = hash.filter(|_| !bytes.is_empty());
+        answer["hash"] = serde_json::json!(hash);
+        match plan_font(file, hash, request["have"].as_str(), bytes.len()) {
+            FontPlan::Send => {
+                crate::preview::emit_stage_bytes(&answer.to_string(), &bytes);
+                continue;
             }
+            FontPlan::Unchanged => answer["unchanged"] = serde_json::json!(true),
+            FontPlan::Refuse(error) => answer["error"] = serde_json::json!(error),
         }
+        crate::preview::emit_visual_result(&answer.to_string());
     }
 }
 

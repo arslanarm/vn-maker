@@ -59,6 +59,12 @@ export interface StillAnswer {
   bytes: ArrayBuffer | null;
 }
 
+export interface FontAnswer {
+  hash: string;
+  /** Null when the editor already holds `hash`. */
+  bytes: ArrayBuffer | null;
+}
+
 const ANSWERS = new Set([
   "vn-preview-visual-result",
   "vn-preview-live-result",
@@ -136,10 +142,13 @@ export class StageClient {
     return text?.rect && text.font ? text : null;
   }
 
-  /** Bytes of a `font_file`, for `new FontFace(name, bytes)`. */
-  async font(file: string): Promise<ArrayBuffer | null> {
-    const answer = await this.request({ type: "vn-preview-font", file });
-    return answer?.bytes instanceof ArrayBuffer ? answer.bytes : null;
+  /** A `font_file`'s bytes; `have` is the content hash the editor already holds
+   * (see `StageFonts`). Null when the player refuses: not a font, too large. */
+  async font(file: string, have?: string): Promise<FontAnswer | null> {
+    const answer = await this.request({ type: "vn-preview-font", file, have });
+    if (typeof answer?.hash !== "string") return null;
+    if (answer.bytes instanceof ArrayBuffer) return { hash: answer.hash, bytes: answer.bytes };
+    return answer.unchanged === true ? { hash: answer.hash, bytes: null } : null;
   }
 
   async still(request: {

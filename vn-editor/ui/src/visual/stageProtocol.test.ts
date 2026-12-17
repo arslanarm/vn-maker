@@ -78,9 +78,16 @@ describe("stage client", () => {
   it("returns font bytes and stills, and null for their errors", async () => {
     const { sent, client } = setup();
     const bytes = new ArrayBuffer(3);
-    const font = client.font("assets/f.ttf");
-    client.handle({ type: "vn-preview-font-result", seq: sent[0].seq, file: "assets/f.ttf", bytes });
-    expect(await font).toBe(bytes);
+    const font = (answer: object) => {
+      const result = client.font("assets/f.ttf", "h");
+      const request = sent[sent.length - 1];
+      expect(request).toMatchObject({ type: "vn-preview-font", file: "assets/f.ttf", have: "h" });
+      client.handle({ type: "vn-preview-font-result", seq: request.seq, file: "assets/f.ttf", ...answer });
+      return result;
+    };
+    expect(await font({ hash: "n", bytes })).toEqual({ hash: "n", bytes });
+    expect(await font({ hash: "h", unchanged: true })).toEqual({ hash: "h", bytes: null });
+    expect(await font({ hash: "n", error: "too large" })).toBeNull();
     const still = (answer: object) => {
       const result = client.still({ scene: "s", step: "l1", have: "k" });
       client.handle({ type: "vn-preview-moment-still-result", seq: sent[sent.length - 1].seq, ...answer });

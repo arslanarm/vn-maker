@@ -543,6 +543,7 @@ async function runStageSmoke(browser) {
         const unchanged = await elements();
         const text = (await ask({ type: "vn-preview-visual", op: "text", hide_text: true })).text;
         const font = await ask({ type: "vn-preview-font", file: text.font_file });
+        const sameFont = await ask({ type: "vn-preview-font", file: text.font_file, have: font.hash });
         const noFont = await ask({ type: "vn-preview-font", file: "project.json" });
         const still = (extra) =>
           ask({ type: "vn-preview-moment-still", scene: sceneId, step: stepId, ...extra });
@@ -555,6 +556,7 @@ async function runStageSmoke(browser) {
           caps, moved, refused, text, hidden, unknown, again,
           sprite: [find(before), find(after), find(unchanged)],
           font: font.bytes?.byteLength ?? 0,
+          sameFont: sameFont.unchanged === true && !sameFont.bytes,
           noFont: noFont.error,
           stillBase64: btoa(String.fromCharCode(...new Uint8Array(first.bytes ?? []))),
           still: { key: first.key, head: [...new Uint8Array(first.bytes ?? []).slice(0, 2)], size: first.bytes?.byteLength },
@@ -574,7 +576,7 @@ async function runStageSmoke(browser) {
     check(after.values.x === 1.2 && after.values.scale === 1.5 && after.rect.h > before.rect.h * 1.4, "patched character");
     check(result.refused.error && JSON.stringify(unchanged) === JSON.stringify(after), "refused patch changed the stage");
     check(result.text.rect && result.text.font.ascent > 0 && result.text.lines.length > 0, "text metrics");
-    check(result.font > 1000 && result.noFont, "font bytes");
+    check(result.font > 1000 && result.sameFont && result.noFont, "font bytes");
     check(result.still.head[0] === 0xff && result.still.head[1] === 0xd8 && result.still.size <= 32 * 1024, "still");
     // Render targets are read bottom row first: the still must be the right way up.
     const shot = (await page.locator("iframe").screenshot()).toString("base64");
@@ -602,6 +604,36 @@ async function runStageSmoke(browser) {
       [shot, result.stillBase64],
     );
     check(upright * 2 < flipped, `still orientation (upright ${upright}, flipped ${flipped})`);
+    // Moving to another step: the elements must describe it, not the first line.
+    const jump = { scene: "talk", step: "s3" };
+    const jumped = await page.evaluate(async ({ scene, step }) => {
+      const frame = document.querySelector("iframe");
+      const ask = (seq) =>
+        new Promise((resolve) => {
+          const listen = (event) => {
+            if (event.data?.seq !== seq) return;
+            window.removeEventListener("message", listen);
+            resolve(event.data);
+          };
+          window.addEventListener("message", listen);
+          frame.contentWindow.postMessage({ type: "vn-preview-visual", op: "elements", seq }, "*");
+        });
+      frame.contentWindow.postMessage({ type: "show_state", scene, step, still: true }, "*");
+      for (let seq = 5000; ; seq += 1) {
+        const answer = await ask(seq);
+        if (answer.scene === scene || seq === 5100) {
+          const sprites = answer.elements.filter((element) => element.kind === "sprite");
+          return { scene: answer.scene, step: answer.step_id, sprites: sprites.map((s) => [s.scene_id, s.step_id]) };
+        }
+      }
+    }, jump);
+    check(
+      jumped.scene === jump.scene &&
+        jumped.step === jump.step &&
+        jumped.sprites.length > 0 &&
+        jumped.sprites.every(([scene, step]) => scene === "talk" && ["s1", "s2"].includes(step)),
+      `elements after show_state: ${JSON.stringify(jumped)}`,
+    );
     check(result.again.unchanged === true && result.unknown.error, "still answers");
     check(result.hidden === true, "a still must keep the stage's hidden text");
   } finally {
