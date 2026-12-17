@@ -598,6 +598,7 @@
             return { name: [data.screen, data.state].filter(Boolean).join(" "), content: [project.meta.title, snapshot.screens], theme };
           }
           const steps = ((project.scenes[data.scene] || {}).steps || []);
+          if (data.exit) return { name: "exit choice", content: [steps, project.scenes[data.scene].exit], theme };
           const index = steps.findIndex((step) => step.id === data.step);
           if (index < 0) return null;
           return { name: steps[index].text || steps[index].type, content: steps.slice(0, index + 1), theme };
@@ -611,7 +612,7 @@
           for (let i = 0; i < text.length; i += 1) key = (key * 33 + text.charCodeAt(i)) >>> 0;
           reply.key = key.toString(16);
           const same = data.have === reply.key;
-          log.push({ name: what.name, screen: data.screen, step: data.step, title: what.theme && what.theme.title && what.theme.title.background_color, unchanged: same });
+          log.push({ name: what.name, screen: data.screen, step: data.step, exit: data.exit, title: what.theme && what.theme.title && what.theme.title.background_color, unchanged: same });
           if (same) return window.parent.postMessage(Object.assign(reply, { unchanged: true }), "*");
           const canvas = document.createElement("canvas");
           canvas.width = data.large ? 320 : 160;

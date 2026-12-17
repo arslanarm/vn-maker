@@ -8,7 +8,7 @@ function fakePlayer(content: Record<string, string>) {
   let active = 0;
   let maxActive = 0;
   const still = async (request: StillRequest & { have?: string }) => {
-    const name = "screen" in request ? request.screen : request.step;
+    const name = "screen" in request ? request.screen : "step" in request ? request.step : "exit";
     active += 1;
     maxActive = Math.max(maxActive, active);
     await Promise.resolve();

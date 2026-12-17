@@ -4704,6 +4704,19 @@ fn still_story_at<'a>(
             .ok_or_else(|| format!("unknown step `{id}` in scene `{scene}`"))?,
         None => 0,
     };
+    still_story_at_index(project, scene_ref, index, fonts, theme, layout)
+}
+
+/// `index` one past the last step is the choice the scene ends with.
+fn still_story_at_index<'a>(
+    project: &'a vn_core::Project,
+    scene_ref: &vn_core::model::Scene,
+    index: usize,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+) -> Result<StillMoment<'a>, String> {
+    let scene = scene_ref.id.as_str();
     let at = vn_core::story::visual_state_at(project, scene, index)
         .map_err(|error| error.to_string())?;
     let base = Story::start_at(project, scene).map_err(|error| error.to_string())?;
@@ -5190,6 +5203,17 @@ fn still_scene<'a>(
     let mut drawer = DrawerState::default();
     let (moment, screen) = match subject {
         StillSubject::Moment { scene, step } => (moment_at(scene, step.as_deref())?, None),
+        StillSubject::ExitChoice { scene } => {
+            let scene = project
+                .scene(scene)
+                .filter(|scene| matches!(scene.exit, vn_core::model::Exit::Choice { .. }))
+                .ok_or_else(|| format!("scene `{scene}` does not end with a choice"))?;
+            let index = scene.steps.len();
+            (
+                still_story_at_index(project, scene, index, fonts, theme, layout)?,
+                None,
+            )
+        }
         StillSubject::Screen { screen, state } => {
             let start = project.meta.start_scene.as_str();
             let moment = match screen {

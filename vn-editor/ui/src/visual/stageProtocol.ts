@@ -53,16 +53,17 @@ export type PatchAck =
   | { ok: true; revision: number; frameMs: number }
   | { ok: false; error: string };
 
-/** What a still shows: a story step, or a whole screen (`state` is for the
- * game). With `theme` the player draws it in that look, not the running one. */
+/** What a still shows: a story step, the choice a scene ends with, or a whole
+ * screen (`state` is for the game). With `theme` the player draws it in that look, not the running one. */
 export type StillRequest = (
   | { scene: string; step: string }
+  | { scene: string; exit: true }
   | { screen: string; state?: string }
 ) & { theme?: unknown; large?: boolean };
 
 /** `moment_stills` version the player must declare to draw this request. */
 export function stillVersion(request: StillRequest): number {
-  return "screen" in request || request.theme !== undefined ? 2 : 1;
+  return !("step" in request) || request.theme !== undefined ? 2 : 1;
 }
 
 export interface StillAnswer {

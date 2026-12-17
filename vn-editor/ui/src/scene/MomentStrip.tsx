@@ -27,9 +27,12 @@ const ADD_GROUPS: { title: string; types: AddType[] }[] = [
 ];
 
 /** The moment as the player draws it; until then its background or its kind. */
-function MomentStill({ scene, step, fallback }: { scene: string; step: string | undefined; fallback: ReactNode }) {
-  const request = useMemo(() => (step ? { scene, step } : null), [scene, step]);
-  return <StillImage card={stillCard.moment(scene, step ?? "")} request={request} className="v2-moment-still" fallback={fallback} />;
+function MomentStill({ scene, step, exit, fallback }: { scene: string; step: string | undefined; exit: boolean; fallback: ReactNode }) {
+  const request = useMemo(
+    () => (exit ? { scene, exit: true as const } : step ? { scene, step } : null),
+    [scene, step, exit],
+  );
+  return <StillImage card={exit ? stillCard.exitChoice(scene) : stillCard.moment(scene, step ?? "")} request={request} className="v2-moment-still" fallback={fallback} />;
 }
 
 export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
@@ -161,6 +164,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                         <MomentStill
                           scene={scene.id}
                           step={steps[stepForMoment(moments, index)]?.id}
+                          exit={Boolean(moment.exitChoice)}
                           fallback={picUrl ? <img src={picUrl} alt="" /> : fallback}
                         />
                       </span>

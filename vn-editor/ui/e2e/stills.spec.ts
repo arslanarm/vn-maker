@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-type LogEntry = { name: string; screen?: string; step?: string; title?: string; unchanged: boolean };
+type LogEntry = { name: string; screen?: string; step?: string; exit?: boolean; title?: string; unchanged: boolean };
 
 const log = (page: Page) =>
   page.evaluate(() => (window as unknown as { __vnStillLog?: LogEntry[] }).__vnStillLog ?? []) as Promise<LogEntry[]>;
@@ -143,6 +143,8 @@ test("moment cards show stills and an edited line redraws only its own card", as
   const pictures = page.locator(".v2-moment-still");
   await expect(page.getByTestId("moment-0").locator(".v2-moment-still")).toHaveAttribute("data-still", "1");
   await expect(pictures.locator('xpath=self::*[@data-still="0"]')).toHaveCount(0);
+  // The demo's first scene ends with a choice: its card asks for the choice.
+  expect((await log(page)).filter((entry) => entry.exit)).toHaveLength(1);
   const first = await pictures.first().locator("img").getAttribute("src");
   const before = (await log(page)).length;
   const edited = await page.evaluate(() => {

@@ -108,6 +108,7 @@ describe("stage client", () => {
   it("needs version 2 of the player's stills for screens and for a theme of their own", () => {
     expect(stillVersion({ scene: "s", step: "a" })).toBe(1);
     expect(stillVersion({ screen: "title" })).toBe(2);
+    expect(stillVersion({ scene: "s", exit: true })).toBe(2);
     expect(stillVersion({ scene: "s", step: "a", theme: null })).toBe(2);
   });
 });

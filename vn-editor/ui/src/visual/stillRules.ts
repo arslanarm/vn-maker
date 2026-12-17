@@ -11,6 +11,7 @@ export function stillDelay(hasPicture: boolean): number {
 /** Card names: one per thing shown, whatever it looks like at the moment. */
 export const stillCard = {
   moment: (scene: string, step: string) => `moment:${scene}:${step}`,
+  exitChoice: (scene: string) => `exit:${scene}`,
   screen: (screen: string, state: string) =>
     screen === "game" ? `screen:game:${state}` : `screen:${screen}`,
   style: (style: string, screen: string, state: string) =>

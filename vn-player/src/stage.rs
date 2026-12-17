@@ -538,6 +538,8 @@ pub fn referenced_assets<'a>(
 pub enum StillSubject {
     /// A story step; without one the first step of the scene.
     Moment { scene: String, step: Option<String> },
+    /// The choice a scene ends with.
+    ExitChoice { scene: String },
     /// A whole screen as the editor preview shows it; `state` is for the game.
     Screen {
         screen: PreviewScreen,
@@ -555,7 +557,7 @@ pub struct StillRequest {
     pub large: bool,
 }
 
-/// Read `{scene, step?}` or `{screen, state?}`, each with `theme?` and `large?`.
+/// Read `{scene, step?}`, `{scene, exit: true}` or `{screen, state?}`, each with `theme?` and `large?`.
 /// `theme: null` is the default theme, like in a project swap.
 pub fn parse_still(
     request: &serde_json::Value,
@@ -570,6 +572,9 @@ pub fn parse_still(
                 Some(id) => PreviewGameState::from_id(id)
                     .ok_or_else(|| format!("unknown preview state `{id}`"))?,
             },
+        },
+        None if request["exit"] == true => StillSubject::ExitChoice {
+            scene: request["scene"].as_str().unwrap_or_default().to_string(),
         },
         None => StillSubject::Moment {
             scene: request["scene"].as_str().unwrap_or_default().to_string(),
@@ -963,6 +968,10 @@ mod tests {
                 theme: None,
                 large: true
             }
+        );
+        assert_eq!(
+            parse(json!({"scene": "s", "exit": true})).unwrap().subject,
+            StillSubject::ExitChoice { scene: "s".into() }
         );
         let screen = |screen, state| StillSubject::Screen { screen, state };
         assert_eq!(

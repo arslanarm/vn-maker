@@ -564,10 +564,13 @@ async function runStageSmoke(browser) {
           (await screen("nope")).error,
           (await screen("title", { theme: { title: { background: "assets/no-such.png" } } })).error,
         ];
+        const exit = await ask({ type: "vn-preview-moment-still", scene: sceneId, exit: true });
+        const noExit = await ask({ type: "vn-preview-moment-still", scene: "no-such-scene", exit: true });
+        const exitChoice = { key: exit.key, size: exit.bytes?.byteLength ?? 0, refused: noExit.error };
         const hidden = (await ask({ type: "vn-preview-visual", op: "text" })).text.hidden;
         const find = (list) => list.find((element) => element.id === id);
         return {
-          caps, moved, refused, text, hidden, unknown, again, screens, themedKeys, badScreens,
+          caps, moved, refused, text, hidden, unknown, again, screens, exitChoice, themedKeys, badScreens,
           sprite: [find(before), find(after), find(unchanged)],
           font: font.bytes?.byteLength ?? 0,
           sameFont: sameFont.unchanged === true && !sameFont.bytes,
@@ -649,6 +652,7 @@ async function runStageSmoke(browser) {
       `elements after show_state: ${JSON.stringify(jumped)}`,
     );
     check(result.again.unchanged === true && result.unknown.error, "still answers");
+    check(result.exitChoice.size > 1000 && result.exitChoice.key !== result.still.key && result.exitChoice.refused, "exit choice");
     check(result.screens.every(({ size }) => size > 1000 && size <= 120 * 1024), "screen stills");
     check(new Set(result.screens.map(({ key }) => key)).size === 10, "screen stills have keys of their own");
     const pause = result.screens.find(({ id }) => id === "pause").key;
