@@ -30,7 +30,13 @@ export function screenForGroup(group: ThemeGroupId): PreviewScreenId | null {
   }
 }
 
-export function previewQuery(screen: PreviewScreenId, state: PreviewGameState): string {
+/** The Extras preview opens its Credits tab while a part of the credits is selected. */
+export function showsCreditsTab(screen: PreviewScreenId, selectedId: string | null): boolean {
+  return screen === "extras" && /^extras\.credits(\.|$)/.test(selectedId ?? "");
+}
+
+export function previewQuery(screen: PreviewScreenId, state: PreviewGameState, creditsTab = false): string {
+  if (screen === "extras" && creditsTab) return "screen=extras&tab=credits";
   return screen === "game" ? `screen=game&state=${state}` : `screen=${screen}`;
 }
 

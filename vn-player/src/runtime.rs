@@ -345,11 +345,17 @@ async fn run_loaded(
                     .screens()
                     .map(|screens| jukebox_durations(screens, bundle))
                     .unwrap_or_default();
+                let tab = bundle.screens().map_or(0, |screens| {
+                    screens_ui::preview_extras_tab(
+                        &screens_ui::extras_collections(screens),
+                        crate::preview::credits_tab(),
+                    )
+                });
                 Menu::Extras {
-                    tab: 0,
+                    tab,
                     page: 0,
                     selected: 0,
-                    credits_scroll: 0,
+                    credits_scroll: Default::default(),
                     jukebox: JukeboxState::new(),
                     durations,
                     back: Back::Title,
@@ -685,6 +691,20 @@ async fn run_loaded(
             ui.drawer.reconcile_focus(&quick_enabled);
         } else if ui.drawer.open || ui.drawer.anim > 0.0 || ui.drawer.focus.is_some() {
             ui.drawer.reset();
+        }
+
+        if crate::preview::still() {
+            if let Some(menu) = &mut ui.menu {
+                screens_ui::preview_credits_scroll(
+                    menu,
+                    bundle.screens(),
+                    &theme,
+                    &fonts,
+                    &layout,
+                    persistent.settings.reduce_motion,
+                    dt as f64 * 1000.0,
+                );
+            }
         }
 
         let hidden_consume = hide_step.consume || ui.ui_hidden;
@@ -1084,6 +1104,9 @@ fn visual_preview_context(
                     Some(crate::preview::PreviewState::Toast) => "toast".to_string(),
                     _ => "normal".to_string(),
                 },
+                crate::preview::PreviewScreen::Extras if crate::preview::credits_tab() => {
+                    "credits".to_string()
+                }
                 _ => id.clone(),
             };
             (id, state)
@@ -1552,14 +1575,14 @@ enum Menu {
         back: Back,
     },
     Credits {
-        scroll: usize,
+        scroll: crate::credits_scroll::CreditsScroll,
         back: Back,
     },
     Extras {
         tab: usize,
         page: usize,
         selected: usize,
-        credits_scroll: usize,
+        credits_scroll: crate::credits_scroll::CreditsScroll,
         jukebox: JukeboxState,
         durations: Vec<f64>,
         back: Back,
@@ -2068,7 +2091,7 @@ fn menu_input(
             if back_pressed {
                 return Intent::CloseMenu;
             }
-            screens_ui::credits_input(scroll, screens, theme, layout, fonts)
+            screens_ui::credits_input(scroll, screens, theme, layout, fonts, settings, dt_ms)
         }
         Menu::Extras {
             tab,
@@ -3522,7 +3545,13 @@ fn apply<'a>(
             set_menu(ui, Some(Menu::Help { tab: 0, back }));
         }
         Intent::OpenCredits(back) => {
-            set_menu(ui, Some(Menu::Credits { scroll: 0, back }));
+            set_menu(
+                ui,
+                Some(Menu::Credits {
+                    scroll: Default::default(),
+                    back,
+                }),
+            );
         }
         Intent::OpenExtras(back) => {
             let durations = bundle
@@ -3539,7 +3568,7 @@ fn apply<'a>(
                     tab: 0,
                     page: 0,
                     selected: 0,
-                    credits_scroll: 0,
+                    credits_scroll: Default::default(),
                     jukebox: JukeboxState::new(),
                     durations,
                     back,

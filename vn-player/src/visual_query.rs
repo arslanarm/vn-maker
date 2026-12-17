@@ -1463,6 +1463,7 @@ fn extras_screen(
     theme: &Theme,
     screens: Option<&Screens>,
     layout: &UiLayout,
+    credits_tab: bool,
 ) {
     let screen = "extras";
     let state = "extras";
@@ -1484,6 +1485,12 @@ fn extras_screen(
     menu_chrome(out, theme, layout, screens, screen, state);
     let sections = screens.cloned().unwrap_or_default();
     let collections = crate::runtime::screens_ui::extras_collections(&sections);
+    let shown = collections
+        .get(crate::runtime::screens_ui::preview_extras_tab(
+            &collections,
+            credits_tab,
+        ))
+        .copied();
     let labels: Vec<String> = collections
         .iter()
         .map(|kind| crate::runtime::screens_ui::extra_label(*kind, theme))
@@ -1498,7 +1505,7 @@ fn extras_screen(
         rows,
     );
     let (card_count, start) = if matches!(
-        collections.first(),
+        shown,
         Some(crate::runtime::screens_ui::ExtraCollection::Achievements)
     ) {
         let (start, end) = crate::runtime::screens_ui::achievements_page_bounds(
@@ -1598,7 +1605,7 @@ fn extras_screen(
         );
     }
     if matches!(
-        collections.first(),
+        shown,
         Some(crate::runtime::screens_ui::ExtraCollection::Jukebox)
     ) {
         let jgeom = crate::runtime::screens_ui::jukebox_geometry(
@@ -1764,7 +1771,7 @@ pub fn visual_query_with_name_measure(
         "settings" => settings_screen(&mut elements, theme, screens, &layout),
         "save" | "load" => save_screen(&mut elements, theme, screens, &layout, normalized_screen),
         "help" => help_screen(&mut elements, theme, screens, &layout),
-        "extras" => extras_screen(&mut elements, theme, screens, &layout),
+        "extras" => extras_screen(&mut elements, theme, screens, &layout, state == "credits"),
         _ => {}
     }
     let at = match op {
@@ -3328,5 +3335,30 @@ mod tests {
         // bundle swap / still-swap call this reset without a reload.
         reset_text_hidden();
         assert!(!text_hidden());
+    }
+
+    #[test]
+    fn the_credits_tab_of_the_extras_preview_puts_the_credits_on_top() {
+        let project = demo_project();
+        let screens = demo_screens();
+        let theme = Theme::from_json(include_str!("../../examples/demo/theme.json")).unwrap();
+        let top = |state: &str| {
+            let snap = visual_query(
+                &theme,
+                &project,
+                Some(&screens),
+                "extras",
+                state,
+                (1280.0, 720.0),
+                VisualOp::ElementAt,
+                Some(800.0),
+                Some(400.0),
+                None,
+            );
+            assert_eq!(snap.state, "extras");
+            snap.at.expect("an element in the middle").id
+        };
+        assert!(top("extras").starts_with("extras.jukebox"));
+        assert!(top("credits").starts_with("extras.credits."));
     }
 }

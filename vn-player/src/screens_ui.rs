@@ -5,6 +5,7 @@
 //! without a window; the draw/input glue uses the same geometry rectangles.
 
 use super::*;
+use crate::credits_scroll::{edge_opacity, CreditsScroll, ScrollArea, ScrollInput};
 use crate::jukebox::{JukeboxAction, JukeboxFocus, JukeboxState, JukeboxTransport};
 use crate::layout::{Area, UiLayout};
 use crate::ui_blocks::{card_layout, grid_rects, tab_bar_rects};
@@ -1005,32 +1006,203 @@ fn adjust_credits_scroll(
     *scroll = clamp_credits_scroll(next, total, visible);
 }
 
+/// Wheel, keys and drag of the credits, plus their own movement when the theme
+/// turns it on.
+#[allow(clippy::too_many_arguments)]
+fn credits_scroll_input(
+    scroll: &mut CreditsScroll,
+    sections: &[CreditSection],
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    content: Area,
+    reduce_motion: bool,
+    dt_ms: f64,
+) {
+    let (_, wheel) = mouse_wheel();
+    let mut lines = 0;
+    for (key, step) in [
+        (KeyCode::Down, 1),
+        (KeyCode::Up, -1),
+        (KeyCode::PageDown, 8),
+        (KeyCode::PageUp, -8),
+    ] {
+        if is_key_pressed(key) {
+            lines += step;
+        }
+    }
+    if wheel.abs() > 0.0 {
+        lines -= wheel.signum() as i32;
+    }
+    if !theme.extras.credits.auto_scroll {
+        adjust_credits_scroll(
+            &mut scroll.line,
+            lines,
+            sections,
+            theme,
+            fonts,
+            layout,
+            content,
+        );
+        return;
+    }
+    let (x, y) = mouse_position();
+    let held = is_mouse_button_down(MouseButton::Left)
+        && (scroll.is_dragged()
+            || (is_mouse_button_pressed(MouseButton::Left) && in_area(&content, x, y)));
+    let input = ScrollInput {
+        by: lines as f64 * credits_line_step(theme),
+        held_y: held.then(|| (y / layout.scale_y) as f64),
+        key_held: [
+            KeyCode::Down,
+            KeyCode::Up,
+            KeyCode::PageDown,
+            KeyCode::PageUp,
+        ]
+        .into_iter()
+        .any(is_key_down),
+    };
+    let area = credits_scroll_area(sections, theme, fonts, layout, content, reduce_motion);
+    scroll.step(input, area, dt_ms);
+}
+
+/// One wheel notch or arrow key in the smooth credits: a line of names.
+fn credits_line_step(theme: &Theme) -> f64 {
+    let body = &theme.extras.credits.body_style;
+    credit_line_height(body.size as f32, 6.0, body.line_spacing as f32) as f64
+}
+
+fn credits_scroll_area(
+    sections: &[CreditSection],
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    content: Area,
+    reduce_motion: bool,
+) -> ScrollArea {
+    let height: f32 = credit_lines(sections, theme, fonts, layout, content.w)
+        .iter()
+        .map(|line| line.height)
+        .sum();
+    ScrollArea {
+        auto_scroll: theme.extras.credits.auto_scroll,
+        reduce_motion,
+        speed: theme.extras.credits.scroll_speed,
+        content: (height / layout.scale_y) as f64,
+        viewport: (content.h / layout.scale_y) as f64,
+    }
+}
+
+/// The editor's still preview takes no input, but the Credits tab still shows
+/// how the credits move by themselves.
+pub(super) fn preview_credits_scroll(
+    menu: &mut Menu,
+    screens: Option<&Screens>,
+    theme: &Theme,
+    fonts: &FontRoles,
+    layout: &UiLayout,
+    reduce_motion: bool,
+    dt_ms: f64,
+) {
+    let (
+        Menu::Extras {
+            tab,
+            credits_scroll,
+            ..
+        },
+        Some(screens),
+    ) = (menu, screens)
+    else {
+        return;
+    };
+    let collections = extras_collections(screens);
+    if !theme.extras.credits.auto_scroll || collections.get(*tab) != Some(&ExtraCollection::Credits)
+    {
+        return;
+    }
+    let labels: Vec<String> = collections
+        .iter()
+        .map(|kind| extra_label(*kind, theme))
+        .collect();
+    let widths = tab_widths(&labels, &theme.extras.tabs, fonts, layout);
+    let content = extras_geometry(
+        layout,
+        theme,
+        &widths,
+        1,
+        0,
+        &theme.extras.achievements.grid,
+    )
+    .content;
+    let area = credits_scroll_area(
+        &screens.credits,
+        theme,
+        fonts,
+        layout,
+        content,
+        reduce_motion,
+    );
+    credits_scroll.step(ScrollInput::default(), area, dt_ms);
+}
+
+/// Extras tab the editor preview opens: the asked one, else the first.
+pub(crate) fn preview_extras_tab(collections: &[ExtraCollection], credits: bool) -> usize {
+    credits
+        .then(|| {
+            collections
+                .iter()
+                .position(|kind| *kind == ExtraCollection::Credits)
+        })
+        .flatten()
+        .unwrap_or(0)
+}
+
 fn draw_credits_lines(
     sections: &[CreditSection],
-    scroll: usize,
+    scroll: CreditsScroll,
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
     content: Area,
 ) {
     let lines = credit_lines(sections, theme, fonts, layout, content.w);
-    let skipped: f32 = lines.iter().take(scroll).map(|line| line.height).sum();
+    let smooth = theme.extras.credits.auto_scroll;
+    let skipped: f32 = if smooth {
+        layout.h(scroll.offset())
+    } else {
+        lines.iter().take(scroll.line).map(|line| line.height).sum()
+    };
     let x = content.x;
     let mut y = content.y - skipped;
     let bottom = content.y + content.h;
     for (i, line) in lines.iter().enumerate() {
         let line_bottom = y + line.height;
-        if line_bottom > content.y - 0.5 && y < bottom + 0.5 && i >= scroll && !line.text.is_empty()
+        let opacity = if smooth {
+            edge_opacity(y - content.y, line.height, content.h)
+        } else if i >= scroll.line {
+            1.0
+        } else {
+            0.0
+        };
+        if line_bottom > content.y - 0.5
+            && y < bottom + 0.5
+            && opacity > 0.0
+            && !line.text.is_empty()
         {
             let style = credits_text_style(line.kind, theme);
             let font = style_font(fonts, style.font, FontRole::Ui);
             let size = layout.font_size(style.size).min(120);
-            let color = if line.kind == CreditLineKind::Body {
+            let mut color = if line.kind == CreditLineKind::Body {
                 with_opacity(theme_color(&style.color), 0.92)
             } else {
                 theme_color(&style.color)
             };
-            let baseline = (y + line.height - layout.h(8.0)).min(y + size as f32);
+            color.a *= opacity;
+            let mut baseline = (y + line.height - layout.h(8.0)).min(y + size as f32);
+            if smooth {
+                // Whole pixels keep moving letters sharp.
+                baseline = baseline.round();
+            }
             draw_text_ex(
                 &line.text,
                 x,
@@ -1325,11 +1497,13 @@ pub(super) fn draw_help(
 // ---------------------------------------------------------------------------
 
 pub(super) fn credits_input(
-    scroll: &mut usize,
+    scroll: &mut CreditsScroll,
     screens: Option<&Screens>,
     theme: &Theme,
     layout: &UiLayout,
     fonts: &FontRoles,
+    settings: &Settings,
+    dt_ms: f64,
 ) -> Intent {
     let Some(screens) = screens else {
         return Intent::CloseMenu;
@@ -1338,31 +1512,15 @@ pub(super) fn credits_input(
     if clicked_section(&[to_mq_rect(geom.back)], BTN_SCREEN_BACK).is_some() {
         return Intent::CloseMenu;
     }
-    let (_, wheel) = mouse_wheel();
-    let mut delta = 0;
-    if is_key_pressed(KeyCode::Down) {
-        delta += 1;
-    }
-    if is_key_pressed(KeyCode::Up) {
-        delta -= 1;
-    }
-    if is_key_pressed(KeyCode::PageDown) {
-        delta += 8;
-    }
-    if is_key_pressed(KeyCode::PageUp) {
-        delta -= 8;
-    }
-    if wheel.abs() > 0.0 {
-        delta -= wheel.signum() as i32;
-    }
-    adjust_credits_scroll(
+    credits_scroll_input(
         scroll,
-        delta,
         &screens.credits,
         theme,
         fonts,
         layout,
         geom.content,
+        settings.reduce_motion,
+        dt_ms,
     );
     Intent::None
 }
@@ -1370,7 +1528,7 @@ pub(super) fn credits_input(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_credits(
     screens: Option<&Screens>,
-    scroll: usize,
+    scroll: CreditsScroll,
     theme: &Theme,
     fonts: &FontRoles,
     layout: &UiLayout,
@@ -1414,7 +1572,7 @@ pub(super) fn extras_input(
     tab: &mut usize,
     page: &mut usize,
     selected: &mut usize,
-    credits_scroll: &mut usize,
+    credits_scroll: &mut CreditsScroll,
     jukebox: &mut JukeboxState,
     durations: &[f64],
     screens: Option<&Screens>,
@@ -1476,7 +1634,7 @@ pub(super) fn extras_input(
             *tab = i;
             *page = 0;
             *selected = 0;
-            *credits_scroll = 0;
+            *credits_scroll = CreditsScroll::default();
             if old == ExtraCollection::Jukebox {
                 jukebox.stop();
                 return Intent::JukeboxLeave;
@@ -1648,34 +1806,16 @@ pub(super) fn extras_input(
                 *selected = next;
             }
         }
-        ExtraCollection::Credits => {
-            let (_, wheel) = mouse_wheel();
-            let mut delta = 0;
-            if is_key_pressed(KeyCode::Down) {
-                delta += 1;
-            }
-            if is_key_pressed(KeyCode::Up) {
-                delta -= 1;
-            }
-            if is_key_pressed(KeyCode::PageDown) {
-                delta += 8;
-            }
-            if is_key_pressed(KeyCode::PageUp) {
-                delta -= 8;
-            }
-            if wheel.abs() > 0.0 {
-                delta -= wheel.signum() as i32;
-            }
-            adjust_credits_scroll(
-                credits_scroll,
-                delta,
-                &screens.credits,
-                theme,
-                fonts,
-                layout,
-                geom.content,
-            );
-        }
+        ExtraCollection::Credits => credits_scroll_input(
+            credits_scroll,
+            &screens.credits,
+            theme,
+            fonts,
+            layout,
+            geom.content,
+            settings.reduce_motion,
+            dt_ms,
+        ),
     }
     Intent::None
 }
@@ -2059,7 +2199,7 @@ pub(super) fn draw_extras(
     tab: usize,
     page: usize,
     selected: usize,
-    credits_scroll: usize,
+    credits_scroll: CreditsScroll,
     jukebox: &JukeboxState,
     durations: &[f64],
     theme: &Theme,
@@ -2848,5 +2988,15 @@ mod tests {
         assert_eq!(credit_line_height(40.0, 6.0, 0.0), 56.0);
         assert_eq!(credit_line_height(40.0, 6.0, 10.0), 66.0);
         assert_eq!(credit_line_height(40.0, 6.0, -5.0), 56.0);
+    }
+
+    #[test]
+    fn preview_opens_the_credits_tab_only_when_asked() {
+        use ExtraCollection::{Achievements, Credits, Jukebox};
+        let all = [Jukebox, Achievements, Credits];
+        assert_eq!(preview_extras_tab(&all, false), 0);
+        assert_eq!(preview_extras_tab(&all, true), 2);
+        assert_eq!(preview_extras_tab(&[Jukebox], true), 0);
+        assert_eq!(preview_extras_tab(&[], true), 0);
     }
 }

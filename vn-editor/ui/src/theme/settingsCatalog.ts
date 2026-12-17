@@ -67,6 +67,8 @@ export interface Setting {
   search: { en: string[]; ru: string[] };
   /** Position among the owner's main settings in the inspector, from 0. */
   top?: number;
+  /** Path of a switch in the same file; this setting shows only while it is on. */
+  onlyWhen?: string;
   /** The player accepts the value but does not use it here, and why. */
   inactive?: Text;
 }
@@ -840,7 +842,9 @@ card("extras.achievements.card", AWARDS, tx("an achievement", "достижен�
 const credits = scope("extras.credits", "extras.credits", tx("Headings", "Заголовки"));
 letters(credits, "heading_style", tx("the headings in the credits", "заголовков в титрах"), { lines: true });
 letters(credits, "body_style", tx("the names in the credits", "имён в титрах"), { lines: true, part: tx("Names", "Имена") });
-scope("extras.credits", "extras.credits", tx("Movement", "Движение"))("scroll_speed", tx("Scrolling speed", "Скорость прокрутки"), tx("How fast the credits move", "Насколько быстро движутся титры"), { ...px(1, 500, W.time), unit: tx("px/s", "px/с") }, { inactive: tx("Credits do not move by themselves yet. The player scrolls them.", "Титры пока не движутся сами. Их листает игрок.") });
+const moving = scope("extras.credits", "extras.credits", tx("Movement", "Движение"));
+moving("auto_scroll", tx("Scroll automatically", "Прокручивать автоматически"), tx("The credits move by themselves to the end. The player can still scroll them. Off for players who reduce motion", "Титры движутся сами до конца. Игрок может листать их и сам. Не работает, если игрок уменьшил движение"), toggle, { find: ["scroll autoscroll move credits", "прокрутка автопрокрутка движение титры"] });
+moving("scroll_speed", tx("Scrolling speed", "Скорость прокрутки"), tx("How fast the credits move", "Насколько быстро движутся титры"), { ...px(1, 500, W.time), unit: tx("px/s", "px/с") }, { onlyWhen: "extras.credits.auto_scroll" });
 
 tabs("help.tabs", "help.tabs", { items: false });
 const helpRow = scope("help.row", "help.rows", tx("Rows", "Строки"));
@@ -1194,7 +1198,7 @@ export const MAIN_SETTINGS: Record<string, string[]> = {
   "extras.divider": under_("extras.divider", "image", "width", "opacity"),
   "extras.jukebox": [...under_("jukebox.tracks[]", "title", "asset", "requires_achievement"), ...under_("extras.jukebox.transport_style", "normal.color", "hover.color", "text.color"), ...under_("extras.jukebox.progress", "track_color", "fill_color", "knob_color"), "extras.jukebox.now_playing_style.size", "extras.jukebox.now_playing_style.color"],
   "extras.achievements": ["achievements[].title", "achievements[].description", "achievements[].condition", ...under_("extras.achievements.grid", "columns", "rows", "gap_x", "gap_y"), ...under_("extras.achievements.card", "background", "opacity", "image", "border", "title_style.size")],
-  "extras.credits": [...under_("extras.credits.heading_style", "font", "size", "color"), ...under_("extras.credits.body_style", "font", "size", "color"), "credits[].title", "credits[].sections[].heading", "credits[].sections[].body"],
+  "extras.credits": [...under_("extras.credits.heading_style", "font", "size", "color"), ...under_("extras.credits.body_style", "font", "size", "color"), ...under_("extras.credits", "auto_scroll", "scroll_speed"), "credits[].title", "credits[].sections[].heading", "credits[].sections[].body"],
 };
 
 const mainIndex = new Map<string, number>();
