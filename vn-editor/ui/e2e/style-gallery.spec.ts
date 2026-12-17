@@ -146,6 +146,7 @@ test("styles: save my style download, re-import the same file and apply", async 
   expect(savedText.endsWith("\n")).toBe(true);
   const saved = JSON.parse(savedText);
   expect(saved.style_version).toBe(1);
+  expect(saved.theme_version).toBe(4);
   expect(saved.id).toBe("my_night");
   expect(saved.name).toBe("My Night");
   expect(saved.description).toBe("Cozy night");

@@ -1,5 +1,5 @@
 use vn_core::style::{bundled_presets, StylePreset};
-use vn_core::theme::{Align, CaptionStyle, TextOutline, TextShadow, Theme};
+use vn_core::theme::{Align, CaptionStyle, TextOutline, TextShadow, Theme, THEME_VERSION};
 use vn_core::validate::AssetIndex;
 
 const REMOVED: &str = include_str!("fixtures/style-v3-removed.vnstyle.json");
@@ -13,6 +13,11 @@ fn assets() -> AssetIndex {
 #[test]
 fn legacy_style_with_removed_fields_imports_cleanly() {
     let preset = StylePreset::from_json(REMOVED).unwrap();
+    assert_eq!(preset.theme_version, Some(THEME_VERSION));
+    assert_eq!(
+        serde_json::to_value(&preset).unwrap()["theme_version"],
+        THEME_VERSION
+    );
     let patch = preset.theme.to_string();
     for removed in ["hover_style", "items", "align"] {
         assert!(
@@ -140,6 +145,11 @@ fn bundled_presets_are_unchanged() {
         let preset = StylePreset::from_json(text).unwrap();
         assert_eq!(preset.id, id);
         assert!(bundled.iter().any(|item| item == &preset));
+        assert_eq!(
+            raw["theme_version"], THEME_VERSION,
+            "bundled preset {id} metadata"
+        );
+        assert_eq!(preset.theme_version, Some(THEME_VERSION));
         assert_eq!(preset.theme, raw["theme"], "bundled preset {id} changed");
         assert!(!preset.theme.to_string().contains("settings_art"));
     }
@@ -180,14 +190,47 @@ fn v4_export_import_roundtrip_keeps_the_theme_unchanged() {
         let preset =
             StylePreset::from_theme(&theme, "v4_roundtrip", "V4 roundtrip", None, None, "MIT")
                 .unwrap();
-        assert_eq!(
-            preset.theme["menus"]["slider"]["settings_art"],
-            serde_json::json!(settings_art)
-        );
+        assert_eq!(preset.theme_version, Some(THEME_VERSION));
+        let saved_slider = preset.theme["menus"]["slider"].as_object().unwrap();
+        if settings_art {
+            assert!(!saved_slider.contains_key("settings_art"));
+        } else {
+            assert_eq!(saved_slider["settings_art"], serde_json::json!(false));
+        }
         let text = preset.to_json().unwrap();
+        assert!(text.contains(&format!("\"theme_version\": {THEME_VERSION}")));
         let imported = StylePreset::from_json(&text).unwrap();
         let applied = imported.apply(&base, &assets()).unwrap();
         assert_eq!(applied.theme, theme, "settings_art={settings_art}");
         assert!(applied.issues.is_empty(), "{:?}", applied.issues);
     }
+}
+
+#[test]
+fn marker_era_v4_without_metadata_is_not_migrated() {
+    let text = r##"{"style_version":1,"id":"marker_era","name":"Marker era","license":"MIT","theme":{"menus":{"slider":{"settings_art":true}},"captions":{"styles":{"default":{"outline":{"color":"#ffffff","width":5},"shadow":{"color":"#000000"}}}}}}"##;
+    let preset = StylePreset::from_json(text).unwrap();
+    assert_eq!(preset.theme_version, Some(THEME_VERSION));
+    assert_eq!(
+        preset.theme["captions"]["styles"]["default"]["outline"],
+        serde_json::json!({"color":"#ffffff","width":5})
+    );
+    let applied = preset.apply(&Theme::default(), &assets()).unwrap();
+    assert!(applied.theme.captions.styles["default"].outline.is_some());
+    assert!(applied.theme.captions.styles["default"].shadow.is_some());
+}
+
+#[test]
+fn newer_metadata_theme_version_is_refused_plainly() {
+    let newer = format!(
+        r#"{{"style_version":1,"theme_version":{},"id":"future","name":"Future","license":"MIT","theme":{{}}}}"#,
+        THEME_VERSION + 1
+    );
+    let error = StylePreset::from_json(&newer).unwrap_err().to_string();
+    assert!(error.contains("newer than this editor supports"), "{error}");
+    assert!(
+        error.contains(&format!("theme_version {}", THEME_VERSION + 1)),
+        "{error}"
+    );
+    assert!(error.contains(&format!("v{THEME_VERSION}")), "{error}");
 }
