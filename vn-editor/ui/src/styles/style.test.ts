@@ -171,6 +171,7 @@ describe("style gallery helpers", () => {
       author: " Artist ",
       license: "CC0-1.0",
     });
+    expect(preset.theme_version).toBe(4);
     expect(preset.id).toBe("my_night");
     expect(preset.name).toBe("My Night");
     expect(preset.description).toBe("Cozy");
@@ -197,6 +198,7 @@ describe("style gallery helpers", () => {
       `${JSON.stringify(JSON.parse(download!.text), null, 2)}\n`,
     );
     expect(download?.text).toContain('"style_version": 1');
+    expect(download?.text).toContain('"theme_version": 4');
     expect(download?.text).not.toContain("Start");
   });
 
