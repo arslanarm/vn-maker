@@ -802,7 +802,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .badge { background: var(--v2-raise2); color: var(--v2-mute); border: 0; font-size: 10.5px; }
 .v2-shell .shell, .v2-shell .body { margin: 0; }
 .v2-shell .body { display: grid; grid-template-columns: 64px minmax(0, 1fr) 284px; min-height: 0; height: 100%; }
-.v2-shell .body:has(.tutorial-expand) { grid-template-columns: 64px minmax(0, 1fr) 284px; }
 .v2-shell .rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; width: auto; border-right: 1px solid #000; background: var(--v2-chrome); overflow: hidden; }
 .v2-shell .rail button { width: 56px; min-height: 44px; padding: 4px 3px; border: 0; border-radius: 6px; background: none; color: var(--v2-mute); font: 500 10.5px/1.15 var(--v2-font); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .v2-shell .rail button.active { background: var(--v2-raise2); color: var(--v2-ink); }
@@ -1579,3 +1578,61 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 
 .v2-shell .v2-panel .content .v2-problem-main { background: none; border: 0; color: var(--v2-ink); }
 .v2-shell .v2-panel .content .v2-problem-main:hover { background: none; }
+/* R10 round 3 */
+.v2-problems { padding: 12px 12px 8px; }
+.v2-problem-close { display: grid; place-items: center; padding: 0; line-height: 1; flex: none; }
+.v2-export-target input { accent-color: var(--v2-ink); }
+.v2-export-body .progress { color: var(--v2-ink); }
+.v2-export-body .progress li::marker { color: var(--v2-mute); }
+
+/* R10 Tutorial round 3 */
+.v2-shell .v2-panel .tutorial-panel { padding: 6px 8px 8px; gap: 2px; max-height: 50%; }
+.v2-shell .tutorial-head { align-items: center; gap: 4px; min-height: 28px; }
+.v2-shell .tutorial-head strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.v2-shell .tutorial-head .tutorial-progress { margin: 0; font-size: 11.5px; color: var(--v2-mute); white-space: nowrap; flex: 1; }
+.v2-shell .tutorial-head .small { width: 24px; height: 24px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--v2-mute); cursor: pointer; }
+.v2-shell .tutorial-steps { display: grid; gap: 0; }
+.v2-shell .tutorial-steps li { border-bottom: 0; padding: 0; }
+.v2-shell .tutorial-step { min-height: 26px; padding: 2px 0; font-size: 12px; }
+.v2-shell .tutorial-task-open { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 0 6px 20px; }
+.v2-shell .tutorial-task-open p { flex: 1; }
+.v2-shell .tutorial-show { flex: none; }
+.v2-shell .tutorial-reset { margin-top: 3px; justify-self: start; height: 24px; font-size: 11px; background: none !important; border: 0 !important; color: var(--v2-mute) !important; padding: 0 !important; }
+.v2-shell .v2-panel .tutorial-expand { text-align: left; padding: 0 8px; font-size: 12px; }
+
+/* R10 Welcome round 2 */
+.v2-welcome { max-width: none !important; width: 100%; margin: 0; padding: 0 !important; min-height: 100vh; display: grid !important; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 0 !important; background: var(--v2-well); color: var(--v2-ink); box-sizing: border-box; align-content: stretch; }
+.v2-welcome-left { padding: 24px 20px 16px 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.v2-welcome-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.v2-welcome-head h1 { font-size: 26px; margin: 0; }
+.v2-welcome-tools { position: static; display: flex; gap: 6px; }
+.v2-welcome-tools button, .v2-welcome-tools select { background: var(--v2-raise); color: var(--v2-ink); border: 1px solid var(--v2-line); border-radius: 5px; height: 26px; padding: 0 8px; font: 12px var(--v2-font); }
+.v2-welcome-rows { display: grid; gap: 8px; }
+.v2-welcome-row { margin: 0; }
+.v2-welcome-row button { width: 100%; min-height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 12px; text-align: left; border: 1px solid var(--v2-line); border-radius: 7px; background: var(--v2-raise); color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.v2-welcome-row.primary-row button { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); }
+.v2-welcome-row button strong { font-size: 13px; font-weight: 600; }
+.v2-welcome-row button small { font-size: 11.5px; color: var(--v2-mute); font-weight: 400; }
+.v2-welcome-row.primary-row button small { color: #4b4b4d; }
+.v2-welcome-form { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--v2-line); border-radius: 7px; background: var(--v2-raise); }
+.v2-welcome-form label { display: grid; gap: 3px; font-size: 12px; color: var(--v2-mute); }
+.v2-welcome-form input, .v2-welcome-form select { height: 28px; border: 1px solid var(--v2-line); border-radius: 5px; background: #151516; color: var(--v2-ink); padding: 0 7px; font: 12px var(--v2-font); min-width: 0; }
+.v2-welcome-form .row { display: flex; gap: 5px; }
+.v2-welcome-form .row input { flex: 1; }
+.v2-welcome-form button { height: 28px; padding: 0 9px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise2); color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.v2-welcome-form button.primary { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
+.v2-welcome-foot { margin-top: auto; padding-top: 6px; display: flex; align-items: center; gap: 8px; }
+.v2-welcome-open-folder { height: 26px; padding: 0 9px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 12px var(--v2-font); cursor: pointer; }
+.v2-welcome .v2-welcome-art { border: 0; border-radius: 0; min-height: 100vh; height: 100%; background: #1b1b1d; }
+.v2-welcome .v2-welcome-art img { width: 100%; height: 100%; min-height: 100vh; object-fit: cover; display: block; }
+@media (max-width: 900px) {
+  .v2-welcome { grid-template-columns: 1fr; }
+  .v2-welcome-art { display: none; }
+}
+.v2-welcome-row { background: var(--v2-raise); border: 1px solid var(--v2-line); border-radius: 7px; padding: 8px 12px; display: grid; gap: 2px; }
+.v2-welcome-row.primary-row { background: var(--v2-ink); border-color: var(--v2-ink); }
+.v2-welcome-row button, .v2-welcome-row.primary-row button { background: none; border: 0; padding: 0; min-height: 0; width: auto; display: block; color: var(--v2-ink); }
+.v2-welcome-row.primary-row button, .v2-welcome-row.primary-row button strong { color: #171717; }
+.v2-welcome-row button strong { font-size: 13px; font-weight: 600; }
+.v2-welcome-row small { font-size: 11.5px; color: var(--v2-mute); }
+.v2-welcome-row.primary-row small { color: #4b4b4d; }

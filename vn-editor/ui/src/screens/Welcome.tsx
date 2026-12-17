@@ -29,77 +29,63 @@ export function Welcome() {
     event.preventDefault();
     await create({ parent_dir: parent, title, base_width: picked.width, base_height: picked.height });
   }
-
-  const actions = (
-    <>
-      <button type="button" className={recent.length ? "primary v2-welcome-mini" : "primary"} data-testid="welcome-start-tutorial" disabled={saving} onClick={() => void startTutorial()}>{t("welcome.startTutorial")}</button>
-      <button type="button" className={recent.length ? "v2-welcome-mini" : ""} data-testid="welcome-open-example" disabled={saving} onClick={() => void openExample()}>{exampleLabel}</button>
-      <button type="button" className={recent.length ? "v2-welcome-mini" : ""} data-testid="welcome-new-empty" onClick={() => setCreating(true)}>{t("welcome.newEmpty")}</button>
-    </>
-  );
+  async function openFolder() {
+    const folder = await useEditor.getState().api.pickFolder(t("welcome.pickProjectFolder"));
+    if (folder) await openPath(folder);
+  }
 
   return (
     <main className="welcome v2-welcome">
-      <header className="v2-welcome-head">
-        <h1>{t("app.title")}</h1>
-        <p className="muted">{t("app.tagline")}</p>
-        <div className="v2-welcome-tools"><HelpMenu /><LanguageSwitch /></div>
-      </header>
-      {error && <div className="error" role="alert">{error} <button onClick={clearNotices}>{t("common.dismiss")}</button></div>}
-
-      <div className="v2-welcome-hero">
-        <section className="v2-welcome-main">
-          {recent.length === 0 ? (
-            <div className="welcome-cards v2-welcome-cards">
-              <article className="welcome-card primary-card v2-welcome-card" data-testid="welcome-tutorial-card">
-                <h2>{t("welcome.startTutorial")}</h2>
-                <p className="muted">{t("welcome.startTutorialHint")}</p>
-                <button type="button" className="primary" data-testid="welcome-start-tutorial" disabled={saving} onClick={() => void startTutorial()}>{t("welcome.startTutorial")}</button>
-              </article>
-              <article className="welcome-card v2-welcome-card" data-testid="welcome-example-card">
-                <h2>{t("welcome.openExample")}</h2>
-                <p className="muted">{t("welcome.openExampleHint")}</p>
-                <button type="button" data-testid="welcome-open-example" disabled={saving} onClick={() => void openExample()}>{exampleLabel}</button>
-              </article>
-              <article className="welcome-card v2-welcome-card" data-testid="welcome-new-card">
-                <h2>{t("welcome.newEmpty")}</h2>
-                <p className="muted">{t("welcome.newEmptyHint")}</p>
-                <button type="button" data-testid="welcome-new-empty" onClick={() => setCreating(true)}>{t("welcome.newEmpty")}</button>
-              </article>
+      <section className="v2-welcome-left">
+        <header className="v2-welcome-head">
+          <h1>{t("app.title")}</h1>
+          <div className="v2-welcome-tools"><HelpMenu /><LanguageSwitch /></div>
+        </header>
+        {error && <div className="error" role="alert">{error} <button onClick={clearNotices}>{t("common.dismiss")}</button></div>}
+        {recent.length > 0 && (
+          <section className="v2-welcome-recents" data-testid="welcome-recents">
+            <ul className="recent">
+              {recent.map((entry) => <li key={entry.path}><button type="button" className="link" onClick={() => void openPath(entry.path)}><strong>{entry.title}</strong><span className="muted">{entry.path}</span></button></li>)}
+            </ul>
+            <div className="v2-welcome-mini-actions">
+              <button type="button" className="primary v2-welcome-mini" data-testid="welcome-start-tutorial" disabled={saving} onClick={() => void startTutorial()}>{t("welcome.startTutorial")}</button>
+              <button type="button" className="v2-welcome-mini" data-testid="welcome-open-example" disabled={saving} onClick={() => void openExample()}>{exampleLabel}</button>
+              <button type="button" className="v2-welcome-mini" data-testid="welcome-new-empty" onClick={() => setCreating(true)}>{t("welcome.newEmpty")}</button>
             </div>
-          ) : (
-            <section className="v2-welcome-recents" data-testid="welcome-recents">
-              <ul className="recent">
-                {recent.map((entry) => (
-                  <li key={entry.path}><button type="button" className="link" onClick={() => void openPath(entry.path)}><strong>{entry.title}</strong><span className="muted">{entry.path}</span></button></li>
-                ))}
-              </ul>
-              <div className="v2-welcome-mini-actions">{actions}</div>
-            </section>
-          )}
-        </section>
-        <div className="v2-welcome-art" aria-hidden="true"><img src="/welcome-demo.png" alt="" /></div>
-      </div>
-
-      <div className="v2-welcome-lower">
-        <section className="panel v2-welcome-panel">
-          <h2>{t("welcome.open")}</h2>
-          <button type="button" disabled={saving} onClick={async () => { const folder = await useEditor.getState().api.pickFolder(t("welcome.pickProjectFolder")); if (folder) await openPath(folder); }}>{t("welcome.openFolder")}</button>
-        </section>
-        <section className="panel v2-welcome-panel">
-          <h2>{t("welcome.newProject")}</h2>
-          {!creating ? (
-            <button type="button" onClick={() => setCreating(true)}>{t("welcome.createProject")}</button>
-          ) : (
-            <form onSubmit={submit} className="form">
-              <label>{t("welcome.title")}<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
-              <label>{t("welcome.parent")}<span className="row"><input value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
-              <label>{t("welcome.resolution")}<select value={resolution} onChange={(event) => setResolution(Number(event.target.value))}>{RESOLUTIONS.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
-              <div className="row"><button className="primary" type="submit" disabled={saving || !title.trim()}>{t("welcome.create")}</button><button type="button" onClick={() => setCreating(false)}>{t("common.cancel")}</button></div>
-            </form>
-          )}
-        </section>
-      </div>
+          </section>
+        )}
+        {recent.length === 0 && (
+          <div className="v2-welcome-rows">
+            <article className="v2-welcome-row primary-row" data-testid="welcome-tutorial-card">
+              <button type="button" className="primary" data-testid="welcome-start-tutorial" disabled={saving} onClick={() => void startTutorial()}>
+                <strong>{t("welcome.startTutorial")}</strong>
+              </button><small>{t("welcome.startTutorialHint")}</small>
+            </article>
+            <article className="v2-welcome-row" data-testid="welcome-example-card">
+              <button type="button" data-testid="welcome-open-example" disabled={saving} onClick={() => void openExample()}>
+                <strong>{exampleLabel}</strong>
+              </button><small>{t("welcome.openExampleHint")}</small>
+            </article>
+            <article className="v2-welcome-row" data-testid="welcome-new-card">
+              <button type="button" data-testid="welcome-new-empty" onClick={() => setCreating(true)}>
+                <strong>{t("welcome.newEmpty")}</strong>
+              </button><small>{t("welcome.newEmptyHint")}</small>
+            </article>
+          </div>
+        )}
+        {creating && (
+          <form onSubmit={submit} className="form v2-welcome-form">
+            <label>{t("welcome.title")}<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+            <label>{t("welcome.parent")}<span className="row"><input value={parent} onChange={(event) => setParent(event.target.value)} required /><button type="button" onClick={() => void pickParent()}>{t("common.choose")}</button></span></label>
+            <label>{t("welcome.resolution")}<select value={resolution} onChange={(event) => setResolution(Number(event.target.value))}>{RESOLUTIONS.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}</select></label>
+            <div className="row"><button className="primary" type="submit" disabled={saving || !title.trim()}>{t("welcome.create")}</button><button type="button" onClick={() => setCreating(false)}>{t("common.cancel")}</button></div>
+          </form>
+        )}
+        <div className="v2-welcome-foot">
+          <button type="button" className="v2-welcome-open-folder" disabled={saving} onClick={() => void openFolder()}>{t("welcome.openFolder")}</button>
+        </div>
+      </section>
+      <div className="v2-welcome-art" aria-hidden="true"><img src="/welcome-demo.png" alt="" /></div>
     </main>
   );
 }

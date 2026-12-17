@@ -94,6 +94,11 @@ export function TutorialPanel() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const el = document.querySelector<HTMLElement>(".tutorial-steps li.active");
+    el?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
   if (!info?.available || !isTutorialProjectPath(path, info)) return null;
   const doneEarly = info.completed.filter((id) => TUTORIAL_STEP_IDS.includes(id));
   if (!open) {
@@ -104,7 +109,7 @@ export function TutorialPanel() {
         data-testid="tutorial-expand"
         onClick={() => setOpen(true)}
       >
-        {t("tutorial.title")}, {t("tutorial.of", { done: doneEarly.length, total: TUTORIAL_STEP_IDS.length })}
+        {t("tutorial.title")} · {t("tutorial.of", { done: doneEarly.length, total: TUTORIAL_STEP_IDS.length })} · ⌄
       </button>
     );
   }
@@ -112,27 +117,12 @@ export function TutorialPanel() {
   const updated = Boolean((info as { updated?: boolean; outdated?: boolean }).updated || (info as { outdated?: boolean }).outdated);
   return (
     <aside className="tutorial-panel" aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
-      <div className="row spread tutorial-head">
+      <div className="tutorial-head">
         <strong>{t("tutorial.title")}</strong>
-        <button
-          type="button"
-          className="small"
-          data-testid="tutorial-collapse"
-          aria-label={t("tutorial.collapse")}
-          onClick={() => setOpen(false)}
-        >
-          ×
-        </button>
+        <span className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>{progressLine(done.length, TUTORIAL_STEP_IDS.length)}</span>
+        <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>
       </div>
-      <p className="muted tutorial-intro">{t("tutorial.intro")}</p>
-      {updated && (
-        <p className="notice tutorial-updated" data-testid="tutorial-updated">
-          {t("tutorial.updated")}
-        </p>
-      )}
-      <p className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>
-        {progressLine(done.length, TUTORIAL_STEP_IDS.length)}
-      </p>
+      {updated && <p className="notice tutorial-updated" data-testid="tutorial-updated">{t("tutorial.updated")}</p>}
       <ol className="tutorial-steps">
         {TUTORIAL_STEP_IDS.map((step) => {
           const isDone = done.includes(step);

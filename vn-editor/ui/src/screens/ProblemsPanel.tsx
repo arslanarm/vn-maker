@@ -44,12 +44,15 @@ export function issueMomentIndex(scene: Parameters<typeof groupSceneMoments>[0],
 }
 
 function consequence(issue: Issue, ru: boolean): string | null {
-  if (issue.kind === "missing_asset" || issue.kind === "theme_missing_asset" || issue.kind === "insert_missing_asset") {
+  if (issue.kind === "insert_missing_asset") return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
+  if (issue.kind === "missing_asset") {
     const params = (issue.params ?? {}) as Record<string, unknown>;
     const file = typeof params.asset === "string" ? params.asset : "";
-    if (/\.(ogg|mp3|wav|flac)$/i.test(file) || issue.kind === "insert_missing_asset") return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
+    const kind = missingKind(issue, (issue as any).project ?? { scenes: {} });
+    if (/\.(ogg|mp3|wav|flac)$/i.test(file)) return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
     return ru ? "Игроки увидят чёрный экран." : "Players would see a black screen.";
   }
+  if (issue.kind === "theme_missing_asset") return ru ? "Игроки увидят чёрный экран." : "Players would see a black screen.";
   if (issue.kind === "dead_end") return ru ? "Игроки, выбравшие этот путь, застрянут." : "Players who take this path get stuck.";
   if (issue.kind === "unreachable_scene") return ru ? "Игроки не смогут попасть в эту сцену." : "Players can’t reach this scene.";
   if (issue.kind === "cycle") return ru ? "История остановится, и игрок не сможет продолжить." : "The story stops and the player can’t continue.";
