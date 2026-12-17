@@ -115,6 +115,10 @@ export function Shell() {
   }, [tab]);
 
   useEffect(() => {
+    setExitSelected(false);
+  }, [sceneId]);
+
+  useEffect(() => {
     if (!notice || !noticeAutoDismiss) return;
     const value = notice;
     const timer = window.setTimeout(() => {

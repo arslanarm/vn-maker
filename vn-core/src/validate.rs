@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::issues::{default_target, issue_code, FixTarget};
 use crate::model::{
-    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Project, Scene, Step, StepThen, Value,
-    VariableKind,
+    is_valid_game_id, is_valid_id, Condition, Effect, Exit, Hotspot, HotspotThen, Project, Scene,
+    Step, StepThen, Value, VariableKind,
 };
 
 /// How serious an issue is. `Error` breaks the game; `Warning` still runs.
@@ -2685,18 +2685,11 @@ impl<'a> Validator<'a> {
             let Some(scene) = self.project.scene(&id) else {
                 continue;
             };
-            let jump_targets = scene.steps.iter().flat_map(|step| match step {
-                Step::Jump { to, .. } => vec![to.as_str()],
-                Step::Choice { options, .. } => options
-                    .iter()
-                    .filter_map(|option| match &option.then {
-                        StepThen::Goto { goto } => Some(goto.as_str()),
-                        StepThen::Continue(_) => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            });
-            for target in jump_targets.chain(all_targets(&scene.exit)) {
+            let mut step_targets = Vec::new();
+            for step in &scene.steps {
+                collect_step_targets(step, &mut step_targets);
+            }
+            for target in step_targets.into_iter().chain(all_targets(&scene.exit)) {
                 if self.project.scene(target).is_some() {
                     stack.push(target.to_string());
                 }
@@ -2824,6 +2817,43 @@ fn is_ordering(op: crate::model::CompareOp) -> bool {
 
 fn is_valid_asset_path(path: &str) -> bool {
     path.starts_with("assets/") && crate::bundle::validate_entry_path(path).is_ok()
+}
+
+/// Every scene a step can lead to, including hotspot goto (top-level, views and examine substeps).
+fn collect_step_targets<'a>(step: &'a Step, out: &mut Vec<&'a str>) {
+    match step {
+        Step::Jump { to, .. } => out.push(to.as_str()),
+        Step::Choice { options, .. } => {
+            for option in options {
+                if let StepThen::Goto { goto } = &option.then {
+                    out.push(goto.as_str());
+                }
+            }
+        }
+        Step::Hotspots {
+            hotspots, views, ..
+        } => {
+            collect_hotspot_targets(hotspots, out);
+            for view in views {
+                collect_hotspot_targets(&view.hotspots, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_hotspot_targets<'a>(hotspots: &'a [Hotspot], out: &mut Vec<&'a str>) {
+    for hotspot in hotspots {
+        match &hotspot.then {
+            Some(HotspotThen::Goto { goto }) => out.push(goto.as_str()),
+            Some(HotspotThen::Examine { examine }) => {
+                for step in &examine.steps {
+                    collect_step_targets(step, out);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Targets reachable from an exit without any player interaction.

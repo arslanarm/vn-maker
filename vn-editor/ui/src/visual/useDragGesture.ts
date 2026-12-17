@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { swallowNextClick } from "./clickGuard";
 import type { Rect, ResizeHandle, VisualLayout } from "./geometry";
 import type { SnapGuide } from "./snap";
 import { RESIZE_HANDLES } from "./geometry";
@@ -115,16 +116,6 @@ export function useDragGesture(options: DragGestureOptions) {
     if (patches) onDraft?.(patches);
   }
 
-  function swallowNextClick() {
-    const swallow = (event: MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      window.removeEventListener("click", swallow, true);
-    };
-    window.addEventListener("click", swallow, true);
-    window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-  }
 
   function finish(event: ReactPointerEvent) {
     const current = gesture.current;
@@ -147,7 +138,7 @@ export function useDragGesture(options: DragGestureOptions) {
 
   function cancel() {
     const current = gesture.current;
-    if (current) swallowNextClick();
+    if (current) swallowNextClick({ waitForPointerUp: true });
     if (current?.capture) {
       try {
         current.capture.releasePointerCapture(current.pointerId);

@@ -68,6 +68,7 @@ describe("step → moments", () => {
 });
 
 import { cleanAssetName, momentChips, momentMusicLane, momentThumbnail, nextSceneTargets } from "./moments";
+import { setCurrentLocale, tp } from "../i18n";
 describe("moments extras", () => {
   it("builds cleaner chips, carried background thumbnail and play-stop-play music lane", () => {
     const steps = [{ id: "b0", type: "background", asset: "assets/images/a.png" }, line("b"), line("c")] as Step[];
@@ -78,9 +79,16 @@ describe("moments extras", () => {
     const musicSteps = [{ id: "m1", type: "music", asset: "assets/audio/a.ogg" }, { id: "m2", type: "music", asset: null }, { id: "m3", type: "music", asset: "assets/audio/b.ogg" }, line("l")] as unknown as Step[];
     expect(momentMusicLane(musicSteps, "scene").map((l) => [l.label, l.from, l.to])).toEqual([["a", 0, 1], ["b", 2, 3]]);
   });
+  it("pluralizes the exit choice chip for 1/2/5/21 in Russian and English", () => {
+    setCurrentLocale("ru");
+    expect([1, 2, 5, 21].map((n) => tp("strip.ways", n))).toEqual(["1 путь", "2 пути", "5 путей", "21 путь"]);
+    setCurrentLocale("en");
+    expect([1, 2, 5, 21].map((n) => tp("strip.ways", n))).toEqual(["1 way", "2 ways", "5 ways", "21 ways"]);
+  });
   it("collects next destinations from exit and trailing jumps", () => {
     expect(nextSceneTargets({ steps: [{ id: "j", type: "jump", to: "roof" } as any], exit: { type: "goto", scene: "hall" } })).toEqual(["roof", "hall"]);
     expect(nextSceneTargets({ steps: [{ id: "c", type: "choice", options: [{ label: "a", then: { goto: "mid" } }, { label: "b", then: "continue" }] } as any], exit: { type: "end" } })).toEqual(["mid"]);
+    expect(nextSceneTargets({ steps: [{ id: "h", type: "hotspots", complete: "all_required", hotspots: [{ id: "x", cursor: "pointer", effects: [], once: false, required: false, tooltip: null, hover_image: null, condition: null, area: null, target: null, then: { goto: "hot" } }] } as any], exit: { type: "end" } })).toEqual(["hot"]);
     expect(nextSceneTargets({ steps: [line("a")], exit: { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] } })).toEqual(["one", "two"]);
     expect(nextSceneTargets({ steps: [], exit: { type: "end" } })).toEqual([]);
   });

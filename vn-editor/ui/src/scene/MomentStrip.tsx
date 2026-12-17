@@ -7,7 +7,7 @@ import type { StepType } from "./model";
 import { stepKindKey, stepSummary } from "./model";
 import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
-import { t } from "../i18n";
+import { t, tp } from "../i18n";
 
 export type StripMode = "moments" | "steps";
 type AddType = StepType | "caption";
@@ -133,6 +133,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
               {moments.map((moment, index) => {
                 const thumb = thumbs[index];
                 const chips = momentChips(moment, steps, t as any, project as any);
+                if (moment.exitChoice) chips.push({ kind: "choice", label: tp("strip.ways", moment.exitChoice) });
                 const wait = moment.exitOnly ? undefined : steps[moment.end];
                 const plainChoice = Boolean(moment.exitChoice) || wait?.type === "choice";
                 const summary = plainChoice
@@ -143,7 +144,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
                 const lineText = wait?.type === "line" ? (wait.text || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
-                const fallback = thumb.background ? cleanAssetName(thumb.background) : t(stepKindKey((thumb.waiting ?? "line") as any));
+                const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
                   <div className="v2-moment-col" key={moment.stepIds.join("|") || `exit-${index}`}>
                     <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
