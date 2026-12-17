@@ -1670,3 +1670,4 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-welcome-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .v2-welcome-foot .v2-welcome-tools { margin-top: 0; }
 .v2-shell .v2-export-window .export-result .row button:not(.primary) { background: var(--v2-raise); color: var(--v2-ink); }
+.v2-shell .tutorial-head .small { margin-left: auto; }

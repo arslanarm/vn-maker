@@ -38,13 +38,13 @@ function runStepAction(step: TutorialStepId) {
   const state = useEditor.getState();
   switch (step) {
     case "change_line":
-      state.focusTutorialStep("welcome", "intro_line");
+      openTutorialField("welcome", "intro_line", "text");
       break;
     case "add_choice":
-      state.focusTutorialStep("workshop", "branch");
+      openTutorialField("workshop", "branch", "options[0].label");
       break;
     case "swap_background":
-      state.focusTutorialStep("welcome", "bg");
+      openTutorialField("welcome", "bg", "asset");
       break;
     case "change_box_colour":
     case "move_quick_bar":
@@ -61,6 +61,28 @@ function runStepAction(step: TutorialStepId) {
       state.setTab("export");
       break;
   }
+}
+
+function openTutorialField(sceneId: string, stepId: string, field: string) {
+  useEditor.getState().focusTutorialStep(sceneId, stepId);
+  window.setTimeout(() => {
+    const state = useEditor.getState();
+    state.selectScene(sceneId);
+    useEditor.setState({ requestedField: field });
+  }, 140);
+  window.setTimeout(() => {
+    const root = document.querySelector(".inspector");
+    let target = root?.querySelector<HTMLElement>(`[data-issue-field="${field}"]`) ?? root?.querySelector<HTMLElement>("input, textarea, select");
+    if (target && !target.matches("input, textarea, select, button, [contenteditable='true']")) {
+      target = target.querySelector<HTMLElement>("input, textarea, select, button") ?? target;
+    }
+    if (target) {
+      target.scrollIntoView({ block: "center" });
+      target.focus();
+      target.classList.add("issue-focus");
+      window.setTimeout(() => target.classList.remove("issue-focus"), 1600);
+    }
+  }, 300);
 }
 
 function stepTitle(step: TutorialStepId): string {

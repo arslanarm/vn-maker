@@ -48,3 +48,28 @@ test("Tutorial at 1280 ru fits the panel; every task folds and hints are current
     await expect(page.getByTestId("tutorial-panel")).toBeVisible();
   }
 });
+
+test("Tutorial Show me scrolls and focuses the step field above the fold at 1280 ru", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByTestId("language-switch").selectOption("ru");
+  await page.getByTestId("welcome-start-tutorial").click();
+  const cases: [string, string, string][] = [["change_line", "text", '[data-issue-field="text"]'], ["swap_background", "asset", '[data-issue-field="asset"] button'], ["add_choice", "options[0].label", '[data-issue-field="options[0].label"]']];
+  for (const [step, field, selector] of cases) {
+    await page.getByTestId(`tutorial-step-${step}`).locator("button.tutorial-step").click();
+    await page.getByTestId(`tutorial-show-${step}`).click();
+    const input = page.locator(selector).first();
+    await expect(input).toBeFocused();
+    const ok = await page.evaluate((sel) => {
+      const el = document.querySelector(sel) as HTMLElement | null;
+      const content = document.querySelector(".v2-panel .content") as HTMLElement | null;
+      const panel = document.querySelector('[data-testid="tutorial-panel"]') as HTMLElement | null;
+      if (!el || !content) return false;
+      const e = el.getBoundingClientRect();
+      const c = content.getBoundingClientRect();
+      const foldTop = panel?.getBoundingClientRect().top ?? c.bottom;
+      return e.top >= c.top - 1 && e.bottom <= Math.min(c.bottom, foldTop) + 1;
+    }, selector);
+    expect(ok).toBe(true);
+  }
+});
