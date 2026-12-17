@@ -95,7 +95,9 @@ export function addAnswer(project: Project, home: ChoiceHome, index: number): Pr
   ]);
 }
 
+/** A choice keeps at least one answer: removing the last one does nothing. */
 export function removeAnswer(project: Project, home: ChoiceHome, index: number): Project {
+  if (answers(project, home).length <= 1) return project;
   return editAnswers(project, home, (options) => options.filter((_, at) => at !== index));
 }
 
@@ -129,8 +131,8 @@ export function newSceneTitle(answer: string, taken: string[], fallback: string)
   const used = new Set(taken.map((title) => title.toLocaleLowerCase()));
   if (!used.has(base.toLocaleLowerCase())) return base;
   let number = 2;
-  while (used.has(`${base} ${number}`.toLocaleLowerCase())) number += 1;
-  return `${base} ${number}`;
+  while (used.has(`${base} (${number})`.toLocaleLowerCase())) number += 1;
+  return `${base} (${number})`;
 }
 
 /** "New scene" from an answer: the scene is made beside this one on the Map

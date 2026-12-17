@@ -44,7 +44,7 @@ interface StageSession {
   /** Set by the stage: where the dragged item would land, null outside it. */
   dropPlace: Placement | null;
   /** The line being typed on the stage, for the panel's formatting controls. */
-  textField: { api: TextFieldApi; state: FormatState; wait: number } | null;
+  textField: { api: TextFieldApi; state: FormatState; wait: number; words: boolean; x: number } | null;
   /** A note under the stage that offers Undo. */
   note: { text: string; action?: { label: string; run: () => void } } | null;
 }

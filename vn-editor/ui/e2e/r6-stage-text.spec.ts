@@ -152,9 +152,15 @@ test("the speaker is changed on the name plate", async ({ page }) => {
   await openScene(page);
   await typeInLine(page);
   await page.getByTestId("stage-speaker").click();
-  await page.getByTestId("stage-speaker-menu").getByRole("option", { name: "Narration" }).click();
+  await page.getByTestId("stage-speaker-menu").getByRole("option", { name: "No name (narrator)" }).click();
   await expect.poll(async () => (await lines(page))[0].speaker).toBeUndefined();
   await expect(page.getByTestId("stage-panel-speaker")).toHaveValue("");
+  // Narration has no name plate and nothing to click for it on the stage:
+  // the panel's speaker list changes it back.
+  await expect(page.getByTestId("stage-speaker")).toHaveCount(0);
+  await page.getByTestId("stage-panel-speaker").selectOption("anna");
+  await expect.poll(async () => (await lines(page))[0].speaker).toBe("anna");
+  await expect(page.getByTestId("stage-speaker")).toHaveCount(1);
 });
 
 test("Delete removes the selected line, with Undo", async ({ page }) => {
@@ -189,7 +195,7 @@ test("answers are typed on their buttons; Enter adds one", async ({ page }) => {
   await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Stay a bit", "Wait", "Climb down"]);
   await page.keyboard.press("Alt+ArrowUp");
   await expect.poll(async () => (await options()).map((option) => option.label)).toEqual(["Wait", "Stay a bit", "Climb down"]);
-  await expect(page.getByTestId("stage-destination-0")).toContainText("Goes on with this scene");
+  await expect(page.getByTestId("stage-destination-0")).toContainText("Continue here");
 });
 
 test("New scene from an answer links it, offers to open it, and the Map shows the arrow", async ({ page }) => {
@@ -219,4 +225,69 @@ test("New scene in Russian, and Open goes there", async ({ page }) => {
   await expect(page.getByTestId("stage-note")).toContainText("Сцена «Stay» создана и связана.");
   await page.getByTestId("stage-note").getByRole("button", { name: "Открыть" }).click();
   await expect(page.getByLabel("Название сцены")).toHaveValue("Stay");
+});
+
+test("the bar sits over the selected words; without words only the pause works; speed has names", async ({ page }) => {
+  const stage = await openScene(page, { text: "One two three four five six seven" });
+  await typeInLine(page);
+  const bar = page.getByTestId("stage-format-bar");
+  // Only a caret: the buttons that need words are greyed out, the pause is not.
+  await expect(bar.getByRole("button", { name: "Bold" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "false");
+  await bar.getByRole("button", { name: "More" }).click();
+  const more = page.getByTestId("stage-format-more");
+  await expect(more.getByRole("radio", { name: "Fast" })).toBeDisabled();
+  await expect(more.getByRole("slider", { name: "Pause before the next word" })).toBeEnabled();
+  await bar.getByRole("button", { name: "More" }).click();
+  // Select "seven" at the end: the bar moves over it and stays in the stage.
+  await page.keyboard.press("End");
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("Shift+ArrowLeft");
+  await expect(bar.getByRole("button", { name: "Bold" })).toBeEnabled();
+  const range = await page.evaluate(() => {
+    const box = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
+    return { x: box.x + box.width / 2 };
+  });
+  const area = (await stage.boundingBox())!;
+  await expect.poll(async () => {
+    const box = (await bar.boundingBox())!;
+    const inside = box.x >= area.x && box.x + box.width <= area.x + area.width;
+    const centred = Math.abs(box.x + box.width / 2 - range.x) < 2 || box.x + box.width >= area.x + area.width - 8;
+    return inside && centred;
+  }).toBe(true);
+  await bar.getByRole("button", { name: "More" }).click();
+  await more.getByRole("radio", { name: "Fast" }).click();
+  await expect.poll(async () => (await lines(page))[0].text).toBe("One two three four five six {speed=2}seven{/speed}");
+  await expect(more.getByRole("radio", { name: "Fast" })).toHaveAttribute("aria-checked", "true");
+  await more.getByRole("radio", { name: "Shake" }).click();
+  await more.getByRole("radio", { name: "Strong" }).click();
+  await expect.poll(async () => (await lines(page))[0].text).toContain("{shake=16}");
+  // In the panel too, each set of steps is one full-width row.
+  const panel = page.getByTestId("stage-format-panel");
+  for (const group of ["Typing speed", "Letters move", "Strength"]) {
+    const tops = await panel.getByRole("radiogroup", { name: group }).getByRole("radio").evaluateAll((radios) => radios.map((radio) => Math.round(radio.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+  }
+});
+
+test("the last answer stays; answers are reordered by dragging in the panel", async ({ page }) => {
+  await openScene(page);
+  await openChoice(page);
+  const options = async () => (await steps(page)).find((step) => step.id === "ask")!.options!.map((option) => option.label);
+  // A selected answer shows the choice in the panel.
+  await page.locator('[data-stage-item="game.choice.0"]').focus();
+  await expect(page.getByTestId("stage-inspector")).toHaveAttribute("data-choice", "step");
+  await page.getByTestId("stage-answer-grip-1").dragTo(page.getByTestId("stage-panel-answer-0"));
+  await expect.poll(options).toEqual(["Climb down", "Stay"]);
+  await page.getByTestId("stage-panel-answer-1").getByRole("button", { name: "Remove answer" }).click();
+  await expect.poll(options).toEqual(["Climb down"]);
+  const remove = page.getByTestId("stage-panel-answer-0").getByRole("button", { name: "Remove answer" });
+  await expect(remove).toBeDisabled();
+  await expect(page.getByTestId("stage-inspector")).toContainText("A choice needs at least one answer.");
+  // On the stage too: Backspace on the empty last answer keeps it.
+  const button = (await page.locator('[data-stage-item="game.choice.0"]').boundingBox())!;
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await page.getByTestId("stage-answer-field").fill("");
+  await page.keyboard.press("Backspace");
+  await expect(page.getByTestId("stage-note")).toContainText("A choice needs at least one answer.");
+  await expect.poll(async () => (await options()).length).toBe(1);
 });

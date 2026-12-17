@@ -559,6 +559,11 @@ export function StoryStage({
     } else {
       const home = homeOnStage(project, sceneId, stepIndex, selected ?? undefined);
       if (!home) return;
+      const next = removeAnswer(project, home, kind.index);
+      if (next === project) {
+        useStage.setState({ note: { text: t("stage.lastAnswer") } });
+        return;
+      }
       store.mutateProject((current) => removeAnswer(current, home, kind.index));
       undoNote(t("stage.answerRemoved"));
     }

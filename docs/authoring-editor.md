@@ -103,16 +103,21 @@ as well.
 | **Ctrl+Z** | Undoes typing, also inside the line. The stage and the panel share one history. |
 
 Select words to make them **bold**, *italic*, coloured, bigger or smaller, or
-written in another of the game's fonts. A small bar above the dialogue box does
-this; **More** (Ещё) makes letters shake or wave, changes the typing speed, or
-adds a pause before the next word. With nothing selected the bar changes the
-word at the cursor. You never see tags such as `{b}`: only the formatting. The
-same settings are in the panel, where with nothing selected they change the
-whole line.
+written in another of the game's fonts. A small bar over the selected words
+does this. It never covers the line: it sits above the dialogue box, or under
+it when there is no room above. **More** (Ещё) makes letters shake or wave
+(**Weak**, **Medium**, **Strong** / Слабо, Средне, Сильно), sets the typing
+speed (**Slow**, **Normal**, **Fast**, **Instant** / Медленно, Обычно, Быстро,
+Мгновенно; Instant is the player's fastest speed, four times the usual), and
+adds a pause in seconds before the next word. Until you select words, only the
+pause works; it goes at the cursor. You never see tags such as `{b}`: only the
+formatting. The same settings are in the panel under **Selected words**
+(Выделенные слова). When you are not typing on the stage, the panel changes the
+whole line (**The whole line** / Вся реплика).
 
-Click the name plate to choose who says the line, or **Narration**
-(Рассказчик) for no one. A line of narration has no name plate: a small
-**Narration** button just above the words does the same.
+Click the name plate to choose who says the line, or **No name (narrator)**
+(Без имени (рассказчик)) for no one. A line of narration has no name plate, so
+change its speaker with **Who speaks** in the panel.
 
 Some lines are typed in the panel instead, and the stage says why:
 
@@ -128,10 +133,10 @@ When a moment shows a choice, click an answer to type it on its button.
 | To do this | Do this |
 | --- | --- |
 | Add the next answer | **Enter** while typing an answer. |
-| Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or **↑** and **↓** in the panel. |
-| Remove an answer | Delete all its words and press **Backspace** once more, or select it and press **Delete**. |
-| Choose where it leads | Click the tag beside the answer, then a scene, or **Goes on with this scene** (Дальше по этой сцене). |
-| Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title and appears on the Map next to this one; **Open it** (Открыть) goes there. |
+| Move an answer up or down | **Alt+↑** or **Alt+↓** while typing it, or drag its **⠿** handle in the panel, or **↑** and **↓** there. |
+| Remove an answer | Delete all its words and press **Backspace** once more, or select it and press **Delete**. A choice keeps at least one answer. |
+| Choose where it leads | Click the tag beside the answer, then a scene, or **Continue here** (Продолжить здесь). A dashed **Where? Choose** (Куда? Выбрать) tag means the answer leads nowhere yet. |
+| Make a new scene for it | Click the tag, then **New scene** (Новая сцена). The scene gets the answer's words as its title (with **(2)** if that title is taken) and appears on the Map next to this one; **Open it** (Открыть) goes there. |
 | Show it only sometimes | **Condition** (Условие) in the panel opens the answer's condition. |
 
 The tags beside the answers belong to the editor: players never see them. A

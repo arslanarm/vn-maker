@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { t } from "../i18n";
-import { ControlRow, Segments, SliderNumber } from "../v2/controls";
+import { ControlRow, Segments, SliderNumber, Swatch } from "../v2/controls";
 import {
   applyStyle,
   DEFAULT_SHAKE,
@@ -10,15 +10,13 @@ import {
   toggleFlag,
   type RichDoc,
 } from "./stageRich";
+import { nearestStep, SPEEDS, STRENGTH } from "./stageFormatModel";
 
 export type FormatState = ReturnType<typeof styleIn>;
 export type FormatEdit = (change: (doc: RichDoc, start: number, end: number) => RichDoc, options?: { at?: "caret" }) => void;
 
 /** Limits of the player (`vn-core/src/rich.rs`). */
 const SIZE = { min: 50, max: 200 };
-const SHAKE = { min: 1, max: 25 };
-const WAVE = { min: 1, max: 50 };
-const SPEED = { min: 0.25, max: 4 };
 const WAIT = { min: 0, max: 10 };
 
 const FLAGS = [
@@ -36,22 +34,35 @@ const FONTS = [
 
 type Motion = "still" | "shake" | "wave";
 const motionOf = (state: FormatState): Motion => (state.shake && state.shake !== "mixed" ? "shake" : state.wave && state.wave !== "mixed" ? "wave" : "still");
-const numberOr = (value: unknown, fallback: number) => (typeof value === "number" ? value : fallback);
+const numberOr = (value: unknown, fallback: number) => (typeof value === "number" && value > 0 ? value : fallback);
 
 /** Keep the selection in the field while a button is pressed. */
 const keepFocus = (event: React.MouseEvent) => event.preventDefault();
 
+/** A label on its own row and the control across the full width under it. */
+function Stacked({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="stage-format-stack">
+      <span className="stage-format-label">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 /** Bold, colour, size, font and movement of words: the same controls on the
  * stage's bar and in the panel. */
-export function FormatControls({ state, edit, wait, variant }: {
+export function FormatControls({ state, edit, wait, words, variant }: {
   state: FormatState;
   edit: FormatEdit;
   /** Pause before the caret, in seconds; null hides the control. */
   wait: number | null;
+  /** Words are selected: without them only the pause (at the caret) works. */
+  words: boolean;
   variant: "bar" | "panel";
 }) {
   const [more, setMore] = useState(false);
   const motion = motionOf(state);
+  const off = !words;
   const flags = (
     <span className="stage-format-flags" role="group" aria-label={t("stage.format.bar")}>
       {FLAGS.map((flag) => (
@@ -61,6 +72,7 @@ export function FormatControls({ state, edit, wait, variant }: {
           className={`stage-format-flag is-${flag.key}`}
           aria-label={t(flag.label)}
           title={t(flag.label)}
+          disabled={off}
           aria-pressed={state[flag.key] === true ? true : state[flag.key] === "mixed" ? "mixed" : false}
           onMouseDown={keepFocus}
           onClick={() => edit((doc, start, end) => toggleFlag(doc, start, end, flag.key))}
@@ -70,14 +82,14 @@ export function FormatControls({ state, edit, wait, variant }: {
       ))}
     </span>
   );
+  const colorValue = typeof state.color === "string" && /^#[0-9a-f]{6}$/i.test(state.color) ? state.color : "#ffffff";
   const color = (
-    <input
-      type="color"
-      className="stage-format-color"
-      aria-label={t("stage.format.color")}
-      title={t("stage.format.color")}
-      value={typeof state.color === "string" && /^#[0-9a-f]{6}$/i.test(state.color) ? state.color : "#ffffff"}
-      onChange={(event) => edit((doc, start, end) => applyStyle(doc, start, end, { color: event.target.value }))}
+    <Swatch
+      value={colorValue}
+      label={t("stage.format.color")}
+      disabled={off}
+      hideValue={variant === "bar"}
+      onChange={(value) => edit((doc, start, end) => applyStyle(doc, start, end, { color: value }))}
     />
   );
   const size = (
@@ -89,6 +101,7 @@ export function FormatControls({ state, edit, wait, variant }: {
       step={5}
       mark={100}
       unit="%"
+      disabled={off}
       onChange={(value) => edit((doc, start, end) => applyStyle(doc, start, end, { size: value }))}
     />
   );
@@ -96,18 +109,21 @@ export function FormatControls({ state, edit, wait, variant }: {
     <select
       className="v2-field stage-format-font"
       aria-label={t("stage.format.font")}
+      disabled={off}
       value={typeof state.font === "string" ? state.font : ""}
       onChange={(event) => edit((doc, start, end) => applyStyle(doc, start, end, { font: event.target.value || null }))}
     >
       {FONTS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
     </select>
   );
+  const strength = motion === "still" ? null : STRENGTH[motion];
   const motionControls = (
     <>
-      <ControlRow label={t("stage.format.motion")} twoLine>
+      <Stacked label={t("stage.format.motion")}>
         <Segments<Motion>
           label={t("stage.format.motion")}
           value={motion}
+          disabled={off}
           options={[
             { value: "still", label: t("stage.format.still") },
             { value: "shake", label: t("stage.format.shake") },
@@ -119,31 +135,32 @@ export function FormatControls({ state, edit, wait, variant }: {
             )
           }
         />
-      </ControlRow>
-      {motion !== "still" && (
-        <ControlRow label={t("stage.format.strength")} twoLine>
-          <SliderNumber
+      </Stacked>
+      {strength && motion !== "still" && (
+        <Stacked label={t("stage.format.strength")}>
+          <Segments
             label={t("stage.format.strength")}
-            value={numberOr(state[motion], motion === "shake" ? DEFAULT_SHAKE : DEFAULT_WAVE)}
-            {...(motion === "shake" ? SHAKE : WAVE)}
-            unit="px"
-            onChange={(value) => edit((doc, start, end) => applyStyle(doc, start, end, { [motion]: value }))}
+            value={nearestStep(strength, numberOr(state[motion], strength[1].value))}
+            disabled={off}
+            options={strength.map((step) => ({ value: step.name, label: t(step.label) }))}
+            onChange={(name) => edit((doc, start, end) => applyStyle(doc, start, end, { [motion]: strength.find((step) => step.name === name)!.value }))}
           />
-        </ControlRow>
+        </Stacked>
       )}
-      <ControlRow label={t("stage.format.speed")} twoLine>
-        <SliderNumber
+      <Stacked label={t("stage.format.speed")}>
+        <Segments
           label={t("stage.format.speed")}
-          value={numberOr(state.speed, 1)}
-          {...SPEED}
-          step={0.25}
-          mark={1}
-          unit={t("stage.unit.times")}
-          onChange={(value) => edit((doc, start, end) => applyStyle(doc, start, end, { speed: value === 1 ? null : value }))}
+          value={nearestStep(SPEEDS, numberOr(state.speed, 1))}
+          disabled={off}
+          options={SPEEDS.map((step) => ({ value: step.name, label: t(step.label) }))}
+          onChange={(name) => {
+            const value = SPEEDS.find((step) => step.name === name)!.value;
+            edit((doc, start, end) => applyStyle(doc, start, end, { speed: value === 1 ? null : value }));
+          }}
         />
-      </ControlRow>
+      </Stacked>
       {wait !== null && (
-        <ControlRow label={t("stage.format.pause")} twoLine>
+        <Stacked label={t("stage.format.pause")}>
           <SliderNumber
             label={t("stage.format.pause")}
             value={wait}
@@ -152,7 +169,7 @@ export function FormatControls({ state, edit, wait, variant }: {
             unit={t("stage.unit.seconds")}
             onChange={(value) => edit((doc, start) => setWait(doc, start, value), { at: "caret" })}
           />
-        </ControlRow>
+        </Stacked>
       )}
     </>
   );
@@ -160,23 +177,24 @@ export function FormatControls({ state, edit, wait, variant }: {
   if (variant === "panel") {
     return (
       <div className="stage-format panel" data-testid="stage-format-panel">
+        <h4 className="stage-format-title">{wait === null ? t("stage.format.wholeLine") : t("stage.format.selected")}</h4>
         {flags}
         <ControlRow label={t("stage.format.color")}>{color}</ControlRow>
         <ControlRow label={t("stage.format.size")}>{size}</ControlRow>
         <ControlRow label={t("stage.format.font")}>{font}</ControlRow>
         {motionControls}
-        <p className="stage-format-hint">{t("stage.format.hint")}</p>
+        <p className="stage-format-hint">{off ? t("stage.format.noWords") : t("stage.format.hint")}</p>
       </div>
     );
   }
   return (
-    <div className="stage-format bar" role="toolbar" aria-label={t("stage.format.bar")} data-testid="stage-format-bar" onMouseDown={(event) => { if ((event.target as HTMLElement).tagName === "BUTTON") event.preventDefault(); }}>
+    <div className="stage-format bar" role="toolbar" aria-label={t("stage.format.bar")} data-testid="stage-format-bar" onMouseDown={(event) => { if ((event.target as HTMLElement).closest("button")) event.preventDefault(); }}>
       {flags}
       {color}
       <Compact label={t("stage.format.size")}>
-        <button type="button" aria-label={`${t("stage.format.size")} −`} onMouseDown={keepFocus} onClick={() => edit((doc, start, end) => applyStyle(doc, start, end, { size: Math.max(SIZE.min, numberOr(state.size, 100) - 10) }))}>A−</button>
+        <button type="button" aria-label={`${t("stage.format.size")} −`} disabled={off} onMouseDown={keepFocus} onClick={() => edit((doc, start, end) => applyStyle(doc, start, end, { size: Math.max(SIZE.min, numberOr(state.size, 100) - 10) }))}>A−</button>
         <output aria-label={t("stage.format.size")}>{state.size === "mixed" ? "—" : `${Math.round(numberOr(state.size, 100))}%`}</output>
-        <button type="button" aria-label={`${t("stage.format.size")} +`} onMouseDown={keepFocus} onClick={() => edit((doc, start, end) => applyStyle(doc, start, end, { size: Math.min(SIZE.max, numberOr(state.size, 100) + 10) }))}>A+</button>
+        <button type="button" aria-label={`${t("stage.format.size")} +`} disabled={off} onMouseDown={keepFocus} onClick={() => edit((doc, start, end) => applyStyle(doc, start, end, { size: Math.min(SIZE.max, numberOr(state.size, 100) + 10) }))}>A+</button>
       </Compact>
       {font}
       <button type="button" className="stage-format-more" aria-expanded={more} onMouseDown={keepFocus} onClick={() => setMore(!more)}>

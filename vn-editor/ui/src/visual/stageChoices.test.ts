@@ -77,7 +77,10 @@ describe("editing answers", () => {
   });
 
   it("removes and reorders answers, keeping their conditions", () => {
-    expect(texts(removeAnswer(project, step, 0), step)).toEqual(["Run {b}away{/b}"]);
+    const one = removeAnswer(project, step, 0);
+    expect(texts(one, step)).toEqual(["Run {b}away{/b}"]);
+    // The last answer stays: a choice needs one.
+    expect(removeAnswer(one, step, 0)).toBe(one);
     const moved = moveAnswer(project, step, 1, 0);
     expect(texts(moved, step)).toEqual(["Run {b}away{/b}", "Stay"]);
     expect(answers(moved, step)[0].conditional).toBe(true);
@@ -95,7 +98,7 @@ describe("editing answers", () => {
 describe("new scene from an answer", () => {
   it("names the scene after the answer, without tags, and never twice", () => {
     expect(newSceneTitle("Run {b}away{/b}", ["Start"], "New scene")).toBe("Run away");
-    expect(newSceneTitle("Run away", ["Run away", "run away 2"], "New scene")).toBe("Run away 3");
+    expect(newSceneTitle("Run away", ["Run away", "run away (2)"], "New scene")).toBe("Run away (3)");
     expect(newSceneTitle("  ", [], "New scene")).toBe("New scene");
     expect(newSceneTitle("{{braces}", [], "New scene")).toBe("{braces}");
     expect(newSceneTitle("A very long answer that keeps going on and on and on", [], "x")).toBe("A very long answer that keeps going on…");

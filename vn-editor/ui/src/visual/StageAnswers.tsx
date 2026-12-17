@@ -87,7 +87,9 @@ export function StageAnswers({
         const answer = list[index];
         if (!answer) return null;
         const right = rect.x + rect.w < 0.8;
-        const where = answer.to === "continue" ? t("stage.goesOn") : t("stage.leadsToScene", { name: titleOf(answer.to.scene) });
+        const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
+        const label = answer.to === "continue" ? t("stage.goesOn") : unset ? t("stage.whereTo") : titleOf(answer.to.scene);
+        const where = answer.to === "continue" || unset ? label : t("stage.leadsToScene", { name: label });
         return (
           <div key={index}>
             {typing === index && (
@@ -103,6 +105,10 @@ export function StageAnswers({
                   onType(index + 1);
                 }}
                 onRemove={() => {
+                  if (list.length <= 1) {
+                    useStage.setState({ note: { text: t("stage.lastAnswer") } });
+                    return;
+                  }
                   useEditor.getState().mutateProject((current) => removeAnswer(current, home, index));
                   undoNote(t("stage.answerRemoved"));
                   onType(index > 0 ? index - 1 : null);
@@ -119,19 +125,19 @@ export function StageAnswers({
             )}
             <div
               className={`stage-destination${right ? "" : " left"}`}
-              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + 6px)` } : { right: `calc(${(1 - rect.x) * 100}% + 6px)` }) }}
+              style={{ top: `${(rect.y + rect.h / 2) * 100}%`, ...(right ? { left: `calc(${(rect.x + rect.w) * 100}% + 8px)` } : { right: `calc(${(1 - rect.x) * 100}% + 8px)` }) }}
               data-testid={`stage-destination-${index}`}
             >
               <button
                 type="button"
-                className="stage-destination-button"
+                className={`stage-destination-button${answer.to === "continue" ? " here" : ""}${unset ? " unset" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menu === index}
                 aria-label={`${t("stage.answer", { n: index + 1 })}: ${where}`}
                 onClick={() => setMenu(menu === index ? null : index)}
               >
                 {answer.conditional && <em title={t("stage.conditionalHint")}>{t("stage.conditional")}</em>}
-                <span>→ {answer.to === "continue" ? t("stage.goesOn") : titleOf(answer.to.scene)}</span>
+                <span>{unset ? label : `→ ${label}`}</span>
               </button>
               {menu === index && (
                 <ul className="stage-menu" role="menu" aria-label={t("stage.leadsTo")} data-testid="stage-destination-menu">

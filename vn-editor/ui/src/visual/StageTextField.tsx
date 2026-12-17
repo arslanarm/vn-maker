@@ -26,6 +26,17 @@ type Role = "dialogue" | "name" | "ui";
 const roleOf = (font: string | undefined): Role => (font === "name" || font === "ui" ? font : "dialogue");
 
 /** The word around `offset`, or nothing between two spaces. */
+/** What the field tells the bar and the panel about its selection. */
+export interface FieldSelection {
+  style: ReturnType<typeof styleIn>;
+  /** Pause before the caret, in seconds. */
+  wait: number;
+  /** Letters are selected (not just a caret). */
+  words: boolean;
+  /** Middle of the selection or the caret, as a share of the stage width. */
+  x: number;
+}
+
 export function wordAt(text: string, offset: number): [number, number] {
   let start = offset;
   let end = offset;
@@ -65,8 +76,9 @@ export function StageTextField({
   onClose: () => void;
   onFallback: (reason: TextFieldFallback) => void;
   onApi?: (api: TextFieldApi | null) => void;
-  /** Formatting shared by the selected letters, and the pause at the caret. */
-  onSelect?: (style: ReturnType<typeof styleIn>, wait: number) => void;
+  /** Formatting shared by the selected letters, the pause at the caret,
+   * whether words are selected and where the selection is. */
+  onSelect?: (selected: FieldSelection) => void;
 }) {
   const field = useRef<HTMLDivElement>(null);
   const doc = useRef<RichDoc>(parseLine(source) ?? { text: "", styles: [], waits: [] });
@@ -189,7 +201,14 @@ export function StageTextField({
     const caret = selection.isCollapsed ? caretAt(node, at) : null;
     const lines = composing.current === null ? [] : compositionLines(node, composing.current, at);
     setMarks({ caret: caret && inside(caret), lines: lines.map(inside), pauses, at });
-    callbacks.current.onSelect?.(styleIn(doc.current, from, to), doc.current.waits.find((wait) => wait.at === from)?.seconds ?? 0);
+    const bounds = caret ?? range.getBoundingClientRect();
+    const width = origin.width || 1;
+    callbacks.current.onSelect?.({
+      style: styleIn(doc.current, from, to),
+      wait: doc.current.waits.find((wait) => wait.at === from)?.seconds ?? 0,
+      words: from !== to,
+      x: (bounds.left - origin.left + bounds.width / 2) / width,
+    });
   };
 
   /** The letters typed in the field, into the line and the project. */

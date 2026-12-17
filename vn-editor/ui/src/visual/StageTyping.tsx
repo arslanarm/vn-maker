@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { AssetThumb } from "../components/AssetPicker";
 import { t } from "../i18n";
 import { characterName } from "../scene/moments";
 import { useEditor } from "../store";
 import { setSceneStepIndex } from "../v2/stage";
 import { FormatControls } from "./StageFormat";
+import { barPlace } from "./stageFormatModel";
 import { StageFonts } from "./stageFonts";
 import { lineStep, setLineText, setSpeaker, splitLineStep } from "./stageLines";
 import { parseLine } from "./stageRich";
@@ -80,6 +82,8 @@ export function StageTyping({
   const [closing, setClosing] = useState(false);
   const textField = useStage((state) => state.textField);
   const opened = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,14 +137,36 @@ export function StageTyping({
     void measureShown((now && lineStep(now, sceneId, stepId)?.text) ?? "", true).then(onClose);
   };
 
+  const nameRect = metrics?.name_rect ?? null;
+  const lineTop = metrics ? Math.min(box?.y ?? metrics.rect.y, metrics.rect.y, nameRect?.y ?? 1) : 1;
+  const lineBottom = metrics ? Math.max(box ? box.y + box.h : 0, metrics.rect.y + metrics.rect.h) : 1;
+  const anchor = textField?.x ?? (metrics ? metrics.rect.x + metrics.rect.w / 2 : 0.5);
+  // Placed in pixels once the bar's size is known (it changes with the
+  // language and with More).
+  useLayoutEffect(() => {
+    const node = bar.current;
+    const stage = node?.parentElement;
+    if (!node || !stage) return;
+    const place = () => {
+      const spot = barPlace({
+        stage: { width: stage.clientWidth, height: stage.clientHeight },
+        bar: { width: node.offsetWidth, height: node.offsetHeight },
+        x: anchor,
+        top: lineTop,
+        bottom: lineBottom,
+      });
+      node.style.left = `${spot.left}px`;
+      node.style.top = `${spot.top}px`;
+      node.style.visibility = "visible";
+      setBelow(spot.below);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  });
+
   if (!client || !metrics || !step || !project) return null;
-  const nameRect = metrics.name_rect;
-  const top = Math.min(box?.y ?? metrics.rect.y, nameRect?.y ?? 1);
-  const barAbove = top > 0.12;
-  const barStyle: CSSProperties = barAbove
-    ? { bottom: `calc(${(1 - top) * 100}% + 6px)`, right: `${Math.max(0, 1 - (box ? box.x + box.w : metrics.rect.x + metrics.rect.w)) * 100}%` }
-    : { top: `calc(${((box ? box.y + box.h : metrics.rect.y + metrics.rect.h)) * 100}% + 6px)`, right: "2%" };
-  const speakerRect: VisualRect = nameRect ?? { x: metrics.rect.x, y: Math.max(0, metrics.rect.y - 0.06), w: 0.16, h: 0.05 };
   return (
     <>
       <StageTextField
@@ -164,24 +190,34 @@ export function StageTyping({
         }}
         onClose={close}
         onFallback={onFallback}
-        onApi={(api) => useStage.setState({ textField: api ? { api, state: {}, wait: 0 } : null })}
-        onSelect={(state, wait) => {
+        onApi={(api) => useStage.setState({ textField: api ? { api, state: {}, wait: 0, words: false, x: 0.5 } : null })}
+        onSelect={({ style, wait, words, x }) => {
           const current = useStage.getState().textField;
-          if (current) useStage.setState({ textField: { ...current, state, wait } });
+          if (current) useStage.setState({ textField: { ...current, state: style, wait, words, x } });
         }}
       />
-      <SpeakerChip rect={speakerRect} named={Boolean(nameRect)} sceneId={sceneId} stepId={stepId} speaker={step.speaker ?? null} />
+      {nameRect && <SpeakerChip rect={nameRect} sceneId={sceneId} stepId={stepId} speaker={step.speaker ?? null} />}
       {textField && (
-        <div className="stage-format-place" style={barStyle}>
-          <FormatControls state={textField.state} edit={(change, options) => textField.api.edit(change, options)} wait={textField.wait} variant="bar" />
+        <div ref={bar} className={`stage-format-place${below ? " below" : ""}`} style={{ visibility: "hidden" }}>
+          <FormatControls state={textField.state} edit={(change, options) => textField.api.edit(change, options)} wait={textField.wait} words={textField.words} variant="bar" />
         </div>
       )}
     </>
   );
 }
 
+/** A small picture of who speaks: the character's first expression. */
+function SpeakerFace({ project, id }: { project: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>["project"]; id: string | null }) {
+  const asset = id ? Object.values(project.characters[id]?.expressions ?? {})[0] : undefined;
+  return (
+    <span className="stage-speaker-face" aria-hidden="true">
+      {asset ? <AssetThumb asset={{ path: asset, kind: asset.endsWith(".anim.json") ? "animation" : "image", bytes: 0 }} lazy /> : null}
+    </span>
+  );
+}
+
 /** Click the name plate to change who says the line. */
-function SpeakerChip({ rect, named, sceneId, stepId, speaker }: { rect: VisualRect; named: boolean; sceneId: string; stepId: string; speaker: string | null }) {
+function SpeakerChip({ rect, sceneId, stepId, speaker }: { rect: VisualRect; sceneId: string; stepId: string; speaker: string | null }) {
   const project = useEditor((state) => state.snapshot?.project);
   const [open, setOpen] = useState(false);
   if (!project) return null;
@@ -191,7 +227,7 @@ function SpeakerChip({ rect, named, sceneId, stepId, speaker }: { rect: VisualRe
     if (next !== speaker) useEditor.getState().mutateProject((current) => setSpeaker(current, sceneId, stepId, next));
   };
   return (
-    <div className={`stage-speaker${named ? " on-plate" : ""}`} style={percent(rect)}>
+    <div className="stage-speaker on-plate" style={percent(rect)}>
       <button
         type="button"
         className="stage-speaker-button"
@@ -202,14 +238,14 @@ function SpeakerChip({ rect, named, sceneId, stepId, speaker }: { rect: VisualRe
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setOpen(!open)}
       >
-        {named ? "" : `${who} ▾`}
       </button>
       {open && (
         <ul className="stage-menu" role="listbox" aria-label={t("stage.speaker")} data-testid="stage-speaker-menu">
           {[...Object.keys(project.characters ?? {}), null].map((id) => (
             <li key={id ?? "-"}>
-              <button type="button" role="option" aria-selected={id === speaker} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(id)}>
-                {id ? characterName(project, id) : t("stage.narration")}
+              <button type="button" role="option" className="stage-speaker-option" aria-selected={id === speaker} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(id)}>
+                <SpeakerFace project={project} id={id} />
+                <span>{id ? characterName(project, id) : t("stage.noName")}</span>
               </button>
             </li>
           ))}

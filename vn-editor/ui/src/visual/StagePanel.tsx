@@ -232,11 +232,11 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
           onChange={(event) => useEditor.getState().mutateProject((current) => setSpeaker(current, sceneId, step.id, event.target.value || null))}
         >
           {Object.keys(project.characters ?? {}).map((id) => <option key={id} value={id}>{characterName(project, id)}</option>)}
-          <option value="">{t("stage.narration")}</option>
+          <option value="">{t("stage.noName")}</option>
         </select>
       </ControlRow>
       {doc ? (
-        <FormatControls state={field?.state ?? styleIn(doc, 0, doc.text.length)} edit={edit} wait={field ? field.wait : null} variant="panel" />
+        <FormatControls state={field?.state ?? styleIn(doc, 0, doc.text.length)} edit={edit} wait={field ? field.wait : null} words={field ? field.words : true} variant="panel" />
       ) : (
         <p className="stage-format-hint">{t("stage.fallback.tags")}</p>
       )}
@@ -263,6 +263,8 @@ function LinePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number 
 /** The answers of the choice on the stage, without typing on the buttons. */
 function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
   const project = useEditor((state) => state.snapshot?.project);
+  const dragged = useRef<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const home = project ? homeOnStage(project, sceneId, stepIndex, undefined) : null;
   if (!project || !home) return <Shelf sceneId={sceneId} stepIndex={stepIndex} />;
   const list = answers(project, home);
@@ -275,9 +277,46 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
       <ol className="stage-answers">
         {list.map((answer, index) => {
           const doc = parseLine(answer.text);
-          const to = answer.to === "continue" ? "continue" : answer.to.scene;
+          const unset = answer.to !== "continue" && !project.scenes[answer.to.scene];
+          const to = answer.to === "continue" ? "continue" : unset ? "" : answer.to.scene;
           return (
-            <li key={index} data-testid={`stage-panel-answer-${index}`}>
+            <li
+              key={index}
+              data-testid={`stage-panel-answer-${index}`}
+              className={dragOver === index ? "drop" : undefined}
+              onDragOver={(event) => {
+                if (dragged.current === null) return;
+                event.preventDefault();
+                setDragOver(index);
+              }}
+              onDragLeave={() => setDragOver((at) => (at === index ? null : at))}
+              onDrop={(event) => {
+                event.preventDefault();
+                const from = dragged.current;
+                dragged.current = null;
+                setDragOver(null);
+                if (from !== null && from !== index) change((current) => moveAnswer(current, home, from, index));
+              }}
+            >
+              <span
+                className="stage-answer-grip"
+                draggable
+                role="img"
+                aria-label={t("stage.dragAnswer")}
+                title={t("stage.dragAnswer")}
+                data-testid={`stage-answer-grip-${index}`}
+                onDragStart={(event) => {
+                  dragged.current = index;
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", String(index));
+                }}
+                onDragEnd={() => {
+                  dragged.current = null;
+                  setDragOver(null);
+                }}
+              >
+                ⠿
+              </span>
               <input
                 className="v2-field"
                 aria-label={t("stage.answer", { n: index + 1 })}
@@ -298,6 +337,7 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                   } else change((current) => setDestination(current, home, index, value === "continue" ? "continue" : { scene: value }));
                 }}
               >
+                {unset && <option value="" disabled>{t("stage.whereTo")}</option>}
                 {home.kind === "step" && <option value="continue">{t("stage.goesOn")}</option>}
                 {order.map((id) => <option key={id} value={id}>{project.scenes[id].title || id}</option>)}
                 <option value="+new">+ {t("stage.newScene")}</option>
@@ -317,6 +357,8 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
                   type="button"
                   className="small"
                   aria-label={t("stage.removeAnswer")}
+                  title={list.length <= 1 ? t("stage.lastAnswer") : t("stage.removeAnswer")}
+                  disabled={list.length <= 1}
                   onClick={() => {
                     change((current) => removeAnswer(current, home, index));
                     undoNote(t("stage.answerRemoved"));
@@ -332,6 +374,7 @@ function ChoicePanel({ sceneId, stepIndex }: { sceneId: string; stepIndex: numbe
       <button type="button" className="small" onClick={() => change((current) => addAnswer(current, home, list.length - 1))} data-testid="stage-add-answer">
         + {t("stage.addAnswer")}
       </button>
+      {list.length <= 1 && <p className="stage-format-hint">{t("stage.lastAnswer")}</p>}
       <p className="stage-format-hint">{t("stage.answerKeys")}</p>
     </section>
   );
