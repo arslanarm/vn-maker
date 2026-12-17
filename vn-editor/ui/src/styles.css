@@ -1789,10 +1789,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-old { bottom: auto; top: 10px; width: max-content; background: var(--v2-warn-bg); color: #ffe3ab; border-color: var(--v2-warn); }
 .stage-panel { display: grid; gap: 6px; padding: 8px var(--v2-panel-edge) 0; border-bottom: 1px solid var(--v2-line); color: var(--v2-ink); font-size: 12px; }
 .stage-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.stage-panel h2 { margin: 0; font-size: var(--v2-title); font-weight: 600; overflow-wrap: anywhere; }
+.v2-shell .v2-panel .content .stage-panel h2 { margin: 0; font-size: var(--v2-title); font-weight: 600; overflow-wrap: anywhere; }
 .stage-panel h3 { margin: 4px 0 0; font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
 .stage-panel .v2-scope, .stage-panel .v2-hint-line { margin: 0 calc(-1 * var(--v2-panel-edge)); }
-.stage-faces, .shelf-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.stage-faces, .shelf-tiles { display: grid; grid-template-columns: repeat(auto-fill, 80px); gap: 8px; }
 .shelf-tiles.pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shelf-scroll { max-height: 250px; overflow: auto; }
 .v2-shell .v2-panel .content :is(.stage-faces button, .shelf-tile) { display: grid; gap: 3px; padding: 3px; align-content: start; min-width: 0; height: auto; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--v2-ink); font-size: 11px; text-align: center; cursor: pointer; }
@@ -1823,3 +1823,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-theme { position: relative; border-bottom: 1px solid var(--v2-line); }
 .stage-theme > button { position: absolute; right: var(--v2-panel-edge); top: 4px; z-index: 2; }
 .stage-theme .v2-inspector-scroll { max-height: 420px; overflow: auto; }
+.v2-shell .v2-panel .content :is(.stage-panel, .stage-theme) button.small { height: var(--v2-button); padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.stage-panel .v2-row-label { flex: 0 0 auto; }
+.stage-panel .v2-row > .v2-slider-row { flex: 1 1 0; }
+.stage-feet { position: absolute; height: 2px; background: #ff4fd8; pointer-events: none; }
+.stage-feet span { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); padding: 0 5px; font-size: 10.5px; font-weight: 600; color: #111; background: #ff4fd8; border-radius: 3px; white-space: nowrap; }

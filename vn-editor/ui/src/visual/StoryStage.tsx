@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { previewFor } from "../assets/preview";
 import { errorMessage } from "../errors";
 import { t } from "../i18n";
@@ -34,8 +34,13 @@ import {
 } from "./storyPlacement";
 import type { VisualElementHit, VisualElementInfo, VisualLayout, VisualRect } from "./types";
 
+declare const __STAGE_TEXT_PROBE__: boolean;
+const StageTextProbe = __STAGE_TEXT_PROBE__ ? lazy(() => import("./StageTextProbe")) : null;
+
 /** Pointer travel before a press becomes a drag. */
 const DRAG_START_PX = 3;
+/** Then the picture is taken for one without visible pixels (5 s). */
+const PICTURE_TRIES = 25;
 /** Clicks closer than this are "the same place". */
 const SAME_PLACE_PX = 5;
 
@@ -98,6 +103,7 @@ export function StoryStage({
   const [importError, setImportError] = useState<string | null>(null);
   const [note, setNote] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [probe, setProbe] = useState(false);
   const overlay = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -128,15 +134,21 @@ export function StoryStage({
     const client = new StageClient((message) => iframeRef.current?.contentWindow?.postMessage(message, "*"));
     let latest = 0;
     let closed = false;
-    const refresh = () => {
+    let again: number | undefined;
+    const refresh = (tries = PICTURE_TRIES) => {
+      window.clearTimeout(again);
       const request = ++latest;
       void client.elements().then((answer) => {
         if (closed || request !== latest || answer?.screen !== "game" || !answer.elements) return;
         setHits(answer.elements);
         if (answer.layout) setLayout(answer.layout);
+        // A picture still loading has no visible part yet. Resizing from the
+        // whole picture would move the feet, so ask again.
+        const loading = answer.elements.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect);
+        if (loading && tries > 0) again = window.setTimeout(() => refresh(tries - 1), 200);
       });
     };
-    refreshRef.current = refresh;
+    refreshRef.current = () => refresh();
     const ask = () => iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
     const retry = window.setInterval(ask, 250);
     const onMessage = (event: MessageEvent) => {
@@ -156,6 +168,7 @@ export function StoryStage({
     ask();
     return () => {
       closed = true;
+      window.clearTimeout(again);
       window.clearInterval(retry);
       window.removeEventListener("message", onMessage);
       client.dispose();
@@ -280,7 +293,7 @@ export function StoryStage({
   // ---- pointer -------------------------------------------------------------
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button, .visual-drag-root")) return;
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button, .visual-drag-root, .stage-text-field")) return;
     event.preventDefault();
     overlay.current?.focus({ preventScroll: true });
     const point = pointOf(event);
@@ -403,7 +416,7 @@ export function StoryStage({
   });
 
   function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest("button")) return;
+    if ((event.target as HTMLElement).closest("button, .stage-text-field")) return;
     const point = pointOf(event);
     if (!point) return;
     const stage = size();
@@ -437,7 +450,7 @@ export function StoryStage({
   useEffect(() => closeNudge, []);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest(".stage-note")) return;
+    if ((event.target as HTMLElement).closest(".stage-note, .stage-text")) return;
     if (event.key === "Escape") {
       if (!selected && !hovered) return;
       event.preventDefault();
@@ -567,6 +580,7 @@ export function StoryStage({
       data-testid="story-stage"
       data-stage-mode={mode}
       data-stage-items={selectable.length}
+      data-pictures={hits.some((hit) => storyTarget(hit)?.kind === "sprite" && !hit.visible_rect) ? "loading" : "ready"}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -575,7 +589,8 @@ export function StoryStage({
       onClick={onClick}
       onDoubleClick={() => {
         if (selected && storyTarget(selected)?.kind === "text") {
-          useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+          if (StageTextProbe) setProbe(true);
+          else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
         }
       }}
       onKeyDown={onKeyDown}
@@ -618,6 +633,11 @@ export function StoryStage({
       ))}
       {hovered && hovered.id !== selected?.id && !draft && outline(hovered, "hover")}
       {selected && outline(selected, "selected")}
+      {draft?.kind === "character" && draft.resizing && draftRect && feet && (
+        <div className="stage-feet" style={{ left: `${draftRect.x * 100}%`, width: `${draftRect.w * 100}%`, top: `${Math.min(0.995, feet.y) * 100}%` }} data-testid="stage-feet">
+          <span>{t("stage.guide.feet")}</span>
+        </div>
+      )}
       {place && feet && draft?.kind === "character" && (
         <span className="stage-readout" style={{ left: `${Math.min(0.9, Math.max(0.1, feet.x)) * 100}%`, top: `${Math.min(0.94, feet.y) * 100}%` }} data-testid="stage-readout">
           {draft.resizing ? `${Math.round(place.scale * 100)}%` : `↔ ${Math.round(place.x * 100)}%  ↕ ${Math.round(place.y * 100)}%`}
@@ -644,6 +664,11 @@ export function StoryStage({
         : <div className="stage-before" style={percent(dropBox.rect)} data-testid="stage-drop-character" />)}
       {mode === "still" && <p className="stage-old" data-testid="stage-old-template">{t("stage.oldTemplate")}</p>}
       {importError && <p className="stage-old" role="alert">{importError}</p>}
+      {StageTextProbe && probe && useStage.getState().client && (
+        <Suspense fallback={null}>
+          <StageTextProbe client={useStage.getState().client!} onClose={() => setProbe(false)} />
+        </Suspense>
+      )}
       {note && (
         <p className="stage-note" role="status" data-testid="stage-note">
           {t("stage.changedEverywhere")}{" "}

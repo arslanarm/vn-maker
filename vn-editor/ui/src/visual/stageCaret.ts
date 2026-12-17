@@ -64,18 +64,30 @@ export function rangeIn(root: Node, start: number, end: number): Range {
 const boxes = (range: Range): Box[] =>
   Array.from(range.getClientRects()).map(({ left, top, width, height }) => ({ left, top, width, height }));
 
+/** The letters on both sides of a caret, as [start, end): a whole emoji, never
+ * half of one, and nothing across a line break. */
+export function lettersAround(text: string, offset: number): { before: [number, number] | null; after: [number, number] | null } {
+  const next = text.codePointAt(offset);
+  const after: [number, number] | null = next === undefined || text[offset] === "\n" ? null : [offset, offset + (next > 0xffff ? 2 : 1)];
+  if (offset <= 0 || text[offset - 1] === "\n") return { before: null, after };
+  const pair = offset > 1 && text.codePointAt(offset - 2)! > 0xffff;
+  return { before: [offset - (pair ? 2 : 1), offset], after };
+}
+
 /** Caret at `offset` letters, in client pixels. */
-export function caretAt(root: HTMLElement, offset: number): Box | null {
+export function caretAt(root: HTMLElement, offset: number, measure = (start: number, end: number) => boxes(rangeIn(root, start, end))): Box | null {
   const text = root.textContent ?? "";
-  const letter = (at: number) =>
-    at < 0 || at >= text.length || text[at] === "\n" ? null : boxes(rangeIn(root, at, at + 1)).pop() ?? null;
-  const caret = caretFromLetters(letter(offset - 1), letter(offset));
+  const around = lettersAround(text, offset);
+  const letter = (part: [number, number] | null) => (part ? measure(...part).pop() ?? null : null);
+  const caret = caretFromLetters(letter(around.before), letter(around.after));
   if (caret) return caret;
-  // An empty field or line: the height of a line, at its start.
+  // An empty line: below the last letter before it, at the start of the line.
   const box = root.getBoundingClientRect();
-  const lines = text.slice(0, offset).split("\n").length - 1;
-  const height = box.height / Math.max(1, text.split("\n").length);
-  return { left: box.left, top: box.top + lines * height, width: CARET_WIDTH, height };
+  const above = text.slice(0, offset).replace(/\n+$/, "");
+  const last = letter(lettersAround(text, above.length).before);
+  const height = last?.height ?? box.height / Math.max(1, text.split("\n").length);
+  const top = last ? last.top + (offset - above.length) * height : box.top + offset * height;
+  return { left: box.left, top, width: CARET_WIDTH, height };
 }
 
 /** Lines under the letters that an input method is still composing. */

@@ -62,6 +62,9 @@ async function rect(locator: Locator) {
   return { ...box, feetX: box.x + box.width / 2, feetY: box.y + box.height };
 }
 
+/** The stage knows which part of her picture is visible. */
+const visibleAnna = (page: Page) => expect(page.getByTestId("story-stage")).toHaveAttribute("data-pictures", "ready");
+
 /** Upper part of Anna: above the dialogue box. */
 async function grip(page: Page) {
   const box = await rect(anna(page));
@@ -121,6 +124,7 @@ test("snaps to a usual place, Alt turns it off, Esc cancels the drag", async ({ 
 
 test("a corner resizes the character and leaves the visible feet where they are", async ({ page }) => {
   await openStage(page);
+  await visibleAnna(page);
   const before = await rect(anna(page));
   await anna(page).focus();
   const corner = await rect(page.getByTestId("stage-corner-ne"));
@@ -134,6 +138,14 @@ test("a corner resizes the character and leaves the visible feet where they are"
   expect(Math.abs(after.feetY - before.feetY)).toBeLessThan(1.5);
   await page.getByTestId("stage-usual-place").click();
   expect((await shown(page))[0]).toEqual({ type: "show", id: "enter", character: "anna", expression: "neutral", position: "center" });
+});
+
+test("the outline shrinks to the visible character once the picture has loaded", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vn-mock-slow-pictures", "3000"));
+  await openStage(page);
+  const whole = await rect(anna(page));
+  await visibleAnna(page);
+  expect((await rect(anna(page))).height).toBeLessThan(whole.height);
 });
 
 test("keyboard: Tab goes through the stage, arrows nudge by 1 and 10 px, Esc lets go", async ({ page }) => {
@@ -198,6 +210,7 @@ test("an edit in a later moment leaves earlier moments alone, undo keeps the mom
   expect(after.find((step) => step.id === "enter")!.position).toBe("center");
   const added = after[after.findIndex((step) => step.id === "two") - 1];
   expect(added).toMatchObject({ type: "show", character: "anna", expression: "neutral" });
+  await expect(page.getByTestId("moment-1").locator("[data-kind=move]")).toHaveText("Анна");
   await page.getByTestId("history-undo").click();
   expect((await steps(page)).map((step) => step.id)).not.toContain(added.id);
   await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
@@ -313,4 +326,20 @@ test("an old player template: the stage is a picture and the panel still edits",
   await page.getByTestId("stage-inspector").getByLabel("Place X").fill("70");
   await page.getByTestId("stage-inspector").getByLabel("Place X").press("Enter");
   expect((await shown(page))[0].position).toEqual({ x: 0.7 });
+});
+
+test("the unfinished text field is not in a normal build", async ({ page }) => {
+  // Playwright serves the same `npm run build` the desktop app ships.
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const scripts = readdirSync("dist/assets").filter((name) => name.endsWith(".js"));
+  expect(scripts.length).toBeGreaterThan(0);
+  const source = scripts.map((name) => readFileSync(`dist/assets/${name}`, "utf8")).join("");
+  expect(source).toContain("story-stage");
+  expect(source).not.toContain("stage-composing");
+  expect(scripts.filter((name) => name.includes("StageText"))).toEqual([]);
+  const stage = await openStage(page);
+  const line = await rect(page.locator('[data-stage-item^="game.line"], [data-stage-item="game.dialogue.text"]').first());
+  await page.mouse.dblclick(line.x + 20, line.y + line.height / 2);
+  await expect(page.locator("[contenteditable]")).toHaveCount(0);
+  await expect(stage).toBeVisible();
 });
