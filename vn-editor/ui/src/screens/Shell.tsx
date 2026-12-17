@@ -68,6 +68,7 @@ export function Shell() {
     editingBlocked,
     error,
     errorAction,
+    errorDetails,
     errorProblems,
     errorPreviewSource,
     notice,
@@ -356,7 +357,7 @@ export function Shell() {
             <div className="error" role="status">
               {errorText}
               {errorAction && <span className="error-action"> — {errorAction}</span>}
-              <DetailsFold details={{ code: "editor.error", raw: errorText ?? undefined, details: errorAction ?? undefined }} />
+              {errorDetails && <DetailsFold details={errorDetails} />}
               {errorProblems && (
                 <>
                   {" "}

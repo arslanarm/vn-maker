@@ -7,7 +7,7 @@ test("Shell error banner has a closed Details fold with code/raw", async ({ page
   await page.evaluate(() => {
     const s = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
     s.api = s.api;
-    (window as unknown as { __VN_EDITOR_STORE__: { setState: (p: any) => void } }).__VN_EDITOR_STORE__.setState({ error: "raw backend failure", errorProblems: false, errorPreviewSource: null, errorAction: null });
+    (window as unknown as { __VN_EDITOR_STORE__: { setState: (p: any) => void } }).__VN_EDITOR_STORE__.setState({ error: "raw backend failure", errorProblems: false, errorPreviewSource: null, errorAction: null, errorDetails: { code: "io.open", path: "project.json", raw: "raw backend failure" } });
   });
   const banner = page.locator(".v2-banners .error");
   await expect(banner).toContainText("raw backend failure");
@@ -15,7 +15,7 @@ test("Shell error banner has a closed Details fold with code/raw", async ({ page
   await expect(fold).toBeVisible();
   await expect(fold).not.toHaveAttribute("open", "");
   await fold.locator("summary").click();
-  await expect(fold.getByTestId("details-text")).toContainText("code: editor.error");
+  await expect(fold.getByTestId("details-text")).toContainText("code: io.open");
 });
 
 test("Export failure renders plain message with a closed Details fold", async ({ page }) => {

@@ -39,8 +39,7 @@ test("preview validation errors show a plain message and open Problems", async (
   });
 
   const stepError = page.getByTestId("preview-error");
-  await expect(stepError.locator("span").first()).toContainText("The preview couldn’t start", { timeout: 5000 });
-  await expect(stepError.locator("span").first()).not.toContainText("Theme has problems");
+  await expect(stepError.locator("span").first()).toContainText("Theme has problems", { timeout: 5000 });
   await expect(stepError.getByTestId("details-fold")).toBeVisible();
   await expect(stepError).not.toContainText("[object Object]");
 

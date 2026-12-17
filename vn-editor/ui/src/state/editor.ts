@@ -101,6 +101,7 @@ export interface EditorState {
   editingBlocked: boolean;
   error: string | null;
   errorAction: string | null;
+  errorDetails: import("../problems/present").PresentedError["details"] | null;
   errorProblems: boolean;
   errorPreviewSource: PreviewErrorSource | null;
   notice: string | null;
@@ -258,11 +259,13 @@ function clampSceneId(project: Project, current: string | null): string | null {
   return Object.keys(project.scenes)[0] ?? null;
 }
 
-function apiErrorFields(error: unknown): { error: string; errorAction: string | null } {
+function apiErrorFields(error: unknown): { error: string; errorAction: string | null; errorDetails: import("../problems/present").PresentedError["details"] | null } {
   const presented = errorPresentation(error);
+  const hasDetails = Boolean(presented && (presented.details.raw || presented.details.path || presented.details.code));
   return {
     error: presented?.message ?? errorMessage(error),
     errorAction: presented?.action?.label ?? null,
+    errorDetails: hasDetails ? presented!.details : null,
   };
 }
 
@@ -555,6 +558,7 @@ export function createEditorStore(api: EditorApi) {
     editingBlocked: false,
     error: null,
     errorAction: null,
+    errorDetails: null,
     errorProblems: false,
     errorPreviewSource: null,
     notice: null,
@@ -619,7 +623,7 @@ export function createEditorStore(api: EditorApi) {
     async startTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
-      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.tutorialStart(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
@@ -632,7 +636,7 @@ export function createEditorStore(api: EditorApi) {
     async resetTutorial() {
       const api = tutorialApi(get().api);
       if (!api) return;
-      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const snapshot = await api.tutorialReset(tutorialLocale());
         const info = await api.tutorialInfo(tutorialLocale());
@@ -649,7 +653,7 @@ export function createEditorStore(api: EditorApi) {
         await get().openDemo();
         return;
       }
-      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         const opened = await api.exampleOpen();
         await adoptTutorialSnapshot(opened.snapshot, opened.path, get().tutorialInfo, false);
@@ -709,7 +713,7 @@ export function createEditorStore(api: EditorApi) {
       });
     },
     async openPath(path) {
-      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       const generation = ++projectGeneration;
       resetRecoveryTracking();
       set({ recoveryPrompt: null, editingBlocked: false });
@@ -744,7 +748,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     async create(req) {
-      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       projectGeneration += 1;
       resetRecoveryTracking();
       set({ recoveryPrompt: null, editingBlocked: false });
@@ -780,7 +784,7 @@ export function createEditorStore(api: EditorApi) {
       if (!snapshot || isEditingBlocked()) return false;
       history.endGroup();
       const savedSlices = sliceOf(snapshot);
-      set({ saving: true, error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ saving: true, error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       try {
         await api.projectSave({
           project: snapshot.project,
@@ -1093,7 +1097,7 @@ export function createEditorStore(api: EditorApi) {
         });
         return false;
       }
-      set({ error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null });
+      set({ error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null });
       get().setScreens(result.screens);
       return true;
     },
@@ -1520,7 +1524,7 @@ export function createEditorStore(api: EditorApi) {
       }
     },
     clearNotices() {
-      set({ error: null, errorAction: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeKey: null, noticeAutoDismiss: false });
+      set({ error: null, errorAction: null, errorDetails: null, errorProblems: false, errorPreviewSource: null, notice: null, noticeKey: null, noticeAutoDismiss: false });
     },
     };
   });
