@@ -1743,7 +1743,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-inspector .asset-picker-value .asset-thumb { width: 28px; height: 22px; }
 
 @media (max-width: 1360px), (max-height: 780px) {
-  .v2-shell .v2-moments-track { width: 100%; max-width: 100%; min-width: 0; }
+  /* A long scene leaves no room beside the cards: the "next" block keeps a
+     readable width past them, and never pushes the cards down. */
+  .v2-shell .v2-moments-track { width: 100%; max-width: 100%; min-width: 0; align-items: flex-start; }
+  .v2-shell .v2-next { min-width: min(200px, 100%); }
 }
 
 /* Theme v4 QA: keep switches compact inside panel rows and let segmented

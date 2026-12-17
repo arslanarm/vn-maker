@@ -191,3 +191,23 @@ test("the music label stays in view when the strip is scrolled to its end at 144
   });
   expect(painted).toBe(true);
 });
+
+test("a long scene keeps its moment cards whole on a compact window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState();
+    store.mutateProject((project: any) => {
+      const scene = project.scenes[store.sceneId];
+      const extra = Array.from({ length: 14 }, (_, i) => ({ id: `extra_${i}`, type: "line", text: `Extra line ${i}` }));
+      return { ...project, scenes: { ...project.scenes, [scene.id]: { ...scene, steps: [...scene.steps, ...extra] } } };
+    });
+  });
+  await expect(page.locator(".v2-moment-card").nth(14)).toBeAttached();
+  const strip = page.getByTestId("strip-moments");
+  await expect(page.locator(".v2-moment-card").first()).toBeInViewport({ ratio: 0.99 });
+  // What follows the scene is readable at the end of the strip.
+  await strip.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+  await expect(page.getByTestId("moment-next")).toBeInViewport({ ratio: 0.99 });
+  expect((await page.getByTestId("moment-next").boundingBox())!.width).toBeGreaterThanOrEqual(200);
+});
