@@ -33,11 +33,16 @@ pub struct LaidRich {
     pub plain_text: String,
 }
 
+/// `{size}` percentage the player draws.
+pub fn clamp_size_percent(size: f64) -> f64 {
+    size.clamp(50.0, 200.0)
+}
+
 fn glyphs_from_runs(runs: &[RichRun]) -> Vec<StyledGlyph> {
     let mut out = Vec::new();
     let mut char_index = 0usize;
     for run in runs {
-        let size_percent = run.size.unwrap_or(100.0).clamp(50.0, 200.0);
+        let size_percent = clamp_size_percent(run.size.unwrap_or(100.0));
         for ch in run.text.chars() {
             out.push(StyledGlyph {
                 ch,

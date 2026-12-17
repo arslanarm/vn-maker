@@ -1,79 +1,55 @@
-/** Editor-side cache + one-at-a-time queue for moment thumbnails (R2).
- * Content key covers scene, step and the serialised project/theme/screens;
- * bytes are capped like save thumbnails and evicted oldest-first. */
+/** Moment thumbnails: asks the player for one still at a time and keeps the
+ * pictures by content key, so editing one line does not redraw every moment. */
 
-export const STAGE_STILL_SMALL_CAP = 32 * 1024;
-export const STAGE_STILL_LARGE_CAP = 120 * 1024;
-const MAX_ENTRIES = 120;
+import type { StageClient, StillAnswer } from "./stageProtocol";
 
-export interface StillRequest {
+const MAX_ENTRIES = 200;
+
+export interface Moment {
   scene: string;
   step: string;
-  content: string;
   large?: boolean;
 }
 
-function fnv1a(text: string): string {
-  let hash = 0xcbf29ce484222325n;
-  const prime = 0x100000001b3n;
-  const mask = (1n << 64n) - 1n;
-  for (const byte of new TextEncoder().encode(text)) {
-    hash ^= BigInt(byte);
-    hash = (hash * prime) & mask;
-  }
-  return hash.toString(16).padStart(16, "0");
-}
-
-export function stillContentKey(req: Omit<StillRequest, "large">): string {
-  return `still:${fnv1a(`${req.scene}\u0000${req.step}\u0000${req.content}`)}`;
-}
-
-export class StageStillCache {
-  private entries = new Map<string, { bytes: Uint8Array; large: boolean }>();
+export class StageStills {
+  private pictures = new Map<string, ArrayBuffer>();
+  /** Content key last seen for a moment. */
+  private keys = new Map<string, string>();
+  private waiting = new Map<string, Promise<ArrayBuffer | null>>();
   private queue: Promise<unknown> = Promise.resolve();
 
-  get(req: Omit<StillRequest, "large">): Uint8Array | null {
-    const key = stillContentKey(req);
-    const hit = this.entries.get(key);
-    if (!hit) return null;
-    this.entries.delete(key);
-    this.entries.set(key, hit);
-    return hit.bytes;
-  }
+  constructor(private client: Pick<StageClient, "still">) {}
 
-  /** Serialise renders; `render` returning null (too big/empty) caches nothing. */
-  enqueue(
-    req: StillRequest,
-    render: (req: StillRequest) => Promise<Uint8Array | null>,
-  ): Promise<Uint8Array | null> {
-    const key = stillContentKey(req);
-    const hit = this.entries.get(key);
-    if (hit && hit.large === Boolean(req.large)) {
-      this.entries.delete(key);
-      this.entries.set(key, hit);
-      return Promise.resolve(hit.bytes);
-    }
-    const run = this.queue.then(async () => {
-      const bytes = await render(req);
-      if (!bytes) return null;
-      const cap = req.large ? STAGE_STILL_LARGE_CAP : STAGE_STILL_SMALL_CAP;
-      if (bytes.length === 0 || bytes.length > cap) return null;
-      this.entries.set(key, { bytes, large: Boolean(req.large) });
-      while (this.entries.size > MAX_ENTRIES) {
-        const oldest = this.entries.keys().next().value;
-        if (oldest === undefined) break;
-        this.entries.delete(oldest);
-      }
-      return bytes;
+  /** The moment's current picture, or null when the player cannot draw it. The
+   * player decides by content whether anything has to be drawn or sent. */
+  get(moment: Moment): Promise<ArrayBuffer | null> {
+    const id = JSON.stringify([moment.scene, moment.step, Boolean(moment.large)]);
+    const waiting = this.waiting.get(id);
+    if (waiting) return waiting;
+    const run = this.queue.then(() => {
+      // From here on a new request may see newer content, so it must not join.
+      this.waiting.delete(id);
+      return this.fetch(id, moment);
     });
+    this.waiting.set(id, run);
     this.queue = run.catch(() => null);
     return run;
   }
 
-  clear(): void {
-    this.entries.clear();
-  }
-  get size(): number {
-    return this.entries.size;
+  private async fetch(id: string, moment: Moment): Promise<ArrayBuffer | null> {
+    const known = this.keys.get(id);
+    const have = known !== undefined && this.pictures.has(known) ? known : undefined;
+    const answer: StillAnswer | null = await this.client.still({ ...moment, have });
+    if (!answer) return null;
+    const bytes = answer.bytes ?? this.pictures.get(answer.key) ?? null;
+    if (!bytes) return null;
+    this.keys.set(id, answer.key);
+    this.pictures.delete(answer.key);
+    this.pictures.set(answer.key, bytes);
+    for (const oldest of this.pictures.keys()) {
+      if (this.pictures.size <= MAX_ENTRIES) break;
+      this.pictures.delete(oldest);
+    }
+    return bytes;
   }
 }

@@ -1,69 +1,172 @@
-/** Editor-side protocol helpers for the Editor v2 stage (R2). */
+/** Editor side of the Editor v2 stage protocol (see `vn-player/src/stage.rs`).
+ * Everything here talks to a preview player opened with `visual_edit=1`. */
 
-export const STAGE_PROTOCOL = {
-  visualQuery: 1,
-  textOverlay: 1,
-  livePatch: 1,
-  storyElements: 1,
-} as const;
+import type { StageTextMetrics } from "./stageText";
 
 export interface StageCapabilities {
   visualQuery: number;
   textOverlay: number;
   livePatch: number;
   storyElements: number;
-  switchProject: boolean;
+  momentStills: number;
 }
 
 export function parseStageCapabilities(data: unknown): StageCapabilities | null {
   if (!data || typeof data !== "object") return null;
   const record = data as Record<string, unknown>;
   if (record.type !== "vn-preview-capabilities") return null;
-  const num = (key: string) => (typeof record[key] === "number" && Number.isFinite(record[key]) ? Number(record[key]) : 0);
+  const version = (key: string) => {
+    const value = record[key];
+    return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  };
   return {
-    visualQuery: num("visual_query"),
-    textOverlay: num("text_overlay"),
-    livePatch: num("live_patch"),
-    storyElements: num("story_elements"),
-    switchProject: Boolean(record.swap_project),
+    visualQuery: version("visual_query"),
+    textOverlay: version("text_overlay"),
+    livePatch: version("live_patch"),
+    storyElements: version("story_elements"),
+    momentStills: version("moment_stills"),
   };
 }
 
-/** An old template without the R2 flags keeps the still + panel fallback. */
-export function supportsStageEditing(caps: StageCapabilities | null): boolean {
-  return Boolean(caps && caps.visualQuery >= 1 && caps.textOverlay >= 1 && caps.livePatch >= 1 && caps.storyElements >= 1);
+/** `live`: edit on the running player. `still`: an old player template (or no
+ * answer at all) shows a still picture and only the panel edits. */
+export function stageMode(caps: StageCapabilities | null): "live" | "still" {
+  const live =
+    caps !== null &&
+    caps.visualQuery >= 1 &&
+    caps.textOverlay >= 1 &&
+    caps.livePatch >= 1 &&
+    caps.storyElements >= 1;
+  return live ? "live" : "still";
 }
 
-export function buildTextQuery(seq: number, hideText: boolean) {
-  return { type: "vn-preview-visual", seq, op: "text", hide_text: hideText };
-}
-
-export interface TypedLivePatch {
+/** Only `theme`, characters, inserts and the camera can be patched live. Values
+ * are checked by the player against the project format's ranges. */
+export interface StagePatch {
   theme?: Record<string, unknown>;
   sprites?: Record<string, { x?: number; y?: number; scale?: number }>;
+  inserts?: Record<string, { x?: number; y?: number }>;
+  camera?: { zoom?: number; x?: number; y?: number };
 }
 
-export function buildLivePatchMessage(seq: number, patch: TypedLivePatch) {
-  return { type: "vn-preview-live-patch", seq, patch };
+export type PatchAck =
+  | { ok: true; revision: number; frameMs: number }
+  | { ok: false; error: string };
+
+export interface StillAnswer {
+  key: string;
+  /** JPEG bytes, or null when the editor already holds `key`. */
+  bytes: ArrayBuffer | null;
 }
 
-export interface LivePatchAck {
-  seq: number;
-  ok: boolean;
-  revision?: number;
-  frameMs?: number;
-  error?: string;
+const ANSWERS = new Set([
+  "vn-preview-visual-result",
+  "vn-preview-live-result",
+  "vn-preview-moment-still-result",
+  "vn-preview-font-result",
+]);
+
+type Answer = Record<string, unknown>;
+
+/** Sends requests to one preview player and matches its answers by `seq`. A
+ * request that gets no answer in time resolves to null instead of hanging. */
+export class StageClient {
+  // The select/hover overlay numbers its own queries from 1 on the same window.
+  private seq = 1_000_000;
+  private pending = new Map<number, { resolve: (answer: Answer | null) => void; timer: number }>();
+  private patchInFlight = false;
+  private nextPatch: { patch: StagePatch; done: Array<(ack: PatchAck | null) => void> } | null = null;
+
+  constructor(
+    private post: (message: object) => void,
+    private timeoutMs = 5000,
+  ) {}
+
+  /** Feed every message of the preview window in here. */
+  handle(data: unknown): void {
+    if (!data || typeof data !== "object") return;
+    const answer = data as Answer;
+    if (typeof answer.type !== "string" || !ANSWERS.has(answer.type)) return;
+    const entry = this.pending.get(answer.seq as number);
+    if (!entry) return;
+    this.pending.delete(answer.seq as number);
+    window.clearTimeout(entry.timer);
+    entry.resolve(answer);
+  }
+
+  private request(message: object): Promise<Answer | null> {
+    this.seq += 1;
+    const seq = this.seq;
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        this.pending.delete(seq);
+        resolve(null);
+      }, this.timeoutMs);
+      this.pending.set(seq, { resolve, timer });
+      this.post({ ...message, seq });
+    });
+  }
+
+  /** Apply a patch. While one is being drawn only the newest waiting patch is
+   * kept, so a fast pointer never builds up a queue. Every caller gets the ack
+   * of the patch that replaced its own. */
+  patch(patch: StagePatch): Promise<PatchAck | null> {
+    return new Promise((resolve) => {
+      this.nextPatch = { patch, done: [...(this.nextPatch?.done ?? []), resolve] };
+      void this.pumpPatches();
+    });
+  }
+
+  private async pumpPatches(): Promise<void> {
+    if (this.patchInFlight) return;
+    this.patchInFlight = true;
+    while (this.nextPatch) {
+      const { patch, done } = this.nextPatch;
+      this.nextPatch = null;
+      const ack = parseAck(await this.request({ type: "vn-preview-live-patch", patch }));
+      for (const resolve of done) resolve(ack);
+    }
+    this.patchInFlight = false;
+  }
+
+  /** Measure the line on screen; null when there is no text box to type in. */
+  async text(hideText: boolean): Promise<StageTextMetrics | null> {
+    const answer = await this.request({ type: "vn-preview-visual", op: "text", hide_text: hideText });
+    const text = answer?.text as StageTextMetrics | undefined;
+    return text?.rect && text.font ? text : null;
+  }
+
+  /** Bytes of a `font_file`, for `new FontFace(name, bytes)`. */
+  async font(file: string): Promise<ArrayBuffer | null> {
+    const answer = await this.request({ type: "vn-preview-font", file });
+    return answer?.bytes instanceof ArrayBuffer ? answer.bytes : null;
+  }
+
+  async still(request: {
+    scene: string;
+    step: string;
+    large?: boolean;
+    have?: string;
+  }): Promise<StillAnswer | null> {
+    const answer = await this.request({ type: "vn-preview-moment-still", ...request });
+    if (typeof answer?.key !== "string") return null;
+    if (answer.bytes instanceof ArrayBuffer) return { key: answer.key, bytes: answer.bytes };
+    return answer.unchanged === true ? { key: answer.key, bytes: null } : null;
+  }
+
+  /** Resolve everything still waiting (the preview was reloaded or closed). */
+  dispose(): void {
+    for (const { resolve, timer } of this.pending.values()) {
+      window.clearTimeout(timer);
+      resolve(null);
+    }
+    this.pending.clear();
+  }
 }
 
-export function parseLivePatchAck(data: unknown): LivePatchAck | null {
-  if (!data || typeof data !== "object") return null;
-  const record = data as Record<string, unknown>;
-  if (record.type !== "vn-preview-live-result" || typeof record.seq !== "number") return null;
-  return {
-    seq: record.seq,
-    ok: typeof record.error !== "string" || record.error.length === 0,
-    revision: typeof record.revision === "number" ? record.revision : undefined,
-    frameMs: typeof record.frame_ms === "number" ? record.frame_ms : undefined,
-    error: typeof record.error === "string" ? record.error : undefined,
-  };
+function parseAck(answer: Answer | null): PatchAck | null {
+  if (!answer) return null;
+  if (typeof answer.error === "string") return { ok: false, error: answer.error };
+  if (typeof answer.revision !== "number" || typeof answer.frame_ms !== "number") return null;
+  return { ok: true, revision: answer.revision, frameMs: answer.frame_ms };
 }

@@ -70,6 +70,8 @@ pub mod runtime;
 #[cfg(feature = "runtime")]
 pub mod sprite_bounds;
 #[cfg(feature = "runtime")]
+pub mod stage;
+#[cfg(feature = "runtime")]
 pub mod visual_query;
 
 /// Crate version, re-exported from `vn-core` for a stable player version.

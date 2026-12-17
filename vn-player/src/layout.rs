@@ -373,6 +373,17 @@ impl DialogueGeometry {
         }
     }
 
+    /// Baseline of the first text line. Shared by drawing and the editor's text
+    /// overlay metrics.
+    pub fn first_text_baseline(&self, speaker: bool, name_size: f32, text_size: f32) -> f32 {
+        self.inner_y
+            + if speaker {
+                name_size + self.line_height
+            } else {
+                text_size
+            }
+    }
+
     /// Box geometry with theme `text_scale`: only the dialogue text line
     /// height scales; the speaker name line keeps theme sizes, so a large
     /// scale still leaves room for at least two text lines.
@@ -836,6 +847,43 @@ pub fn character_placement(position: &vn_core::model::Position, scale: f64) -> (
         DEFAULT_SPRITE_SCALE
     };
     (x as f32, y as f32, scale as f32)
+}
+
+/// Screen rectangle of the whole background picture (`world_w x world_h`, cover
+/// scaled) for a clamped camera. Shared by drawing and `visual_query`.
+pub fn background_rect(
+    stage_w: f32,
+    stage_h: f32,
+    world_w: f32,
+    world_h: f32,
+    camera: vn_core::story::CameraState,
+) -> Area {
+    let zoom = camera.zoom as f32;
+    Area {
+        x: stage_w * 0.5 - camera.x as f32 * world_w * zoom,
+        y: stage_h * 0.5 - camera.y as f32 * world_h * zoom,
+        w: world_w * zoom,
+        h: world_h * zoom,
+    }
+}
+
+/// The part of the background picture a clamped camera shows, as fractions of
+/// that picture (the camera frame of the editor).
+pub fn camera_frame(
+    stage_w: f32,
+    stage_h: f32,
+    world_w: f32,
+    world_h: f32,
+    camera: vn_core::story::CameraState,
+) -> Area {
+    let picture = background_rect(stage_w, stage_h, world_w, world_h, camera);
+    let (w, h) = (picture.w.max(1.0), picture.h.max(1.0));
+    Area {
+        x: -picture.x / w,
+        y: -picture.y / h,
+        w: stage_w / w,
+        h: stage_h / h,
+    }
 }
 
 /// Stage-space sprite rectangle: bottom-centre (feet) anchor at

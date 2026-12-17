@@ -449,7 +449,7 @@ impl VisualState {
         true
     }
 
-    /// Change a shown sprite's scale in place (clamped by theme/runtime rules).
+    /// Change a shown sprite's scale in place. The caller validates the range.
     pub fn set_sprite_scale(&mut self, character: &str, scale: f64) -> bool {
         self.normalize_sprite_order();
         let Some(sprite) = self.sprites.get_mut(character) else {
@@ -830,7 +830,8 @@ impl<'a> Story<'a> {
         &self.state
     }
 
-    /// Mutable visual state for preview-only live patches.
+    /// Mutable visual state, only for the editor preview's live patches: nothing
+    /// is checked here and the story itself does not change.
     pub fn visual_mut(&mut self) -> &mut VisualState {
         &mut self.state.visual
     }
@@ -2570,6 +2571,9 @@ pub struct StateAt {
     pub visual: VisualState,
     pub line: Option<BacklogLine>,
     pub choice: Option<Vec<ChoiceView>>,
+    /// Index of every shown choice in the step's `options` (options hidden by
+    /// a condition are skipped in `choice`).
+    pub choice_options: Vec<usize>,
     /// Assumptions made while replaying conditional steps (first visible path).
     pub assumed: Vec<String>,
     pub finished: bool,
@@ -2585,6 +2589,14 @@ pub fn visual_state_at(
     let mut story = Story::start_at(project, scene_id)?;
     let mut assumed = Vec::new();
     let mut guard = 0usize;
+    let shown_options = |story: &Story| {
+        story
+            .state
+            .pending
+            .as_ref()
+            .map(|pending| pending.options.clone())
+            .unwrap_or_default()
+    };
     while !story.state.finished && story.state.scene == scene_id && story.state.step <= step_index {
         guard += 1;
         if guard > MAX_TRANSITIONS_PER_ADVANCE {
@@ -2601,6 +2613,7 @@ pub fn visual_state_at(
                     visual: story.state.visual.clone(),
                     line: story.state.visual.current_line.clone(),
                     choice: Some(options),
+                    choice_options: shown_options(&story),
                     assumed,
                     finished: false,
                 });
@@ -2618,6 +2631,7 @@ pub fn visual_state_at(
                     visual: story.state.visual.clone(),
                     line: None,
                     choice: None,
+                    choice_options: Vec::new(),
                     assumed,
                     finished: false,
                 });
@@ -2633,6 +2647,7 @@ pub fn visual_state_at(
                     visual: story.state.visual.clone(),
                     line: story.state.visual.current_line.clone(),
                     choice: None,
+                    choice_options: Vec::new(),
                     assumed,
                     finished: false,
                 });
@@ -2674,6 +2689,10 @@ pub fn visual_state_at(
         step: step_index,
         visual: story.state.visual.clone(),
         line: story.state.visual.current_line.clone(),
+        choice_options: choice
+            .as_ref()
+            .map(|_| shown_options(&story))
+            .unwrap_or_default(),
         choice,
         assumed,
         finished: story.state.finished,
