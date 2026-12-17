@@ -76,6 +76,7 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
 
   // Font role: choose a font, then add a bold face with a licence.
   const dialogue = page.locator('[data-theme-path="fonts.dialogue"]');

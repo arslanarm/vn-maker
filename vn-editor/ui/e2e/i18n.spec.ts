@@ -66,6 +66,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await expectNoEnglishUi(page);
 
   await rail.getByRole("button", { name: "Экраны" }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("heading", { name: "Тема", exact: true })).toBeVisible();
   await expect(page.getByLabel("Поиск настроек темы")).toBeVisible();
   await expect(page.getByRole("button", { name: "Дизайн", exact: true })).toBeVisible();

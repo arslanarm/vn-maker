@@ -2,7 +2,7 @@
 // from vn-core itself: field names from its source, ranges from its validator.
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { initSync, validate_screens, validate_theme, visual_elements } from "../wasm/vn_core_wasm.js";
+import { initSync, settings_field_schema, validate_screens, validate_theme, visual_elements } from "../wasm/vn_core_wasm.js";
 import type { VisualElementInfo } from "../visual/types";
 import { EXPLICIT_OPTIONAL_PATHS } from "./blockForms";
 import { DEFAULT_THEME } from "./defaults";
@@ -32,39 +32,12 @@ interface CoreField {
   variants?: string[];
 }
 
-const snake = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
-
-function coreFields(file: string, rootType: string, atomic: string[] = []): CoreField[] {
-  const source = fs.readFileSync(new URL(`../../../../vn-core/src/${file}`, import.meta.url), "utf8");
-  const structs = new Map<string, [string, string][]>();
-  for (const [, name, body] of source.matchAll(/^pub struct (\w+) \{\n([\s\S]*?)^\}/gm)) {
-    structs.set(name, [...body.matchAll(/^    pub (?:r#)?(\w+): (.+),$/gm)].map((m) => [m[1], m[2]]));
-  }
-  const enums = new Map<string, string[]>();
-  for (const [, name, body] of source.matchAll(/^pub enum (\w+) \{\n([\s\S]*?)^\}/gm)) {
-    enums.set(name, [...body.matchAll(/^    (\w+),$/gm)].map((m) => snake(m[1])));
-  }
-  const out: CoreField[] = [];
-  const walk = (type: string, path: string, optional: boolean): void => {
-    const name = type.replace(/^(?:std::collections::)/, "");
-    const inner = name.match(/^(Option|Vec|BTreeMap)<(?:String, )?(.+)>$/);
-    if (inner?.[1] === "Option") return walk(inner[2], path, true);
-    if (inner?.[1] === "BTreeMap") return walk(inner[2], `${path}.*`, optional);
-    if (inner?.[1] === "Vec" && structs.has(inner[2])) return walk(inner[2], `${path}[]`, optional);
-    const fields = structs.get(name);
-    if (!fields) {
-      out.push({ path, type: name, optional, variants: enums.get(name) });
-      return;
-    }
-    // An optional parent does not make its fields optional.
-    for (const [field, fieldType] of fields) walk(fieldType, path ? `${path}.${field}` : field, false);
-  };
-  walk(rootType, "", false);
-  return out.filter((field) => !atomic.includes(field.path));
-}
-
-const THEME = coreFields("theme.rs", "Theme", ["theme_version"]);
-const SCREENS = coreFields("screens.rs", "Screens", ["screens_version"]);
+const schema = JSON.parse(settings_field_schema()) as {
+  theme: CoreField[];
+  screens: CoreField[];
+};
+const THEME = schema.theme;
+const SCREENS = schema.screens;
 
 const entries = (file: Setting["file"]) => SETTINGS.filter((entry) => entry.file === file);
 const missing = (wanted: Iterable<string>, file: Setting["file"] = "theme") =>

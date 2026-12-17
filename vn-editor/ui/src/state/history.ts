@@ -131,6 +131,7 @@ export class History {
   private future: HistoryEntry[] = [];
   private group: { key: string; lastAt: number } | null = null;
   private held = false;
+  private heldBase = 0;
   private readonly limit: number;
   private readonly windowMs: number;
 
@@ -150,6 +151,7 @@ export class History {
   /** Keep the current coalescing group open until `endGroup()` (e.g. while a
    * slider/key is held). */
   beginGroup(): void {
+    if (!this.held) this.heldBase = this.past.length;
     this.held = true;
   }
 
@@ -158,12 +160,14 @@ export class History {
   endGroup(): void {
     this.held = false;
     this.group = null;
+    this.heldBase = this.past.length;
   }
 
   reset(): void {
     this.past = [];
     this.future = [];
     this.held = false;
+    this.heldBase = 0;
     this.group = null;
   }
 
@@ -185,6 +189,17 @@ export class History {
     const diff = diffSlices(before, after);
     if (diff.paths.length === 0 && !diff.structural) return;
     this.future = [];
+    if (this.held && this.past.length > this.heldBase) {
+      const entry = this.past[this.past.length - 1];
+      entry.after = after;
+      entry.at = now;
+      entry.paths = diff.paths;
+      if (deepEqual(entry.before, after)) {
+        this.past.pop();
+        this.heldBase = this.past.length;
+      }
+      return;
+    }
     const key =
       diff.paths.length === 1 && (!diff.structural || diff.addedKey === true)
         ? diff.paths[0]

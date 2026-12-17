@@ -34,17 +34,16 @@ test("F1: Help menu opens above the stage and is clickable on every shell page",
   }
 });
 
-test("F2: Ctrl+Z undoes a stage drag while focus is still in a colour input", async ({ page }) => {
+test("F2: Ctrl+Z undoes a stage drag while focus stays on the stage overlay", async ({ page }) => {
   await openDemo(page);
   await page.locator(".rail button").filter({ hasText: "Screens" }).first().click();
   const overlay = page.getByTestId("visual-overlay");
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const box = await overlay.boundingBox();
   if (!box) throw new Error("no visual overlay");
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
-  await expect(page.locator(".active", { has: page.locator("input[aria-label='Box — Colour']") }).first()).toBeVisible().catch(() => undefined);
   const state = () =>
     page.evaluate(() => {
       const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__.getState();
@@ -68,7 +67,7 @@ test("F2: Ctrl+Z undoes a stage drag while focus is still in a colour input", as
   await page.keyboard.up("Alt");
   await expect.poll(async () => (await state()).positioning).not.toEqual(before.positioning);
   const dragged = await state();
-  expect(dragged.active).toBe("Box — Colour");
+  expect(dragged.active).toBe("Visual element selection");
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await state()).positioning).toEqual(before.positioning);
   const undone = await state();

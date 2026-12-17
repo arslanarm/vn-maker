@@ -237,6 +237,7 @@ test("scenes: rename, add/delete scene, start flag, steps duplicate/reorder/dele
 test("Design forms: decorations, reset section/all and validation refresh undo cleanly", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const titleDecos = page.locator('[data-design-block="decorations"][data-theme-path="title.decorations"]');
   await titleDecos.getByRole("button", { name: /Add decoration/ }).click();
   expect((await state(page)).snapshot.theme.title.decorations.length).toBe(1);
@@ -286,6 +287,7 @@ test("Design forms: decorations, reset section/all and validation refresh undo c
 test("Screens content splash, jukebox, achievements and extras order undo/redo as steps", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await page.getByRole("button", { name: "Content", exact: true }).click();
 
   await page.locator('[data-screens-add="splash"]').click();

@@ -4,6 +4,7 @@ import type { Issue } from "../gen/Issue";
 import { styleErrorMessage } from "../api/style";
 import { useEditor } from "../store";
 import { t } from "../i18n";
+import { StagePortal } from "../v2/stage";
 import {
   BUNDLED_STYLE_IDS,
   STYLE_LICENSES,
@@ -27,6 +28,14 @@ interface StyleGalleryProps {
   assets: AssetEntry[];
   onPreview: (theme: Theme | null) => void;
   onApply: (theme: Theme) => void;
+}
+
+function styleFontFamily(preset: StylePreset): string {
+  const raw = (preset.theme as Record<string, any> | undefined)?.dialogue?.text?.font;
+  const role = typeof raw === "string" ? raw : "dialogue";
+  if (role === "ui") return "system-ui, Arial, sans-serif";
+  if (role === "name") return "Georgia, 'Times New Roman', serif";
+  return "'Liberation Serif', Georgia, serif";
 }
 
 const EMPTY_META: StyleMetadata = {
@@ -281,15 +290,30 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
           onFocus={() => setHovered(preset)}
           onBlur={() => setHovered((current) => (current?.id === preset.id ? null : current))}
         >
-          <span className="style-card-swatch" aria-hidden="true">
+          <span
+            className="style-card-thumb"
+            aria-hidden="true"
+            style={{
+              background: swatchColor(preset, "title.background_color", "#1a0e18"),
+              fontFamily: styleFontFamily(preset),
+            }}
+          >
             <span
-              className="style-swatch-box"
-              style={{ background: swatchColor(preset, "dialogue.box.color", "#080a12") }}
-            />
+              className="style-thumb-title"
+              style={{ color: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
+            >
+              Aa
+            </span>
             <span
-              className="style-swatch-accent"
-              style={{ background: swatchColor(preset, "title.title_text.color", "#e4eaf8") }}
-            />
+              className="style-thumb-window"
+              style={{
+                background: swatchColor(preset, "dialogue.box.color", "#080a12"),
+                color: swatchColor(preset, "dialogue.text.color", "#f6e7cf"),
+                borderColor: swatchColor(preset, "dialogue.box.border.color", "#7896d2"),
+              }}
+            >
+              The day begins…
+            </span>
           </span>
           <strong>
             {presetDisplayName(preset, !local)}
@@ -300,16 +324,6 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
             )}
           </strong>
           <span className="muted style-card-desc">{presetDisplayDescription(preset, !local)}</span>
-          <span className="muted style-card-meta">
-            {t("visual.styleLicense")}: {preset.license}
-            {preset.author ? (
-              <>
-                {" "}· <span className="style-card-author">{preset.author}</span>
-              </>
-            ) : (
-              ""
-            )}
-          </span>
         </button>
         {local && (
           <div className="row style-card-actions">
@@ -393,23 +407,28 @@ export function StyleGallery({ theme, assets, onPreview, onApply }: StyleGallery
       )}
 
       {detail && (
+        <StagePortal>
+          <div className="style-tryon-bar" data-testid="style-tryon-bar" role="status">
+            <span>{t("visual.styleTrying", { name: presetDisplayName(detail, detailBuiltIn) })}</span>
+            <button type="button" className="small" data-testid="style-cancel" onClick={cancelDraft}>
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              className="primary small"
+              data-testid="style-apply"
+              disabled={!selectedReady}
+              onClick={applySelected}
+            >
+              {t("visual.applyStyle")}
+            </button>
+          </div>
+        </StagePortal>
+      )}
+      {detail && (
         <section className="style-detail" data-testid="style-detail" data-style-id={detail.id}>
           <div className="row spread">
             <strong>{presetDisplayName(detail, detailBuiltIn)}</strong>
-            <div className="row">
-              <button
-                type="button"
-                className="primary small"
-                data-testid="style-apply"
-                disabled={!selectedReady}
-                onClick={applySelected}
-              >
-                {t("visual.applyStyle")}
-              </button>
-              <button type="button" className="small" data-testid="style-cancel" onClick={cancelDraft}>
-                {t("common.cancel")}
-              </button>
-            </div>
           </div>
           <p className="muted" style={{ margin: 0 }} data-testid="style-detail-meta">
             {t("visual.styleLicense")}: {detail.license}

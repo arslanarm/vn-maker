@@ -18,7 +18,7 @@ import { ThemeScreen } from "./ThemeScreen";
 import { ScreenPreview } from "./ScreenPreview";
 import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
-import { setSceneStepIndex, useSceneStepIndex, useThemeScreen } from "../v2/stage";
+import { setSceneStepIndex, useSceneStepIndex, useThemeGameState, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { MomentStrip, type StripMode } from "../scene/MomentStrip";
@@ -35,6 +35,11 @@ const TABS: { id: Tab; labelKey: Parameters<typeof t>[0] }[] = [
   { id: "library", labelKey: "shell.tab.library" },
   { id: "project", labelKey: "shell.tab.project" },
 ];
+
+
+function screenThumb(screen: PreviewScreenId) {
+  return <span className="v2-screen-thumb" data-screen-thumb={screen} aria-hidden="true" />;
+}
 
 export function Shell() {
   useI18n();
@@ -114,6 +119,7 @@ export function Shell() {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
   }, [tab]);
 
+
   useEffect(() => {
     setExitSelected(false);
   }, [sceneId]);
@@ -153,21 +159,29 @@ export function Shell() {
   }, [tab, sceneView, sceneId, exitSelected]);
 
   useEffect(() => {
+    let pointerHeld = false;
     const begin = () => {
       const state = useEditor.getState();
       if (!state.snapshot || state.saving || state.editingBlocked) return;
+      pointerHeld = true;
       state.beginHistoryGroup();
     };
-    const end = () => useEditor.getState().endHistoryGroup();
-    window.addEventListener("focusout", end, true);
+    const endPointer = () => {
+      pointerHeld = false;
+      useEditor.getState().endHistoryGroup();
+    };
+    const endFocus = () => {
+      if (!pointerHeld) useEditor.getState().endHistoryGroup();
+    };
+    window.addEventListener("focusout", endFocus, true);
     window.addEventListener("pointerdown", begin, true);
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
+    window.addEventListener("pointerup", endPointer, true);
+    window.addEventListener("pointercancel", endPointer, true);
     return () => {
-      window.removeEventListener("focusout", end, true);
+      window.removeEventListener("focusout", endFocus, true);
       window.removeEventListener("pointerdown", begin, true);
-      window.removeEventListener("pointerup", end, true);
-      window.removeEventListener("pointercancel", end, true);
+      window.removeEventListener("pointerup", endPointer, true);
+      window.removeEventListener("pointercancel", endPointer, true);
     };
   }, []);
 
@@ -191,6 +205,14 @@ export function Shell() {
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const [sceneStep] = useSceneStepIndex();
   const [themeScreen, setThemeScreen] = useThemeScreen<PreviewScreenId>();
+  useEffect(() => {
+    if (tab !== "theme") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-testid="strip-card-${themeScreen}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [tab, themeScreen]);
+  const [themeGameState, setThemeGameState] = useThemeGameState<PreviewGameState>();
 
   const [fallbackScreen, setFallbackScreen] = useState<PreviewScreenId>("title");
   const [fallbackState, setFallbackState] = useState<PreviewGameState>("normal");
@@ -393,22 +415,56 @@ export function Shell() {
                       onInsert={(index, type) => { useEditor.getState().insertStep(activeScene.id, index, type); setSceneStepIndex(index); }}
                       onMode={setStripMode}
                     />
-                  ) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => (
-                    <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setThemeScreen(id as PreviewScreenId)}>
-                      <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                    </button>
-                  )) : PREVIEW_SCREENS.map((id) => (
-                    <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
-                      <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                    </button>
-                  ))}
+                  ) : tab === "theme" || tab === "scenes" ? (
+                    <>
+                      <div className="v2-strip-cards">
+                        {PREVIEW_SCREENS.map((id) => (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`}
+                            className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"}
+                            data-testid={`strip-card-${id}`}
+                            onClick={() => setThemeScreen(id as PreviewScreenId)}
+                          >
+                            {screenThumb(id)}
+                            <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                          </button>
+                        ))}
+                      </div>
+                      {tab === "theme" && themeScreen === "game" && (
+                        <div className="v2-strip-with" data-testid="show-it-with">
+                          <span>{locale === "ru" ? "Показать с" : "Show it with"}</span>
+                          {(["normal", "choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast"] as PreviewGameState[]).map((state) => (
+                            <button
+                              key={state}
+                              type="button"
+                              className={themeGameState === state ? "v2-strip-card active" : "v2-strip-card"}
+                              data-testid={`show-with-${state}`}
+                              onClick={() => setThemeGameState(state)}
+                            >
+                              <b>{t(("preview.state." + state) as Parameters<typeof t>[0])}</b>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="v2-strip-cards">
+                      {PREVIEW_SCREENS.map((id) => (
+                        <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
+                          {screenThumb(id)}
+                          <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </section>
 
               <aside className="v2-panel" data-testid="v2-panel">
                 <main className="content">
                   {tab === "scenes" && <SceneEditor />}
-
                   {tab === "project" && <ProjectScreen />}
                   {tab === "theme" && <ThemeScreen />}
                 </main>

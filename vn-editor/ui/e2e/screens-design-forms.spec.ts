@@ -13,6 +13,7 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
@@ -85,6 +86,7 @@ test("Screens Design: options groups warning, save pages estimate, preview updat
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
   await expect(
     page.locator('[data-design-block="options"] [data-options-group="0"] [data-option-setting="display.fullscreen"]'),
@@ -113,6 +115,7 @@ test("Screens Design: player font choices show validation issues and cap at 3", 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const choices = page.locator('[data-theme-path="fonts.player_choices"]');
   await expect(choices).toBeVisible();
   await expect(choices).toContainText("2 MB");
@@ -133,6 +136,7 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const width = page.locator('[data-theme-path="screen.base_width"] input[type="number"]').first();
   await width.fill("100");
   await width.blur();
@@ -156,6 +160,7 @@ test("Screens Design: theme_value range and aspect text is meaningful in en and 
   await expect(problems).not.toContainText("«»");
 
   await page.getByRole("button", { name: "Экраны", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const ruInline = page.locator('[data-theme-issues="screen.base_width"]');
   await expect(ruInline).toContainText("от 640 до 3840");
   await expect(ruInline).toContainText("сейчас 100");
