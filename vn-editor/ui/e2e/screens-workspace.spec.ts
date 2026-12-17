@@ -4,6 +4,7 @@ test("Screens workspace switches preview screens, state and reloads on theme edi
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByRole("button", { name: "Design", exact: true })).toBeVisible();
   const storageBefore = await page.evaluate(() =>
     Object.fromEntries(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)])),
@@ -81,6 +82,7 @@ test("In-game preview shows a plain message for an unreachable state", async ({ 
     }));
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await page.getByLabel("Screen", { exact: true }).selectOption("game");
   await page.getByLabel("In-game state", { exact: true }).selectOption("choice");
   const frame = page.locator('iframe[title="player-preview"]');

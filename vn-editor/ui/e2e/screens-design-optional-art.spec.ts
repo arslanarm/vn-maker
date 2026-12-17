@@ -18,6 +18,7 @@ test("Screens Design optional hotspot and ADV art fields appear on a clean theme
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await page.getByRole("button", { name: "Reset all", exact: true }).click();
 
   await expect(page.locator('[data-theme-path="hotspots.hint_button.image"]')).toBeVisible();
@@ -90,6 +91,7 @@ test("Screens Design optional hotspot and ADV art fields appear on a clean theme
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.locator('[data-theme-path="hotspots.hint_button.image"] .asset-name')).toHaveText("theme_panel.png");
   await expect(page.locator('[data-theme-path="dialogue.adv.continue_indicator.image"] .asset-name')).toHaveText("theme_panel.png");
 });

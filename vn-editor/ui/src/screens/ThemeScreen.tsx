@@ -11,12 +11,14 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
-import { StagePortal, useThemeScreen } from "../v2/stage";
+import { StagePortal, useThemeGameState, useThemeScreen, useThemeStylePreview } from "../v2/stage";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
+import { AllSettingsPanel, InspectorPanel } from "../v2/SettingsPanels";
+import { defaultOwnerForScreen } from "../theme/inspector";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
@@ -24,6 +26,7 @@ import { editThemePath, setValueAtPath } from "../theme/themeEdit";
 import { compositeFor, paddingLocked, sliderRange, type Composite } from "../theme/controls";
 import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
 import { themeTargetPath } from "../theme/issueFields";
+import { settingFor, shownValue, storedValue } from "../theme/settingsCatalog";
 
 function isImagePath(path: string): boolean {
   return isImageThemePath(path);
@@ -78,15 +81,34 @@ export function ThemeScreen() {
   const recordTutorialStyle = useEditor((state) => state.recordTutorialStyle);
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
+  const screens = snapshot?.screens ?? null;
+  const setScreens = useEditor((state) => state.setScreens);
+  const visualSelectedId = useEditor((state) => state.visualSelectedId);
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
-  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
-  const [stylePreviewTheme, setStylePreviewTheme] = useState<Theme | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles" | "fields">("design");
+  const [showAllSettings, setShowAllSettings] = useState(false);
+  const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
-  const [gameState, setGameState] = useState<PreviewGameState>("normal");
+  const selectedOwner = visualSelectedId ?? defaultOwnerForScreen(previewScreen);
+  const hasSelection = Boolean(visualSelectedId);
+  useEffect(() => {
+    if (!visualSelectedId) return;
+    setShowAllSettings(false);
+    const content = document.querySelector<HTMLElement>(".v2-panel .content");
+    content?.scrollTo({ top: 0 });
+    const scroller = document.querySelector<HTMLElement>(".v2-inspector-scroll");
+    scroller?.scrollTo({ top: 0 });
+  }, [visualSelectedId]);
+  useEffect(() => {
+    const openAll = () => setShowAllSettings(true);
+    window.addEventListener("vn-open-all-settings", openAll);
+    return () => window.removeEventListener("vn-open-all-settings", openAll);
+  }, []);
+  const [gameState, setGameState] = useThemeGameState<PreviewGameState>();
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
@@ -112,9 +134,9 @@ export function ThemeScreen() {
 
   useEffect(() => {
     if (requestedThemeField == null) return;
-    if (workspaceMode !== "design") {
+    if (workspaceMode !== "fields") {
       setStylePreviewTheme(null);
-      setWorkspaceMode("design");
+      setWorkspaceMode("fields");
       return;
     }
     const group = groupForPath(requestedThemeField);
@@ -257,64 +279,7 @@ export function ThemeScreen() {
     updateTheme(merged);
   }
 
-  if (workspaceMode === "content") {
-    return (
-      <div className="theme-layout">
-        <div className="theme-content-column">
-          <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-          </div>
-          <AddElementPalette screen={previewScreen} />
-          <ScreensContentScreen />
-        </div>
-        <StagePortal><div className="theme-preview-column">
-          <ScreenPreview
-            theme={previewTheme}
-            screen={previewScreen}
-            gameState={gameState}
-            onScreen={setPreviewScreen}
-            onGameState={setGameState}
-          />
-        </div></StagePortal>
-      </div>
-    );
-  }
-
-  if (workspaceMode === "styles") {
-    return (
-      <div className="theme-layout">
-        <section className="panel theme-forms style-panel">
-          <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
-            <div className="view-toggle" style={{ marginBottom: 0 }}>
-              <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-              <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-              <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-            </div>
-            <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
-          </div>
-          <AddElementPalette screen={previewScreen} />
-          <StyleGallery
-            theme={theme}
-            assets={assets}
-            onPreview={setStylePreviewTheme}
-            onApply={applyStyle}
-          />
-        </section>
-        <StagePortal><div className="theme-preview-column">
-          <ScreenPreview
-            theme={stylePreviewTheme ?? theme}
-            screen={previewScreen}
-            gameState={gameState}
-            onScreen={setPreviewScreen}
-            onGameState={setGameState}
-          />
-        </div></StagePortal>
-      </div>
-    );
-  }
-
+  if (workspaceMode === "fields") {
   return (
     <div className="theme-layout">
       <section
@@ -334,7 +299,7 @@ export function ThemeScreen() {
       >
         <div className="row spread">
           <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button className={workspaceMode === "design" ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button className={workspaceMode === ("design" as string) ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
             <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
             <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
@@ -669,6 +634,131 @@ export function ThemeScreen() {
       </div></StagePortal>
     </div>
   );
+  }
+
+  if (workspaceMode === "content") {
+    return (
+      <div className="theme-layout">
+        <div className="theme-content-column">
+          <div className="view-toggle" style={{ marginBottom: 8 }}>
+            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+          </div>
+          <AddElementPalette screen={previewScreen} />
+          <ScreensContentScreen />
+        </div>
+        <StagePortal><div className="theme-preview-column">
+          <ScreenPreview
+            theme={previewTheme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+          />
+        </div></StagePortal>
+      </div>
+    );
+  }
+
+  if (workspaceMode === "styles") {
+    return (
+      <div className="theme-layout">
+        <section className="panel theme-forms style-panel">
+          <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
+            <div className="view-toggle" style={{ marginBottom: 0 }}>
+              <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+              <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+              <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+            </div>
+          </div>
+          <StyleGallery
+            theme={theme}
+            assets={assets}
+            onPreview={setStylePreviewTheme}
+            onApply={applyStyle}
+          />
+        </section>
+        <StagePortal><div className="theme-preview-column">
+          <ScreenPreview
+            theme={stylePreviewTheme ?? theme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+            hidePickers
+          />
+        </div></StagePortal>
+      </div>
+    );
+  }
+
+  return (
+    <div className="theme-layout v2-design-layout">
+      <section className="panel v2-design-panel" data-testid="v2-design-panel">
+        <div className="v2-design-top">
+          <div className="view-toggle" role="tablist" aria-label={t("shell.tab.theme")}>
+            <button className={workspaceMode === ("design" as string) ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+          </div>
+        </div>
+        {showAllSettings ? (
+          <AllSettingsPanel
+            theme={theme}
+            screens={screens}
+            assets={assets}
+            project={snapshot?.project ?? null}
+            owner={selectedOwner}
+            onTheme={replaceTheme}
+            onScreens={(next) => setScreens(next)}
+            onClose={() => setShowAllSettings(false)}
+            onResetAll={() => {
+              const defaults = themeForEditing(null);
+              themeRef.current = defaults;
+              setTheme(defaults);
+              updateTheme(defaults);
+            }}
+          />
+        ) : hasSelection ? (
+          <InspectorPanel
+            theme={theme}
+            screens={screens}
+            assets={assets}
+            project={snapshot?.project ?? null}
+            owner={selectedOwner}
+            onTheme={replaceTheme}
+            onScreens={(next) => setScreens(next)}
+            onOpenAllSettings={() => setShowAllSettings(true)}
+          />
+        ) : (
+          <div className="v2-empty-design" data-testid="v2-empty-design">
+            <AddElementPalette screen={previewScreen} />
+            <div className="v2-empty-hint">
+              <b>{t("visual.editMode")}</b>
+              <p className="muted">{t("visual.editModeTitle")}</p>
+              <button type="button" className="small" data-testid="open-all-settings" onClick={() => setShowAllSettings(true)}>
+                {t("visual.allSettings")}
+              </button>
+              <button type="button" className="small" data-testid="open-legacy-fields" onClick={() => setWorkspaceMode("fields")}>
+                {t("visual.legacyFields")}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+      <StagePortal><div className="theme-preview-column">
+        <ScreenPreview
+          theme={previewTheme}
+          screen={previewScreen}
+          gameState={gameState}
+          onScreen={setPreviewScreen}
+          onGameState={setGameState}
+          hidePickers
+        />
+      </div></StagePortal>
+    </div>
+  );
 }
 
 interface RenderContext {
@@ -830,6 +920,13 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
   }
 
   if (composite.kind === "colorOpacity") {
+    const opacitySetting = settingFor(composite.paths[1], "theme");
+    const storedOpacity = Number(values[1] ?? 1);
+    const shownOpacity = opacitySetting ? shownValue(opacitySetting.show, storedOpacity) : storedOpacity;
+    const opacityMax = opacitySetting?.show === "percent" || opacitySetting?.show === "see_through" ? 100 : 1;
+    const opacityStep = 0.01;
+    const setOpacity = (shown: number) =>
+      set(1, opacitySetting ? storedValue(opacitySetting.show, shown) : shown);
     return (
       <>
         <div className="theme-field theme-composite" data-theme-path={composite.root}>
@@ -841,19 +938,19 @@ function CompositeControl({ composite, ctx }: { composite: Composite; ctx: Rende
               <input
                 type="range"
                 min={0}
-                max={1}
-                step={0.01}
-                value={Number(values[1] ?? 1)}
-                onChange={(event) => set(1, Number(event.target.value))}
+                max={opacityMax}
+                step={opacityStep}
+                value={shownOpacity}
+                onChange={(event) => setOpacity(Number(event.target.value))}
               />
               <input
                 type="number"
                 data-theme-subfield={composite.paths[1]}
                 min={0}
-                max={1}
-                step={0.01}
-                value={Number(values[1] ?? 1)}
-                onChange={(event) => set(1, Number(event.target.value))}
+                max={opacityMax}
+                step={opacityStep}
+                value={shownOpacity}
+                onChange={(event) => setOpacity(Number(event.target.value))}
               />
             </label>
           </div>
@@ -948,9 +1045,20 @@ function Field({
   ctx: RenderContext;
 }) {
   const key = path.split(".").pop() ?? "";
-  const set = (next: unknown) => ctx.change(path, next);
-  const numericValue = typeof value === "number" ? value : 0;
-  const range = typeof value === "number" ? sliderRange(path, value) : null;
+  const setting = settingFor(path);
+  const set = (next: unknown) =>
+    ctx.change(path, typeof next === "number" && setting ? storedValue(setting.show, next) : next);
+  const numericValue = typeof value === "number" ? (setting ? shownValue(setting.show, value) : value) : 0;
+  const baseRange = typeof value === "number" ? sliderRange(path, numericValue) : null;
+  const range: [number, number, number] | null = baseRange
+    ? (() => {
+        if (!setting) return baseRange;
+        const a = shownValue(setting.show, baseRange[0]);
+        const b = shownValue(setting.show, baseRange[1]);
+        const step = setting.show === "percent" || setting.show === "see_through" ? 1 : setting.show === "seconds" ? 0.01 : baseRange[2];
+        return [Math.min(a, b), Math.max(a, b), step];
+      })()
+    : null;
 
   let control: React.ReactNode;
   if (typeof value === "boolean") {

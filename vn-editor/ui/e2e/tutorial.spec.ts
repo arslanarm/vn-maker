@@ -60,6 +60,7 @@ test("tutorial: first run, all 8 steps, style_floor, persistence, reset", async 
   await expect(page.getByTestId("tutorial-step-change_box_colour")).toHaveAttribute("data-done", "0");
 
   await clickStep(page, "change_box_colour");
+  await page.getByTestId("open-legacy-fields").click();
   await page.getByLabel("Screen", { exact: true }).selectOption("game");
   const boxHex = page.locator('.theme-forms [data-theme-path="dialogue.box"] input.hex').first();
   await boxHex.fill("#ff00aa");
