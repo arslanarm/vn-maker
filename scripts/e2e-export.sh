@@ -128,6 +128,12 @@ if "credits_styling_version" not in template:
 if int(template["credits_styling_version"]) != 1:
     print(f"template.json declares credits styling v{template['credits_styling_version']}, expected 1")
     sys.exit(1)
+if "credits_autoscroll_version" not in template:
+    print("template.json has no credits_autoscroll_version")
+    sys.exit(1)
+if int(template["credits_autoscroll_version"]) != 1:
+    print(f"template.json declares credits autoscroll v{template['credits_autoscroll_version']}, expected 1")
+    sys.exit(1)
 theme_version = int(template["theme_version"])
 if format_version < project:
     print(f"template.json supports format v{format_version}, project is v{project}")

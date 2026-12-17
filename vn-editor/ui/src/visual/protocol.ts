@@ -310,6 +310,35 @@ export function screenFamiliesForPreview(screen: string): string[] {
   }
 }
 
+/** A selected element stays selected only while it exists in the registry and
+/// belongs to the currently previewed screen (or a shared family of it). */
+export function selectionExistsInRegistry(
+  selectedId: string | null,
+  elements: VisualElementInfo[],
+): boolean {
+  if (!selectedId) return false;
+  const element = elements.find((item) => item.id === selectedId);
+  if (!element) return false;
+  // Action buttons have library entries even when absent from the theme; they
+  // only exist as selected elements while their concrete instance path exists.
+  if (selectedId.startsWith("title.button.") || selectedId.startsWith("game.quick.button.")) {
+    const prefix = selectedId.startsWith("title.") ? "title.buttons[" : "quick_bar.buttons[";
+    return element.theme_paths.some((path) => path.startsWith(prefix));
+  }
+  return true;
+}
+
+export function selectionValidForScreen(
+  selectedId: string | null,
+  elements: VisualElementInfo[],
+  screen: string,
+): boolean {
+  if (!selectedId) return false;
+  const element = elements.find((item) => item.id === selectedId);
+  if (!element) return false;
+  return screenFamiliesForPreview(screen).includes(element.screen);
+}
+
 function reverseMatch(
   elements: VisualElementInfo[],
   kind: "theme" | "screens",

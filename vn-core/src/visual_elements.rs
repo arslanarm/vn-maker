@@ -1011,6 +1011,7 @@ pub fn base_elements() -> Vec<VisualElement> {
             "extras.credits.heading_style.color",
             "extras.credits.heading_style.size",
             "extras.credits.body_style.color",
+            "extras.credits.auto_scroll",
             "extras.credits.scroll_speed",
         ],
         vec![],

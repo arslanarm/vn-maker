@@ -161,6 +161,12 @@ impl Theme {
             || credits.body_style.line_spacing != default.body_style.line_spacing
     }
 
+    /// True when the credits move by themselves and need the
+    /// `credits_autoscroll_version` template gate.
+    pub fn has_credits_autoscroll(&self) -> bool {
+        self.extras.credits.auto_scroll
+    }
+
     /// True when the theme uses placement features that need a template's
     /// `placement_version`: any `positioning` or a non-default `toasts` style.
     pub fn has_placement(&self) -> bool {
@@ -2429,6 +2435,11 @@ impl Default for AchievementsStyle {
 pub struct CreditsStyle {
     pub heading_style: TextStyle,
     pub body_style: TextStyle,
+    /// The credits move by themselves. Off when absent, so older projects
+    /// keep credits that only the player scrolls.
+    pub auto_scroll: bool,
+    /// Speed of the automatic scroll in theme px per second; used only when
+    /// `auto_scroll` is on.
     pub scroll_speed: f64,
 }
 
@@ -2437,6 +2448,7 @@ impl Default for CreditsStyle {
         CreditsStyle {
             heading_style: text_style(FontRole::Ui, "#ffffff", 34.0),
             body_style: text_style(FontRole::Ui, "#cddcf5", 22.0),
+            auto_scroll: false,
             scroll_speed: 40.0,
         }
     }

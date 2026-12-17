@@ -294,6 +294,12 @@ pub fn style_patch(theme_json: &str) -> String {
     }
 }
 
+/// Current theme version written into new `.vnstyle.json` metadata.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn current_theme_version() -> u32 {
+    vn_core::theme::THEME_VERSION
+}
+
 /// The six bundled CC0 style presets as a JSON array.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn bundled_style_presets() -> String {

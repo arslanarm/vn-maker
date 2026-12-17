@@ -10,6 +10,7 @@ import {
   PREVIEW_SCREENS,
   debouncePreview,
   previewQuery,
+  showsCreditsTab,
   type PreviewGameState,
   type PreviewScreenId,
 } from "./preview-intent";
@@ -42,6 +43,7 @@ export function ScreenPreview({
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
   const visualEditMode = useEditor((state) => state.visualEditMode);
+  const creditsTab = useEditor((state) => showsCreditsTab(screen, state.visualSelectedId));
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<"1280x720" | "1920x1080">("1280x720");
   const [url, setUrl] = useState("");
@@ -74,7 +76,7 @@ export function ScreenPreview({
           const sep = info.url.includes("?") ? "&" : "?";
           setReady(false);
           setMock(Boolean(info.mock));
-          setUrl(`${info.url}${sep}${previewQuery(screen, gameState)}&still=1&audio=0&visual_edit=1`);
+          setUrl(`${info.url}${sep}${previewQuery(screen, gameState, creditsTab)}&still=1&audio=0&visual_edit=1`);
           setError(null);
         } catch (err) {
           if (!cancelled) setError(err);
@@ -86,7 +88,7 @@ export function ScreenPreview({
       cancelled = true;
       debouncer.cancel();
     };
-  }, [api, gameState, projectJson, screen, screensJson, snapshot, startScene, themeJson]);
+  }, [api, creditsTab, gameState, projectJson, screen, screensJson, snapshot, startScene, themeJson]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

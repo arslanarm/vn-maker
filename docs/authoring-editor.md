@@ -1,0 +1,200 @@
+# Author guide: getting around the editor
+
+This guide shows where things are in the editor window and how to move between
+them. Button names are given as the editor shows them in English, with the
+Russian name in brackets. Switch the language at the top of the window at any
+time; it changes the editor only, never your story.
+
+## The window
+
+| Part | What it is for |
+| --- | --- |
+| **Top bar** | The story's name, the list of scenes, **Help** (Справка), the language, **Undo** (Отменить), **Redo** (Повторить), **Save** (Сохранить), **Play from here** (Играть отсюда), **Problems** (Проблемы) and **Export** (Экспорт). |
+| **Rail** (left edge) | Five places to work: **Scenes** (Сцены), **Map** (Карта), **Screens** (Экраны), **Library** (Библиотека) and **Project** (Проект). |
+| **Stage** (centre) | The picture of your game, drawn by the same player that runs the exported game. |
+| **Strip** (under the stage) | The moments of the scene in **Scenes**, or the list of game screens in **Screens**. |
+| **Panel** (right side) | The settings of whatever is selected. |
+| **Bottom line** | How many problems were found, and whether your work is saved. |
+
+**Map** and **Library** use the whole width, so the stage and the strip are
+hidden there. **Problems** and **Export** open as a window over the stage; close
+it with **✕** to return to where you were.
+
+### Saving, undoing and trying the game
+
+- A dot after the story's name means there are unsaved changes. The editor does
+  not overwrite your project by itself: press **Save**. If the editor closes
+  before you save, it offers to restore your unsaved changes next time.
+- **Undo** is Ctrl/Cmd+Z. **Redo** is Ctrl/Cmd+Shift+Z or Ctrl+Y. Both work
+  across the whole story: scenes, map, screens and styles.
+- **Play from here** starts the game from the scene that is open. It plays what
+  you see now, including changes you have not saved yet.
+- **Problems** lists what needs fixing. Click a line to go to the setting it
+  talks about. The export will not run while there are errors.
+
+## Scenes: moments and the strip
+
+Choose a scene in the panel or in the list at the top. **+ Scene** (+ Сцена)
+adds one; **Show on map** (Показать на карте) finds it on the map.
+
+A scene is a list of steps: a background, some music, a character who enters, a
+line, another line. The player sees them in groups. Everything up to the next
+place where the game waits for the player is one **moment**. The game waits at a
+line, a choice or a set of hotspots. So "new background, music, Anna enters,
+Anna speaks" is one moment.
+
+The strip shows one card per moment:
+
+- the number and the picture behind it;
+- what is said, and who says it;
+- small marks for what changes in that moment: a new background, a character who
+  enters (**+** and the name) or leaves (**−** and the name), music, a sound, a
+  choice and so on;
+- a line under the cards shows how long each piece of music plays;
+- the last row, **Then the story goes to** (Дальше история идёт сюда), has a
+  button for each scene that can follow. Click one to open that scene. If nothing
+  follows, it says **End of the story** (Конец истории).
+
+Click a card to see that moment on the stage.
+
+### Adding to a scene
+
+Point at a card and press the round **+** on its right side, or press
+**New moment** (Новый момент) at the end of the strip. A menu opens with three
+groups:
+
+| Group | What you can add |
+| --- | --- |
+| **The player clicks through** (Игрок читает и нажимает) | **Line** (Реплика), **Choice** (Выбор), **Hotspots** (Активные зоны), **Caption** (Субтитр) |
+| **On the picture** (На картинке) | **Background** (Фон), **Character enters** (Персонаж входит), **Character leaves** (Персонаж уходит), **Picture on top** (Картинка поверх) |
+| **Feeling and logic** (Чувства и логика) | **Music** (Музыка), **Sound effect** (Звуковой эффект), **Camera** (Камера), **Blur, dim, tint** (Размытие, затемнение, оттенок), **Shake** (Тряска), **Remember something** (Запомнить значение), **Jump to scene** (Переход к сцене) |
+
+The new step goes right after the moment you chose and is selected at once, so
+you can fill it in in the panel.
+
+### Seeing every step
+
+**Show every step** (Показать все шаги) turns the strip into one card per step.
+**Show moments** (Показать моменты) turns it back. This changes only the view;
+your scene stays the same.
+
+The panel always has the full list under **Steps** (Шаги). Drag a step by its
+handle to move it, or use **⧉** to duplicate it and **×** to delete it. Below the
+list are the settings of the selected step, and under **After the last step**
+(После последнего шага) you choose how the scene ends.
+
+### The step preview
+
+The row above the cards belongs to the stage. **Aspect** (Соотношение) shows the
+moment in another window shape: **Project ratio** (Формат проекта), **16:9**,
+**4:3** or **21:9**. If the step has a transition or an animation, a ▶ button
+plays it.
+
+Coming soon: typing the words and moving characters right on the stage. Today
+both are set in the panel.
+
+## Map: how scenes connect
+
+The map shows every scene as a card and every way from one scene to another as
+an arrow. It reads from left to right. Amber dashed arrows lead back to an
+earlier scene.
+
+| To do this | Do this |
+| --- | --- |
+| See what is in a scene | Click its card. A card opens on the right with the list of **Moments** (Моменты). |
+| Open a scene | Double-click it, or press **Open on the stage** (Открыть на сцене). |
+| Start the game there | Press **Play** (Играть) on the opened card. |
+| Add a scene | **New scene** (Новая сцена). |
+| Tidy up | **Arrange** (Упорядочить) places all the cards again. |
+| Find a scene | Type in **Find a scene** (Найти сцену). Other scenes fade; Enter selects the first one found. |
+| See everything | **Show all** (Показать всё). **+** and **−** zoom in and out. |
+| Move a card | Drag it to an empty place. |
+
+### Connecting two scenes
+
+Drag the card of the first scene onto the card of the scene that should follow
+it, and let go. While you drag, a label shows which scenes will be connected. The
+card always returns to its own place; only the connection is new. What happens
+next depends on how the first scene ends now:
+
+- **It was an ending.** The story now goes on to the second scene.
+- **It ends with a choice.** The choice gets one more answer, named after the
+  second scene. Open the scene to change the words.
+- **It already goes to some other scene.** The editor asks what you want: **Go
+  here instead…** (Перейти сюда вместо…) changes where the story goes, and **Let
+  the player choose** (Дать игроку выбор) turns the ending into a choice between
+  the two scenes.
+
+Two connections are refused, and nothing in your story changes:
+
+- **Already connected** (Уже соединено): the first scene already leads there.
+- **“…” branches by conditions — change its exit in the scene editor.** The way
+  out of that scene depends on what the player did earlier, so the editor can't
+  guess the condition for a new way. Open the scene and change it under **After
+  the last step** (После последнего шага).
+
+**Undo** takes back a connection or a move in one step.
+
+## Library: characters, pictures and sounds
+
+The library has five tabs: **Characters** (Персонажи), **Backgrounds** (Фоны),
+**Pictures** (Картинки), **Music & sounds** (Музыка и звуки) and **Fonts**
+(Шрифты). A picture that is used as a scene background is listed under
+**Backgrounds**, other pictures under **Pictures**.
+
+**Search** (Поиск) looks in the open tab. If nothing is found there but another
+tab has a match, a button takes you to that tab.
+
+### Adding files
+
+Press **Import** (Импорт) and choose:
+
+- **Import files…** (Импортировать файлы…) for pictures, sounds and fonts. A
+  font also needs its licence file.
+- **New character** (Новый персонаж).
+- **Import animation…** (Импортировать анимацию…), see
+  [animated images](authoring-animated-assets.md).
+
+You can also drop files anywhere in the window. Pictures can be PNG, JPEG or
+WebP; sounds OGG, MP3 or WAV; fonts TTF or OTF.
+
+### A character
+
+Click a character to change the **Display name** (Отображаемое имя), the **Name
+colour** (Цвет имени), the **Expressions** (Эмоции) and the **Talk animation**
+(Анимация речи). **Clear colour** (Убрать цвет) goes back to the colour of the
+theme. **Where it appears** (Где появляется) lists the scenes with this
+character.
+
+The violet line **This character is the same in every scene** (Этот персонаж
+одинаков во всех сценах) is a reminder that a change here shows everywhere.
+
+An expression that the story uses can't be removed. The editor shows the places;
+change them first.
+
+### A file
+
+Click a file to see where it is used, to listen to a sound with **Play**
+(Прослушать), and to rename or delete it.
+
+- **Rename** (Переименовать) changes the file and every place that uses it:
+  scenes, characters, styles and screens. Nothing breaks. The file gets its new
+  name at once, so **Undo** can't take it back, but you can rename it again.
+  Your other unsaved changes stay unsaved.
+- **Delete** (Удалить) first shows the places that still use the file. **Keep**
+  (Оставить) leaves it alone. **Delete anyway** (Всё равно удалить) leaves those
+  places without a file, and they will show up in **Problems**.
+
+## Screens: how the game looks
+
+**Screens** is where you change the title screen, menus, dialogue box and
+everything else the player sees around the story. It has its own guide:
+[Screens, Extras, Jukebox and achievements](authoring-screens.md#changing-how-screens-look).
+
+## Project
+
+**Project** (Проект) holds the story's title, the scene it starts with, the save
+ID and the variables: the things your story remembers.
+
+Don't change **Save ID** (ID сохранения) after you have given the game to
+players. The game would no longer find their saves.

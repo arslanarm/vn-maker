@@ -1,20 +1,22 @@
 # Author guide: animated images and talking animations
 
-All of this is set up with editor forms (Assets → Import animation, Characters
-→ talk animation, Insert show → bind to character). You never write code; the
+All of this is set up with editor forms (**Library → Import → Import
+animation…**, the **Talk animation** of a character in **Library → Characters**,
+and **Bind to character** in a **Show insert** step). You never write code; the
 notes below explain what the editor stores and how the player behaves.
 
 ## Animated images
 
 An animated image is a normal image asset plus a small sidecar
-`<name>.anim.json` next to it. Create one from **Assets → Import animation**:
+`<name>.anim.json` next to it. Create one from **Library → Import → Import
+animation…** (Библиотека → Импорт → Импортировать анимацию…):
 
 - **Animated file:** an animated GIF, APNG or animated WebP.
 - **Frame sequence:** several PNG/WebP frames of the same size (you can reorder
   them in the dialog). The editor writes the frames and the sidecar.
 - **Name:** the logical asset path (`assets/images/<name>.anim.json`). All image
   pickers (background, expression, insert) list it; the source frames are build
-  inputs and are not shown in pickers (they stay visible in Assets for
+  inputs and are not shown in pickers (they stay visible in the Library for
   licensing/inspection).
 - Video (webm/mp4) is not supported. A raw animated GIF without a sidecar is
   shown as its static first frame; the asset list hints that it can be imported
@@ -71,8 +73,9 @@ Playback details:
 
 ## Talking animations
 
-A character can have a talk animation per expression, defined in Characters →
-**Talk animation for <expression>**. The value must be an animation asset. The
+A character can have a talk animation per expression, defined in
+**Library → Characters** (Библиотека → Персонажи): select the character and choose
+a **Talk animation** (Анимация речи) for the expression. The value must be an animation asset. The
 picker suggests `loop` for new talk animations; the asset's own default stays
 `once`.
 
@@ -96,9 +99,9 @@ picker suggests `loop` for new talk animations; the asset's own default stays
 
 ### Character-linked inserts
 
-An **Insert show** step can be **bound to a character**:
+A **Show insert** step can be **bound to a character**:
 
-- Turn on “bind to character” and pick character + expression instead of an
+- Turn on **Bind to character** (Привязать к персонажу) and pick character + expression instead of an
   image asset. The insert shows that expression's image/animation and plays that
   expression's talk animation when the character speaks; the theme insert frame
   and fill still apply.

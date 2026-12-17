@@ -22,6 +22,7 @@ pub fn display_text(text: &str) -> String {
     vn_core::rich::plain_text(text)
 }
 
+pub mod credits_scroll;
 pub mod headless;
 pub mod ingame;
 pub mod jukebox;

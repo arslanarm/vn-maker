@@ -1,0 +1,34 @@
+{
+  "style_version": 1,
+  "id": "old_captions",
+  "name": "Old captions",
+  "license": "MIT",
+  "theme": {
+    "captions": {
+      "styles": {
+        "default": {
+          "size": 44,
+          "outline": { "color": "#ffffff", "width": 6 },
+          "shadow": { "color": "#ff4040", "offset_x": 5, "offset_y": 5, "blur": 8 },
+          "letter_spacing": 4,
+          "line_spacing": 3,
+          "align": "left"
+        }
+      }
+    },
+    "hotspots": {
+      "outline": { "opacity": 0.2 },
+      "tooltip": { "max_width": 500, "style": { "font": "name", "line_spacing": 7 } },
+      "progress": { "background": "#112233", "opacity": 0.3, "style": { "font": "name" } }
+    },
+    "extras": {
+      "credits": {
+        "heading_style": { "line_spacing": 9 },
+        "body_style": { "line_spacing": 8 }
+      },
+      "achievements": {
+        "card": { "thumb": { "frame_image": "assets/images/theme_panel.png", "frame_slice": { "left": 2 } } }
+      }
+    }
+  }
+}
