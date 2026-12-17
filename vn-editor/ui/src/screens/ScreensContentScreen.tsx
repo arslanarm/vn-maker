@@ -43,6 +43,9 @@ import { invalidatePreview, previewFor } from "../assets/preview";
 import { AssetPicker } from "../components/AssetPicker";
 import { ConditionsEditor } from "../components/ConditionsEditor";
 import { issueText } from "../problems/translate";
+import { presentIssue } from "../problems/present";
+import { getLocale } from "../i18n";
+import { DetailsFold } from "../components/DetailsFold";
 import { t, tp } from "../i18n";
 import { useEditor } from "../store";
 
@@ -83,13 +86,15 @@ function FieldIssues({ issues, field }: { issues: Issue[]; field: string }) {
   return (
     <div className="screens-issues">
       {list.map((issue, index) => (
-        <p
-          key={`${issue.field}-${issue.message}-${index}`}
-          className={issue.severity === "error" ? "error-text screens-issue" : "muted screens-warning screens-issue"}
-          data-screens-issue-field={issue.field}
-        >
-          {issueText(issue)}
-        </p>
+        <div key={`${issue.field}-${issue.message}-${index}`}>
+          <p
+            className={issue.severity === "error" ? "error-text screens-issue" : "muted screens-warning screens-issue"}
+            data-screens-issue-field={issue.field}
+          >
+            {issueText(issue)}
+          </p>
+          <DetailsFold details={presentIssue(issue, getLocale()).details} className="inline-details" />
+        </div>
       ))}
     </div>
   );

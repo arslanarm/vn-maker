@@ -6,6 +6,9 @@ import { t } from "../i18n";
 import { issueText } from "../problems/translate";
 import { useEditor } from "../store";
 import { ErrorNotice } from "./ErrorNotice";
+import { DetailsFold } from "./DetailsFold";
+import { presentIssue } from "../problems/present";
+import { getLocale } from "../i18n";
 import { slugify } from "../project/slug";
 
 interface FileInfo {
@@ -299,7 +302,7 @@ export function AnimationImportDialog({
         <ErrorNotice error={error} />
         {issues.length > 0 && (
           <ul className="rich-problems" role="alert">
-            {issues.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}
+            {issues.map((issue, index) => <li key={index}>{issueText(issue)}<DetailsFold details={presentIssue(issue, getLocale()).details} className="inline-details" /></li>)}
           </ul>
         )}
         <div className="row">
