@@ -4,4 +4,9 @@ import type { VariableKind } from "./VariableKind";
 /**
  * A declared story variable.
  */
-export type Variable = { id: string, kind: VariableKind, default: boolean | number | string, };
+export type Variable = { id: string, 
+/**
+ * Optional artist-facing display name (1-60 chars, trimmed). The id stays
+ * the stable key used by scenes, saves and conditions.
+ */
+name?: string | null, kind: VariableKind, default: boolean | number | string, };

@@ -339,6 +339,29 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
         FixTargetKind::StoryField,
     ),
     IssueCodeSpec::kind(
+        IssueKind::VariableName,
+        "variable_name",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::VariableName,
+        "variable_name.empty",
+        "empty",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::VariableName,
+        "variable_name.too_long",
+        "too_long",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::reason(
+        IssueKind::VariableName,
+        "variable_name.duplicate",
+        "duplicate",
+        FixTargetKind::ProjectField,
+    ),
+    IssueCodeSpec::kind(
         IssueKind::TypeMismatch,
         "type_mismatch",
         FixTargetKind::StoryField,
@@ -1850,7 +1873,7 @@ mod tests {
         assert_eq!(transition.severity, Severity::Error);
     }
 
-    const ALL_ISSUE_KINDS: [IssueKind; 40] = [
+    const ALL_ISSUE_KINDS: [IssueKind; 41] = [
         IssueKind::MissingStartScene,
         IssueKind::InvalidId,
         IssueKind::InvalidGameId,
@@ -1863,6 +1886,7 @@ mod tests {
         IssueKind::UnknownCharacter,
         IssueKind::UnknownExpression,
         IssueKind::UnknownVariable,
+        IssueKind::VariableName,
         IssueKind::TypeMismatch,
         IssueKind::UnrenderableCharacters,
         IssueKind::MissingCredits,

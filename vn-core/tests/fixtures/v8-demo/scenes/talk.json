@@ -1,0 +1,114 @@
+{
+  "id": "talk",
+  "title": "Talking with Anna",
+  "graph_pos": {
+    "x": 320.0,
+    "y": 0.0
+  },
+  "steps": [
+    {
+      "type": "show",
+      "id": "s1",
+      "character": "mira",
+      "expression": "neutral",
+      "position": {
+        "x": 0.23
+      }
+    },
+    {
+      "type": "show",
+      "id": "s2",
+      "character": "anna",
+      "expression": "smile",
+      "position": "left"
+    },
+    {
+      "type": "line",
+      "id": "s3",
+      "speaker": "anna",
+      "text": "You came up here too?"
+    },
+    {
+      "type": "camera",
+      "id": "camera_zoom",
+      "zoom": 1.35,
+      "x": 0.58,
+      "y": 0.42,
+      "duration_ms": 600,
+      "easing": "ease_in_out"
+    },
+    {
+      "type": "camera_shake",
+      "id": "camera_shake",
+      "strength": 0.4,
+      "duration_ms": 350
+    },
+    {
+      "type": "choice",
+      "id": "choice_continue",
+      "options": [
+        {
+          "label": "Ask about school",
+          "effects": [
+            {
+              "type": "set",
+              "variable": "met_anna",
+              "value": true
+            }
+          ],
+          "then": "continue"
+        },
+        {
+          "label": "Leave now",
+          "then": {
+            "goto": "hallway"
+          }
+        }
+      ]
+    },
+    {
+      "type": "jump",
+      "id": "jump_met",
+      "to": "hallway",
+      "when": {
+        "all": [
+          {
+            "variable": "met_anna",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "line",
+      "id": "s4",
+      "speaker": "mira",
+      "text": "Привет, Анна."
+    },
+    {
+      "type": "sound",
+      "id": "s5",
+      "asset": "assets/audio/door_open.ogg"
+    },
+    {
+      "type": "hide",
+      "id": "s6",
+      "character": "anna"
+    },
+    {
+      "type": "hide",
+      "id": "s7",
+      "character": "mira"
+    },
+    {
+      "type": "line",
+      "id": "s8",
+      "text": "They head back inside."
+    }
+  ],
+  "exit": {
+    "type": "goto",
+    "scene": "hallway"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "format_version": 8,
+  "title": "Крыша",
+  "game_id": "krysha_demo",
+  "start_scene": "rooftop",
+  "variables": [
+    {
+      "id": "met_anna",
+      "kind": "bool",
+      "default": false
+    },
+    {
+      "id": "hall_visited",
+      "kind": "bool",
+      "default": false
+    }
+  ]
+}

@@ -27,6 +27,28 @@ pub use vn_core::bundle::{
     MANIFEST_PATH,
 };
 
+/// Map an editor project format to the minimum player format required by its
+/// player-visible content. Explicit (no clamp): a new player-visible format
+/// must be added here, and the guard test fails until it is; editor-only format
+/// bumps map down (v9 variable names → player v8).
+pub fn player_format_version(project_format: u32) -> u32 {
+    match project_format {
+        9 => 8,
+        other => other,
+    }
+}
+
+/// Pure projection of an editor project to the player-facing project stored in
+/// `game.vnb`: strips editor-only fields (`variables[].name`) and writes the
+/// player format version. Future editor-only fields belong here, in one place.
+pub fn player_facing_project(project: &Project) -> Project {
+    let mut player = project.clone();
+    player.meta.format_version = player_format_version(project.meta.format_version);
+    for variable in &mut player.meta.variables {
+        variable.name = None;
+    }
+    player
+}
 /// Pinned full font cached by `scripts/fetch-font.sh` (gitignored).
 pub const FULL_FONT_PATH: &str = "assets-cache/fonts/NotoSansCJKsc-Regular.otf";
 /// SIL OFL 1.1 text for [`FULL_FONT_PATH`].
@@ -101,14 +123,21 @@ pub fn pack_project_with(
     options: PackOptions<'_>,
 ) -> Result<Vec<u8>, BundleError> {
     let renamed = transcode_mp3s(&mut files)?;
-    let mut project = load_project(&files)?;
+    let project = load_project(&files)?;
+    let player_project = player_facing_project(&project);
+    let player_project_changed = player_project != project;
+    let mut project = player_project;
 
-    if !renamed.is_empty() {
-        rewrite_audio_paths(&mut project, &renamed);
+    if player_project_changed || !renamed.is_empty() {
+        if !renamed.is_empty() {
+            rewrite_audio_paths(&mut project, &renamed);
+        }
         for (path, text) in project.to_files().map_err(BundleError::from)? {
             files.insert(path, text.into_bytes());
         }
-        rewrite_screens_audio_paths(&mut files, &renamed)?;
+        if !renamed.is_empty() {
+            rewrite_screens_audio_paths(&mut files, &renamed)?;
+        }
     }
 
     let theme = match files.get(vn_core::theme::THEME_FILE) {

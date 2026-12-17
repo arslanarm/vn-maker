@@ -83,6 +83,27 @@ describe("scene model", () => {
     expect(stepSummary(first)).toBe("empty line");
   });
 
+  it("uses variable display names in set-step summaries with id fallback", () => {
+    const named = {
+      ...project,
+      meta: {
+        ...project.meta,
+        variables: project.meta.variables.map((variable) =>
+          variable.id === "flag" ? { ...variable, name: "Познакомились с Анной" } : variable,
+        ),
+      },
+    };
+    const set = createStep("set", named, scene);
+    if (set.type === "set") {
+      set.variable = "flag";
+      set.value = true;
+      expect(stepSummary(set, named.meta.variables)).toBe("Познакомились с Анной = Yes");
+      set.variable = "score";
+      set.value = 3;
+      expect(stepSummary(set, named.meta.variables)).toBe("score = 3");
+    }
+  });
+
   it("duplicates and reorders steps without losing content", () => {
     const line = createStep("line", project, scene);
     if (line.type === "line") line.text = "hello";

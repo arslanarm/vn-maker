@@ -51,6 +51,33 @@ describe("buildGraph", () => {
     ]);
   });
 
+  it("uses variable display names in graph condition labels", () => {
+    const namedProject = {
+      ...project,
+      meta: {
+        ...project.meta,
+        variables: [{ id: "trust", name: "Доверие", kind: "int", default: 0 }],
+      },
+      scenes: {
+        ...project.scenes,
+        a: {
+          ...project.scenes.a,
+          steps: [
+            {
+              type: "jump",
+              id: "j",
+              to: "b",
+              when: { all: [{ variable: "trust", op: "ge", value: 2 }] },
+            },
+          ],
+        },
+      },
+    } as unknown as Project;
+    const edge = buildGraph(namedProject, []).edges.find((item) => item.id === "a:jump:j");
+    expect(edge?.label).toBe("Доверие ≥ 2");
+    expect(edge?.label).not.toContain("trust");
+  });
+
   it("marks conditional choice/branch edges", () => {
     const conditionalProject = {
       meta: { ...project.meta, start_scene: "a" },

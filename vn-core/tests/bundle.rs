@@ -76,7 +76,7 @@ fn pack_demo_round_trips_project_and_assets() {
 
     assert_eq!(bundle.project(), &project);
     assert_eq!(bundle.manifest().bundle_version, BUNDLE_VERSION);
-    assert_eq!(bundle.manifest().format_version, 8);
+    assert_eq!(bundle.manifest().format_version, 9);
     assert_eq!(bundle.manifest().project_title, "Крыша");
     assert_eq!(bundle.manifest().game_id.as_deref(), Some("krysha_demo"));
     assert_eq!(bundle.manifest().entries.len(), files.len());
@@ -542,4 +542,30 @@ fn theme_validation_errors_refuse_packing() {
             .any(|issue| issue.kind == vn_core::IssueKind::ThemeValue)),
         other => panic!("expected Invalid, got {other:?}"),
     }
+}
+
+#[test]
+fn old_project_manifest_uses_the_raw_project_version_inside_the_bundle() {
+    let mut files = BTreeMap::new();
+    files.insert(
+        "project.json".into(),
+        br#"{"format_version":7,"title":"Old","start_scene":"s","variables":[]}"#.to_vec(),
+    );
+    files.insert(
+        "scenes/s.json".into(),
+        br#"{"id":"s","title":"S","graph_pos":{"x":0.0,"y":0.0},"steps":[],"exit":{"type":"end"}}"#
+            .to_vec(),
+    );
+    let bytes = pack(&files).unwrap();
+    let bundle = Bundle::open(&bytes).unwrap();
+    assert_eq!(bundle.manifest().format_version, 7);
+    // The in-memory project is migrated for this reader, but the manifest and
+    // the project.json actually inside the bundle keep the raw v7 format.
+    assert_eq!(
+        bundle.project().meta.format_version,
+        vn_core::FORMAT_VERSION
+    );
+    let raw: serde_json::Value =
+        serde_json::from_slice(&bundle.read("project.json").unwrap().unwrap()).unwrap();
+    assert_eq!(raw["format_version"], 7);
 }

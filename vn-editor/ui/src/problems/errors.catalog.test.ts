@@ -315,6 +315,29 @@ describe("plain error catalog coverage", () => {
     expect(presentIssue(future, "ru").message).toBe("Недопустимое значение темы. Проверьте выделенную настройку.");
   });
 
+  it("uses readable variable names in messages with the id as fallback", () => {
+    const issues = fixtureIssues as unknown as Issue[];
+    const trusted = issues.find(
+      (issue) =>
+        issue.kind === "type_mismatch" &&
+        issue.params?.variable === "named_bad",
+    );
+    expect(trusted).toBeDefined();
+    for (const locale of ["en", "ru"] as const) {
+      const message = presentIssue(trusted!, locale).message;
+      expect(message).toContain("Trusted");
+      expect(message).not.toContain("named_bad");
+    }
+    const codeOf = (issue: Issue) => (issue.reason ? `${issue.kind}.${issue.reason}` : issue.kind);
+    const empty = issues.find((issue) => codeOf(issue) === "variable_name.empty");
+    expect(empty).toBeDefined();
+    expect(presentIssue(empty!, "en").message).toContain("named_empty");
+    const duplicate = issues.find((issue) => codeOf(issue) === "variable_name.duplicate");
+    expect(duplicate).toBeDefined();
+    expect(presentIssue(duplicate!, "en").message).toContain("Trust");
+    expect(presentIssue(duplicate!, "ru").message).toContain("Trust");
+  });
+
   it("names the character in character placement messages", () => {
     const placement = (fixtureIssues as unknown as Issue[]).find(
       (issue) => issue.kind === "character_placement",
