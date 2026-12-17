@@ -13,6 +13,8 @@ import {
   ownsPath,
   parseVisualResult,
   resolveHit,
+  selectionExistsInRegistry,
+  selectionValidForScreen,
 } from "./protocol";
 import type { VisualElementHit, VisualElementInfo, VisualLayout } from "./types";
 
@@ -285,5 +287,36 @@ describe("visual sprite visible_rect parsing", () => {
         ],
       }),
     ).toBeNull();
+  });
+});
+
+describe("selection validity after screen changes and undo", () => {
+  const elements = [
+    info("title.title", "title", ["title.title_text"]),
+    info("menus.buttons", "menus", ["menus.button"]),
+    info("extras.achievement.one", "extras", ["extras.achievements"], ["achievements[0]"]),
+  ];
+
+  it("keeps only elements that exist and belong to the previewed screen", () => {
+    expect(selectionValidForScreen("title.title", elements, "title")).toBe(true);
+    expect(selectionValidForScreen("title.title", elements, "game")).toBe(false);
+    expect(selectionValidForScreen("title.title", elements, "splash")).toBe(false);
+    expect(selectionValidForScreen("menus.buttons", elements, "extras")).toBe(true);
+    expect(selectionValidForScreen("menus.buttons", elements, "settings")).toBe(true);
+    expect(selectionValidForScreen("menus.buttons", elements, "title")).toBe(false);
+    expect(selectionValidForScreen("extras.achievement.one", elements, "extras")).toBe(true);
+    expect(selectionValidForScreen("extras.achievement.one", elements, "title")).toBe(false);
+  });
+
+  it("rejects a selected id that undo/redo removed from the registry", () => {
+    expect(selectionValidForScreen("game.quick.button.back", elements, "game")).toBe(false);
+    expect(selectionValidForScreen(null, elements, "game")).toBe(false);
+    expect(selectionExistsInRegistry("title.title", elements)).toBe(true);
+    expect(selectionExistsInRegistry("game.quick.button.back", elements)).toBe(false);
+    expect(selectionExistsInRegistry(null, elements)).toBe(false);
+    const absentBack = info("game.quick.button.back", "game", ["quick_bar.button"]);
+    const presentBack = info("game.quick.button.back", "game", ["quick_bar.button", "quick_bar.buttons[0]"]);
+    expect(selectionExistsInRegistry("game.quick.button.back", [absentBack])).toBe(false);
+    expect(selectionExistsInRegistry("game.quick.button.back", [presentBack])).toBe(true);
   });
 });

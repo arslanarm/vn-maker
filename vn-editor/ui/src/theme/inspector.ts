@@ -38,6 +38,7 @@ function normalizeOwner(owner: string): string {
   if (/^menus\.button\./.test(owner)) return "menus.buttons";
   if (/^game\.quick\.button\./.test(owner)) return "game.quick.inline";
   if (/^game\.choice\./.test(owner)) return "game.choices";
+  if (/^splash\.text\./.test(owner)) return "splash.text";
   if (/^help\.section\./.test(owner)) return "help.rows";
   if (/^extras\.jukebox\.track\./.test(owner)) return "extras.jukebox";
   if (/^extras\.achievement\./.test(owner)) return "extras.achievements";
@@ -112,10 +113,20 @@ export function allSettingsForOwner(owner: string): Setting[] {
   return SETTINGS.filter((setting) => ownerPatternMatches(setting.owner, matchOwner));
 }
 
+function normalizeArrayPath(path: string): string {
+  return path.replace(/\[\d*\]/g, "[]");
+}
+
 /** Row key in the element inspector that matches a requested concrete field, or null when the inspector has no row for it. */
-export function inspectorFocusKey(owner: string, focusPath: string | null, document: unknown): string | null {
+export function inspectorFocusKey(
+  owner: string,
+  focusPath: string | null,
+  document: unknown,
+  file: "theme" | "screens" = "theme",
+): string | null {
   if (!focusPath) return null;
-  const target = settingFor(focusPath);
+  const target = settingFor(focusPath, file);
+  const focusNorm = normalizeArrayPath(focusPath);
   for (const row of inspectorRows(owner)) {
     if (
       target &&
@@ -128,8 +139,20 @@ export function inspectorFocusKey(owner: string, focusPath: string | null, docum
     if (
       !target &&
       row.settings.some((setting) => {
+        if (setting.file !== file) return false;
         const actual = materializePath(setting.path, document, owner);
-        return actual === focusPath || actual.startsWith(`${focusPath}.`) || focusPath.startsWith(`${actual}.`) || focusPath.startsWith(`${actual}[`);
+        const actualNorm = normalizeArrayPath(actual);
+        return (
+          actual === focusPath ||
+          actual.startsWith(`${focusPath}.`) ||
+          focusPath.startsWith(`${actual}.`) ||
+          focusPath.startsWith(`${actual}[`) ||
+          actualNorm === focusNorm ||
+          actualNorm.startsWith(`${focusNorm}.`) ||
+          actualNorm.startsWith(`${focusNorm}[`) ||
+          focusNorm.startsWith(`${actualNorm}.`) ||
+          focusNorm.startsWith(`${actualNorm}[`)
+        );
       })
     ) {
       return row.key;
@@ -176,6 +199,28 @@ export function materializePath(pattern: string, document: unknown, owner?: stri
     if (caption) path = path.replace(/\*/g, caption[1]);
     const decoration = owner.match(/^title\.decoration\.(\d+)$/);
     if (decoration) path = path.replace(/\[\]/g, `[${decoration[1]}]`);
+    const keyed = owner.match(
+      /^(splash\.text|help\.section|extras\.credits|extras\.achievement|extras\.jukebox\.track)\.(.+)$/,
+    );
+    if (keyed) {
+      const root =
+        keyed[1] === "splash.text"
+          ? "splash"
+          : keyed[1] === "help.section"
+            ? "help"
+            : keyed[1] === "extras.credits"
+              ? "credits"
+              : keyed[1] === "extras.achievement"
+                ? "achievements"
+                : "jukebox.tracks";
+      const collection = getValueAtPath(document, root);
+      if (Array.isArray(collection) && path.includes("[]")) {
+        const index = collection.findIndex(
+          (item) => item && typeof item === "object" && (item as { id?: unknown }).id === keyed[2],
+        );
+        if (index >= 0) path = path.replace("[]", `[${index}]`);
+      }
+    }
   }
   path = path.replace(/\[\]/g, "[0]");
   while (path.includes("*")) {

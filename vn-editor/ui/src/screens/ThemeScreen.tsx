@@ -27,9 +27,10 @@ import { compositeFor, paddingLocked, sliderRange, type Composite } from "../the
 import { THEME_GROUPS, groupForPath, groupedFields, type ThemeGroupId } from "../theme/groups";
 import { themeTargetPath } from "../theme/issueFields";
 import { settingFor, shownValue, storedValue } from "../theme/settingsCatalog";
-import { elementForThemePath, screenFamiliesForPreview } from "../visual/protocol";
+import { elementForScreensPath, elementForThemePath, screenFamiliesForPreview, selectionExistsInRegistry, selectionValidForScreen } from "../visual/protocol";
 import { loadVisualElements } from "../visual/registry";
 import type { VisualElementInfo } from "../visual/types";
+import { emptyScreens } from "../project/screens";
 
 function isImagePath(path: string): boolean {
   return isImageThemePath(path);
@@ -98,6 +99,12 @@ export function ThemeScreen() {
   const [theme, setTheme] = useState<Theme>(() => themeForEditing(snapshot?.theme ?? null));
   const themeRef = useRef<Theme>(theme);
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
+  const [visualRegistry, setVisualRegistry] = useState<{
+    revision: number;
+    theme: Theme | null;
+    screens: ReturnType<typeof emptyScreens> | null;
+    elements: VisualElementInfo[];
+  } | null>(null);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles" | "fields">("design");
@@ -130,14 +137,93 @@ export function ThemeScreen() {
   }, []);
   const [gameState, setGameState] = useThemeGameState<PreviewGameState>();
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
+  const clearRequestedScreensField = useEditor((state) => state.clearRequestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(THEME_GROUPS.map((group) => [group.id, group.id !== "texts"])),
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (requestedScreensField != null) setWorkspaceMode("content");
-  }, [requestedScreensField]);
+    if (requestedScreensField == null) return;
+    const field = requestedScreensField;
+    const fromAdvanced = workspaceMode === "fields" || workspaceMode === "content";
+    let cancelled = false;
+    void loadVisualElements(snapshot?.theme ?? null, screens)
+      .then((elements) => {
+        if (cancelled) return;
+        const element = elementForScreensPath(elements, field, previewScreen);
+        if (element) {
+          const row = inspectorFocusKey(
+            element.id,
+            field,
+            screens ?? emptyScreens(),
+            "screens",
+          );
+          if (!row && fromAdvanced) {
+            // No inspector row: the old Content form is the only place that
+            // can focus this field, and only when it was opened from the
+            // advanced editors rather than from Design.
+            setStylePreviewTheme(null);
+            setWorkspaceMode("content");
+            return;
+          }
+          setStylePreviewTheme(null);
+          setWorkspaceMode("design");
+          setVisualSelectedId(element.id);
+          setPreviewScreen(previewScreenForElement(element, previewScreen));
+          if (row) {
+            allForSelectedRef.current = null;
+            setShowAllSettings(false);
+            setAllFocusPath(null);
+            setHighlightPath({ path: field });
+          } else {
+            setHighlightPath(null);
+            setShowAllSettings(false);
+            setAllFocusPath(null);
+            allForSelectedRef.current = null;
+          }
+        } else if (fromAdvanced) {
+          setStylePreviewTheme(null);
+          setWorkspaceMode("content");
+          return;
+        } else {
+          setStylePreviewTheme(null);
+          setWorkspaceMode("design");
+          setVisualSelectedId(null);
+          setHighlightPath(null);
+          allForSelectedRef.current = null;
+          setAllFocusPath(field);
+          setShowAllSettings(true);
+        }
+        clearRequestedScreensField();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        if (fromAdvanced) {
+          setWorkspaceMode("content");
+          return;
+        }
+        setStylePreviewTheme(null);
+        setWorkspaceMode("design");
+        setHighlightPath(null);
+        allForSelectedRef.current = null;
+        setAllFocusPath(field);
+        setShowAllSettings(true);
+        clearRequestedScreensField();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    requestedScreensField,
+    snapshot?.theme,
+    screens,
+    previewScreen,
+    workspaceMode,
+    clearRequestedScreensField,
+    setPreviewScreen,
+    setVisualSelectedId,
+  ]);
 
   useEffect(() => {
     if (!requestedThemeWorkspace && !requestedPreviewScreen) return;
@@ -200,6 +286,63 @@ export function ThemeScreen() {
       cancelled = true;
     };
   }, [requestedThemeField, snapshot?.theme, screens, previewScreen, clearRequestedThemeField]);
+
+  useEffect(() => {
+    const themeNow = snapshot?.theme ?? null;
+    const screensNow = screens ?? null;
+    let cancelled = false;
+    void loadVisualElements(themeNow, screensNow)
+      .then((elements) => {
+        if (cancelled) return;
+        setVisualRegistry({ revision: historyRevision, theme: themeNow, screens: screensNow, elements });
+      })
+      .catch(() => {
+        if (!cancelled) setVisualRegistry(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [snapshot?.theme, screens, historyRevision]);
+
+  const registryReady = Boolean(
+    visualRegistry &&
+      visualRegistry.revision === historyRevision &&
+      visualRegistry.theme === (snapshot?.theme ?? null) &&
+      visualRegistry.screens === (screens ?? null),
+  );
+  const lastPreviewScreen = useRef(previewScreen);
+  useEffect(() => {
+    if (!registryReady || !visualRegistry) return;
+    const changed = lastPreviewScreen.current !== previewScreen;
+    lastPreviewScreen.current = previewScreen;
+    if (!changed || !visualSelectedId) return;
+    if (!selectionValidForScreen(visualSelectedId, visualRegistry.elements, previewScreen)) {
+      setVisualSelectedId(null);
+      setHighlightPath(null);
+    }
+  }, [
+    previewScreen,
+    visualSelectedId,
+    registryReady,
+    visualRegistry,
+    setVisualSelectedId,
+  ]);
+  const lastHistoryRevision = useRef(historyRevision);
+  useEffect(() => {
+    if (!registryReady || !visualRegistry) return;
+    if (lastHistoryRevision.current === historyRevision) return;
+    lastHistoryRevision.current = historyRevision;
+    if (visualSelectedId && !selectionExistsInRegistry(visualSelectedId, visualRegistry.elements)) {
+      setVisualSelectedId(null);
+      setHighlightPath(null);
+    }
+  }, [
+    historyRevision,
+    visualSelectedId,
+    registryReady,
+    visualRegistry,
+    setVisualSelectedId,
+  ]);
 
   useEffect(() => {
     if (!highlightPath) return;

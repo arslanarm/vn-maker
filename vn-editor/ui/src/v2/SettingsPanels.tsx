@@ -744,7 +744,17 @@ export function InspectorPanel({
   const focus = (path: string | null, kind: "theme" | "screens") => {
     window.dispatchEvent(new CustomEvent("vn-visual-focus-path", { detail: path ? { kind, path } : null }));
   };
-  const focusKey = useMemo(() => inspectorFocusKey(owner, focusPath ?? null, theme), [focusPath, theme, owner]);
+  const screensOwner = rows.some((row) => row.settings[0]?.file === "screens");
+  const focusKey = useMemo(
+    () =>
+      inspectorFocusKey(
+        owner,
+        focusPath ?? null,
+        screensOwner ? currentScreens : theme,
+        screensOwner ? "screens" : "theme",
+      ),
+    [focusPath, theme, owner, screensOwner, currentScreens],
+  );
   useEffect(() => {
     if (!focusKey) return;
     const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-inspector [data-setting-path]")).find(

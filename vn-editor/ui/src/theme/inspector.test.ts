@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { initSync, settings_field_schema } from "../wasm/vn_core_wasm.js";
 import { themeForEditing } from "./defaults";
+import { emptyScreens } from "../project/screens";
 import { SETTINGS, settingFor } from "./settingsCatalog";
 import {
   allSettingsForFocus,
@@ -145,5 +146,24 @@ describe("theme setting focus routing", () => {
     expect(inspectorFocusKey("title.buttons", "title.button.text.color", theme)).toBe("title.button.text.color");
     expect(inspectorFocusKey("title.buttons", "title.button.hover.image", theme)).toBeNull();
     expect(inspectorFocusKey("title.decoration.0", "title.decorations[0]", theme)).not.toBeNull();
+  });
+});
+
+describe("screens inspector focus routing", () => {
+  it("maps content element owners to their inspector rows and highlights concrete fields", () => {
+    const screens = emptyScreens();
+    screens.splash = [{ id: "intro", text: "Hello", click_to_continue: false, duration_ms: 0 }];
+    screens.help = [{ id: "keys", title: "Keys", rows: [{ keys: "Space", action: "Next" }] }];
+    screens.credits = [{ id: "main", title: "Credits", sections: [{ heading: "Story", body: "By us" }] }];
+    screens.jukebox = { tracks: [{ id: "theme", title: "Theme", asset: "assets/audio/theme.ogg", loop: true, requires_achievement: null }] };
+    screens.achievements = [{ id: "first", title: "First", description: "Done", hidden: false, icon: null, condition: { all: [] } }];
+
+    expect(inspectorFocusKey("splash.text.intro", "splash[0]", screens, "screens")).toBe("splash[].text");
+    expect(inspectorFocusKey("help.section.keys", "help[0].rows[0]", screens, "screens")).toBe("help[].rows[].keys");
+    expect(inspectorFocusKey("help.section.keys", "help[0]", screens, "screens")).toBe("help[].rows[].keys");
+    expect(inspectorFocusKey("extras.credits.main", "credits[0]", screens, "screens")).toBe("credits[].title");
+    expect(inspectorFocusKey("extras.credits.main", "credits[0].sections[0]", screens, "screens")).toBe("credits[].sections[].heading");
+    expect(inspectorFocusKey("extras.jukebox.track.theme", "jukebox.tracks[0]", screens, "screens")).toBe("jukebox.tracks[].title");
+    expect(inspectorFocusKey("extras.achievement.first", "achievements[0].condition", screens, "screens")).toBeNull();
   });
 });
