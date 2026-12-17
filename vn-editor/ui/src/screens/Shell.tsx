@@ -123,6 +123,10 @@ export function Shell() {
 
 
   useEffect(() => {
+    setExitSelected(false);
+  }, [sceneId]);
+
+  useEffect(() => {
     if (!notice || !noticeAutoDismiss) return;
     const value = notice;
     const timer = window.setTimeout(() => {

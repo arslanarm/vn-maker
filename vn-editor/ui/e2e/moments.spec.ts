@@ -117,6 +117,14 @@ test("many moments stay in one scrollable row, Page Down scrolls the active card
     return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.top >= strip.top && r.bottom <= strip.bottom;
   });
   expect(nextVisible).toBe(true);
+  const musicVisible = await page.evaluate(() => {
+    const strip = document.querySelector(".v2-strip")!.getBoundingClientRect();
+    const label = document.querySelector(".v2-music-label");
+    if (!label) return false;
+    const r = label.getBoundingClientRect();
+    return r.left >= strip.left - 1 && r.right <= strip.right + 1 && r.width > 20;
+  });
+  expect(musicVisible).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
   await page.keyboard.press("PageUp");
@@ -236,4 +244,55 @@ test("add menu keyboard, outside close, caption insertion, and focus return", as
   expect(caption).toEqual({ type: "line", presentation: "caption" });
   await page.getByTestId("history-undo").click();
   await expect.poll(() => sceneSteps(page)).toBe(before);
+});
+
+test("exit-choice selection resets when switching scenes (next button and top-bar switcher)", async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().mutateProject((project: any) => {
+      const make = (id: string, text: string) => ({
+        ...project.scenes[id],
+        steps: [{ id: "l1", type: "line", text }],
+        exit: { type: "choice", options: [{ text: "A", target: "hallway" }, { text: "B", target: "talk" }] },
+      });
+      return { ...project, scenes: { ...project.scenes, rooftop: make("rooftop", "Roof line"), hallway: make("hallway", "Hall line") } };
+    });
+  });
+  await page.getByTestId("moment-1").click();
+  await expect(page.getByTestId("moment-1")).toHaveClass(/active/);
+  await page.getByTestId("moment-next-hallway").click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__.getState().sceneId)).toBe("hallway");
+  await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+  await expect(page.getByTestId("moment-1")).not.toHaveClass(/active/);
+
+  await page.locator(".v2-scene-switch select").selectOption("rooftop");
+  await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+  await page.locator(".v2-scene-switch select").selectOption("hallway");
+  await expect(page.getByTestId("moment-0")).toHaveClass(/active/);
+});
+
+test("tutorial at 1280x720 keeps every next-destination button inside the strip (en and ru)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const lang of ["en", "ru"] as const) {
+    await page.goto("/");
+    await page.getByTestId("language-switch").selectOption(lang);
+    await page.getByTestId("welcome-start-tutorial").click();
+    await expect(page.getByTestId("strip-moments")).toBeVisible();
+    const measured = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="strip-moments"]')!;
+      const sr = scroller.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll<HTMLElement>('[data-testid^="moment-next-"]')].map((button) => {
+        const r = button.getBoundingClientRect();
+        return { left: r.left, right: r.right, srLeft: sr.left, srRight: sr.right, scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth };
+      });
+      return { scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth, buttons };
+    });
+    expect(measured.scrollWidth, `${lang} horizontal overflow`).toBeLessThanOrEqual(measured.clientWidth + 1);
+    expect(measured.buttons.length, `${lang} destinations`).toBeGreaterThan(0);
+    for (const button of measured.buttons) {
+      expect(button.left, `${lang} destination left`).toBeGreaterThanOrEqual(button.srLeft - 1);
+      expect(button.right, `${lang} destination right`).toBeLessThanOrEqual(button.srRight + 1);
+    }
+  }
 });
