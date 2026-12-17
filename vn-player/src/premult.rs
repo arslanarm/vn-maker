@@ -61,15 +61,19 @@ varying lowp vec2 uv;
 uniform sampler2D Texture;
 
 void main() {
-    lowp float a = texture2D(Texture, uv).a * color.a;
-    if (a < 0.10) {
+    lowp float coverage = texture2D(Texture, uv).a;
+    if (coverage < 0.10) {
         discard;
     }
+    lowp float a = coverage * color.a;
     gl_FragColor = vec4(color.rgb * a, a);
 }"#;
 
 #[cfg(target_os = "macos")]
-const METAL_PREAMBLE: &str = r#"
+macro_rules! metal_program {
+    ($fragment:literal) => {
+        concat!(
+            r#"
 #include <metal_stdlib>
 using namespace metal;
 
@@ -101,11 +105,14 @@ vertex RasterizerData vertexShader(Vertex v [[stage_in]], constant Uniforms& uni
     out.uv = v.texcoord;
     return out;
 }
-"#;
+"#,
+            $fragment
+        )
+    };
+}
 
 #[cfg(target_os = "macos")]
-const METAL_PREMULT: &str = concat!(
-    METAL_PREAMBLE,
+const METAL_PREMULT: &str = metal_program!(
     r#"
 fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
 {
@@ -116,8 +123,7 @@ fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> 
 );
 
 #[cfg(target_os = "macos")]
-const METAL_MASK: &str = concat!(
-    METAL_PREAMBLE,
+const METAL_MASK: &str = metal_program!(
     r#"
 fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
 {
@@ -128,15 +134,15 @@ fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> 
 );
 
 #[cfg(target_os = "macos")]
-const METAL_OUTLINE: &str = concat!(
-    METAL_PREAMBLE,
+const METAL_OUTLINE: &str = metal_program!(
     r#"
 fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
 {
-    float a = tex.sample(texSmplr, in.uv).a * in.color.a;
-    if (a < 0.10) {
+    float coverage = tex.sample(texSmplr, in.uv).a;
+    if (coverage < 0.10) {
         discard_fragment();
     }
+    float a = coverage * in.color.a;
     return float4(in.color.rgb * a, a);
 }
 "#
