@@ -21,6 +21,7 @@ import type { PreviewGameState, PreviewScreenId } from "./preview-intent";
 import { StageContext } from "../v2/stage";
 import { setSceneStepIndex, useSceneStepIndex, useThemeScreen } from "../v2/stage";
 import { stepKindKey, stepSummary } from "../scene/model";
+import { sceneStoryOrder } from "../scene/storyOrder";
 import { PREVIEW_SCREENS, type PreviewScreenId as PScreen } from "./preview-intent";
 import { themeForEditing } from "../theme/defaults";
 
@@ -176,7 +177,7 @@ export function Shell() {
     ? t(`preview.validation.${errorPreviewSource}` as Parameters<typeof t>[0])
     : error;
   const project = snapshot.project;
-  const scenes = Object.values(project.scenes).sort((a, b) => a.id.localeCompare(b.id));
+  const scenes = sceneStoryOrder(project).map((id) => project.scenes[id]).filter(Boolean);
   const allIssues = [...snapshot.issues, ...runtimeIssues];
   const problems = allIssues.length;
 

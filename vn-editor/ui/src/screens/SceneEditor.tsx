@@ -38,6 +38,7 @@ import { useTransitionInherited } from "../scene/useTransitionInherited";
 import { useHotspotEdit } from "../scene/hotspot-edit";
 import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
+import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
 import {
   SPRITE_SCALE_MAX,
@@ -107,9 +108,9 @@ export function SceneEditor() {
   const scenes = useMemo(
     () =>
       snapshot
-        ? Object.values(snapshot.project.scenes).sort((a, b) =>
-            a.id.localeCompare(b.id),
-          )
+        ? sceneStoryOrder(snapshot.project)
+            .map((id) => snapshot.project.scenes[id])
+            .filter(Boolean)
         : [],
     [snapshot],
   );
@@ -195,7 +196,6 @@ export function SceneEditor() {
                   onClick={() => selectScene(item.id)}
                 >
                   <span>{item.title}</span>
-                  <span className="muted">{item.id}</span>
                   <span className="scene-meta">
                     {item.id === snapshot.project.meta.start_scene && (
                       <span className="badge">{t("shell.start")}</span>
