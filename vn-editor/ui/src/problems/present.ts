@@ -365,6 +365,13 @@ addError("project.create.exists", "A project with that title already exists in t
 addError("project.create.invalid_title", "Give the project a title, then try creating it again.", "Введите название проекта и попробуйте создать его снова.");
 addError("project.open_first", "Open or create a project first.", "Сначала откройте или создайте проект.");
 addError("preview.start", "The preview couldn’t start because the story’s start scene is missing or can’t be opened. Open Project → Start scene and choose an existing scene.", "Превью не запустилось: стартовая сцена истории не найдена или не открывается. Откройте «Проект» → «Стартовая сцена» и выберите существующую сцену.");
+addError("preview.validation", "The preview couldn’t start: {problems} to fix. Open Problems to review them.", "Превью не запустилось: нужно исправить {problems}. Откройте «Проблемы», чтобы посмотреть их.");
+addError("tutorial.missing_resource", "The tutorial files are missing from this installation. Reinstall VN-Maker or restore the tutorial folder.", "Файлы обучения отсутствуют в этой установке. Переустановите VN-Maker или восстановите папку обучения.");
+addError("tutorial.io", "The tutorial files couldn’t be copied or saved. Check free disk space and folder permissions, then try again.", "Не удалось скопировать или сохранить файлы обучения. Проверьте свободное место и права на папки и попробуйте снова.");
+addError("tutorial.validation", "The tutorial progress or project is invalid. Reset the tutorial and try again.", "Прогресс обучения или проект повреждены. Сбросьте обучение и попробуйте снова.");
+addError("example.missing_resource", "The example project is missing from this installation. Reinstall VN-Maker or restore the example folder.", "Пример проекта отсутствует в этой установке. Переустановите VN-Maker или восстановите папку примера.");
+addError("example.io", "The example project couldn’t be copied. Check free disk space and folder permissions, then try again.", "Не удалось скопировать пример проекта. Проверьте свободное место и права на папки и попробуйте снова.");
+addError("example.validation", "The example project is invalid or incomplete. Reinstall VN-Maker and try again.", "Пример проекта повреждён или неполон. Переустановите VN-Maker и попробуйте снова.");
 addError("preview.template_missing", "The preview player files are missing. Build the player templates or reinstall VN-Maker, then try again.", "Файлы плеера для превью отсутствуют. Соберите шаблоны плеера или переустановите VN-Maker и попробуйте снова.");
 addError("preview.invalid_snapshot", "The preview couldn’t start because the editor couldn’t prepare the project snapshot. Check the project for problems and try again.", "Превью не запустилось: редактор не смог подготовить снимок проекта. Проверьте проект на проблемы и попробуйте снова.");
 addError("preview.invalid_generation", "The preview request was out of date. Try opening the preview again.", "Запрос превью устарел. Попробуйте открыть превью снова.");
@@ -528,7 +535,11 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
       (locale === "ru" ? "файлом нужного типа" : "the right kind of file");
   }
   const count = Number(params.count);
-  if (error.code === "export.validation" && Number.isFinite(count) && count > 0) {
+  if (
+    (error.code === "export.validation" || error.code === "preview.validation") &&
+    Number.isFinite(count) &&
+    count > 0
+  ) {
     params.problems = tp("plainErrors.exportProblems", count, {}, locale);
   }
   const issueTemplate = error.code.includes(".") ? undefined : MESSAGES[error.code];
@@ -549,7 +560,7 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
     ...(error.column != null ? { column: error.column } : {}),
   };
   const action =
-    error.code === "export.validation"
+    error.code === "export.validation" || error.code === "preview.validation"
       ? {
           label: locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
           target: error.target ?? ({ kind: "none", reason: "global" } as FixTarget),

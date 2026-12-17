@@ -186,6 +186,12 @@ describe("plain error catalog coverage", () => {
     expect(
       presentError({ code: "export.validation", params: { count: "1" } }, "ru").message,
     ).toContain("1 проблему");
+    const previewValidation = presentError(
+      { code: "preview.validation", params: { count: "2" }, details: "raw" },
+      "en",
+    );
+    expect(previewValidation.message).toContain("2 problems");
+    expect(previewValidation.action?.label).toBe("Open Problems");
 
     const build = presentError(
       {
@@ -352,7 +358,7 @@ describe("plain error catalog coverage", () => {
         expect(presented.message, `${entry.code} ${locale}`).not.toMatch(
           /\/tmp\/|assets\/|theme\.json|screens\.json|project\.json|serde|os error|pid \d/i,
         );
-        if (entry.code === "export.validation") {
+        if (entry.code === "export.validation" || entry.code === "preview.validation") {
           expect(presented.action?.label, entry.code).toBe(
             locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
           );

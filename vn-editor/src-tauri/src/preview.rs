@@ -65,6 +65,27 @@ pub fn prepare(
     prepare_from_snapshot(project_root, templates_dir, cache_dir, &BTreeMap::new())
 }
 
+/// Pack failure as a structured `preview.validation` error; the first issue's
+/// target lets the editor jump directly to the first problem.
+fn pack_error_app(error: vn_export::BundleError) -> AppError {
+    let (count, target) = match &error {
+        vn_export::BundleError::Invalid { issues } => (
+            Some(issues.len()),
+            issues.first().map(|issue| issue.target.clone()),
+        ),
+        _ => (None, None),
+    };
+    let raw = pack_error_message(error);
+    let mut app = AppError::new("preview.validation", raw.clone()).with_details(raw);
+    if let Some(count) = count {
+        app = app.with_param("count", count.to_string());
+    }
+    if let Some(target) = target {
+        app = app.with_target(target);
+    }
+    app
+}
+
 /// Keep the validation source in the pack failure so the editor can say
 /// "theme/screens/project has problems" and offer the Problems tab.
 fn pack_error_message(error: vn_export::BundleError) -> String {
@@ -121,10 +142,7 @@ pub fn prepare_from_snapshot(
             font_license: options.font_license.as_deref(),
         },
     )
-    .map_err(|error| {
-        let message = pack_error_message(error);
-        AppError::new("validation", message.clone()).with_details(message)
-    })?;
+    .map_err(pack_error_app)?;
     std::fs::write(tmp.join("game.vnb"), bundle).map_err(|error| start_error(error.to_string()))?;
 
     let web = templates_dir.join("web");
@@ -925,13 +943,22 @@ mod tests {
             params: Default::default(),
             target: vn_core::issues::FixTarget::theme_field("title.decorations[0].position.y"),
         };
-        let message = pack_error_message(vn_export::BundleError::Invalid {
+        let app = pack_error_app(vn_export::BundleError::Invalid {
             issues: vec![theme],
         });
-        assert!(
-            message.starts_with("theme has 1 blocking problem(s):"),
-            "{message}"
+        assert_eq!(app.code, "preview.validation");
+        assert_eq!(app.params.get("count").map(String::as_str), Some("1"));
+        assert_eq!(
+            app.target.as_deref(),
+            Some(&vn_core::issues::FixTarget::theme_field(
+                "title.decorations[0].position.y"
+            ))
         );
+        assert!(app
+            .details
+            .as_deref()
+            .unwrap()
+            .starts_with("theme has 1 blocking problem(s):"));
     }
 
     #[test]
