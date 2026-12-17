@@ -2,7 +2,8 @@
 
 Transitions are set up with the shared **Transition** picker in the editor
 (scene properties, jump steps, choice options, background/show/hide/insert
-steps and Theme → Design → Transitions). This guide explains what the fields
+steps, and **Screens → Design → Advanced editors… → Transitions** for the whole
+game; in Russian: Экраны → Дизайн → Дополнительные редакторы… → Переходы). This guide explains what the fields
 mean and how the player behaves; the examples show what the forms store.
 
 ## The shared Transition value
@@ -46,7 +47,7 @@ fade while zooming.
 
 ## Theme defaults and old themes
 
-Theme v3 transition defaults are **all `none`** (instant) for `scene`,
+Transition defaults are **all `none`** (instant) for `scene`,
 `background`, `show`, `hide`, `move` and `expression`; each category also has
 its own `skippable` default (on). `theme.transitions.color` is the fallback
 fade colour (default `#000000`).
@@ -56,8 +57,8 @@ the `scene` and `background` defaults become `{kind:"fade", duration_ms:
 scene_fade_ms, easing:"linear", color:<legacy colour>, phase:"in",
 skippable:true}`. That keeps the old look — a scene change and a background
 change inside a scene both fade in after a cut through the colour. If
-`scene_fade_ms` was 0, defaults stay `none`. Open the theme in the editor once
-to save it as v3; the legacy field is not written any more.
+`scene_fade_ms` was 0, defaults stay `none`. Open the story in the editor and
+press **Save** to store it in the current format; the legacy field is not written any more.
 
 ## Scene changes and priority
 
@@ -113,7 +114,7 @@ A **hide** step uses `transition`; direction is the side the sprite leaves
 toward. Hide `zoom` defaults to shrinking from 1.0 to 0.92 (scale only, no
 fade); use `fade_zoom` for a fade together with the zoom.
 
-**Inserts** use the same transition shape on Insert show / Insert hide. The
+**Inserts** use the same transition shape on Show insert / Hide insert. The
 theme insert frame/fill stays around the image during the transition. Showing
 the same insert id again replaces it starting from its current interpolated
 position/scale/alpha; a second transition on the same element starts from the
@@ -148,9 +149,9 @@ current visual state and replaces the old target.
   (full-frame fade only), scale from/to (zoom/fade_zoom only), **Skippable** and
   **Wait** (elements only), a tiny animated thumbnail (respects Reduce motion),
   and inline validation.
-- The **Map** shows the resolved scene transition as a badge on
-  edges leaving/entering a scene (kind, direction, duration, and a lock icon for
-  `skippable:false`). Jump and choice-option overrides show on their own edges
+- The **Map** (Карта) shows the resolved scene transition as a badge on the
+  arrows between scenes (kind and duration). Point at the badge to see the
+  direction and whether the player can skip it. Jump and choice-option overrides show on their own edges
   when different from the scene default; scene property changes update the
   Map immediately.
 - **Play transition** in the step preview plays the previous settled state into

@@ -167,7 +167,7 @@ Set `required: true` on hotspots that must be visited. `complete` is `manual`
   impossible); a required hotspot whose `then` is `goto` gets a warning when it
   is not the only remaining required one (goto wins on activation, so
   completion may become unreachable).
-- **Progress** (Theme → Design → Hotspots): `progress.show` defaults off and is
+- **Progress** (**Show the count**, Показывать счёт): `progress.show` defaults off and is
   shown only for `complete: "all_required"`; manual steps hide it. `format`
   uses `{done}` and `{total}` (default `{done}/{total}`, e.g. `1/2`), computed
   from visited required hotspots across all views. It is hidden during view
@@ -175,8 +175,8 @@ Set `required: true` on hotspots that must be visited. `complete` is `manual`
 
 ### Hint button and quick-bar hint
 
-Theme v3 controls the hint button (`hotspots.hint_button`: optional image /
-hover/disabled styles, position default top-right, size, opacity, fallback `?`)
+The theme controls the hint button (`hotspots.hint_button`: optional picture and
+picture when pointed at, position default top-right, size, opacity, fallback `?`)
 and quick-bar action **Hint**; `hotspots.hint_seconds` (1–10, default 3) sets
 how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, default
 0) blocks re-use after a hint is shown.
@@ -209,8 +209,9 @@ how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, defau
   highlights hidden until hover/focus/show-all; visited marks are visible.
   The optional `hotspots.hover_image`, `hotspots.visited.tint`/`mark`,
   `hotspots.hint_button.image`/`hover_image`, `hotspots.progress.background`,
-  `hotspots.outline.fill` and highlight/focus art are all editable in Theme →
-  Design on a clean theme. `visited.tint` tints the base/highlight style only;
+  `hotspots.outline.fill` and highlight/focus colours are all set in the editor
+  (see [Changing how hotspots look](#changing-how-hotspots-look)). The player
+  does not draw the highlight/focus `glow` and `image` yet. `visited.tint` tints the base/highlight style only;
   hover and focus keep their own fill so keyboard focus stays visible, while
   `visited.dim` scales marker opacity and `visited.mark` is drawn for visited
   hotspots.
@@ -222,7 +223,7 @@ how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, defau
 
 ### Captions with a frame
 
-Theme v3 caption styles can add a decorative frame behind caption text:
+Caption styles can add a decorative frame behind caption text:
 
 ```jsonc
 "captions": { "styles": { "framed": {
@@ -263,6 +264,31 @@ A tutorial screen is just ordinary steps with the right theme styles:
 4. Hide the arrows (`insert_hide`) and clear the dim/blur (`scene_effect` with
    zeros), then continue with dialogue or a hotspots investigation step.
 
+## Changing how hotspots look
+
+The look of hotspots is the same in the whole game. Open **Screens** (Экраны),
+choose **In-game** (В игре), press **All settings…** (Все настройки…) and search
+for *hotspot*. The same settings are under **Advanced editors… → Hotspots &
+captions** (Дополнительные редакторы… → Точки и подписи).
+
+| Part | What you can set |
+| --- | --- |
+| **All hotspots shown** (Когда показаны все зоны), **Chosen hotspot** (Выбранная зона) | Colour, outline colour, see-through. |
+| **Outline** (Контур) | Colour and thickness of the line, how see-through it is, the colour inside. |
+| **Already visited** (Уже осмотренные) | How much fainter, colour, and a small mark such as a tick. |
+| **Name by the pointer** (Название у курсора) | Font, letter size, colour and space between lines; the fill behind the name and how see-through it is; **Widest size** (Предел ширины), where a long name goes to a new line. |
+| **How many are found** (Сколько найдено) | Whether the count is shown, its words, font and place, the fill behind it and how see-through that is. |
+| **Hint button** (Кнопка подсказки) | Your own pictures, place, size, how long the hint stays and the wait before the next one. |
+| **Arrow left / right / up / down** (Стрелка влево / вправо / вверх / вниз) | Your own pictures, place and size. |
+
+Faded settings are not used by the game yet. Most of them are the extra looks of
+the hint button.
+
+In a story from an older VN-Maker a few of these were filled in, but the game did
+not show them: the font and width of the name, the fill behind the count and how
+see-through the outline is. They are empty after the upgrade, so your hotspots
+look the same. Set them again if you want them.
+
 ## Input summary
 
 - **Mouse:** move to hover (highlight, hover image, tooltip, cursor); left click
@@ -298,10 +324,10 @@ A tutorial screen is just ordinary steps with the right theme styles:
   nav links, hotspot list), required/complete controls and a hint/progress
   preview. Examine substeps are edited as a small linear list (only the allowed
   kinds are offered).
-- Theme → Design has forms for hotspot highlight/focus/visited/tooltip, outline,
-  dialogue hidden/keep, appear/hover/view transitions, examine camera return
-  (`none|slide`), nav arrows, hint button/timings, progress, quick-bar actions
-  (`show_hotspots`, `hint`), caption frame and insert `plain` style.
+- The look of hotspots is set in **Screens**, see
+  [Changing how hotspots look](#changing-how-hotspots-look). To put **Show
+  hotspots** and **Hint** on the quick bar, choose the **In-game** screen and use
+  **Add element → Quick menu button** (Добавить элемент → Кнопка быстрого меню).
 - Map arrows show hotspot `goto` targets labelled with the tooltip/id; continue
   and examine produce no scene edges. Validation reports structured problems
   (click to jump to the field): duplicate hotspot ids across views, bad

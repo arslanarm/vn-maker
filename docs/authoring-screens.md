@@ -110,7 +110,8 @@ bottom gradient (`dialogue.adv.gradient`: `height`, `top_opacity`,
   only; narration and captions are never quoted. Box mode is unchanged.
 - `continue_indicator`: `glyph`, `font`, `color`, `size`, `anchor`,
   `position` (fractions of the content area), optional `image`, and `pulse`.
-  The optional image is editable in Theme → Design → Dialogue on a clean theme.
+  Choose the picture in **Screens → Design → All settings…**: search for
+  *continue*.
   Reduce motion disables the pulse. Captions and inserts keep their own
   rendering.
 
@@ -226,108 +227,200 @@ only when the file is ≤ 300 KB (larger images are skipped with an export
 warning). Without a theme the overlay is black with white text and bar. No
 theme format change is needed.
 
+## Changing how screens look
+
+Open **Screens** (Экраны) on the left. For the rest of the window, see
+[getting around the editor](authoring-editor.md).
+
+- The **strip** lists the game's screens: Title, Settings, Save, Load, Extras,
+  Help, Splash, In-game, Pause menu and Backlog (Титул, Настройки, Сохранение,
+  Загрузка, Дополнительно, Помощь, Заставка, В игре, Меню паузы, Журнал). Click
+  one to put it on the stage. **1280×720** and **1920×1080** show it in two
+  window sizes.
+- **In-game** (В игре) has one more row, **Show it with** (Показать с): Normal,
+  Choice, End, No quick save, Empty backlog, Nothing to skip and Toast (Обычное,
+  Выбор, Конец, Нет быстрого сохранения, Пустой журнал, Нечего пропускать,
+  Уведомление). Use it to check how the same screen looks in each case.
+- The **panel** has three tabs: **Design** (Дизайн) for the look, **Content**
+  (Содержимое) for the words, tracks and achievements, and **Styles** (Стили) for
+  ready-made looks.
+
+The stage is the real player showing your current changes, saved or not. It never
+touches anyone's saves; Save and Load show sample cards.
+
+### Click what you want to change
+
+In **Design**, click anything on the stage: the dialogue box, a button, the
+background. It gets a violet outline, and the panel shows its main settings. The
+line **Changes every scene** (Каждая сцена игры) means the change is for the
+whole game, not only for the screen you are looking at.
+
+- Point at a setting to read what it does at the bottom of the panel.
+- A changed setting has a reset button that returns it to the original look.
+- See-through (Прозрачность) is 0 % for solid and 100 % for invisible.
+- Elements that can move are dragged on the stage, and the ones with handles can
+  be resized. They snap to edges and to the centre; hold Alt to turn that off and
+  Shift to move in one direction only. Arrow keys move by 1, Shift+arrow by 10.
+  **Reset position** (Сбросить позицию) puts the element back.
+- Click an empty place or press Esc to select nothing again.
+
+### Add element
+
+With nothing selected, the panel shows **Add element** (Добавить элемент). What
+it offers depends on the screen:
+
+| Screen | What you can add |
+| --- | --- |
+| Title | **Decoration** (Декорация), **Title button** (Кнопка титульного экрана) |
+| In-game | **Quick menu button** (Кнопка быстрого меню) |
+| Splash | **Splash message** (Сообщение заставки) |
+| Help | **Help section** (Раздел справки), **Help row** (Строка справки), **Decoration** |
+| Extras | **Credits page** (Страница титров), **Credits block** (Блок титров), **Music track** (Музыкальная дорожка), **Achievement** (Достижение), **Decoration** |
+| Settings, Save, Load, Pause menu, Backlog | **Decoration** |
+
+A button that is already on the screen is not offered again; when none are left,
+the list says **All added** (Все добавлены). A help row needs a help section
+first, a credits block needs a credits page, and a music track needs a sound
+file. A decoration added to a menu screen appears on all the menus.
+
+### All settings…
+
+The panel shows only the main settings of an element. **All settings…** (Все
+настройки…) opens the complete list with a short explanation for each one.
+
+- The list is about the selected element (**Selected element only**, Только
+  выбранный элемент). The search looks through every setting in the game: try
+  *margin*, *transparency* or *font*. Each result says which element it belongs
+  to. The English words in these guides are found in the Russian editor too.
+- A faded setting is one the game does not use in this place. The line under it
+  says why.
+- **Reset all** (Сбросить всё) returns the look of the whole game to the
+  original, not only the selected element. It asks first, and **Undo** brings
+  your look back.
+
+### Set condition…
+
+An achievement is received when its condition becomes true. With an achievement
+selected, press **Set condition…** (Настроить условие…) next to **Received when**
+(Когда даётся). The panel switches to **Content** with the condition of that
+achievement open.
+
+An achievement you have just added is selected already. The stage shows only the
+first tab of **Extras**, so you can click the others there only when
+**Achievements** is the first tab. Otherwise find the achievement in **Content**;
+its **Unlock condition** is the same condition.
+
+### Advanced editors…
+
+With nothing selected, **Advanced editors…** (Дополнительные редакторы…) opens
+the long form with every group of settings. You need it for lists and for things
+that are not visible on the stage:
+
+| Group | What is only here |
+| --- | --- |
+| **Sliders and switches** (Ползунки и переключатели) | The tabs and groups of the Settings screen: which settings are shown, where and in what order. **Use default layout** goes back to the usual one. Also the styles for pictures on top of the scene. |
+| **Save slots** (Слоты сохранений) | Pages, the number of rows and columns, the look of a card, and an estimate of how much room saves take in a browser. |
+| **Fonts** (Шрифты) | The game's fonts and up to three fonts the player can choose from. |
+| **Menus and buttons** (Меню и кнопки) | Decorations, watermark, side tab, close button, blur behind the menus. |
+| **Transitions** (Переходы) | The usual transitions of the whole game, see [transitions](authoring-transitions.md). |
+| **Hotspots & captions** (Точки и подписи) | Caption styles and the look of [hotspots](authoring-hotspots.md). |
+
+Press **Design** to return to the short panel.
+
+### Pictures on sliders
+
+A slider can have your own pictures for the line, the filled part and the knob.
+Open **All settings…** and search for *knob*.
+
+The filled part and the knob when pointed at or dragged have one more switch:
+**Use these pictures in Settings too** (Эти картинки и в «Настройках»). On, they
+show on the Settings screen and on the Music tab. Off, only on the Music tab. It
+is on in new stories. In a story or a style made in an older VN-Maker, these
+pictures worked only on the Music tab, so the editor turns the switch off and
+your Settings screen keeps its look.
+
+### Credits
+
+Open **All settings…** and search for *credits*. **Headings**
+(Заголовки) and **Names** (Имена) each have their own font, letter size, colour
+and **Space between lines** (Между строками). Credits do not scroll by
+themselves; the player scrolls them.
+
+## Styles
+
+A style is a ready-made look: colours, letters, frames and places. It never
+changes your story or the words on the screens. Open **Screens → Styles** (Экраны
+→ Стили).
+
+1. Click a style. The stage shows your game in it and says **Trying on style “…”**
+   (Примеряем стиль “…”). Nothing has changed yet.
+2. Press **Use this style** (Взять этот стиль), or **Cancel** (Отмена) to keep
+   what you had. **Undo** returns the old look later, too.
+
+**Save my style…** (Сохранить мой стиль…) keeps your own look as a file, so you can
+use it in another story or give it to someone. The file holds no pictures, sounds
+or fonts. If a style needs a file your story doesn't have, the editor names the
+missing one; import it in the **Library**.
+
+**My styles** (Мои стили) lists the styles you saved or imported while the
+**Styles** tab is open. Keep the files: to use one another day, import it again.
+
+### Styles from older and newer versions
+
+**Import style…** (Импортировать стиль…) accepts styles made in older versions of
+VN-Maker. They look the same as they did there. Some settings could be filled in
+earlier, but the game did not show them, for example the outline and shadow of
+captions. The editor clears those, so that nothing new suddenly appears. If you
+want them, set them again.
+
+A style made in a newer version than yours can't be imported, and your look stays
+as it was. Update VN-Maker to use it.
+
+The same happens with a whole story from an older version: it opens and looks as
+before, and the settings the game never showed are empty.
+
 ## Editing content in the editor
 
-The editor's **Screens** tab → **Content** mode has the forms for every `screens.json`
-collection; no JSON editing is needed:
+**Screens → Content** (Экраны → Содержимое) has the forms for everything in
+`screens.json`:
 
-- **Splash** — add, remove and reorder entries; edit the multiline text,
-  "Click to continue" and duration (0 waits for a click).
-- **Help** — add, remove and reorder tabs and their key/action rows.
-- **Credits** — pages with sections (heading and body); add, remove and reorder
-  both levels.
-- **Jukebox** — tracks with an id, title, audio asset (chosen with the audio
-  AssetPicker, with Play/Stop preview), loop and optional
-  `requires_achievement` (pick a defined achievement or none).
-- **Achievements** — id, title, description, hidden, optional icon and an unlock
-  condition using the same condition editor as scenes, over the project's
-  variables.
-- **Extras order** — reorder the Jukebox / Achievements / Credits tabs. Empty
-  collections are hidden in the game, and when everything is empty no
-  `screens.json` is written.
+- **Splash** (Заставка) — the messages before the title. Edit the text, **Click
+  to continue** (Ждать клика) and the duration; 0 waits for a click.
+- **Help** (Справка) — tabs, each with rows of keys and what they do.
+- **Credits** (Титры) — pages with sections; a section has a heading and a text.
+- **Jukebox** (Музыка) — tracks with a title, a sound file you can listen to,
+  **Loop** (Повтор) and **Requires achievement** (Требуется достижение): choose
+  the achievement that opens the track, or none.
+- **Achievements** (Достижения) — title, description, **Hidden** (Скрытое), an
+  icon and the **Unlock condition** (Условие открытия), built in the same way as
+  conditions in scenes.
+- **Extras order** (Порядок разделов «Дополнительно») — the order of the Extras
+  tabs. Empty ones are hidden in the game.
 
-New items get a stable generated id; ids are editable and must be unique within
-their collection (lowercase letters, digits and underscores). Renaming an
-achievement immediately updates jukebox `requires_achievement` references, and a
-duplicate or malformed id is refused with a message. Validation problems from
-`screens.json` appear inline under the field; clicking a Screens issue in
-**Problems** opens the Screens tab at that item. The form content itself is game
-content and is not translated by the editor.
+Use **↑** and **↓** to change the order in any list. Every item has an ID, which
+the editor fills in; you only need to change it if you want to. It must be
+different from the others in its list and use lowercase Latin letters, digits and
+underscores. Renaming an achievement also updates the tracks that need it.
 
+A problem is shown under the field it belongs to. Clicking it in **Problems**
+(Проблемы) takes you to the right place.
 
-## Editor Screens workspace (Design)
+## Decorations
 
-The editor's **Screens** tab has **Design** (theme groups, unchanged) and **Content** (the content forms above). Design shows the real player preview of the selected screen: Title, Settings, Save, Load, Extras, Help, Splash or In-game with its state selector, at 1280×720 or 1920×1080. Preview never reads or writes game saves; Save/Load show sample slots. All previews and **Play from here** pack the editor's current, possibly unsaved project, theme and `screens.json`; nothing is written to the project folder automatically.
+A decoration is a picture or a flat colour on a screen, behind or in front of
+everything else. Add one with **Add element → Decoration**, then drag it into
+place. Its settings choose the picture or colour, the size, how see-through it is
+and whether it is at the back or the front.
 
-## Design forms (Screens workspace)
+Title decorations belong to the title screen. Menu decorations appear on all
+menus. To change their order, open **Advanced editors…** and the **Title screen**
+(Титульный экран) or **Menus and buttons** (Меню и кнопки) group.
 
-The Screens workspace has **Design** and **Content** modes. The Design forms for
-these theme blocks live in the Settings, Save slots and Fonts sections and update
-the real player preview (Settings / Load) through the same debounced preview as
-the rest of the theme:
-
-- **Options layout** (`options.tabs`, `options.groups`): tab orientation, style
-  variant, gap, tabs (id + `label_key`, add/remove/reorder) and setting groups
-  (id, tab, column 0/1, `title_key`, ordered built-in settings picked from the
-  14 options — no free text). Validator warnings/errors for omitted settings,
-  duplicate/unknown ids, empty tabs and unknown tabs show inline. "Use default
-  layout" removes the `options` section.
-- **Save / Load** (`save_slots`): pages enabled, manual pages 1..10, page arrow
-  variant, page labels and included page kinds; slots per page columns 1..3 ×
-  rows 1..6; grid columns/rows/gaps; card background, opacity, border,
-  padding, card image + 9-slice, thumbnail size/fit and frame image + 9-slice.
-  The form shows the manual slot total, the thumbnail limit (large ≤ 16 slots,
-  small/off ≤ 60) and the §5.3 web storage estimate next to the pages controls;
-  validator limit errors appear inline.
-- **Player font choices** (`fonts.player_choices`, at most 3): id, label, font
-  file and licence file pickers, roles and optional bold/italic faces. Licence
-  and font-path issues from the validator appear inline, and the hint mentions
-  the export warning above 2 MB of added font data.
-
-Each block has a reset action (options to the default layout, save slots and
-player choices to their defaults); the section reset also clears these blocks.
-
-### Design forms: chrome, buttons, art, title extras, ADV and drawer
-
-- **Menu chrome** (`menus.chrome`): decorations (add/remove/reorder; image or
-  flat colour, anchor, position, size, opacity, layer back/front, optional
-  9-slice), optional watermark, side tab and close button (add/remove; their
-  fields then stay editable), and backdrop blur/dim.
-- **Button styles** (title, menus, quick bar, drawer handle, side tab, close
-  button, choices): `variant` box/text/image, underline, and a state switcher
-  normal/hover/pressed/disabled. An unset disabled state is shown as dimmed
-  normal; saving omits a disabled state equal to that implicit value.
-- **Slider and checkbox art** (`menus.slider`, `menus.checkbox`): optional
-  knob/track/fill/off/on images and switch knob images; empty means the colour
-  fallbacks are used. `menus.slider.settings_art` (default on) also uses the
-  filled-part and hover/drag knob pictures on the Settings sliders; old projects
-  with slider art get it switched off by the theme migration so their Settings
-  screen keeps its old plain look.
-- **Title extras** (`title.logo_reflection`, `title.version_label`,
-  `title.decorations`): reflection, version label and title decorations
-  (same decoration editor as menu chrome).
-- **In-game** (`dialogue.mode` box/adv, `quick_bar.mode` inline/drawer/hidden):
-  ADV name/text/gradient/quotes/width/position/continue indicator, and drawer
-  side/width/frame + 9-slice/handle/item style/`open_ms`. For `screen=game` a
-  drawer theme renders the drawer open in the preview; normal games are
-  unchanged.
-
-All fields are translated (en/ru) and update the real player preview through
-the debounced preview path.
-
-### Decorations (`title.decorations`, `menus.chrome.decorations`)
-
-A decoration is a picture or flat colour drawn on a screen (behind or in front
-of the content). `anchor` picks the point of the decoration that sticks to the
-screen (`top_left`, `top_center`, `top_right`, `center_left`, `center`,
-`center_right`, `bottom_left`, `bottom_center`, `bottom_right`). `position` is
-in **fractions of the stage** (`0..1`), measured to that anchor point: `x: 0`
-is the left edge, `x: 1` the right edge, `y: 0` the top, `y: 1` the bottom.
-The default is `anchor: "center"` with `position: { "x": 0.5, "y": 0.5 }` —
-the centre of the stage. A `bottom_right` decoration at `{ "x": 0.96, "y":
-0.94 }` sits just inside the bottom-right corner. `width` and `height` are in
-theme units (scaled with the stage), not fractions; `opacity` is `0..1`; `layer`
-is `back` or `front`; `slice` (optional) keeps a nine-slice frame.
+In the file, `anchor` is the point of the decoration that sticks to the screen
+(`top_left`, `top_center`, `top_right`, `center_left`, `center`, `center_right`,
+`bottom_left`, `bottom_center`, `bottom_right`). `position` is in fractions of the
+stage: `x: 0` is the left edge, `x: 1` the right edge, `y: 0` the top, `y: 1` the
+bottom. `width` and `height` are in theme units, which grow with the window.
 
 ```jsonc
 "title": { "decorations": [
@@ -336,7 +429,3 @@ is `back` or `front`; `slice` (optional) keeps a nine-slice frame.
     "layer": "front" }
 ] }
 ```
-
-Use **Title extras → Decorations** or **Menu chrome → Decorations** to add,
-remove, reorder and preview them; the result is the same `title.decorations`
-or `menus.chrome.decorations` list in `theme.json`.
