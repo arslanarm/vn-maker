@@ -290,8 +290,7 @@ export function Shell() {
   const hasExitOnly = Boolean(sceneMoments[sceneMoments.length - 1]?.exitOnly);
   const selectedMoment = hasExitOnly && exitSelected ? sceneMoments.length - 1 : momentForStep(sceneMoments, sceneStep);
   const playScene = activeScene ?? (project.meta.start_scene ? project.scenes[project.meta.start_scene] : undefined);
-  const playMoment = tab === "scenes" && activeScene ? selectedMoment + 1 : 1;
-  const playLabel = t("shell.playFromHereAt", { scene: playScene?.title ?? "", number: playMoment });
+  const playLabel = t("shell.playFromHereAt", { scene: playScene?.title ?? "" });
   function selectMoment(index: number) {
     const moment = sceneMoments[index];
     if (!moment) return;

@@ -74,14 +74,15 @@ test("Tutorial Show me scrolls and focuses the step field above the fold at 1280
   }
 });
 
-test("A-38: Play from here tooltip and accessible name include scene and moment", async ({ page }) => {
+test("A-38 (R10): Play from here tooltip and accessible name include the scene", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   const play = page.locator("header").getByRole("button", { name: /Play from here:/ });
   await expect(play).toBeVisible();
-  await expect(play).toHaveAttribute("title", /Play from here: Rooftop, moment 1/);
-  await page.keyboard.press("PageDown");
-  await expect(play).toHaveAttribute("aria-label", /Play from here: Rooftop, moment 2/);
+  await expect(play).toHaveAttribute("title", "Play from here: Rooftop");
+  await expect(play).toHaveAttribute("aria-label", "Play from here: Rooftop");
   await expect(play).toHaveText("Play from here");
+  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
+  await expect(play).toHaveAttribute("aria-label", "Play from here: Talking with Anna");
 });
