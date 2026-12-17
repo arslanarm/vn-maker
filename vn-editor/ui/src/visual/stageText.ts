@@ -1,7 +1,8 @@
-/** Prototype geometry for the Editor v2 stage text overlay (R1 spike).
- * The player reports the dialogue text rect (normalized), wrap width and font
- * metrics in its 1280x720 layout units; the editor scales them into the iframe
- * CSS box and draws a contenteditable field at exactly that rectangle. */
+/** Geometry for the Editor v2 stage text overlay.
+ * The player reports the dialogue text rect normalized to the iframe, while
+ * wrap width and font sizes/line heights are already CSS pixels for the
+ * current player window/scale. The editor maps the normalized rect onto the
+ * iframe CSS box and reuses the font metrics as-is (no base-1280 rescaling). */
 
 export interface StageTextMetrics {
   rect: { x: number; y: number; w: number; h: number };

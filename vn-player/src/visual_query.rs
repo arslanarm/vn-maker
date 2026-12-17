@@ -31,7 +31,54 @@ pub fn reset_text_hidden() {
     set_text_hidden(false);
 }
 
-/// Merge a preview-only JSON theme patch into `theme` and parse/validate the
+/// Validate that a live theme patch only touches allow-listed stage fields.
+/// R2 typed patch scope: dialogue box, quick-bar/overlay positioning and the
+/// other positioning elements; unknown paths are rejected before any mutation.
+pub fn validate_live_theme_patch(patch: &serde_json::Value) -> Result<(), String> {
+    fn paths(value: &serde_json::Value, prefix: &str, out: &mut Vec<String>) -> Result<(), String> {
+        let Some(object) = value.as_object() else {
+            return Err(format!("live patch `{prefix}` must be an object"));
+        };
+        for (key, child) in object {
+            let next = if prefix.is_empty() {
+                key.clone()
+            } else {
+                format!("{prefix}.{key}")
+            };
+            if child.is_object() {
+                paths(child, &next, out)?;
+            } else if child.is_array() {
+                return Err(format!("live patch `{next}` must not be an array"));
+            } else {
+                out.push(next);
+            }
+        }
+        Ok(())
+    }
+    let mut leaves = Vec::new();
+    paths(patch, "", &mut leaves)?;
+    if leaves.is_empty() {
+        return Err("live patch is empty".into());
+    }
+    for leaf in &leaves {
+        let positioning = |path: &str| leaf == path || leaf.starts_with(&format!("{path}."));
+        let allowed = leaf.starts_with("dialogue.box.")
+            || positioning("quick_bar.positioning")
+            || leaf == "quick_bar.mode"
+            || positioning("toasts.positioning")
+            || positioning("title.logo_positioning")
+            || positioning("title.title_positioning")
+            || positioning("title.subtitle_positioning")
+            || positioning("save_slots.grid_positioning")
+            || leaf == "menus.chrome.side_tab.side";
+        if !allowed {
+            return Err(format!("live patch field `{leaf}` is not supported"));
+        }
+    }
+    Ok(())
+}
+
+/// Validate + merge a preview-only JSON theme patch into `theme` and parse the
 /// result. On any error the caller's theme stays untouched.
 pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<Theme, String> {
     let mut value = serde_json::to_value(theme).map_err(|error| error.to_string())?;
@@ -54,6 +101,100 @@ pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<The
     }
     merge(&mut value, patch);
     Theme::from_json(&value.to_string()).map_err(|error| error.to_string())
+}
+
+/// One validated preview-only scene sprite patch (v8 x/y/scale).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneSpritePatch {
+    pub character: String,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub scale: Option<f64>,
+}
+
+/// Validate a typed scene patch `{sprites: {<id>: {x?, y?, scale?}}}` against
+/// the currently shown sprites. Invalid fields/characters reject the whole
+/// patch without touching state.
+pub fn validate_live_scene_patch(
+    visual: &vn_core::story::VisualState,
+    patch: &serde_json::Value,
+) -> Result<Vec<SceneSpritePatch>, String> {
+    let root = patch.as_object().ok_or("scene patch must be an object")?;
+    if root.keys().any(|key| key != "sprites") {
+        return Err("scene patch only supports `sprites`".into());
+    }
+    let Some(sprites) = root.get("sprites") else {
+        return Err("scene patch is empty".into());
+    };
+    let sprites = sprites
+        .as_object()
+        .ok_or("scene patch `sprites` must be an object")?;
+    if sprites.is_empty() {
+        return Err("scene patch is empty".into());
+    }
+    let mut out = Vec::new();
+    for (character, raw) in sprites {
+        let entry = raw
+            .as_object()
+            .ok_or_else(|| format!("sprite `{character}` patch must be an object"))?;
+        if entry
+            .keys()
+            .any(|key| !matches!(key.as_str(), "x" | "y" | "scale"))
+        {
+            return Err(format!("sprite `{character}` patch has an unknown field"));
+        }
+        if visual.sprite(character).is_none() {
+            return Err(format!("sprite `{character}` is not shown"));
+        }
+        let number = |key: &str, min: f64, max: f64| -> Result<Option<f64>, String> {
+            match entry.get(key) {
+                None => Ok(None),
+                Some(value) => {
+                    let n = value
+                        .as_f64()
+                        .ok_or_else(|| format!("sprite `{character}` `{key}` must be a number"))?;
+                    if !n.is_finite() || !(min..=max).contains(&n) {
+                        return Err(format!("sprite `{character}` `{key}` is out of range"));
+                    }
+                    Ok(Some(n))
+                }
+            }
+        };
+        let parsed = SceneSpritePatch {
+            character: character.clone(),
+            x: number("x", 0.0, 1.0)?,
+            y: number("y", 0.0, 1.0)?,
+            scale: number("scale", 0.1, 4.0)?,
+        };
+        if parsed.x.is_none() && parsed.y.is_none() && parsed.scale.is_none() {
+            return Err(format!("sprite `{character}` patch is empty"));
+        }
+        out.push(parsed);
+    }
+    Ok(out)
+}
+
+/// Apply already-validated scene sprite patches to the live visual state.
+pub fn apply_live_scene_patch(
+    visual: &mut vn_core::story::VisualState,
+    patches: &[SceneSpritePatch],
+) {
+    for patch in patches {
+        if patch.x.is_some() || patch.y.is_some() {
+            let (current_x, current_y) = visual
+                .sprite(&patch.character)
+                .map(|sprite| sprite.position.point())
+                .unwrap_or((0.5, 0.5));
+            let position = vn_core::model::Position::Point {
+                x: patch.x.unwrap_or(current_x),
+                y: patch.y.unwrap_or(current_y),
+            };
+            visual.set_sprite_position(&patch.character, position);
+        }
+        if let Some(scale) = patch.scale {
+            visual.set_sprite_scale(&patch.character, scale);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +223,9 @@ pub struct VisualElementRect {
     pub move_kind: &'static str,
     pub resize_kind: &'static str,
     pub child_of: Option<String>,
+    pub scene_id: Option<String>,
+    pub step_id: Option<String>,
+    pub field: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -378,7 +522,12 @@ fn push(
         .as_ref()
         .map(|e| e.kind.clone())
         .unwrap_or_else(|| id.split('.').skip(1).collect::<Vec<_>>().join("."));
-    let source = if id.starts_with("game.hotspots.shape.") || id.starts_with("game.sprite.") {
+    let source = if id.starts_with("game.hotspots.shape.")
+        || id.starts_with("game.sprite.")
+        || id == "game.background"
+        || id.starts_with("game.insert.")
+        || id == "game.camera"
+    {
         "scene"
     } else if element
         .as_ref()
@@ -420,6 +569,9 @@ fn push(
         move_kind,
         resize_kind,
         child_of: child_of.map(str::to_string),
+        scene_id: None,
+        step_id: None,
+        field: None,
     });
 }
 
@@ -802,6 +954,81 @@ fn game_screen(
             sw as f64,
             sh as f64,
         );
+        let scene_id = Some(setup.state.scene.clone());
+        let step_id = setup.state.step_id.clone();
+        if visual.background.is_some() {
+            push(
+                out,
+                "game.background",
+                Area {
+                    x: 0.0,
+                    y: 0.0,
+                    w: sw,
+                    h: sh,
+                },
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            if let Some(element) = out.last_mut() {
+                element.scene_id = scene_id.clone();
+                element.step_id = step_id.clone();
+                element.field = Some("background");
+            }
+        }
+        for insert_id in &visual.insert_order {
+            let Some(insert) = visual.inserts.get(insert_id) else {
+                continue;
+            };
+            let w = insert.width * sw as f64;
+            let h = insert
+                .height
+                .map(|height| height * sh as f64)
+                .unwrap_or(w * 0.5);
+            let rect = Area {
+                x: (insert.position.x * sw as f64 - w * 0.5) as f32,
+                y: (insert.position.y * sh as f64 - h * 0.5) as f32,
+                w: w as f32,
+                h: h as f32,
+            };
+            push(
+                out,
+                &format!("game.insert.{insert_id}"),
+                rect,
+                theme,
+                screens,
+                screen,
+                state_name,
+                None,
+            );
+            if let Some(element) = out.last_mut() {
+                element.scene_id = scene_id.clone();
+                element.step_id = step_id.clone();
+                element.field = Some("position");
+            }
+        }
+        push(
+            out,
+            "game.camera",
+            Area {
+                x: 0.0,
+                y: 0.0,
+                w: sw,
+                h: sh,
+            },
+            theme,
+            screens,
+            screen,
+            state_name,
+            None,
+        );
+        if let Some(element) = out.last_mut() {
+            element.scene_id = scene_id.clone();
+            element.step_id = step_id.clone();
+            element.field = Some("camera");
+        }
         for (character, sprite) in visual.sprites_in_draw_order() {
             let aspect = sprite
                 .asset
@@ -836,6 +1063,9 @@ fn game_screen(
             );
             if let Some(element) = out.last_mut() {
                 element.visible_rect = visible;
+                element.scene_id = scene_id.clone();
+                element.step_id = step_id.clone();
+                element.field = Some("position");
             }
         }
     }
@@ -1840,6 +2070,15 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     if let Some(child_of) = &element.child_of {
         value["child_of"] = serde_json::json!(child_of);
     }
+    if let Some(scene_id) = &element.scene_id {
+        value["scene_id"] = serde_json::json!(scene_id);
+    }
+    if let Some(step_id) = &element.step_id {
+        value["step_id"] = serde_json::json!(step_id);
+    }
+    if let Some(field) = element.field {
+        value["field"] = serde_json::json!(field);
+    }
     value
 }
 
@@ -1897,6 +2136,49 @@ pub fn visual_response_json(
         );
     }
     value.to_string()
+}
+
+/// Rich spans for the text overlay (char-index ranges, run styling).
+pub fn text_overlay_spans(text: &str) -> Vec<serde_json::Value> {
+    let rich = vn_core::rich::parse(text);
+    rich.runs
+        .iter()
+        .filter(|run| !run.text.is_empty())
+        .map(|run| {
+            serde_json::json!({
+                "start": run.span.start_char,
+                "end": run.span.end_char,
+                "text": run.text,
+                "bold": run.bold,
+                "italic": run.italic,
+                "color": run.color,
+                "size": run.size,
+                "font": run.font,
+            })
+        })
+        .collect()
+}
+
+/// Font file + baseline metrics for the dialogue text overlay (R2).
+pub fn text_overlay_font(theme: &Theme, viewport: (f32, f32)) -> serde_json::Value {
+    let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
+    let size = layout.font_size(theme.dialogue.text.size) as f32;
+    let line_height =
+        layout.line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing);
+    let spec = theme
+        .fonts
+        .dialogue
+        .as_ref()
+        .or(theme.fonts.name.as_ref())
+        .or(theme.fonts.ui.as_ref());
+    serde_json::json!({
+        "file": spec.map(|font| format!("/vnasset/{}", font.path.trim_start_matches('/'))),
+        "bold_file": spec.and_then(|f| f.bold.as_ref()).map(|face| format!("/vnasset/{}", face.path.trim_start_matches('/'))),
+        "italic_file": spec.and_then(|f| f.italic.as_ref()).map(|face| format!("/vnasset/{}", face.path.trim_start_matches('/'))),
+        "ascent": size * 0.75,
+        "descent": size * 0.25,
+        "baseline": line_height * 0.8,
+    })
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2062,6 +2344,16 @@ pub fn service_bridge(
                         "name_line_height": name_line_height,
                     },
                     "hidden": text_hidden(),
+                    "font_file": text_overlay_font(theme, viewport)["file"],
+                    "font_faces": text_overlay_font(theme, viewport),
+                    "spans": crate::preview_states::setup_for_state(project, PreviewGameState::from_id(state).unwrap_or(PreviewGameState::Normal))
+                        .ok()
+                        .and_then(|setup| match setup.frame {
+                            PreviewFrame::Line(line) => Some(line.text.to_string()),
+                            _ => None,
+                        })
+                        .map(|line| text_overlay_spans(line.as_str()))
+                        .unwrap_or_default(),
                 });
                 json = value.to_string();
             }
@@ -3181,6 +3473,83 @@ mod tests {
         }
     }
     #[test]
+    fn text_overlay_metrics_include_font_and_rich_spans() {
+        let theme = Theme::default();
+        let font = text_overlay_font(&theme, (960.0, 540.0));
+        assert!(font.get("file").is_some());
+        assert!(font["ascent"].as_f64().unwrap() > 0.0);
+        assert!(font["baseline"].as_f64().unwrap() >= font["ascent"].as_f64().unwrap());
+        let spans = text_overlay_spans("{b}Hi{/b} plain {color=#ff0000}red{/color}");
+        assert!(spans.iter().any(|span| span["bold"] == true));
+        assert!(spans.iter().any(|span| span["color"] == "#ff0000"));
+        assert_eq!(
+            spans
+                .iter()
+                .map(|s| s["text"].as_str().unwrap())
+                .collect::<String>(),
+            "Hi plain red"
+        );
+    }
+
+    #[test]
+    fn live_scene_sprite_patch_validates_and_applies_atomically() {
+        use vn_core::story::{SpriteState, VisualState};
+        let mut visual = VisualState::default();
+        visual.show_sprite(
+            "anna",
+            SpriteState {
+                expression: "neutral".into(),
+                position: vn_core::model::Position::Preset(vn_core::model::PositionPreset::Center),
+                scale: 1.0,
+                asset: None,
+            },
+        );
+        let patch = serde_json::json!({"sprites": {"anna": {"x": 0.25, "y": 0.4, "scale": 2.0}}});
+        let parsed = validate_live_scene_patch(&visual, &patch).unwrap();
+        apply_live_scene_patch(&mut visual, &parsed);
+        let sprite = visual.sprite("anna").unwrap();
+        assert_eq!(sprite.position.point(), (0.25, 0.4));
+        assert_eq!(sprite.scale, 2.0);
+        assert!(validate_live_scene_patch(
+            &visual,
+            &serde_json::json!({"sprites": {"anna": {"scale": 9.0}}})
+        )
+        .is_err());
+        assert!(validate_live_scene_patch(
+            &visual,
+            &serde_json::json!({"sprites": {"bob": {"x": 0.5}}})
+        )
+        .is_err());
+        assert!(validate_live_scene_patch(
+            &visual,
+            &serde_json::json!({"sprites": {"anna": {"bogus": 1}}})
+        )
+        .is_err());
+        assert!(
+            validate_live_scene_patch(&visual, &serde_json::json!({"camera": {"zoom": 2}}))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn live_theme_patch_scope_rejects_unknown_paths() {
+        assert!(validate_live_theme_patch(&serde_json::json!({"dialogue":{"box":{"positioning":{"anchor":"center","offset":{"x":2,"y":0}}}}})) .is_ok());
+        assert!(validate_live_theme_patch(&serde_json::json!({"quick_bar":{"positioning":{"anchor":"bottom_center","offset":{"x":0,"y":0}}}})).is_ok());
+        assert!(validate_live_theme_patch(
+            &serde_json::json!({"dialogue":{"box":{"color":"#fff"}}})
+        )
+        .is_ok());
+        assert!(
+            validate_live_theme_patch(&serde_json::json!({"dialogue":{"text":{"size":99}}}))
+                .is_err()
+        );
+        assert!(
+            validate_live_theme_patch(&serde_json::json!({"strings":{"title":"hack"}})).is_err()
+        );
+        assert!(validate_live_theme_patch(&serde_json::json!({})).is_err());
+        assert!(validate_live_theme_patch(&serde_json::json!({"dialogue":{"box":[1,2]}})).is_err());
+    }
+
     fn game_sprite_query_rect_uses_shared_placement_and_camera_geometry() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
         let project = demo_project();

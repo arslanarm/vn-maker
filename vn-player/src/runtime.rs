@@ -543,7 +543,7 @@ async fn run_loaded(
         }
         #[cfg(target_arch = "wasm32")]
         if crate::preview::visual_edit_enabled() {
-            apply_live_patch(&mut theme, &mut layout);
+            apply_live_patch(&mut theme, &mut layout, &mut story);
         }
         if crate::preview::still() {
             apply_swap_request(
@@ -4703,7 +4703,7 @@ fn apply_swap_request(
 
 /// Apply one preview-only live patch to the running theme/layout (spike).
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
+fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout, story: &mut Story<'static>) {
     let Some(text) = crate::preview::take_live_patch() else {
         return;
     };
@@ -4731,20 +4731,67 @@ fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
         emit_error(seq, "live patch is missing `patch`");
         return;
     };
-    match crate::visual_query::merge_theme_patch(theme, patch) {
-        Ok(next) => {
-            *theme = next;
-            *layout = UiLayout::new(theme, screen_width(), screen_height());
-            crate::visual_query::bump_revision();
-            let ack = serde_json::json!({
-                "type": "vn-preview-live-result",
-                "seq": seq,
-                "revision": crate::visual_query::revision(),
-            });
-            crate::preview::emit_visual_result(&ack.to_string());
+    let started = get_time();
+    let envelope = patch
+        .as_object()
+        .is_some_and(|object| object.contains_key("theme") || object.contains_key("sprites"));
+    let (theme_patch, scene_patch) = if envelope {
+        let Some(object) = patch.as_object() else {
+            emit_error(seq, "live patch must be an object");
+            return;
+        };
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "theme" | "sprites"))
+        {
+            emit_error(seq, "live patch only supports `theme` and `sprites`");
+            return;
         }
-        Err(error) => emit_error(seq, &error),
+        (object.get("theme"), object.get("sprites"))
+    } else {
+        (Some(patch), None)
+    };
+    let next_theme = if let Some(theme_patch) = theme_patch {
+        if let Err(error) = crate::visual_query::validate_live_theme_patch(theme_patch) {
+            emit_error(seq, &error);
+            return;
+        }
+        match crate::visual_query::merge_theme_patch(theme, theme_patch) {
+            Ok(next) => Some(next),
+            Err(error) => {
+                emit_error(seq, &error);
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let scene = if let Some(scene_patch) = scene_patch {
+        match crate::visual_query::validate_live_scene_patch(story.visual(), scene_patch) {
+            Ok(patches) => Some(patches),
+            Err(error) => {
+                emit_error(seq, &error);
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(next) = next_theme {
+        *theme = next;
+        *layout = UiLayout::new(theme, screen_width(), screen_height());
     }
+    if let Some(patches) = scene {
+        crate::visual_query::apply_live_scene_patch(story.visual_mut(), &patches);
+    }
+    crate::visual_query::bump_revision();
+    let ack = serde_json::json!({
+        "type": "vn-preview-live-result",
+        "seq": seq,
+        "revision": crate::visual_query::revision(),
+        "frame_ms": (get_time() - started) * 1000.0,
+    });
+    crate::preview::emit_visual_result(&ack.to_string());
 }
 
 /// Consume a queued still-frame request in preview (no page reload).
