@@ -1535,7 +1535,6 @@ fn transformed_shape(shape: &ScreenShape, scale: f32, ox: f32, oy: f32) -> Scree
 struct TooltipBox {
     lines: Vec<String>,
     top: f32,
-    descent: f32,
     line_step: f32,
     width: f32,
     height: f32,
@@ -1563,7 +1562,6 @@ fn layout_tooltip(
     TooltipBox {
         lines,
         top,
-        descent,
         line_step,
         width: max_w + padding * 2.0,
         height,
@@ -1638,7 +1636,6 @@ mod tests {
         }
         assert_eq!(tight.lines.join(" "), "Find the hidden key");
         assert_eq!(tight.top, 15.0);
-        assert_eq!(tight.descent, 5.0);
         assert_eq!(tight.line_step, 20.0);
         assert_eq!(tight.width, 116.0);
         assert_eq!(
@@ -1657,7 +1654,6 @@ mod tests {
         assert_eq!(single.lines, vec!["Door"]);
         assert_eq!(single.height, 20.0 + 16.0);
         assert_eq!(single.top, 15.0);
-        assert_eq!(single.descent, 5.0);
     }
 
     #[test]
