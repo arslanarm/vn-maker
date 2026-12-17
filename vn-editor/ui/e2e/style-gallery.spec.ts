@@ -273,3 +273,22 @@ test("styles: Save my style dialog closes with Escape without saving", async ({ 
   await expect(page.getByTestId("style-save-open")).toBeFocused();
   await expect(page.getByTestId("style-my-empty")).toBeVisible();
 });
+
+test("styles: a file from a newer theme version explains itself and keeps the raw version in Details", async ({ page }) => {
+  await openGallery(page);
+  const future = testInfoPath("future.vnstyle.json", {
+    style_version: 1,
+    theme_version: 5,
+    id: "future",
+    name: "Future",
+    license: "MIT",
+    theme: {},
+  });
+  await importFile(page, future);
+  const error = page.getByTestId("style-error");
+  await expect(error).toContainText("This style was made in a newer VN-Maker. Update VN-Maker to use it.");
+  await expect(error.locator("details")).toContainText("theme_version 5");
+  await page.getByLabel("Language").selectOption("ru");
+  await expect(error).toContainText("Этот стиль сделан в более новой версии VN-Maker. Обновите VN-Maker, чтобы его использовать.");
+  await expect(error.locator("details")).toContainText("theme_version 5");
+});
