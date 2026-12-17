@@ -227,7 +227,7 @@ pub fn draw_italic_run(
             indices: vec![0, 1, 2, 0, 2, 3],
             texture: Some(entry.target.texture.clone()),
         };
-        crate::premult::draw_mesh_premultiplied(&mesh);
+        crate::premult::draw_mesh_mask(&mesh);
         true
     })
 }
@@ -277,7 +277,7 @@ pub fn draw_italic_offsets(
     let v_top = 1.0;
     let v_bottom = 0.0;
     const QUADS_PER_MESH: usize = 800;
-    crate::premult::begin_premult();
+    crate::premult::begin_outline();
     for chunk in offsets.chunks(QUADS_PER_MESH) {
         let mut vertices = Vec::with_capacity(chunk.len() * 4);
         let mut indices = Vec::with_capacity(chunk.len() * 6);
@@ -303,7 +303,7 @@ pub fn draw_italic_offsets(
         };
         crate::premult::draw_mesh_premultiplied(&mesh);
     }
-    crate::premult::end_premult();
+    crate::premult::end_outline();
     true
 }
 

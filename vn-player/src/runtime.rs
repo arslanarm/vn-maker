@@ -9436,7 +9436,7 @@ fn draw_caption_shadow(
     let dy = layout.h(shadow.offset_y);
     let blur = layout.w(shadow.blur).max(0.0);
     if glyph.faux_italic {
-        crate::premult::begin_premult();
+        crate::premult::begin_mask();
     }
     if blur <= 0.5 {
         draw_rich_glyph(
@@ -9453,7 +9453,7 @@ fn draw_caption_shadow(
             1,
         );
         if glyph.faux_italic {
-            crate::premult::end_premult();
+            crate::premult::end_mask();
         }
         return;
     }
@@ -9482,7 +9482,7 @@ fn draw_caption_shadow(
         );
     }
     if glyph.faux_italic {
-        crate::premult::end_premult();
+        crate::premult::end_mask();
     }
 }
 
@@ -9520,6 +9520,7 @@ fn draw_caption_outline(
             return;
         }
     }
+    crate::premult::begin_outline();
     for (ox, oy) in outline_offsets(width, stroke) {
         draw_rich_glyph(
             text,
@@ -9535,6 +9536,7 @@ fn draw_caption_outline(
             1,
         );
     }
+    crate::premult::end_outline();
 }
 
 struct CaptionCache {
@@ -9631,7 +9633,7 @@ fn draw_caption_fill_glyphs(
         let mut buf = [0u8; 4];
         let text: &str = glyph.ch.encode_utf8(&mut buf);
         if glyph.faux_italic {
-            crate::premult::begin_premult();
+            crate::premult::begin_mask();
         }
         draw_rich_glyph(
             text,
@@ -9647,7 +9649,7 @@ fn draw_caption_fill_glyphs(
             1,
         );
         if glyph.faux_italic {
-            crate::premult::end_premult();
+            crate::premult::end_mask();
         }
         let advance = measure_text(text, Some(glyph.font), glyph.size as u16, 1.0).width;
         if glyph.underline {

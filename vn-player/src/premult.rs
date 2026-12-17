@@ -1,9 +1,13 @@
-//! Draw a texture whose RGB is already multiplied by its alpha (a render
-//! target drawn with the fixed alpha blending) using premultiplied blending.
-//! Macroquad's default pipeline uses `SRC_ALPHA` for RGB, which multiplies the
-//! premultiplied colour a second time and darkens soft edges/glows.
+//! Materials for premultiplied render-target compositing, white glyph masks
+//! (faux italic) and caption outline copies.
+//!
+//! Macroquad's default pipeline uses `SRC_ALPHA` for RGB, which multiplies a
+//! premultiplied texture a second time and darkens soft edges/glows. Glyph
+//! masks are white alpha textures; sampling them as an alpha mask and writing
+//! premultiplied vertex colour avoids 8-bit RGB/alpha drift. Outline copies
+//! also discard faint coverage so dense rings do not accumulate grey bands.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use macroquad::material::{
     gl_use_default_material, gl_use_material, load_material, Material, MaterialParams,
@@ -28,18 +32,44 @@ void main() {
     uv = texcoord;
 }"#;
 
-const FRAGMENT: &str = r#"#version 100
+const FRAGMENT_PREMULT: &str = r#"#version 100
 varying lowp vec4 color;
 varying lowp vec2 uv;
 
 uniform sampler2D Texture;
 
 void main() {
-    gl_FragColor = color * texture2D(Texture, uv);
+    lowp vec4 c = vec4(color.rgb * color.a, color.a);
+    gl_FragColor = c * texture2D(Texture, uv);
+}"#;
+
+const FRAGMENT_MASK: &str = r#"#version 100
+varying lowp vec4 color;
+varying lowp vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+    lowp float a = texture2D(Texture, uv).a * color.a;
+    gl_FragColor = vec4(color.rgb * a, a);
+}"#;
+
+const FRAGMENT_OUTLINE: &str = r#"#version 100
+varying lowp vec4 color;
+varying lowp vec2 uv;
+
+uniform sampler2D Texture;
+
+void main() {
+    lowp float a = texture2D(Texture, uv).a * color.a;
+    if (a < 0.10) {
+        discard;
+    }
+    gl_FragColor = vec4(color.rgb * a, a);
 }"#;
 
 #[cfg(target_os = "macos")]
-const METAL: &str = r#"
+const METAL_PREAMBLE: &str = r#"
 #include <metal_stdlib>
 using namespace metal;
 
@@ -71,19 +101,76 @@ vertex RasterizerData vertexShader(Vertex v [[stage_in]], constant Uniforms& uni
     out.uv = v.texcoord;
     return out;
 }
-
-fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
-{
-    return in.color * tex.sample(texSmplr, in.uv);
-}
 "#;
 
-thread_local! {
-    static MATERIAL: RefCell<Option<Option<Material>>> = const { RefCell::new(None) };
-    static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+#[cfg(target_os = "macos")]
+const METAL_PREMULT: &str = concat!(
+    METAL_PREAMBLE,
+    r#"
+fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
+{
+    float4 c = float4(in.color.rgb * in.color.a, in.color.a);
+    return c * tex.sample(texSmplr, in.uv);
+}
+"#
+);
+
+#[cfg(target_os = "macos")]
+const METAL_MASK: &str = concat!(
+    METAL_PREAMBLE,
+    r#"
+fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
+{
+    float a = tex.sample(texSmplr, in.uv).a * in.color.a;
+    return float4(in.color.rgb * a, a);
+}
+"#
+);
+
+#[cfg(target_os = "macos")]
+const METAL_OUTLINE: &str = concat!(
+    METAL_PREAMBLE,
+    r#"
+fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
+{
+    float a = tex.sample(texSmplr, in.uv).a * in.color.a;
+    if (a < 0.10) {
+        discard_fragment();
+    }
+    return float4(in.color.rgb * a, a);
+}
+"#
+);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    Premult,
+    Mask,
+    Outline,
 }
 
-fn make_material() -> Option<Material> {
+struct Materials {
+    premult: Option<Option<Material>>,
+    mask: Option<Option<Material>>,
+    outline: Option<Option<Material>>,
+}
+
+impl Materials {
+    const fn new() -> Self {
+        Self {
+            premult: None,
+            mask: None,
+            outline: None,
+        }
+    }
+}
+
+thread_local! {
+    static MATERIALS: RefCell<Materials> = const { RefCell::new(Materials::new()) };
+    static ACTIVE: Cell<Option<Kind>> = const { Cell::new(None) };
+}
+
+fn make_material(kind: Kind) -> Option<Material> {
     let blend = BlendState::new(
         Equation::Add,
         BlendFactor::One,
@@ -98,50 +185,93 @@ fn make_material() -> Option<Material> {
         ..Default::default()
     };
     #[cfg(target_os = "macos")]
-    let shader = ShaderSource::Msl { program: METAL };
+    let shader = ShaderSource::Msl {
+        program: match kind {
+            Kind::Premult => METAL_PREMULT,
+            Kind::Mask => METAL_MASK,
+            Kind::Outline => METAL_OUTLINE,
+        },
+    };
     #[cfg(not(target_os = "macos"))]
     let shader = ShaderSource::Glsl {
         vertex: VERTEX,
-        fragment: FRAGMENT,
+        fragment: match kind {
+            Kind::Premult => FRAGMENT_PREMULT,
+            Kind::Mask => FRAGMENT_MASK,
+            Kind::Outline => FRAGMENT_OUTLINE,
+        },
     };
     load_material(shader, params).ok()
 }
 
-/// Start a run of premultiplied meshes with one material switch. Safe to nest
-/// only one level (callers must pair begin/end; not reentrant).
-pub(crate) fn begin_premult() {
+fn begin(kind: Kind) {
     ACTIVE.with(|active| {
-        if active.get() {
+        if active.get().is_some() {
             return;
         }
-        MATERIAL.with(|cell| {
-            let mut borrow = cell.borrow_mut();
-            if borrow.is_none() {
-                *borrow = Some(make_material());
+        MATERIALS.with(|cell| {
+            let mut mats = cell.borrow_mut();
+            let slot = match kind {
+                Kind::Premult => &mut mats.premult,
+                Kind::Mask => &mut mats.mask,
+                Kind::Outline => &mut mats.outline,
+            };
+            if slot.is_none() {
+                *slot = Some(make_material(kind));
             }
-            if let Some(Some(material)) = borrow.as_ref() {
+            if let Some(Some(material)) = slot.as_ref() {
                 gl_use_material(material);
-                active.set(true);
+                active.set(Some(kind));
             }
         });
     });
 }
 
-pub(crate) fn end_premult() {
+fn end() {
     ACTIVE.with(|active| {
-        if active.replace(false) {
+        if active.replace(None).is_some() {
             gl_use_default_material();
         }
     });
 }
 
+/// Start a run of glyph-mask quads (faux italic RTs): colour is applied as an
+/// alpha mask, so partially transparent vertex colours stay premultiplied.
+pub(crate) fn begin_mask() {
+    begin(Kind::Mask);
+}
+
+pub(crate) fn end_mask() {
+    end();
+}
+
+/// Draw caption outline copies: alpha-mask glyphs with faint coverage culled.
+pub(crate) fn begin_outline() {
+    begin(Kind::Outline);
+}
+
+pub(crate) fn end_outline() {
+    end();
+}
+
 /// Draw a mesh whose texture carries premultiplied alpha.
 pub(crate) fn draw_mesh_premultiplied(mesh: &Mesh) {
-    if ACTIVE.with(|active| active.get()) {
+    if ACTIVE.with(|active| active.get().is_some()) {
         draw_mesh(mesh);
         return;
     }
-    begin_premult();
+    begin(Kind::Premult);
     draw_mesh(mesh);
-    end_premult();
+    end();
+}
+
+/// Draw a white glyph-mask mesh with the given (possibly translucent) colour.
+pub(crate) fn draw_mesh_mask(mesh: &Mesh) {
+    if ACTIVE.with(|active| active.get().is_some()) {
+        draw_mesh(mesh);
+        return;
+    }
+    begin(Kind::Mask);
+    draw_mesh(mesh);
+    end();
 }
