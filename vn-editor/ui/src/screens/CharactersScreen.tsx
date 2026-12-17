@@ -417,7 +417,7 @@ export function CharactersScreen({
               <div>
                 <h3>{t("characters.preview")}</h3>
                 {Object.keys(current.expressions).length > 0 && (
-                  <label>
+                  <label className="preview-expression">
                     {t("assets.previewExpression")}
                     <select
                       value={
