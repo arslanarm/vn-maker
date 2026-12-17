@@ -43,13 +43,16 @@ function Sprite({ path }: { path: string | undefined }) {
 
 export function CharactersScreen({
   search = "",
-  focusId = null,
+  selectedId,
+  onSelect,
+  hideList = false,
 }: {
   search?: string;
-  focusId?: string | null;
-} = {}) {
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  hideList?: boolean;
+}) {
   const { snapshot, mutateProject, api } = useEditor();
-  const [selected, setSelected] = useState<string | null>(focusId);
   const [previewExpression, setPreviewExpression] = useState<string | null>(null);
   const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
   const [pendingExpression, setPendingExpression] = useState<{ id: string; name: string; refs: string[] } | null>(null);
@@ -63,8 +66,8 @@ export function CharactersScreen({
         `${character.display_name} ${character.id}`.toLowerCase().includes(query),
       )
     : allCharacters;
-  const currentId = selected && project.characters[selected]
-    ? selected
+  const currentId = selectedId && project.characters[selectedId]
+    ? selectedId
     : characters[0]?.id ?? allCharacters[0]?.id ?? null;
   const current = currentId ? project.characters[currentId] : undefined;
   const [pendingDelete, setPendingDelete] = useState<{ id: string; refs: string[] } | null>(null);
@@ -80,9 +83,6 @@ export function CharactersScreen({
         .map((scene) => scene.title || scene.id)
     : [];
 
-  useEffect(() => {
-    if (focusId && project.characters[focusId]) setSelected(focusId);
-  }, [focusId, project.characters]);
   useEffect(() => {
     setPreviewExpression(null);
   }, [currentId]);
@@ -112,7 +112,7 @@ export function CharactersScreen({
       ...project,
       characters: { ...project.characters, [id]: character },
     }));
-    setSelected(id);
+    onSelect(id);
   }
 
   function removeCharacter(id: string, force: boolean) {
@@ -127,7 +127,7 @@ export function CharactersScreen({
       delete characters[id];
       return { ...project, characters };
     });
-    setSelected(null);
+    onSelect(null);
   }
 
   function setExpression(id: string, name: string, path: string) {
@@ -188,8 +188,8 @@ export function CharactersScreen({
   }
 
   return (
-    <section className="characters">
-      <aside className="panel list character-list">
+    <section className={`characters${hideList ? " embedded" : ""}`}>
+      {!hideList && <aside className="panel list character-list">
         <div className="row spread">
           <h2>{t("characters.title")}</h2>
           <button className="small" onClick={addCharacter}>{t("characters.add")}</button>
@@ -200,7 +200,7 @@ export function CharactersScreen({
           <ul>
             {characters.map((character) => (
               <li key={character.id}>
-                <button className={`scene ${character.id === currentId ? "active" : ""}`} onClick={() => setSelected(character.id)}>
+                <button className={`scene ${character.id === currentId ? "active" : ""}`} onClick={() => onSelect(character.id)}>
                   <span>{character.display_name}</span>
                   <span className="muted">{character.id}</span>
                 </button>
@@ -208,7 +208,7 @@ export function CharactersScreen({
             ))}
           </ul>
         )}
-      </aside>
+      </aside>}
 
       <section className="panel grow character-detail">
         {!current ? (

@@ -6,6 +6,7 @@
   "variables": [
     {
       "id": "met_anna",
+      "name": "Met Anna",
       "kind": "bool",
       "default": false
     },

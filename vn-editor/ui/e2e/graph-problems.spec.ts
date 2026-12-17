@@ -156,10 +156,10 @@ test("graph and scene editor navigate to each other, keeping the selection", asy
   await expect(page.getByRole("button", { name: "Branching graph" })).toHaveClass(/active/);
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
   await expect(page.getByTestId("scene-node-talk")).toHaveClass(/selected/);
-  await expect(page.getByRole("button", { name: "Open scene" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open on the stage" })).toBeVisible();
 
   // The node's own button opens the scene too.
-  await page.getByRole("button", { name: "Open scene" }).click();
+  await page.getByRole("button", { name: "Open on the stage" }).click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
@@ -267,7 +267,7 @@ test("jump step with a condition appears on the graph", async ({ page }) => {
 
   await page.getByRole("button", { name: "Branching graph" }).click();
   await expect(
-    page.locator(".graph-edge-label.jump").filter({ hasText: "met_anna" }),
+    page.locator(".graph-edge-label.jump").filter({ hasText: "Met Anna" }),
   ).toHaveCount(2);
 });
 
@@ -293,7 +293,7 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
 
   await page.getByRole("button", { name: "Branching graph" }).click();
   await expect(
-    page.locator(".graph-edge-label").filter({ hasText: "Leave · met_anna" }),
+    page.locator(".graph-edge-label").filter({ hasText: "Leave · Met Anna" }),
   ).toHaveCount(1);
 });
 

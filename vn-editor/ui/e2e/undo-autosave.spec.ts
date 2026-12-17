@@ -351,11 +351,11 @@ test("non-undoable actions (tabs, selection, Save, asset import/delete, export t
   await expect.poll(async () => (await state(page)).snapshot.assets.some((a) => a.path.endsWith("qa.png"))).toBe(true);
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).dirty).toBe(false);
-  const assetRow = page.locator(".asset-card").filter({ hasText: "qa.png" }).first();
+  const assetRow = page.locator(".asset-card").filter({ hasText: "qa" }).first();
   if (await assetRow.count()) {
     await assetRow.getByRole("button", { name: /Delete/ }).click();
   } else {
-    await page.locator("li", { hasText: "qa.png" }).first().getByRole("button", { name: /Delete/ }).click();
+    await page.locator("li", { hasText: "qa" }).first().getByRole("button", { name: /Delete/ }).click();
   }
   await expect.poll(async () => (await state(page)).snapshot.assets.some((a) => a.path.endsWith("qa.png"))).toBe(false);
   expect((await state(page)).canUndo).toBe(false);

@@ -46,13 +46,13 @@ test("A-20: renaming a used asset rewrites references and says what cannot be un
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
-  const card = page.locator(".asset-card").filter({ hasText: "bg_rooftop.png" }).first();
+  const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
   await card.getByRole("button", { name: "Rename" }).click();
   await card.locator("input").fill("bg_rooftop_renamed.png");
   await card.getByRole("button", { name: "OK", exact: true }).click();
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Renamed to “bg_rooftop_renamed.png”");
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("can’t be undone");
-  await expect(page.locator(".asset-card").filter({ hasText: "bg_rooftop_renamed.png" })).toBeVisible();
+  await expect(page.locator(".asset-card").filter({ hasText: "bg rooftop renamed" })).toBeVisible();
   const state = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
     const snapshot = store.getState().snapshot;
@@ -93,7 +93,7 @@ test("A-21: dropping a file on Scenes opens Assets import with the file instead 
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(dialog).toContainText(/Imported 1/);
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.locator(".asset-card").filter({ hasText: "dropped_scene.png" })).toBeVisible();
+  await expect(page.locator(".asset-card").filter({ hasText: "dropped scene" })).toBeVisible();
 });
 
 test("A-22: removing a used expression asks, lists where it is used, and refuses while in use", async ({ page }) => {
@@ -154,7 +154,7 @@ test("ru: asset rename rewrite and expression usage texts are translated", async
   await expect(dialog).toContainText("1 ссылка");
   await dialog.getByTestId("expression-remove-close").click();
   await page.getByRole("button", { name: "Ресурсы", exact: true }).click();
-  const card = page.locator(".asset-card").filter({ hasText: "bg_rooftop.png" }).first();
+  const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
   await card.getByRole("button", { name: "Переименовать" }).click();
   await card.locator("input").fill("bg_rooftop_renamed.png");
   await card.getByRole("button", { name: "ОК", exact: true }).click();

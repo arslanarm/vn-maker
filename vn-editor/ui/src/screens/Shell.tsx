@@ -188,6 +188,7 @@ export function Shell() {
     else setTab(prevTab === "problems" || prevTab === "export" ? "scenes" : prevTab);
   }
   const previewInTab = tab === "scenes" || tab === "theme";
+  const fullBleed = tab === "library" || (tab === "scenes" && sceneView === "graph");
   return (
     <div className={`shell v2-shell${tutorialDocked ? " with-tutorial-panel" : ""}`}>
       <header className="topbar">
@@ -281,7 +282,7 @@ export function Shell() {
       ) : null}
 
       <StageContext.Provider value={stageEl}>
-        <div className="body">
+        <div className={`body${fullBleed ? " v2-body-full" : ""}`}>
           <nav className="rail" aria-label={t("shell.tab.scenes")}>
             {TABS.map((item) => (
               <button
@@ -298,77 +299,80 @@ export function Shell() {
             ))}
           </nav>
 
-          <section className="v2-center">
-            <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
-              {tab === "scenes" && sceneView === "graph" && (
-                <div className="v2-window v2-graph-window"><div className="v2-window-head"><strong>{t("shell.branchingGraph")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><GraphView /></div>
-              )}
-              {tab === "problems" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.problems")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ProblemsPanel /></div>}
-              {tab === "export" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.export")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ExportScreen /></div>}
-              {!previewInTab && snapshot && (
-                <ScreenPreview
-                  theme={fallbackTheme}
-                  screen={fallbackScreen}
-                  gameState={fallbackState}
-                  onScreen={setFallbackScreen}
-                  onGameState={setFallbackState}
-                />
-              )}
+          {fullBleed ? (
+            <div className={`v2-full-surface${tab === "library" ? " v2-library-surface" : " v2-map-surface"}`} data-testid="v2-full-surface">
+              {tab === "library" ? <LibraryScreen /> : <GraphView />}
             </div>
-            <div className="v2-strip" data-testid="v2-strip" aria-label={t("scene.steps")}>
-              {tab === "scenes" && activeScene ? activeScene.steps.map((step, index) => (
-                <button
-                  key={step.id}
-                  type="button"
-                  aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
-                  className={index === sceneStep ? "v2-strip-card active" : "v2-strip-card"}
-                  onClick={() => setSceneStepIndex(index)}
-                >
-                  <span>{index + 1}</span>
-                  <b>{t(stepKindKey(step.type))}</b>
-                  <em>{stepSummary(step, snapshot.project.meta.variables)}</em>
-                </button>
-              )) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => (
-                <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setThemeScreen(id as PreviewScreenId)}>
-                  <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                </button>
-              )) : PREVIEW_SCREENS.map((id) => (
-                <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
-                  <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <aside className="v2-panel" data-testid="v2-panel">
-            <main className="content">
-              {tab === "scenes" && (
-                <div className="scene-workspace">
-                  <div className="view-toggle">
-                    <button
-                      className={sceneView === "editor" ? "active" : ""}
-                      onClick={() => setSceneView("editor")}
-                    >
-                      {t("shell.sceneEditor")}
-                    </button>
-                    <button
-                      className={sceneView === "graph" ? "active" : ""}
-                      onClick={() => setSceneView("graph")}
-                    >
-                      {t("shell.branchingGraph")}
-                    </button>
-                  </div>
-                  {sceneView === "graph" ? null : <SceneEditor />}
+          ) : (
+            <>
+              <section className="v2-center">
+                <div className={`v2-stage${previewInTab ? "" : " v2-stage-fallback"}`} ref={setStageEl} data-testid="v2-stage">
+                  {tab === "problems" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.problems")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ProblemsPanel /></div>}
+                  {tab === "export" && <div className="v2-window" data-testid="v2-window"><div className="v2-window-head"><strong>{t("shell.tab.export")}</strong><button type="button" aria-label={t("common.close")} data-testid="v2-window-close" onClick={closeOverlay}>✕</button></div><ExportScreen /></div>}
+                  {!previewInTab && snapshot && (
+                    <ScreenPreview
+                      theme={fallbackTheme}
+                      screen={fallbackScreen}
+                      gameState={fallbackState}
+                      onScreen={setFallbackScreen}
+                      onGameState={setFallbackState}
+                    />
+                  )}
                 </div>
-              )}
+                <div className="v2-strip" data-testid="v2-strip" aria-label={t("scene.steps")}>
+                  {tab === "scenes" && activeScene ? activeScene.steps.map((step, index) => (
+                    <button
+                      key={step.id}
+                      type="button"
+                      aria-label={`${t("scene.step")} ${index + 1}: ${t(stepKindKey(step.type))}`}
+                      className={index === sceneStep ? "v2-strip-card active" : "v2-strip-card"}
+                      onClick={() => setSceneStepIndex(index)}
+                    >
+                      <span>{index + 1}</span>
+                      <b>{t(stepKindKey(step.type))}</b>
+                      <em>{stepSummary(step, snapshot.project.meta.variables)}</em>
+                    </button>
+                  )) : tab === "theme" || tab === "scenes" ? PREVIEW_SCREENS.map((id) => (
+                    <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={themeScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setThemeScreen(id as PreviewScreenId)}>
+                      <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                    </button>
+                  )) : PREVIEW_SCREENS.map((id) => (
+                    <button key={id} type="button" aria-label={`${screenPrefix}: ${t(("preview.screen." + id) as Parameters<typeof t>[0])}`} className={fallbackScreen === id ? "v2-strip-card active" : "v2-strip-card"} onClick={() => setFallbackScreen(id as PreviewScreenId)}>
+                      <b>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</b>
+                    </button>
+                  ))}
+                </div>
+              </section>
 
-              {tab === "project" && <ProjectScreen />}
-              {tab === "library" && <LibraryScreen />}
-              {tab === "theme" && <ThemeScreen />}
+              <aside className="v2-panel" data-testid="v2-panel">
+                <main className="content">
+                  {tab === "scenes" && (
+                    <div className="scene-workspace">
+                      <div className="view-toggle">
+                        <button
+                          className={sceneView === "editor" ? "active" : ""}
+                          onClick={() => setSceneView("editor")}
+                        >
+                          {t("shell.sceneEditor")}
+                        </button>
+                        <button
+                          className={sceneView === "graph" ? "active" : ""}
+                          onClick={() => setSceneView("graph")}
+                        >
+                          {t("shell.branchingGraph")}
+                        </button>
+                      </div>
+                      <SceneEditor />
+                    </div>
+                  )}
 
-            </main>
-            <TutorialPanel />
-          </aside>
+                  {tab === "project" && <ProjectScreen />}
+                  {tab === "theme" && <ThemeScreen />}
+                </main>
+                <TutorialPanel />
+              </aside>
+            </>
+          )}
         </div>
       </StageContext.Provider>
 

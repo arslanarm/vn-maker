@@ -61,15 +61,16 @@ test("R9 library: search/filter joins characters and assets without licence clut
   const search = page.getByLabel("Search characters and assets");
   await expect(search).toBeVisible();
   await expect(page.getByTestId("library-screen")).toContainText("Анна");
-  await expect(page.getByTestId("library-screen")).toContainText("bg_rooftop.png");
-  await expect(page.getByTestId("library-screen")).not.toContainText("game_LICENSE.txt");
-  await expect(page.getByTestId("library-screen")).not.toContainText("assets/images/bg_rooftop.png");
+  await expect(page.getByTestId("library-screen")).toContainText("bg rooftop");
+  await expect(page.getByTestId("library-screen")).not.toContainText("game_LICENSE");
+  await expect(page.locator(".library-main")).not.toContainText(".png");
+  await expect(page.locator(".library-main")).not.toContainText("assets/");
 
   await search.fill("anna");
   await expect(page.locator(".library-card.character-card").filter({ hasText: "Анна" })).toBeVisible();
-  await expect(page.locator(".library-card.asset-card").filter({ hasText: "theme_panel.png" })).toHaveCount(0);
+  await expect(page.locator(".asset-card").filter({ hasText: "theme panel" })).toHaveCount(0);
   await search.fill("bg_rooftop");
-  await expect(page.locator(".library-card.asset-card").filter({ hasText: "bg_rooftop.png" })).toBeVisible();
+  await expect(page.locator(".asset-card").filter({ hasText: "bg rooftop" })).toBeVisible();
   await expect(page.locator(".library-card.character-card")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Assets", exact: true }).click();
@@ -77,13 +78,14 @@ test("R9 library: search/filter joins characters and assets without licence clut
   expect(sizes.length).toBeGreaterThan(0);
   expect(sizes.every((text) => /\d/.test(text) && /\b(KB|MB|B)\b/.test(text))).toBe(true);
   await expect(page.locator(".asset-card").first()).not.toContainText("assets/");
+  await expect(page.locator(".asset-card").first()).not.toContainText(".png");
 });
 
 test("R9 library: renaming a used asset rewrites references and leaves no problems", async ({ page }) => {
   await openDemo(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
-  const card = page.locator(".asset-card").filter({ hasText: "bg_rooftop.png" }).first();
+  const card = page.locator(".asset-card").filter({ hasText: "bg rooftop" }).first();
   await card.getByRole("button", { name: "Rename" }).click();
   await card.locator("input").fill("bg_rooftop_new.png");
   await card.getByRole("button", { name: "OK", exact: true }).click();
@@ -134,10 +136,14 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
       if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
       await page.getByRole("button", { name: lang === "ru" ? "Открыть демо-проект" : "Open demo project" }).click();
       await page.getByRole("button", { name: lang === "ru" ? "Библиотека" : "Library", exact: true }).click();
-      const panel = page.locator('[data-testid="v2-panel"] .content');
-      await expect(panel.getByRole("heading", { name: lang === "ru" ? "Библиотека" : "Library", exact: true })).toBeVisible();
-      const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(overflow, `${lang} ${size.width} library panel overflow`).toBeLessThanOrEqual(1);
+      const layout = page.locator(".library-layout");
+      await expect(layout.getByRole("heading", { name: lang === "ru" ? "Библиотека" : "Library", exact: true })).toBeVisible();
+      const overflow = await page.locator(".library-main").evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow, `${lang} ${size.width} library grid overflow`).toBeLessThanOrEqual(1);
+      const panelWidth = await page.locator(".library-detail-panel").evaluate((el) => el.getBoundingClientRect().width);
+      expect(Math.round(panelWidth), `${lang} ${size.width} library narrow panel`).toBe(size.width >= 1440 ? 284 : 260);
+      await expect(page.locator('[data-testid="v2-strip"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="v2-stage"]')).toHaveCount(0);
       for (const button of await page.locator(".library-filters button").all()) {
         const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
         expect(fits, `${lang} ${size.width} filter ${await button.innerText()}`).toBe(true);
@@ -152,9 +158,67 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
         });
         expect(visible, `${lang} ${size.width} node title`).toBe(true);
       }
-      const mapOverflow = await page.locator(".v2-graph-window").evaluate((el) => el.scrollWidth - el.clientWidth);
+      const mapOverflow = await page.locator(".v2-map-surface").evaluate((el) => el.scrollWidth - el.clientWidth);
       expect(mapOverflow, `${lang} ${size.width} map overflow`).toBeLessThanOrEqual(1);
+      await expect(page.locator('[data-testid="v2-panel"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="v2-strip"]')).toHaveCount(0);
+      await expect(page.getByTestId("map-scene-card")).toBeVisible();
       await expect(page.getByRole("button", { name: lang === "ru" ? "Увеличить" : "Zoom In" })).toBeVisible();
     }
   }
+});
+
+test("R9 stress: 16 scenes and 45 assets with long Russian names do not overflow 1280x720", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByTestId("language-switch").selectOption("ru");
+  await page.getByRole("button", { name: "Открыть демо-проект" }).click();
+  await expect(page.getByRole("heading", { name: "Сцены", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any; setState: (v: unknown) => void } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const project = state.snapshot.project;
+    const scenes = { ...project.scenes };
+    for (let i = 1; i <= 13; i += 1) {
+      scenes[`stress_${i}`] = {
+        id: `stress_${i}`,
+        title: `Очень длинное название сцены для проверки переноса и отсутствия обрезки ${i}`,
+        graph_pos: { x: 0, y: 0 },
+        steps: [],
+        exit: { type: "end" },
+      };
+    }
+    state.mutateProject((current: any) => ({
+      ...current,
+      scenes,
+      meta: {
+        ...current.meta,
+        variables: current.meta.variables.map((variable: any) =>
+          variable.id === "met_anna" ? { ...variable, name: "Познакомились с Анной в той самой длинной истории" } : variable,
+        ),
+      },
+    }));
+    const latest = store.getState();
+    const assets = [...latest.snapshot.assets];
+    for (let i = 1; i <= 35; i += 1) {
+      assets.push({
+        path: `assets/images/очень_длинное_название_файла_для_проверки_карточки_${i}.png`,
+        kind: "image",
+        bytes: 1024 * (i + 1),
+      });
+    }
+    store.setState({ snapshot: { ...latest.snapshot, assets } });
+  });
+  await page.getByRole("button", { name: "Библиотека", exact: true }).click();
+  const panelOverflow = await page.locator(".library-main").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(panelOverflow).toBeLessThanOrEqual(1);
+  await expect.poll(() => page.locator(".asset-card").count()).toBeGreaterThanOrEqual(40);
+  await page.getByRole("button", { name: "Сцены", exact: true }).click();
+  await page.getByRole("button", { name: "Граф ветвлений" }).click();
+  await expect(page.getByTestId("scene-node-stress_13")).toBeVisible();
+  const mapOverflow = await page.locator(".v2-map-surface").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(mapOverflow).toBeLessThanOrEqual(1);
+  const card = page.getByTestId("map-scene-card");
+  await expect(card).toBeVisible();
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });

@@ -20,7 +20,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { buildGraph } from "../graph/model";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
-import { connectScenesByJump, updateScene } from "../scene/model";
+import { connectScenesByJump, stepKindKey, stepSummary, updateScene } from "../scene/model";
 import { scenePictureAsset } from "../graph/picture";
 import { t } from "../i18n";
 import {
@@ -89,24 +89,12 @@ function SceneNodeView({ data, selected }: NodeProps<SceneNode>) {
       <SceneNodePicture path={data.picture} />
       <div className="graph-node-text">
         <div className="graph-node-title">{data.title}</div>
-        <div className="graph-node-id">{data.sceneId}</div>
       </div>
       <div className="graph-node-badges">
         {data.start && <span className="badge">{t("shell.start")}</span>}
         {data.errors > 0 && <span className="badge error">{data.errors}</span>}
         {data.warnings > 0 && <span className="badge warn">{data.warnings}</span>}
       </div>
-      {selected && !data.missing && (
-        <button
-          className="graph-open-scene nodrag"
-          onClick={(event) => {
-            event.stopPropagation();
-            useEditor.getState().openSceneInEditor(data.sceneId);
-          }}
-        >
-          {t("graph.openScene")}
-        </button>
-      )}
       <Handle
         type="source"
         position={Position.Right}
@@ -192,6 +180,73 @@ function SceneEdgeView({
   );
 }
 
+function MapSceneCard({
+  project,
+  sceneId,
+  onClose,
+}: {
+  project: NonNullable<ReturnType<typeof useEditor.getState>["snapshot"]>["project"];
+  sceneId: string;
+  onClose: () => void;
+}) {
+  const scene = project.scenes[sceneId];
+  const [more, setMore] = useState(false);
+  if (!scene) return null;
+  const flow = useEditor.getState();
+  return (
+    <aside className="map-scene-card" data-testid="map-scene-card">
+      <div className="map-scene-card-head">
+        <strong>{scene.title || scene.id}</strong>
+        <button type="button" className="small" aria-label={t("common.close")} onClick={onClose}>✕</button>
+      </div>
+      <div className="map-scene-card-moments">
+        <span className="muted">{t("map.moments")}</span>
+        {scene.steps.length === 0 ? (
+          <p className="muted">{t("map.noMoments")}</p>
+        ) : (
+          <ol>
+            {scene.steps.map((step, index) => (
+              <li key={step.id || index}>
+                <span className="map-moment-index">{index + 1}</span>
+                <span className="map-moment-kind">{t(stepKindKey(step.type))}</span>
+                <em>{stepSummary(step, project.meta.variables)}</em>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="map-scene-card-actions">
+        <button
+          type="button"
+          className="primary"
+          onClick={() => useEditor.getState().openSceneInEditor(sceneId)}
+        >
+          {t("map.openOnStage")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            useEditor.getState().selectScene(sceneId);
+            void useEditor.getState().startPreview();
+          }}
+        >
+          {t("map.play")}
+        </button>
+        <button type="button" onClick={() => setMore((value) => !value)}>
+          {t("map.more")}
+        </button>
+      </div>
+      {more && (
+        <div className="map-scene-card-more">
+          <button type="button" className="small" onClick={() => flow.selectScene(sceneId)}>
+            {t("map.closeCard")}
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+}
+
 const nodeTypes = { scene: SceneNodeView };
 const edgeTypes = { scene: SceneEdgeView };
 
@@ -236,6 +291,8 @@ function GraphCanvas({
   const graphFocus = useEditor((state) => state.graphFocus);
   const flow = useRef<ReactFlowInstance<SceneNode, Edge> | null>(null);
   const [fitAll, setFitAll] = useState(0);
+  const [cardHidden, setCardHidden] = useState(false);
+  useEffect(() => setCardHidden(false), [sceneId]);
 
   const model = useMemo(
     () => buildGraph(snapshot.project, snapshot.issues),
@@ -427,6 +484,18 @@ function GraphCanvas({
   return (
     <div className="graph-shell">
       <div className="graph-toolbar">
+        <div className="view-toggle graph-view-toggle">
+          <button
+            type="button"
+            className={useEditor.getState().sceneView === "editor" ? "active" : ""}
+            onClick={() => useEditor.getState().setSceneView("editor")}
+          >
+            {t("shell.sceneEditor")}
+          </button>
+          <button type="button" className="active">
+            {t("shell.branchingGraph")}
+          </button>
+        </div>
         <button className="small" onClick={arrange}>
           {t("graph.arrange")}
         </button>
@@ -549,6 +618,13 @@ function GraphCanvas({
             ⤢
           </button>
         </div>
+        {sceneId && snapshot.project.scenes[sceneId] && !cardHidden && (
+          <MapSceneCard
+            project={snapshot.project}
+            sceneId={sceneId}
+            onClose={() => setCardHidden(true)}
+          />
+        )}
       </div>
     </div>
   );

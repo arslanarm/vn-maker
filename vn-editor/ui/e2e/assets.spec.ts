@@ -13,8 +13,8 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
     buffer: Buffer.from("89504e470d0a1a0a", "hex"),
   });
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.locator(".asset-card", { hasText: "e2e.png" })).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(".asset-card", { hasText: "e2e" })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Characters", exact: true }).click();
@@ -29,7 +29,7 @@ test("assets: import, use in a character, and refuse deleting a referenced file"
 
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Assets", exact: true }).click();
-  const card = page.locator(".asset-card", { hasText: "e2e.png" });
+  const card = page.locator(".asset-card", { hasText: "e2e" });
   await card.getByRole("button", { name: "Delete" }).click();
   await expect(card.getByText("Used by:")).toBeVisible();
   await expect(card.getByText(/character/)).toBeVisible();
