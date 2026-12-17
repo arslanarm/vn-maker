@@ -23,10 +23,7 @@ describe("FixTarget navigator guard", () => {
   const original = useEditor.getState();
   afterEach(() => { useEditor.setState(original, true); });
   it("handles every FixTarget kind and has en/ru labels", () => {
-    const tabs: string[] = []; const scenes: string[] = []; const events: string[] = [];
-    const listener = (e: Event) => events.push(e.type);
-    const types = ["vn-focus-project-field", "vn-open-project-folder", "vn-focus-theme-reset"] as const;
-    for (const type of types) window.addEventListener(type, listener);
+    const tabs: string[] = []; const scenes: string[] = [];
     useEditor.setState({
       setTab: (t: string) => { tabs.push(t); },
       openSceneInEditor: (id: string) => { scenes.push(id); },
@@ -47,6 +44,7 @@ describe("FixTarget navigator guard", () => {
     expect(useEditor.getState().requestedAsset).toBe("assets/images/a.png");
     expect(useEditor.getState().requestedExportTarget).toBe("web");
     expect(tabs).toContain("library"); expect(tabs).toContain("project"); expect(tabs).toContain("export"); expect(tabs).toContain("theme");
-    for (const type of types) { expect(events).toContain(type); window.removeEventListener(type, listener); }
+    expect(useEditor.getState().requestedProjectField).toBe("start_scene");
+    expect(useEditor.getState().requestedThemeReset).toBe(true);
   });
 });

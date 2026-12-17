@@ -1,6 +1,7 @@
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
 import { setSceneStepIndex } from "../v2/stage";
+import { errorMessage } from "../errors";
 
 export function targetStepIndex(target: FixTarget): number | null {
   return target.kind === "story_field" && target.stepIndex != null ? target.stepIndex : null;
@@ -26,8 +27,7 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       return true;
     case "theme_reset":
       if (!opts.keepTab) state.setTab("theme");
-      set({ requestedThemeField: null, requestedScreensField: null });
-      window.dispatchEvent(new CustomEvent("vn-focus-theme-reset"));
+      set({ requestedThemeField: null, requestedScreensField: null, requestedThemeReset: true });
       return true;
     case "screens_field":
       if (!opts.keepTab) state.setTab("theme");
@@ -45,8 +45,8 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       return true;
     case "project_field":
       if (!opts.keepTab) {
+        set({ requestedProjectField: target.field });
         state.setTab("project");
-        window.dispatchEvent(new CustomEvent("vn-focus-project-field", { detail: { field: target.field } }));
       }
       return true;
     case "export_target":
@@ -56,7 +56,10 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       }
       return true;
     case "project_folder":
-      window.dispatchEvent(new CustomEvent("vn-open-project-folder"));
+      if (!opts.keepTab) {
+        if (state.api?.projectReveal) void state.api.projectReveal().catch((error: unknown) => set({ notice: errorMessage(error), noticeAutoDismiss: false }));
+        else set({ notice: "Open the project folder from the Welcome screen or your file manager.", noticeAutoDismiss: false });
+      }
       return true;
     case "none":
     default:

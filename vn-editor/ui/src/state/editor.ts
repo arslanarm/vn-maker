@@ -122,6 +122,8 @@ export interface EditorState {
   requestedThemeField: string | null;
   requestedAsset?: string | null;
   requestedExportTarget?: string | null;
+  requestedProjectField?: string | null;
+  requestedThemeReset?: boolean;
   requestedThemeWorkspace: "design" | "content" | "styles" | null;
   requestedPreviewScreen: string | null;
   tutorialInfo: TutorialInfo | null;

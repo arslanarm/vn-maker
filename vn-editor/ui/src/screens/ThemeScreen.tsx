@@ -89,6 +89,7 @@ export function ThemeScreen() {
   const requestedThemeWorkspace = useEditor((state) => state.requestedThemeWorkspace);
   const requestedPreviewScreen = useEditor((state) => state.requestedPreviewScreen);
   const clearThemeViewRequest = useEditor((state) => state.clearThemeViewRequest);
+  const requestedThemeReset = useEditor((state) => state.requestedThemeReset ?? false);
   const recordTutorialStyle = useEditor((state) => state.recordTutorialStyle);
   const clearRequestedThemeField = useEditor((state) => state.clearRequestedThemeField);
   const assets = snapshot?.assets ?? [];
