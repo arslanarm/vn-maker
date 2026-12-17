@@ -1136,3 +1136,88 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 @media (max-width: 1360px) {
   .library-layout { grid-template-columns: minmax(0, 1fr) 260px; }
 }
+
+/* R4 moments strip */
+.v2-shell .v2-strip { overflow-y: hidden; overflow-x: auto; }
+.v2-shell .v2-strip-tools { flex: none; display: flex; align-items: center; gap: 6px; }
+.v2-shell .v2-mode-toggle { height: 26px; padding: 0 9px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 12px var(--v2-font); cursor: pointer; white-space: nowrap; }
+.v2-shell .v2-moments-wrap { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; }
+.v2-shell .v2-strip-cards { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 100%; }
+.v2-shell .v2-strip-empty { color: var(--v2-mute); font-size: 12px; padding: 8px; }
+.v2-shell .v2-moments { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; flex: 1 1 100%; min-width: 0; }
+.v2-shell .v2-moment-slot { display: flex; align-items: center; gap: 3px; }
+.v2-shell .v2-moment-plus { width: 22px; height: 44px; border: 1px dashed #55555a; border-radius: 5px; background: transparent; color: var(--v2-mute); font-size: 16px; cursor: pointer; flex: none; }
+.v2-shell .v2-moment-plus:hover { border-color: var(--v2-here); color: var(--v2-ink); }
+.v2-shell .v2-moment-card { width: 138px; min-height: 112px; flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px; border: 1px solid var(--v2-line); border-radius: 6px; background: var(--v2-raise); color: var(--v2-mute); text-align: left; cursor: pointer; position: relative; overflow: hidden; }
+.v2-shell .v2-moment-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); color: var(--v2-ink); }
+.v2-shell .v2-moment-n { position: absolute; left: 6px; top: 6px; z-index: 1; background: #000b; border-radius: 3px; padding: 0 4px; font-size: 10px; line-height: 15px; color: #fff; }
+.v2-shell .v2-moment-pic { height: 62px; border-radius: 4px; background: linear-gradient(135deg, #31353b, #22262b); color: var(--v2-mute); font-size: 10.5px; display: flex; align-items: center; justify-content: center; padding: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .v2-moment-tx { font-size: 11px; line-height: 1.25; color: var(--v2-ink); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.v2-shell .v2-moment-chips { display: flex; flex-wrap: wrap; gap: 2px; }
+.v2-shell .v2-chip { font-style: normal; font-size: 9.5px; line-height: 16px; padding: 0 4px; border-radius: 3px; background: var(--v2-raise2); color: var(--v2-mute); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.v2-shell .v2-chip-background { background: var(--v2-here-bg); color: #bfe1ff; }
+.v2-shell .v2-chip-choice { background: var(--v2-all-bg); color: #f0d9ff; }
+.v2-shell .v2-music-lane { display: grid; gap: 4px; flex: 1 1 100%; min-width: 0; }
+.v2-shell .v2-music-lane span { height: 18px; border-radius: 3px; background: #34343a; color: var(--v2-mute); font-size: 11px; line-height: 18px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .v2-next { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; flex: 1 1 100%; font-size: 11.5px; color: var(--v2-mute); }
+.v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; }
+.v2-add-menu { position: fixed; z-index: 120; width: 560px; max-width: calc(100vw - 16px); background: #262629; border: 1px solid #4a4a4f; border-radius: 8px; box-shadow: 0 10px 34px #000b; padding: 8px; color: var(--v2-ink); font: 12px var(--v2-font); }
+.v2-add-menu-title { font-size: 11.5px; color: var(--v2-mute); padding: 2px 8px 6px; }
+.v2-add-menu-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 6px; }
+.v2-add-menu-group { font-size: 11.5px; color: var(--v2-mute); padding: 6px 8px 3px; }
+.v2-add-menu button { display: flex; width: 100%; align-items: center; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--v2-ink); font: 12px var(--v2-font); text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-add-menu button:hover { background: var(--v2-raise2); }
+/* R4 strip sizing */
+.v2-shell .v2-strip { position: relative; padding-top: 38px; padding-bottom: 6px; gap: 6px; align-items: flex-start; }
+/* R4 round 2 clean strip rules */
+.v2-shell .v2-stage { max-width: calc((100vh - 180px) * 16 / 9); }
+.v2-shell .v2-strip-tools, .v2-shell .v2-moments-wrap .v2-strip-tools { position: absolute; left: auto; right: 8px; top: 6px; transform: none; z-index: 6; flex: none; display: flex; align-items: center; gap: 6px; }
+.v2-shell .v2-stage .step-preview-aspects { right: 150px; }
+.v2-shell .v2-moments-wrap { position: static; display: block; width: 100%; min-width: 0; }
+.v2-shell .v2-moments-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; min-width: 0; padding-bottom: 2px; }
+.v2-shell .v2-moments-track { display: flex; flex-direction: column; gap: 6px; width: max-content; min-width: 100%; }
+.v2-shell .v2-moment-row { display: flex; align-items: flex-start; gap: 8px; }
+.v2-shell .v2-moment-col { position: relative; flex: none; }
+.v2-shell .v2-moment-card { width: 126px; height: 98px; min-height: 0; flex: none; padding: 4px; gap: 3px; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; border: 1px solid var(--v2-line); border-radius: 6px; background: var(--v2-raise); color: var(--v2-mute); text-align: left; cursor: pointer; position: relative; }
+.v2-shell .v2-moment-card.active { border-color: var(--v2-here); box-shadow: inset 0 0 0 1px var(--v2-here); color: var(--v2-ink); }
+.v2-shell .v2-moment-pic { height: 48px; flex: none; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; border-radius: 4px; background: #2b2e33; color: var(--v2-mute); font-size: 10.5px; padding: 4px; text-overflow: ellipsis; white-space: nowrap; }
+.v2-shell .v2-moment-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.82; }
+.v2-shell .v2-moment-tx { font-size: 11px; line-height: 1.25; color: var(--v2-ink); overflow: hidden; display: block; white-space: nowrap; text-overflow: ellipsis; flex: none; }
+.v2-shell .v2-moment-tx b { font-weight: 600; }
+.v2-shell .v2-moment-chips { display: flex; flex-wrap: nowrap; gap: 2px; height: 16px; flex: none; overflow: hidden; }
+.v2-shell .v2-chip { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 9.5px; line-height: 16px; padding: 0 4px; border-radius: 3px; background: var(--v2-raise2); color: var(--v2-mute); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.v2-shell .v2-chip img { filter: invert(0.8); flex: none; }
+.v2-shell .v2-chip-background, .v2-shell .v2-chip-choice { background: var(--v2-raise2); color: var(--v2-mute); }
+.v2-shell .v2-moment-plus { position: absolute; right: -14px; top: 39px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--v2-ink); color: #171717; font-size: 14px; line-height: 20px; display: grid; place-items: center; cursor: pointer; z-index: 3; opacity: 0; pointer-events: none; }
+.v2-shell .v2-moment-col:hover .v2-moment-plus, .v2-shell .v2-moment-col:focus-within .v2-moment-plus, .v2-shell .v2-moment-plus:focus { opacity: 1; pointer-events: auto; }
+.v2-shell .v2-moment-plus:focus { outline: 2px solid var(--v2-here); outline-offset: 1px; }
+.v2-shell .v2-new-moment { flex: none; width: 110px; height: 98px; border: 1.5px dashed #55555a; border-radius: 6px; background: transparent; color: var(--v2-mute); font: 11px var(--v2-font); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; }
+.v2-shell .v2-new-moment span { font-size: 18px; line-height: 1; }
+.v2-shell .v2-new-moment:hover { border-color: var(--v2-here); color: var(--v2-ink); }
+.v2-shell .v2-music-lane { display: grid; gap: 8px; flex: none; width: max-content; }
+.v2-shell .v2-music-lane span { height: 16px; line-height: 16px; border-radius: 3px; background: #34343a; color: var(--v2-mute); font-size: 11px; padding: 0; overflow: hidden; white-space: nowrap; display: flex; align-items: center; }
+.v2-shell .v2-music-label { position: sticky; left: 8px; font-weight: 400; padding-left: 8px; }
+.v2-shell .v2-next { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; color: var(--v2-mute); flex: none; position: sticky; left: 0; }
+.v2-shell .v2-next b { font-weight: 500; }
+.v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; }
+.v2-add-menu button { gap: 7px; }
+.v2-add-menu button img { filter: invert(0.85); flex: none; }
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-moments-track { flex-direction: row; align-items: center; gap: 8px; }
+  .v2-shell .v2-moment-row { flex: none; align-items: center; }
+  .v2-shell .v2-music-lane { display: none; }
+  .v2-shell .v2-next { flex: none; flex-wrap: nowrap; white-space: nowrap; position: static; }
+  .v2-shell .v2-moment-card { width: 116px; height: 58px; min-height: 0; padding: 3px; gap: 0; }
+  .v2-shell .v2-moment-pic { height: 100%; }
+  .v2-shell .v2-moment-tx, .v2-shell .v2-moment-chips { display: none; }
+  .v2-shell .v2-new-moment { width: 100px; height: 58px; }
+  .v2-shell .v2-moment-plus { top: 19px; }
+}
+/* R4 round 3 */
+.v2-shell .v2-strip { overflow: hidden; }
+.v2-shell .v2-strip-cards { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 100%; width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.v2-shell .v2-next { width: max-content; align-self: flex-start; }
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-moment-card, .v2-shell .v2-new-moment { height: 52px; }
+  .v2-shell .v2-next { width: auto; align-self: center; }
+}
