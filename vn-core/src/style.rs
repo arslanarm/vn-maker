@@ -91,10 +91,9 @@ fn default_theme_patch() -> Value {
     Value::Object(Map::new())
 }
 
-/// A style patch exported from theme v4 carries `menus.slider.settings_art`
-/// (even when `true`); pre-v4 styles never had this field. Missing marker means
-/// apply the same v3 → v4 rules as a project theme.
-fn style_patch_is_v4(patch: &Value) -> bool {
+/// Legacy (marker-era) v4 files carry `menus.slider.settings_art` without
+/// metadata `theme_version`; keep that only as a fallback for absent metadata.
+fn style_patch_has_v4_marker(patch: &Value) -> bool {
     patch
         .get("menus")
         .and_then(|menus| menus.get("slider"))
@@ -102,14 +101,28 @@ fn style_patch_is_v4(patch: &Value) -> bool {
         .is_some_and(|slider| slider.contains_key("settings_art"))
 }
 
-/// Apply the theme v3 → v4 migration rules to a style look patch. Reuses
-/// [`crate::theme::migrate`] (the patch has no `theme_version`, so the marker
-/// decides whether it is already v4).
-pub fn migrate_style_patch(patch: Value) -> Result<Value> {
-    if !patch.is_object() || style_patch_is_v4(&patch) {
+fn effective_style_theme_version(metadata: Option<u32>, patch: &Value) -> Result<u32> {
+    if let Some(version) = metadata {
+        if version > THEME_VERSION {
+            return Err(parse_error(format!(
+                "theme_version {version} is newer than this editor supports (v{THEME_VERSION})"
+            )));
+        }
+        return Ok(version);
+    }
+    if style_patch_has_v4_marker(patch) {
+        return Ok(4);
+    }
+    Ok(3)
+}
+
+/// Apply project theme migrations to a style look patch (`theme::migrate` is
+/// the single source of the v3→v4 and future rules).
+pub fn migrate_style_patch(patch: Value, from: u32) -> Result<Value> {
+    if !patch.is_object() || from >= THEME_VERSION {
         return Ok(patch);
     }
-    let mut migrated = crate::theme::migrate(patch, 3)?;
+    let mut migrated = crate::theme::migrate(patch, from)?;
     if let Some(object) = migrated.as_object_mut() {
         object.remove("theme_version");
     }
@@ -147,6 +160,10 @@ fn serialize_error(message: impl Into<String>) -> FormatError {
 pub struct StylePreset {
     #[serde(default = "default_style_version")]
     pub style_version: u32,
+    /// Theme version the look patch was exported against. Absent in pre-v4
+    /// files: those are migrated from v3, unless the v4 marker is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_version: Option<u32>,
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -184,7 +201,9 @@ impl StylePreset {
         let mut preset: StylePreset =
             serde_json::from_value(value).map_err(|error| parse_error(error.to_string()))?;
         reject_style_theme_version(&preset.theme)?;
-        preset.theme = migrate_style_patch(preset.theme)?;
+        let from = effective_style_theme_version(preset.theme_version, &preset.theme)?;
+        preset.theme = migrate_style_patch(preset.theme, from)?;
+        preset.theme_version = Some(THEME_VERSION);
         preset.validate_schema()?;
         Ok(preset)
     }
@@ -192,7 +211,11 @@ impl StylePreset {
     /// Canonical pretty JSON with sorted keys, trailing newline.
     pub fn to_json(&self) -> Result<String> {
         self.validate_schema()?;
-        let mut text = serde_json::to_string_pretty(self)
+        let mut preset = self.clone();
+        if preset.theme_version.is_none() {
+            preset.theme_version = Some(THEME_VERSION);
+        }
+        let mut text = serde_json::to_string_pretty(&preset)
             .map_err(|error| serialize_error(error.to_string()))?;
         text.push('\n');
         Ok(text)
@@ -243,7 +266,8 @@ impl StylePreset {
             )));
         }
         reject_style_theme_version(&self.theme)?;
-        let patch = migrate_style_patch(self.theme.clone())?;
+        let from = effective_style_theme_version(self.theme_version, &self.theme)?;
+        let patch = migrate_style_patch(self.theme.clone(), from)?;
         validate_look_patch(&patch)?;
         validate_patch_shape(&patch)?;
         Ok(())
@@ -260,6 +284,7 @@ impl StylePreset {
     ) -> Result<StylePreset> {
         let preset = StylePreset {
             style_version: STYLE_VERSION,
+            theme_version: Some(THEME_VERSION),
             id: id.to_string(),
             name: name.to_string(),
             description: description.map(str::to_string),
@@ -377,9 +402,14 @@ fn merge_json(base: &mut Value, patch: Value) {
 /// Deterministically merge a look patch over a theme. Objects merge leaf-wise;
 /// arrays (e.g. decorations) are replaced as a whole. The patch itself is
 /// validated for allowed look keys and partial theme shape.
-pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
+fn merge_theme_patch_inner(
+    base: &Theme,
+    patch: &Value,
+    metadata_version: Option<u32>,
+) -> Result<Theme> {
     reject_style_theme_version(patch)?;
-    let patch = migrate_style_patch(patch.clone())?;
+    let from = effective_style_theme_version(metadata_version, patch)?;
+    let patch = migrate_style_patch(patch.clone(), from)?;
     validate_look_patch(&patch)?;
     validate_patch_shape(&patch)?;
     let mut value =
@@ -393,6 +423,10 @@ pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
     })
 }
 
+pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
+    merge_theme_patch_inner(base, patch, None)
+}
+
 /// Merge a preset over `base` and validate the result with `theme::validate`.
 /// Missing asset/font paths appear as the normal theme issues.
 pub fn apply_style_preset(
@@ -401,7 +435,7 @@ pub fn apply_style_preset(
     assets: &AssetIndex,
 ) -> Result<StyleApplication> {
     preset.validate_schema()?;
-    let theme = merge_theme_patch(base, &preset.theme)?;
+    let theme = merge_theme_patch_inner(base, &preset.theme, preset.theme_version)?;
     let issues = crate::theme::validate(&theme, assets);
     Ok(StyleApplication { theme, issues })
 }
@@ -468,24 +502,6 @@ pub fn style_patch_from_theme(theme: &Theme) -> Result<Value> {
         if let Some(child) = object.get_mut(&key) {
             if prune_non_look(child, &key) {
                 object.remove(&key);
-            }
-        }
-    }
-    // v4 marker: always carry `settings_art` in newly exported patches, even
-    // at its default `true`, so import can tell them apart from pre-v4 files.
-    if let Some(root) = value.as_object_mut() {
-        let menus = root
-            .entry("menus".to_string())
-            .or_insert_with(|| Value::Object(Map::new()));
-        if let Some(menus) = menus.as_object_mut() {
-            let slider = menus
-                .entry("slider".to_string())
-                .or_insert_with(|| Value::Object(Map::new()));
-            if let Some(slider) = slider.as_object_mut() {
-                slider.insert(
-                    "settings_art".into(),
-                    Value::Bool(theme.menus.slider.settings_art),
-                );
             }
         }
     }
@@ -747,6 +763,7 @@ mod tests {
     fn sample_preset() -> StylePreset {
         StylePreset {
             style_version: 1,
+            theme_version: Some(THEME_VERSION),
             id: "my_night".into(),
             name: "My Night".into(),
             description: Some("A sample style".into()),
@@ -1245,7 +1262,7 @@ mod tests {
     }
 
     #[test]
-    fn new_v4_style_keeps_captions_and_carries_the_marker() {
+    fn new_v4_style_keeps_captions_with_metadata_version_and_omits_default_marker() {
         let mut theme = Theme::default();
         theme.captions.styles.insert(
             "default".into(),
@@ -1259,15 +1276,46 @@ mod tests {
         );
         let preset =
             StylePreset::from_theme(&theme, "new_caps", "New captions", None, None, "MIT").unwrap();
-        assert_eq!(preset.theme["menus"]["slider"]["settings_art"], json!(true));
+        assert_eq!(preset.theme_version, Some(THEME_VERSION));
+        assert!(preset.theme["menus"].get("slider").is_none());
         let text = preset.to_json().unwrap();
+        assert!(text.contains("\"theme_version\": 4"));
         let parsed = StylePreset::from_json(&text).unwrap();
+        assert_eq!(parsed.theme_version, Some(THEME_VERSION));
         assert_eq!(
             parsed.theme["captions"]["styles"]["default"]["outline"],
             json!({"color":"#ffffff","width":6.0})
         );
         let applied = parsed.apply(&Theme::default(), &demo_assets()).unwrap();
         assert!(applied.theme.captions.styles["default"].outline.is_some());
+    }
+
+    #[test]
+    fn marker_era_v4_file_without_metadata_is_not_migrated() {
+        let text = r##"{"style_version":1,"id":"marker_caps","name":"Marker caps","license":"MIT","theme":{"menus":{"slider":{"settings_art":true}},"captions":{"styles":{"default":{"outline":{"color":"#ffffff","width":5}}}}}}"##;
+        let preset = StylePreset::from_json(text).unwrap();
+        assert_eq!(preset.theme_version, Some(THEME_VERSION));
+        assert_eq!(
+            preset.theme["captions"]["styles"]["default"]["outline"],
+            json!({"color":"#ffffff","width":5})
+        );
+        let applied = preset.apply(&Theme::default(), &demo_assets()).unwrap();
+        assert!(applied.theme.captions.styles["default"].outline.is_some());
+    }
+
+    #[test]
+    fn newer_metadata_theme_version_is_refused_with_plain_message() {
+        let newer = format!(
+            r#"{{"style_version":1,"theme_version":{},"id":"future","name":"Future","license":"MIT","theme":{{}}}}"#,
+            THEME_VERSION + 1
+        );
+        let error = StylePreset::from_json(&newer).unwrap_err().to_string();
+        assert!(error.contains("newer than this editor supports"), "{error}");
+        assert!(
+            error.contains(&format!("theme_version {}", THEME_VERSION + 1)),
+            "{error}"
+        );
+        assert!(error.contains(&format!("v{}", THEME_VERSION)), "{error}");
     }
 
     #[test]

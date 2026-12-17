@@ -240,6 +240,7 @@ mod tests {
         assert!(canonical.contains("\"color\": \"#112233\""));
         let parsed = StylePreset::from_json(&canonical).unwrap();
         assert_eq!(parsed.id, "my_style");
+        assert_eq!(parsed.theme_version, Some(vn_core::theme::THEME_VERSION));
 
         let dir = temp_dir("canonical");
         let chosen = dir.join("chosen");
