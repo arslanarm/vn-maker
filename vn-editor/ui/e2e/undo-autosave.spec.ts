@@ -70,6 +70,7 @@ test("characters, project meta and variables undo/redo as separate steps", async
   await redo(page).click();
   expect((await state(page)).snapshot.project.characters.character.name_color).toBe("#112233");
 
+  await page.getByTestId("add-expression-toggle").click();
   await page.getByLabel("New expression name").fill("smile");
   await page.locator(".add-expression .asset-picker-field button").first().click();
   const dialog = page.getByRole("dialog");

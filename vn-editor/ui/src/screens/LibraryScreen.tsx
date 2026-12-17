@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, AssetSource, ImportReport } from "../api/types";
 import type { Character } from "../gen/Character";
 import type { Project } from "../gen/Project";
@@ -13,6 +13,7 @@ import { errorMessage, errorPresentation } from "../errors";
 import { presentError } from "../problems/present";
 import { assetReferences, formatAssetReference } from "../project/references";
 import { CharactersScreen } from "./CharactersScreen";
+import { AUDIO_UNAVAILABLE, loadAudioSupport, startAudioPreview } from "../assets/audio";
 
 type Section = "characters" | "backgrounds" | "pictures" | "music" | "fonts";
 
@@ -30,6 +31,26 @@ const KINDS = [
   { id: "font", labelKey: "assets.kind.font" },
 ] as const;
 type Kind = (typeof KINDS)[number]["id"];
+
+function assetSection(
+  asset: AssetEntry,
+  project: Project,
+  theme: ReturnType<typeof useEditor.getState>["snapshot"] extends infer S
+    ? S extends { theme: infer T } ? T : never : never,
+  screens: ReturnType<typeof useEditor.getState>["snapshot"] extends infer S
+    ? S extends { screens: infer T } ? T : never : never,
+): Exclude<Section, "characters"> {
+  if (asset.kind === "audio") return "music";
+  if (asset.kind === "font") return "fonts";
+  if (asset.kind !== "image" && asset.kind !== "animation") return "pictures";
+  const refs = assetReferences(project, theme, screens, asset.path);
+  const isBackground = refs.some(
+    (ref) =>
+      (ref.kind === "scene" && ref.type === "background") ||
+      ((ref.kind === "theme" || ref.kind === "screens") && /background/i.test(ref.path)),
+  );
+  return isBackground ? "backgrounds" : "pictures";
+}
 
 function fileLabel(path: string): string {
   return path.split("/").pop() ?? path;
@@ -255,6 +276,27 @@ export function LibraryScreen() {
   const [newName, setNewName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ asset: AssetEntry; refs: string[] } | null>(null);
   const [animationOpen, setAnimationOpen] = useState(false);
+  const audioStop = useRef<(() => void) | null>(null);
+  useEffect(() => () => audioStop.current?.(), []);
+  useEffect(() => {
+    if (!importMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setImportMenuOpen(false);
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest(".library-import-wrap")) setImportMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [importMenuOpen]);
 
   useEffect(() => {
     const receive = (event: Event) => {
@@ -290,18 +332,9 @@ export function LibraryScreen() {
 
   const sectionAssets = useMemo(() => {
     if (!project || !snapshot || section === "characters") return [];
-    return artAssets.filter((asset) => {
-      if (section === "music") return asset.kind === "audio";
-      if (section === "fonts") return asset.kind === "font";
-      if (asset.kind !== "image" && asset.kind !== "animation") return false;
-      const refs = assetReferences(project, snapshot.theme, snapshot.screens, asset.path);
-      const isBackground = refs.some(
-        (ref) =>
-          (ref.kind === "scene" && ref.type === "background") ||
-          ((ref.kind === "theme" || ref.kind === "screens") && /background/i.test(ref.path)),
-      );
-      return section === "backgrounds" ? isBackground : !isBackground;
-    });
+    return artAssets.filter(
+      (asset) => assetSection(asset, project, snapshot.theme, snapshot.screens) === section,
+    );
   }, [artAssets, project, section, snapshot]);
 
   useEffect(() => {
@@ -356,15 +389,44 @@ export function LibraryScreen() {
         },
       },
     }));
+    setSection("characters");
+    setQuery("");
     setSelectedCharacter(id);
     setSelectedAsset(null);
   }
 
   async function playAsset(asset: AssetEntry) {
+    audioStop.current?.();
+    audioStop.current = null;
+    const support = await loadAudioSupport(api);
+    if (!support.available) {
+      setError(support.reason ?? AUDIO_UNAVAILABLE);
+      setErrorAction(null);
+      return;
+    }
     const url = await api.assetPreview(asset.path);
     if (!url) return;
-    const audio = new Audio(url);
-    void audio.play().catch(() => undefined);
+    setError(null);
+    audioStop.current = startAudioPreview(url, {
+      available: support.available,
+      unavailableMessage: support.reason ?? undefined,
+      onStatus: (status) => {
+        if (status.state === "unavailable") {
+          setError(status.message ?? AUDIO_UNAVAILABLE);
+          setErrorAction(null);
+        }
+      },
+    });
+  }
+
+  function selectAssetInSection(path: string) {
+    const latest = useEditor.getState().snapshot;
+    const asset = latest?.assets.find((item) => item.path === path);
+    if (!latest || !asset) return;
+    setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
+    setQuery("");
+    setSelectedAsset(path);
+    setSelectedCharacter(null);
   }
 
   async function refresh() {
@@ -421,6 +483,7 @@ export function LibraryScreen() {
       const result = await api.assetsImport({ kind, sources });
       setReport(result);
       await refresh();
+      if (result.imported.length > 0) selectAssetInSection(result.imported[0]);
       if (result.errors.length === 0) {
         setFiles([]);
         setLicences([]);
@@ -476,6 +539,40 @@ export function LibraryScreen() {
 
   const showCharacterDetail = section === "characters";
   const showAssetDetail = section !== "characters";
+  const assetMatches = (asset: AssetEntry) =>
+    !needle || `${assetDisplayName(asset.path)} ${fileLabel(asset.path)} ${asset.kind}`.toLowerCase().includes(needle);
+  const otherMatches = needle
+    ? SECTIONS.filter((item) => item.id !== section)
+        .map((item) => ({
+          ...item,
+          count:
+            item.id === "characters"
+              ? characters.filter((character) => `${character.display_name} ${character.id}`.toLowerCase().includes(needle)).length
+              : artAssets.filter(
+                  (asset) =>
+                    assetSection(asset, project, snapshot.theme, snapshot.screens) === item.id &&
+                    assetMatches(asset),
+                ).length,
+        }))
+        .filter((item) => item.count > 0)
+    : [];
+  const emptyResult = () =>
+    needle ? (
+      <div className="library-empty" data-testid="library-empty">
+        <p className="muted">{t("assets.nothingFound")}</p>
+        {otherMatches.length > 0 && (
+          <div className="library-empty-links">
+            {otherMatches.map((item) => (
+              <button key={item.id} type="button" onClick={() => setSection(item.id)}>
+                {`${t(item.labelKey)}: ${item.count}`}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : (
+      <p className="muted">{t("assets.empty")}</p>
+    );
   const detailCharacter = selectedCharacter && characters.some((c) => c.id === selectedCharacter)
     ? selectedCharacter
     : null;
@@ -559,7 +656,7 @@ export function LibraryScreen() {
 
         {section === "characters" ? (
           filteredCharacters.length === 0 ? (
-            <p className="muted">{t("assets.empty")}</p>
+            emptyResult()
           ) : (
             <div className="library-grid">
               {filteredCharacters.map((character) => (
@@ -577,7 +674,7 @@ export function LibraryScreen() {
             </div>
           )
         ) : filteredAssets.length === 0 ? (
-          <p className="muted">{t("assets.empty")}</p>
+          emptyResult()
         ) : (
           <ul className="asset-grid library-asset-grid">
             {filteredAssets.map((asset) => (
@@ -667,7 +764,7 @@ export function LibraryScreen() {
           onImported={(result: AnimationImportResult) => {
             setAnimationOpen(false);
             setReport({ imported: [result.asset], skipped: [], errors: [] });
-            void refresh();
+            void refresh().then(() => selectAssetInSection(result.asset));
           }}
         />
       )}

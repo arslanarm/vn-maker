@@ -83,6 +83,7 @@ export function CharactersScreen({
   const { snapshot, mutateProject, api } = useEditor();
   const [previewExpression, setPreviewExpression] = useState<string | null>(null);
   const [openExpression, setOpenExpression] = useState<string | null>(null);
+  const [addingExpression, setAddingExpression] = useState(false);
   const [talkImportFor, setTalkImportFor] = useState<string | null>(null);
   const [pendingExpression, setPendingExpression] = useState<{ id: string; name: string; refs: string[] } | null>(null);
 
@@ -115,6 +116,7 @@ export function CharactersScreen({
   useEffect(() => {
     setPreviewExpression(null);
     setOpenExpression(null);
+    setAddingExpression(false);
   }, [currentId]);
 
   function update(id: string, change: (character: Character) => Character) {
@@ -315,7 +317,6 @@ export function CharactersScreen({
             <div className="character-body">
               <div>
                 <h3>{t("characters.expressions")}</h3>
-                <p className="muted">{t("characters.talkHint")}</p>
                 <div className="emotions-grid">
                   {Object.entries(current.expressions).map(([name, path]) => (
                     <button
@@ -360,9 +361,10 @@ export function CharactersScreen({
                         aria-label={t("characters.expressionName", { name: openExpression })}
                       />
                     </label>
-                    <label>
+                    <label title={t("characters.talkHint")}>
                       {t("characters.talk")}
                       <select
+                        title={t("characters.talkHint")}
                         aria-label={t("characters.talkFor", { name: openExpression })}
                         value={current.talk?.[openExpression] ?? ""}
                         onChange={(event) => setTalk(current.id, openExpression, event.target.value)}
@@ -383,14 +385,26 @@ export function CharactersScreen({
                   </div>
                   </div>
                 )}
-                <ExpressionAdder
-                  onAdd={(name, path) => {
-                    const slug = uniqueSlug(name, Object.keys(current.expressions), "character");
-                    setExpression(current.id, slug, path);
-                    setOpenExpression(slug);
-                  }}
-                  assets={snapshot.assets}
-                />
+                {addingExpression ? (
+                  <ExpressionAdder
+                    onAdd={(name, path) => {
+                      const slug = uniqueSlug(name, Object.keys(current.expressions), "character");
+                      setExpression(current.id, slug, path);
+                      setOpenExpression(slug);
+                      setAddingExpression(false);
+                    }}
+                    assets={snapshot.assets}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="small add-expression-toggle"
+                    data-testid="add-expression-toggle"
+                    onClick={() => setAddingExpression(true)}
+                  >
+                    {t("characters.addExpression")}
+                  </button>
+                )}
                 {pendingDelete?.id === current.id && (
                   <div className="reference-warning">
                     <p>{t("characters.usedBy")}</p>

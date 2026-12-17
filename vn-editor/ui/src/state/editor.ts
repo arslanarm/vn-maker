@@ -944,7 +944,7 @@ export function createEditorStore(api: EditorApi) {
       const notice = t("assets.renameDone", {
         old: from.split("/").pop() ?? from,
         next: to.split("/").pop() ?? to,
-        count: String(result.replaced),
+        count: getLocale() === "ru" ? String(result.replaced) : tp("assets.renamePlaces", result.replaced),
       });
       set({
         snapshot: {

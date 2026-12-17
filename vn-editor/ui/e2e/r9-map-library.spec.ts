@@ -90,6 +90,7 @@ test("R9 library: search/filter joins characters and assets without licence clut
 
   await search.fill("anna");
   await expect(page.locator(".library-card.character-card").filter({ hasText: "Анна" })).toBeVisible();
+  await expect(page.locator(".library-card.character-card").filter({ hasText: "Анна" })).toContainText("2 expressions, 3 scenes");
   await expect(page.locator(".library-card.character-card").filter({ hasText: "Мира" })).toHaveCount(0);
 
   await page.getByTestId("library-tab-backgrounds").click();
@@ -115,7 +116,7 @@ test("R9 library: renaming a used asset rewrites references and leaves no proble
   await expect(detail.locator(".library-detail-rename input")).toHaveValue("bg_rooftop");
   await detail.locator(".library-detail-rename input").fill("bg_rooftop_new");
   await detail.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_rooftop_new.png”");
+  await expect(page.locator(".notice[role=\"status\"]")).toContainText("Now called “bg_rooftop_new.png”; 2 places updated.");
   await expect(page.locator(".notice[role=\"status\"]")).toContainText("Can’t undo, but you can rename it back");
   const result = await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
@@ -149,8 +150,15 @@ test("R9 library: Russian labels, character fields and plain talk hint", async (
   await expect(page.getByLabel("Поиск персонажей и ресурсов")).toBeVisible();
   await page.getByRole("button", { name: "Персонажи", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Анна", exact: true })).toBeVisible();
-  await expect(page.getByText(/Анимации речи проигрываются/)).toBeVisible();
+  await expect(page.locator(".library-card.character-card").first()).toContainText("2 эмоции, 3 сцены");
   await expect(page.getByLabel("Эмоция для превью")).toBeVisible();
+  await expect(page.locator(".add-expression")).toHaveCount(0);
+  await page.getByTestId("emotion-neutral").click();
+  const talk = page.getByLabel("Анимация речи для neutral");
+  await expect(talk).toHaveAttribute("title", /Анимации речи проигрываются/);
+  await expect(page.locator('[data-testid="emotion-neutral"] .emotion-thumb')).toHaveCSS("height", "112px");
+  await expect(page.locator('[data-testid="emotion-neutral"] .emotion-thumb img')).toHaveCSS("object-fit", "contain");
+  await page.getByTestId("emotion-neutral").click();
   await expect(page.getByTestId("character-reach-banner")).toContainText("одинаков во всех сценах");
   // A new character has no own name colour: show that plainly.
   await page.getByRole("button", { name: "Импорт", exact: true }).click();
@@ -176,6 +184,9 @@ test("R9 layout: 1440x900 and 1280x720 en/ru have no cut-off controls or page ov
       const railWidth = await page.locator(".rail").evaluate((el) => el.getBoundingClientRect().width);
       expect(railWidth, `${lang} ${size.width} rail`).toBe(size.width === 1440 ? 64 : 48);
       await expect(page.locator(".library-main button.primary")).toHaveCount(1);
+      await expect(page.locator(".library-import-button")).toHaveCSS("background-color", "rgb(240, 239, 236)");
+      const spriteBg = await page.locator(".sprite-preview").first().evaluate((el) => getComputedStyle(el).backgroundImage);
+      expect(spriteBg).not.toContain("conic-gradient");
       for (const tab of lang === "ru"
         ? ["Персонажи", "Фоны", "Картинки", "Музыка и звуки", "Шрифты"]
         : ["Characters", "Backgrounds", "Pictures", "Music & sounds", "Fonts"]) {
@@ -379,6 +390,61 @@ test("R9 map: New scene fits above zoom controls, errors sit below the toolbar, 
   await expect(page.locator(".graph-node-title").filter({ hasText: "Нет сцены" })).toHaveCount(1);
   await expect(page.locator(".graph-node-title")).not.toContainText(["ghost_target"]);
   await expect(page.locator(".graph-edge-label")).not.toContainText(["ghost_target"]);
+});
+
+
+test("R9 library: empty search points to tabs with matches; Import menu closes on Esc/outside; new items open their tab", async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const importButton = page.locator(".library-import-button");
+
+  // Import menu closes on Escape and on a click outside.
+  await importButton.click();
+  const menu = page.getByTestId("library-import-menu");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await importButton.click();
+  await expect(menu).toBeVisible();
+  await page.locator(".library-main h2").click();
+  await expect(menu).toHaveCount(0);
+
+  // On Characters, a query for backgrounds says Nothing found and links to Backgrounds: 2.
+  await page.getByRole("button", { name: "Characters", exact: true }).click();
+  await page.getByLabel("Search characters and assets").fill("bg");
+  const empty = page.getByTestId("library-empty");
+  await expect(empty).toContainText("Nothing found");
+  await expect(empty).not.toContainText("Import files");
+  const link = empty.getByRole("button", { name: "Backgrounds: 2" });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page.getByRole("button", { name: "Backgrounds", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".asset-card").filter({ hasText: "bg rooftop" })).toBeVisible();
+  await page.getByLabel("Search characters and assets").fill("");
+
+  // New character from another tab opens Characters and selects it.
+  await page.getByRole("button", { name: "Fonts", exact: true }).click();
+  await importButton.click();
+  await page.getByRole("menuitem", { name: "New character", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Characters", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "New character", exact: true })).toBeVisible();
+
+  // Importing a never-used image from Backgrounds opens Pictures and selects it.
+  await page.getByRole("button", { name: "Backgrounds", exact: true }).click();
+  await importButton.click();
+  await page.getByRole("menuitem", { name: "Import files…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import assets" });
+  await dialog.getByLabel("Files").setInputFiles({
+    name: "fresh_hall.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("89504e470d0a1a0a", "hex"),
+  });
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pictures", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const activeCard = page.locator(".asset-card.active");
+  await expect(activeCard).toContainText("fresh hall");
+  await expect(page.getByTestId("library-asset-detail")).toContainText("fresh hall");
 });
 
 

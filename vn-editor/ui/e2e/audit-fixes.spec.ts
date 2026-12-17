@@ -18,6 +18,7 @@ async function pickExpressionImage(page: Page, file: string, lang: "en" | "ru" =
 }
 
 async function addExpression(page: Page, name: string, file: string) {
+  await page.getByTestId("add-expression-toggle").click();
   const row = page.locator(".add-expression");
   await row.getByLabel("New expression name").fill(name);
   await pickExpressionImage(page, file);
