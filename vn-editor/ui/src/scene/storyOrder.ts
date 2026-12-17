@@ -8,7 +8,7 @@ export function sceneTargets(scene: Scene): string[] {
   for (const step of scene.steps as Step[]) {
     if (step.type === "jump") add(step.to);
     else if (step.type === "choice") {
-      for (const option of step.options) if ("goto" in option.then) add(option.then.goto);
+      for (const option of step.options) { if (typeof option.then === "object" && option.then !== null && "goto" in option.then) add(option.then.goto); }
     }
   }
   const exit = scene.exit;
