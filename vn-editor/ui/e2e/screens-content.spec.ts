@@ -112,6 +112,9 @@ test("screens content: edit help, add achievement with condition and jukebox tra
   await expect(focused).toHaveClass(/focused/);
   await expect(focused).toContainText("missing_e2e.ogg");
   await expect(focused.locator(".screens-issue")).toContainText("used by Screens is missing");
+  const fold = focused.locator('[data-testid="details-fold"]');
+  await expect(fold).toBeVisible();
+  await expect(fold).not.toHaveAttribute("open", "");
 });
 
 test("deleting a referenced achievement clears the jukebox requires_achievement", async ({ page }) => {
