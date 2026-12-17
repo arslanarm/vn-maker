@@ -8,7 +8,7 @@ import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import { defaultAt } from "../theme/defaults";
-import { getValueAtPath } from "../theme/themeEdit";
+import { getValueAtPath, removeThemePaths } from "../theme/themeEdit";
 import {
   allSettingsForFocus,
   allSettingsForOwner,
@@ -263,9 +263,11 @@ export function SettingControl({
   const label = settingLabel(setting, ru);
   const control = setting.control;
   const isObject = Boolean(shown && typeof shown === "object");
+  const borderWidth = control === "border" && setting.path.endsWith(".width");
   const [autoDraft, setAutoDraft] = useState<string | null>(null);
   const numericControl =
     ["slider", "number", "stepper", "time"].includes(control) ||
+    borderWidth ||
     ((control === "inset" || control === "place") && !isObject);
   const num = typeof shown === "number" ? shown : Number(shown ?? 0);
   const min = shownValue(setting.show, setting.min ?? 0);
@@ -275,7 +277,7 @@ export function SettingControl({
   const unit = setting.unit ? (ru ? setting.unit.ru : setting.unit.en) : setting.show === "percent" || setting.show === "see_through" ? "%" : setting.show === "seconds" ? (ru ? "с" : "s") : "";
   const opts = setting.options ?? {};
   const optionKeys = Object.keys(opts);
-  const nullable = Boolean(setting.whenEmpty) && numericControl;
+  const nullable = Boolean(setting.whenEmpty) && numericControl && !borderWidth;
 
   if (nullable && (shown === null || shown === undefined || autoDraft !== null)) {
     return (
@@ -300,6 +302,9 @@ export function SettingControl({
   if (control === "switch" || typeof shown === "boolean") {
     return <Switch checked={Boolean(shown)} label={label} onChange={onChange} />;
   }
+  if (borderWidth) {
+    return <SliderNumber value={num} min={lo} max={hi} step={Number.isInteger(num) ? 1 : 0.01} unit={unit} label={label} onChange={onChange} />;
+  }
   if (numericControl) {
     const step = control === "time" || setting.show === "seconds" ? 0.05 : control === "stepper" ? 1 : (setting.max ?? 1) <= 1 || setting.show ? 0.01 : 1;
     if (control === "stepper") {
@@ -309,9 +314,6 @@ export function SettingControl({
       return <NumberField value={num} min={lo} max={hi} step={step} label={label} onChange={onChange} />;
     }
     return <SliderNumber value={num} min={lo} max={hi} step={step} unit={unit} label={label} onChange={onChange} />;
-  }
-  if (control === "border" && typeof shown === "number") {
-    return <SliderNumber value={num} min={lo} max={hi} step={Number.isInteger(num) ? 1 : 0.01} unit={unit} label={label} onChange={onChange} />;
   }
   if (control === "color" || control === "border") {
     const value = typeof shown === "string" && shown ? shown : "#000000";
@@ -452,6 +454,10 @@ function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
   return part ? (ru ? part.ru : part.en) : (ru ? "Ещё" : "More");
 }
 
+function borderDefaults(_join: string) {
+  return { color: "#000000", width: 0 };
+}
+
 export function SettingRow({
   rowSettings,
   document,
@@ -497,6 +503,43 @@ export function SettingRow({
     range: settingHintRange(first, ru),
   };
   const controls: ReactNode = (() => {
+    if (joined && joinedPath && rowSettings.every((s) => s.control === "border")) {
+      const base =
+        joinedValue && typeof joinedValue === "object"
+          ? (joinedValue as { color?: string; width?: number })
+          : borderDefaults(joined);
+      const normalized = {
+        color: typeof base.color === "string" ? base.color : "#000000",
+        width: typeof base.width === "number" ? base.width : 0,
+      };
+      return rowSettings.map((setting) => {
+        const field = setting.path.split(".").pop() as "color" | "width";
+        return (
+          <SettingControl
+            key={setting.path}
+            setting={setting}
+            shown={normalized[field]}
+            assets={assets}
+            ru={ru}
+            sample={sample}
+            theme={theme}
+            onChange={(next) => {
+              const merged = { ...normalized, [field]: next };
+              if (field === "color" && normalized.width <= 0) merged.width = 2;
+              onChange(
+                updateSettingDocument(
+                  document,
+                  { ...setting, path: joinedPath, join: undefined, show: undefined },
+                  merged,
+                  isScreens,
+                  owner,
+                ),
+              );
+            }}
+          />
+        );
+      });
+    }
     if (joined && joinedValue && typeof joinedValue === "object" && rowSettings.every((s) => s.control === "inset")) {
       const setting = { ...first, control: "inset" as const, path: joinedPath!, show: undefined, unit: first.unit };
       return (
@@ -591,6 +634,13 @@ function scrollRowInContainer(node: HTMLElement, container: HTMLElement | null) 
   container.scrollTop = Math.max(0, target);
 }
 
+function focusFirstControl(node: HTMLElement) {
+  const control = node.querySelector<HTMLElement>(
+    "input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), button:not(:disabled)",
+  );
+  (control ?? node).focus({ preventScroll: true });
+}
+
 function resetPaths({
   paths,
   setting,
@@ -607,7 +657,44 @@ function resetPaths({
   let next: any = document;
   for (const path of paths) {
     const def = isScreens ? getValueAtPath(emptyScreens(), path) : defaultAt(path);
-    if (def === undefined) continue;
+    if (def === undefined) {
+      // Named styles and optional blocks have no entry in DEFAULT_THEME:
+      // remove the key so vn-core's default applies. Shadow colour reset removes
+      // the whole shadow; resetting its shift or softness restores that field's
+      // default while keeping the rest of the shadow.
+      const segments = path.split(".");
+      const shadowIndex = segments.indexOf("shadow");
+      if (shadowIndex >= 0) {
+        const shadowPath = segments.slice(0, shadowIndex + 1).join(".");
+        const field = segments[segments.length - 1];
+        if (field === "color" || field === "shadow" || shadowIndex === segments.length - 1) {
+          next = removeThemePaths(next, [shadowPath]);
+          continue;
+        }
+        const current = getValueAtPath(next, shadowPath);
+        const base = current && typeof current === "object" ? (current as Record<string, unknown>) : {};
+        const defaults: Record<string, unknown> = { color: "#000000", offset_x: 0, offset_y: 2, blur: 2 };
+        const merged: Record<string, unknown> = { ...defaults, ...base };
+        if (field === "offset") {
+          merged.offset_x = defaults.offset_x;
+          merged.offset_y = defaults.offset_y;
+        } else if (field in defaults) {
+          merged[field] = defaults[field];
+        } else {
+          next = removeThemePaths(next, [shadowPath]);
+          continue;
+        }
+        next = updateSettingDocument(next, { ...setting, path: shadowPath, show: undefined }, merged, isScreens, owner);
+        continue;
+      }
+      const outlineIndex = segments.indexOf("outline");
+      const removePath =
+        outlineIndex >= 0 && outlineIndex < segments.length - 1
+          ? segments.slice(0, outlineIndex + 1).join(".")
+          : path;
+      next = removeThemePaths(next, [removePath]);
+      continue;
+    }
     next = updateSettingDocument(next, { ...setting, path, show: undefined }, def, isScreens, owner);
   }
   return next;
@@ -664,8 +751,7 @@ export function InspectorPanel({
     );
     if (!node) return;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-inspector-scroll"));
-    const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
-    (control ?? node).focus({ preventScroll: true });
+    focusFirstControl(node);
   }, [focusKey, owner]);
   return (
     <section className="v2-inspector" data-testid="v2-inspector" data-owner={owner}>
@@ -677,8 +763,8 @@ export function InspectorPanel({
         {rows.length === 0 ? (
           <p className="muted">{ru ? "У этого элемента нет основных настроек." : "This element has no main settings."}</p>
         ) : (
-          groups.map((group) => (
-            <section className="v2-inspector-group" key={group.label}>
+          groups.map((group, index) => (
+            <section className="v2-inspector-group" key={`${index}:${group.label}`}>
               <h4>{group.label}</h4>
               {group.rows.map((row) => {
                 const isScreens = row.settings[0].file === "screens";
@@ -793,9 +879,8 @@ export function AllSettingsPanel({
     );
     if (!node) return;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
-    const control = node.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, input, button");
-    (control ?? node).focus({ preventScroll: true });
-  }, [focusKey]);
+    focusFirstControl(node);
+  }, [focusKey, owner]);
   const targetSetting = focusPath && !query.trim() ? settingFor(focusPath) : undefined;
   const focusOutsideOwner = Boolean(
     targetSetting &&

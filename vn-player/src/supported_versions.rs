@@ -25,6 +25,14 @@ pub const SUPPORTED_HOTSPOTS_VERSION: u32 = 1;
 /// Narrow gate for theme placement (`positioning` + `toasts` style).
 pub const SUPPORTED_PLACEMENT_VERSION: u32 = 1;
 
+/// Narrow gate for caption typography (outline, shadow, align, letter/line
+/// spacing).
+pub const SUPPORTED_CAPTION_STYLING_VERSION: u32 = 1;
+
+/// Narrow gate for drawn details (achievement thumbnail frame, switch knob
+/// pictures, Settings slider fill/hover/drag art).
+pub const SUPPORTED_DRAWN_DETAILS_VERSION: u32 = 1;
+
 /// Narrow gate for character placement/scale (`show` position `y`, `scale`).
 #[allow(dead_code)]
 pub const SUPPORTED_CHARACTER_PLACEMENT_VERSION: u32 = 1;

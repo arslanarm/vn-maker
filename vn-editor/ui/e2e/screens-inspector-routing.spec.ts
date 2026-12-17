@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { SETTINGS } from "../src/theme/settingsCatalog";
 
 async function openDemo(page: Page) {
   await page.goto("/");
@@ -130,4 +131,201 @@ test("Focusing All settings fields never scrolls the app shell at 1280 or 1440",
       expect(shell, `${width} ${field}`).toEqual({ scrollTop: 0, headerTop: 0 });
     }
   }
+});
+
+test("Switching between every inspector owner and back to Title text never leaks rows", async ({ page }) => {
+  await openScreensDesign(page);
+  const owners = Array.from(new Set(
+    SETTINGS.map((setting) => setting.owner)
+      .filter((owner): owner is string => Boolean(owner))
+      .map((owner) => owner.replace(/\*/g, "default").replace(/\[\]/g, "[0]")),
+  )).sort();
+  const result = await page.evaluate(async (list: string[]) => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const tick = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const count = () => ({
+      groups: document.querySelectorAll(".v2-inspector .v2-inspector-group").length,
+      rows: document.querySelectorAll(".v2-inspector [data-setting-path]").length,
+    });
+    state.setVisualSelectedId("title.title");
+    await tick();
+    const baseline = count();
+    const leaked: { owner: string; back: { groups: number; rows: number }; first: { groups: number; rows: number } }[] = [];
+    for (const owner of list) {
+      state.setVisualSelectedId(owner);
+      await tick();
+      const first = count();
+      state.setVisualSelectedId("title.title");
+      await tick();
+      const back = count();
+      if (back.groups !== baseline.groups || back.rows !== baseline.rows) leaked.push({ owner, first, back });
+    }
+    return { owners: list.length, baseline, leaked };
+  }, owners);
+  expect(result.owners).toBeGreaterThan(30);
+  expect(result.baseline.rows).toBeGreaterThan(0);
+  expect(result.leaked).toEqual([]);
+});
+
+test("All settings keep unique rows across repeated group names and searches", async ({ page }) => {
+  await openScreensDesign(page);
+  const owners = ["game.dialogue.adv.text", "game.quick.drawer", "game.hotspots.overlay", "title.title"];
+  for (const owner of owners) {
+    await page.evaluate((id) => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      store.getState().setVisualSelectedId(id);
+    }, owner);
+    await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", owner);
+    await page.getByTestId("open-all-settings").click();
+    await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+    const count = () => page.evaluate(() => {
+      const paths = Array.from(document.querySelectorAll<HTMLElement>(".v2-all-settings [data-setting-path]"))
+        .map((node) => node.dataset.settingPath ?? "");
+      const wraps = document.querySelectorAll(".v2-all-row-wrap").length;
+      return { wraps, duplicates: paths.length - new Set(paths).size };
+    });
+    const baseline = await count();
+    expect(baseline.wraps, owner).toBeGreaterThan(0);
+    expect(baseline.duplicates, owner).toBe(0);
+    for (const query of ["size", "colour", "border"]) {
+      await page.getByTestId("all-settings-search").fill(query);
+      const result = await count();
+      expect(result.duplicates, `${owner} ${query}`).toBe(0);
+    }
+    await page.getByTestId("all-settings-search").fill("");
+    const back = await count();
+    expect(back, owner).toEqual(baseline);
+    await page.getByTestId("close-all-settings").click();
+    await expect(page.getByTestId("v2-inspector")).toBeVisible();
+  }
+});
+
+test("Focusing a picture-detail field focuses an enabled control, not the disabled minus button", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "theme_invalid", field: "title.button.normal.slice.scale", severity: "warning", message: "probe" });
+  });
+  const row = page.locator('[data-setting-path="title.button.normal.slice.scale"]');
+  await expect(row).toBeVisible();
+  await expect(row).toHaveClass(/issue-focus/);
+  await expect(row.locator(":focus")).toHaveCount(1);
+  await expect.poll(() => row.locator(":focus").evaluate((node) => (node as HTMLButtonElement).disabled ?? false)).toBe(false);
+});
+
+test("An add-element notice follows a language switch", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.getByTestId("palette-add-title_decoration").click();
+  await expect(page.locator(".notice")).toContainText("Element added — Ctrl+Z undoes it");
+  await page.getByTestId("language-switch").selectOption("ru");
+  await expect(page.locator(".notice")).toContainText("Элемент добавлен — Ctrl+Z отменит это");
+});
+
+test("Caption outline color and thickness both create a full outline from null (ru, 1280)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openScreensDesign(page);
+  await page.getByTestId("language-switch").selectOption("ru");
+  const resetOutlineToNull = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      const state = store.getState();
+      const theme = structuredClone(state.snapshot.theme);
+      theme.captions = { ...(theme.captions ?? {}), styles: { ...(theme.captions?.styles ?? {}), default: {} } };
+      state.updateTheme(theme);
+      state.setVisualSelectedId("game.caption.default");
+    });
+  const outline = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.theme?.captions?.styles?.default?.outline ?? null;
+    });
+  await resetOutlineToNull();
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "game.caption.default");
+  const outlineRow = inspector.locator(".v2-setting-row").filter({ hasText: "Обводка" }).first();
+  await expect(outlineRow).toContainText("Обводка");
+  // Thickness is always numeric, even when outline is null; empty means 0 px.
+  await expect(outlineRow.locator('input[type="range"]')).toHaveCount(1);
+  const thickness = outlineRow.locator('input[type="number"]');
+  await expect(thickness).toHaveValue("0");
+  await thickness.fill("5");
+  await thickness.press("Enter");
+  await expect.poll(outline).toEqual({ color: "#000000", width: 5 });
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("5");
+
+  // Setting colour from null creates the full default outline too.
+  await resetOutlineToNull();
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("0");
+  const color = outlineRow.locator('input[type="color"]');
+  await color.evaluate((input: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(input, "#00ff00");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect.poll(outline).toEqual({ color: "#00ff00", width: 2 });
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("2");
+
+  // Resetting the outline removes it and clears the changed dot.
+  await expect(outlineRow).toHaveClass(/changed/);
+  // Hover the row first so its hover styling settles before clicking Reset.
+  await outlineRow.hover();
+  await page.waitForTimeout(100);
+  await outlineRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(outline).toBeNull();
+  await expect(outlineRow).not.toHaveClass(/changed/);
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("0");
+
+  // Resetting a shadow shift or softness keeps the colour and the other field.
+  const shadow = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      return store.getState().snapshot.theme?.captions?.styles?.default?.shadow ?? null;
+    });
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = structuredClone(state.snapshot.theme);
+    theme.captions.styles.default = { shadow: { color: "#123456", offset_x: 4, offset_y: 5, blur: 7 } };
+    state.updateTheme(theme);
+  });
+  const offsetRow = inspector.locator(".v2-setting-row").filter({ hasText: "Сдвиг" }).first();
+  await offsetRow.hover();
+  await offsetRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(shadow).toEqual({ color: "#123456", offset_x: 0, offset_y: 2, blur: 7 });
+  const blurRow = inspector.locator(".v2-setting-row").filter({ hasText: "Мягкость" }).first();
+  await blurRow.hover();
+  await blurRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(shadow).toEqual({ color: "#123456", offset_x: 0, offset_y: 2, blur: 2 });
+
+  // Resetting the shadow colour removes the optional shadow block entirely.
+  const shadowRow = inspector.locator(".v2-setting-row").filter({ hasText: "Цвет тени" }).first();
+  await expect(shadowRow).toHaveClass(/changed/);
+  await shadowRow.hover();
+  await page.waitForTimeout(100);
+  await shadowRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(shadow).toBeNull();
+
+  // Wrapped alignment buttons fit their Russian labels at 1280.
+  const align = inspector.locator('.v2-setting-row [role="radiogroup"]').filter({ hasText: "По центру" });
+  await expect(align).toBeVisible();
+  for (const label of ["Слева", "По центру", "Справа"]) {
+    const button = align.getByRole("radio", { name: label });
+    const fits = await button.evaluate((node) => node.scrollWidth <= node.clientWidth + 1);
+    expect(fits, label).toBe(true);
+  }
+
+  // settings_art switch stays compact and toggles in All settings.
+  await page.getByTestId("open-all-settings").click();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await page.getByTestId("all-settings-search").fill("Эти картинки");
+  const artRow = page.locator(".v2-all-settings .v2-setting-row").filter({ hasText: "Эти картинки и в «Настройках»" });
+  const toggle = artRow.getByRole("switch");
+  const box = await toggle.boundingBox();
+  expect(box?.width ?? 0).toBeLessThanOrEqual(34);
+  expect(box?.height ?? 0).toBeLessThanOrEqual(20);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
 });

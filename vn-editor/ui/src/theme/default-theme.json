@@ -1,5 +1,5 @@
 {
-  "theme_version": 3,
+  "theme_version": 4,
   "screen": {
     "base_width": 1280,
     "base_height": 720,
@@ -400,7 +400,8 @@
         "bottom": 0,
         "scale": 1
       },
-      "padding": 0.0
+      "padding": 0.0,
+      "settings_art": true
     },
     "checkbox": {
       "off_color": "#2d374b",
@@ -775,8 +776,7 @@
       "columns": 2,
       "rows": 3,
       "gap_x": 12.0,
-      "gap_y": 12.0,
-      "align": "center"
+      "gap_y": 12.0
     },
     "pages": {
       "enabled": false,
@@ -1139,8 +1139,7 @@
           "width": 2.0
         }
       },
-      "gap": 8.0,
-      "items": []
+      "gap": 8.0
     },
     "divider": {
       "width": 180.0,
@@ -1255,8 +1254,7 @@
         "columns": 2,
         "rows": 3,
         "gap_x": 12.0,
-        "gap_y": 12.0,
-        "align": "center"
+        "gap_y": 12.0
       },
       "locked_text": "???",
       "card": {
@@ -1399,8 +1397,7 @@
           "width": 2.0
         }
       },
-      "gap": 12.0,
-      "items": []
+      "gap": 12.0
     },
     "row": {
       "key_style": {

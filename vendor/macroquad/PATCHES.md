@@ -16,14 +16,20 @@ Upstream: `macroquad 0.4.16` (crates.io).
 - `src/lib.rs`: `#![allow(warnings)]` (warnings are denied in CI for path
   dependencies) and `cfg(one_screenshot)` disabled (`cfg(any())`) so no
   check-cfg warning is emitted.
-
-The runtime patch changes only the timing of atlas texture deletion.
+- `src/quad_gl.rs`: the default triangle/line pipeline now sets
+  `alpha_blend` to `ONE, ONE_MINUS_SRC_ALPHA` (colour blending stays
+  `SRC_ALPHA, ONE_MINUS_SRC_ALPHA`). Before, the alpha channel was blended
+  with `SRC_ALPHA` too, so drawing onto a transparent render target squared
+  the alpha (`a²`) and dropped brightness; text outlines/shadows rendered into
+  the caption cache, faux-italic render targets and backdrop-blur captures came
+  out with wrong alpha. RGB when drawing to the screen is unchanged.
 
 ## Updating
 
 1. Fetch the new macroquad crate from crates.io into `vendor/macroquad`.
-2. Re-apply the changes above (diff against the registry copy) and update the
-   version here and in `Cargo.lock`.
+2. Re-apply the changes above (diff against the registry copy), including the
+   `alpha_blend` fix in `src/quad_gl.rs`, and update the version here and in
+   `Cargo.lock`.
 3. Re-run the QA web repro (drawer/ADV and demo Say hello paths) and
    `scripts/check.sh` + `scripts/e2e-export.sh`.
 

@@ -76,7 +76,7 @@ const PROJECT = JSON.stringify({
 function issuesFor(file: Setting["file"], path: string, value: unknown): Issue[] {
   const raw =
     file === "theme"
-      ? validate_theme(JSON.stringify(fileWith(path, value, "theme_version", 3)), [])
+      ? validate_theme(JSON.stringify(fileWith(path, value, "theme_version", 4)), [])
       : validate_screens(JSON.stringify(fileWith(path, value, "screens_version", 1)), PROJECT, []);
   const parsed = JSON.parse(raw) as Issue[] | { error: string };
   if (!Array.isArray(parsed)) throw new Error(`${path}: ${parsed.error}`);
@@ -107,7 +107,7 @@ describe("settings catalog coverage", () => {
     // A changed source layout must not turn the guard into an empty check.
     expect(THEME.length).toBeGreaterThan(900);
     expect(SCREENS.length).toBeGreaterThan(20);
-    expect(THEME.some((field) => field.path === "hotspots.nav_arrows.up.hover_style.glow")).toBe(true);
+    expect(THEME.some((field) => field.path === "hotspots.highlight.glow")).toBe(true);
   });
 
   it("has an entry for every theme.json field", () => {
@@ -121,7 +121,7 @@ describe("settings catalog coverage", () => {
   it("has an entry for every path of the Design form guard", () => {
     // flattenTheme stops at lists and font blocks; their fields are checked above.
     const whole = ["title.buttons", "quick_bar.buttons", "fonts.dialogue", "fonts.name", "fonts.ui", "dialogue.typewriter_sound"];
-    const lists = ["extras.tabs.items", "help.tabs.items", "theme_version"];
+    const lists = ["options.tabs.items", "theme_version"];
     const form = flattenTheme(DEFAULT_THEME).filter((path) => !whole.includes(path) && !lists.includes(path));
     expect(missing([...themePaths.images, ...themePaths.colors, ...form, ...EXPLICIT_OPTIONAL_PATHS])).toEqual([]);
   });
@@ -203,7 +203,7 @@ describe("settings catalog matches vn-core", () => {
 
   it("gives each setting an owner from the element registry that really owns it", () => {
     const optional = {
-      theme_version: 3,
+      theme_version: 4,
       title: { decorations: [{}] },
       menus: { chrome: { decorations: [{}], watermark: {}, side_tab: {}, close_button: {} } },
       options: { groups: [{ id: "g" }] },
@@ -285,6 +285,50 @@ describe("settings catalog wording", () => {
         seen.set(key, entry.path);
       }
       expect(twins).toEqual([]);
+    }
+  });
+});
+
+describe("inactive flag audit", () => {
+  it("keeps settings the player actually reads active", () => {
+    for (const path of [
+      "title.decorations[].position.x",
+      "title.decorations[].position.y",
+      "menus.chrome.decorations[].position.x",
+      "menus.chrome.decorations[].position.y",
+      "menus.slider.fill_image",
+      "menus.slider.knob_hover_image",
+      "menus.slider.knob_active_image",
+    ]) {
+      expect(settingFor(path)?.inactive, path).toBeUndefined();
+    }
+    const fill = settingFor("menus.slider.fill_image")!;
+    expect(fill.hint.en).not.toContain("Music tab");
+    const art = settingFor("menus.slider.settings_art")!;
+    expect(art.inactive).toBeUndefined();
+    expect(art.hint.en).toContain("Music tab");
+    expect(art.hint.ru).toContain("Музыка");
+    const paths = entries("theme").map((entry) => entry.path);
+    expect(paths.indexOf("menus.slider.settings_art")).toBeGreaterThan(
+      paths.indexOf("menus.slider.fill_image"),
+    );
+    for (const path of [
+      "captions.styles.*.letter_spacing",
+      "captions.styles.*.line_spacing",
+      "captions.styles.*.align",
+      "captions.styles.*.outline.color",
+      "captions.styles.*.outline.width",
+      "captions.styles.*.shadow.color",
+      "captions.styles.*.shadow.offset_x",
+      "captions.styles.*.shadow.offset_y",
+      "captions.styles.*.shadow.blur",
+      "extras.achievements.card.thumb.frame_image",
+      "extras.achievements.card.thumb.frame_slice.scale",
+      "menus.checkbox.knob_on_image",
+      "menus.checkbox.knob_off_image",
+      "menus.checkbox.knob_hover_image",
+    ]) {
+      expect(settingFor(path)?.inactive, path).toBeUndefined();
     }
   });
 });

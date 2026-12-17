@@ -464,6 +464,7 @@ async fn run_loaded(
         drop(ui.retired_textures.flush_next_frame());
         macroquad::text::flush_pending_texture_deletes();
         CAPTURE_RETIRED.with(|retired| drop(retired.borrow_mut().flush_next_frame()));
+        CAPTION_RETIRED.with(|retired| drop(retired.borrow_mut().flush_next_frame()));
         let dt = get_frame_time();
         SKIP_ACTIVE.with(|c| {
             c.set(
@@ -489,6 +490,7 @@ async fn run_loaded(
             ui.last_width = sw;
             ui.last_height = sh;
             crate::italic::clear_italic_cache();
+            clear_caption_cache();
             layout = UiLayout::new(&theme, sw, sh);
             relayout_dialogue_line(
                 &mut ui.story_screen,
@@ -530,6 +532,7 @@ async fn run_loaded(
         if (persistent.settings.text_scale - last_text_scale).abs() > f32::EPSILON {
             last_text_scale = persistent.settings.text_scale;
             crate::italic::clear_italic_cache();
+            clear_caption_cache();
             relayout_dialogue_line(
                 &mut ui.story_screen,
                 &fonts,
@@ -835,6 +838,7 @@ async fn run_loaded(
         if player_font_changed(&mut last_player_font, &persistent.settings) {
             fonts.apply_choice(last_player_font.as_deref());
             crate::italic::clear_italic_cache();
+            clear_caption_cache();
             relayout_dialogue_line(
                 &mut ui.story_screen,
                 &fonts,
@@ -3780,6 +3784,7 @@ fn apply<'a>(
             }
             if index == 13 {
                 crate::italic::clear_italic_cache();
+                clear_caption_cache();
                 relayout_dialogue_line(
                     &mut ui.story_screen,
                     &fonts,
@@ -3937,9 +3942,21 @@ fn load_slot<'a>(
                     speaker_present,
                     caption,
                     persistent.settings.text_scale as f64,
+                    line.caption_style.as_deref(),
                 );
+                let letter_spacing = if caption {
+                    caption_metrics(theme, layout, line.caption_style.as_deref()).3
+                } else {
+                    0.0
+                };
                 ui.story_screen = StoryScreen::Line(Dialogue::from_backlog(
-                    line, display, fonts, max_width, max_lines, text_size,
+                    line,
+                    display,
+                    fonts,
+                    max_width,
+                    max_lines,
+                    text_size,
+                    letter_spacing,
                 ));
             } else {
                 ui.story_screen = StoryScreen::Blank;
@@ -4405,22 +4422,43 @@ fn dialogue_metrics(
     }
 }
 
-/// Captions keep their own style/box layout; normal lines use the active
-/// dialogue mode.
+fn caption_style_for(theme: &Theme, id: Option<&str>) -> vn_core::theme::CaptionStyle {
+    id.and_then(|id| theme.captions.styles.get(id))
+        .or_else(|| theme.captions.styles.get("default"))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Caption box metrics from its own style: `(max_width, max_lines, text_size,
+/// letter_spacing)`. Normal lines use the active dialogue mode.
+fn caption_metrics(
+    theme: &Theme,
+    layout: &UiLayout,
+    caption_style: Option<&str>,
+) -> (f32, usize, u16, f32) {
+    let style = caption_style_for(theme, caption_style);
+    let size = layout.font_size(style.size).min(240) as u16;
+    let max_width = layout.area.w * style.max_width as f32;
+    let max_lines = ((layout.area.h * style.max_height as f32)
+        / (style.size as f32 * layout.font_scale.max(0.1) * 1.25))
+        .floor()
+        .max(1.0) as usize;
+    let letter_spacing = layout.w(style.letter_spacing) as f32;
+    (max_width, max_lines, size, letter_spacing)
+}
+
+/// Normal lines use the active dialogue mode; captions use their own style.
 fn line_metrics(
     theme: &Theme,
     layout: &UiLayout,
     speaker: bool,
     caption: bool,
     text_scale: f64,
+    caption_style: Option<&str>,
 ) -> (f32, usize, u16) {
     if caption {
-        let geometry = DialogueGeometry::new(theme, layout, speaker);
-        (
-            geometry.inner_w,
-            geometry.max_lines,
-            layout.font_size(theme.dialogue.text.size),
-        )
+        let (max_width, max_lines, text_size, _) = caption_metrics(theme, layout, caption_style);
+        (max_width, max_lines, text_size)
     } else {
         dialogue_metrics(theme, layout, speaker, text_scale)
     }
@@ -4436,14 +4474,20 @@ fn relayout_dialogue_line(
     text_scale: f64,
 ) {
     if let StoryScreen::Line(dialogue) = screen {
-        let (max_width, max_lines, text_size) = line_metrics(
-            theme,
-            layout,
-            dialogue.has_speaker(),
-            dialogue.caption,
-            text_scale,
-        );
-        dialogue.relayout(fonts, max_width, max_lines, text_size);
+        let (max_width, max_lines, text_size, letter_spacing) = if dialogue.caption {
+            caption_metrics(theme, layout, dialogue.caption_style.as_deref())
+        } else {
+            let (max_width, max_lines, text_size) = line_metrics(
+                theme,
+                layout,
+                dialogue.has_speaker(),
+                false,
+                text_scale,
+                None,
+            );
+            (max_width, max_lines, text_size, 0.0)
+        };
+        dialogue.relayout(fonts, max_width, max_lines, text_size, letter_spacing);
     }
 }
 
@@ -4501,8 +4545,13 @@ fn make_still_screen(
             theme.dialogue.mode,
             &theme.dialogue.adv,
         );
-        let (max_width, max_lines, text_size) =
-            line_metrics(theme, layout, speaker_present, caption, 1.0);
+        let (max_width, max_lines, text_size, letter_spacing) = if caption {
+            caption_metrics(theme, layout, line.caption_style.as_deref())
+        } else {
+            let (max_width, max_lines, text_size) =
+                line_metrics(theme, layout, speaker_present, false, 1.0, None);
+            (max_width, max_lines, text_size, 0.0)
+        };
         let mut dialogue = Dialogue::new(
             line.speaker_name,
             line.name_color.as_deref().and_then(parse_hex_color),
@@ -4511,6 +4560,7 @@ fn make_still_screen(
             max_width,
             max_lines,
             text_size,
+            letter_spacing,
         );
         dialogue.caption = caption;
         dialogue.caption_style = line.caption_style.clone();
@@ -4641,6 +4691,7 @@ fn apply_swap_request(
     *theme = new_theme;
     *story = next_story;
     crate::italic::clear_italic_cache();
+    clear_caption_cache();
     *layout = UiLayout::new(theme, screen_width(), screen_height());
     ui.menu = None;
     ui.auto_wait = 0.0;
@@ -4982,20 +5033,10 @@ fn pump(
 
                 let caption = presentation == vn_core::model::LinePresentation::Caption;
                 let speaker_present = speaker_name.is_some();
-                let (text_size, max_width, max_lines) = if caption {
-                    let style = caption_style
-                        .as_deref()
-                        .and_then(|id| theme.captions.styles.get(id))
-                        .or_else(|| theme.captions.styles.get("default"))
-                        .cloned()
-                        .unwrap_or_default();
-                    let size = layout.font_size(style.size).min(240) as u16;
-                    let width = layout.area.w * style.max_width as f32;
-                    let lines = ((layout.area.h * style.max_height as f32)
-                        / (style.size as f32 * layout.font_scale.max(0.1) * 1.25))
-                        .floor()
-                        .max(1.0) as usize;
-                    (size, width, lines)
+                let (text_size, max_width, max_lines, letter_spacing) = if caption {
+                    let (width, lines, size, spacing) =
+                        caption_metrics(theme, layout, caption_style.as_deref());
+                    (size, width, lines, spacing)
                 } else {
                     let (width, lines, size) = dialogue_metrics(
                         theme,
@@ -5003,7 +5044,7 @@ fn pump(
                         speaker_present,
                         persistent.settings.text_scale as f64,
                     );
-                    (size, width, lines)
+                    (size, width, lines, 0.0)
                 };
                 let display = ingame::adv_display_text(
                     &text,
@@ -5020,6 +5061,7 @@ fn pump(
                     max_width,
                     max_lines,
                     text_size,
+                    letter_spacing,
                 );
                 dialogue.caption = caption;
                 dialogue.caption_style = caption_style;
@@ -5070,6 +5112,7 @@ struct Dialogue {
 }
 
 impl Dialogue {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         speaker: Option<String>,
         name_color: Option<Color>,
@@ -5078,6 +5121,7 @@ impl Dialogue {
         max_width: f32,
         max_lines: usize,
         text_size: u16,
+        letter_spacing: f32,
     ) -> Self {
         let mut dialogue = Dialogue {
             speaker,
@@ -5095,10 +5139,11 @@ impl Dialogue {
             last_sound_at: 0.0,
             was_seen: false,
         };
-        dialogue.relayout(fonts, max_width, max_lines, text_size);
+        dialogue.relayout(fonts, max_width, max_lines, text_size, letter_spacing);
         dialogue
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn from_backlog(
         line: BacklogLine,
         display_text: String,
@@ -5106,6 +5151,7 @@ impl Dialogue {
         max_width: f32,
         max_lines: usize,
         text_size: u16,
+        letter_spacing: f32,
     ) -> Self {
         let name_color = line.name_color.as_deref().and_then(parse_hex_color);
         let mut dialogue = Dialogue::new(
@@ -5116,6 +5162,7 @@ impl Dialogue {
             max_width,
             max_lines,
             text_size,
+            letter_spacing,
         );
         dialogue.caption = line.presentation == vn_core::model::LinePresentation::Caption;
         dialogue.caption_style = line.caption_style.clone();
@@ -5140,13 +5187,21 @@ impl Dialogue {
         self.typing.revealed_whole();
     }
 
-    fn relayout(&mut self, fonts: &FontRoles, max_width: f32, max_lines: usize, text_size: u16) {
+    fn relayout(
+        &mut self,
+        fonts: &FontRoles,
+        max_width: f32,
+        max_lines: usize,
+        text_size: u16,
+        letter_spacing: f32,
+    ) {
         self.text_size = text_size;
-        let laid = crate::rich_layout::layout(
+        let laid = crate::rich_layout::layout_with_spacing(
             &self.raw,
             1.0,
             text_size as f32,
             max_width,
+            letter_spacing,
             |ch, glyph, size_px| {
                 let role = match glyph.font.as_deref() {
                     Some("name") => vn_core::theme::FontRole::Name,
@@ -7669,10 +7724,27 @@ fn draw_story_ui(
                             theme.dialogue.mode,
                             &theme.dialogue.adv,
                         );
-                        let (max_width, max_lines, text_size) =
-                            line_metrics(theme, layout, speaker_present, caption, text_scale);
+                        let (max_width, max_lines, text_size) = line_metrics(
+                            theme,
+                            layout,
+                            speaker_present,
+                            caption,
+                            text_scale,
+                            line.caption_style.as_deref(),
+                        );
+                        let letter_spacing = if caption {
+                            caption_metrics(theme, layout, line.caption_style.as_deref()).3
+                        } else {
+                            0.0
+                        };
                         let mut dialogue = Dialogue::from_backlog(
-                            line, display, fonts, max_width, max_lines, text_size,
+                            line,
+                            display,
+                            fonts,
+                            max_width,
+                            max_lines,
+                            text_size,
+                            letter_spacing,
                         );
                         dialogue.reveal_all();
                         draw_dialogue(
@@ -9210,6 +9282,520 @@ pub(crate) fn caption_frame_rect(
     }
 }
 
+/// Maximum outline copies per glyph, so the count stays bounded on huge
+/// windows. Within this budget the ring step is 1 px for a smooth, pinhole-free
+/// outline.
+const MAX_OUTLINE_OFFSETS: usize = 5000;
+
+/// Offsets that cover a disk of radius `width` for a text outline: concentric
+/// rings spaced 1 px apart with points at most 1 px apart along each ring,
+/// plus the centre. The copied caption is cached in render targets, so this
+/// dense sampling is paid only when a new glyph appears, not every frame.
+fn outline_offsets(width: f32, _stroke: f32) -> Vec<(f32, f32)> {
+    if !(width > 0.0) {
+        return Vec::new();
+    }
+    const STEP: f32 = 1.0;
+    let mut ring_step = STEP;
+    loop {
+        let mut offsets = Vec::new();
+        let mut ring = width;
+        while ring > 0.0 {
+            let count = ((std::f32::consts::TAU * ring) / STEP).ceil().max(1.0) as usize;
+            for index in 0..count {
+                let angle = index as f32 * std::f32::consts::TAU / count as f32;
+                offsets.push((angle.cos() * ring, angle.sin() * ring));
+            }
+            ring -= ring_step;
+        }
+        offsets.push((0.0, 0.0));
+        if offsets.len() <= MAX_OUTLINE_OFFSETS || ring_step > width.max(1.5) * 2.0 {
+            return offsets;
+        }
+        ring_step *= 1.12;
+    }
+}
+
+/// Faux-italic outline ring: keep the outer boundary dense (smooth silhouette)
+/// and sample the interior more coarsely, where shifted glyph copies overlap.
+fn italic_outline_offsets(width: f32) -> Vec<(f32, f32)> {
+    if !(width > 0.0) {
+        return Vec::new();
+    }
+    const OUTER_STEP: f32 = 1.0;
+    let mut offsets = Vec::new();
+    let outer_count = ((std::f32::consts::TAU * width) / OUTER_STEP)
+        .ceil()
+        .max(1.0) as usize;
+    for index in 0..outer_count {
+        let angle = index as f32 * std::f32::consts::TAU / outer_count as f32;
+        offsets.push((angle.cos() * width, angle.sin() * width));
+    }
+    let inner_step = 2.0;
+    let mut ring = width - inner_step;
+    while ring > 0.0 {
+        let count = ((std::f32::consts::TAU * ring) / inner_step)
+            .ceil()
+            .max(1.0) as usize;
+        for index in 0..count {
+            let angle = index as f32 * std::f32::consts::TAU / count as f32;
+            offsets.push((angle.cos() * ring, angle.sin() * ring));
+        }
+        ring -= inner_step;
+    }
+    offsets.push((0.0, 0.0));
+    if offsets.len() > MAX_OUTLINE_OFFSETS {
+        return outline_offsets(width, 0.0);
+    }
+    offsets
+}
+
+struct CaptionGlyphDraw<'a> {
+    ch: char,
+    font: &'a Font,
+    size: f32,
+    color: Color,
+    x: f32,
+    y: f32,
+    faux_bold: bool,
+    faux_italic: bool,
+    underline: bool,
+    strike: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_caption_glyphs<'a>(
+    lines: &[crate::rich_layout::LaidLine],
+    dialogue: &Dialogue,
+    fonts: &'a FontRoles,
+    role: vn_core::theme::FontRole,
+    base_color: Color,
+    letter_spacing: f32,
+    line_h: f32,
+    total_h: f32,
+    anchor_x: f32,
+    anchor_y: f32,
+    block_w: f32,
+    align: vn_core::theme::Align,
+) -> Vec<CaptionGlyphDraw<'a>> {
+    let revealed = dialogue.typing.revealed.floor() as usize;
+    let mut out = Vec::new();
+    let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
+    for line in lines {
+        let mut x = match align {
+            vn_core::theme::Align::Left => anchor_x - block_w * 0.5,
+            vn_core::theme::Align::Right => anchor_x + block_w * 0.5 - line.width,
+            vn_core::theme::Align::Center => anchor_x - line.width / 2.0,
+        };
+        for (index, glyph) in line.glyphs.iter().enumerate() {
+            if glyph.char_index >= revealed {
+                break;
+            }
+            let size = dialogue.text_size as f32 * glyph.size_percent as f32 / 100.0;
+            let color = glyph
+                .color
+                .as_deref()
+                .map(theme_color)
+                .unwrap_or(base_color);
+            let (font, faux_bold, faux_italic) = fonts.resolve_rich(role, glyph.bold, glyph.italic);
+            let mut buf = [0u8; 4];
+            let text: &str = glyph.ch.encode_utf8(&mut buf);
+            out.push(CaptionGlyphDraw {
+                ch: glyph.ch,
+                font,
+                size,
+                color,
+                x,
+                y,
+                faux_bold,
+                faux_italic,
+                underline: glyph.underline,
+                strike: glyph.strike,
+            });
+            let advance = measure_text(text, Some(font), size as u16, 1.0).width;
+            x += advance;
+            if index + 1 < line.glyphs.len() {
+                x += letter_spacing;
+            }
+        }
+        y += line_h;
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_caption_shadow(
+    glyph: &CaptionGlyphDraw,
+    shadow: &vn_core::theme::TextShadow,
+    layout: &UiLayout,
+) {
+    let mut buf = [0u8; 4];
+    let text: &str = glyph.ch.encode_utf8(&mut buf);
+    let color = theme_color(&shadow.color);
+    let dx = layout.w(shadow.offset_x);
+    let dy = layout.h(shadow.offset_y);
+    let blur = layout.w(shadow.blur).max(0.0);
+    if glyph.faux_italic {
+        crate::premult::begin_mask();
+    }
+    if blur <= 0.5 {
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            color,
+            glyph.x + dx,
+            glyph.y + dy,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+        if glyph.faux_italic {
+            crate::premult::end_mask();
+        }
+        return;
+    }
+    // A few translucent copies around the offset approximate a soft text
+    // shadow without a render target.
+    let ring = blur * 0.55;
+    let mut samples: Vec<(f32, f32, f32)> = Vec::with_capacity(9);
+    for step in 0..8 {
+        let angle = step as f32 * std::f32::consts::TAU / 8.0;
+        samples.push((dx + angle.cos() * ring, dy + angle.sin() * ring, 0.14));
+    }
+    samples.push((dx, dy, 0.24));
+    for (sx, sy, weight) in samples {
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            with_opacity(color, color.a as f64 * weight as f64),
+            glyph.x + sx,
+            glyph.y + sy,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+    }
+    if glyph.faux_italic {
+        crate::premult::end_mask();
+    }
+}
+
+fn draw_caption_outline(
+    glyph: &CaptionGlyphDraw,
+    outline: &vn_core::theme::TextOutline,
+    layout: &UiLayout,
+) {
+    let width = layout.w(outline.width).max(0.0);
+    if width <= 0.0 {
+        return;
+    }
+    let height = layout.h(outline.width).max(0.0);
+    let ratio = if width > 0.0 { height / width } else { 1.0 };
+    let color = theme_color(&outline.color);
+    let stroke = glyph.size * 0.06;
+    let mut buf = [0u8; 4];
+    let text: &str = glyph.ch.encode_utf8(&mut buf);
+    if glyph.faux_italic {
+        let offsets = italic_outline_offsets(width);
+        let font_key = format!("{:p}", glyph.font);
+        let scaled: Vec<(f32, f32)> = offsets.iter().map(|(ox, oy)| (*ox, *oy * ratio)).collect();
+        if crate::italic::draw_italic_offsets(
+            text,
+            glyph.font,
+            &font_key,
+            glyph.size,
+            color,
+            glyph.x,
+            glyph.y,
+            1,
+            glyph.faux_bold,
+            &scaled,
+        ) {
+            return;
+        }
+    }
+    crate::premult::begin_outline();
+    for (ox, oy) in outline_offsets(width, stroke) {
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            color,
+            glyph.x + ox,
+            glyph.y + oy * ratio,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+    }
+    crate::premult::end_outline();
+}
+
+struct CaptionCache {
+    key: u64,
+    w: u32,
+    h: u32,
+    shadow: Option<RenderTarget>,
+    outline: Option<RenderTarget>,
+    drawn: usize,
+}
+
+thread_local! {
+    static CAPTION_CACHE: RefCell<Option<CaptionCache>> = const { RefCell::new(None) };
+    static CAPTION_RETIRED: RefCell<crate::ui_blocks::DeferredDrop<RenderTarget>> =
+        RefCell::new(crate::ui_blocks::DeferredDrop::new());
+}
+
+fn clear_caption_cache() {
+    CAPTION_CACHE.with(|cell| {
+        if let Some(old) = cell.borrow_mut().take() {
+            CAPTION_RETIRED.with(|retired| {
+                let mut retired = retired.borrow_mut();
+                if let Some(rt) = old.shadow {
+                    retired.retire(rt);
+                }
+                if let Some(rt) = old.outline {
+                    retired.retire(rt);
+                }
+            });
+        }
+    });
+}
+
+/// Key for the caption effect cache. Deliberately excludes the reveal count:
+/// typing only appends the new glyph's shadow/outline to the cached targets.
+fn caption_cache_key(
+    dialogue: &Dialogue,
+    style: &vn_core::theme::CaptionStyle,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+    dpi: f32,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    dialogue.raw.hash(&mut hasher);
+    dialogue.page.hash(&mut hasher);
+    dialogue.text_size.hash(&mut hasher);
+    serde_json::to_string(style)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    sw.to_bits().hash(&mut hasher);
+    sh.to_bits().hash(&mut hasher);
+    dpi.to_bits().hash(&mut hasher);
+    layout.area.x.to_bits().hash(&mut hasher);
+    layout.area.y.to_bits().hash(&mut hasher);
+    layout.area.w.to_bits().hash(&mut hasher);
+    layout.area.h.to_bits().hash(&mut hasher);
+    layout.scale_x.to_bits().hash(&mut hasher);
+    layout.scale_y.to_bits().hash(&mut hasher);
+    layout.font_scale.to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
+fn draw_caption_shadow_glyphs(
+    glyphs: &[CaptionGlyphDraw],
+    shadow: &vn_core::theme::TextShadow,
+    layout: &UiLayout,
+) {
+    for glyph in glyphs {
+        draw_caption_shadow(glyph, shadow, layout);
+    }
+}
+
+fn draw_caption_outline_glyphs(
+    glyphs: &[CaptionGlyphDraw],
+    outline: &vn_core::theme::TextOutline,
+    layout: &UiLayout,
+) {
+    for glyph in glyphs {
+        draw_caption_outline(glyph, outline, layout);
+    }
+}
+
+fn draw_caption_fill_glyphs(
+    glyphs: &[CaptionGlyphDraw],
+    style: &vn_core::theme::CaptionStyle,
+    layout: &UiLayout,
+) {
+    // Fill is cheap (one draw per glyph) and is drawn straight to the screen on
+    // top of the cached shadow/outline textures.
+    let _ = (style, layout);
+    for glyph in glyphs {
+        let mut buf = [0u8; 4];
+        let text: &str = glyph.ch.encode_utf8(&mut buf);
+        if glyph.faux_italic {
+            crate::premult::begin_mask();
+        }
+        draw_rich_glyph(
+            text,
+            glyph.font,
+            glyph.size,
+            glyph.color,
+            glyph.x,
+            glyph.y,
+            glyph.faux_bold,
+            glyph.faux_italic,
+            None,
+            None,
+            1,
+        );
+        if glyph.faux_italic {
+            crate::premult::end_mask();
+        }
+        let advance = measure_text(text, Some(glyph.font), glyph.size as u16, 1.0).width;
+        if glyph.underline {
+            draw_rectangle(
+                glyph.x,
+                glyph.y + glyph.size * 0.12,
+                advance,
+                (glyph.size * 0.06).max(1.0),
+                glyph.color,
+            );
+        }
+        if glyph.strike {
+            draw_rectangle(
+                glyph.x,
+                glyph.y - glyph.size * 0.32,
+                advance,
+                (glyph.size * 0.06).max(1.0),
+                glyph.color,
+            );
+        }
+    }
+}
+
+fn with_caption_target(rt: &RenderTarget, sw: f32, sh: f32, clear: bool, draw: impl FnOnce()) {
+    push_camera_state();
+    let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+    camera.render_target = Some(rt.clone());
+    set_camera(&camera);
+    if clear {
+        clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+    }
+    draw();
+    pop_camera_state();
+}
+
+fn draw_caption_target(rt: &RenderTarget, sw: f32, sh: f32) {
+    // RenderTarget from Camera2D is vertically flipped: sample v inverted.
+    let mesh = Mesh {
+        vertices: vec![
+            Vertex::new(0.0, 0.0, 0.0, 0.0, 1.0, WHITE),
+            Vertex::new(sw, 0.0, 0.0, 1.0, 1.0, WHITE),
+            Vertex::new(sw, sh, 0.0, 1.0, 0.0, WHITE),
+            Vertex::new(0.0, sh, 0.0, 0.0, 0.0, WHITE),
+        ],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        texture: Some(rt.texture.clone()),
+    };
+    crate::premult::draw_mesh_premultiplied(&mesh);
+}
+
+/// Maintain the cached shadow and outline render targets and draw them. New
+/// glyphs are appended as the typewriter reveals them; nothing is redrawn
+/// while the text is unchanged. Returns false when the caller must draw the
+/// effects directly (target too large or no render target available).
+fn draw_caption_effects_cached(
+    key: u64,
+    glyphs: &[CaptionGlyphDraw],
+    style: &vn_core::theme::CaptionStyle,
+    layout: &UiLayout,
+    sw: f32,
+    sh: f32,
+) -> bool {
+    let dpi = screen_dpi_scale().max(1.0);
+    let w = (sw * dpi).round().max(1.0) as u32;
+    let h = (sh * dpi).round().max(1.0) as u32;
+    if w < 2 || h < 2 || w > 4096 || h > 4096 {
+        return false;
+    }
+    CAPTION_CACHE.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let reset = match guard.as_ref() {
+            Some(cache) => cache.key != key || cache.w != w || cache.h != h,
+            None => true,
+        };
+        if reset {
+            if let Some(old) = guard.take() {
+                CAPTION_RETIRED.with(|retired| {
+                    let mut retired = retired.borrow_mut();
+                    if let Some(rt) = old.shadow {
+                        retired.retire(rt);
+                    }
+                    if let Some(rt) = old.outline {
+                        retired.retire(rt);
+                    }
+                });
+            }
+            let shadow = style.shadow.as_ref().map(|_| render_target(w, h));
+            let outline = style
+                .outline
+                .as_ref()
+                .filter(|outline| layout.w(outline.width) > 0.0)
+                .map(|_| render_target(w, h));
+            if let Some(rt) = &shadow {
+                rt.texture.set_filter(FilterMode::Linear);
+                with_caption_target(rt, sw, sh, true, || {});
+            }
+            if let Some(rt) = &outline {
+                rt.texture.set_filter(FilterMode::Linear);
+                with_caption_target(rt, sw, sh, true, || {});
+            }
+            *guard = Some(CaptionCache {
+                key,
+                w,
+                h,
+                shadow,
+                outline,
+                drawn: 0,
+            });
+        }
+        let cache = guard.as_mut().unwrap();
+        if glyphs.len() < cache.drawn {
+            // The reveal moved backwards (page change/rollback): restart both.
+            if let Some(rt) = cache.shadow.clone() {
+                with_caption_target(&rt, sw, sh, true, || {});
+            }
+            if let Some(rt) = cache.outline.clone() {
+                with_caption_target(&rt, sw, sh, true, || {});
+            }
+            cache.drawn = 0;
+        }
+        if cache.drawn < glyphs.len() {
+            let start = cache.drawn;
+            let slice = &glyphs[start..];
+            if let (Some(rt), Some(shadow)) = (cache.shadow.clone(), style.shadow.as_ref()) {
+                with_caption_target(&rt, sw, sh, false, || {
+                    draw_caption_shadow_glyphs(slice, shadow, layout);
+                });
+            }
+            if let (Some(rt), Some(outline)) = (cache.outline.clone(), style.outline.as_ref()) {
+                with_caption_target(&rt, sw, sh, false, || {
+                    draw_caption_outline_glyphs(slice, outline, layout);
+                });
+            }
+            cache.drawn = glyphs.len();
+        }
+        let cache = guard.as_ref().unwrap();
+        if let Some(rt) = &cache.shadow {
+            draw_caption_target(rt, sw, sh);
+        }
+        if let Some(rt) = &cache.outline {
+            draw_caption_target(rt, sw, sh);
+        }
+        true
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_caption(
     dialogue: &Dialogue,
@@ -9221,28 +9807,30 @@ fn draw_caption(
     sw: f32,
     sh: f32,
 ) {
-    let style = dialogue
-        .caption_style
-        .as_deref()
-        .and_then(|id| theme.captions.styles.get(id))
-        .or_else(|| theme.captions.styles.get("default"))
-        .cloned()
-        .unwrap_or_default();
+    let style = caption_style_for(theme, dialogue.caption_style.as_deref());
     let role = style.font.unwrap_or(vn_core::theme::FontRole::Dialogue);
     let base_color = theme_color(&style.color);
-    let line_h = (dialogue.text_size as f32 * 1.25).max(1.0);
+    let letter_spacing = layout.w(style.letter_spacing) as f32;
+    let line_space = layout.h(style.line_spacing) as f32;
+    let base_line_h = (dialogue.text_size as f32 * 1.25).max(1.0);
+    let line_h = base_line_h + line_space;
     let lines = dialogue
         .pages
         .get(dialogue.page)
         .map(Vec::as_slice)
         .unwrap_or(&[]);
-    let total_h = lines.len() as f32 * line_h;
+    let total_h = if lines.is_empty() {
+        0.0
+    } else {
+        lines.len() as f32 * base_line_h + (lines.len() - 1) as f32 * line_space
+    };
     let anchor_x = sw * style.position.x as f32;
     let anchor_y = sh * style.position.y as f32;
+    let block_w = layout.area.w * style.max_width as f32;
     if let Some(frame) = &style.frame {
         let pad_x = layout.w(frame.padding.left + frame.padding.right);
         let pad_y = layout.h(frame.padding.top + frame.padding.bottom);
-        let w = (layout.area.w * style.max_width as f32 + pad_x).min(sw);
+        let w = (block_w + pad_x).min(sw);
         let h = total_h + pad_y;
         let rect = Area {
             x: (anchor_x - w / 2.0).clamp(0.0, (sw - w).max(0.0)),
@@ -9285,10 +9873,64 @@ fn draw_caption(
             );
         }
     }
+    let outline_width = style
+        .outline
+        .as_ref()
+        .map(|outline| layout.w(outline.width))
+        .unwrap_or(0.0);
+    let styled = letter_spacing != 0.0 || style.shadow.is_some() || outline_width > 0.0;
+    if styled {
+        // Three whole-caption passes: every shadow, then every outline, then
+        // every letter, so a later letter's outline/shadow never covers an
+        // earlier letter's fill. Cached in a render target for speed.
+        let glyphs = collect_caption_glyphs(
+            lines,
+            dialogue,
+            fonts,
+            role,
+            base_color,
+            letter_spacing,
+            line_h,
+            total_h,
+            anchor_x,
+            anchor_y,
+            block_w,
+            style.align,
+        );
+        // Prepare faux-italic glyph textures before switching to a caption
+        // render target so no nested camera switch happens inside it.
+        for glyph in glyphs.iter().filter(|glyph| glyph.faux_italic) {
+            let mut buf = [0u8; 4];
+            let text: &str = glyph.ch.encode_utf8(&mut buf);
+            crate::italic::prewarm_italic_run(
+                text,
+                glyph.font,
+                &format!("{:p}", glyph.font),
+                glyph.size,
+                glyph.faux_bold,
+            );
+        }
+        let dpi = screen_dpi_scale().max(1.0);
+        let key = caption_cache_key(dialogue, &style, layout, sw, sh, dpi);
+        if !draw_caption_effects_cached(key, &glyphs, &style, layout, sw, sh) {
+            if let Some(shadow) = &style.shadow {
+                draw_caption_shadow_glyphs(&glyphs, shadow, layout);
+            }
+            if let Some(outline) = &style.outline {
+                draw_caption_outline_glyphs(&glyphs, outline, layout);
+            }
+        }
+        draw_caption_fill_glyphs(&glyphs, &style, layout);
+        return;
+    }
     let mut y = anchor_y - total_h / 2.0 + dialogue.text_size as f32;
     for line in lines {
         let revealed = dialogue.typing.revealed.floor() as usize;
-        let mut x = anchor_x - line.width / 2.0;
+        let mut x = match style.align {
+            vn_core::theme::Align::Left => anchor_x - block_w * 0.5,
+            vn_core::theme::Align::Right => anchor_x + block_w * 0.5 - line.width,
+            vn_core::theme::Align::Center => anchor_x - line.width / 2.0,
+        };
         let mut gi = 0usize;
         while gi < line.glyphs.len() {
             let glyph = &line.glyphs[gi];
@@ -9345,7 +9987,6 @@ fn draw_caption(
         y += line_h;
     }
 }
-
 fn draw_end(
     stuck: Option<&str>,
     fonts: &FontRoles,
@@ -10926,7 +11567,7 @@ fn toggle_hint_layout(
 fn draw_settings(
     settings: &Settings,
     selected: usize,
-    _drag: Option<usize>,
+    drag: Option<usize>,
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
@@ -11086,62 +11727,19 @@ fn draw_settings(
                         spec.fraction_of(value) as f64,
                         layout,
                     );
-                    let track_rect = to_mq_rect(geom.track);
-                    if let Some(tex) = slider
-                        .track_image
-                        .as_deref()
-                        .and_then(|i| textures.get(bundle, i))
-                    {
-                        draw_nine_slice(
-                            &tex,
-                            geom.track,
-                            &slider.track_slice,
-                            layout.font_scale,
-                            WHITE,
-                        );
-                    } else {
-                        draw_rectangle(
-                            track_rect.x,
-                            track_rect.y,
-                            track_rect.w,
-                            track_rect.h,
-                            theme_color(&slider.track_color),
-                        );
-                    }
-                    let fill_rect = to_mq_rect(geom.fill);
-                    if geom.fill.w > 0.0 {
-                        draw_rectangle(
-                            fill_rect.x,
-                            fill_rect.y,
-                            fill_rect.w,
-                            fill_rect.h,
-                            theme_color(&slider.fill_color),
-                        );
-                    }
-                    let knob_rect = to_mq_rect(geom.knob);
-                    if let Some(tex) = slider
-                        .knob_image
-                        .as_deref()
-                        .and_then(|i| textures.get(bundle, i))
-                    {
-                        draw_texture_ex(
-                            &tex,
-                            knob_rect.x,
-                            knob_rect.y,
-                            WHITE,
-                            DrawTextureParams {
-                                dest_size: Some(vec2(knob_rect.w, knob_rect.h)),
-                                ..Default::default()
-                            },
-                        );
-                    } else {
-                        draw_circle(
-                            geom.knob_center.0,
-                            geom.knob_center.1,
-                            (knob_rect.w * 0.5).max(3.0),
-                            theme_color(&slider.knob_color),
-                        );
-                    }
+                    let active = drag == Some(index);
+                    screens_ui::draw_slider_parts(
+                        geom.track,
+                        geom.fill,
+                        geom.knob,
+                        slider,
+                        slider.settings_art,
+                        active,
+                        is_selected,
+                        layout,
+                        bundle,
+                        textures,
+                    );
                 }
                 crate::options::SettingKind::Toggle => {
                     let on = setting_toggle_on(settings, index);
@@ -11177,13 +11775,14 @@ fn draw_settings(
                             );
                         }
                     }
-                    if let Some(tex) = if on {
+                    let switch_tex = if on {
                         checkbox.on_image.as_deref()
                     } else {
                         checkbox.off_image.as_deref()
                     }
-                    .and_then(|i| textures.get(bundle, i))
-                    {
+                    .and_then(|i| textures.get(bundle, i));
+                    let switch_image_drawn = switch_tex.is_some();
+                    if let Some(tex) = switch_tex {
                         draw_texture_ex(
                             &tex,
                             switch.x,
@@ -11206,21 +11805,38 @@ fn draw_settings(
                                 &checkbox.off_color
                             }),
                         );
-                        if on {
-                            draw_circle(
-                                switch.x + switch.w * 0.72,
-                                switch.y + switch.h * 0.5,
-                                switch.h * 0.36,
-                                theme_color(&checkbox.knob_color),
-                            );
-                        } else {
-                            draw_circle(
-                                switch.x + switch.w * 0.28,
-                                switch.y + switch.h * 0.5,
-                                switch.h * 0.36,
-                                theme_color(&checkbox.knob_color),
-                            );
-                        }
+                    }
+                    let knob_image = is_selected
+                        .then_some(checkbox.knob_hover_image.as_deref())
+                        .flatten()
+                        .or_else(|| {
+                            if on {
+                                checkbox.knob_on_image.as_deref()
+                            } else {
+                                checkbox.knob_off_image.as_deref()
+                            }
+                        });
+                    let knob_center_x = switch.x + switch.w * if on { 0.72 } else { 0.28 };
+                    let knob_center_y = switch.y + switch.h * 0.5;
+                    if let Some(tex) = knob_image.and_then(|i| textures.get(bundle, i)) {
+                        let side = switch.h * 0.72;
+                        draw_texture_ex(
+                            &tex,
+                            knob_center_x - side * 0.5,
+                            knob_center_y - side * 0.5,
+                            WHITE,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(side, side)),
+                                ..Default::default()
+                            },
+                        );
+                    } else if !switch_image_drawn {
+                        draw_circle(
+                            knob_center_x,
+                            knob_center_y,
+                            switch.h * 0.36,
+                            theme_color(&checkbox.knob_color),
+                        );
                     }
                 }
                 crate::options::SettingKind::Typeface | crate::options::SettingKind::TextScale => {
@@ -15935,5 +16551,51 @@ mod tests {
             new_start <= prev_start,
             "new page {new_start} must start at or before old page start {prev_start}"
         );
+    }
+    #[test]
+    fn outline_offsets_cover_thick_outlines_with_inner_rings() {
+        assert!(outline_offsets(0.0, 2.0).is_empty());
+        assert!(outline_offsets(-3.0, 2.0).is_empty());
+        let thin = outline_offsets(2.0, 2.0);
+        let thick = outline_offsets(20.0, 2.88);
+        assert!(
+            thick.len() > thin.len() * 10,
+            "{} vs {}",
+            thick.len(),
+            thin.len()
+        );
+        assert!(thick.contains(&(0.0, 0.0)), "centre is covered");
+        for (x, y) in &thick {
+            let radius = (x * x + y * y).sqrt();
+            assert!(radius <= 20.0 + 0.001, "outside radius: {radius}");
+        }
+        // Thick outlines include inner rings, not only the outer circumference.
+        let inner = thick
+            .iter()
+            .filter(|(x, y)| {
+                let radius = (x * x + y * y).sqrt();
+                radius > 0.0 && radius < 5.0
+            })
+            .count();
+        assert!(inner >= 3, "expected inner-ring samples, got {inner}");
+    }
+
+    #[test]
+    fn caption_metrics_come_from_the_caption_style_not_the_dialogue_box() {
+        let theme: Theme = serde_json::from_str(
+            r#"{"theme_version":4,"captions":{"styles":{"big":{"size":60,"max_width":0.5,"max_height":0.25,"letter_spacing":4}}}}"#,
+        )
+        .unwrap();
+        let layout = UiLayout::new(&theme, 1280.0, 720.0);
+        let (width, lines, size, spacing) = caption_metrics(&theme, &layout, Some("big"));
+        assert!((width - 640.0).abs() < 0.001);
+        assert_eq!(size, 60);
+        assert_eq!(lines, ((720.0f32 * 0.25) / (60.0 * 1.25)).floor() as usize);
+        assert!((spacing - 4.0).abs() < 0.001);
+        // Missing id falls back to "default", then to the built-in caption style.
+        let (width, _, size, spacing) = caption_metrics(&theme, &layout, Some("missing"));
+        assert!((width - 1280.0 * 0.8).abs() < 0.001);
+        assert_eq!(size, 32);
+        assert_eq!(spacing, 0.0);
     }
 }

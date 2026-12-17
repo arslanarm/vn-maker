@@ -65,7 +65,6 @@ function optionalBlocksTheme(): any {
     position: { x: 0.5, y: 0.5 },
     size: 48,
     hover_image: "assets/images/arrow_hover.png",
-    hover_style: { fill: "#ffffff", outline: "#ffffff", glow: "#ffffff", image: null, opacity: 0.4 },
     opacity: 1,
     visible: "auto",
   };
