@@ -2346,13 +2346,13 @@ pub fn service_bridge(
                     "hidden": text_hidden(),
                     "font_file": text_overlay_font(theme, viewport)["file"],
                     "font_faces": text_overlay_font(theme, viewport),
-                    "spans": preview_states::setup_for_state(project, PreviewGameState::from_id(state).unwrap_or(PreviewGameState::Normal))
+                    "spans": crate::preview_states::setup_for_state(project, PreviewGameState::from_id(state).unwrap_or(PreviewGameState::Normal))
                         .ok()
                         .and_then(|setup| match setup.frame {
-                            PreviewFrame::Line(line) => Some(line.text.clone()),
+                            PreviewFrame::Line(line) => Some(line.text.to_string()),
                             _ => None,
                         })
-                        .map(|line| text_overlay_spans(&line))
+                        .map(|line| text_overlay_spans(line.as_str()))
                         .unwrap_or_default(),
                 });
                 json = value.to_string();
