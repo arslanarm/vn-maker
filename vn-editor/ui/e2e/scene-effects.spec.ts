@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("adds a blur/dim scene effect and an image insert and shows them in the settled preview", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const bg = player.locator("#still-bg");
 
@@ -109,7 +109,7 @@ test("theme tab edits font faces and insert styles", async ({ page }) => {
 test("scene effect and insert validation issues jump to their fields", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("scene_effect");
   await page.getByRole("button", { name: "Add step" }).click();
   const form = page.locator(".inspector .form");
@@ -122,7 +122,7 @@ test("scene effect and insert validation issues jump to their fields", async ({ 
     .toBe("tint");
 
   await page.getByRole("button", { name: /Scenes/ }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("insert_show");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.locator('.inspector input[data-issue-field="insert"]').fill("Bad Id");

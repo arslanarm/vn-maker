@@ -256,7 +256,7 @@ test("jump step with a condition appears on the graph", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
   await page.locator(".add-step select").selectOption("jump");
   await page.getByRole("button", { name: "Add step" }).click();
@@ -278,7 +278,7 @@ test("choice step supports continue and goto and draws a Goto edge", async ({ pa
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("heading", { name: "Scenes" }).waitFor();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
   await page.locator(".add-step select").selectOption("choice");
   await page.getByRole("button", { name: "Add step" }).click();

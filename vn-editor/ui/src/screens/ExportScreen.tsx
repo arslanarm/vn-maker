@@ -49,7 +49,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
 
   useEffect(() => { if (report) resultRef.current?.scrollIntoView({ block: "nearest" }); }, [report]);
   useEffect(() => {
-    if (!requestedExportTarget) return;
+    if (!requestedExportTarget || targets.length === 0) return;
     if (targets.some((item) => item.target === requestedExportTarget && item.available)) setTarget(requestedExportTarget as TargetInfo["target"]);
     useEditor.setState({ requestedExportTarget: null });
   }, [requestedExportTarget, targets]);

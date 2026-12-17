@@ -13,7 +13,7 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
   await expect(page.getByLabel("Variable name trust")).toBeVisible();
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("choice");
   await page.getByRole("button", { name: "Add step" }).click();
   const form = page.locator(".inspector div.form").first();
@@ -29,7 +29,7 @@ test("declare a variable, use it in a choice condition and rename it", async ({ 
   await expect(page.getByLabel("Variable name courage")).toBeVisible();
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps .step", { hasText: "? 1 option" }).click();
   await expect(
     page.locator(".inspector .condition-row select").first(),
@@ -68,7 +68,7 @@ test("variable display name shows in the condition picker and survives save and 
   await expect(page.getByLabel("Variable name met_anna")).toBeVisible();
 
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("choice");
   await page.getByRole("button", { name: "Add step" }).click();
   const form = page.locator(".inspector div.form").first();
@@ -93,7 +93,7 @@ test("variable display name shows in the condition picker and survives save and 
     "Познакомились с Анной",
   );
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps .step", { hasText: "? 1 option" }).click();
   await expect(
     page.locator('.inspector .condition-row select').first().locator('option[value="met_anna"]'),

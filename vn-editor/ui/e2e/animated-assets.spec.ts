@@ -32,7 +32,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 
   // Source frames are visible in Assets but hidden from the image picker.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "BACKGROUND" }).first().click();
   await page.getByRole("button", { name: "Choose Background image" }).click();
   const picker = page.getByRole("dialog", { name: "Choose image" });
@@ -59,7 +59,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 
   // Preview plays the speaker's talk animation on the sprite while the line is shown.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   const talkSprite = player.locator('#still-sprites img[data-talk="true"]');
@@ -70,7 +70,7 @@ test("imports a PNG frame sequence, animates the thumbnail and sets talk", async
 test("insert_show can bind to a character expression without an asset", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("insert_show");
   await page.getByRole("button", { name: "Add step" }).click();
   await expect(page.getByRole("button", { name: "Choose Insert image" })).toBeVisible();

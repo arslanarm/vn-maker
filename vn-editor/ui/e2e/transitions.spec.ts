@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("scene transition picker drives graph badge, lock and shared fields", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.getByTestId("scene-transitions").locator("summary").click();
   const pickers = page.locator(".scene-transitions .insert-transition");
   await expect(pickers).toHaveCount(2);
@@ -47,7 +47,7 @@ test("insert transition inherits core theme resolve (show none -> none placehold
       },
     });
   });
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("insert_show");
   await page.getByRole("button", { name: "Add step" }).click();
   const editor = page.locator(".inspector .insert-transition").first();
@@ -79,7 +79,7 @@ test("insert transition inherits core theme resolve (show none -> none placehold
 test("play transition button replays previous settled state into the step", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const button = page.getByTestId("preview-play-transition");
   await expect(button).toBeVisible();

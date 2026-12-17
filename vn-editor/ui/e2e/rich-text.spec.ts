@@ -19,7 +19,7 @@ async function selectWord(locator: any, word: string) {
 test("rich-text toolbar wraps tags, highlights them and updates the styled preview", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
 
   const text = page.locator('textarea[data-issue-field="text"]');
@@ -81,7 +81,7 @@ test("rich-text toolbar wraps tags, highlights them and updates the styled previ
 test("line presentation toggles to a caption, hides the speaker and previews as a caption", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
 
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');

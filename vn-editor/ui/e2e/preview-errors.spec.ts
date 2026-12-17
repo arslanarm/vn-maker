@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("preview validation errors show a plain message and open Problems", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
   const player = page.frameLocator('iframe[data-testid="preview-frame"]');
   await expect(player.locator("#still-line")).toContainText("Nice");

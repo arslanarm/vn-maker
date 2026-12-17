@@ -298,20 +298,6 @@ export function LibraryScreen() {
     }
   }, [requestedAsset]);
   useEffect(() => {
-    const onOpen = (event: Event) => {
-      const path = (event as CustomEvent<{ path?: string }>).detail?.path;
-      if (!path) return;
-      const latest = useEditor.getState().snapshot;
-      const asset = latest?.assets.find((item) => item.path === path);
-      if (!latest || !asset) return;
-      setSection(assetSection(asset, latest.project, latest.theme, latest.screens));
-      setSelectedCharacter(null);
-      setSelectedAsset(path);
-    };
-    window.addEventListener("vn-open-asset", onOpen);
-    return () => window.removeEventListener("vn-open-asset", onOpen);
-  }, []);
-  useEffect(() => {
     if (!importMenuOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

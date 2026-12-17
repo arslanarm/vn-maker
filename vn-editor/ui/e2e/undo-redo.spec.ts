@@ -28,7 +28,7 @@ function state(page: Page): Promise<EditorState> {
 async function openRooftopNice(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "Nice" }).first().click();
 }
 
@@ -91,7 +91,7 @@ test("typing coalesces, Ctrl+Z inside a field stays native, toolbar undo after b
 test("structural edits undo across tabs, local mirrors resync, selection is not restored", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
   // 1. Add a scene step (structural).
   const beforeSteps = (await state(page)).snapshot.project.scenes.rooftop.steps.length;
@@ -139,7 +139,7 @@ test("structural edits undo across tabs, local mirrors resync, selection is not 
 
   // Undo of the step add while another scene is selected keeps the selection.
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
-  await page.getByRole("button", { name: /Hallway/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Hallway/ }).click();
   expect((await state(page)).sceneId).toBe("hallway");
   // Undo chain: theme height, variable rename/add, then the step add.
   await page.keyboard.press("Control+z"); // theme height 800 -> 720
@@ -190,7 +190,7 @@ test("screens content and graph drag each undo as one step", async ({ page }) =>
 test("hotspot overlay uses global history: one Ctrl+Z / undo button = one app undo", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".add-step select").selectOption("hotspots");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.getByTestId("add-hotspot-hotspots").click();
@@ -280,7 +280,7 @@ test("Save then undo re-dirties, new edit clears redo, opening resets history", 
   await expect(redo(page)).toBeDisabled();
   expect((await state(page)).canUndo).toBe(false);
   expect((await state(page)).canRedo).toBe(false);
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await page.locator(".steps li button.step").filter({ hasText: "saved edit" }).first().click();
   await expect(page.getByLabel("Text")).toHaveValue(saved);
 });

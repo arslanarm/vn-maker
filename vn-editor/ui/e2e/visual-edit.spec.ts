@@ -143,7 +143,7 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
@@ -204,7 +204,7 @@ test("choice drag writes choices.position and one undo restores it", async ({ pa
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(page.getByTestId("preview-frame")).toBeVisible({ timeout: 30_000 });
@@ -486,7 +486,7 @@ test("choice selection uses the whole block rect and resize writes valid fractio
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByRole("button", { name: /Talking with Anna/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(page.getByTestId("preview-frame")).toBeVisible({ timeout: 30_000 });

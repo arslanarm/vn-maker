@@ -5,10 +5,10 @@ test("open the demo, see scenes, save", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Make a visual novel" })).toBeVisible();
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Rooftop/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Hallway/ })).toBeVisible();
+  await expect(page.locator(".scene-list").getByRole("button", { name: /Rooftop/ })).toBeVisible();
+  await expect(page.locator(".scene-list").getByRole("button", { name: /Hallway/ })).toBeVisible();
 
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   const title = page.getByLabel("Scene title");
   await expect(title).toHaveValue("Rooftop");
 
@@ -110,7 +110,7 @@ test("scene editor: edit a line, add a choice option, delete a step, flag and sa
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
 
   // Add a dialogue line and edit its text.
   await page.getByRole("button", { name: "Add step" }).click();

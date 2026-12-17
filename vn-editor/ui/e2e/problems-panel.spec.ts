@@ -98,7 +98,7 @@ test("Problems: selection survives an unrelated edit, clears when fixed, and mar
   await expect(page.getByTestId("details-fold")).toHaveCount(0);
   await expect(page.locator('[data-testid^="moment-warning-"]')).toHaveCount(0);
   await page.locator(".rail").getByRole("button", { name: "Scenes" }).click();
-  await page.getByRole("button", { name: /Rooftop/ }).click();
+  await page.locator(".scene-list").getByRole("button", { name: /Rooftop/ }).click();
   await expect(page.locator('[data-testid^="moment-warning-"]')).toHaveCount(0);
 });
 
