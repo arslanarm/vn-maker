@@ -90,6 +90,17 @@ export function AssetThumb({ asset, lazy = false }: { asset: AssetEntry; lazy?: 
   }, [visible, asset.path, version]);
 
   if (asset.kind === "audio") return <span className="asset-thumb kind">♪</span>;
+  if (!url && !failed) {
+    return (
+      <span
+        ref={(element) => {
+          image.current = element;
+        }}
+        className="asset-thumb kind asset-thumb-loading"
+        aria-hidden="true"
+      />
+    );
+  }
   if (!url || failed) {
     return (
       <PicturePlaceholder

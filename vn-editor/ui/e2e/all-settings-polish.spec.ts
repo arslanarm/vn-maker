@@ -53,7 +53,7 @@ test("a missing image shows our picture placeholder, not a broken image", async 
   await expect(row.locator("img")).toHaveCount(0);
 });
 
-test("an unset optional colour shows None and is not written until a colour is picked", async ({ page }) => {
+test("an unset optional colour uses the catalog text; black and a second pick both write through the same input", async ({ page }) => {
   await openScreensDesign(page);
   const background = () =>
     page.evaluate(() => {
@@ -63,20 +63,51 @@ test("an unset optional colour shows None and is not written until a colour is p
   expect(await background()).toBeNull();
   await openAllSettingsFor(page, "game.hotspots.overlay");
   const row = page.getByTestId("all-setting-hotspots.progress.background");
-  await expect(row.locator(".v2-swatch-empty")).toContainText("None");
+  await expect(row.locator(".v2-swatch-empty")).toContainText("No fill");
   await expect(row.locator(".v2-swatch-empty")).toBeVisible();
-  await row.locator(".v2-swatch-empty").click();
-  expect(await background()).toBeNull();
   const input = row.locator('input[type="color"]');
-  await input.evaluate((node: HTMLInputElement) => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    set.call(node, "#123456");
-    node.dispatchEvent(new Event("input", { bubbles: true }));
-    node.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await expect.poll(background).toBe("#123456");
+  const handle = await input.elementHandle();
+  expect(handle).not.toBeNull();
+  const pick = (value: string) =>
+    handle!.evaluate((node: HTMLInputElement, next: string) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(node, next);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+  await pick("#000000");
+  await expect.poll(background).toBe("#000000");
+  expect(await handle!.evaluate((node) => node.isConnected)).toBe(true);
   await expect(row.locator(".v2-swatch-empty")).toHaveCount(0);
+  await expect(row).toContainText("#000000");
+  await pick("#123456");
+  await expect.poll(background).toBe("#123456");
+  expect(await handle!.evaluate((node) => node.isConnected)).toBe(true);
   await expect(row).toContainText("#123456");
+});
+
+test("unset outline colour uses its own catalog text", async ({ page }) => {
+  await openScreensDesign(page);
+  await openAllSettingsFor(page, "game.hotspots.overlay");
+  await page.getByTestId("all-settings-search").fill("hotspots.highlight.outline");
+  const row = page.locator('.v2-all-settings [data-setting-path="hotspots.highlight.outline"]');
+  await expect(row.locator(".v2-swatch-empty")).toContainText("The usual outline");
+});
+
+test("opening the inactive block manually does not jump back to the focused row", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "theme_invalid", field: "hotspots.progress.background", severity: "warning", message: "probe" });
+  });
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await expect(page.locator('.v2-all-settings [data-setting-path="hotspots.progress.background"]')).toHaveClass(/issue-focus/);
+  const list = page.locator(".v2-all-list");
+  const before = await list.evaluate((node) => node.scrollTop);
+  await page.getByTestId("all-settings-inactive").locator("summary").click();
+  await page.waitForTimeout(250);
+  const after = await list.evaluate((node) => node.scrollTop);
+  expect(Math.abs(after - before)).toBeLessThan(2);
 });
 
 test("the selected screen card stays visible when All settings opens at 1280", async ({ page }) => {

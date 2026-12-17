@@ -242,31 +242,43 @@ export function FontPicker({
 
 export function OptionalColor({
   label,
-  ru,
+  emptyLabel,
+  value,
   onChange,
 }: {
   label: string;
-  ru: boolean;
+  emptyLabel: string;
+  value: string | null;
   onChange: (value: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const set = Boolean(value);
   return (
     <span className="v2-field-unit">
       <button
         type="button"
-        className="v2-swatch v2-swatch-empty"
-        aria-label={`${label}: ${ru ? "Нет" : "None"}`}
+        className={set ? "v2-swatch" : "v2-swatch v2-swatch-empty"}
+        aria-label={set ? label : `${label}: ${emptyLabel}`}
         onClick={() => input.current?.click()}
       >
-        <i className="v2-swatch-none" aria-hidden="true" />
-        <span>{ru ? "Нет" : "None"}</span>
+        {set ? (
+          <>
+            <i style={{ background: value! }} />
+            <span>{value!.toUpperCase()}</span>
+          </>
+        ) : (
+          <>
+            <i className="v2-swatch-none" aria-hidden="true" />
+            <span>{emptyLabel}</span>
+          </>
+        )}
       </button>
       <input
         ref={input}
         type="color"
         aria-hidden="true"
         tabIndex={-1}
-        value="#000000"
+        value={value ?? "#000001"}
         style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
         onChange={(event) => {
           if (event.target.value) onChange(event.target.value);
@@ -354,12 +366,17 @@ export function SettingControl({
     return <SliderNumber value={num} min={lo} max={hi} step={step} unit={unit} label={label} onChange={onChange} />;
   }
   if (control === "color" || control === "border") {
-    if (
-      control === "color" &&
-      (shown === null || shown === undefined) &&
-      setting.whenEmpty
-    ) {
-      return <OptionalColor label={label} ru={ru} onChange={onChange} />;
+    if (control === "color" && setting.whenEmpty) {
+      const value = typeof shown === "string" && shown ? shown : null;
+      const emptyLabel = ru ? setting.whenEmpty.ru : setting.whenEmpty.en;
+      return (
+        <OptionalColor
+          label={label}
+          emptyLabel={emptyLabel}
+          value={value}
+          onChange={onChange}
+        />
+      );
     }
     const value = typeof shown === "string" && shown ? shown : "#000000";
     return <Swatch value={value} label={label} onChange={onChange} hideValue={control === "border"} />;
@@ -963,22 +980,32 @@ export function AllSettingsPanel({
     [splitRows.inactive],
   );
   const focusInInactive = Boolean(focusKey && inactiveKeys.has(focusKey));
+  const lastFocusKeyRef = useRef<string | null>(null);
   const [inactiveOpen, setInactiveOpen] = useState(false);
   useEffect(() => {
     setInactiveOpen(false);
+    lastFocusKeyRef.current = null;
   }, [owner]);
   useEffect(() => {
     if (focusInInactive) setInactiveOpen(true);
   }, [focusInInactive]);
   useEffect(() => {
-    if (!focusKey) return;
+    if (!focusKey) {
+      lastFocusKeyRef.current = null;
+      return;
+    }
+    if (lastFocusKeyRef.current === focusKey) return;
     const node = Array.from(document.querySelectorAll<HTMLElement>(".v2-all-settings [data-setting-path]")).find(
       (element) => element.dataset.settingPath === focusKey,
     );
-    if (!node) return;
+    if (!node) {
+      if (focusInInactive && !inactiveOpen) setInactiveOpen(true);
+      return;
+    }
+    lastFocusKeyRef.current = focusKey;
     scrollRowInContainer(node, node.closest<HTMLElement>(".v2-all-list"));
     focusFirstControl(node);
-  }, [focusKey, owner, inactiveOpen]);
+  }, [focusKey, owner, inactiveOpen, focusInInactive]);
   const targetSetting =
     focusPath && !query.trim()
       ? settingFor(focusPath) ?? settingFor(focusPath, "screens")
