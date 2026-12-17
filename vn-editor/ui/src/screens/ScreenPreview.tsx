@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { useEditor } from "../store";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { VisualEditOverlay } from "../visual/VisualEditOverlay";
+import { connectStills, disconnectStills } from "../visual/stills";
 import {
   PREVIEW_GAME_STATES,
   SUPPORTED_GAME_STATES,
@@ -89,6 +90,18 @@ export function ScreenPreview({
       debouncer.cancel();
     };
   }, [api, creditsTab, gameState, projectJson, screen, screensJson, snapshot, startScene, themeJson]);
+
+  // The player on the stage also draws the stills on the strip and style cards.
+  useEffect(() => {
+    if (!url) return;
+    const onMessage = (event: MessageEvent) => {
+      const source = frameRef.current?.contentWindow;
+      if (source && event.source === source) connectStills(frameRef, source, url, event.data);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [url]);
+  useEffect(() => () => disconnectStills(frameRef), []);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

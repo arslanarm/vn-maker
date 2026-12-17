@@ -108,11 +108,12 @@
   })();
   var pendingVisual = [];
   // Stage queues, indexed like `StageQueue` in preview.rs: live patches, moment
-  // stills, font files. `visual_edit=1` + the parent origin check only.
+  // stills, font files. `visual_edit=1` + the parent origin check only. A still
+  // may carry a whole theme, hence its larger limit.
   var STAGE_REQUESTS = {
-    "vn-preview-live-patch": { queue: 0, answer: "vn-preview-live-result" },
-    "vn-preview-moment-still": { queue: 1, answer: "vn-preview-moment-still-result" },
-    "vn-preview-font": { queue: 2, answer: "vn-preview-font-result" }
+    "vn-preview-live-patch": { queue: 0, limit: 65536, answer: "vn-preview-live-result" },
+    "vn-preview-moment-still": { queue: 1, limit: 1048576, answer: "vn-preview-moment-still-result" },
+    "vn-preview-font": { queue: 2, limit: 65536, answer: "vn-preview-font-result" }
   };
   var STAGE_QUEUE_LIMIT = 64;
   var pendingStage = [[], [], []];
@@ -130,8 +131,8 @@
       postToEditor({ type: kind.answer, seq: data.seq, error: error });
     }
     var request = JSON.stringify(data);
-    if (new TextEncoder().encode(request).length > 65536) {
-      refuse("request is larger than 64 KB");
+    if (new TextEncoder().encode(request).length > kind.limit) {
+      refuse("request is larger than " + kind.limit / 1024 + " KB");
     } else if (pendingStage[kind.queue].length >= STAGE_QUEUE_LIMIT) {
       refuse("too many queued requests");
     } else {
@@ -180,7 +181,8 @@
           payload.text_overlay = 1;
           payload.live_patch = 1;
           payload.story_elements = 1;
-          payload.moment_stills = 1;
+          // 2: also whole screens, and any still with a theme of its own.
+          payload.moment_stills = 2;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);

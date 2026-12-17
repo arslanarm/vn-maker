@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
@@ -7,6 +7,8 @@ import type { StepType } from "./model";
 import { plainWords, stepKindKey, stepSummary } from "./model";
 import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
+import { StillImage } from "../visual/StillImage";
+import { stillCard } from "../visual/stillRules";
 import { t, tp } from "../i18n";
 
 export type StripMode = "moments" | "steps";
@@ -23,6 +25,15 @@ const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.onPicture", types: ["background", "show", "hide", "insert_show"] },
   { title: "strip.feelingLogic", types: ["music", "sound", "camera", "scene_effect", "camera_shake", "set", "jump"] },
 ];
+
+/** The moment as the player draws it; until then its background or its kind. */
+function MomentStill({ scene, step, exit, fallback }: { scene: string; step: string | undefined; exit: boolean; fallback: ReactNode }) {
+  const request = useMemo(
+    () => (exit ? { scene, exit: true as const } : step ? { scene, step } : null),
+    [scene, step, exit],
+  );
+  return <StillImage card={exit ? stillCard.exitChoice(scene) : stillCard.moment(scene, step ?? "")} request={request} className="v2-moment-still" fallback={fallback} />;
+}
 
 export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
   scene: Scene;
@@ -150,7 +161,12 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                     <button type="button" data-testid={`moment-${index}`} className={index === selectedMoment ? "v2-moment-card active" : "v2-moment-card"} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
                       <span className="v2-moment-n">{index + 1}</span>
                       <span className="v2-moment-pic" data-bg={thumb.background ?? ""} data-wait={thumb.waiting ?? ""}>
-                        {picUrl ? <img src={picUrl} alt="" /> : fallback}
+                        <MomentStill
+                          scene={scene.id}
+                          step={steps[stepForMoment(moments, index)]?.id}
+                          exit={Boolean(moment.exitChoice)}
+                          fallback={picUrl ? <img src={picUrl} alt="" /> : fallback}
+                        />
                       </span>
                       <span className="v2-moment-tx">{speaker ? <><b>{speaker}</b> {lineText}</> : lineText}</span>
                       <span className="v2-moment-chips">
