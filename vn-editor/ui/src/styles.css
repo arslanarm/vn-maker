@@ -1744,3 +1744,10 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-inspector .v2-row:has(.v2-segments) > .v2-reset { order: 2; }
 .v2-shell .v2-inspector .v2-row:has(.v2-segments) > .v2-segments { order: 3; flex: 1 1 100%; width: 100%; flex-wrap: wrap; }
 .v2-shell .v2-inspector .v2-row:has(.v2-segments) .v2-segment { flex: 1 1 auto; min-width: 42px; }
+
+/* Screens: the In-game states sit in the strip header, beside the resolution buttons. Below the
+   cards there is no room for them at 1280x720, and the status bar covered the row. */
+.v2-shell .v2-strip .v2-strip-with { position: absolute; top: 8px; left: 182px; right: 8px; height: 24px; flex-wrap: nowrap; gap: 5px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.v2-shell .v2-strip .v2-strip-with > span { margin-left: auto; }
+.v2-shell .v2-strip .v2-strip-with .v2-strip-card { flex: none; min-height: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; }
+.v2-shell .v2-strip .v2-strip-with .v2-strip-card b { display: block; white-space: nowrap; }

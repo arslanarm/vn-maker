@@ -559,3 +559,52 @@ test("Scenes: step preview chrome never overlaps moment cards or where-next butt
     }
   }
 });
+
+test("Screens: every In-game state button is visible above the status bar and clickable at 1440 and 1280", async ({ page }) => {
+  const stageSize = { 1440: [1076, 605], 1280: [956, 538] } as const;
+  for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
+    for (const lang of ["en", "ru"] as const) {
+      const at = `${width}x${height} ${lang}`;
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await page.evaluate(() => localStorage.clear());
+      await page.goto("/");
+      await page.getByRole("button", { name: "Open demo project" }).click();
+      await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+      if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
+      await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Экраны" : "Screens", exact: true }).click();
+      await page.getByTestId("strip-card-game").click();
+      const row = page.getByTestId("show-it-with");
+      await expect(row).toBeVisible();
+
+      const layout = await page.evaluate(() => {
+        const box = (el: Element) => el.getBoundingClientRect();
+        const rowEl = document.querySelector('[data-testid="show-it-with"]')!;
+        const strip = box(document.querySelector('[data-testid="v2-strip"]')!);
+        const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const items = [...rowEl.children].map((el) => ({ name: el.textContent, rect: box(el) }));
+        const others = [...document.querySelectorAll(".v2-strip-cards .v2-strip-card, .theme-preview > .row button")].map((el) => ({ name: el.textContent, rect: box(el) }));
+        const stage = box(document.querySelector(".v2-stage")!);
+        return {
+          rowBottom: box(rowEl).bottom,
+          statusTop: box(document.querySelector(".statusbar, .status-bar, footer")!).top,
+          outside: items.filter(({ rect }) => rect.left < strip.left || rect.right > strip.right || rect.top < strip.top || rect.bottom > strip.bottom).map(({ name }) => name),
+          overlaps: items.flatMap((a) => others.filter((b) => hit(a.rect, b.rect)).map((b) => `${a.name} × ${b.name}`)),
+          scrolls: rowEl.scrollWidth - rowEl.clientWidth,
+          stage: [Math.round(stage.width), Math.round(stage.height)],
+        };
+      });
+      expect(layout.rowBottom, at).toBeLessThanOrEqual(layout.statusTop);
+      expect(layout.outside, at).toEqual([]);
+      expect(layout.overlaps, at).toEqual([]);
+      expect(layout.scrolls, at).toBeLessThanOrEqual(0);
+      expect(layout.stage, at).toEqual([...stageSize[width]]);
+
+      for (const state of ["choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast", "normal"]) {
+        const button = page.getByTestId(`show-with-${state}`);
+        await button.click();
+        await expect(button, `${at} ${state}`).toHaveClass(/active/);
+      }
+    }
+  }
+});
