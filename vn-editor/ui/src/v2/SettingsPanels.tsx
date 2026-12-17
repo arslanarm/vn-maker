@@ -411,6 +411,7 @@ function rowLabel(rowSettings: Setting[], ru: boolean): string {
   }
   const path = first.path;
   if (path === "dialogue.box.image") return ru ? "Картинка" : "Picture";
+  if (path.endsWith(".layer")) return ru ? "Слой" : "Layer";
   if (path === "dialogue.name.text.color") return ru ? "Цвет имени" : "Name colour";
   if (path === "dialogue.text.font") return ru ? "Шрифт" : "Font";
   if (path === "dialogue.text.size") return ru ? "Размер букв" : "Letter size";
