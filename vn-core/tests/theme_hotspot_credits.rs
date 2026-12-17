@@ -87,3 +87,11 @@ fn presets_and_the_demo_keep_still_credits() {
         );
     }
 }
+
+#[test]
+fn credits_auto_scroll_fixture_is_canonical() {
+    let text = include_str!("fixtures/theme-v4-credits-autoscroll.json");
+    let on = theme(text);
+    assert!(on.has_credits_autoscroll());
+    assert_eq!(on.to_json().unwrap(), text);
+}
