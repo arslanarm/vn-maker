@@ -59,8 +59,22 @@ pub(super) fn step<'a>(
             speaker_present,
             caption,
             persistent.settings.text_scale as f64,
+            line.caption_style.as_deref(),
         );
-        Dialogue::from_backlog(line, display, fonts, max_width, max_lines, text_size)
+        let letter_spacing = if caption {
+            caption_metrics(theme, layout, line.caption_style.as_deref()).3
+        } else {
+            0.0
+        };
+        Dialogue::from_backlog(
+            line,
+            display,
+            fonts,
+            max_width,
+            max_lines,
+            text_size,
+            letter_spacing,
+        )
     });
     true
 }

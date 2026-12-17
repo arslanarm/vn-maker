@@ -79,7 +79,7 @@ only** — character sprites, inserts and menus stay sharp.
 Select a Line step and choose **Caption** instead of the dialogue box.
 
 - A caption is large text drawn directly over the scene (no dialogue box, name
-  plate or continue arrow). It is centred according to the theme caption style
+  plate or continue arrow). It is positioned by the theme caption style
   (Theme → captions): font, size 12–240, colour, letter spacing, line spacing,
   outline, shadow, position, max width/height and alignment.
 - A caption is narration: the speaker field is hidden and a speaker on a caption

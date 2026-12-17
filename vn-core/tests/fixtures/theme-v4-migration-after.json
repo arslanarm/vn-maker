@@ -1,0 +1,87 @@
+{
+  "theme_version": 4,
+  "captions": {
+    "styles": {
+      "default": {
+        "align": "center",
+        "color": "#ffeeaa",
+        "font": "dialogue",
+        "frame": {
+          "color": "#000000",
+          "image": "assets/images/cf.png",
+          "mode": "nine_slice",
+          "opacity": 1.0,
+          "padding": {
+            "bottom": 28.0,
+            "left": 48.0,
+            "right": 48.0,
+            "top": 28.0
+          },
+          "slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "scale": 1,
+            "top": 0
+          }
+        },
+        "letter_spacing": 0.0,
+        "line_spacing": 0.0,
+        "max_height": 0.4,
+        "max_width": 0.8,
+        "position": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "size": 40.0
+      }
+    }
+  },
+  "extras": {
+    "achievements": {
+      "grid": {
+        "rows": 2
+      }
+    }
+  },
+  "help": {
+    "tabs": {
+      "orientation": "vertical"
+    }
+  },
+  "hotspots": {
+    "nav_arrows": {
+      "left": {
+        "image": "assets/images/arrow.png",
+        "opacity": 1.0,
+        "position": {
+          "x": 0.04,
+          "y": 0.5
+        },
+        "size": 56.0,
+        "visible": "auto"
+      }
+    },
+    "tooltip": {
+      "style": {
+        "size": 20.0
+      }
+    }
+  },
+  "menus": {
+    "slider": {
+      "fill_image": "assets/images/fill.png",
+      "knob_active_image": "assets/images/active.png",
+      "knob_hover_image": "assets/images/hover.png",
+      "settings_art": false
+    }
+  },
+  "save_slots": {
+    "grid": {
+      "rows": 2
+    }
+  },
+  "title": {
+    "background_color": "#101020"
+  }
+}

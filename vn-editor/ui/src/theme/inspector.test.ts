@@ -91,6 +91,17 @@ describe("settings inspector", () => {
     expect(changedCap.captions.styles.one.size).toBe(20);
   });
 
+  it("caption inspector shows outline, shadow and alignment among its main rows", () => {
+    const rows = inspectorRows("game.caption.default");
+    expect(rows.length).toBe(12);
+    const keys = rows.map((row) => row.key);
+    expect(keys).toContain("captions.styles.*.align");
+    expect(keys).toContain("captions.styles.*.outline");
+    expect(keys).toContain("captions.styles.*.shadow.color");
+    expect(keys).toContain("captions.styles.*.shadow.offset");
+    expect(keys).toContain("captions.styles.*.shadow.blur");
+  });
+
   it("dialogue box inspector combines box, text and name letters into 5–12 rows", () => {
     const rows = inspectorRows("game.dialogue.box");
     expect(rows.length).toBe(12);

@@ -313,6 +313,41 @@ pub struct SliderGeometry {
     pub knob_center: (f32, f32),
 }
 
+/// Knob picture for a slider state: drag uses the active picture, then hover,
+/// then the usual knob; hover/focus uses the hover picture before the usual
+/// knob. With `state_art` off (old Settings sliders) only the usual knob
+/// picture is used, matching the pre-v4 Settings screen.
+pub fn slider_knob_image<'a>(
+    style: &'a SliderStyle,
+    state_art: bool,
+    active: bool,
+    focused: bool,
+) -> Option<&'a str> {
+    if !state_art {
+        return style.knob_image.as_deref();
+    }
+    if active {
+        style
+            .knob_active_image
+            .as_deref()
+            .or(style.knob_hover_image.as_deref())
+            .or(style.knob_image.as_deref())
+    } else if focused {
+        style
+            .knob_hover_image
+            .as_deref()
+            .or(style.knob_image.as_deref())
+    } else {
+        style.knob_image.as_deref()
+    }
+}
+
+/// Fill picture for a slider: the Settings sliders only use it when
+/// `state_art` is on; the Music tab and Jukebox always pass `true`.
+pub fn slider_fill_image(style: &SliderStyle, state_art: bool) -> Option<&str> {
+    state_art.then_some(style.fill_image.as_deref()).flatten()
+}
+
 pub fn slider_geometry(
     row: Area,
     style: &SliderStyle,
@@ -484,8 +519,7 @@ pub fn card_layout(rect: Area, style: &CardStyle, layout: &UiLayout) -> CardLayo
     }
 }
 
-/// Grid cell rects in row-major order inside `area`; gaps are theme units and
-/// the whole grid is aligned inside the area according to `grid.align`.
+/// Grid cell rects in row-major order inside `area`; gaps are theme units.
 pub fn grid_rects(area: Area, grid: &GridSpec, count: usize, layout: &UiLayout) -> Vec<Area> {
     let cols = grid.columns.max(1) as usize;
     let rows = grid.rows.max(1) as usize;
@@ -493,13 +527,8 @@ pub fn grid_rects(area: Area, grid: &GridSpec, count: usize, layout: &UiLayout) 
     let gy = layout.h(grid.gap_y);
     let cell_w = ((area.w - gx * (cols.saturating_sub(1) as f32)) / cols as f32).max(1.0);
     let cell_h = ((area.h - gy * (rows.saturating_sub(1) as f32)) / rows as f32).max(1.0);
-    let grid_w = cols as f32 * cell_w + gx * (cols.saturating_sub(1) as f32);
     let grid_h = rows as f32 * cell_h + gy * (rows.saturating_sub(1) as f32);
-    let start_x = match grid.align {
-        Align::Left => area.x,
-        Align::Center => area.x + (area.w - grid_w) * 0.5,
-        Align::Right => area.x + area.w - grid_w,
-    };
+    let start_x = area.x;
     let start_y = area.y + (area.h - grid_h) * 0.5;
     let mut out = Vec::with_capacity(count.min(cols * rows));
     for i in 0..count.min(cols * rows) {
@@ -966,7 +995,6 @@ mod tests {
                 rows: 3,
                 gap_x: 12.0,
                 gap_y: 12.0,
-                align: Align::Center,
             };
             let cells = grid_rects(
                 Area {
@@ -990,7 +1018,7 @@ mod tests {
     }
     #[test]
     fn tab_bar_geometry_is_horizontal_and_vertical_and_focus_skips_disabled() {
-        use vn_core::theme::{ButtonStyle, TabItem};
+        use vn_core::theme::ButtonStyle;
         for (w, h) in [(1280.0, 720.0), (1024.0, 768.0)] {
             let lay = layout(w, h, Scaling::Stretch);
             let area = Area {
@@ -1005,16 +1033,6 @@ mod tests {
                 ..ButtonStyle::default()
             };
             spec.gap = 10.0;
-            spec.items = vec![
-                TabItem {
-                    id: "a".into(),
-                    label_key: "A".into(),
-                },
-                TabItem {
-                    id: "b".into(),
-                    label_key: "B".into(),
-                },
-            ];
             let hrects = tab_bar_rects(area, &spec, &[80.0, 60.0], &lay);
             assert_eq!(hrects.len(), 2);
             assert!(hrects[1].x >= hrects[0].x + hrects[0].w);
@@ -1240,5 +1258,29 @@ mod tests {
         retired.retire("texture-d");
         assert_eq!(retired.len(), 1);
         assert_eq!(retired.flush_next_frame(), vec!["texture-d"]);
+    }
+    #[test]
+    fn slider_knob_image_prefers_active_then_hover_then_usual() {
+        let mut style = SliderStyle::default();
+        assert_eq!(slider_fill_image(&style, true), None);
+        style.fill_image = Some("fill".into());
+        assert_eq!(slider_fill_image(&style, true), Some("fill"));
+        assert_eq!(slider_fill_image(&style, false), None);
+        assert_eq!(slider_knob_image(&style, true, false, false), None);
+        style.knob_image = Some("usual".into());
+        assert_eq!(slider_knob_image(&style, true, false, false), Some("usual"));
+        assert_eq!(slider_knob_image(&style, false, true, true), Some("usual"));
+        style.knob_hover_image = Some("hover".into());
+        assert_eq!(slider_knob_image(&style, true, false, true), Some("hover"));
+        assert_eq!(slider_knob_image(&style, true, true, false), Some("hover"));
+        assert_eq!(slider_knob_image(&style, false, false, true), Some("usual"));
+        style.knob_active_image = Some("active".into());
+        assert_eq!(slider_knob_image(&style, true, true, false), Some("active"));
+        assert_eq!(slider_knob_image(&style, true, false, true), Some("hover"));
+        style.knob_hover_image = None;
+        style.knob_image = None;
+        assert_eq!(slider_knob_image(&style, true, true, false), Some("active"));
+        assert_eq!(slider_knob_image(&style, true, false, true), None);
+        assert_eq!(slider_knob_image(&style, false, true, false), None);
     }
 }
