@@ -8,7 +8,7 @@ import { settingFor, shownValue } from "../theme/settingsCatalog";
 import { getLocale } from "../i18n";
 import { emptyScreens } from "../project/screens";
 import { defaultAt } from "../theme/defaults";
-import { getValueAtPath } from "../theme/themeEdit";
+import { getValueAtPath, removeThemePaths } from "../theme/themeEdit";
 import {
   allSettingsForFocus,
   allSettingsForOwner,
@@ -454,10 +454,8 @@ function rowPart(row: InspectorRow, owner: string, ru: boolean): string {
   return part ? (ru ? part.ru : part.en) : (ru ? "Ещё" : "More");
 }
 
-function borderDefaults(join: string) {
-  return join.endsWith(".outline")
-    ? { color: "#000000", width: 2 }
-    : { color: "#000000", width: 0 };
+function borderDefaults(_join: string) {
+  return { color: "#000000", width: 0 };
 }
 
 export function SettingRow({
@@ -527,6 +525,7 @@ export function SettingRow({
             theme={theme}
             onChange={(next) => {
               const merged = { ...normalized, [field]: next };
+              if (field === "color" && normalized.width <= 0) merged.width = 2;
               onChange(
                 updateSettingDocument(
                   document,
@@ -658,7 +657,20 @@ function resetPaths({
   let next: any = document;
   for (const path of paths) {
     const def = isScreens ? getValueAtPath(emptyScreens(), path) : defaultAt(path);
-    if (def === undefined) continue;
+    if (def === undefined) {
+      // Named styles and optional blocks have no entry in DEFAULT_THEME:
+      // remove the key so vn-core's default applies. Resetting any shadow or
+      // outline field removes that optional block entirely ("no shadow" /
+      // "no outline").
+      const segments = path.split(".");
+      const block = segments.findIndex((segment) => segment === "shadow" || segment === "outline");
+      const removePath =
+        block >= 0 && block < segments.length - 1
+          ? segments.slice(0, block + 1).join(".")
+          : path;
+      next = removeThemePaths(next, [removePath]);
+      continue;
+    }
     next = updateSettingDocument(next, { ...setting, path, show: undefined }, def, isScreens, owner);
   }
   return next;

@@ -245,10 +245,10 @@ test("Caption outline color and thickness both create a full outline from null (
   await expect(inspector).toHaveAttribute("data-owner", "game.caption.default");
   const outlineRow = inspector.locator(".v2-setting-row").filter({ hasText: "Обводка" }).first();
   await expect(outlineRow).toContainText("Обводка");
-  // Thickness is always numeric, even when outline is null.
+  // Thickness is always numeric, even when outline is null; empty means 0 px.
   await expect(outlineRow.locator('input[type="range"]')).toHaveCount(1);
   const thickness = outlineRow.locator('input[type="number"]');
-  await expect(thickness).toHaveValue("2");
+  await expect(thickness).toHaveValue("0");
   await thickness.fill("5");
   await thickness.press("Enter");
   await expect.poll(outline).toEqual({ color: "#000000", width: 5 });
@@ -256,7 +256,7 @@ test("Caption outline color and thickness both create a full outline from null (
 
   // Setting colour from null creates the full default outline too.
   await resetOutlineToNull();
-  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("2");
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("0");
   const color = outlineRow.locator('input[type="color"]');
   await color.evaluate((input: HTMLInputElement) => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -266,6 +266,38 @@ test("Caption outline color and thickness both create a full outline from null (
   });
   await expect.poll(outline).toEqual({ color: "#00ff00", width: 2 });
   await expect(outlineRow.locator('input[type="number"]')).toHaveValue("2");
+
+  // Resetting the outline removes it and clears the changed dot.
+  await expect(outlineRow).toHaveClass(/changed/);
+  // Hover the row first so its hover styling settles before clicking Reset.
+  await outlineRow.hover();
+  await page.waitForTimeout(100);
+  await outlineRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect.poll(outline).toBeNull();
+  await expect(outlineRow).not.toHaveClass(/changed/);
+  await expect(outlineRow.locator('input[type="number"]')).toHaveValue("0");
+
+  // Resetting a shadow field removes the optional shadow block entirely.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    const state = store.getState();
+    const theme = structuredClone(state.snapshot.theme);
+    theme.captions.styles.default = { shadow: { color: "#123456", offset_x: 2, offset_y: 2, blur: 2 } };
+    state.updateTheme(theme);
+  });
+  const shadowRow = inspector.locator(".v2-setting-row").filter({ hasText: "Цвет тени" }).first();
+  await expect(shadowRow).toHaveClass(/changed/);
+  await shadowRow.hover();
+  await page.waitForTimeout(100);
+  await shadowRow.getByRole("button", { name: "Сбросить" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+        return store.getState().snapshot.theme?.captions?.styles?.default?.shadow ?? null;
+      }),
+    )
+    .toBeNull();
 
   // Wrapped alignment buttons fit their Russian labels at 1280.
   const align = inspector.locator('.v2-setting-row [role="radiogroup"]').filter({ hasText: "По центру" });
