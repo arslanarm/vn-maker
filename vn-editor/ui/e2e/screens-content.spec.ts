@@ -104,7 +104,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
     });
   });
   await page.getByRole("button", { name: /Problems/ }).click();
-  const issue = page.locator(".issue-row", { hasText: "used by Screens is missing" });
+  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".v2-repair");
   await expect(issue).toBeVisible();
   await issue.click();
   const inspector = page.getByTestId("v2-inspector");
@@ -148,7 +148,7 @@ test("deleting a referenced achievement clears the jukebox requires_achievement"
     )
     .toBe(0);
   await page.getByRole("button", { name: /Problems/ }).click();
-  await expect(page.locator(".problems-tabs").getByRole("button", { name: /^Screens/ })).toContainText("0");
+  await expect(page.getByTestId("problems-empty")).toBeVisible();
 });
 
 test("emptying every screens collection and saving removes screens.json", async ({ page }) => {

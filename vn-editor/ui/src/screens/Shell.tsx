@@ -520,16 +520,16 @@ export function Shell() {
         </div>
       </StageContext.Provider>
 
+      <footer className="status">
+        <span>{tp("problems.count", allIssues.length)}</span>
+        <span>{saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}</span>
+      </footer>
+
       <div className={`v2-export-backdrop${tab === "export" ? "" : " hidden"}`} data-testid="export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeOverlay(); }}>
         <div className="v2-window v2-export-window">
           <ExportScreen active={tab === "export"} onClose={closeOverlay} />
         </div>
       </div>
-
-      <footer className="status">
-        <span>{tp("problems.count", allIssues.length)}</span>
-        <span>{saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}</span>
-      </footer>
     </div>
   );
 }

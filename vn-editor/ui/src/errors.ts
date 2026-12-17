@@ -237,7 +237,7 @@ export function previewErrorInfo(error: unknown): PreviewErrorInfo {
   }
   const text = collected.text;
   if (!text || text === "[object Object]") {
-    return { message: t("error.unknown"), raw: text, openProblems: false, source: null };
+    return { message: t("error.unknown"), openProblems: false, source: null };
   }
-  return { message: text, raw: text, openProblems: false, source: null };
+  return { message: text, openProblems: false, source: null };
 }
