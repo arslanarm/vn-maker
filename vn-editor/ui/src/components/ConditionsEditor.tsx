@@ -4,7 +4,7 @@ import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
 import type { Variable } from "../gen/Variable";
 import type { VariableKind } from "../gen/VariableKind";
-import { variableLabel } from "../project/variables";
+import { variableLabel } from "../variables/variables";
 import { t } from "../i18n";
 import { useEditor } from "../store";
 import { COMPARE_OPS, coerceValue, defaultComparison, defaultFor, type Value } from "../scene/model";

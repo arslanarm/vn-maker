@@ -19,7 +19,7 @@ import {
   countVariableReferences,
   isValidGameId,
   isValidVariableId,
-} from "../project/variables";
+} from "../variables/variables";
 import { coerceValue } from "../scene/model";
 import { useEditor } from "../store";
 

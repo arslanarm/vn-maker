@@ -12,7 +12,7 @@ import type { StepChoiceOption } from "../gen/StepChoiceOption";
 import type { Variable } from "../gen/Variable";
 import type { Theme } from "../api/types";
 import { formatCondition } from "../graph/condition";
-import { variableLabel } from "../project/variables";
+import { variableLabel } from "../variables/variables";
 import { t, tp, type MessageKey } from "../i18n";
 import { clampSpriteY, SPRITE_DEFAULT_Y, SPRITE_X_MAX, SPRITE_X_MIN } from "./spriteLimits";
 

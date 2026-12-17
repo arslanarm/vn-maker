@@ -4,7 +4,7 @@ import {
   isValidVariableId,
   variableDefault,
   withRenamedVariable,
-} from "../project/variables";
+} from "../variables/variables";
 import { getLocale, t } from "../i18n";
 import { History, slicesEqual, type SnapshotSlices } from "./history";
 import { assetFingerprints, assetsChanged } from "../api/asset-fingerprint";

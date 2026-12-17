@@ -2,7 +2,7 @@ import type { CompareOp } from "../gen/CompareOp";
 import type { Comparison } from "../gen/Comparison";
 import type { Condition } from "../gen/Condition";
 import { getLocale, t } from "../i18n";
-import { variableLabel, type VariableLookup } from "../project/variables";
+import { variableLabel, type VariableLookup } from "../variables/variables";
 
 /// Symbols shown to the artist; kept close to maths notation so `trust ≥ 2`
 /// reads the same in a scene form and on a graph edge.
