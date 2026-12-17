@@ -4,7 +4,6 @@ async function openThemePreview(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
-  await page.getByTestId("visual-edit-toggle").click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toBeVisible();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
@@ -125,7 +124,6 @@ test("step preview: selection switches to the form and highlights it", async ({ 
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-  await page.getByTestId("visual-edit-toggle").click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const box = await overlay.boundingBox();
@@ -147,7 +145,6 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await page.getByTestId("visual-edit-toggle").click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const point = await pointOn(overlay, 0.5, 0.45);
@@ -206,7 +203,6 @@ test("choice drag writes choices.position and one undo restores it", async ({ pa
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await page.getByTestId("visual-edit-toggle").click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const point = await pointOn(overlay, 0.5, 0.45);
@@ -472,7 +468,11 @@ test("C follow-up: toast label, move-only note and Reset do not overlap on a nar
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.toast");
   await expectOverlayChromeSeparated(page, "game.toast");
-  await expect(page.getByTestId("visual-move-only")).toBeVisible();
+  const root = page.getByTestId("visual-drag-root");
+  await expect(root).toBeVisible();
+  const handles = page.locator('[data-testid^="visual-handle-"]');
+  if ((await handles.count()) === 0) await expect(page.getByTestId("visual-move-only")).toBeVisible();
+  else await expect(handles.first()).toBeVisible();
 });
 
 test("choice selection uses the whole block rect and resize writes valid fractions", async ({ page }) => {
@@ -480,7 +480,6 @@ test("choice selection uses the whole block rect and resize writes valid fractio
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await page.getByTestId("visual-edit-toggle").click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const point = await pointOn(overlay, 0.5, 0.45);

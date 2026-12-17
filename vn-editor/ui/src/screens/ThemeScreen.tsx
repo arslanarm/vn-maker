@@ -11,6 +11,7 @@ import { SaveSlotsEditor } from "../components/SaveSlotsEditor";
 import { InsertStylesEditor } from "../components/InsertStylesEditor";
 import type { PickerKind } from "../assets/filter";
 import { ScreenPreview } from "./ScreenPreview";
+import { StagePortal, useThemeScreen } from "../v2/stage";
 import { ThemeIssues } from "../components/ThemeIssues";
 import { ArtExtras, ButtonStyleEditor, ChromeOptionButtons, DecorationList, OptionalColorField, OptionalImageField, OptionalStateStyles } from "./DesignBlocks";
 import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, buttonRootsFromFields, isColorThemePath, isImageThemePath } from "../theme/blockForms";
@@ -84,7 +85,7 @@ export function ThemeScreen() {
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
   const [stylePreviewTheme, setStylePreviewTheme] = useState<Theme | null>(null);
-  const [previewScreen, setPreviewScreen] = useState<PreviewScreenId>("title");
+  const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
   const [gameState, setGameState] = useState<PreviewGameState>("normal");
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
@@ -265,10 +266,10 @@ export function ThemeScreen() {
             <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
             <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
+          <AddElementPalette screen={previewScreen} />
           <ScreensContentScreen />
         </div>
-        <div className="theme-preview-column">
-          <AddElementPalette screen={previewScreen} />
+        <StagePortal><div className="theme-preview-column">
           <ScreenPreview
             theme={previewTheme}
             screen={previewScreen}
@@ -276,7 +277,7 @@ export function ThemeScreen() {
             onScreen={setPreviewScreen}
             onGameState={setGameState}
           />
-        </div>
+        </div></StagePortal>
       </div>
     );
   }
@@ -293,6 +294,7 @@ export function ThemeScreen() {
             </div>
             <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
           </div>
+          <AddElementPalette screen={previewScreen} />
           <StyleGallery
             theme={theme}
             assets={assets}
@@ -300,8 +302,7 @@ export function ThemeScreen() {
             onApply={applyStyle}
           />
         </section>
-        <div className="theme-preview-column">
-          <AddElementPalette screen={previewScreen} />
+        <StagePortal><div className="theme-preview-column">
           <ScreenPreview
             theme={stylePreviewTheme ?? theme}
             screen={previewScreen}
@@ -309,7 +310,7 @@ export function ThemeScreen() {
             onScreen={setPreviewScreen}
             onGameState={setGameState}
           />
-        </div>
+        </div></StagePortal>
       </div>
     );
   }
@@ -351,6 +352,7 @@ export function ThemeScreen() {
             {t("common.resetAll")}
           </button>
         </div>
+        <AddElementPalette screen={previewScreen} />
         <input
           className="theme-search"
           type="search"
@@ -656,8 +658,7 @@ export function ThemeScreen() {
           );
         })}
       </section>
-      <div className="theme-preview-column">
-        <AddElementPalette screen={previewScreen} />
+      <StagePortal><div className="theme-preview-column">
         <ScreenPreview
           theme={previewTheme}
           screen={previewScreen}
@@ -665,7 +666,7 @@ export function ThemeScreen() {
           onScreen={setPreviewScreen}
           onGameState={setGameState}
         />
-      </div>
+      </div></StagePortal>
     </div>
   );
 }

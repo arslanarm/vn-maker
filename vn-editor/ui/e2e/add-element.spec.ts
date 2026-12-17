@@ -359,7 +359,6 @@ test("F1: preview clicks in Credits/Extras, Save, Load and Options keep their ow
   await openScreens(page);
   await page.getByRole("button", { name: "Content", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  await page.getByTestId("visual-edit-toggle").click();
 
   const cases: Array<{ screen: string; x: number; y: number; add: string }> = [
     { screen: "extras", x: 0.5, y: 0.5, add: "palette-add-credit_page" },
