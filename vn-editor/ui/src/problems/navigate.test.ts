@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import type { FixTarget } from "../gen/FixTarget";
+import { useEditor } from "../store";
+import { navigateToTarget, targetIsFixable } from "./navigate";
+import { targetActionLabel } from "./present";
+
+const samples: Record<string, FixTarget> = {
+  story_field: { kind: "story_field", sceneId: "s", stepIndex: 1, field: "text" },
+  story_scene: { kind: "story_scene", sceneId: "s" },
+  theme_field: { kind: "theme_field", path: "dialogue.box.color" },
+  theme_reset: { kind: "theme_reset" },
+  screens_field: { kind: "screens_field", path: "help[0].title" },
+  screens_element: { kind: "screens_element", elementId: "help.title" },
+  asset: { kind: "asset", assetPath: "assets/images/a.png" },
+  project_field: { kind: "project_field", field: "start_scene" },
+  export_target: { kind: "export_target", target: "web", action: "build_templates" },
+  project_folder: { kind: "project_folder" },
+  none: { kind: "none", reason: "global" },
+};
+
+describe("FixTarget navigator guard", () => {
+  const original = useEditor.getState();
+  afterEach(() => { useEditor.setState(original, true); });
+  it("handles every FixTarget kind and has en/ru labels", () => {
+    const tabs: string[] = []; const scenes: string[] = []; const events: string[] = [];
+    const listener = (e: Event) => events.push(e.type);
+    const types = ["vn-open-asset", "vn-focus-project-field", "vn-export-target", "vn-open-project-folder", "vn-focus-theme-reset"] as const;
+    for (const type of types) window.addEventListener(type, listener);
+    useEditor.setState({
+      setTab: (t: string) => { tabs.push(t); },
+      openSceneInEditor: (id: string) => { scenes.push(id); },
+      selectScene: (id: string) => { scenes.push(id); },
+    } as any);
+    for (const kind of Object.keys(samples)) {
+      const target = samples[kind];
+      expect(targetActionLabel(target, "en").length).toBeGreaterThan(0);
+      expect(targetActionLabel(target, "ru").length).toBeGreaterThan(0);
+      expect(targetActionLabel(target, "en")).not.toBe(targetActionLabel(target, "ru"));
+      expect(targetIsFixable(target)).toBe(kind !== "none");
+      expect(navigateToTarget(target, { keepTab: true })).toBe(kind !== "none");
+    }
+    expect(tabs).toEqual([]);
+    expect(scenes).toEqual([]);
+    navigateToTarget(samples.story_field, {}); navigateToTarget(samples.asset, {}); navigateToTarget(samples.project_field, {}); navigateToTarget(samples.export_target, {}); navigateToTarget(samples.theme_reset, {}); navigateToTarget(samples.project_folder, {});
+    expect(scenes).toContain("s");
+    expect(tabs).toContain("library"); expect(tabs).toContain("project"); expect(tabs).toContain("export"); expect(tabs).toContain("theme");
+    for (const type of types) { expect(events).toContain(type); window.removeEventListener(type, listener); }
+  });
+});

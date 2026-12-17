@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 test("Problems beside stage: single list, selected card moves stage/strip, details fold, action navigates", async ({ page }) => {
   await page.goto("/");
@@ -20,7 +21,12 @@ test("Problems beside stage: single list, selected card moves stage/strip, detai
   await expect(page.getByTestId("strip-moments")).toBeVisible();
   await expect(page.locator('[data-testid^="moment-warning-"]').first()).toBeVisible();
   await expect(page.getByTestId("details-fold")).toBeVisible();
+  await expect(page.getByTestId("details-fold")).not.toHaveAttribute("open", "");
   await expect(page.getByTestId("details-text")).toContainText("code: unreachable_scene");
+  await page.getByTestId("details-fold").locator("summary").click();
+  await page.getByTestId("details-copy").click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("code: unreachable_scene");
 
   await card.locator('[data-testid="problem-action"]').click();
   await expect(page.getByLabel("Scene title")).toHaveValue("New Scene");
