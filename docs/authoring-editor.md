@@ -48,14 +48,45 @@ The strip shows one card per moment:
 - the number and the picture behind it;
 - what is said, and who says it;
 - small marks for what changes in that moment: a new background, a character who
-  enters (**+** and the name) or leaves (**−** and the name), music, a sound, a
-  choice and so on;
+  enters (**+** and the name), leaves (**−** and the name) or moves (arrows and
+  the name), music, a sound, a choice and so on. In a low window the cards show
+  only the picture;
 - a line under the cards shows how long each piece of music plays;
 - the last row, **Then the story goes to** (Дальше история идёт сюда), has a
   button for each scene that can follow. Click one to open that scene. If nothing
   follows, it says **End of the story** (Конец истории).
 
 Click a card to see that moment on the stage.
+
+### Arranging the picture on the stage
+
+Point at something on the stage to see its name, and click to select it. Click
+the same place again to select what lies underneath; **Esc** lets go. From the
+keyboard, **Tab** goes from one thing to the next.
+
+- A **blue** outline means the change belongs to this moment and lasts until
+  something changes it again. Earlier moments keep their look.
+- A **violet** outline means the thing is the same in every scene, like the
+  dialogue box. Its settings open in the panel, and the editor offers **Undo**
+  (Отменить) after a change.
+
+| To do this | Do this |
+| --- | --- |
+| Move a character | Drag them. They stick to the usual places; hold **Alt** to switch that off. Press **Esc** while dragging to put them back. |
+| Make them bigger or smaller | Drag a corner. The feet stay where they are. |
+| Move by a tiny step | Arrow keys: 1 pixel. With **Shift**: 10 pixels. |
+| Go back | **Usual place** (Обычное место) in the panel resets the place and the size. |
+| Set exact numbers | Use the place and the size in the panel. Nothing needs dragging. |
+| Change what is said | Double-click the line, or select it and press **Enter**. |
+
+When nothing is selected, the panel shows **Put on the stage** (Добавить на
+сцену): your pictures, characters and sounds. Drag one onto the stage, or click
+it to add it to this moment. You can also drop pictures and sounds from a folder
+onto the stage: they are copied into the project first.
+
+If the stage says the player is older, build or install newer player templates.
+Until then the picture does not move under the pointer, but the panel still
+works.
 
 ### Adding to a scene
 
