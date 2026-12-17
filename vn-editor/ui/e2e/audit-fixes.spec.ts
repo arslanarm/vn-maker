@@ -181,7 +181,9 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
   await expect(size).toHaveValue("100");
 
   await y.fill("1.25");
+  await y.press("Enter");
   await size.fill("150");
+  await size.press("Enter");
   await expect(position).toHaveValue("center");
   const stepState = () =>
     page.evaluate(() => {
@@ -193,9 +195,11 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
 
   // Returning y to the default keeps the preset, and the stored shape is "center".
   await y.fill("0.92");
+  await y.press("Enter");
   await expect(position).toHaveValue("center");
   expect((await stepState()).position).toBe("center");
   await y.fill("1.25");
+  await y.press("Enter");
   await expect(position).toHaveValue("center");
   expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
 
@@ -209,6 +213,49 @@ test("v8 Show step: Y and Size edit without rewriting x/Position and survive sav
   await expect(page.getByLabel("Size (10–400%)", { exact: true })).toHaveValue("150");
   expect((await stepState()).position).toEqual({ x: 0.5, y: 1.25 });
   expect((await stepState()).scale).toBe(1.5);
+});
+
+test("v8 Show step: Esc in Size/Y restores the previous value and leaves the project clean", async ({ page }) => {
+  await openDemo(page);
+  const steps = page.locator(".steps li button.step");
+  await steps.nth(2).click(); // Rooftop: background, music, show
+  const y = page.getByLabel("Vertical position (0..3)", { exact: true });
+  const size = page.getByLabel("Size (10–400%)", { exact: true });
+  const stepState = () =>
+    page.evaluate(() => {
+      const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+      const state = store.getState();
+      return { step: state.snapshot.project.scenes.rooftop.steps[2], dirty: state.dirty };
+    });
+  const before = await stepState();
+  await size.focus();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("150");
+  await page.keyboard.press("Escape");
+  await expect(size).toHaveValue("100");
+  const afterSizeEsc = await stepState();
+  expect(afterSizeEsc.step.scale).toBe(before.step.scale);
+  expect(afterSizeEsc.dirty).toBe(false);
+
+  await y.focus();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("1.4");
+  await page.keyboard.press("Escape");
+  await expect(y).toHaveValue("0.92");
+  const afterYEsc = await stepState();
+  expect(afterYEsc.step.position).toEqual(before.step.position);
+  expect(afterYEsc.dirty).toBe(false);
+
+  // After a committed edit, Esc cancels only the new draft.
+  await size.fill("150");
+  await size.press("Enter");
+  await expect(size).toHaveValue("150");
+  await size.focus();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("220");
+  await page.keyboard.press("Escape");
+  await expect(size).toHaveValue("150");
+  expect((await stepState()).step.scale).toBe(1.5);
 });
 
 test("v8 Show step: existing custom x=1.2 opens and the slider stays in the core −0.5..1.5 range", async ({ page }) => {

@@ -421,6 +421,9 @@ test("recovery timer writes after 2s, ru prompt/undo labels, quota + too-large n
     await store.getState().flushRecovery();
   });
   await expect(page.locator('.notice[role="status"]')).toContainText("Автосохранение не смогло записать резервную копию");
+  const recoveryNotice = page.locator('.notice[role="status"]');
+  await page.waitForTimeout(4400);
+  await expect(recoveryNotice).toContainText("Автосохранение не смогло записать резервную копию");
   await page.evaluate(() => {
     const original = (window as unknown as { __origSetItem: typeof Storage.prototype.setItem }).__origSetItem;
     Storage.prototype.setItem = original;

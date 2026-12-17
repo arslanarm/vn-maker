@@ -58,6 +58,7 @@ export function Shell() {
     errorProblems,
     errorPreviewSource,
     notice,
+    noticeAutoDismiss,
     setTab,
     setSceneView,
     selectScene,
@@ -103,13 +104,28 @@ export function Shell() {
       if (action === "undo") state.undo();
       else state.redo();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Capture phase: stage popovers stop keydown propagation, but global
+    // history shortcuts must still work while their controls have focus.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   useEffect(() => {
     document.querySelector<HTMLElement>(".v2-panel .content")?.scrollTo({ top: 0 });
   }, [tab]);
+
+  useEffect(() => {
+    if (!notice || !noticeAutoDismiss) return;
+    const value = notice;
+    const timer = window.setTimeout(() => {
+      // Only clear the informational notice itself; never touch error banners
+      // that may have appeared while it was showing.
+      if (useEditor.getState().notice === value) {
+        useEditor.setState({ notice: null, noticeAutoDismiss: false });
+      }
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice, noticeAutoDismiss]);
 
   useEffect(() => {
     if (tab !== "scenes" || sceneView === "graph") return;
@@ -289,33 +305,38 @@ export function Shell() {
         </div>
       </header>
 
-      {error ? (
-        <div className="error" role="status">
-          {errorText}
-          {errorAction && <span className="error-action"> — {errorAction}</span>}
-          {errorProblems && (
-            <>
-              {" "}
-              <a
-                href="#problems"
-                className="link"
-                onClick={(event) => {
-                  event.preventDefault();
-                  setTab("problems");
-                }}
-              >
-                {t("preview.openProblems")}
-              </a>
-            </>
-          )}{" "}
-          <button onClick={clearNotices}>{t("common.dismiss")}</button>
+      {(error || notice) && (
+        <div className="v2-banners">
+          {error && (
+            <div className="error" role="status">
+              {errorText}
+              {errorAction && <span className="error-action"> — {errorAction}</span>}
+              {errorProblems && (
+                <>
+                  {" "}
+                  <a
+                    href="#problems"
+                    className="link"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setTab("problems");
+                    }}
+                  >
+                    {t("preview.openProblems")}
+                  </a>
+                </>
+              )}{" "}
+              <button onClick={clearNotices}>{t("common.dismiss")}</button>
+            </div>
+          )}
+          {notice && (
+            <div className="notice" role="status">
+              {notice}{" "}
+              <button onClick={clearNotices}>{t("common.dismiss")}</button>
+            </div>
+          )}
         </div>
-      ) : notice ? (
-        <div className="notice" role="status">
-          {notice}{" "}
-          <button onClick={clearNotices}>{t("common.dismiss")}</button>
-        </div>
-      ) : null}
+      )}
 
       <StageContext.Provider value={stageEl}>
         <div className={`body${fullBleed ? " v2-body-full" : ""}`}>

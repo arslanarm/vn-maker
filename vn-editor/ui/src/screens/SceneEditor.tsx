@@ -40,6 +40,7 @@ import { parseRichText } from "../rich/rich-text";
 import { StepPreview } from "./StepPreview";
 import { sceneStoryOrder } from "../scene/storyOrder";
 import { StagePortal, useSceneStepIndex } from "../v2/stage";
+import { NumberField } from "../v2/controls";
 import {
   SPRITE_SCALE_MAX,
   SPRITE_SCALE_MIN,
@@ -1173,36 +1174,6 @@ function ShowPlacementFields({
     min: spriteScaleToPercent(SPRITE_SCALE_MIN),
     max: spriteScaleToPercent(SPRITE_SCALE_MAX),
   });
-  const formatY = (value: number) => String(Number(value.toFixed(3)));
-  const formatSize = (scale: number | undefined) => String(spriteScaleToPercent(scale));
-  const [yText, setYText] = useState(() => formatY(positionY(step.position)));
-  const [sizeText, setSizeText] = useState(() => formatSize(step.scale));
-  const yRef = useRef<HTMLInputElement>(null);
-  const sizeRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (document.activeElement !== yRef.current) setYText(formatY(positionY(step.position)));
-  }, [step.position]);
-  useEffect(() => {
-    if (document.activeElement !== sizeRef.current) setSizeText(formatSize(step.scale));
-  }, [step.scale]);
-
-  function changeY(raw: string) {
-    setYText(raw);
-    if (raw.trim() === "") return;
-    const value = Number(raw);
-    if (!Number.isFinite(value)) return;
-    onChange({ position: withShowPositionY(step.position, value) });
-  }
-
-  function changeSize(raw: string) {
-    setSizeText(raw);
-    if (raw.trim() === "") return;
-    const value = Number(raw);
-    if (!Number.isFinite(value)) return;
-    onChange({ scale: spritePercentToScale(value) });
-  }
-
   const mode = positionMode(step.position);
   return (
     <>
@@ -1242,16 +1213,15 @@ function ShowPlacementFields({
               })
             }
           />
-          <input
-            aria-label={t("scene.customPositionValue")}
-            type="number"
+          <NumberField
+            label={t("scene.customPositionValue")}
+            value={positionX(step.position)}
             min={SPRITE_X_MIN}
             max={SPRITE_X_MAX}
             step={0.01}
-            value={positionX(step.position)}
-            onChange={(event) =>
+            onChange={(x) =>
               onChange({
-                position: customPosition(Number(event.target.value), positionY(step.position)),
+                position: customPosition(x, positionY(step.position)),
               })
             }
           />
@@ -1260,32 +1230,24 @@ function ShowPlacementFields({
       <div className="step-pair">
         <label className="theme-axis">
           <span>{yLabel}</span>
-          <input
-            ref={yRef}
-            aria-label={yLabel}
-            type="number"
-            inputMode="decimal"
+          <NumberField
+            label={yLabel}
+            value={positionY(step.position)}
             min={SPRITE_Y_MIN}
             max={SPRITE_Y_MAX}
             step={0.01}
-            value={yText}
-            onChange={(event) => changeY(event.target.value)}
-            onBlur={() => setYText(formatY(positionY(step.position)))}
+            onChange={(y) => onChange({ position: withShowPositionY(step.position, y) })}
           />
         </label>
         <label className="theme-axis">
           <span>{sizeLabel}</span>
-          <input
-            ref={sizeRef}
-            aria-label={sizeLabel}
-            type="number"
-            inputMode="decimal"
+          <NumberField
+            label={sizeLabel}
+            value={spriteScaleToPercent(step.scale)}
             min={spriteScaleToPercent(SPRITE_SCALE_MIN)}
             max={spriteScaleToPercent(SPRITE_SCALE_MAX)}
             step={5}
-            value={sizeText}
-            onChange={(event) => changeSize(event.target.value)}
-            onBlur={() => setSizeText(formatSize(step.scale))}
+            onChange={(percent) => onChange({ scale: spritePercentToScale(percent) })}
           />
         </label>
       </div>
