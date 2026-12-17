@@ -1249,8 +1249,8 @@ pub(super) fn draw(
         let y = p.y * sh as f64;
         let dims = measure_text(&text, Some(font), size, 1.0);
         if let Some(bg) = styles.progress.background.as_deref() {
-            let pad_x = 6.0;
-            let pad_y = 4.0;
+            let pad_x = layout.w(6.0);
+            let pad_y = layout.h(4.0);
             let bg_rect = progress_background_rect(
                 x as f32,
                 y as f32,
@@ -1529,12 +1529,14 @@ fn transformed_shape(shape: &ScreenShape, scale: f32, ox: f32, oy: f32) -> Scree
     }
 }
 
-/// Pure tooltip box layout: wraps at `max_width`, measures each line and
-/// computes the box width/height and baseline spacing.
+/// Pure tooltip box layout: wraps at `max_width`, uses the given baseline
+/// step (`size * 1.25 + line_spacing`), and keeps equal top/bottom padding
+/// using each line's `offset_y`/height ink metrics.
 struct TooltipBox {
     lines: Vec<String>,
-    base_height: f32,
-    line_height: f32,
+    top: f32,
+    descent: f32,
+    line_step: f32,
     width: f32,
     height: f32,
 }
@@ -1542,24 +1544,27 @@ struct TooltipBox {
 fn layout_tooltip(
     text: &str,
     max_width: f32,
-    line_spacing: f32,
+    line_step: f32,
     padding: f32,
-    mut measure: impl FnMut(&str) -> (f32, f32),
+    mut measure: impl FnMut(&str) -> (f32, f32, f32),
 ) -> TooltipBox {
     let lines = crate::layout::wrap_with(text, max_width.max(1.0), |trial| measure(trial).0);
     let mut max_w = 0.0f32;
-    let mut base_height = 0.0f32;
+    let mut top = 0.0f32;
+    let mut descent = 0.0f32;
     for line in &lines {
-        let (w, h) = measure(line);
+        let (w, h, offset_y) = measure(line);
         max_w = max_w.max(w);
-        base_height = base_height.max(h);
+        top = top.max(offset_y);
+        descent = descent.max((h - offset_y).max(0.0));
     }
-    let line_height = base_height + line_spacing.max(0.0);
-    let height = base_height + line_height * lines.len().saturating_sub(1) as f32 + padding * 2.0;
+    let line_step = line_step.max(0.0);
+    let height = top + line_step * lines.len().saturating_sub(1) as f32 + descent + padding * 2.0;
     TooltipBox {
         lines,
-        base_height,
-        line_height,
+        top,
+        descent,
+        line_step,
         width: max_w + padding * 2.0,
         height,
     }
@@ -1588,10 +1593,11 @@ fn draw_tooltip(text: &str, x: f32, y: f32, theme: &Theme, layout: &UiLayout, fo
     let font = style_font(fonts, ts.style.font, vn_core::theme::FontRole::Ui);
     let max_width = layout.w(ts.max_width).max(1.0);
     let line_spacing = layout.h(ts.style.line_spacing).max(0.0);
+    let line_step = size as f32 * 1.25 + line_spacing;
     let pad = 8.0;
-    let boxed = layout_tooltip(text, max_width, line_spacing, pad, |trial| {
+    let boxed = layout_tooltip(text, max_width, line_step, pad, |trial| {
         let dims = measure_text(trial, Some(font), size, 1.0);
-        (dims.width, dims.height)
+        (dims.width, dims.height, dims.offset_y)
     });
     let w = boxed.width;
     let h = boxed.height;
@@ -1605,7 +1611,7 @@ fn draw_tooltip(text: &str, x: f32, y: f32, theme: &Theme, layout: &UiLayout, fo
         draw_text_ex(
             line,
             bx + pad,
-            by + pad + boxed.base_height + index as f32 * boxed.line_height,
+            by + pad + boxed.top + index as f32 * boxed.line_step,
             TextParams {
                 font: Some(font),
                 font_size: size,
@@ -1623,29 +1629,35 @@ mod tests {
     use vn_core::transitions::ResolvedTransition;
 
     #[test]
-    fn tooltip_layout_wraps_at_max_width_and_uses_line_spacing() {
-        let measure = |text: &str| (text.chars().count() as f32 * 10.0, 20.0);
-        let tight = layout_tooltip("Find the hidden key", 100.0, 0.0, 8.0, measure);
+    fn tooltip_layout_wraps_at_max_width_and_uses_line_step() {
+        let measure = |text: &str| (text.chars().count() as f32 * 10.0, 20.0, 15.0);
+        let tight = layout_tooltip("Find the hidden key", 100.0, 20.0, 8.0, measure);
         assert!(tight.lines.len() > 1, "{:?}", tight.lines);
         for line in &tight.lines {
             assert!(measure(line).0 <= 100.0, "line too wide: {line:?}");
         }
         assert_eq!(tight.lines.join(" "), "Find the hidden key");
-        assert_eq!(tight.base_height, 20.0);
-        assert_eq!(tight.line_height, 20.0);
+        assert_eq!(tight.top, 15.0);
+        assert_eq!(tight.descent, 5.0);
+        assert_eq!(tight.line_step, 20.0);
         assert_eq!(tight.width, 116.0);
-        assert_eq!(tight.height, 20.0 * tight.lines.len() as f32 + 16.0);
+        assert_eq!(
+            tight.height,
+            15.0 + 20.0 * (tight.lines.len() - 1) as f32 + 5.0 + 16.0
+        );
 
-        let spaced = layout_tooltip("Find the hidden key", 100.0, 6.0, 8.0, measure);
-        assert_eq!(spaced.line_height, 26.0);
+        let spaced = layout_tooltip("Find the hidden key", 100.0, 26.0, 8.0, measure);
+        assert_eq!(spaced.line_step, 26.0);
         assert_eq!(
             spaced.height - tight.height,
             6.0 * (tight.lines.len() - 1) as f32
         );
 
-        let single = layout_tooltip("Door", 100.0, 0.0, 8.0, measure);
+        let single = layout_tooltip("Door", 100.0, 20.0, 8.0, measure);
         assert_eq!(single.lines, vec!["Door"]);
-        assert_eq!(single.height, 36.0);
+        assert_eq!(single.height, 20.0 + 16.0);
+        assert_eq!(single.top, 15.0);
+        assert_eq!(single.descent, 5.0);
     }
 
     #[test]
