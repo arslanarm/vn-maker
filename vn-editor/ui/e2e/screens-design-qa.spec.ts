@@ -36,7 +36,7 @@ test("generic theme field shows inline issue, focuses from Problems and clears w
   await expect(inline).not.toContainText("[object Object]");
 
   await page.locator("header").getByRole("button", { name: /^Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "between 640 and 3840" }).first().click();
+  await page.locator(".v2-problem-card", { hasText: "between 640 and 3840" }).locator(".issue-row").first().click();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   await expect(input).toBeFocused();
   await expect(inline).toBeVisible();

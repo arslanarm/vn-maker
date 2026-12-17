@@ -194,8 +194,7 @@ test("theme tab and mock preview bridge: ended, stuck and error", async ({ page 
   await expect(page.getByRole("alert")).toContainText(/preview couldn’t start/i);
   await expect(page.getByRole("alert")).toContainText(/start scene/i);
   await page.getByRole("button", { name: "Close preview" }).click();
-  // ProblemsPanel's Runtime tab reads the separate runtimeIssues list.
-  await page.locator(".problems-tabs").getByRole("button", { name: /^Runtime/ }).click();
+  // ProblemsPanel includes the separate runtimeIssues list.
   await expect(page.getByText(/got stuck in scene/i)).toBeVisible();
   await expect(page.getByText(/no OGG decoder/i)).toBeVisible();
 });

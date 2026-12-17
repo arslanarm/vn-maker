@@ -24,13 +24,9 @@ test("problems: filter tabs and jump-to-scene", async ({ page }) => {
 
   await page.getByRole("button", { name: /Problems/ }).click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
-  const tabs = page.locator(".problems-tabs");
-  await expect(tabs.getByRole("button", { name: /^All/ })).toBeVisible();
-  await expect(tabs.getByRole("button", { name: /^Story/ })).toBeVisible();
-  await expect(tabs.getByRole("button", { name: /^Theme/ })).toBeVisible();
-  await expect(tabs.getByRole("button", { name: /^Runtime/ })).toBeVisible();
+  await expect(page.getByTestId("problems-panel").getByText("Worth a look").or(page.getByText("Errors"))).toBeVisible();
 
-  const unreachable = page.locator(".issue-row", { hasText: /be reached from the start/i }).first();
+  const unreachable = page.locator(".v2-problem-card", { hasText: /be reached from the start/i }).locator(".issue-row").first();
   await expect(unreachable).toBeVisible();
   await unreachable.click();
 
@@ -114,12 +110,11 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   });
 
   await page.getByRole("button", { name: /Problems/ }).click();
-  const tabs = page.locator(".problems-tabs");
-  await expect(tabs.getByRole("button", { name: /^Theme/ })).toContainText("1");
-  await expect(tabs.getByRole("button", { name: /^Runtime/ })).toContainText("1");
+  await expect(page.locator(".v2-problem-card", { hasText: "got stuck in scene" }).locator(".issue-row")).toBeVisible();
+  await expect(page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".issue-row")).toBeVisible();
 
   // Jump to the step's text field.
-  await page.locator(".issue-row", { hasText: "condition uses variable" }).click();
+  await page.locator(".v2-problem-card", { hasText: "condition uses variable" }).locator(".issue-row").click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");
   await expect
     .poll(() =>
@@ -131,13 +126,12 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
 
   // Theme issue opens the Theme tab.
   await page.getByRole("button", { name: /Problems/ }).click();
-  await page.locator(".issue-row", { hasText: "colour “red” isn’t valid" }).click();
+  await page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".issue-row").click();
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
 
-  // Runtime issue is listed on its own tab and jumps to its scene.
+  // Runtime issue is listed in the same panel and jumps to its scene.
   await page.getByRole("button", { name: /Problems/ }).click();
-  await tabs.getByRole("button", { name: /^Runtime/ }).click();
-  await page.locator(".issue-row", { hasText: "got stuck in scene" }).click();
+  await page.locator(".v2-problem-card", { hasText: "got stuck in scene" }).locator(".issue-row").click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
@@ -339,7 +333,9 @@ test("jump and choice target errors focus their target selects", async ({ page }
 
   await page.getByRole("button", { name: /Problems/ }).click();
   const jumpIssue = page
-    .locator('.issue-row[title$="· to"]', { hasText: /missing scene “missing”/ })
+    .locator(".v2-problem-card", { hasText: /missing scene “missing”/ })
+    .filter({ has: page.locator('.issue-row[title$="· to"]') })
+    .locator(".issue-row")
     .first();
   await expect(jumpIssue).toBeVisible();
   await jumpIssue.click();
@@ -347,7 +343,9 @@ test("jump and choice target errors focus their target selects", async ({ page }
 
   await page.getByRole("button", { name: /Problems/ }).click();
   const choiceIssue = page
-    .locator('.issue-row[title$="· options[0].then.goto"]', { hasText: /missing scene “missing”/ })
+    .locator(".v2-problem-card", { hasText: /missing scene “missing”/ })
+    .filter({ has: page.locator('.issue-row[title$="· options[0].then.goto"]') })
+    .locator(".issue-row")
     .first();
   await expect(choiceIssue).toBeVisible();
   await choiceIssue.click();

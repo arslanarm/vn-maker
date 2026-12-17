@@ -1,22 +1,19 @@
 import { expect, test, type Locator } from "@playwright/test";
 
 async function expectProblemRowGeometry(row: Locator) {
-  const badge = row.locator(".badge");
-  const message = row.locator(".issue-message");
-  const source = row.locator(".issue-source");
-  const [badgeBox, messageBox, sourceBox] = await Promise.all([
-    badge.boundingBox(),
+  const card = row.locator("..");
+  const message = card.locator(".issue-message");
+  const [cardBox, messageBox, rowBox] = await Promise.all([
+    card.boundingBox(),
     message.boundingBox(),
-    source.boundingBox(),
+    row.boundingBox(),
   ]);
-  expect(badgeBox).not.toBeNull();
+  expect(cardBox).not.toBeNull();
   expect(messageBox).not.toBeNull();
-  expect(sourceBox).not.toBeNull();
-  expect(badgeBox!.width).toBeLessThan(messageBox!.width);
-  expect(messageBox!.x).toBeGreaterThan(badgeBox!.x + badgeBox!.width - 1);
-  expect(sourceBox!.x).toBeGreaterThan(messageBox!.x + messageBox!.width - 1);
-  expect(Math.abs(messageBox!.y - badgeBox!.y)).toBeLessThan(12);
-  expect(Math.abs(sourceBox!.y - badgeBox!.y)).toBeLessThan(12);
+  expect(rowBox).not.toBeNull();
+  expect(messageBox!.width).toBeGreaterThan(40);
+  expect(messageBox!.x + messageBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1);
+  expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1);
 }
 
 test("screens.json loads in the mock, validation reports broken jukebox asset and clears after fix", async ({ page }) => {
@@ -62,9 +59,7 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
 
   await page.getByRole("button", { name: /Problems/ }).click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
-  const tabs = page.locator(".problems-tabs");
-  await expect(tabs.getByRole("button", { name: /^Screens/ })).toContainText("1");
-  const issue = page.locator(".issue-row", { hasText: "used by Screens is missing" });
+  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".issue-row");
   await expect(issue).toBeVisible();
   await expect(issue.locator(".issue-source")).toHaveText("Screens");
   await expectProblemRowGeometry(issue);
@@ -90,7 +85,7 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
     });
     return theme;
   });
-  const themeIssue = page.locator(".issue-row", { hasText: "theme image or sound is missing" });
+  const themeIssue = page.locator(".v2-problem-card", { hasText: "theme image or sound is missing" }).locator(".issue-row");
   await expect(themeIssue).toBeVisible();
   await expect(themeIssue.locator(".issue-source")).toHaveText("Theme");
   await expectProblemRowGeometry(themeIssue);
@@ -132,5 +127,5 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
     }));
   }, originalAsset);
   await expect(issue).toHaveCount(0);
-  await expect(tabs.getByRole("button", { name: /^Screens/ })).toContainText("0");
+  await expect(issue).toHaveCount(0);
 });

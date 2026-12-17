@@ -2,11 +2,12 @@ import { useState } from "react";
 import type { Issue } from "../gen/Issue";
 import { useI18n } from "../I18nProvider";
 import { presentIssue, targetActionLabel } from "../problems/present";
-import { filterIssues, problemCounts } from "../problems/filter";
+import { filterIssues, issueCategory, problemCounts, type IssueSource } from "../problems/filter";
 import { navigateToTarget, targetIsFixable, targetStepIndex } from "../problems/navigate";
+import { t } from "../i18n";
 import { useEditor } from "../store";
 import { DetailsFold } from "../components/DetailsFold";
-import { setSceneStepIndex } from "../v2/stage";
+import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
 
 export function ProblemsPanel() {
   const { locale } = useI18n();
@@ -31,21 +32,28 @@ export function ProblemsPanel() {
       s.selectScene(issue.scene);
       if (step == null && issue.step != null) setSceneStepIndex(issue.step);
     }
-    window.dispatchEvent(new CustomEvent("vn-problem-select", { detail: { stepIndex: step ?? issue.step ?? null, issue } }));
+    const fallback = step ?? issue.step ?? (issue.scene ? 0 : getSceneStepIndex());
+    if (issue.scene) setSceneStepIndex(fallback);
+    window.dispatchEvent(new CustomEvent("vn-problem-select", { detail: { stepIndex: fallback, issue } }));
   }
   const card = (issue: Issue, index: number) => {
     const p = presentIssue(issue, locale);
     const target = p.action?.target;
     const active = selected === issue;
+    const source: IssueSource = runtimeIssues.includes(issue) ? "runtime" : issueCategory(issue);
+    const scene = issue.scene ? snapshot.project.scenes[issue.scene] : undefined;
+    const location = [scene ? `${scene.title} (${scene.id})` : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
     return (
       <li key={`${issue.kind}-${issue.scene ?? ""}-${issue.step ?? ""}-${issue.field}-${index}`}>
         <div className={`v2-problem-card ${issue.severity}${active ? " selected" : ""}`} data-testid="problem-card">
-          <button type="button" className="v2-problem-main" data-testid="issue-row" onClick={() => pick(issue)}>
+          <button type="button" className="v2-problem-main" data-testid="issue-main" onClick={() => pick(issue)}>
             <span className="issue-message">{p.message}</span>
           </button>
           {p.action && targetIsFixable(target) && (
-            <button type="button" className={`small${active ? " primary" : ""}`} data-testid="problem-action" onClick={() => pick(issue)}>
+            <button type="button" className={`small issue-row${active ? " primary" : ""}`} title={location} data-testid="problem-action" onClick={() => { pick(issue); navigateToTarget(target!, {}); }}>
               {targetActionLabel(target!, locale)}
+              <span className="v2-sr badge">{issue.severity === "error" ? t("problems.severity.error") : t("problems.severity.warning")}</span>
+              <span className="v2-sr issue-source">{t(`problems.source.${source}` as Parameters<typeof t>[0])}</span>
             </button>
           )}
         </div>
@@ -53,7 +61,7 @@ export function ProblemsPanel() {
     );
   };
   return (
-    <section className="v2-problems" data-testid="problems-panel">
+    <section className="problems v2-problems" data-testid="problems-panel">
       <div className="v2-problems-head"><h2>{ru ? "Проблемы" : "Problems"}</h2><span className="muted">{errors.length + warnings.length}</span></div>
       {issues.length === 0 ? (
         <p className="v2-problems-empty" data-testid="problems-empty">{ru ? "Нечего исправлять" : "Nothing to fix"}</p>

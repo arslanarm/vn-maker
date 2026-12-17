@@ -66,7 +66,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
 
   await page.locator("header").getByRole("button", { name: /^Проблемы/ }).click();
   await expect(page.getByRole("heading", { name: "Проблемы", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Все/ })).toBeVisible();
+  await expect(page.getByTestId("problems-panel")).toBeVisible();
   await expectNoEnglishUi(page);
 
   await page.locator("header").getByRole("button", { name: "Экспорт", exact: true }).click();
@@ -91,7 +91,7 @@ test("switch to Russian, walk the main tabs, stay Russian after reload", async (
   await page.getByRole("button", { name: "+ Сцена" }).click();
   await page.locator("header").getByRole("button", { name: /^Проблемы/ }).click();
   await expect(page.getByText(/нельзя достичь из стартовой/)).toBeVisible();
-  await expect(page.locator(".issue-row").first()).toContainText("Сцену «");
+  await expect(page.locator(".issue-message").first()).toContainText("Сцену «");
   const severity = page.locator(".issue-row .badge").first();
   await expect(severity).not.toHaveText(/^(error|warning)$/);
 
