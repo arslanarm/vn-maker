@@ -103,7 +103,7 @@ function api(snapshot: ProjectSnapshot = makeSnapshot()): EditorApi {
     tutorialStart: vi.fn(async () => snapshot),
     tutorialReset: vi.fn(async () => snapshot),
     tutorialSetProgress: vi.fn(async () => undefined),
-    exampleOpen: vi.fn(async () => snapshot),
+    exampleOpen: vi.fn(async () => ({ path: "example", snapshot })),
     exportTargets: vi.fn(async () => []),
     buildTemplates: vi.fn(async () => undefined),
     fontStatus: vi.fn(async () => ({ source: "missing" as const })),
@@ -428,5 +428,29 @@ describe("recovery prompt", () => {
     const store = await open(client);
     expect(store.getState().recoveryPrompt).toBeNull();
     expect(client.recoveryClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks recovery when opening a tutorial or example snapshot", async () => {
+    const snapshot = makeSnapshot();
+    const recoveredSnapshot = makeSnapshot();
+    recoveredSnapshot.project.scenes.start.title = "Recovered tutorial edit";
+    const client = api(snapshot);
+    client.recoveryRead = vi.fn(async () => recoveryFrom(recoveredSnapshot));
+    const store = createEditorStore(client);
+    await store.getState().startTutorial();
+    expect(store.getState().recoveryPrompt?.snapshot.project.scenes.start.title).toBe(
+      "Recovered tutorial edit",
+    );
+    expect(store.getState().editingBlocked).toBe(true);
+    await store.getState().discardRecovery();
+
+    const client2 = api(snapshot);
+    client2.recoveryRead = vi.fn(async () => recoveryFrom(recoveredSnapshot));
+    const store2 = createEditorStore(client2);
+    await store2.getState().openExample();
+    expect(store2.getState().recoveryPrompt?.snapshot.project.scenes.start.title).toBe(
+      "Recovered tutorial edit",
+    );
+    expect(store2.getState().editingBlocked).toBe(true);
   });
 });

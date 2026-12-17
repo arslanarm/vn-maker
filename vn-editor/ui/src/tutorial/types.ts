@@ -49,7 +49,7 @@ export interface TutorialApi {
   tutorialStart(locale?: string): Promise<import("../api/types").ProjectSnapshot>;
   tutorialReset(locale?: string): Promise<import("../api/types").ProjectSnapshot>;
   tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor): Promise<void>;
-  exampleOpen(): Promise<import("../api/types").ProjectSnapshot>;
+  exampleOpen(): Promise<import("../api/types").OpenedExample>;
 }
 
 export function tutorialApi(api: unknown): TutorialApi | null {

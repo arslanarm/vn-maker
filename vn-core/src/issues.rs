@@ -1586,6 +1586,13 @@ pub const ISSUE_CODE_MANIFEST: &[IssueCodeSpec] = &[
     IssueCodeSpec::app("project.open_first", FixTargetKind::None),
     IssueCodeSpec::app("preview.start", FixTargetKind::ProjectField),
     IssueCodeSpec::app("preview.template_missing", FixTargetKind::ExportTarget),
+    IssueCodeSpec::app("preview.validation", FixTargetKind::None),
+    IssueCodeSpec::app("tutorial.missing_resource", FixTargetKind::None),
+    IssueCodeSpec::app("tutorial.io", FixTargetKind::None),
+    IssueCodeSpec::app("tutorial.validation", FixTargetKind::None),
+    IssueCodeSpec::app("example.missing_resource", FixTargetKind::None),
+    IssueCodeSpec::app("example.io", FixTargetKind::None),
+    IssueCodeSpec::app("example.validation", FixTargetKind::None),
     IssueCodeSpec::app("preview.invalid_snapshot", FixTargetKind::None),
     IssueCodeSpec::app("preview.invalid_generation", FixTargetKind::None),
     IssueCodeSpec::app("preview.internal", FixTargetKind::None),
@@ -1722,7 +1729,16 @@ mod tests {
                 .iter()
                 .find(|entry| entry.code == *code)
                 .unwrap_or_else(|| panic!("none-target exception `{code}` is not in the manifest"));
-            let _ = entry;
+            let expected = match *code {
+                "missing_asset.runtime_warning" | "missing_asset.runtime_audio_missing" => {
+                    FixTargetKind::Asset
+                }
+                _ => FixTargetKind::None,
+            };
+            assert_eq!(
+                entry.target_kind, expected,
+                "none-target exception `{code}` has the wrong primary target kind"
+            );
         }
         for kind in ALL_ISSUE_KINDS {
             let base = kind.as_str().to_string();

@@ -83,7 +83,7 @@ function api(): EditorApi {
     tutorialStart: vi.fn(async () => snapshot),
     tutorialReset: vi.fn(async () => snapshot),
     tutorialSetProgress: vi.fn(async () => undefined),
-    exampleOpen: vi.fn(async () => snapshot),
+    exampleOpen: vi.fn(async () => ({ path: "example", snapshot })),
     exportTargets: vi.fn(async () => []),
     buildTemplates: vi.fn(async () => undefined),
     fontStatus: vi.fn(async () => ({ source: "missing" as const })),
@@ -462,4 +462,16 @@ describe("save before export", () => {
     expect(store.getState().requestedField).toBeNull();
   });
 
+
+  it("uses the path returned by exampleOpen instead of matching recents by title", async () => {
+    const client = api();
+    client.recentProjects = vi.fn(async () => [
+      { path: "/wrong/recent-match", title: "Test", last_opened: 1 },
+    ]);
+    client.exampleOpen = vi.fn(async () => ({ path: "/bundled/example-copy", snapshot }));
+    const store = createEditorStore(client);
+    await store.getState().openExample();
+    expect(store.getState().path).toBe("/bundled/example-copy");
+    expect(store.getState().snapshot?.project.meta.title).toBe("Test");
+  });
 });
