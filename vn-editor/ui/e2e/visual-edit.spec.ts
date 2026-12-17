@@ -251,7 +251,10 @@ test("arrows outside overlay and Esc during drag keep the theme and selection", 
   await page.getByLabel("Screen", { exact: true }).selectOption("game");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.move(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
   await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
   const drag = page.getByTestId("visual-drag-move");
   await expect(drag).toBeVisible();
   const position = () =>
