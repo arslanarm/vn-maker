@@ -1,8 +1,8 @@
 /** Caret and composition underline of the stage's text field.
  *
- * In WebKitGTK the field is laid out 8 times bigger and scaled back (see
+ * In WebKitGTK the field is laid out many times bigger and scaled back (see
  * `stageTextZoom`). The browser draws its own caret one layout pixel wide, so on
- * the screen that is an eighth of a pixel: invisible. The editor therefore hides
+ * the screen that is a small part of a pixel: invisible. The editor therefore hides
  * it and draws both marks over the field, in real screen pixels. */
 
 export interface Box {

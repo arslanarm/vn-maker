@@ -1,6 +1,7 @@
 /** What the stage, the panel and the shelf share while a scene is edited, and
  * the edits they make. One edit is one undo step. */
 import { create } from "zustand";
+import type { AssetSource } from "../api/types";
 import { useEditor } from "../store";
 import { getSceneStepIndex, setSceneStepIndex } from "../v2/stage";
 import type { StageClient } from "./stageProtocol";
@@ -109,22 +110,18 @@ export function addFromShelf(item: ShelfItem, place: Placement): void {
 }
 
 /** Copy files into the project, then put them on this moment: a picture
- * becomes the background, a sound plays. */
-export async function importOntoStage(files: File[], place: Placement): Promise<void> {
-  const groups = { image: [] as File[], audio: [] as File[] };
-  for (const file of files) {
-    if (/\.(png|jpe?g|webp)$/i.test(file.name)) groups.image.push(file);
-    else if (/\.(ogg|wav|mp3|flac)$/i.test(file.name)) groups.audio.push(file);
-  }
+ * becomes the background, a sound plays. The desktop app gives paths. */
+export async function importOntoStage(files: Array<File | string>, place: Placement): Promise<void> {
+  const ofKind = (pattern: RegExp) => files.filter((file) => pattern.test(typeof file === "string" ? file : file.name));
+  const groups = { image: ofKind(/\.(png|jpe?g|webp)$/i), audio: ofKind(/\.(ogg|wav|mp3|flac)$/i) };
   const { api } = useEditor.getState();
   for (const kind of ["image", "audio"] as const) {
     if (groups[kind].length === 0) continue;
     const sources = await Promise.all(
-      groups[kind].map(async (file) => ({
-        kind: "bytes" as const,
-        name: file.name,
-        bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
-      })),
+      groups[kind].map(async (file): Promise<AssetSource> =>
+        typeof file === "string"
+          ? { kind: "path", path: file }
+          : { kind: "bytes", name: file.name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) }),
     );
     const report = await api.assetsImport({ kind, sources });
     if (report.errors.length > 0) throw report.errors[0];

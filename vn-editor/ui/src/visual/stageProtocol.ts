@@ -186,3 +186,23 @@ function parseAck(answer: Answer | null): PatchAck | null {
   if (typeof answer.revision !== "number" || typeof answer.frame_ms !== "number") return null;
   return { ok: true, revision: answer.revision, frameMs: answer.frame_ms };
 }
+
+/** Resolves when the player in `frame` has drawn its first picture, so it can be
+ * shown without a black flash. Older players cannot tell: for them at once. */
+export async function firstPicture(frame: Window, timeoutMs = 10_000): Promise<void> {
+  const client = new StageClient((message) => frame.postMessage(message, "*"), timeoutMs);
+  let listen: (event: MessageEvent) => void = () => undefined;
+  const older = new Promise<void>((resolve) => {
+    listen = (event) => {
+      if (event.source !== frame) return;
+      client.handle(event.data);
+      const caps = parseStageCapabilities(event.data);
+      if (caps && caps.visualQuery < 1) resolve();
+    };
+  });
+  window.addEventListener("message", listen);
+  frame.postMessage({ type: "preview_capabilities_request" }, "*");
+  await Promise.race([client.elements(), older]);
+  window.removeEventListener("message", listen);
+  client.dispose();
+}

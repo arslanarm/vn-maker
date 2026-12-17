@@ -185,6 +185,7 @@ test("clicking the same place again selects the next thing underneath", async ({
 
 test("the dialogue box is violet, reaches every scene and can be undone from the note", async ({ page }) => {
   const stage = await openStage(page);
+  const { width } = await rect(stage);
   const box = await rect(page.locator('[data-stage-item="game.dialogue.box"]'));
   await page.mouse.click(box.x + 6, box.y + box.height - 12);
   const selected = page.getByTestId("stage-selected");
@@ -192,6 +193,8 @@ test("the dialogue box is violet, reaches every scene and can be undone from the
   await expect(selected).toHaveClass(/reach-all/);
   await expect(selected).toContainText("every scene");
   await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "game.dialogue.box");
+  // Its settings must not squeeze the stage under the pointer.
+  expect((await rect(stage)).width).toBe(width);
   await stage.focus();
   await page.keyboard.press("ArrowUp");
   const note = page.getByTestId("stage-note");
@@ -326,6 +329,27 @@ test("an old player template: the stage is a picture and the panel still edits",
   await page.getByTestId("stage-inspector").getByLabel("Place X").fill("70");
   await page.getByTestId("stage-inspector").getByLabel("Place X").press("Enter");
   expect((await shown(page))[0].position).toEqual({ x: 0.7 });
+});
+
+test("a double click or Enter on the line goes to its text in the panel", async ({ page }) => {
+  await openStage(page);
+  const line = await rect(page.locator('[data-stage-item="game.dialogue.text"]'));
+  const text = page.locator(".v2-panel textarea").first();
+  await page.mouse.dblclick(line.x + line.width * 0.9, line.y + line.height / 2);
+  await expect(page.getByTestId("stage-selected")).toHaveAttribute("data-stage-id", "game.dialogue.text");
+  await expect(text).toBeFocused();
+  await page.locator('[data-stage-item="game.dialogue.text"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(text).toBeFocused();
+});
+
+test("character tiles are small squares, two or three in a row", async ({ page }) => {
+  await openStage(page);
+  await page.getByTestId("stage-shelf").getByRole("radio", { name: "Characters" }).click();
+  const tiles = page.getByTestId("shelf-tile");
+  const [one, two] = [await rect(tiles.nth(0)), await rect(tiles.nth(1))];
+  expect(one.width).toBe(80);
+  expect(two.y).toBe(one.y);
 });
 
 test("the unfinished text field is not in a normal build", async ({ page }) => {

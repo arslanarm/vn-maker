@@ -10,6 +10,7 @@ import { useHotspotEdit } from "../scene/hotspot-edit";
 import { HotspotEditOverlay } from "../components/HotspotEditOverlay";
 import { PreviewErrorNotice } from "../components/PreviewErrorNotice";
 import { StoryStage } from "../visual/StoryStage";
+import { firstPicture } from "../visual/stageProtocol";
 import { canHotSwap, PREVIEW_SWAP_LIMIT_BYTES, previewAssetSignature } from "../scene/preview-swap";
 
 const ASPECTS = [
@@ -105,7 +106,15 @@ export function StepPreview({
     );
   }
 
-  function onSlotLoad(slot: SlotId) {
+  async function onSlotLoad(slot: SlotId) {
+    const loaded = slotUrlsRef.current[slot];
+    const frame = frameFor(slot)?.contentWindow;
+    if (slot !== visibleSlotRef.current && frame && loaded.includes("still=1")) {
+      sendStateTo(slot);
+      await firstPicture(frame);
+      // A newer preview took the slot, or it is gone.
+      if (slotUrlsRef.current[slot] !== loaded || !frameFor(slot)) return;
+    }
     if (slot !== visibleSlotRef.current) swapSupported.current = false;
     const previous = visibleSlotRef.current;
     const url = slotUrlsRef.current[slot];
@@ -516,7 +525,7 @@ export function StepPreview({
                   data-testid={visibleSlot === slot ? "preview-frame" : `preview-frame-${slot}`}
                   title={t("preview.frameTitle")}
                   src={slotUrls[slot]}
-                  onLoad={() => onSlotLoad(slot)}
+                  onLoad={() => void onSlotLoad(slot)}
                 />
               ) : null,
             )}

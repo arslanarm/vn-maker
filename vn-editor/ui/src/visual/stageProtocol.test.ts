@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseStageCapabilities, stageMode, StageClient } from "./stageProtocol";
+import { firstPicture, parseStageCapabilities, stageMode, StageClient } from "./stageProtocol";
 
 type Sent = Record<string, unknown> & { seq: number };
 
@@ -103,5 +103,29 @@ describe("stage client", () => {
     const text = client.text(false);
     client.dispose();
     expect(await text).toBeNull();
+  });
+});
+
+describe("firstPicture", () => {
+  function frame() {
+    const sent: Array<Record<string, unknown>> = [];
+    const source = { postMessage: (message: Record<string, unknown>) => sent.push(message) } as unknown as Window;
+    const answer = (data: object) => window.dispatchEvent(new MessageEvent("message", { data, source: source as never }));
+    let shown = false;
+    void firstPicture(source, 1000).then(() => { shown = true; });
+    return { sent, answer, shown: () => settled().then(() => shown) };
+  }
+  it("waits until the player answers from a drawn frame", async () => {
+    const { sent, answer, shown } = frame();
+    answer({ type: "vn-preview-capabilities", visual_query: 1 });
+    expect(await shown()).toBe(false);
+    const seq = sent.find((message) => message.op === "elements")!.seq;
+    answer({ type: "vn-preview-visual-result", seq, screen: "game", elements: [] });
+    expect(await shown()).toBe(true);
+  });
+  it("does not wait for an older player", async () => {
+    const { answer, shown } = frame();
+    answer({ type: "vn-preview-capabilities", swap_project: true });
+    expect(await shown()).toBe(true);
   });
 });

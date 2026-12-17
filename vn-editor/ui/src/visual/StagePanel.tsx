@@ -278,7 +278,7 @@ function Shelf({ sceneId, stepIndex }: { sceneId: string; stepIndex: number }) {
         {shown.map((group, index) => (
           <div key={group.title ?? index}>
             {group.title && group.tiles.length > 0 && <h3>{group.title}</h3>}
-            <div className={`shelf-tiles ${tab}`}>
+            <div className={`shelf-tiles of-${tab}`}>
               {group.tiles.map((tile) => <ShelfTile key={`${tile.item.kind}:${tile.item.asset}:${tile.name}`} tile={tile} />)}
             </div>
           </div>

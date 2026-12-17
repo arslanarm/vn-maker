@@ -423,7 +423,20 @@ export function StoryStage({
     const last = lastClick.current;
     const same = last !== null && Math.hypot((point.x - last.x) * stage.w, (point.y - last.y) * stage.h) <= SAME_PLACE_PX;
     lastClick.current = point;
-    select(cycleHit(hitsAt(selectable, point.x, point.y), selectedId, same)?.id ?? null);
+    const stack = hitsAt(selectable, point.x, point.y);
+    // The second click of a double click on the line. Not `dblclick`: the first
+    // click can change what lies under the pointer, and then it gets lost.
+    if (event.detail === 2 && stack[0] && storyTarget(stack[0])?.kind === "text") {
+      select(stack[0].id);
+      editLine();
+      return;
+    }
+    select(cycleHit(stack, selectedId, same)?.id ?? null);
+  }
+
+  function editLine() {
+    if (StageTextProbe) setProbe(true);
+    else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
   }
 
   function loadGhost(character: string) {
@@ -468,7 +481,7 @@ export function StoryStage({
     if (event.key === "Enter" && selected) {
       event.preventDefault();
       if (storyTarget(selected)?.kind === "text") {
-        useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
+        editLine();
       } else document.querySelector<HTMLElement>(":is([data-testid=stage-inspector], .stage-theme) :is(input, button:not([data-testid=stage-back]))")?.focus();
       return;
     }
@@ -524,11 +537,23 @@ export function StoryStage({
     if (!hasFiles(event)) return;
     event.preventDefault();
     event.stopPropagation();
+    dropFiles(Array.from(event.dataTransfer.files));
+  }
+  function dropFiles(dropped: Array<File | string>) {
     setFiles(false);
     setImportError(null);
-    const dropped = Array.from(event.dataTransfer.files);
     void importOntoStage(dropped, USUAL_PLACE).catch((cause) => setImportError(errorMessage(cause)));
   }
+  const api = useEditor((state) => state.api);
+  useEffect(() => api.onFileDrag?.((event) => {
+    const point = event.type === "leave" ? null : pointOf({ clientX: event.x, clientY: event.y });
+    const over = point !== null && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+    if (event.type !== "drop") setFiles(over);
+    else if (over) dropFiles(event.paths);
+    else setFiles(false);
+    // `dropFiles` only touches refs, setters and the store.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [api]);
 
   let dropLabel: string | null = null;
   if (files) dropLabel = t("stage.drop.files");
@@ -561,7 +586,7 @@ export function StoryStage({
         </span>
         {kind === "selected" && mode === "live" && storyTarget(hit)?.kind === "sprite" &&
           CORNERS.map((corner) => (
-            <i key={corner} className={`stage-corner ${corner}`} data-corner={corner} data-testid={`stage-corner-${corner}`} title={t("stage.resizeHint")} />
+            <i key={corner} className={`stage-corner ${corner}`} data-corner={corner} data-testid={`stage-corner-${corner}`} />
           ))}
       </div>
     );
@@ -587,12 +612,6 @@ export function StoryStage({
       onPointerCancel={cancelGesture}
       onPointerLeave={() => setHoveredId(null)}
       onClick={onClick}
-      onDoubleClick={() => {
-        if (selected && storyTarget(selected)?.kind === "text") {
-          if (StageTextProbe) setProbe(true);
-          else useEditor.setState({ requestedStep: { sceneId, step: stepIndex }, requestedField: "text" });
-        }
-      }}
       onKeyDown={onKeyDown}
       onKeyUp={(event) => { if (event.key.startsWith("Arrow")) closeNudge(); }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setLeaving(false); }}
