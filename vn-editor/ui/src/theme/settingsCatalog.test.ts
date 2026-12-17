@@ -327,6 +327,15 @@ describe("inactive flag audit", () => {
       "menus.checkbox.knob_on_image",
       "menus.checkbox.knob_off_image",
       "menus.checkbox.knob_hover_image",
+      "hotspots.tooltip.style.font",
+      "hotspots.tooltip.style.line_spacing",
+      "hotspots.tooltip.max_width",
+      "hotspots.outline.opacity",
+      "hotspots.progress.background",
+      "hotspots.progress.opacity",
+      "hotspots.progress.style.font",
+      "extras.credits.heading_style.line_spacing",
+      "extras.credits.body_style.line_spacing",
     ]) {
       expect(settingFor(path)?.inactive, path).toBeUndefined();
     }
