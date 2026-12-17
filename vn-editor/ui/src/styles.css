@@ -997,20 +997,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-stage .step-preview-panel { overflow: visible; }
 .v2-shell .v2-stage .step-preview-stage { overflow: hidden; }
 /* R3 QA round 3 */
-.v2-shell .v2-panel .variable-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "drag name name" "drag type default" "drag . remove"; gap: 6px; align-items: end; padding: 6px; background: #1b1b1d; border-color: var(--v2-line); }
-.v2-shell .v2-panel .variable-row > .drag-handle { grid-area: drag; align-self: center; }
-.v2-shell .v2-panel .variable-row > label:nth-of-type(1) { grid-area: name; }
-.v2-shell .v2-panel .variable-row > label:nth-of-type(2) { grid-area: type; }
-.v2-shell .v2-panel .variable-row > label:nth-of-type(3) { grid-area: default; }
-.v2-shell .v2-panel .variable-row > button:last-child { grid-area: remove; justify-self: end; }
-.v2-shell .v2-panel .variable-row label { color: var(--v2-mute); min-width: 0; }
-.v2-shell .v2-panel .variable-row input, .v2-shell .v2-panel .variable-row select { width: 100%; background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .v2-panel .expressions .asset-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .v2-shell .v2-panel .expressions .asset-picker-field button { white-space: nowrap; flex: none; }
-.v2-shell .v2-panel .condition-row { display: flex; flex-wrap: wrap; align-items: end; gap: 4px; }
-.v2-shell .v2-panel .condition-row > * { min-width: 0; max-width: 100%; }
-.v2-shell .v2-panel .condition-row label { flex: 1 1 84px; }
-.v2-shell .v2-panel .condition-row input, .v2-shell .v2-panel .condition-row select { width: 100%; }
 .v2-shell .variable-row, .v2-shell .asset-card, .v2-shell .nested-item, .v2-shell .rich-editor, .v2-shell .line-preview, .v2-shell .graph-node, .v2-shell .graph-view, .v2-shell .targets { background: #1b1b1d; border-color: var(--v2-line); color: var(--v2-ink); }
 .v2-shell .asset-card .thumb, .v2-shell .thumb { background: #151516; border-color: var(--v2-line); color: var(--v2-mute); }
 .v2-shell .targets legend, .v2-shell .targets label, .v2-shell .targets label.unavailable { color: var(--v2-ink); }
@@ -1030,13 +1018,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 /* R3 QA round 4 */
 .v2-shell .v2-panel .expressions .asset-picker-value { flex-wrap: wrap; }
 .v2-shell .graph-edge-label { background: #1b1b1d; color: var(--v2-ink); border-color: var(--v2-line); }
-.v2-shell .v2-panel .variable-row { grid-template-areas: "drag name name" "type type default" ". . remove"; }
-.v2-shell .v2-panel .variable-row > .drag-handle { grid-area: drag; align-self: center; }
-.v2-shell .v2-panel .variable-row > label:nth-of-type(1) { grid-area: name; }
-.v2-shell .v2-panel .variable-row > label:nth-of-type(2) { grid-area: type; }
-.v2-shell .v2-panel .variable-row > label:nth-of-type(3) { grid-area: default; }
-.v2-shell .v2-panel .variable-row > button:last-child { grid-area: remove; justify-self: end; }
-.v2-shell .v2-panel .variable-row label { font-size: 10.5px; }
 /* R3 QA round 5: WebKit stage must stay exactly 16:9 regardless of child content */
 .v2-shell .v2-stage { min-height: 0; height: auto; aspect-ratio: 16 / 9; overflow: visible; }
 .v2-shell .v2-stage > :not(.v2-window) { position: absolute; inset: 0; }
@@ -1048,7 +1029,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .help-menu { z-index: 120; }
 /* R3 shell QA fixes: transient notices overlay the shell without reflowing it. */
 .v2-shell { position: relative; }
-.v2-shell > .notice, .v2-shell > .error {
+.v2-shell .v2-banners {
   position: absolute;
   top: 50px;
   left: 50%;
@@ -1056,46 +1037,65 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   z-index: 90;
   width: max-content;
   max-width: min(720px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.v2-shell .v2-banners > .notice, .v2-shell .v2-banners > .error {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: 100%;
   margin: 0;
   padding: 8px 12px;
   border-radius: 8px;
   box-shadow: 0 10px 30px #0008;
+  pointer-events: auto;
 }
 @media (max-width: 1360px) {
-  .v2-shell > .notice, .v2-shell > .error { top: 46px; }
+  .v2-shell .v2-banners { top: 46px; }
 }
 /* R3 shell QA fixes: readable select values in the narrow panel. */
+.v2-shell .v2-panel .content select { font-size: 12px; }
 .v2-shell .v2-panel .content select:not(.rich-select) { width: 100%; min-width: 0; max-width: 100%; }
 .v2-shell .v2-panel .content .row > select:not(.rich-select) { flex: 1 1 140px; width: auto; min-width: 0; }
-.v2-shell .v2-panel .content .condition-row { display: flex; flex-wrap: wrap; align-items: end; gap: 4px; }
-.v2-shell .v2-panel .content .condition-row > .variable-select { flex: 1 1 100%; display: flex; flex-wrap: nowrap; min-width: 0; }
-.v2-shell .v2-panel .content .condition-row > .variable-select > select { flex: 1 1 120px; width: auto; min-width: 0; }
-.v2-shell .v2-panel .content .condition-row > select { flex: 0 0 auto; width: auto; min-width: 44px; }
-.v2-shell .v2-panel .content .condition-row > label { flex: 1 1 84px; }
-
+.v2-shell .v2-panel .content .insert-transition .row > select { flex: 1 1 100%; width: 100%; }
 .v2-shell .v2-panel .content .nested-item,
 .v2-shell .v2-panel .content .nested-item .nested { grid-template-columns: minmax(0, 1fr); }
-.v2-shell .v2-panel .content select { font-size: 12px; }
-.v2-shell .v2-panel .content .variable-select { flex-wrap: wrap; }
-.v2-shell .v2-panel .content .variable-select > select { flex: 1 1 100%; width: 100%; }
 .v2-shell .v2-panel .content .nested-item.sortable-option { padding-left: 0.6rem; }
 .v2-shell .v2-panel .content .sortable-option > .drag-handle { left: 0.4rem; top: 0.55rem; }
 .v2-shell .v2-panel .content .sortable-option > .row.spread { padding-left: 1.9rem; }
-.v2-shell .v2-panel .content .condition-row > .variable-select > select { flex: 1 1 100%; width: 100%; }
-.v2-shell .v2-panel .content .condition-row > .variable-select { flex-wrap: wrap; }
-.v2-shell .v2-panel .content .insert-transition .row > select { flex: 1 1 100%; width: 100%; }
-.v2-shell .v2-panel .content .variable-row { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); }
-.v2-shell .v2-panel .content .theme-button-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
-/* Variable rows now also carry the optional readable Name (format v9): stack name, ID, then type/default. */
+.v2-shell .v2-panel .content .condition-row { display: flex; flex-wrap: wrap; align-items: end; gap: 4px; }
+.v2-shell .v2-panel .content .condition-row > * { min-width: 0; max-width: 100%; }
+.v2-shell .v2-panel .content .condition-row input,
+.v2-shell .v2-panel .content .condition-row select { width: 100%; }
+.v2-shell .v2-panel .content .condition-row > .variable-select { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.v2-shell .v2-panel .content .variable-select > select { flex: 1 1 100%; width: 100%; min-width: 0; }
+.v2-shell .v2-panel .content .condition-row > select { flex: 0 0 auto; width: auto; min-width: 44px; }
+.v2-shell .v2-panel .content .condition-row > label { flex: 1 1 84px; }
+/* Variable rows carry Name + ID (format v9), then type/default. */
 .v2-shell .v2-panel .content .variable-row {
+  display: grid;
   grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "drag name name" "drag id id" "drag type default" "drag . remove";
+  gap: 4px;
+  align-items: end;
+  padding: 4px;
+  background: #1b1b1d;
+  border-color: var(--v2-line);
 }
+.v2-shell .v2-panel .content .variable-row > .drag-handle { grid-area: drag; align-self: center; }
 .v2-shell .v2-panel .content .variable-row > label:nth-of-type(1) { grid-area: name; }
 .v2-shell .v2-panel .content .variable-row > label:nth-of-type(2) { grid-area: id; }
 .v2-shell .v2-panel .content .variable-row > label:nth-of-type(3) { grid-area: type; }
 .v2-shell .v2-panel .content .variable-row > label:nth-of-type(4) { grid-area: default; }
+.v2-shell .v2-panel .content .variable-row > button:last-child { grid-area: remove; justify-self: end; }
+.v2-shell .v2-panel .content .variable-row label { color: var(--v2-mute); min-width: 0; font-size: 10.5px; }
+.v2-shell .v2-panel .content .variable-row input,
+.v2-shell .v2-panel .content .variable-row select { width: 100%; background: #151516; color: var(--v2-ink); border-color: var(--v2-line); }
 .v2-shell .v2-panel .content .screens-item { padding: 6px 8px; }
 .v2-shell .v2-panel .content .screens-content .nested { padding-left: 6px; }
 .v2-shell .v2-panel .content .screens-content .condition-row { width: 100%; }
-.v2-shell .v2-panel .content .variable-row { gap: 4px; }
+.v2-shell .v2-panel .content .theme-button-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }

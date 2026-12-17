@@ -89,6 +89,43 @@ test("F3: Saved banner overlays without shifting the shell and closes by itself"
   await expect(notice).toBeHidden({ timeout: 7000 });
 });
 
+test("F3: Saved auto-dismiss never clears a newer error or overlaps it", async ({ page }) => {
+  await openDemo(page);
+  await page.getByLabel("Scene title").fill("Rooftop saved then error");
+  await page.keyboard.press("Control+s");
+  await expect(page.locator('.notice[role="status"]')).toContainText("Saved");
+
+  // Trigger a real preview error while the Saved notice timer is still running.
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: Store }).__VN_EDITOR_STORE__;
+    const current = store.getState();
+    store.setState({
+      snapshot: {
+        ...current.snapshot,
+        project: { ...current.snapshot.project, meta: { ...current.snapshot.project.meta, start_scene: "missing" } },
+      },
+      sceneId: "missing",
+      dirty: false,
+    });
+  });
+  await page.getByRole("button", { name: "Play from here" }).click();
+  const error = page.locator('.error[role="status"]');
+  const notice = page.locator('.notice[role="status"]');
+  await expect(error).toContainText(/preview couldn’t start/i);
+  // While the Saved timer is running both banners are visible, stacked, not overlapping.
+  await expect(notice).toContainText("Saved");
+  const errorBox = await error.boundingBox();
+  const noticeBox = await notice.boundingBox();
+  if (!errorBox || !noticeBox) throw new Error("missing banner box");
+  expect(errorBox.y + errorBox.height <= noticeBox.y || noticeBox.y + noticeBox.height <= errorBox.y).toBe(true);
+
+  // The Saved timer must only clear the notice, never the error.
+  await page.waitForTimeout(4400);
+  await expect(error).toBeVisible();
+  await expect(error).toContainText(/preview couldn’t start/i);
+  await expect(notice).toHaveCount(0);
+});
+
 test("F5: at 1280x720 no panel select value is clipped (ru and en)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   for (const locale of ["ru", "en"] as const) {

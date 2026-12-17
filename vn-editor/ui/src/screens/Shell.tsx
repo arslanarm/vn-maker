@@ -54,6 +54,7 @@ export function Shell() {
     errorProblems,
     errorPreviewSource,
     notice,
+    noticeAutoDismiss,
     setTab,
     setSceneView,
     selectScene,
@@ -110,14 +111,17 @@ export function Shell() {
   }, [tab]);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || !noticeAutoDismiss) return;
     const value = notice;
     const timer = window.setTimeout(() => {
-      const state = useEditor.getState();
-      if (state.notice === value) state.clearNotices();
+      // Only clear the informational notice itself; never touch error banners
+      // that may have appeared while it was showing.
+      if (useEditor.getState().notice === value) {
+        useEditor.setState({ notice: null, noticeAutoDismiss: false });
+      }
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, noticeAutoDismiss]);
 
   useEffect(() => {
     const begin = () => {
@@ -266,33 +270,38 @@ export function Shell() {
         </div>
       </header>
 
-      {error ? (
-        <div className="error" role="status">
-          {errorText}
-          {errorAction && <span className="error-action"> — {errorAction}</span>}
-          {errorProblems && (
-            <>
-              {" "}
-              <a
-                href="#problems"
-                className="link"
-                onClick={(event) => {
-                  event.preventDefault();
-                  setTab("problems");
-                }}
-              >
-                {t("preview.openProblems")}
-              </a>
-            </>
-          )}{" "}
-          <button onClick={clearNotices}>{t("common.dismiss")}</button>
+      {(error || notice) && (
+        <div className="v2-banners">
+          {error && (
+            <div className="error" role="status">
+              {errorText}
+              {errorAction && <span className="error-action"> — {errorAction}</span>}
+              {errorProblems && (
+                <>
+                  {" "}
+                  <a
+                    href="#problems"
+                    className="link"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setTab("problems");
+                    }}
+                  >
+                    {t("preview.openProblems")}
+                  </a>
+                </>
+              )}{" "}
+              <button onClick={clearNotices}>{t("common.dismiss")}</button>
+            </div>
+          )}
+          {notice && (
+            <div className="notice" role="status">
+              {notice}{" "}
+              <button onClick={clearNotices}>{t("common.dismiss")}</button>
+            </div>
+          )}
         </div>
-      ) : notice ? (
-        <div className="notice" role="status">
-          {notice}{" "}
-          <button onClick={clearNotices}>{t("common.dismiss")}</button>
-        </div>
-      ) : null}
+      )}
 
       <StageContext.Provider value={stageEl}>
         <div className="body">
