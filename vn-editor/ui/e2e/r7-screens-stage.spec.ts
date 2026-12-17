@@ -560,51 +560,88 @@ test("Scenes: step preview chrome never overlaps moment cards or where-next butt
   }
 });
 
+/** Where the In-game state row sits relative to the strip, the cards and the resolution buttons. */
+const stateRowLayout = (page: Page) =>
+  page.evaluate(() => {
+    const box = (el: Element) => el.getBoundingClientRect();
+    const rowEl = document.querySelector('[data-testid="show-it-with"]')!;
+    const strip = box(document.querySelector('[data-testid="v2-strip"]')!);
+    const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    const items = [...rowEl.children].map((el) => ({ name: el.textContent, rect: box(el) }));
+    const others = [...document.querySelectorAll(".v2-strip-cards .v2-strip-card, .theme-preview > .row button")].map((el) => ({ name: el.textContent, rect: box(el) }));
+    const stage = box(document.querySelector(".v2-stage")!);
+    const buttons = [...rowEl.querySelectorAll("button")].map(box);
+    return {
+      buttons: buttons.length,
+      lines: new Set(buttons.map((rect) => Math.round(rect.top))).size,
+      rowBottom: box(rowEl).bottom,
+      statusTop: box(document.querySelector(".statusbar, .status-bar, footer")!).top,
+      cardsGap: box(document.querySelector(".v2-strip-cards .v2-strip-card")!).top - box(rowEl).bottom,
+      outside: items.filter(({ rect }) => rect.left < strip.left || rect.right > strip.right || rect.top < strip.top || rect.bottom > strip.bottom).map(({ name }) => name),
+      overlaps: items.flatMap((a) => others.filter((b) => hit(a.rect, b.rect)).map((b) => `${a.name} × ${b.name}`)),
+      scrolls: rowEl.scrollWidth - rowEl.clientWidth,
+      stage: [Math.round(stage.width), Math.round(stage.height)],
+    };
+  });
+
+async function openScreens(page: Page, width: number, height: number, lang: "en" | "ru") {
+  await page.setViewportSize({ width, height });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
+  if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
+  await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Экраны" : "Screens", exact: true }).click();
+}
+
+async function clickEveryState(page: Page) {
+  for (const state of ["choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast", "normal"]) {
+    const button = page.getByTestId(`show-with-${state}`);
+    await button.click();
+    await expect(button, state).toHaveClass(/active/);
+  }
+}
+
 test("Screens: every In-game state button is visible above the status bar and clickable at 1440 and 1280", async ({ page }) => {
   const stageSize = { 1440: [1076, 605], 1280: [956, 538] } as const;
   for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
     for (const lang of ["en", "ru"] as const) {
       const at = `${width}x${height} ${lang}`;
-      await page.setViewportSize({ width, height });
-      await page.goto("/");
-      await page.evaluate(() => localStorage.clear());
-      await page.goto("/");
-      await page.getByRole("button", { name: "Open demo project" }).click();
-      await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
-      if (lang === "ru") await page.getByTestId("language-switch").selectOption("ru");
-      await page.locator(".rail").getByRole("button", { name: lang === "ru" ? "Экраны" : "Screens", exact: true }).click();
+      await openScreens(page, width, height, lang);
+      const cardTop = async () => (await page.getByTestId("strip-card-game").boundingBox())?.y;
+      await expect(page.getByTestId("show-it-with")).toHaveCount(0);
+      const before = await cardTop();
       await page.getByTestId("strip-card-game").click();
-      const row = page.getByTestId("show-it-with");
-      await expect(row).toBeVisible();
+      await expect(page.getByTestId("show-it-with")).toBeVisible();
+      expect(await cardTop(), `${at}: cards do not jump`).toBe(before);
 
-      const layout = await page.evaluate(() => {
-        const box = (el: Element) => el.getBoundingClientRect();
-        const rowEl = document.querySelector('[data-testid="show-it-with"]')!;
-        const strip = box(document.querySelector('[data-testid="v2-strip"]')!);
-        const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        const items = [...rowEl.children].map((el) => ({ name: el.textContent, rect: box(el) }));
-        const others = [...document.querySelectorAll(".v2-strip-cards .v2-strip-card, .theme-preview > .row button")].map((el) => ({ name: el.textContent, rect: box(el) }));
-        const stage = box(document.querySelector(".v2-stage")!);
-        return {
-          rowBottom: box(rowEl).bottom,
-          statusTop: box(document.querySelector(".statusbar, .status-bar, footer")!).top,
-          outside: items.filter(({ rect }) => rect.left < strip.left || rect.right > strip.right || rect.top < strip.top || rect.bottom > strip.bottom).map(({ name }) => name),
-          overlaps: items.flatMap((a) => others.filter((b) => hit(a.rect, b.rect)).map((b) => `${a.name} × ${b.name}`)),
-          scrolls: rowEl.scrollWidth - rowEl.clientWidth,
-          stage: [Math.round(stage.width), Math.round(stage.height)],
-        };
-      });
+      const layout = await stateRowLayout(page);
+      expect(layout.buttons, at).toBe(7);
+      expect(layout.lines, at).toBe(1);
       expect(layout.rowBottom, at).toBeLessThanOrEqual(layout.statusTop);
+      expect(layout.cardsGap, at).toBeGreaterThanOrEqual(4);
       expect(layout.outside, at).toEqual([]);
       expect(layout.overlaps, at).toEqual([]);
       expect(layout.scrolls, at).toBeLessThanOrEqual(0);
       expect(layout.stage, at).toEqual([...stageSize[width]]);
-
-      for (const state of ["choice", "end", "no_quicksave", "empty_backlog", "nothing_to_skip", "toast", "normal"]) {
-        const button = page.getByTestId(`show-with-${state}`);
-        await button.click();
-        await expect(button, `${at} ${state}`).toHaveClass(/active/);
-      }
+      await clickEveryState(page);
     }
   }
+});
+
+test("Screens: In-game state buttons wrap inside the strip header with All settings open at 1280 ru", async ({ page }) => {
+  await openScreens(page, 1280, 720, "ru");
+  await page.getByTestId("strip-card-game").click();
+  await page.getByRole("button", { name: "Все настройки…" }).click();
+  await expect(page.locator(".v2-all-settings")).toBeVisible();
+  const layout = await stateRowLayout(page);
+  expect(layout.buttons).toBe(7);
+  expect(layout.lines).toBe(2);
+  expect(layout.rowBottom).toBeLessThanOrEqual(layout.statusTop);
+  expect(layout.cardsGap).toBeGreaterThanOrEqual(4);
+  expect(layout.outside).toEqual([]);
+  expect(layout.overlaps).toEqual([]);
+  expect(layout.scrolls).toBeLessThanOrEqual(0);
+  await clickEveryState(page);
 });
