@@ -8,7 +8,6 @@ import { navigateToTarget } from "../problems/navigate";
 import { DetailsFold } from "../components/DetailsFold";
 import type { FixTarget } from "../gen/FixTarget";
 import { useEditor } from "../store";
-import { fontCodepoints, missingChars } from "../theme/fontCoverage";
 
 const LABELS: Record<TargetInfo["target"], Parameters<typeof t>[0]> = {
   linux: "export.targetName.linux", windows: "export.targetName.windows", web: "export.targetName.web", macos: "export.targetName.macos",
@@ -33,7 +32,6 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   const [error, setError] = useState<unknown>(null);
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState(false);
-  const [fontMissing, setFontMissing] = useState<string[] | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,30 +47,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   }, [api]);
 
   useEffect(() => { if (report) resultRef.current?.scrollIntoView({ block: "nearest" }); }, [report]);
-  useEffect(() => {
-    let alive = true;
-    const path = font?.path;
-    if (!path || font?.source === "missing" || !snapshot) { setFontMissing(null); return; }
-    const parts: string[] = [];
-    const walk = (value: unknown, key = "") => {
-      if (typeof value === "string") { if (["text", "label", "title", "display_name"].includes(key)) parts.push(value); return; }
-      if (Array.isArray(value)) { for (const item of value) walk(item, key); return; }
-      if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, k);
-    };
-    walk(snapshot.project);
-    const sample = parts.join("");
-    if (!sample) { setFontMissing(null); return; }
-    void (async () => {
-      try {
-        const url = await api.assetPreview(path);
-        if (!url) { if (alive) setFontMissing(null); return; }
-        const res = await fetch(url);
-        const covered = fontCodepoints(await res.arrayBuffer());
-        if (alive) setFontMissing(missingChars(sample, covered));
-      } catch { if (alive) setFontMissing(null); }
-    })();
-    return () => { alive = false; };
-  }, [api, font, snapshot]);
+
 
   if (!snapshot) return null;
   const selected = targets.find((item) => item.target === target);
@@ -84,7 +59,6 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
   const targetName = target ? t(LABELS[target]) : t("export.targetName.web");
   const checkAssets = !snapshot.issues.some((issue) => issue.kind === "missing_asset" || issue.kind === "theme_missing_asset" || issue.kind === "insert_missing_asset");
   const checkScenes = !snapshot.issues.some((issue) => issue.kind === "unreachable_scene" || issue.kind === "dead_end");
-  const checkFonts = fontMissing === null ? null : fontMissing.length === 0;
   const reason = errors > 0 ? t("export.needProblems", { count: errors }) : !selected?.available ? t("export.needTarget") : outDir.trim() === "" ? t("export.needFolder") : "";
 
   async function runErrorAction(target: FixTarget) {
@@ -130,7 +104,7 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
                   <input type="radio" name="export-target" value={item.target} checked={target === item.target} disabled={!item.available} onChange={() => setTarget(item.target)} />
                   <span className="v2-export-target-text">
                     <span className="v2-export-target-name">{t(("export.targetLabel." + item.target) as Parameters<typeof t>[0])}</span>
-                    {t(("export.targetDesc." + item.target) as Parameters<typeof t>[0]) && <span className="muted">{t(("export.targetDesc." + item.target) as Parameters<typeof t>[0])}</span>}
+                    {item.available && t(("export.targetDesc." + item.target) as Parameters<typeof t>[0]) && <span className="muted">{t(("export.targetDesc." + item.target) as Parameters<typeof t>[0])}</span>}
                     {!item.available && <span className="muted">{staleTargets.includes(item.target) ? t("export.missingPart") : item.problem ? presentError(item.problem, locale).message : item.reason}</span>}
                   </span>
                 </label>
@@ -141,7 +115,6 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
               <ul>
                 <li className={checkAssets ? "ok" : "bad"}>{checkAssets ? "✓" : "✕"} {checkAssets ? t("export.check.assets") : t("export.check.assetsMissing")}</li>
                 <li className={checkScenes ? "ok" : "bad"}>{checkScenes ? "✓" : "✕"} {checkScenes ? t("export.check.scenes") : t("export.check.scenesMissing")}</li>
-                {checkFonts !== null && <li className={checkFonts ? "ok" : "bad"}>{checkFonts ? "✓" : "✕"} {checkFonts ? t("export.check.fonts") : t("export.check.fontsMissing", { chars: fontMissing!.slice(0, 8).join(" ") })}</li>}
               </ul>
               {errors > 0 && <p className="v2-export-warning" role="note">{tp("export.errorCount", errors)}</p>}
               {canBuild && staleTargets.length > 0 && <button type="button" disabled={building || running} onClick={() => void buildTemplates()}>{building ? t("export.buildingTemplates") : t("export.buildTemplates")}</button>}
@@ -177,13 +150,13 @@ export function ExportScreen({ onClose, active = true }: { onClose?: () => void;
           </div>
         )}
       </div>
-      <footer className="v2-export-foot">
+      {(!report || running) && <footer className="v2-export-foot">
         {!canRun && reason && !running && (
           <span className="v2-export-reason" data-testid="export-disabled-reason">{reason}{errors > 0 && <button type="button" className="link" onClick={() => useEditor.getState().setTab("problems")}>{t("shell.tab.problems")}</button>}</span>
         )}
         {running && <span className="muted">{t("export.oneAtATime")}</span>}
-        {!report && <button type="button" className="primary" disabled={!canRun} onClick={() => void runExport()}>{running ? t("export.running") : t("export.startFor", { target: targetName })}</button>}
-      </footer>
+        <button type="button" className="primary" disabled={!canRun} onClick={() => void runExport()}>{running ? t("export.running") : t("export.startFor", { target: targetName })}</button>
+      </footer>}
     </section>
   );
 }

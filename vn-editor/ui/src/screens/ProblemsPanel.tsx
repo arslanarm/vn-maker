@@ -43,16 +43,15 @@ export function issueMomentIndex(scene: Parameters<typeof groupSceneMoments>[0],
   return Math.max(0, momentForStep(moments, issue.step));
 }
 
-function consequence(issue: Issue, ru: boolean): string | null {
+function consequence(issue: Issue, ru: boolean, project: any): string | null {
   if (issue.kind === "insert_missing_asset") return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
+  if (issue.kind === "theme_missing_asset") return ru ? "Игроки не увидят эту картинку." : "Players won’t see this picture.";
   if (issue.kind === "missing_asset") {
-    const params = (issue.params ?? {}) as Record<string, unknown>;
-    const file = typeof params.asset === "string" ? params.asset : "";
-    const kind = missingKind(issue, (issue as any).project ?? { scenes: {} });
-    if (/\.(ogg|mp3|wav|flac)$/i.test(file)) return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
+    const kind = missingKind(issue, project);
+    if (kind === "sound") return ru ? "Игроки не услышат этот звук." : "Players won’t hear this sound.";
+    if (kind === "character") return ru ? "Игроки не увидят этого персонажа." : "Players won’t see this character.";
     return ru ? "Игроки увидят чёрный экран." : "Players would see a black screen.";
   }
-  if (issue.kind === "theme_missing_asset") return ru ? "Игроки увидят чёрный экран." : "Players would see a black screen.";
   if (issue.kind === "dead_end") return ru ? "Игроки, выбравшие этот путь, застрянут." : "Players who take this path get stuck.";
   if (issue.kind === "unreachable_scene") return ru ? "Игроки не смогут попасть в эту сцену." : "Players can’t reach this scene.";
   if (issue.kind === "cycle") return ru ? "История остановится, и игрок не сможет продолжить." : "The story stops and the player can’t continue.";
@@ -118,7 +117,7 @@ export function ProblemsPanel({ onClose }: { onClose?: () => void } = {}) {
     const sceneOnly = issue.kind === "unreachable_scene";
     const place = scene ? `${scene.title}${sceneOnly ? "" : `, ${ru ? "момент" : "moment"} ${momentIndex + 1}`}${file ? `${sceneOnly ? "" : ""} · ${file}` : ""}` : file;
     const location = [scene ? `${scene.title} (${scene.id})` : issue.scene, issue.step == null ? null : t("problems.step", { number: issue.step + 1 }), issue.field || null].filter(Boolean).join(" · ");
-    const why = consequence(issue, ru);
+    const why = consequence(issue, ru, snapshot!.project);
     return (
       <li key={`${issueKey(issue)}-${index}`} className="v2-problem-item">
         <div className={`v2-problem-card sev-${issue.severity}${active ? " selected" : ""}`} data-testid="problem-card">

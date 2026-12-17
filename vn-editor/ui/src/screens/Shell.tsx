@@ -418,7 +418,7 @@ export function Shell() {
               )}
               {tab === "problems" && problemIssue && missingVisual && (
                 <div className="v2-stage-problem" data-testid="stage-problem">
-                  <strong>{missing === "character" ? (ru ? "Не хватает картинки персонажа" : "The character picture is missing") : missing === "theme" ? (ru ? "Не хватает картинки" : "A theme picture is missing") : (ru ? "Не хватает фоновой картинки" : "The background picture is missing")}</strong>
+                  <strong>{problemIssue.kind === "insert_missing_asset" ? (ru ? "Не хватает картинки" : "The picture is missing") : missing === "character" ? (ru ? "Не хватает картинки персонажа" : "The character picture is missing") : missing === "theme" ? (ru ? "Не хватает картинки" : "A theme picture is missing") : (ru ? "Не хватает фоновой картинки" : "The background picture is missing")}</strong>
                   {(() => { const params = (problemIssue.params ?? {}) as Record<string, unknown>; const raw = params.asset ?? params.file ?? params.path ?? params.image; return typeof raw === "string" && raw ? <span className="v2-stage-problem-file">{raw.split("/").pop() ?? raw}</span> : null; })()}
                   {problemTarget && targetIsFixable(problemTarget) && <button type="button" className="v2-repair primary" onClick={() => navigateToTarget(problemTarget, {})}>{targetActionLabel(problemTarget, locale)}</button>}
                 </div>

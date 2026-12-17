@@ -118,7 +118,7 @@ export function TutorialPanel() {
   return (
     <aside className="tutorial-panel" aria-label={t("tutorial.panel")} data-testid="tutorial-panel">
       <div className="tutorial-head">
-        <strong>{t("tutorial.title")}</strong>
+        <strong>{t("tutorial.title")} ·</strong>
         <span className="tutorial-progress" data-testid="tutorial-progress" data-done={done.length}>{progressLine(done.length, TUTORIAL_STEP_IDS.length)}</span>
         <button type="button" className="small" data-testid="tutorial-collapse" aria-label={t("tutorial.collapse")} onClick={() => setOpen(false)}>⌄</button>
       </div>

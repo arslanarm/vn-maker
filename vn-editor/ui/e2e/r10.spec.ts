@@ -12,7 +12,9 @@ test("Welcome rows are wide and Help does not overlap the title at 1440 and 1280
     const title = await page.locator(".v2-welcome h1").boundingBox();
     const help = await page.getByTestId("help-button").boundingBox();
     expect(title && help).toBeTruthy();
-    expect(help!.x).toBeGreaterThan(title!.x + title!.width + 4);
+    const overlap = !(help!.x >= title!.x + title!.width || help!.x + help!.width <= title!.x || help!.y >= title!.y + title!.height || help!.y + help!.height <= title!.y);
+    expect(overlap).toBe(false);
   }
 });
+
 

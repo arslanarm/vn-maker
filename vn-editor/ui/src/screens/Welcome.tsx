@@ -38,7 +38,8 @@ export function Welcome() {
     <main className="welcome v2-welcome">
       <section className="v2-welcome-left">
         <header className="v2-welcome-head">
-          <h1>{t("app.title")}</h1>
+          <h1>{t("welcome.makeTitle")}</h1>
+          <p className="v2-welcome-tagline">{t("welcome.makeTagline")}</p>
           <div className="v2-welcome-tools"><HelpMenu /><LanguageSwitch /></div>
         </header>
         {error && <div className="error" role="alert">{error} <button onClick={clearNotices}>{t("common.dismiss")}</button></div>}

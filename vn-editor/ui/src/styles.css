@@ -1636,3 +1636,26 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-welcome-row button strong { font-size: 13px; font-weight: 600; }
 .v2-welcome-row small { font-size: 11.5px; color: var(--v2-mute); }
 .v2-welcome-row.primary-row small { color: #4b4b4d; }
+/* R10 round 4 */
+.v2-shell .tutorial-head { position: sticky; top: 0; z-index: 3; display: flex !important; align-items: center; gap: 6px; background: var(--v2-chrome); padding: 3px 0 4px; flex-wrap: nowrap; }
+.v2-shell .tutorial-head strong { flex: none; }
+.v2-shell .tutorial-head .tutorial-progress { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.v2-shell .tutorial-head .small { flex: none; }
+.v2-shell .v2-export-window .export-result button.primary { background: var(--v2-ink); color: #171717; border-color: var(--v2-ink); font-weight: 600; }
+.v2-welcome { grid-template-columns: clamp(430px, 43vw, 620px) minmax(0, 1fr) !important; }
+.v2-welcome-left { padding-top: 10vh !important; }
+.v2-welcome-head { flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; }
+.v2-welcome-head h1 { flex: 1 1 100%; font-size: 28px; }
+.v2-welcome-tagline { margin: 0; color: var(--v2-mute); font-size: 12.5px; flex: 1 1 auto; }
+.v2-welcome-tools { position: static !important; flex: none; margin-top: 2px; }
+.v2-welcome .v2-welcome-tools button, .v2-welcome .v2-welcome-tools select { background: var(--v2-raise) !important; color: var(--v2-ink) !important; border: 1px solid var(--v2-line) !important; }
+.v2-welcome .v2-welcome-tools button:hover { background: var(--v2-raise2) !important; }
+.v2-welcome .help-menu, .v2-welcome .help-menu * { background: var(--v2-chrome) !important; color: var(--v2-ink) !important; border-color: var(--v2-line) !important; }
+.v2-welcome-row:hover { background: var(--v2-raise2); }
+.v2-welcome-row.primary-row:hover { background: #ffffff; }
+.v2-welcome-row button:hover, .v2-welcome-row.primary-row button:hover { background: transparent !important; }
+.v2-welcome-row button:focus-visible { outline: 2px solid var(--v2-here); outline-offset: 2px; }
+.v2-welcome-recents .recent .muted { color: var(--v2-mute) !important; }
+.v2-welcome-foot { margin-top: 0 !important; padding-top: 0; }
+
+.v2-welcome .help-menu { position: absolute; left: 0; right: auto; top: calc(100% + 6px); z-index: 130; }
