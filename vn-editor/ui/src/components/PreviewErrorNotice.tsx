@@ -32,11 +32,8 @@ export function PreviewErrorNotice({
   const info = previewErrorInfo(error);
   const presented = errorPresentation(error);
   const showProblems = hasSnapshot && (info.openProblems || forceProblems);
-  const text = presented
-    ? presented.message
-    : prefixKey
-      ? t(prefixKey, { message: info.message })
-      : info.message;
+  const text = presented ? presented.message : t("preview.plainFailure");
+  const details = presented ? presented.details : { code: "preview.failed", raw: info.message };
   function navigate(target: FixTarget) { void navigateToTarget(target, {}); }
   function _legacyNavigate(target: FixTarget) {
     const state = useEditor.getState();
@@ -101,7 +98,7 @@ export function PreviewErrorNotice({
           </button>
         </>
       )}
-      {presented && <DetailsFold details={presented.details} />}
+      <DetailsFold details={details} />
       {children}
     </div>
   );

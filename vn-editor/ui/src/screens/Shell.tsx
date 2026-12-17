@@ -10,6 +10,7 @@ import { historyShortcutAction, isEditableTarget } from "../historyShortcuts";
 import { useEditor } from "../store";
 import { LibraryScreen } from "./LibraryScreen";
 import { ExportScreen } from "./ExportScreen";
+import { DetailsFold } from "../components/DetailsFold";
 import { GraphView } from "./GraphView";
 import { ProblemsPanel, issueKey, missingKind, isExitIssue } from "./ProblemsPanel";
 import { StepPreview } from "./StepPreview";
@@ -355,6 +356,7 @@ export function Shell() {
             <div className="error" role="status">
               {errorText}
               {errorAction && <span className="error-action"> — {errorAction}</span>}
+              <DetailsFold details={{ code: "editor.error", raw: errorText ?? undefined, details: errorAction ?? undefined }} />
               {errorProblems && (
                 <>
                   {" "}
