@@ -13,6 +13,9 @@ use vn_core::story::{StoryState, VisualState};
 use vn_core::theme::Theme;
 use vn_core::{AssetIndex, Project};
 
+use crate::preview::PreviewScreen;
+use crate::preview_states::PreviewGameState;
+
 // ---------------------------------------------------------------------------
 // What is on the stage
 // ---------------------------------------------------------------------------
@@ -530,6 +533,76 @@ pub fn referenced_assets<'a>(
     out
 }
 
+/// What a still shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StillSubject {
+    /// A story step; without one the first step of the scene.
+    Moment { scene: String, step: Option<String> },
+    /// The choice a scene ends with.
+    ExitChoice { scene: String },
+    /// A whole screen as the editor preview shows it; `state` is for the game.
+    Screen {
+        screen: PreviewScreen,
+        state: PreviewGameState,
+    },
+}
+
+/// One `vn-preview-moment-still` request.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StillRequest {
+    pub subject: StillSubject,
+    /// Draw with this theme instead of the running one (a style card, or a
+    /// strip that must not follow the style being tried on).
+    pub theme: Option<Theme>,
+    pub large: bool,
+}
+
+/// Read `{scene, step?}`, `{scene, exit: true}` or `{screen, state?}`, each with `theme?` and `large?`.
+/// `theme: null` is the default theme, like in a project swap.
+pub fn parse_still(
+    request: &serde_json::Value,
+    assets: &AssetIndex,
+) -> Result<StillRequest, String> {
+    let subject = match request["screen"].as_str() {
+        Some(id) => StillSubject::Screen {
+            screen: PreviewScreen::from_id(id)
+                .ok_or_else(|| format!("unknown preview screen `{id}`"))?,
+            state: match request["state"].as_str() {
+                None => PreviewGameState::Normal,
+                Some(id) => PreviewGameState::from_id(id)
+                    .ok_or_else(|| format!("unknown preview state `{id}`"))?,
+            },
+        },
+        None if request["exit"] == true => StillSubject::ExitChoice {
+            scene: request["scene"].as_str().unwrap_or_default().to_string(),
+        },
+        None => StillSubject::Moment {
+            scene: request["scene"].as_str().unwrap_or_default().to_string(),
+            step: request["step"].as_str().map(str::to_string),
+        },
+    };
+    let theme = match request.get("theme") {
+        None => None,
+        Some(serde_json::Value::Null) => Some(Theme::default()),
+        Some(value) => {
+            let theme = Theme::from_json(&value.to_string()).map_err(|error| error.to_string())?;
+            // Same rule as a project swap: never show a theme the editor could not save.
+            if let Some(issue) = vn_core::theme::validate(&theme, assets)
+                .into_iter()
+                .find(|issue| issue.severity == vn_core::validate::Severity::Error)
+            {
+                return Err(issue.message);
+            }
+            Some(theme)
+        }
+    };
+    Ok(StillRequest {
+        subject,
+        theme,
+        large: request["large"].as_bool().unwrap_or(false),
+    })
+}
+
 const STILL_CACHE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Rendered stills by content key; least recently used go first.
@@ -878,5 +951,54 @@ mod tests {
         assert!(cache.bytes <= STILL_CACHE_BYTES);
         assert!(cache.get("k").is_some(), "recently used entries survive");
         assert!(cache.get("big0").is_none());
+    }
+
+    #[test]
+    fn still_requests_name_a_moment_or_a_screen() {
+        let assets = AssetIndex::from_paths(Vec::<String>::new());
+        let parse = |value| parse_still(&value, &assets);
+        let moment = parse(json!({"scene": "s", "step": "l1", "large": true})).unwrap();
+        assert_eq!(
+            moment,
+            StillRequest {
+                subject: StillSubject::Moment {
+                    scene: "s".into(),
+                    step: Some("l1".into())
+                },
+                theme: None,
+                large: true
+            }
+        );
+        assert_eq!(
+            parse(json!({"scene": "s", "exit": true})).unwrap().subject,
+            StillSubject::ExitChoice { scene: "s".into() }
+        );
+        let screen = |screen, state| StillSubject::Screen { screen, state };
+        assert_eq!(
+            parse(json!({"screen": "pause"})).unwrap().subject,
+            screen(PreviewScreen::Pause, PreviewGameState::Normal)
+        );
+        assert_eq!(
+            parse(json!({"screen": "game", "state": "choice"}))
+                .unwrap()
+                .subject,
+            screen(PreviewScreen::Game, PreviewGameState::Choice)
+        );
+        assert!(parse(json!({"screen": "nope"})).is_err());
+        assert!(parse(json!({"screen": "game", "state": "nope"})).is_err());
+    }
+
+    #[test]
+    fn a_still_theme_is_checked_like_a_swapped_one() {
+        let assets = AssetIndex::from_paths(["assets/bg.png".to_string()]);
+        let parse = |theme| parse_still(&json!({"screen": "title", "theme": theme}), &assets);
+        assert_eq!(parse(json!(null)).unwrap().theme, Some(Theme::default()));
+        let mut theme = Theme::default();
+        theme.title.background = Some("assets/bg.png".into());
+        let value = serde_json::to_value(&theme).unwrap();
+        assert_eq!(parse(value).unwrap().theme, Some(theme.clone()));
+        theme.title.background = Some("assets/gone.png".into());
+        assert!(parse(serde_json::to_value(&theme).unwrap()).is_err());
+        assert!(parse(json!({"bogus": 1})).is_err());
     }
 }

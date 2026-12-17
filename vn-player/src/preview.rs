@@ -410,6 +410,23 @@ impl PreviewScreen {
             PreviewScreen::Backlog => "backlog",
         }
     }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        [
+            PreviewScreen::Title,
+            PreviewScreen::Settings,
+            PreviewScreen::Save,
+            PreviewScreen::Load,
+            PreviewScreen::Extras,
+            PreviewScreen::Help,
+            PreviewScreen::Splash,
+            PreviewScreen::Game,
+            PreviewScreen::Pause,
+            PreviewScreen::Backlog,
+        ]
+        .into_iter()
+        .find(|screen| screen.id() == id)
+    }
 }
 
 /// First dialogue/choice step of a scene, used for the In-game preview so the
@@ -463,22 +480,10 @@ pub fn parse_screen_intent(query: &str) -> Option<ScreenIntent> {
         }
     }
     let id = screen?;
-    let screen = match id.as_str() {
-        "title" => PreviewScreen::Title,
-        "settings" => PreviewScreen::Settings,
-        "save" => PreviewScreen::Save,
-        "load" => PreviewScreen::Load,
-        "extras" => PreviewScreen::Extras,
-        "help" => PreviewScreen::Help,
-        "splash" => PreviewScreen::Splash,
-        "game" => PreviewScreen::Game,
-        "pause" => PreviewScreen::Pause,
-        "backlog" => PreviewScreen::Backlog,
-        other => {
-            return Some(ScreenIntent::Error(format!(
-                "Unknown preview screen `{other}`. Use title, settings, save, load, extras, help, splash, game, pause or backlog."
-            )))
-        }
+    let Some(screen) = PreviewScreen::from_id(&id) else {
+        return Some(ScreenIntent::Error(format!(
+            "Unknown preview screen `{id}`. Use title, settings, save, load, extras, help, splash, game, pause or backlog."
+        )));
     };
     let mut warning = None;
     let parsed_state = match state.as_deref() {

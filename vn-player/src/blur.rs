@@ -788,6 +788,43 @@ void main() {
         /// the pool. If the blur pass itself fails after the source was
         /// rendered, the source is returned unblurred for one reuse frame.
         pub fn finish(self, radius: f64) -> BackdropOutcome {
+            match self.blur(radius) {
+                Ok(blurred) => {
+                    HELD_BACKDROP.with(|cell| {
+                        if let Some((pw, ph, previous)) = cell.borrow_mut().replace(blurred) {
+                            release_rt(pw, ph, previous);
+                        }
+                    });
+                    BackdropOutcome::Blurred
+                }
+                Err(frame) => BackdropOutcome::Unblurred(frame),
+            }
+        }
+
+        /// Draw the blurred (or, when the blur pass fails, the plain) source
+        /// full-size on the current camera without holding it: for an off-screen
+        /// still that must not replace the open menu's backdrop.
+        pub fn finish_onto(self, radius: f64, camera: impl Fn(), sw: f32, sh: f32) {
+            let (w, h, frame) = match self.blur(radius) {
+                Ok(blurred) => blurred,
+                Err(BackdropFallbackFrame { w, h, source }) => (w, h, source),
+            };
+            camera();
+            draw_texture_ex(
+                &frame.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(sw, sh)),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+            release_rt(w, h, frame);
+        }
+
+        fn blur(self, radius: f64) -> Result<(u32, u32, RenderTarget), BackdropFallbackFrame> {
             let BackdropCapture {
                 w,
                 h,
@@ -845,15 +882,10 @@ void main() {
             release_rt(w, h, temp);
             if !ok {
                 release_rt(w, h, dest);
-                return BackdropOutcome::Unblurred(BackdropFallbackFrame { w, h, source });
+                return Err(BackdropFallbackFrame { w, h, source });
             }
             release_rt(w, h, source);
-            HELD_BACKDROP.with(|cell| {
-                if let Some((pw, ph, previous)) = cell.borrow_mut().replace((w, h, dest)) {
-                    release_rt(pw, ph, previous);
-                }
-            });
-            BackdropOutcome::Blurred
+            Ok((w, h, dest))
         }
     }
 
