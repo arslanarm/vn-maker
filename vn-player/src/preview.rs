@@ -164,16 +164,26 @@ pub fn emit_visual_result(payload: &str) {
     }
 }
 
-/// Pop one queued live patch JSON from `vn_preview.js` (wasm only).
-pub fn take_live_patch() -> Option<String> {
+/// Queues of the editor stage filled by `vn_preview.js` (wasm only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum StageQueue {
+    LivePatch = 0,
+    MomentStill = 1,
+    Font = 2,
+}
+
+/// Pop one queued stage request JSON; always `None` natively.
+pub fn take_stage_request(queue: StageQueue) -> Option<String> {
     #[cfg(target_arch = "wasm32")]
     {
-        let len = unsafe { ffi::vn_preview_live_len() };
+        let len = unsafe { ffi::vn_preview_stage_len(queue as u32) };
         if len <= 0 {
             return None;
         }
         let mut buf = vec![0u8; len as usize];
-        let written = unsafe { ffi::vn_preview_live_read(buf.as_mut_ptr(), buf.len() as u32) };
+        let written =
+            unsafe { ffi::vn_preview_stage_read(queue as u32, buf.as_mut_ptr(), buf.len() as u32) };
         if written < 0 {
             return None;
         }
@@ -182,7 +192,28 @@ pub fn take_live_patch() -> Option<String> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let _ = queue;
         None
+    }
+}
+
+/// Send a stage answer with a binary part (`bytes: ArrayBuffer` on the JS side)
+/// to the parent editor (wasm only).
+pub fn emit_stage_bytes(payload: &str, bytes: &[u8]) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe {
+            ffi::vn_preview_stage_bytes(
+                payload.as_ptr(),
+                payload.len() as u32,
+                bytes.as_ptr(),
+                bytes.len() as u32,
+            )
+        };
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (payload, bytes);
     }
 }
 
@@ -778,8 +809,14 @@ mod ffi {
         pub fn vn_preview_visual_len() -> i32;
         pub fn vn_preview_visual_read(out_ptr: *mut u8, out_cap: u32) -> i32;
         pub fn vn_preview_visual_result(payload_ptr: *const u8, payload_len: u32);
-        pub fn vn_preview_live_len() -> i32;
-        pub fn vn_preview_live_read(out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_stage_len(queue: u32) -> i32;
+        pub fn vn_preview_stage_read(queue: u32, out_ptr: *mut u8, out_cap: u32) -> i32;
+        pub fn vn_preview_stage_bytes(
+            payload_ptr: *const u8,
+            payload_len: u32,
+            bytes_ptr: *const u8,
+            bytes_len: u32,
+        );
     }
 }
 

@@ -107,7 +107,37 @@
     }
   })();
   var pendingVisual = [];
-  var pendingLive = [];
+  // Stage queues, indexed like `StageQueue` in preview.rs: live patches, moment
+  // stills, font files. `visual_edit=1` + the parent origin check only.
+  var STAGE_REQUESTS = {
+    "vn-preview-live-patch": { queue: 0, answer: "vn-preview-live-result" },
+    "vn-preview-moment-still": { queue: 1, answer: "vn-preview-moment-still-result" },
+    "vn-preview-font": { queue: 2, answer: "vn-preview-font-result" }
+  };
+  var STAGE_QUEUE_LIMIT = 64;
+  var pendingStage = [[], [], []];
+  function postToEditor(payload, transfer) {
+    if (!VISUAL_EDIT || !IS_PREVIEW || window.parent === window) return;
+    try {
+      window.parent.postMessage(payload, VISUAL_EXPECTED_ORIGIN || "*", transfer || []);
+    } catch (e) {}
+  }
+  function queueStageRequest(data) {
+    var kind = STAGE_REQUESTS[data.type];
+    if (typeof data.seq !== "number" || !isFinite(data.seq)) return;
+    // Every request gets an answer, also one that cannot be queued.
+    function refuse(error) {
+      postToEditor({ type: kind.answer, seq: data.seq, error: error });
+    }
+    var request = JSON.stringify(data);
+    if (new TextEncoder().encode(request).length > 65536) {
+      refuse("request is larger than 64 KB");
+    } else if (pendingStage[kind.queue].length >= STAGE_QUEUE_LIMIT) {
+      refuse("too many queued requests");
+    } else {
+      pendingStage[kind.queue].push(request);
+    }
+  }
   function visualParentAllowed(event) {
     if (!VISUAL_EDIT || !IS_PREVIEW) return false;
     if (window.parent === window) return false;
@@ -146,10 +176,11 @@
         var payload = { type: "vn-preview-capabilities", swap_project: true, max_swap_bytes: SWAP_LIMIT };
         if (VISUAL_EDIT) {
           payload.visual_query = 1;
-          // Spike capabilities (preview-only, visual_edit=1): text metrics +
-          // hide-text and live theme patches.
+          // Editor v2 stage (preview-only, visual_edit=1).
           payload.text_overlay = 1;
           payload.live_patch = 1;
+          payload.story_elements = 1;
+          payload.moment_stills = 1;
         }
         var target = VISUAL_EDIT && VISUAL_EXPECTED_ORIGIN ? VISUAL_EXPECTED_ORIGIN : "*";
         window.parent.postMessage(payload, target);
@@ -173,13 +204,8 @@
       if (pendingVisual.length > 8) pendingVisual.shift();
       return;
     }
-    if (data.type === "vn-preview-live-patch") {
-      if (!visualParentAllowed(event)) return;
-      if (!data.patch || typeof data.patch !== "object" || typeof data.seq !== "number" || !isFinite(data.seq)) return;
-      var live = JSON.stringify({ seq: data.seq, patch: data.patch });
-      if (new TextEncoder().encode(live).length > 65536) return;
-      pendingLive.push(live);
-      if (pendingLive.length > 8) pendingLive.shift();
+    if (Object.prototype.hasOwnProperty.call(STAGE_REQUESTS, data.type)) {
+      if (visualParentAllowed(event)) queueStageRequest(data);
       return;
     }
     if (data.type === "preview_capabilities_request") {
@@ -290,25 +316,30 @@
         pendingVisual.shift();
         return bytes.length;
       };
-      importObject.env.vn_preview_live_len = function () {
-        if (!pendingLive.length) return 0;
-        return new TextEncoder().encode(pendingLive[0]).length;
+      importObject.env.vn_preview_stage_len = function (queue) {
+        var pending = pendingStage[queue];
+        if (!pending || !pending.length) return 0;
+        return new TextEncoder().encode(pending[0]).length;
       };
-      importObject.env.vn_preview_live_read = function (outPtr, outCap) {
-        if (!pendingLive.length) return -1;
-        var bytes = new TextEncoder().encode(pendingLive[0]);
+      importObject.env.vn_preview_stage_read = function (queue, outPtr, outCap) {
+        var pending = pendingStage[queue];
+        if (!pending || !pending.length) return -1;
+        var bytes = new TextEncoder().encode(pending[0]);
         if (bytes.length > outCap) return -1;
         new Uint8Array(wasm_memory.buffer, outPtr, bytes.length).set(bytes);
-        pendingLive.shift();
+        pending.shift();
         return bytes.length;
       };
-      importObject.env.vn_preview_visual_result = function (payloadPtr, payloadLen) {
-        if (!VISUAL_EDIT || !IS_PREVIEW || window.parent === window) return;
+      importObject.env.vn_preview_stage_bytes = function (payloadPtr, payloadLen, bytesPtr, bytesLen) {
         try {
-          window.parent.postMessage(
-            JSON.parse(UTF8ToString(payloadPtr, payloadLen)),
-            VISUAL_EXPECTED_ORIGIN || "*",
-          );
+          var payload = JSON.parse(UTF8ToString(payloadPtr, payloadLen));
+          payload.bytes = new Uint8Array(wasm_memory.buffer, bytesPtr, bytesLen).slice().buffer;
+          postToEditor(payload, [payload.bytes]);
+        } catch (e) {}
+      };
+      importObject.env.vn_preview_visual_result = function (payloadPtr, payloadLen) {
+        try {
+          postToEditor(JSON.parse(UTF8ToString(payloadPtr, payloadLen)));
         } catch (e) {}
       };
     },

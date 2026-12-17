@@ -9,6 +9,7 @@ use crate::layout::{
     NameMetrics, UiLayout,
 };
 use crate::preview_states::{PreviewFrame, PreviewGameState};
+use crate::stage::{choice_field, origin_step, StageFrame, StagePart, StageView};
 use vn_core::screens::Screens;
 use vn_core::theme::Theme;
 use vn_core::Project;
@@ -16,7 +17,7 @@ use vn_core::Project;
 static TEXT_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the editor asked the preview player to hide its own dialogue text
-/// (spike for text editing over the stage; preview-only).
+/// (the editor draws its own text field there; preview-only).
 pub fn text_hidden() -> bool {
     TEXT_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -29,31 +30,6 @@ pub fn set_text_hidden(hidden: bool) {
 /// Reset the hide-text flag for a fresh preview load.
 pub fn reset_text_hidden() {
     set_text_hidden(false);
-}
-
-/// Merge a preview-only JSON theme patch into `theme` and parse/validate the
-/// result. On any error the caller's theme stays untouched.
-pub fn merge_theme_patch(theme: &Theme, patch: &serde_json::Value) -> Result<Theme, String> {
-    let mut value = serde_json::to_value(theme).map_err(|error| error.to_string())?;
-    fn merge(target: &mut serde_json::Value, patch: &serde_json::Value) {
-        match (target, patch) {
-            (serde_json::Value::Object(target), serde_json::Value::Object(patch)) => {
-                for (key, value) in patch {
-                    if value.is_null() {
-                        target.remove(key);
-                    } else {
-                        merge(
-                            target.entry(key.clone()).or_insert(serde_json::Value::Null),
-                            value,
-                        );
-                    }
-                }
-            }
-            (target, patch) => *target = patch.clone(),
-        }
-    }
-    merge(&mut value, patch);
-    Theme::from_json(&value.to_string()).map_err(|error| error.to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +58,29 @@ pub struct VisualElementRect {
     pub move_kind: &'static str,
     pub resize_kind: &'static str,
     pub child_of: Option<String>,
+    pub scene_id: Option<String>,
+    /// Step of `scene_id` that set this element; `None` when no step of the
+    /// scene did (then `scene_id` is still the scene on screen).
+    pub step_id: Option<String>,
+    /// Field of that step (or of the scene, e.g. `exit.options[0].text`).
+    pub field: Option<String>,
+    /// Current values of the fields an editor drag changes.
+    pub values: Option<serde_json::Value>,
+}
+
+/// What the running player adds to the pure geometry. Everything is optional so
+/// native tests can leave out what they do not need.
+#[derive(Clone, Copy, Default)]
+pub struct QueryEnv<'a> {
+    /// The story on screen. Without it the preview state is simulated from the
+    /// start of the project.
+    pub view: Option<&'a StageView>,
+    pub measure_name: Option<&'a dyn Fn(&str) -> NameMetrics>,
+    /// Logical size of an image or animation asset.
+    pub asset_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
+    pub sprite_bounds: Option<&'a dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
+    /// Size of the picture last drawn for an insert id.
+    pub insert_dims: Option<&'a dyn Fn(&str) -> Option<(f32, f32)>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -378,7 +377,7 @@ fn push(
         .as_ref()
         .map(|e| e.kind.clone())
         .unwrap_or_else(|| id.split('.').skip(1).collect::<Vec<_>>().join("."));
-    let source = if id.starts_with("game.hotspots.shape.") || id.starts_with("game.sprite.") {
+    let source = if id.starts_with("game.hotspots.shape.") {
         "scene"
     } else if element
         .as_ref()
@@ -420,6 +419,10 @@ fn push(
         move_kind,
         resize_kind,
         child_of: child_of.map(str::to_string),
+        scene_id: None,
+        step_id: None,
+        field: None,
+        values: None,
     });
 }
 
@@ -761,6 +764,185 @@ fn splash_screen(
     }
 }
 
+/// Background, characters, inserts and the camera frame, back to front with the
+/// same geometry the world is drawn with. The camera comes first and is not
+/// clickable: its frame always fills the stage.
+fn story_elements(
+    out: &mut Vec<VisualElementRect>,
+    project: &Project,
+    layout: &UiLayout,
+    state: &str,
+    view: &StageView,
+    env: QueryEnv,
+) {
+    let visual = &view.visual;
+    let sw = layout.window_w.max(1.0);
+    let sh = layout.window_h.max(1.0);
+    let dims = |path: &str| env.asset_dims.and_then(|dims| dims(path));
+    let (bg_w, bg_h) = visual
+        .background
+        .as_deref()
+        .and_then(dims)
+        .unwrap_or((sw, sh));
+    let (world_w, world_h) =
+        crate::hotspots::cover_world(bg_w as f64, bg_h as f64, sw as f64, sh as f64);
+    let (world_w, world_h) = (world_w as f32, world_h as f32);
+    let camera = crate::camera::clamp_to_view(
+        visual.camera,
+        bg_w as f64,
+        bg_h as f64,
+        sw as f64,
+        sh as f64,
+    );
+    let mut add = |id: String,
+                   kind: &str,
+                   part: StagePart,
+                   rect: Area,
+                   visible_rect: Option<Area>,
+                   (move_kind, resize_kind): (&'static str, &'static str),
+                   field: Option<&str>,
+                   values: serde_json::Value| {
+        let z = out.len();
+        out.push(VisualElementRect {
+            id,
+            kind: kind.to_string(),
+            screen: "game".to_string(),
+            state: state.to_string(),
+            rect,
+            visible_rect,
+            shape: None,
+            points: None,
+            z,
+            interactive: part != StagePart::Camera,
+            disabled: false,
+            source: "scene",
+            move_kind,
+            resize_kind,
+            child_of: None,
+            scene_id: Some(view.scene.clone()),
+            step_id: origin_step(project, view, part),
+            field: field.map(str::to_string),
+            values: Some(values),
+        });
+    };
+    let frame = crate::layout::camera_frame(sw, sh, world_w, world_h, camera);
+    add(
+        "game.camera".into(),
+        "camera",
+        StagePart::Camera,
+        Area {
+            x: 0.0,
+            y: 0.0,
+            w: sw,
+            h: sh,
+        },
+        None,
+        ("scene", "scene"),
+        None,
+        serde_json::json!({
+            "zoom": visual.camera.zoom,
+            "x": visual.camera.x,
+            "y": visual.camera.y,
+            "frame": {"x": frame.x, "y": frame.y, "w": frame.w, "h": frame.h},
+        }),
+    );
+    if let Some(asset) = &visual.background {
+        add(
+            "game.background".into(),
+            "background",
+            StagePart::Background,
+            crate::layout::background_rect(sw, sh, world_w, world_h, camera),
+            None,
+            ("none", "none"),
+            Some("asset"),
+            serde_json::json!({ "asset": asset }),
+        );
+    }
+    for (character, sprite) in visual.sprites_in_draw_order() {
+        let Some(asset) = sprite.asset.as_deref() else {
+            continue;
+        };
+        let aspect = dims(asset)
+            .filter(|(_, h)| *h > 0.0)
+            .map_or(0.5, |(w, h)| w / h);
+        let base = crate::layout::sprite_stage_rect(sw, sh, aspect, &sprite.position, sprite.scale);
+        let rect = crate::layout::sprite_camera_rect(base, sw, sh, world_w, world_h, camera);
+        let visible = env
+            .sprite_bounds
+            .and_then(|bounds| bounds(asset))
+            .map(|bounds| crate::layout::sprite_visible_rect(rect, bounds));
+        let (x, y) = sprite.position.point();
+        add(
+            format!("game.sprite.{character}"),
+            "sprite",
+            StagePart::Sprite(character),
+            rect,
+            visible,
+            ("scene", "scene"),
+            Some("position"),
+            serde_json::json!({ "x": x, "y": y, "scale": sprite.scale }),
+        );
+    }
+    for id in crate::inserts::insert_draw_order(visual) {
+        let insert = &visual.inserts[id];
+        let image = env
+            .insert_dims
+            .and_then(|dims| dims(id))
+            .or_else(|| insert.asset.as_deref().and_then(dims));
+        // A picture that could not be loaded is not drawn either.
+        let Some(image) = image else {
+            continue;
+        };
+        add(
+            // `game.insert.<id>` is the theme's insert *style* with that id.
+            format!("game.scene_insert.{id}"),
+            "scene_insert",
+            StagePart::Insert(id),
+            crate::inserts::insert_rect(insert, image, (0.0, 0.0, 1.0), sw, sh),
+            None,
+            ("scene", "none"),
+            Some("position"),
+            serde_json::json!({ "x": insert.position.x, "y": insert.position.y }),
+        );
+    }
+}
+
+fn mark_story_field(
+    out: &mut [VisualElementRect],
+    view: &StageView,
+    step_id: Option<String>,
+    field: String,
+) {
+    if let Some(element) = out.last_mut() {
+        element.scene_id = Some(view.scene.clone());
+        element.step_id = step_id;
+        element.field = Some(field);
+    }
+}
+
+/// The simulated preview state as a stage view (no running story).
+fn simulated_view(project: &Project, state: PreviewGameState) -> Option<StageView> {
+    let setup = crate::preview_states::setup_for_state(project, state).ok()?;
+    let frame = match &setup.frame {
+        PreviewFrame::Line(line) => StageFrame::Line {
+            speaker_name: line.speaker_name.clone(),
+            caption: line.presentation == vn_core::model::LinePresentation::Caption,
+            lines: 1,
+        },
+        PreviewFrame::Choice(options) => StageFrame::Choice(
+            setup
+                .state
+                .pending
+                .as_ref()
+                .map(|pending| pending.options.clone())
+                .unwrap_or_else(|| (0..options.len()).collect()),
+        ),
+        PreviewFrame::End { .. } => StageFrame::End,
+    };
+    Some(StageView::from_state(&setup.state, frame))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn game_screen(
     out: &mut Vec<VisualElementRect>,
     theme: &Theme,
@@ -768,96 +950,41 @@ fn game_screen(
     screens: Option<&Screens>,
     layout: &UiLayout,
     state: &str,
-    measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
-    asset_dims: Option<&dyn Fn(&str) -> Option<(f32, f32)>>,
-    sprite_bounds: Option<&dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
+    env: QueryEnv,
 ) {
     let screen = "game";
-    let game_state = match state {
-        "choice" => PreviewGameState::Choice,
-        "end" => PreviewGameState::End,
-        "no_quicksave" => PreviewGameState::NoQuicksave,
-        "empty_backlog" => PreviewGameState::EmptyBacklog,
-        "nothing_to_skip" => PreviewGameState::NothingToSkip,
-        "toast" => PreviewGameState::Toast,
-        _ => PreviewGameState::Normal,
-    };
-    let setup = crate::preview_states::setup_for_state(project, game_state).ok();
+    let measure_name = env.measure_name;
+    let game_state = PreviewGameState::from_id(state).unwrap_or(PreviewGameState::Normal);
     let state_name = game_state.id();
-    if let Some(setup) = setup.as_ref() {
-        let visual = &setup.state.visual;
-        let sw = layout.window_w.max(1.0);
-        let sh = layout.window_h.max(1.0);
-        let (bg_w, bg_h) = visual
-            .background
-            .as_deref()
-            .and_then(|path| asset_dims.and_then(|dims| dims(path)))
-            .unwrap_or((sw, sh));
-        let (world_w, world_h) =
-            crate::hotspots::cover_world(bg_w as f64, bg_h as f64, sw as f64, sh as f64);
-        let camera = crate::camera::clamp_to_view(
-            visual.camera,
-            bg_w as f64,
-            bg_h as f64,
-            sw as f64,
-            sh as f64,
-        );
-        for (character, sprite) in visual.sprites_in_draw_order() {
-            let aspect = sprite
-                .asset
-                .as_deref()
-                .and_then(|path| asset_dims.and_then(|dims| dims(path)))
-                .map(|(w, h)| if h > 0.0 { w / h } else { 0.5 })
-                .unwrap_or(0.5);
-            let base =
-                crate::layout::sprite_stage_rect(sw, sh, aspect, &sprite.position, sprite.scale);
-            let rect = crate::layout::sprite_camera_rect(
-                base,
-                sw,
-                sh,
-                world_w as f32,
-                world_h as f32,
-                camera,
-            );
-            let visible = sprite
-                .asset
-                .as_deref()
-                .and_then(|path| sprite_bounds.and_then(|bounds| bounds(path)))
-                .map(|bounds| crate::layout::sprite_visible_rect(rect, bounds));
-            push(
-                out,
-                &format!("game.sprite.{character}"),
-                rect,
-                theme,
-                screens,
-                screen,
-                state_name,
-                None,
-            );
-            if let Some(element) = out.last_mut() {
-                element.visible_rect = visible;
-            }
-        }
-    }
-    let mut speaker = false;
+    let simulated = match env.view {
+        Some(_) => None,
+        None => simulated_view(project, game_state),
+    };
+    let view = env.view.or(simulated.as_ref());
     let mut speaker_name: Option<String> = None;
     let mut line_len = 0usize;
-    let mut choice_count = 0usize;
+    let mut choice_options: &[usize] = &[];
     let mut is_line = false;
-    if let Some(setup) = setup.as_ref() {
-        match &setup.frame {
-            PreviewFrame::Line(line) => {
+    if let Some(view) = view {
+        story_elements(out, project, layout, state_name, view, env);
+        match &view.frame {
+            // Captions have their own style and no dialogue box.
+            StageFrame::Line {
+                speaker_name: name,
+                caption: false,
+                lines,
+            } => {
                 is_line = true;
-                speaker = line.speaker_name.is_some();
-                speaker_name = line.speaker_name.clone();
-                line_len = 1;
+                speaker_name = name.clone();
+                line_len = *lines;
             }
-            PreviewFrame::Choice(options) => {
-                choice_count = options.len();
-            }
-            PreviewFrame::End { .. } => {}
+            StageFrame::Choice(options) => choice_options = options,
+            _ => {}
         }
     }
+    let speaker = speaker_name.is_some();
+    let choice_count = choice_options.len();
+    let line_step = view.and_then(|view| origin_step(project, view, StagePart::Line));
     if choice_count > 0 {
         let rects = crate::runtime::choice_rects(theme, layout, choice_count);
         let areas: Vec<Area> = rects.iter().map(|r| rect_from_mq(*r)).collect();
@@ -883,6 +1010,10 @@ fn game_screen(
                     state_name,
                     Some("game.choices"),
                 );
+                if let Some(view) = view {
+                    let (step, field) = choice_field(project, view, choice_options[i]);
+                    mark_story_field(out, view, step, field);
+                }
             }
         }
     }
@@ -910,6 +1041,9 @@ fn game_screen(
                 state_name,
                 None,
             );
+            if let Some(view) = view {
+                mark_story_field(out, view, line_step.clone(), "text".into());
+            }
             push(
                 out,
                 "game.dialogue.adv.continue",
@@ -967,6 +1101,9 @@ fn game_screen(
                     state_name,
                     None,
                 );
+                if let Some(view) = view {
+                    mark_story_field(out, view, line_step.clone(), "speaker".into());
+                }
             }
             push(
                 out,
@@ -986,6 +1123,9 @@ fn game_screen(
                 state_name,
                 None,
             );
+            if let Some(view) = view {
+                mark_story_field(out, view, line_step.clone(), "text".into());
+            }
             push(
                 out,
                 "game.dialogue.continue",
@@ -1666,16 +1806,26 @@ pub fn visual_query(
     y: Option<f32>,
     logo_dims: Option<(f32, f32)>,
 ) -> VisualSnapshot {
-    visual_query_with_name_measure(
-        theme, project, screens, screen, state, viewport, op, x, y, logo_dims, None, None, None,
+    visual_query_with_env(
+        theme,
+        project,
+        screens,
+        screen,
+        state,
+        viewport,
+        op,
+        x,
+        y,
+        logo_dims,
+        QueryEnv::default(),
     )
 }
 
-/// Visual query with the runtime's real name-text metrics (advance width plus
-/// font ascent/descent). `visual_query` uses the deterministic label estimate
-/// when no font context is available (native unit tests).
+/// Visual query with the running player's story, text metrics and image sizes.
+/// `visual_query` uses deterministic estimates when there is no player (native
+/// unit tests).
 #[allow(clippy::too_many_arguments)]
-pub fn visual_query_with_name_measure(
+pub fn visual_query_with_env(
     theme: &Theme,
     project: &Project,
     screens: Option<&Screens>,
@@ -1686,9 +1836,7 @@ pub fn visual_query_with_name_measure(
     x: Option<f32>,
     y: Option<f32>,
     logo_dims: Option<(f32, f32)>,
-    measure_name: Option<&dyn Fn(&str) -> NameMetrics>,
-    asset_dims: Option<&dyn Fn(&str) -> Option<(f32, f32)>>,
-    sprite_bounds: Option<&dyn Fn(&str) -> Option<crate::layout::OpaqueBounds>>,
+    env: QueryEnv,
 ) -> VisualSnapshot {
     let layout = UiLayout::new(theme, viewport.0.max(1.0), viewport.1.max(1.0));
     let normalized_screen = match screen {
@@ -1708,17 +1856,7 @@ pub fn visual_query_with_name_measure(
     match normalized_screen {
         "title" => title_screen(&mut elements, theme, project, screens, &layout, logo_dims),
         "splash" => splash_screen(&mut elements, theme, screens, &layout),
-        "game" => game_screen(
-            &mut elements,
-            theme,
-            project,
-            screens,
-            &layout,
-            state,
-            measure_name,
-            asset_dims,
-            sprite_bounds,
-        ),
+        "game" => game_screen(&mut elements, theme, project, screens, &layout, state, env),
         "pause" => {
             game_screen(
                 &mut elements,
@@ -1727,9 +1865,7 @@ pub fn visual_query_with_name_measure(
                 screens,
                 &layout,
                 "normal",
-                measure_name,
-                asset_dims,
-                sprite_bounds,
+                env,
             );
             let count = if crate::runtime::screens_ui::extras_available(screens) {
                 7 + usize::from(crate::runtime::screens_ui::help_available(screens))
@@ -1754,9 +1890,7 @@ pub fn visual_query_with_name_measure(
                 screens,
                 &layout,
                 "normal",
-                measure_name,
-                asset_dims,
-                sprite_bounds,
+                env,
             );
             menus_screen(
                 &mut elements,
@@ -1847,6 +1981,18 @@ fn response_element(element: &VisualElementRect, layout: &UiLayout) -> serde_jso
     if let Some(child_of) = &element.child_of {
         value["child_of"] = serde_json::json!(child_of);
     }
+    if let Some(scene_id) = &element.scene_id {
+        value["scene_id"] = serde_json::json!(scene_id);
+    }
+    if let Some(step_id) = &element.step_id {
+        value["step_id"] = serde_json::json!(step_id);
+    }
+    if let Some(field) = &element.field {
+        value["field"] = serde_json::json!(field);
+    }
+    if let Some(values) = &element.values {
+        value["values"] = values.clone();
+    }
     value
 }
 
@@ -1871,13 +2017,13 @@ fn response_layout(snapshot: &VisualSnapshot, theme: &Theme) -> serde_json::Valu
 
 /// Serialize a visual snapshot as the `vn-preview-visual-result` payload.
 #[allow(clippy::too_many_arguments)]
-pub fn visual_response_json(
+pub fn visual_response(
     theme: &Theme,
     snapshot: &VisualSnapshot,
     seq: u64,
     op: &str,
     revision: u64,
-) -> String {
+) -> serde_json::Value {
     let mut value = serde_json::json!({
         "type": "vn-preview-visual-result",
         "protocol": 1,
@@ -1903,10 +2049,88 @@ pub fn visual_response_json(
                 .collect(),
         );
     }
-    value.to_string()
+    value
+}
+
+/// The text block of the line on screen, measured by the player.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextOverlay {
+    /// Source text with its rich tags, exactly as drawn.
+    pub text: String,
+    /// First baseline in window pixels.
+    pub first_baseline: f32,
+    pub size: u16,
+    pub line_height: f32,
+    pub ascent: f32,
+    pub descent: f32,
+    /// Plain-text character range and width of every line on the page.
+    pub lines: Vec<(usize, usize, f32)>,
+    /// Regular/bold/italic/bold-italic font files of the dialogue, name and ui
+    /// roles (a run can switch role with `{font=…}`).
+    pub faces: [[Option<String>; 4]; 3],
+    pub spans: Vec<serde_json::Value>,
+}
+
+/// `text` part of the `op: "text"` answer. `overlay` is `None` when no text box
+/// line is on screen (choice, caption, full-screen mode): the rectangles are
+/// then null too and the editor keeps its own field under the box.
+pub fn text_response(
+    theme: &Theme,
+    snapshot: &VisualSnapshot,
+    overlay: Option<&TextOverlay>,
+) -> serde_json::Value {
+    let find = |id: &str| snapshot.elements.iter().find(|element| element.id == id);
+    let text = find("game.dialogue.text").filter(|_| overlay.is_some());
+    let name = find("game.dialogue.name").filter(|_| overlay.is_some());
+    let layout = &snapshot.layout;
+    let name_style = &theme.dialogue.name.text;
+    let mut value = serde_json::json!({
+        "rect": text.map(|element| norm_area(element.rect, layout)),
+        "name_rect": name.map(|element| norm_area(element.rect, layout)),
+        "wrap_width": text.map(|element| element.rect.w),
+        "hidden": text_hidden(),
+    });
+    let (Some(overlay), Some(text)) = (overlay, text) else {
+        return value;
+    };
+    let faces = |role: usize| {
+        let [regular, bold, italic, bold_italic] = &overlay.faces[role];
+        serde_json::json!({
+            "regular": regular,
+            "bold": bold,
+            "italic": italic,
+            "bold_italic": bold_italic,
+        })
+    };
+    value["source"] = serde_json::json!(overlay.text);
+    value["font"] = serde_json::json!({
+        "family": theme.dialogue.text.font,
+        "color": theme.dialogue.text.color,
+        "size": overlay.size,
+        "line_height": overlay.line_height,
+        "ascent": overlay.ascent,
+        "descent": overlay.descent,
+        "baseline": overlay.first_baseline - text.rect.y,
+        "name_size": layout.font_size(name_style.size),
+        "name_line_height": layout.line_height(name_style.size, name_style.line_spacing),
+    });
+    value["font_file"] = serde_json::json!(overlay.faces[0][0]);
+    value["font_faces"] = serde_json::json!({
+        "dialogue": faces(0),
+        "name": faces(1),
+        "ui": faces(2),
+    });
+    value["lines"] = overlay
+        .lines
+        .iter()
+        .map(|(start, end, width)| serde_json::json!({"start": start, "end": end, "width": width}))
+        .collect();
+    value["spans"] = serde_json::json!(overlay.spans);
+    value
 }
 
 #[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
 pub fn service_bridge(
     theme: &Theme,
     project: &Project,
@@ -1915,28 +2139,14 @@ pub fn service_bridge(
     state: &str,
     viewport: (f32, f32),
     logo_cache: &mut Option<(String, Option<(f32, f32)>)>,
-    measure_name: &dyn Fn(&str) -> NameMetrics,
-    asset_dims_cache: &std::cell::RefCell<std::collections::HashMap<String, Option<(f32, f32)>>>,
-    textures: &crate::runtime::Textures,
+    env: QueryEnv,
+    text_overlay: &dyn Fn() -> Option<TextOverlay>,
 ) {
     if !crate::preview::visual_edit_enabled() {
         reset_text_hidden();
         return;
     }
     let screens = bundle.screens();
-    let asset_dims = |path: &str| -> Option<(f32, f32)> {
-        if let Some(cached) = asset_dims_cache.borrow().get(path) {
-            return *cached;
-        }
-        let dims = bundle
-            .asset(path)
-            .ok()
-            .flatten()
-            .and_then(|bytes| image_dimensions(&bytes));
-        asset_dims_cache.borrow_mut().insert(path.to_string(), dims);
-        dims
-    };
-    let sprite_bounds = |path: &str| textures.opaque_bounds(bundle, path);
     while let Some(payload) = crate::preview::take_visual_request() {
         // Lazy + cached: the bundle asset is read only when a visual query is
         // queued in a visual_edit preview, and only when the bundle entry's
@@ -1964,9 +2174,8 @@ pub fn service_bridge(
             continue;
         };
         let op = match op_text {
-            "text" => VisualOp::Rects,
+            "text" | "elements" => VisualOp::Rects,
             "element_at" => VisualOp::ElementAt,
-            "elements" => VisualOp::Rects,
             "layout" => VisualOp::Layout,
             _ => continue,
         };
@@ -1978,44 +2187,21 @@ pub fn service_bridge(
                 set_text_hidden(hide);
             }
         }
-        let point = if op == VisualOp::ElementAt {
-            let x = request.get("x").and_then(serde_json::Value::as_f64);
-            let y = request.get("y").and_then(serde_json::Value::as_f64);
-            match (x, y) {
-                (Some(x), Some(y))
-                    if x.is_finite()
-                        && y.is_finite()
-                        && (0.0..=1.0).contains(&x)
-                        && (0.0..=1.0).contains(&y) =>
-                {
-                    Some((x as f32 * viewport.0, y as f32 * viewport.1))
-                }
-                _ => None,
-            }
-        } else {
-            None
+        // A missing or out-of-range point hits nothing.
+        let coordinate = |key: &str| {
+            request
+                .get(key)
+                .and_then(serde_json::Value::as_f64)
+                .filter(|value| (0.0..=1.0).contains(value))
         };
-        if op == VisualOp::ElementAt && point.is_none() {
-            let snap = visual_query_with_name_measure(
-                theme,
-                project,
-                screens,
-                screen,
-                state,
-                viewport,
-                VisualOp::ElementAt,
-                Some(-1.0),
-                Some(-1.0),
-                logo_dims,
-                Some(measure_name),
-                Some(&asset_dims),
-                Some(&sprite_bounds),
-            );
-            let json = visual_response_json(theme, &snap, seq, op_text, revision());
-            crate::preview::emit_visual_result(&json);
-            continue;
-        }
-        let snap = visual_query_with_name_measure(
+        let point = match (op, coordinate("x"), coordinate("y")) {
+            (VisualOp::ElementAt, Some(x), Some(y)) => {
+                Some((x as f32 * viewport.0, y as f32 * viewport.1))
+            }
+            (VisualOp::ElementAt, _, _) => Some((-1.0e6, -1.0e6)),
+            _ => None,
+        };
+        let snap = visual_query_with_env(
             theme,
             project,
             screens,
@@ -2026,54 +2212,17 @@ pub fn service_bridge(
             point.map(|(x, _)| x),
             point.map(|(_, y)| y),
             logo_dims,
-            Some(measure_name),
-            Some(&asset_dims),
-            Some(&sprite_bounds),
+            env,
         );
-        let mut json = visual_response_json(theme, &snap, seq, op_text, revision());
-        if op_text == "text" {
-            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) {
-                let text_rect = snap
-                    .elements
-                    .iter()
-                    .find(|element| element.id == "game.dialogue.text")
-                    .map(|element| norm_area(element.rect, &snap.layout));
-                let name_rect = snap
-                    .elements
-                    .iter()
-                    .find(|element| element.id == "game.dialogue.name")
-                    .map(|element| norm_area(element.rect, &snap.layout));
-                let wrap_width = snap
-                    .elements
-                    .iter()
-                    .find(|element| element.id == "game.dialogue.text")
-                    .map(|element| element.rect.w);
-                let font_size = snap.layout.font_size(theme.dialogue.text.size);
-                let line_height = snap
-                    .layout
-                    .line_height(theme.dialogue.text.size, theme.dialogue.text.line_spacing);
-                let name_size = snap.layout.font_size(theme.dialogue.name.text.size);
-                let name_line_height = snap.layout.line_height(
-                    theme.dialogue.name.text.size,
-                    theme.dialogue.name.text.line_spacing,
-                );
-                value["text"] = serde_json::json!({
-                    "rect": text_rect,
-                    "name_rect": name_rect,
-                    "wrap_width": wrap_width,
-                    "font": {
-                        "family": theme.dialogue.text.font,
-                        "size": font_size,
-                        "line_height": line_height,
-                        "name_size": name_size,
-                        "name_line_height": name_line_height,
-                    },
-                    "hidden": text_hidden(),
-                });
-                json = value.to_string();
-            }
+        let mut value = visual_response(theme, &snap, seq, op_text, revision());
+        if let Some(view) = env.view {
+            value["scene"] = serde_json::json!(view.scene);
+            value["step_id"] = serde_json::json!(view.step_id(project));
         }
-        crate::preview::emit_visual_result(&json);
+        if op_text == "text" {
+            value["text"] = text_response(theme, &snap, text_overlay().as_ref());
+        }
+        crate::preview::emit_visual_result(&value.to_string());
     }
 }
 
@@ -3114,7 +3263,7 @@ mod tests {
                 ascent: 20.0,
                 descent: 7.0,
             };
-            let snap = visual_query_with_name_measure(
+            let snap = visual_query_with_env(
                 &theme,
                 &project,
                 Some(&screens),
@@ -3125,9 +3274,10 @@ mod tests {
                 None,
                 None,
                 None,
-                Some(&measure),
-                None,
-                None,
+                QueryEnv {
+                    measure_name: Some(&measure),
+                    ..Default::default()
+                },
             );
             let queried = snap
                 .elements
@@ -3153,7 +3303,7 @@ mod tests {
                 ascent: 20.0,
                 descent: 7.0,
             };
-            let wide = visual_query_with_name_measure(
+            let wide = visual_query_with_env(
                 &theme,
                 &project,
                 Some(&screens),
@@ -3164,9 +3314,10 @@ mod tests {
                 None,
                 None,
                 None,
-                Some(&huge),
-                None,
-                None,
+                QueryEnv {
+                    measure_name: Some(&huge),
+                    ..Default::default()
+                },
             );
             let wide_rect = wide
                 .elements
@@ -3187,6 +3338,7 @@ mod tests {
             );
         }
     }
+
     #[test]
     fn game_sprite_query_rect_uses_shared_placement_and_camera_geometry() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo");
@@ -3214,7 +3366,7 @@ mod tests {
             )
         };
         for viewport in [(1280.0, 720.0), (1024.0, 768.0), (1920.0, 1080.0)] {
-            let snap = visual_query_with_name_measure(
+            let snap = visual_query_with_env(
                 &theme,
                 &project,
                 Some(&screens),
@@ -3225,9 +3377,11 @@ mod tests {
                 None,
                 None,
                 None,
-                None,
-                Some(&dims),
-                Some(&bounds),
+                QueryEnv {
+                    asset_dims: Some(&dims),
+                    sprite_bounds: Some(&bounds),
+                    ..Default::default()
+                },
             );
             let (bg_w, bg_h) = setup
                 .state
@@ -3281,9 +3435,7 @@ mod tests {
                 );
                 assert!(element.visible_rect.unwrap().w <= expected.w + 0.001);
                 assert!(element.visible_rect.unwrap().h <= expected.h + 0.001);
-                let json: serde_json::Value =
-                    serde_json::from_str(&visual_response_json(&theme, &snap, 1, "elements", 1))
-                        .unwrap();
+                let json: serde_json::Value = visual_response(&theme, &snap, 1, "elements", 1);
                 let json_element = json["elements"]
                     .as_array()
                     .unwrap()
@@ -3302,27 +3454,322 @@ mod tests {
         }
     }
 
+    fn stage_project() -> Project {
+        serde_json::from_value(serde_json::json!({
+            "meta": {"format_version": 8, "title": "P", "start_scene": "first"},
+            "characters": {
+                "anna": {"id": "anna", "display_name": "Anna", "name_color": "#ffffff",
+                    "expressions": {"neutral": "assets/a.png"}},
+                "boris": {"id": "boris", "display_name": "Boris", "name_color": "#ffffff",
+                    "expressions": {"neutral": "assets/b.png"}}
+            },
+            "scenes": {
+                "first": {"id": "first", "title": "F", "graph_pos": {"x": 0.0, "y": 0.0},
+                    "steps": [{"type": "line", "id": "hello", "text": "Hello"}],
+                    "exit": {"type": "goto", "scene": "s"}},
+                "s": {"id": "s", "title": "S", "graph_pos": {"x": 0.0, "y": 0.0},
+                    "steps": [
+                        {"type": "background", "id": "bg", "asset": "assets/bg.png"},
+                        {"type": "camera", "id": "cam", "zoom": 2.0, "x": 0.3, "y": 0.6},
+                        {"type": "show", "id": "sa", "character": "anna", "expression": "neutral",
+                            "position": {"x": -0.2, "y": 1.4}, "scale": 1.5},
+                        {"type": "show", "id": "sb", "character": "boris", "expression": "neutral",
+                            "position": "center"},
+                        {"type": "insert_show", "id": "top", "insert": "photo", "asset": "assets/i.png",
+                            "position": {"x": 0.5, "y": 0.4}, "width": 0.25, "z": 5},
+                        {"type": "insert_show", "id": "low", "insert": "default", "asset": "assets/i.png",
+                            "position": {"x": 0.5, "y": 0.4}, "width": 0.5, "height": 0.2},
+                        {"type": "line", "id": "talk", "speaker": "anna", "text": "Hi"},
+                        {"type": "line", "id": "cap", "text": "Later", "presentation": "caption"},
+                        {"type": "choice", "id": "pick", "options": [
+                            {"label": "A", "then": "continue"}, {"label": "B", "then": "continue"}]}
+                    ],
+                    "exit": {"type": "end"}}
+            }
+        }))
+        .unwrap()
+    }
+
+    fn stage_view_at(project: &Project, step: usize) -> StageView {
+        let at = vn_core::story::visual_state_at(project, "s", step).unwrap();
+        let frame = match (&at.line, &at.choice) {
+            (_, Some(_)) => StageFrame::Choice(at.choice_options.clone()),
+            (Some(line), _) => StageFrame::Line {
+                speaker_name: line.speaker_name.clone(),
+                caption: line.presentation == vn_core::model::LinePresentation::Caption,
+                lines: 1,
+            },
+            _ => StageFrame::Blank,
+        };
+        StageView {
+            scene: "s".into(),
+            step: Some(step),
+            visual: at.visual,
+            frame,
+        }
+    }
+
+    fn stage_dims(path: &str) -> Option<(f32, f32)> {
+        match path {
+            "assets/bg.png" => Some((2000.0, 1000.0)),
+            "assets/i.png" => Some((400.0, 300.0)),
+            _ => Some((300.0, 600.0)),
+        }
+    }
+
+    fn stage_snapshot(step: usize, at: Option<(f32, f32)>) -> VisualSnapshot {
+        let project = stage_project();
+        let view = stage_view_at(&project, step);
+        visual_query_with_env(
+            &Theme::default(),
+            &project,
+            None,
+            "game",
+            "normal",
+            (1280.0, 720.0),
+            if at.is_some() {
+                VisualOp::ElementAt
+            } else {
+                VisualOp::Rects
+            },
+            at.map(|point| point.0),
+            at.map(|point| point.1),
+            None,
+            QueryEnv {
+                view: Some(&view),
+                asset_dims: Some(&stage_dims),
+                sprite_bounds: Some(&|_| {
+                    Some(crate::layout::OpaqueBounds {
+                        x: 0.25,
+                        y: 0.1,
+                        w: 0.5,
+                        h: 0.8,
+                    })
+                }),
+                ..Default::default()
+            },
+        )
+    }
+
     #[test]
-    fn live_theme_patch_applies_and_rejects_bad_patches_without_mutating() {
-        let theme = Theme::default();
-        let base_color = theme.dialogue.r#box.color.clone();
-        let next = merge_theme_patch(
-            &theme,
-            &serde_json::json!({"dialogue": {"box": {"color": "#112233"}}}),
-        )
-        .unwrap();
-        assert_eq!(next.dialogue.r#box.color, "#112233");
-        assert_eq!(theme.dialogue.r#box.color, base_color);
-        assert!(merge_theme_patch(
-            &theme,
-            &serde_json::json!({"dialogue": {"box": {"color": 42}}})
-        )
-        .is_err());
-        assert!(
-            merge_theme_patch(&theme, &serde_json::json!({"unknown_section": {"x": 1}})).is_err()
+    fn stage_elements_follow_the_story_on_screen_with_drawing_geometry() {
+        let snap = stage_snapshot(6, None);
+        let element = |id: &str| {
+            snap.elements
+                .iter()
+                .find(|e| e.id == id)
+                .unwrap_or_else(|| panic!("missing {id}"))
+        };
+        let (sw, sh) = (1280.0f32, 720.0f32);
+        let project = stage_project();
+        let view = stage_view_at(&project, 6);
+        let (ww, wh) = crate::hotspots::cover_world(2000.0, 1000.0, 1280.0, 720.0);
+        let (ww, wh) = (ww as f32, wh as f32);
+        let camera =
+            crate::camera::clamp_to_view(view.visual.camera, 2000.0, 1000.0, 1280.0, 720.0);
+        assert_eq!(
+            element("game.background").rect,
+            crate::layout::background_rect(sw, sh, ww, wh, camera)
         );
-        assert!(merge_theme_patch(&theme, &serde_json::json!("not-an-object")).is_err());
-        assert_eq!(theme.dialogue.r#box.color, base_color);
+        // Off-stage, scaled character: same rectangle as the drawing code.
+        let sprite = view.visual.sprite("anna").unwrap();
+        let base = crate::layout::sprite_stage_rect(sw, sh, 0.5, &sprite.position, sprite.scale);
+        let rect = crate::layout::sprite_camera_rect(base, sw, sh, ww, wh, camera);
+        let anna = element("game.sprite.anna");
+        assert_eq!(anna.rect, rect);
+        let visible = anna.visible_rect.unwrap();
+        assert!((visible.x - (rect.x + rect.w * 0.25)).abs() < 0.01);
+        assert!((visible.h - rect.h * 0.8).abs() < 0.01);
+        // Inserts ignore the camera; a missing height follows the picture.
+        assert_eq!(
+            element("game.scene_insert.photo").rect,
+            Area {
+                x: 480.0,
+                y: 168.0,
+                w: 320.0,
+                h: 240.0
+            }
+        );
+        assert_eq!(
+            element("game.scene_insert.default").rect,
+            Area {
+                x: 320.0,
+                y: 216.0,
+                w: 640.0,
+                h: 144.0
+            }
+        );
+        // Back to front as drawn: camera frame, background, characters in show
+        // order, inserts by z, then the text box.
+        let order: Vec<&str> = snap
+            .elements
+            .iter()
+            .map(|e| e.id.as_str())
+            .take(7)
+            .collect();
+        assert_eq!(
+            order,
+            [
+                "game.camera",
+                "game.background",
+                "game.sprite.anna",
+                "game.sprite.boris",
+                "game.scene_insert.default",
+                "game.scene_insert.photo",
+                "game.dialogue.box"
+            ]
+        );
+    }
+
+    #[test]
+    fn stage_elements_name_the_step_and_field_to_write_back() {
+        let snap = stage_snapshot(6, None);
+        let mapping = |id: &str| {
+            let e = snap.elements.iter().find(|e| e.id == id).unwrap();
+            assert_eq!(e.scene_id.as_deref(), Some("s"), "{id}");
+            (
+                e.source,
+                e.step_id.clone().unwrap_or_default(),
+                e.field.clone().unwrap_or_default(),
+            )
+        };
+        let want = |source, step: &str, field: &str| (source, step.to_string(), field.to_string());
+        assert_eq!(mapping("game.camera"), want("scene", "cam", ""));
+        assert_eq!(mapping("game.background"), want("scene", "bg", "asset"));
+        assert_eq!(mapping("game.sprite.anna"), want("scene", "sa", "position"));
+        assert_eq!(
+            mapping("game.scene_insert.photo"),
+            want("scene", "top", "position")
+        );
+        // The box belongs to the theme, its words to the line.
+        assert_eq!(mapping("game.dialogue.text"), want("theme", "talk", "text"));
+        assert_eq!(
+            mapping("game.dialogue.name"),
+            want("theme", "talk", "speaker")
+        );
+        let json = visual_response(&Theme::default(), &snap, 1, "elements", 1);
+        let anna = json["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "game.sprite.anna")
+            .unwrap();
+        assert_eq!(
+            anna["values"],
+            serde_json::json!({"x": -0.2, "y": 1.4, "scale": 1.5})
+        );
+        assert_eq!(
+            (&anna["step_id"], &anna["move"]),
+            (&"sa".into(), &"scene".into())
+        );
+
+        let choice = stage_snapshot(8, None);
+        let second = choice
+            .elements
+            .iter()
+            .find(|e| e.id == "game.choice.1")
+            .unwrap();
+        assert_eq!(second.step_id.as_deref(), Some("pick"));
+        assert_eq!(second.field.as_deref(), Some("options[1].label"));
+        assert!(!choice
+            .elements
+            .iter()
+            .any(|e| e.id.starts_with("game.dialogue.")));
+        // A caption has no dialogue box to select.
+        let caption = stage_snapshot(7, None);
+        assert!(!caption
+            .elements
+            .iter()
+            .any(|e| e.id.starts_with("game.dialogue.")));
+    }
+
+    #[test]
+    fn stage_hits_agree_with_the_rectangles_and_skip_the_camera() {
+        let hit = |x, y| stage_snapshot(6, Some((x, y))).at.map(|e| e.id);
+        assert_eq!(
+            hit(640.0, 290.0).as_deref(),
+            Some("game.scene_insert.photo")
+        );
+        assert_eq!(
+            hit(330.0, 220.0).as_deref(),
+            Some("game.scene_insert.default")
+        );
+        assert_eq!(hit(800.0, 5.0).as_deref(), Some("game.background"));
+        // No background: the camera frame must not swallow the click.
+        let mut project = stage_project();
+        project.scenes.get_mut("s").unwrap().steps.remove(0);
+        let view = stage_view_at(&project, 0);
+        let snap = visual_query_with_env(
+            &Theme::default(),
+            &project,
+            None,
+            "game",
+            "normal",
+            (1280.0, 720.0),
+            VisualOp::ElementAt,
+            Some(1270.0),
+            Some(5.0),
+            None,
+            QueryEnv {
+                view: Some(&view),
+                ..Default::default()
+            },
+        );
+        assert_eq!(snap.at, None);
+    }
+
+    #[test]
+    fn camera_frame_is_the_part_of_the_background_on_screen() {
+        let snap = stage_snapshot(6, None);
+        let camera = snap
+            .elements
+            .iter()
+            .find(|e| e.id == "game.camera")
+            .unwrap();
+        let frame = &camera.values.as_ref().unwrap()["frame"];
+        let get = |key: &str| frame[key].as_f64().unwrap();
+        let background = snap
+            .elements
+            .iter()
+            .find(|e| e.id == "game.background")
+            .unwrap();
+        // Mapping the frame back through the background gives the stage.
+        let x = background.rect.x as f64 + get("x") * background.rect.w as f64;
+        let y = background.rect.y as f64 + get("y") * background.rect.h as f64;
+        assert!(x.abs() < 0.01 && y.abs() < 0.01, "{x} {y}");
+        assert!((get("w") * background.rect.w as f64 - 1280.0).abs() < 0.01);
+        assert!((get("h") * background.rect.h as f64 - 720.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn text_response_measures_the_drawn_line_or_stays_empty() {
+        let snap = stage_snapshot(6, None);
+        let theme = Theme::default();
+        let empty = text_response(&theme, &snap, None);
+        assert!(empty["rect"].is_null() && empty["font"].is_null());
+        let geometry = crate::layout::DialogueGeometry::new(&theme, &snap.layout, true);
+        let overlay = TextOverlay {
+            text: "Hi".into(),
+            first_baseline: geometry.first_text_baseline(true, 28.0, 30.0),
+            size: 30,
+            line_height: geometry.line_height,
+            ascent: 26.0,
+            descent: 7.0,
+            lines: vec![(0, 2, 31.5)],
+            faces: [
+                [Some("assets/f.ttf".into()), None, None, None],
+                [Some("assets/n.ttf".into()), None, None, None],
+                [Some("assets/u.ttf".into()), None, None, None],
+            ],
+            spans: vec![],
+        };
+        let text = text_response(&theme, &snap, Some(&overlay));
+        assert_eq!(text["font_file"], "assets/f.ttf");
+        assert_eq!(text["font_faces"]["name"]["regular"], "assets/n.ttf");
+        assert_eq!(text["lines"][0]["end"], 2);
+        let top = text["rect"]["y"].as_f64().unwrap() * 720.0;
+        let baseline = top + text["font"]["baseline"].as_f64().unwrap();
+        assert!((baseline - overlay.first_baseline as f64).abs() < 0.01);
     }
 
     #[test]

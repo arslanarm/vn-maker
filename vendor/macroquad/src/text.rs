@@ -85,6 +85,13 @@ impl Font {
         self.characters = characters;
     }
 
+    /// Font-wide `(ascent, descent)` in pixels, both positive (vn-maker patch).
+    pub fn line_metrics(&self, font_size: f32) -> Option<(f32, f32)> {
+        self.font
+            .horizontal_line_metrics(font_size)
+            .map(|metrics| (metrics.ascent, -metrics.descent))
+    }
+
     pub(crate) fn ascent(&self, font_size: f32) -> f32 {
         self.font.horizontal_line_metrics(font_size).unwrap().ascent
     }

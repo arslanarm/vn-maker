@@ -300,9 +300,10 @@ async fn run_loaded(
             &theme,
             &layout,
         ) {
-            Ok((next, screen)) => {
-                story = next;
-                ui.story_screen = screen;
+            Ok(moment) => {
+                story = moment.story;
+                ui.story_screen = moment.screen;
+                ui.still_choice_options = moment.choice_options;
             }
             Err(error) => {
                 eprintln!("could not build still frame: {error}");
@@ -310,6 +311,7 @@ async fn run_loaded(
             }
         }
         camera_snap(story.visual().camera);
+        inserts_reset(story.visual());
     } else if start_scene.is_some() {
         pump(
             &mut story,
@@ -457,6 +459,10 @@ async fn run_loaded(
     #[cfg(target_arch = "wasm32")]
     let visual_asset_dims_cache: RefCell<HashMap<String, Option<(f32, f32)>>> =
         RefCell::new(HashMap::new());
+    #[cfg(target_arch = "wasm32")]
+    let mut live_acks: Vec<(u64, f64)> = Vec::new();
+    #[cfg(target_arch = "wasm32")]
+    let mut still_cache = crate::stage::StillCache::default();
     let mut preview_drawer_opened = false;
     let mut last_text_scale = persistent.settings.text_scale;
     let mut last_scene = story.current_scene().to_string();
@@ -549,7 +555,16 @@ async fn run_loaded(
         }
         #[cfg(target_arch = "wasm32")]
         if crate::preview::visual_edit_enabled() {
-            apply_live_patch(&mut theme, &mut layout);
+            apply_live_patches(
+                &bundle,
+                &mut theme,
+                &mut layout,
+                &mut story,
+                &mut ui.story_screen,
+                &fonts,
+                persistent.settings.text_scale as f64,
+                &mut live_acks,
+            );
         }
         if crate::preview::still() {
             apply_swap_request(
@@ -1057,6 +1072,28 @@ async fn run_loaded(
             );
             let name_size = visual_layout.font_size(theme.dialogue.name.text.size);
             let measure_name = |text: &str| measure_name_text(name_font, name_size, text);
+            let patched = !live_acks.is_empty();
+            for (seq, started) in live_acks.drain(..) {
+                let ack = crate::stage::live_ack(
+                    seq,
+                    crate::visual_query::revision(),
+                    Ok((get_time() - started) * 1000.0),
+                );
+                crate::preview::emit_visual_result(&ack.to_string());
+            }
+            let view = (visual_screen == "game").then(|| stage_view(&story, &ui));
+            let asset_dims = |path: &str| {
+                if let Some(cached) = visual_asset_dims_cache.borrow().get(path) {
+                    return *cached;
+                }
+                let dims = ui.textures.logical_dims(&bundle, path);
+                visual_asset_dims_cache
+                    .borrow_mut()
+                    .insert(path.to_string(), dims);
+                dims
+            };
+            let sprite_bounds = |path: &str| ui.textures.opaque_bounds(&bundle, path);
+            let insert_dims = |id: &str| DRAWN_INSERTS.with(|c| c.borrow().get(id).copied());
             crate::visual_query::service_bridge(
                 &theme,
                 project,
@@ -1065,10 +1102,41 @@ async fn run_loaded(
                 &visual_state,
                 (sw, sh),
                 &mut visual_logo_cache,
-                &measure_name,
-                &visual_asset_dims_cache,
-                &ui.textures,
+                crate::visual_query::QueryEnv {
+                    view: view.as_ref(),
+                    measure_name: Some(&measure_name),
+                    asset_dims: Some(&asset_dims),
+                    sprite_bounds: Some(&sprite_bounds),
+                    insert_dims: Some(&insert_dims),
+                },
+                &|| {
+                    text_overlay(
+                        &ui.story_screen,
+                        &fonts,
+                        &bundle,
+                        &theme,
+                        &layout,
+                        persistent.settings.text_scale as f64,
+                    )
+                },
             );
+            if crate::preview::visual_edit_enabled() {
+                service_font_requests(&bundle);
+                // One still per frame, and none while a drag is being drawn.
+                if !patched && crate::preview::still() {
+                    service_moment_still(
+                        project,
+                        &bundle,
+                        &mut ui.textures,
+                        &fonts,
+                        &theme,
+                        &persistent,
+                        &draw_quick_enabled,
+                        &mut still_cache,
+                        (sw, sh),
+                    );
+                }
+            }
         }
         next_frame().await;
         if !loader_ready_sent {
@@ -1463,6 +1531,8 @@ fn load_font_roles(bundle: &Bundle) -> Result<FontRoles, String> {
 
 struct Ui {
     story_screen: StoryScreen,
+    /// Shown options of a still choice (a still has no pending choice).
+    still_choice_options: Vec<usize>,
     menu: Option<Menu>,
     textures: Textures,
     /// Last hovered (section, index) for hover sounds.
@@ -1510,6 +1580,7 @@ impl Ui {
     fn new(width: f32) -> Self {
         Ui {
             story_screen: StoryScreen::Blank,
+            still_choice_options: Vec::new(),
             menu: None,
             textures: Textures::new(),
             last_hover: None,
@@ -4599,6 +4670,14 @@ fn make_still_screen(
     StoryScreen::Blank
 }
 
+/// A frozen story moment: the story, its screen and which options of the choice
+/// step are shown.
+struct StillMoment<'a> {
+    story: Story<'a>,
+    screen: StoryScreen,
+    choice_options: Vec<usize>,
+}
+
 fn still_story_at<'a>(
     project: &'a vn_core::Project,
     scene: &str,
@@ -4606,7 +4685,7 @@ fn still_story_at<'a>(
     fonts: &FontRoles,
     theme: &Theme,
     layout: &UiLayout,
-) -> Result<(Story<'a>, StoryScreen), String> {
+) -> Result<StillMoment<'a>, String> {
     let scene_ref = project
         .scene(scene)
         .ok_or_else(|| format!("unknown scene `{scene}`"))?;
@@ -4636,7 +4715,11 @@ fn still_story_at<'a>(
         .map_err(|error| error.to_string())?
         .with_transition_defaults(&theme.transitions);
     let screen = make_still_screen(at.line, at.choice, fonts, theme, layout);
-    Ok((story, screen))
+    Ok(StillMoment {
+        story,
+        screen,
+        choice_options: at.choice_options,
+    })
 }
 
 /// Build the frozen story + screen for an in-game preview state from the pure
@@ -4730,50 +4813,451 @@ fn apply_swap_request(
     true
 }
 
-/// Apply one preview-only live patch to the running theme/layout (spike).
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-fn apply_live_patch(theme: &mut Theme, layout: &mut UiLayout) {
-    let Some(text) = crate::preview::take_live_patch() else {
-        return;
-    };
-    let emit_error = |seq: u64, error: &str| {
-        let ack = serde_json::json!({
-            "type": "vn-preview-live-result",
-            "seq": seq,
-            "revision": crate::visual_query::revision(),
-            "error": error,
+/// Apply every queued live patch before the frame is drawn. Applied patches go
+/// to `acks` with their start time and are answered once the frame is drawn; a
+/// refused patch is answered at once and changes nothing.
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn apply_live_patches(
+    bundle: &Bundle,
+    theme: &mut Theme,
+    layout: &mut UiLayout,
+    story: &mut Story<'static>,
+    screen: &mut StoryScreen,
+    fonts: &FontRoles,
+    text_scale: f64,
+    acks: &mut Vec<(u64, f64)>,
+) {
+    use crate::preview::{take_stage_request, StageQueue};
+    let mut assets = None;
+    while let Some(text) = take_stage_request(StageQueue::LivePatch) {
+        let started = get_time();
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let Some(seq) = request.get("seq").and_then(serde_json::Value::as_u64) else {
+            continue;
+        };
+        let assets = assets.get_or_insert_with(|| {
+            vn_core::AssetIndex::from_paths(bundle.paths().map(str::to_string))
         });
-        crate::preview::emit_visual_result(&ack.to_string());
-    };
-    let request: serde_json::Value = match serde_json::from_str(&text) {
-        Ok(value) => value,
-        Err(error) => {
-            emit_error(0, &format!("invalid live patch JSON: {error}"));
-            return;
+        let patch = request.get("patch").unwrap_or(&serde_json::Value::Null);
+        match crate::stage::apply_patch(theme, story.visual(), assets, patch) {
+            Ok(outcome) => {
+                if let Some(next) = outcome.theme {
+                    *theme = next;
+                    *layout = UiLayout::new(theme, screen_width(), screen_height());
+                    clear_caption_cache();
+                    // A resized box wraps its text again.
+                    relayout_dialogue_line(screen, fonts, theme, layout, text_scale);
+                    if let (true, StoryScreen::Line(dialogue)) =
+                        (crate::preview::still(), &mut *screen)
+                    {
+                        dialogue.reveal_all();
+                    }
+                }
+                if let Some(next) = outcome.visual {
+                    *story.visual_mut() = next;
+                    if outcome.camera_changed {
+                        camera_snap(story.visual().camera);
+                    }
+                    if outcome.inserts_changed {
+                        inserts_reset(story.visual());
+                    }
+                }
+                crate::visual_query::bump_revision();
+                acks.push((seq, started));
+            }
+            Err(error) => {
+                let revision = crate::visual_query::revision();
+                let ack = crate::stage::live_ack(seq, revision, Err(&error));
+                crate::preview::emit_visual_result(&ack.to_string());
+            }
         }
+    }
+}
+
+/// What the player shows right now, for the editor's story elements.
+#[cfg(target_arch = "wasm32")]
+fn stage_view(story: &Story, ui: &Ui) -> crate::stage::StageView {
+    use crate::stage::{StageFrame, StageView};
+    let frame = match &ui.story_screen {
+        StoryScreen::Blank => StageFrame::Blank,
+        StoryScreen::Line(dialogue) => StageFrame::Line {
+            speaker_name: dialogue.speaker.clone(),
+            caption: dialogue.caption,
+            lines: dialogue.pages.get(dialogue.page).map_or(0, Vec::len),
+        },
+        StoryScreen::Choice { options, .. } => {
+            let shown = story
+                .state()
+                .pending
+                .as_ref()
+                .map(|pending| &pending.options)
+                .unwrap_or(&ui.still_choice_options);
+            StageFrame::Choice(if shown.len() == options.len() {
+                shown.clone()
+            } else {
+                (0..options.len()).collect()
+            })
+        }
+        StoryScreen::End { .. } => StageFrame::End,
     };
-    let seq = request
-        .get("seq")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(0);
-    let Some(patch) = request.get("patch") else {
-        emit_error(seq, "live patch is missing `patch`");
+    StageView::from_state(story.state(), frame)
+}
+
+/// Name of the built-in font in `font_file` (it is not a project file).
+#[cfg(target_arch = "wasm32")]
+const BUILTIN_FONT: &str = "builtin";
+
+/// Metrics of the dialogue box line on screen; `None` for anything else.
+#[cfg(target_arch = "wasm32")]
+fn text_overlay(
+    screen: &StoryScreen,
+    fonts: &FontRoles,
+    bundle: &Bundle,
+    theme: &Theme,
+    layout: &UiLayout,
+    text_scale: f64,
+) -> Option<crate::visual_query::TextOverlay> {
+    use vn_core::theme::FontRole;
+    let StoryScreen::Line(dialogue) = screen else {
+        return None;
+    };
+    if dialogue.caption || theme.dialogue.mode == DialogueMode::Adv {
+        return None;
+    }
+    let speaker = dialogue.has_speaker();
+    let geometry = DialogueGeometry::with_text_scale(theme, layout, speaker, text_scale);
+    let name_size = layout.font_size(theme.dialogue.name.text.size) as f32;
+    let size = dialogue.text_size;
+    let (ascent, descent) = fonts.dialogue.line_metrics(size as f32)?;
+    let mut end = dialogue.starts.get(dialogue.page).copied().unwrap_or(0);
+    let lines = dialogue
+        .pages
+        .get(dialogue.page)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|line| {
+            let start = line.glyphs.first().map_or(end, |glyph| glyph.char_index);
+            end = line
+                .glyphs
+                .last()
+                .map_or(start, |glyph| glyph.char_index + 1);
+            (start, end, line.width)
+        })
+        .collect();
+    // Same fallbacks as `load_font_roles`: the file, the bundled subset, the
+    // built-in font. A missing bold/italic face is drawn faux (`None`).
+    let exists = |path: &str| bundle.entry_hash(path).is_some();
+    let specs = bundle.theme().map(|theme| &theme.fonts);
+    let dialogue_spec = specs.and_then(|fonts| fonts.dialogue.as_ref());
+    let faces = [
+        dialogue_spec,
+        specs.and_then(|f| f.name.as_ref()).or(dialogue_spec),
+        specs.and_then(|f| f.ui.as_ref()).or(dialogue_spec),
+    ]
+    .map(|spec| {
+        let face = |face: Option<&vn_core::theme::FontFace>| {
+            face.map(|face| face.path.clone())
+                .filter(|path| exists(path))
+        };
+        let regular = spec
+            .map(|spec| spec.path.as_str())
+            .filter(|path| exists(path))
+            .or(Some(FONT_PATH).filter(|path| exists(path)))
+            .unwrap_or(BUILTIN_FONT);
+        [
+            Some(regular.to_string()),
+            face(spec.and_then(|spec| spec.bold.as_ref())),
+            face(spec.and_then(|spec| spec.italic.as_ref())),
+            face(spec.and_then(|spec| spec.bold_italic.as_ref())),
+        ]
+    });
+    let spans = crate::stage::text_spans(&dialogue.raw, |font, bold, italic| {
+        let role = match font {
+            Some("name") => FontRole::Name,
+            Some("ui") => FontRole::Ui,
+            _ => FontRole::Dialogue,
+        };
+        let (_, faux_bold, faux_italic) = fonts.resolve_rich(role, bold, italic);
+        (faux_bold, faux_italic)
+    });
+    Some(crate::visual_query::TextOverlay {
+        text: dialogue.raw.clone(),
+        first_baseline: geometry.first_text_baseline(speaker, name_size, size as f32),
+        size,
+        line_height: geometry.line_height,
+        ascent,
+        descent,
+        lines,
+        faces,
+        spans,
+    })
+}
+
+/// Answer font requests with the file's bytes, so the editor can draw its text
+/// field in the player's own font (`new FontFace(name, bytes)`).
+#[cfg(target_arch = "wasm32")]
+fn service_font_requests(bundle: &Bundle) {
+    use crate::preview::{take_stage_request, StageQueue};
+    use crate::stage::{plan_font, FontPlan};
+    while let Some(text) = take_stage_request(StageQueue::Font) {
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let file = request["file"].as_str().unwrap_or_default();
+        let mut answer = serde_json::json!({
+            "type": "vn-preview-font-result",
+            "seq": request["seq"],
+            "file": file,
+        });
+        let is_font = file == FONT_PATH
+            || bundle
+                .theme()
+                .is_some_and(|theme| crate::stage::theme_font_files(theme).any(|f| f == file));
+        let (hash, bytes) = if file == BUILTIN_FONT {
+            (Some(BUILTIN_FONT), Some(FONT_BYTES.to_vec()))
+        } else if is_font {
+            (bundle.entry_hash(file), bundle.asset(file).ok().flatten())
+        } else {
+            (None, None)
+        };
+        let bytes = bytes.unwrap_or_default();
+        let hash = hash.filter(|_| !bytes.is_empty());
+        answer["hash"] = serde_json::json!(hash);
+        match plan_font(file, hash, request["have"].as_str(), bytes.len()) {
+            FontPlan::Send => {
+                crate::preview::emit_stage_bytes(&answer.to_string(), &bytes);
+                continue;
+            }
+            FontPlan::Unchanged => answer["unchanged"] = serde_json::json!(true),
+            FontPlan::Refuse(error) => answer["error"] = serde_json::json!(error),
+        }
+        crate::preview::emit_visual_result(&answer.to_string());
+    }
+}
+
+/// Render at most one requested moment off screen and answer with a JPEG under
+/// the save-thumbnail byte caps. The visible stage is not touched.
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn service_moment_still(
+    project: &vn_core::Project,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    fonts: &FontRoles,
+    theme: &Theme,
+    persistent: &Persistent,
+    quick_enabled: &[bool],
+    cache: &mut crate::stage::StillCache,
+    (sw, sh): (f32, f32),
+) {
+    use crate::preview::{emit_stage_bytes, emit_visual_result, take_stage_request, StageQueue};
+    use crate::stage::{plan_still, StillPlan};
+    let Some(text) = take_stage_request(StageQueue::MomentStill) else {
         return;
     };
-    match crate::visual_query::merge_theme_patch(theme, patch) {
-        Ok(next) => {
-            *theme = next;
-            *layout = UiLayout::new(theme, screen_width(), screen_height());
-            crate::visual_query::bump_revision();
-            let ack = serde_json::json!({
-                "type": "vn-preview-live-result",
-                "seq": seq,
-                "revision": crate::visual_query::revision(),
-            });
-            crate::preview::emit_visual_result(&ack.to_string());
+    let Ok(request) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return;
+    };
+    let large = request["large"].as_bool().unwrap_or(false);
+    let mut answer = serde_json::json!({
+        "type": "vn-preview-moment-still-result",
+        "seq": request["seq"],
+    });
+    let layout = UiLayout::new(theme, sw, sh);
+    let scene = request["scene"].as_str().unwrap_or_default();
+    let result = still_story_at(
+        project,
+        scene,
+        request["step"].as_str(),
+        fonts,
+        theme,
+        &layout,
+    )
+    .and_then(|moment| {
+        let key = moment_key(&moment, bundle, theme, quick_enabled, large, (sw, sh));
+        let bytes = match plan_still(cache, &key, request["have"].as_str()) {
+            StillPlan::Unchanged => None,
+            StillPlan::Cached(bytes) => Some(bytes),
+            StillPlan::Render => {
+                let bytes = render_moment(
+                    &moment,
+                    bundle,
+                    textures,
+                    fonts,
+                    theme,
+                    &layout,
+                    persistent,
+                    quick_enabled,
+                    large,
+                    (sw, sh),
+                )
+                .ok_or_else(|| "the still could not be rendered".to_string())?;
+                cache.insert(key.clone(), bytes.clone());
+                Some(bytes)
+            }
+        };
+        Ok((key, bytes))
+    });
+    match result {
+        Ok((key, bytes)) => {
+            answer["key"] = serde_json::json!(key);
+            match bytes {
+                Some(bytes) => emit_stage_bytes(&answer.to_string(), &bytes),
+                None => {
+                    answer["unchanged"] = serde_json::json!(true);
+                    emit_visual_result(&answer.to_string());
+                }
+            }
         }
-        Err(error) => emit_error(seq, &error),
+        Err(error) => {
+            answer["error"] = serde_json::json!(error);
+            emit_visual_result(&answer.to_string());
+        }
     }
+}
+
+/// Content key of a moment: everything its picture depends on.
+#[cfg(target_arch = "wasm32")]
+fn moment_key(
+    moment: &StillMoment,
+    bundle: &Bundle,
+    theme: &Theme,
+    quick_enabled: &[bool],
+    large: bool,
+    (sw, sh): (f32, f32),
+) -> String {
+    let visual = serde_json::to_string(moment.story.visual()).unwrap_or_default();
+    let theme = serde_json::to_string(theme).unwrap_or_default();
+    let screen = match &moment.screen {
+        StoryScreen::Blank => "blank".to_string(),
+        StoryScreen::Line(line) => format!(
+            "line {:?} {:?} {:?} {:?}",
+            line.speaker, line.name_color, line.raw, line.caption_style
+        ),
+        StoryScreen::Choice { options, .. } => {
+            let texts: Vec<&str> = options.iter().map(|option| option.text.as_str()).collect();
+            format!("choice {texts:?}")
+        }
+        StoryScreen::End { stuck } => format!("end {stuck:?}"),
+    };
+    // An animation's picture is its atlas, so the manifest counts as a document
+    // whenever the moment shows an animated asset.
+    let animations = if visual.contains(".anim.json") {
+        format!("{:?}", bundle.entry_hash("animations.json"))
+    } else {
+        String::new()
+    };
+    let assets = crate::stage::referenced_assets(
+        &[&visual, &theme],
+        bundle
+            .paths()
+            .filter_map(|path| Some((path, bundle.entry_hash(path)?))),
+    );
+    let frame = format!("{large} {quick_enabled:?} {sw}x{sh}");
+    crate::stage::content_key([
+        visual.as_str(),
+        &theme,
+        &screen,
+        &animations,
+        &assets,
+        &frame,
+    ])
+}
+
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::too_many_arguments)]
+fn render_moment(
+    moment: &StillMoment,
+    bundle: &Bundle,
+    textures: &mut Textures,
+    fonts: &FontRoles,
+    theme: &Theme,
+    layout: &UiLayout,
+    persistent: &Persistent,
+    quick_enabled: &[bool],
+    large: bool,
+    (sw, sh): (f32, f32),
+) -> Option<Vec<u8>> {
+    // Submit the visible frame first: loading an atlas below may evict a
+    // texture it has queued.
+    let flush = || unsafe { get_internal_gl().flush() };
+    flush();
+    let visual = moment.story.visual();
+    let sprites = visual.sprites_in_draw_order();
+    for path in visual
+        .background
+        .iter()
+        .chain(
+            sprites
+                .iter()
+                .filter_map(|(_, sprite)| sprite.asset.as_ref()),
+        )
+        .chain(visual.inserts.values().filter_map(|i| i.asset.as_ref()))
+    {
+        textures.preload_animation(bundle, path);
+    }
+    // Twice the thumbnail width, so downscaling smooths the edges.
+    let width: u32 = if large { 640 } else { 320 };
+    let height = ((width as f32 * sh / sw.max(1.0)).round() as u32).max(2);
+    let target = crate::blur::acquire_rt(width, height)?;
+    let hidden = crate::visual_query::text_hidden();
+    crate::visual_query::reset_text_hidden();
+    let snapshot = WorldSnapshot {
+        visual: visual.clone(),
+        effects: visual.effects.clone(),
+        camera: visual.camera,
+        shake: (0.0, 0.0),
+    };
+    render_world_snapshot(
+        &snapshot, &target, fonts, bundle, textures, theme, layout, persistent, false, sw, sh,
+    );
+    // A blur effect leaves the default camera active.
+    world_camera(&target, sw, sh);
+    draw_story_ui(
+        &moment.screen,
+        false,
+        None,
+        fonts,
+        theme,
+        layout,
+        bundle,
+        textures,
+        sw,
+        sh,
+        true,
+        persistent.settings.text_scale as f64,
+    );
+    if layout.area.x > 0.0 || layout.area.y > 0.0 {
+        draw_letterbox(theme, layout, sw, sh);
+    }
+    draw_ingame_quick_bar(
+        &moment.screen,
+        false,
+        &DrawerState::default(),
+        quick_enabled,
+        &persistent.settings,
+        false,
+        fonts,
+        theme,
+        layout,
+        bundle,
+        textures,
+        sw,
+        sh,
+    );
+    flush();
+    set_default_camera();
+    crate::visual_query::set_text_hidden(hidden);
+    let image = target.texture.get_texture_data();
+    crate::blur::release_rt(width, height, target);
+    // The GPU returns the bottom row first.
+    let pixels = flip_vertical(&image.bytes, image.width as usize, image.height as usize);
+    let rgba = image::RgbaImage::from_raw(image.width as u32, image.height as u32, pixels)?;
+    crate::thumbnail::encode_frame_for_size(&rgba, large)
 }
 
 /// Consume a queued still-frame request in preview (no page reload).
@@ -4799,9 +5283,10 @@ fn apply_still_request<'a>(
         theme,
         layout,
     ) {
-        Ok((next, screen)) => {
-            *story = next;
-            ui.story_screen = screen;
+        Ok(moment) => {
+            *story = moment.story;
+            ui.story_screen = moment.screen;
+            ui.still_choice_options = moment.choice_options;
             ui.menu = None;
             ui.auto_wait = 0.0;
             camera_snap(story.visual().camera);
@@ -6142,6 +6627,8 @@ struct InsertAnim {
 }
 
 thread_local! {
+    /// Picture size each insert was last drawn with (editor stage only).
+    static DRAWN_INSERTS: RefCell<HashMap<String, (f32, f32)>> = RefCell::new(HashMap::new());
     static INSERTS: RefCell<Vec<InsertAnim>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -6365,7 +6852,6 @@ fn draw_inserts(
                 .or_else(|| theme.inserts.styles.get("default"))
                 .cloned()
                 .unwrap_or_default();
-            let base_w = state.width as f32 * sw;
             let (talk_w, talk_h) = anim
                 .as_ref()
                 .map(|(_, def, _)| {
@@ -6373,36 +6859,15 @@ fn draw_inserts(
                     (w as f32, h as f32)
                 })
                 .unwrap_or((0.0, 0.0));
-            let (aspect, base_h) = match (&texture, state.height) {
-                (_, Some(h)) => (None, h as f32 * sh),
-                (Some(tex), None) if talk.is_some() && talk_w > 0.0 => {
-                    (Some(talk_h / talk_w), base_w)
-                }
-                (Some(tex), None) if tex.width() > 0.0 => {
-                    (Some(tex.height() / tex.width()), base_w)
-                }
-                _ => (None, base_w),
+            let image = match &texture {
+                _ if talk.is_some() && talk_w > 0.0 => (talk_w, talk_h),
+                Some(tex) => (tex.width(), tex.height()),
+                None => (0.0, 0.0),
             };
-            let w = base_w;
-            let mut h = if aspect.is_some() && state.height.is_none() {
-                base_w
-            } else {
-                base_h
-            };
-            // Content keeps its aspect inside padding; the frame wraps it.
-            if let (Some(a), None) = (aspect, state.height) {
-                h = (base_w) * a;
+            if crate::preview::visual_edit_enabled() {
+                DRAWN_INSERTS.with(|c| c.borrow_mut().insert(state.insert.clone(), image));
             }
-            let outer_w = w * scale as f32;
-            let outer_h = h * scale as f32;
-            let cx = state.position.x as f32 * sw + ef.x * sw;
-            let cy = state.position.y as f32 * sh + ef.y * sh;
-            let outer = Area {
-                x: cx - outer_w / 2.0,
-                y: cy - outer_h / 2.0,
-                w: outer_w,
-                h: outer_h,
-            };
+            let outer = crate::inserts::insert_rect(state, image, (ef.x, ef.y, ef.scale), sw, sh);
             if let Some(shadow) = &style.shadow {
                 // Cheap soft shadow without an extra RT: a few expanding
                 // translucent rectangles approximating the blur radius.
@@ -7557,13 +8022,18 @@ fn draw_world_content(
         if let Some((texture, def, frame)) = &bg_anim {
             let (lw, lh) = def.logical_dimensions();
             let scale = (sw / lw as f32).max(sh / lh as f32);
-            let aw = lw as f32 * scale;
-            let ah = lh as f32 * scale;
-            let zoom = camera.zoom as f32;
-            let x = sw * 0.5 - camera.x as f32 * aw * zoom + shake_x as f32 * sw;
-            let y = sh * 0.5 - camera.y as f32 * ah * zoom + shake_y as f32 * sh;
+            let (aw, ah) = (lw as f32 * scale, lh as f32 * scale);
+            let rect = crate::layout::background_rect(sw, sh, aw, ah, camera);
             let f = &def.frames[*frame];
-            draw_animation_frame(texture, f, x, y, aw * zoom, ah * zoom, WHITE);
+            draw_animation_frame(
+                texture,
+                f,
+                rect.x + shake_x as f32 * sw,
+                rect.y + shake_y as f32 * sh,
+                rect.w,
+                rect.h,
+                WHITE,
+            );
         } else if let Some(texture) = &background {
             draw_cover_camera(texture, sw, sh, world_w, world_h, camera, shake_x, shake_y);
         }
@@ -8141,18 +8611,14 @@ fn draw_cover_camera(
     shake_x: f64,
     shake_y: f64,
 ) {
-    let zoom = camera.zoom as f32;
-    let focus_x = camera.x as f32 * world_w;
-    let focus_y = camera.y as f32 * world_h;
-    let x = sw * 0.5 - focus_x * zoom + shake_x as f32 * sw;
-    let y = sh * 0.5 - focus_y * zoom + shake_y as f32 * sh;
+    let rect = crate::layout::background_rect(sw, sh, world_w, world_h, camera);
     draw_texture_ex(
         texture,
-        x,
-        y,
+        rect.x + shake_x as f32 * sw,
+        rect.y + shake_y as f32 * sh,
         WHITE,
         DrawTextureParams {
-            dest_size: Some(vec2(world_w * zoom, world_h * zoom)),
+            dest_size: Some(vec2(rect.w, rect.h)),
             ..Default::default()
         },
     );
@@ -8991,12 +9457,8 @@ fn draw_dialogue(
     let name_font = style_font(fonts, name_style.text.font, vn_core::theme::FontRole::Name);
     let text_size = scaled_layout.font_size(dialog.text.size);
     let name_size = layout.font_size(name_style.text.size);
-    let mut text_y = geometry.inner_y
-        + if dialogue.has_speaker() {
-            name_size as f32 + geometry.line_height
-        } else {
-            text_size as f32
-        };
+    let mut text_y =
+        geometry.first_text_baseline(dialogue.has_speaker(), name_size as f32, text_size as f32);
 
     if let Some(speaker) = &dialogue.speaker {
         let color = dialogue
@@ -13519,6 +13981,22 @@ impl Textures {
         self.opaque_bounds_when(bundle, path, crate::preview::visual_edit_enabled())
     }
 
+    /// Size an image is laid out with: the frame size of an animation, else the
+    /// picture's own size.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    fn logical_dims(&self, bundle: &Bundle, path: &str) -> Option<(f32, f32)> {
+        if let Some(def) = self
+            .anim_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.animations.get(path))
+        {
+            let (w, h) = def.logical_dimensions();
+            return Some((w as f32, h as f32));
+        }
+        let bytes = bundle.asset(path).ok().flatten()?;
+        crate::visual_query::image_dimensions(&bytes)
+    }
+
     #[cfg(test)]
     fn opaque_cache_len(&self) -> usize {
         self.opaque_cache.borrow().len()
@@ -14270,6 +14748,7 @@ mod tests {
     fn test_ui() -> Ui {
         Ui {
             story_screen: StoryScreen::Blank,
+            still_choice_options: Vec::new(),
             menu: None,
             textures: Textures::new(),
             last_hover: None,

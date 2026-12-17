@@ -45,9 +45,17 @@ export interface VisualElementHit {
   interactive?: boolean;
   disabled?: boolean;
   source?: "theme" | "screens" | "scene";
-  move?: "theme" | "screens" | "none";
-  resize?: "theme" | "screens" | "none";
+  move?: "theme" | "screens" | "scene" | "none";
+  resize?: "theme" | "screens" | "scene" | "none";
   child_of?: string | null;
+  /** Scene on screen. */
+  scene_id?: string;
+  /** Step of that scene which set the element; absent when none did. */
+  step_id?: string;
+  /** Field of the step, or of the scene when `step_id` is absent. */
+  field?: string;
+  /** Current values of what a drag changes (x/y/scale, zoom, …). */
+  values?: Record<string, unknown>;
 }
 
 export interface VisualResultPayload {

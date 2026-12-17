@@ -166,6 +166,7 @@ mod tests {
         }
         let mut ui = Ui {
             story_screen: StoryScreen::Blank,
+            still_choice_options: Vec::new(),
             menu: Some(Menu::Pause { selected: 2 }),
             textures: Textures::new(),
             last_hover: None,
@@ -231,6 +232,7 @@ mod tests {
         let mut story = Story::new(&project).unwrap();
         let mut ui = Ui {
             story_screen: StoryScreen::Blank,
+            still_choice_options: Vec::new(),
             menu: None,
             textures: Textures::new(),
             last_hover: None,
