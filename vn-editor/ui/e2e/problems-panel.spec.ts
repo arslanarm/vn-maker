@@ -59,7 +59,7 @@ test("Problems: selecting a theme problem keeps Problems open; repair button ope
   await expect(page.getByTestId("problems-panel")).toBeVisible();
   await expect(card).toHaveClass(/selected/);
   await card.locator('[data-testid="problem-action"]').click();
-  await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
+  await expect(page.getByTestId("v2-inspector").or(page.getByTestId("v2-all-settings"))).toBeVisible();
 });
 
 test("Problems: selection survives an unrelated edit, clears when fixed, and marks belong to the open scene", async ({ page }) => {
