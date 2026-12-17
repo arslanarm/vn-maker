@@ -69,7 +69,6 @@ void main() {
     gl_FragColor = vec4(color.rgb * a, a);
 }"#;
 
-#[cfg(target_os = "macos")]
 macro_rules! metal_program {
     ($fragment:literal) => {
         concat!(
@@ -111,7 +110,7 @@ vertex RasterizerData vertexShader(Vertex v [[stage_in]], constant Uniforms& uni
     };
 }
 
-#[cfg(target_os = "macos")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const METAL_PREMULT: &str = metal_program!(
     r#"
 fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
@@ -122,7 +121,7 @@ fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> 
 "#
 );
 
-#[cfg(target_os = "macos")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const METAL_MASK: &str = metal_program!(
     r#"
 fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
@@ -133,7 +132,7 @@ fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> 
 "#
 );
 
-#[cfg(target_os = "macos")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const METAL_OUTLINE: &str = metal_program!(
     r#"
 fragment float4 fragmentShader(RasterizerData in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler texSmplr [[sampler(0)]])
@@ -153,6 +152,21 @@ enum Kind {
     Premult,
     Mask,
     Outline,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Surface {
+    Premult,
+    Mask,
+    Outline,
+}
+
+fn kind_for(surface: Surface) -> Kind {
+    match surface {
+        Surface::Premult => Kind::Premult,
+        Surface::Mask => Kind::Mask,
+        Surface::Outline => Kind::Outline,
+    }
 }
 
 struct Materials {
@@ -244,7 +258,7 @@ fn end() {
 /// Start a run of glyph-mask quads (faux italic RTs): colour is applied as an
 /// alpha mask, so partially transparent vertex colours stay premultiplied.
 pub(crate) fn begin_mask() {
-    begin(Kind::Mask);
+    begin(kind_for(Surface::Mask));
 }
 
 pub(crate) fn end_mask() {
@@ -253,7 +267,7 @@ pub(crate) fn end_mask() {
 
 /// Draw caption outline copies: alpha-mask glyphs with faint coverage culled.
 pub(crate) fn begin_outline() {
-    begin(Kind::Outline);
+    begin(kind_for(Surface::Outline));
 }
 
 pub(crate) fn end_outline() {
@@ -266,7 +280,7 @@ pub(crate) fn draw_mesh_premultiplied(mesh: &Mesh) {
         draw_mesh(mesh);
         return;
     }
-    begin(Kind::Premult);
+    begin(kind_for(Surface::Premult));
     draw_mesh(mesh);
     end();
 }
@@ -277,7 +291,29 @@ pub(crate) fn draw_mesh_mask(mesh: &Mesh) {
         draw_mesh(mesh);
         return;
     }
-    begin(Kind::Mask);
+    begin(kind_for(Surface::Mask));
     draw_mesh(mesh);
     end();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metal_programs_define_vertex_and_fragment_entry_points() {
+        for program in [METAL_PREMULT, METAL_MASK, METAL_OUTLINE] {
+            assert!(program.contains("vertexShader"));
+            assert!(program.contains("fragmentShader"));
+        }
+        assert!(METAL_OUTLINE.contains("discard_fragment"));
+        assert!(METAL_OUTLINE.contains("coverage < 0.10"));
+    }
+
+    #[test]
+    fn material_choice_matches_surface_role() {
+        assert_eq!(kind_for(Surface::Mask), Kind::Mask);
+        assert_eq!(kind_for(Surface::Outline), Kind::Outline);
+        assert_eq!(kind_for(Surface::Premult), Kind::Premult);
+    }
 }
