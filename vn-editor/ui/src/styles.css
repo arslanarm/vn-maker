@@ -1354,3 +1354,13 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 @media (max-width: 1360px) {
   .v2-shell:has(.v2-stage [data-testid="preview-error"], .v2-stage [data-testid="screen-preview-error"]) .v2-banners { top: 100px; }
 }
+.library-detail-panel .character-head-fields { grid-template-columns: minmax(0, 1fr) 86px; align-items: start; }
+.library-detail-panel .character-head-fields > label { display: grid; gap: 3px; min-width: 0; font-size: 10.5px; line-height: 1.15; }
+.library-detail-panel .character-head-fields .name-colour-field { width: 86px; max-width: 86px; min-width: 0; display: grid; gap: 3px; }
+.library-detail-panel .character-head-fields .name-colour-field label { display: grid; gap: 2px; min-width: 0; font-size: 10.5px; line-height: 1.15; }
+.library-detail-panel .character-head-fields .name-colour-field input[type="color"] { width: 100%; min-width: 0; max-width: 100%; height: 24px; padding: 0; }
+.library-detail-panel .character-head-fields .name-colour-field button { height: 22px; min-height: 0; padding: 0 3px; font-size: 10px; white-space: normal; line-height: 1.05; }
+.library-detail-panel .character-head-fields > label input { width: 100%; min-width: 0; box-sizing: border-box; }
+.library-detail-panel .expression-card { grid-template-columns: 68px minmax(0, 1fr); }
+.library-detail-panel .expression-card-art .asset-thumb { width: 68px; height: 64px; }
+.library-detail-panel .expression-card-art button { font-size: 10px; padding: 1px 2px; white-space: nowrap; }

@@ -191,7 +191,6 @@ function SceneEdgeView({
 }
 
 function momentSummary(step: import("../gen/Step").Step, project: import("../gen/Project").Project): string {
-  const kind = t(stepKindKey(step.type));
   switch (step.type) {
     case "background":
     case "music":
@@ -201,35 +200,31 @@ function momentSummary(step: import("../gen/Step").Step, project: import("../gen
     case "scene_effect":
     case "insert_hide":
     case "hotspots":
-      return kind;
+      return "";
     case "insert_show":
-      return step.character
-        ? `${kind}: ${project.characters[step.character]?.display_name ?? kind}`
-        : kind;
+      return step.character ? project.characters[step.character]?.display_name ?? "" : "";
     case "show":
     case "hide":
-      return `${kind}: ${project.characters[step.character]?.display_name ?? kind}`;
+      return project.characters[step.character]?.display_name ?? "";
     case "line": {
       const speaker = step.speaker
         ? project.characters[step.speaker]?.display_name ?? step.speaker
         : "";
       const text = step.text.replace(/\{[^{}]*\}/g, "").trim();
-      return `${kind}${speaker ? ` — ${speaker}` : ""}${text ? `: ${text}` : ""}`;
+      return `${speaker ? `${speaker}: ` : ""}${text}`;
     }
-    case "jump": {
-      const target = project.scenes[step.to]?.title ?? t("map.missingScene");
-      return `${kind}: ${target}`;
-    }
+    case "jump":
+      return project.scenes[step.to]?.title ?? t("map.missingScene");
     case "choice":
-      return `${kind}: ${tp("scene.optionCount", step.options.length)}`;
+      return tp("scene.optionCount", step.options.length);
     case "set": {
       const value = typeof step.value === "boolean"
         ? t(step.value ? "project.yes" : "project.no")
         : String(step.value);
-      return `${kind}: ${variableLabel(project, step.variable)} = ${value}`;
+      return `${variableLabel(project, step.variable)} = ${value}`;
     }
     default:
-      return kind;
+      return "";
   }
 }
 
@@ -262,7 +257,7 @@ function MapSceneCard({
               <li key={step.id || index}>
                 <span className="map-moment-index">{index + 1}</span>
                 <span className="map-moment-kind">{t(stepKindKey(step.type))}</span>
-                <em>{momentSummary(step, project)}</em>
+                {momentSummary(step, project) && <em>{momentSummary(step, project)}</em>}
               </li>
             ))}
           </ol>
