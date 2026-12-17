@@ -18,7 +18,7 @@ import { EXPLICIT_OPTIONAL_PATHS, OPTIONAL_COLOR_PATHS, OPTIONAL_IMAGE_PATHS, bu
 import { ScreensContentScreen } from "./ScreensContentScreen";
 import { StyleGallery } from "../styles/StyleGallery";
 import { AllSettingsPanel, InspectorPanel } from "../v2/SettingsPanels";
-import { defaultOwnerForScreen, inspectorFocusKey } from "../theme/inspector";
+import { defaultOwnerForScreen, focusPathIsCurrent, inspectorFocusKey } from "../theme/inspector";
 import { AddElementPalette } from "../visual/AddElementPalette";
 import { PREVIEW_SCREENS, screenForGroup, type PreviewGameState, type PreviewScreenId } from "./preview-intent";
 import { defaultAt, getPath, themeForEditing } from "../theme/defaults";
@@ -110,8 +110,9 @@ export function ThemeScreen() {
   const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles" | "fields">("design");
   const [showAllSettings, setShowAllSettings] = useState(false);
   const [allFocusPath, setAllFocusPath] = useState<string | null>(null);
-  const [highlightPath, setHighlightPath] = useState<{ path: string } | null>(null);
+  const [highlightPath, setHighlightPath] = useState<{ path: string; owner: string } | null>(null);
   const openContentFieldRef = useRef<string | null>(null);
+  const pendingHintOwnerRef = useRef<string | null>(null);
   const allForSelectedRef = useRef<string | null>(null);
   const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
@@ -168,6 +169,21 @@ export function ThemeScreen() {
             screens ?? emptyScreens(),
             "screens",
           );
+          const hasSetting = Boolean(settingFor(field, "screens"));
+          if (!row && hasSetting) {
+            // A screens field without an inspector row (e.g. achievement icon
+            // or hidden) is shown in All settings with its row highlighted.
+            setStylePreviewTheme(null);
+            setWorkspaceMode("design");
+            setVisualSelectedId(element.id);
+            setPreviewScreen(previewScreenForElement(element, previewScreen));
+            allForSelectedRef.current = element.id;
+            setHighlightPath(null);
+            setAllFocusPath(field);
+            setShowAllSettings(true);
+            clearRequestedScreensField();
+            return;
+          }
           if (!row && fromAdvanced) {
             // No inspector row: the old Content form is the only place that
             // can focus this field, and only when it was opened from the
@@ -178,13 +194,14 @@ export function ThemeScreen() {
           }
           setStylePreviewTheme(null);
           setWorkspaceMode("design");
+          pendingHintOwnerRef.current = element.id;
           setVisualSelectedId(element.id);
           setPreviewScreen(previewScreenForElement(element, previewScreen));
           if (row) {
             allForSelectedRef.current = null;
             setShowAllSettings(false);
             setAllFocusPath(null);
-            setHighlightPath({ path: field });
+            setHighlightPath({ path: field, owner: element.id });
           } else {
             setHighlightPath(null);
             setShowAllSettings(false);
@@ -281,13 +298,14 @@ export function ThemeScreen() {
         if (element) {
           setStylePreviewTheme(null);
           setWorkspaceMode("design");
+          pendingHintOwnerRef.current = element.id;
           setVisualSelectedId(element.id);
           setPreviewScreen(previewScreenForElement(element, previewScreen));
           if (inspectorFocusKey(element.id, field, themeRef.current) || !settingFor(field)) {
             allForSelectedRef.current = null;
             setShowAllSettings(false);
             setAllFocusPath(null);
-            setHighlightPath({ path: field });
+            setHighlightPath({ path: field, owner: element.id });
           } else {
             allForSelectedRef.current = element.id;
             setHighlightPath(null);
@@ -319,6 +337,28 @@ export function ThemeScreen() {
     };
   }, [requestedThemeField, snapshot?.theme, screens, previewScreen, clearRequestedThemeField]);
 
+  useEffect(() => {
+    const pending = pendingHintOwnerRef.current;
+    if (pending) {
+      if (pending === visualSelectedId) {
+        pendingHintOwnerRef.current = null;
+        return;
+      }
+      pendingHintOwnerRef.current = null;
+    }
+    if (highlightPath && highlightPath.owner !== visualSelectedId) {
+      setHighlightPath(null);
+    }
+  }, [highlightPath, visualSelectedId]);
+
+  const screensDocument = screens ?? emptyScreens();
+  const activeHintPath =
+    highlightPath &&
+    visualSelectedId === highlightPath.owner &&
+    (focusPathIsCurrent(themeRef.current, highlightPath.path) ||
+      focusPathIsCurrent(screensDocument, highlightPath.path))
+      ? highlightPath.path
+      : null;
   useEffect(() => {
     const themeNow = snapshot?.theme ?? null;
     const screensNow = screens ?? null;
@@ -922,7 +962,7 @@ export function ThemeScreen() {
               setTheme(defaults);
               updateTheme(defaults);
             }}
-            focusPath={allFocusPath}
+            focusPath={allFocusPath ?? activeHintPath}
           />
         ) : hasSelection ? (
           <InspectorPanel
@@ -938,7 +978,7 @@ export function ThemeScreen() {
               setAllFocusPath(null);
               setShowAllSettings(true);
             }}
-            focusPath={highlightPath?.path ?? null}
+            focusPath={activeHintPath}
           />
         ) : (
           <div className="v2-empty-design" data-testid="v2-empty-design">

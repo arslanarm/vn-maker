@@ -19,6 +19,7 @@ import {
   storedAnchorFromPad,
   shownSettingValue,
   storedSettingValue,
+  focusPathIsCurrent,
   updateSettingDocument,
 } from "./inspector";
 import type { Theme } from "../api/types";
@@ -193,5 +194,18 @@ describe("screens record indices", () => {
     expect(updated.achievements?.[1].title).toBe("Renamed");
     expect(updated.achievements?.[0].title).toBe("First");
     expect(storedSettingValue(updated, title, "extras.achievement.second")).toBe("Renamed");
+  });
+});
+
+describe("focus path validity", () => {
+  it("drops stale record indices after undo or a different selection", () => {
+    const screens = emptyScreens();
+    screens.help = [{ id: "keys", title: "Keys", rows: [{ keys: "H", action: "Old" }, { keys: "J", action: "Next" }, { keys: "K", action: "More" }, { keys: "L", action: "Last" }] }];
+    screens.credits = [{ id: "main", title: "Credits", sections: [{ heading: "A", body: "a" }, { heading: "B", body: "b" }, { heading: "C", body: "c" }] }];
+    expect(focusPathIsCurrent(screens, "help[0].rows[3].action")).toBe(true);
+    expect(focusPathIsCurrent(screens, "help[0].rows[4].action")).toBe(false);
+    expect(focusPathIsCurrent(screens, "credits[0].sections[2].body")).toBe(true);
+    expect(focusPathIsCurrent(screens, "credits[0].sections[4].body")).toBe(false);
+    expect(focusPathIsCurrent(screens, null)).toBe(false);
   });
 });

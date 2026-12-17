@@ -287,6 +287,21 @@ export function materializePath(
   return path;
 }
 
+/** True while every array index in a concrete field path still exists. */
+export function focusPathIsCurrent(document: unknown, path: string | null): boolean {
+  if (!path) return false;
+  let current: unknown = document;
+  for (const segment of pathSegments(path)) {
+    if (current == null || typeof current !== "object") return false;
+    if (segment.name) current = (current as Record<string, unknown>)[segment.name];
+    for (const index of segment.indices) {
+      if (!Array.isArray(current) || index < 0 || index >= current.length) return false;
+      current = current[index];
+    }
+  }
+  return true;
+}
+
 export function storedSettingValue(
   document: unknown,
   setting: Setting,
