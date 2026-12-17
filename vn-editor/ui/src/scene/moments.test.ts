@@ -53,3 +53,20 @@ describe("step → moments", () => {
     expect(momentForStep([], 0)).toBe(-1);
   });
 });
+
+import { momentChips, momentMusicLane, momentThumbnail, nextSceneTargets } from "./moments";
+describe("moments extras", () => {
+  it("builds chips, thumbnail background and music lane", () => {
+    const steps = [bg("a"), line("b")] as Step[];
+    const m = groupMoments(steps)[0];
+    expect(momentChips(m, steps, ((k: string) => k) as any).map((c) => c.kind)).toEqual(["background"]);
+    expect(momentThumbnail(m, steps)).toMatchObject({ background: "a", waiting: "line", src: null });
+    const musicSteps = [{ id: "m1", type: "music", asset: "assets/audio/a.ogg" }, { id: "m2", type: "music", asset: "assets/audio/b.ogg" }, line("l")] as unknown as Step[];
+    expect(momentMusicLane(musicSteps, "scene").map((l) => [l.label, l.from, l.to])).toEqual([["a.ogg", 0, 0], ["b.ogg", 1, 2]]);
+  });
+  it("collects next destinations from exit and trailing jumps", () => {
+    expect(nextSceneTargets({ steps: [{ id: "j", type: "jump", to: "roof" } as any], exit: { type: "goto", scene: "hall" } })).toEqual(["roof", "hall"]);
+    expect(nextSceneTargets({ steps: [line("a")], exit: { type: "choice", options: [{ text: "x", target: "one" }, { text: "y", target: "two" }] } })).toEqual(["one", "two"]);
+    expect(nextSceneTargets({ steps: [], exit: { type: "end" } })).toEqual([]);
+  });
+});
