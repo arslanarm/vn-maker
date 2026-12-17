@@ -563,6 +563,35 @@ pub fn requested_screen_intent() -> Option<ScreenIntent> {
     None
 }
 
+/// Whether the Extras preview opens its Credits tab (`?screen=extras&tab=credits`).
+pub fn credits_tab_requested(query: &str) -> bool {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let has = |wanted: &str| query.split('&').any(|pair| pair == wanted);
+    has("screen=extras") && has("tab=credits")
+}
+
+/// True when the editor preview asks for the Credits tab; always false natively.
+pub fn credits_tab() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let len = unsafe { ffi::vn_preview_query_len() };
+        if len <= 0 {
+            return false;
+        }
+        let mut buf = vec![0u8; len as usize];
+        let written = unsafe { ffi::vn_preview_query(buf.as_mut_ptr(), buf.len() as u32) };
+        if written < 0 {
+            return false;
+        }
+        buf.truncate(written as usize);
+        credits_tab_requested(&String::from_utf8_lossy(&buf))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
 /// Whether the page URL asks for any editor preview (scene or screen).
 pub fn preview_active() -> bool {
     requested().is_some() || requested_screen_intent().is_some()
@@ -782,6 +811,17 @@ mod tests {
         };
         assert_eq!(screen, PreviewScreen::Game);
         assert_eq!(state, Some(PreviewState::Toast));
+    }
+
+    #[test]
+    fn credits_tab_opens_only_in_the_extras_preview() {
+        assert!(credits_tab_requested(
+            "?screen=extras&tab=credits&still=1&audio=0"
+        ));
+        assert!(!credits_tab_requested("?screen=extras&still=1"));
+        assert!(!credits_tab_requested("?screen=help&tab=credits"));
+        assert!(!credits_tab_requested(""));
+        assert!(!credits_tab());
     }
 
     #[test]

@@ -1310,6 +1310,7 @@
         "size": 22.0,
         "line_spacing": 0.0
       },
+      "auto_scroll": false,
       "scroll_speed": 40.0
     }
   },

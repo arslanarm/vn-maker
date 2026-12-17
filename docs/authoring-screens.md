@@ -343,8 +343,14 @@ your Settings screen keeps its look.
 
 Open **All settings…** and search for *credits*. **Headings**
 (Заголовки) and **Names** (Имена) each have their own font, letter size, colour
-and **Space between lines** (Между строками). Credits do not scroll by
-themselves; the player scrolls them.
+and **Space between lines** (Между строками).
+
+The player scrolls the credits. To make them move by themselves, turn on **Scroll
+automatically** (Прокручивать автоматически) under **Movement** (Движение) and set
+**Scrolling speed** (Скорость прокрутки); the speed shows only while the switch is
+on. The credits start two seconds after they open and stop at the end. When the
+player scrolls with the wheel, the keys or by dragging, the credits wait two
+seconds and go on. They stay still for players who turn on **Reduce motion**.
 
 ## Styles
 
