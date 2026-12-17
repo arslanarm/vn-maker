@@ -59,6 +59,11 @@ export interface AnimationInfo {
   height: number;
 }
 
+export interface OpenedExample {
+  path: string;
+  snapshot: ProjectSnapshot;
+}
+
 export interface ProjectSnapshot {
   project: Project;
   theme: Theme | null;
@@ -278,5 +283,5 @@ export interface EditorApi {
   tutorialStart(locale?: string): Promise<ProjectSnapshot>;
   tutorialReset(locale?: string): Promise<ProjectSnapshot>;
   tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor): Promise<void>;
-  exampleOpen(): Promise<ProjectSnapshot>;
+  exampleOpen(): Promise<OpenedExample>;
 }

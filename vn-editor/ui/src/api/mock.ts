@@ -48,7 +48,6 @@ import type {
   TutorialStyleFloor,
 } from "./types";
 import { localizeStyleError, MAX_STYLE_IMPORT_BYTES } from "./style";
-import { localizeTutorialError } from "./tutorial";
 
 const DEMO_PATH = "demo";
 const TUTORIAL_PATH = "tutorial";
@@ -175,6 +174,10 @@ export function mockSnapshotHash(
     screens: screensHaveContent(screens) ? screens : null,
   });
   return `fnv1a64:${fnv1a64Hex(payload)}`;
+}
+
+function failTutorial(code: string, message: string): never {
+  throw { code, message, target: { kind: "none", reason: "global" }, details: message };
 }
 
 function fail(code: string, message: string): never {
@@ -336,7 +339,7 @@ async function emptySnapshot(
   const id = slug(title);
   const project: Project = {
     meta: {
-      format_version: 2,
+      format_version: 9,
       title: title.trim() || "Untitled",
       game_id: `mock_${id}`,
       start_scene: "start",
@@ -563,9 +566,9 @@ export const mockApi: EditorApi = {
         });
       }
       const found = parsed?.meta?.format_version ?? 0;
-      if (found > 8) {
-        failApp("format.unsupported_version", `project format version ${found} is newer than supported version 8`, {
-          params: { found: String(found), supported: "8" },
+      if (found > 9) {
+        failApp("format.unsupported_version", `project format version ${found} is newer than supported version 9`, {
+          params: { found: String(found), supported: "9" },
           target: projectFolderTarget(),
           details: rawDisk,
         });
@@ -1438,7 +1441,7 @@ export const mockApi: EditorApi = {
     try {
       source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
     } catch {
-      throw localizeTutorialError({ code: "not_found" });
+      failTutorial("tutorial.missing_resource", "The tutorial files are missing from this installation.");
     }
     const nextState: MockTutorialState = {
       tutorial_state_version: 1,
@@ -1461,7 +1464,7 @@ export const mockApi: EditorApi = {
     try {
       source = await loadSnapshotFrom(`/mock-tutorial/${variant}`);
     } catch {
-      throw localizeTutorialError({ code: "not_found" });
+      failTutorial("tutorial.missing_resource", "The tutorial files are missing from this installation.");
     }
     storageRemove(diskOverrideKey(TUTORIAL_PATH));
     storageRemove(TUTORIAL_COPY_KEY);
@@ -1481,18 +1484,29 @@ export const mockApi: EditorApi = {
     return snapshot;
   },
   async tutorialSetProgress(completed: TutorialStepId[], styleFloor: TutorialStyleFloor) {
-    if (!Array.isArray(completed)) fail("validation", "Tutorial progress must be a list of step ids.");
-    for (const id of completed) {
-      if (!TUTORIAL_STEPS.includes(id)) throw localizeTutorialError({ code: "validation" });
+    if (!Array.isArray(completed)) {
+      failTutorial("tutorial.validation", "Tutorial progress must be a list of step ids.");
     }
-    if (new Set(completed).size !== completed.length) throw localizeTutorialError({ code: "validation" });
-    if (!styleFloor || typeof styleFloor !== "object") throw localizeTutorialError({ code: "validation" });
+    for (const id of completed) {
+      if (!TUTORIAL_STEPS.includes(id)) {
+        failTutorial("tutorial.validation", "Tutorial progress contains an unknown step.");
+      }
+    }
+    if (new Set(completed).size !== completed.length) {
+      failTutorial("tutorial.validation", "Tutorial progress contains duplicate steps.");
+    }
+    if (!styleFloor || typeof styleFloor !== "object") {
+      failTutorial("tutorial.validation", "Tutorial style floor is invalid.");
+    }
     const state = readTutorialState();
-    if (!state) throw localizeTutorialError({ code: "validation" });
+    if (!state) {
+      failTutorial("tutorial.validation", "Start the tutorial before saving progress.");
+    }
     writeTutorialState({ ...state, completed: [...completed], style_floor: styleFloor });
   },
   async exampleOpen() {
-    return mockApi.projectOpen(DEMO_PATH);
+    const opened = await mockApi.projectOpen(DEMO_PATH);
+    return { path: DEMO_PATH, snapshot: opened };
   },
 };
 

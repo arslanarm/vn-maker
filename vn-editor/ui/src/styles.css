@@ -391,7 +391,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .project-grid { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(420px, 1.4fr); gap: 1.5rem; align-items: start; }
 .project-grid h3 { margin: 0 0 0.6rem; }
 .variable-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
-.variable-row { display: grid; grid-template-columns: auto minmax(120px, 1fr) minmax(110px, auto) minmax(120px, 1fr) auto; gap: 0.5rem; align-items: end; padding: 0.5rem; border: 1px solid #2a354b; border-radius: 8px; background: #141a26; position: relative; }
+.variable-row { display: grid; grid-template-columns: auto minmax(120px, 1fr) minmax(120px, 1fr) minmax(110px, auto) minmax(120px, 1fr) auto; gap: 0.5rem; align-items: end; padding: 0.5rem; border: 1px solid #2a354b; border-radius: 8px; background: #141a26; position: relative; }
 .variable-row label { display: grid; gap: 0.2rem; font-size: 0.8rem; color: #aebddd; }
 .variable-row input, .variable-row select { min-width: 0; background: #0f1420; color: inherit; border: 1px solid #33415c; border-radius: 6px; padding: 0.35rem 0.45rem; }
 .variable-row .drag-handle { align-self: center; }

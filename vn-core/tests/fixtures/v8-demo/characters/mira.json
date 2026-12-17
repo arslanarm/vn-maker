@@ -1,0 +1,9 @@
+{
+  "id": "mira",
+  "display_name": "Мира",
+  "name_color": "#8fd4ff",
+  "expressions": {
+    "neutral": "assets/images/mira_neutral.png",
+    "smile": "assets/images/mira_smile.png"
+  }
+}

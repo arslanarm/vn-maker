@@ -93,6 +93,11 @@ addFamily("unknown_expression", "A character expression used here isn’t define
   ["insert_expression", "An insert uses a character expression that isn’t defined. Choose an existing expression.", "Вставка использует неопределённую эмоцию персонажа. Выберите существующую эмоцию."],
 ]);
 add("unknown_variable", "A condition uses variable “{variable}”, which isn’t defined. Choose an existing variable or create it.", "Условие использует переменную «{variable}», которой нет. Выберите существующую переменную или создайте её.");
+addFamily("variable_name", "A variable has an invalid name. Give it a name from 1 to 60 characters.", "У переменной недопустимое имя. Укажите имя длиной от 1 до 60 символов.", [
+  ["empty", "The variable “{variable}” has an empty name. Give it a name or remove the name.", "У переменной «{variable}» пустое имя. Укажите имя или уберите его."],
+  ["too_long", "The name of variable “{variable}” is too long ({length} characters; limit {max}). Shorten it.", "Имя переменной «{variable}» слишком длинное ({length} символов; предел {max}). Сократите его."],
+  ["duplicate", "The name “{name}” is used for more than one variable. Give each variable a unique name.", "Имя «{name}» используется у нескольких переменных. Дайте каждой переменной уникальное имя."],
+]);
 addFamily("type_mismatch", "A value has the wrong type for its variable. Choose a value that matches the variable type.", "Значение не подходит по типу к переменной. Выберите значение нужного типа.", [
   ["default", "The default value of variable “{variable}” has the wrong type. Change it to match the variable type.", "Значение по умолчанию переменной «{variable}» не того типа. Измените его под тип переменной."],
   ["bool_ordering", "Variable “{variable}” is yes/no and can only be compared with “is” or “is not”.", "Переменная «{variable}» имеет тип «да/нет», с ней можно использовать только «равно» или «не равно»."],
@@ -365,6 +370,13 @@ addError("project.create.exists", "A project with that title already exists in t
 addError("project.create.invalid_title", "Give the project a title, then try creating it again.", "Введите название проекта и попробуйте создать его снова.");
 addError("project.open_first", "Open or create a project first.", "Сначала откройте или создайте проект.");
 addError("preview.start", "The preview couldn’t start because the story’s start scene is missing or can’t be opened. Open Project → Start scene and choose an existing scene.", "Превью не запустилось: стартовая сцена истории не найдена или не открывается. Откройте «Проект» → «Стартовая сцена» и выберите существующую сцену.");
+addError("preview.validation", "The preview couldn’t start: {problems} to fix. Open Problems to review them.", "Превью не запустилось: нужно исправить {problems}. Откройте «Проблемы», чтобы посмотреть их.");
+addError("tutorial.missing_resource", "The tutorial files are missing from this installation. Reinstall VN-Maker or restore the tutorial folder.", "Файлы обучения отсутствуют в этой установке. Переустановите VN-Maker или восстановите папку обучения.");
+addError("tutorial.io", "The tutorial files couldn’t be copied or saved. Check free disk space and folder permissions, then try again.", "Не удалось скопировать или сохранить файлы обучения. Проверьте свободное место и права на папки и попробуйте снова.");
+addError("tutorial.validation", "The tutorial progress or project is invalid. Reset the tutorial and try again.", "Прогресс обучения или проект повреждены. Сбросьте обучение и попробуйте снова.");
+addError("example.missing_resource", "The example project is missing from this installation. Reinstall VN-Maker or restore the example folder.", "Пример проекта отсутствует в этой установке. Переустановите VN-Maker или восстановите папку примера.");
+addError("example.io", "The example project couldn’t be copied. Check free disk space and folder permissions, then try again.", "Не удалось скопировать пример проекта. Проверьте свободное место и права на папки и попробуйте снова.");
+addError("example.validation", "The example project is invalid or incomplete. Reinstall VN-Maker and try again.", "Пример проекта повреждён или неполон. Переустановите VN-Maker и попробуйте снова.");
 addError("preview.template_missing", "The preview player files are missing. Build the player templates or reinstall VN-Maker, then try again.", "Файлы плеера для превью отсутствуют. Соберите шаблоны плеера или переустановите VN-Maker и попробуйте снова.");
 addError("preview.invalid_snapshot", "The preview couldn’t start because the editor couldn’t prepare the project snapshot. Check the project for problems and try again.", "Превью не запустилось: редактор не смог подготовить снимок проекта. Проверьте проект на проблемы и попробуйте снова.");
 addError("preview.invalid_generation", "The preview request was out of date. Try opening the preview again.", "Запрос превью устарел. Попробуйте открыть превью снова.");
@@ -416,7 +428,7 @@ function paramsFor(issue: Issue, locale: PlainLocale): Record<string, string> {
     id: raw.id ?? "",
     character: raw.character_name ?? raw.character ?? "",
     expression: raw.expression ?? "",
-    variable: raw.variable ?? "",
+    variable: raw.variable_name ?? raw.variable ?? "",
     target: raw.target ?? "",
     value: raw.value ?? "",
     actual: raw.actual ?? "",
@@ -528,7 +540,11 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
       (locale === "ru" ? "файлом нужного типа" : "the right kind of file");
   }
   const count = Number(params.count);
-  if (error.code === "export.validation" && Number.isFinite(count) && count > 0) {
+  if (
+    (error.code === "export.validation" || error.code === "preview.validation") &&
+    Number.isFinite(count) &&
+    count > 0
+  ) {
     params.problems = tp("plainErrors.exportProblems", count, {}, locale);
   }
   const issueTemplate = error.code.includes(".") ? undefined : MESSAGES[error.code];
@@ -549,7 +565,7 @@ export function presentError(error: AppError, locale: PlainLocale): PresentedErr
     ...(error.column != null ? { column: error.column } : {}),
   };
   const action =
-    error.code === "export.validation"
+    error.code === "export.validation" || error.code === "preview.validation"
       ? {
           label: locale === "ru" ? "Открыть «Проблемы»" : "Open Problems",
           target: error.target ?? ({ kind: "none", reason: "global" } as FixTarget),

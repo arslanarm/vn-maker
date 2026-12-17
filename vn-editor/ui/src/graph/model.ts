@@ -76,7 +76,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
   for (const scene of scenes) {
     scene.steps.forEach((step, index) => {
       if (step.type === "jump") {
-        const condition = formatCondition(step.when);
+        const condition = formatCondition(step.when, project);
         edges.push({
           id: `${scene.id}:jump:${step.id || index}`,
           source: scene.id,
@@ -95,7 +95,7 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           group.hotspots.forEach((hotspot, hotspotIndex) => {
             if (!hotspot.then || typeof hotspot.then !== "object" || !("goto" in hotspot.then)) return;
             const target = hotspot.then.goto;
-            const condition = formatCondition(hotspot.condition ?? null);
+            const condition = formatCondition(hotspot.condition ?? null, project);
             edges.push({
               id: `${scene.id}:hotspot:${step.id || index}:${group.prefix}:${hotspot.id || hotspotIndex}`,
               source: scene.id,
@@ -111,12 +111,12 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
       if (step.type === "choice") {
         step.options.forEach((option, optionIndex) => {
           if (typeof option.then !== "object" || !("goto" in option.then)) return;
-          const condition = formatCondition(option.condition);
+          const condition = formatCondition(option.condition, project);
           edges.push({
             id: `${scene.id}:stepchoice:${step.id || index}:${optionIndex}`,
             source: scene.id,
             target: option.then.goto,
-            label: choiceLabel(option.label, option.condition),
+            label: choiceLabel(option.label, option.condition, project),
             kind: "choice",
             conditional: condition !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, option.then.goto, option.transition)),
@@ -140,9 +140,9 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           id: `${scene.id}:choice:${index}`,
           source: scene.id,
           target: option.target,
-          label: choiceLabel(option.text || `Option ${index + 1}`, option.condition),
+          label: choiceLabel(option.text || `Option ${index + 1}`, option.condition, project),
           kind: "choice",
-          conditional: formatCondition(option.condition) !== "",
+          conditional: formatCondition(option.condition, project) !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, option.target, option.transition)),
         });
       });
@@ -152,9 +152,9 @@ export function buildGraph(project: Project, issues: Issue[]): GraphModel {
           id: `${scene.id}:cases:${index}`,
           source: scene.id,
           target: branchCase.target,
-          label: caseLabel(index, branchCase.condition),
+          label: caseLabel(index, branchCase.condition, project),
           kind: "case",
-          conditional: formatCondition(branchCase.condition) !== "",
+          conditional: formatCondition(branchCase.condition, project) !== "",
           ...((meta) => (meta ? { transition: meta } : {}))(edgeTransition(project, scene, branchCase.target, null)),
         });
       });

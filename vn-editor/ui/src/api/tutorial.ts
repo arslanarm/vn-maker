@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { errorPresentation } from "../errors";
 
 export interface LocalizedTutorialError {
   code: string;
@@ -7,6 +8,8 @@ export interface LocalizedTutorialError {
 
 /** Plain localized errors for tutorial/example host or mock failures. */
 export function localizeTutorialError(error: unknown): LocalizedTutorialError {
+  const presented = errorPresentation(error);
+  if (presented) return { code: presented.code, message: presented.message };
   const record = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : null;
   const code = typeof record?.code === "string" ? record.code : "internal";
   switch (code) {

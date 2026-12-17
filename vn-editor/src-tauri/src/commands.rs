@@ -191,6 +191,45 @@ fn template_build_action() -> &'static str {
     }
 }
 
+fn begin_export<'a>(slot: &'a std::sync::Mutex<()>) -> CommandResult<ExportGuard<'a>> {
+    let guard = slot.try_lock().map_err(|_| {
+        structured_command_error(
+            "export.busy",
+            "An export is already running.",
+            Some(FixTarget::none("global")),
+        )
+    })?;
+    Ok(ExportGuard(guard))
+}
+
+fn reveal_target_path(last_export: Option<PathBuf>) -> CommandResult<PathBuf> {
+    let Some(path) = last_export else {
+        return Err(structured_command_error(
+            "export.none_yet",
+            "No export has run yet.",
+            Some(FixTarget::none("global")),
+        ));
+    };
+    let target = std::fs::canonicalize(&path).map_err(|error| {
+        structured_command_error(
+            "export.output_missing",
+            format!("Cannot open `{}`: {error}", path.display()),
+            Some(FixTarget::none("global")),
+        )
+    })?;
+    if target.is_dir() {
+        Ok(target)
+    } else {
+        target.parent().map(Path::to_path_buf).ok_or_else(|| {
+            structured_command_error(
+                "export.no_parent",
+                "The export has no parent folder.",
+                Some(FixTarget::none("global")),
+            )
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct CommandError {
     pub code: String,
@@ -201,18 +240,6 @@ pub struct CommandError {
     pub target: Option<Box<FixTarget>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<String>,
-}
-
-impl CommandError {
-    fn new(code: &str, message: impl Into<String>) -> Self {
-        CommandError {
-            code: code.into(),
-            message: message.into(),
-            params: Default::default(),
-            target: None,
-            details: None,
-        }
-    }
 }
 
 impl From<AppError> for CommandError {
@@ -463,7 +490,10 @@ fn canonical_project_root(root: PathBuf) -> CommandResult<PathBuf> {
     Ok(root)
 }
 
-fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+fn open_project_root_with_path(
+    state: &State<'_, AppState>,
+    root: PathBuf,
+) -> CommandResult<(PathBuf, ProjectSnapshot)> {
     let root = canonical_project_root(root)?;
     let (project, theme, screens, assets) =
         project::read_project_dir(&root).map_err(CommandError::from)?;
@@ -477,7 +507,11 @@ fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResul
         disk_hash: snapshot.disk_hash.clone(),
     });
     remember(&root, &snapshot.project.meta.title);
-    Ok(snapshot)
+    Ok((root, snapshot))
+}
+
+fn open_project_root(state: &State<'_, AppState>, root: PathBuf) -> CommandResult<ProjectSnapshot> {
+    open_project_root_with_path(state, root).map(|(_, snapshot)| snapshot)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -639,8 +673,25 @@ pub fn dialog_pick_folder(app: tauri::AppHandle, title: String) -> Option<String
         .map(|path| path.to_string_lossy().to_string())
 }
 
+fn tutorial_error_code(error: &crate::tutorial::TutorialError, prefix: &str) -> String {
+    let suffix = match error {
+        crate::tutorial::TutorialError::MissingResource(_) => "missing_resource",
+        crate::tutorial::TutorialError::Io(_) => "io",
+        crate::tutorial::TutorialError::Validation(_) => "validation",
+    };
+    format!("{prefix}.{suffix}")
+}
+
 fn tutorial_command_error(error: crate::tutorial::TutorialError) -> CommandError {
-    CommandError::new(error.code(), error.message())
+    let code = tutorial_error_code(&error, "tutorial");
+    let raw = error.message().to_string();
+    structured_command_error(&code, raw, Some(FixTarget::none("global")))
+}
+
+fn example_command_error(error: crate::tutorial::TutorialError) -> CommandError {
+    let code = tutorial_error_code(&error, "example");
+    let raw = error.message().to_string();
+    structured_command_error(&code, raw, Some(FixTarget::none("global")))
 }
 
 fn app_resource_dir(app: &tauri::AppHandle) -> PathBuf {
@@ -694,16 +745,26 @@ pub fn tutorial_set_progress(
         .map_err(tutorial_command_error)
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct ExampleOpenResult {
+    pub path: String,
+    pub snapshot: ProjectSnapshot,
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn example_open(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-) -> CommandResult<ProjectSnapshot> {
+) -> CommandResult<ExampleOpenResult> {
     let resource = app_resource_dir(&app);
     let repo = repo_root();
     let root = crate::tutorial::example_ensure(&data_dir(), &resource, repo.as_deref())
-        .map_err(tutorial_command_error)?;
-    open_project_root(&state, root)
+        .map_err(example_command_error)?;
+    let (path, snapshot) = open_project_root_with_path(&state, root)?;
+    Ok(ExampleOpenResult {
+        path: path.to_string_lossy().to_string(),
+        snapshot,
+    })
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -993,14 +1054,7 @@ pub fn export_project(
         )
     })?;
     let target = target_parsed;
-    let exporting = state.exporting.try_lock().map_err(|_| {
-        structured_command_error(
-            "export.busy",
-            "An export is already running.",
-            Some(FixTarget::none("global")),
-        )
-    })?;
-    let _guard = ExportGuard(exporting);
+    let _guard = begin_export(&state.exporting)?;
 
     let discovered = vn_export::discover_font_paths(vn_export::export_root());
     let font = match discovered.as_ref() {
@@ -1052,31 +1106,7 @@ pub fn export_project(
 
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn export_reveal(state: State<'_, AppState>) -> CommandResult<()> {
-    let Some(path) = state.last_export.lock().unwrap().clone() else {
-        return Err(structured_command_error(
-            "export.none_yet",
-            "No export has run yet.",
-            Some(FixTarget::none("global")),
-        ));
-    };
-    let target = std::fs::canonicalize(&path).map_err(|error| {
-        structured_command_error(
-            "export.output_missing",
-            format!("Cannot open `{}`: {error}", path.display()),
-            Some(FixTarget::none("global")),
-        )
-    })?;
-    let target = if target.is_dir() {
-        target
-    } else {
-        target.parent().map(Path::to_path_buf).ok_or_else(|| {
-            structured_command_error(
-                "export.no_parent",
-                "The export has no parent folder.",
-                Some(FixTarget::none("global")),
-            )
-        })?
-    };
+    let target = reveal_target_path(state.last_export.lock().unwrap().clone())?;
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer");
     #[cfg(target_os = "macos")]
@@ -1529,5 +1559,72 @@ mod p4_error_tests {
         );
         assert_eq!(build.code, "export.build_failed");
         assert!(build.details.as_deref().unwrap().contains("exit code 1"));
+    }
+
+    #[test]
+    fn export_command_helpers_report_busy_none_yet_and_missing_templates() {
+        let slot = std::sync::Mutex::new(());
+        let _held = slot.lock().unwrap();
+        let busy = begin_export(&slot).err().expect("slot is held");
+        assert_eq!(busy.code, "export.busy");
+        assert_eq!(busy.message, "An export is already running.");
+        assert!(matches!(
+            busy.target.as_deref(),
+            Some(FixTarget::None { reason }) if reason == "global"
+        ));
+        drop(_held);
+
+        let none_yet = reveal_target_path(None).unwrap_err();
+        assert_eq!(none_yet.code, "export.none_yet");
+        assert_eq!(none_yet.message, "No export has run yet.");
+        assert!(matches!(
+            none_yet.target.as_deref(),
+            Some(FixTarget::None { reason }) if reason == "global"
+        ));
+        let missing = reveal_target_path(Some(PathBuf::from(
+            "/tmp/vn-missing-export-command-test/file.zip",
+        )))
+        .unwrap_err();
+        assert_eq!(missing.code, "export.output_missing");
+
+        let dir = std::env::temp_dir().join(format!(
+            "vn-export-missing-templates-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let infos = crate::export::target_infos(&dir);
+        let web = infos.iter().find(|info| info.target == "web").unwrap();
+        assert!(!web.available);
+        let problem = web.problem.as_ref().expect("missing template problem");
+        assert_eq!(problem.code, "export.missing_templates");
+        assert!(matches!(
+            problem.target.as_deref(),
+            Some(FixTarget::ExportTarget { target, action: Some(_) }) if target == "web"
+        ));
+    }
+
+    #[test]
+    fn tutorial_and_example_command_errors_use_catalog_codes_and_targets() {
+        use crate::tutorial::TutorialError;
+        let cases = [
+            (
+                TutorialError::MissingResource("missing".into()),
+                "missing_resource",
+            ),
+            (TutorialError::Io("io raw".into()), "io"),
+            (TutorialError::Validation("bad state".into()), "validation"),
+        ];
+        for (error, suffix) in cases {
+            let tutorial = tutorial_command_error(error.clone());
+            assert_eq!(tutorial.code, format!("tutorial.{suffix}"));
+            assert_eq!(tutorial.message, error.message());
+            assert!(matches!(
+                tutorial.target.as_deref(),
+                Some(FixTarget::None { reason }) if reason == "global"
+            ));
+            let example = example_command_error(error.clone());
+            assert_eq!(example.code, format!("example.{suffix}"));
+            assert_eq!(example.details.as_deref(), Some(error.message()));
+        }
     }
 }
