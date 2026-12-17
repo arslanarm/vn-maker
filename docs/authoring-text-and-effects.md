@@ -66,7 +66,8 @@ only** — character sprites, inserts and menus stay sharp.
 - **Show insert** (`insert_show`): give the insert an id (for example `mug`),
   pick an image, position (X/Y as fractions of the frame, default centre),
   width fraction (for example `0.24`), optional height, style (made in **Screens →
-  Design → Advanced editors… → Sliders and switches**) and z-order. Showing the same id again replaces it. An insert can
+  Design → Advanced editors… → Sliders and switches**) and z-order.
+  Showing the same id again replaces it. An insert can
   instead be linked to a character and expression (no image asset).
 - **Hide insert** (`insert_hide`) removes it, optionally with a transition.
 - Inserts draw above sprites and below dialogue/choices/menus; they are saved,

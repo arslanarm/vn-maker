@@ -211,7 +211,8 @@ how long the highlight lasts and `hotspots.hint_cooldown_seconds` (0–30, defau
   `hotspots.hint_button.image`/`hover_image`, `hotspots.progress.background`,
   `hotspots.outline.fill` and highlight/focus colours are all set in the editor
   (see [Changing how hotspots look](#changing-how-hotspots-look)). The player
-  does not draw the highlight/focus `glow` and `image` yet. `visited.tint` tints the base/highlight style only;
+  does not draw the highlight/focus `glow` and `image` yet.
+  `visited.tint` tints the base/highlight style only;
   hover and focus keep their own fill so keyboard focus stays visible, while
   `visited.dim` scales marker opacity and `visited.mark` is drawn for visited
   hotspots.
