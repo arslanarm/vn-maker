@@ -1849,7 +1849,8 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-format-flag.is-b { font-weight: 700; } .stage-format-flag.is-i { font-style: italic; } .stage-format-flag.is-u { text-decoration: underline; } .stage-format-flag.is-s { text-decoration: line-through; }
 .stage-format-color { width: 26px; height: 26px; padding: 2px; border: 0; border-radius: 5px; background: var(--v2-raise); cursor: pointer; }
 .stage-format-compact { display: inline-flex; align-items: center; gap: 1px; }
-.stage-format-pop { position: absolute; right: 0; top: calc(100% + 4px); width: 280px; display: grid; gap: 3px; padding: 6px 8px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 10px 24px #000c; }
+/* Opens away from the line: the bar sits above the box. */
+.stage-format-pop { position: absolute; right: 0; bottom: calc(100% + 4px); width: 300px; display: grid; gap: 3px; padding: 6px 8px; border: 1px solid var(--v2-line); border-radius: 8px; background: var(--v2-chrome); box-shadow: 0 10px 24px #000c; }
 .stage-format.panel { display: grid; gap: 3px; }
 .stage-format-hint { margin: 2px 0; color: var(--v2-mute); font-size: 11.5px; }
 .stage-panel-actions { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1871,3 +1872,6 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .stage-answers li { display: grid; gap: 3px; }
 .stage-answers .v2-field { width: 100%; box-sizing: border-box; }
 .stage-answer-tools { display: flex; gap: 3px; flex-wrap: wrap; }
+.v2-shell .stage-format .v2-segment[aria-checked="true"] { background: var(--v2-raise2); color: var(--v2-ink); }
+.stage-format .v2-segments { width: 100%; }
+.stage-format .v2-segment { flex: 1 1 auto; white-space: nowrap; }

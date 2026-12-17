@@ -195,7 +195,7 @@ function AnswerField({
     <input
       ref={input}
       className="stage-answer-field"
-      style={{ ...percent(rect), fontSize: Math.max(11, Math.min(28, rect.h * frameHeight * 0.38)) }}
+      style={{ ...percent(rect), fontSize: Math.max(11, Math.min(18, rect.h * frameHeight * 0.3)) }}
       value={doc.current.text}
       aria-label={t("stage.answer", { n: "" }).trim()}
       aria-description={t("stage.answerKeys")}

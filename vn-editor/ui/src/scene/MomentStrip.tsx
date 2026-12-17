@@ -4,7 +4,7 @@ import type { Project } from "../gen/Project";
 import type { Scene } from "../gen/Scene";
 import type { Step } from "../gen/Step";
 import type { StepType } from "./model";
-import { stepKindKey, stepSummary } from "./model";
+import { plainWords, stepKindKey, stepSummary } from "./model";
 import { characterName, cleanAssetName, groupSceneMoments, momentChips, momentForStep, momentMusicLane, momentThumbnail, nextSceneTargets, stepForMoment } from "./moments";
 import { previewFor } from "../assets/preview";
 import { t, tp } from "../i18n";
@@ -142,7 +142,7 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                     ? `→ ${project.scenes[wait.to]?.title ?? wait.to}`
                     : wait ? stepSummary(wait, project.meta.variables) : t("strip.add.choice");
                 const speaker = wait?.type === "line" ? characterName(project as any, wait.speaker) : "";
-                const lineText = wait?.type === "line" ? (wait.text || t("summary.emptyLine")) : summary;
+                const lineText = wait?.type === "line" ? (plainWords(wait.text) || t("summary.emptyLine")) : summary;
                 const picUrl = thumb.background ? previews[thumb.background] : null;
                 const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (

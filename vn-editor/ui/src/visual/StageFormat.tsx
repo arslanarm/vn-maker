@@ -104,7 +104,7 @@ export function FormatControls({ state, edit, wait, variant }: {
   );
   const motionControls = (
     <>
-      <ControlRow label={t("stage.format.motion")}>
+      <ControlRow label={t("stage.format.motion")} twoLine>
         <Segments<Motion>
           label={t("stage.format.motion")}
           value={motion}
@@ -121,7 +121,7 @@ export function FormatControls({ state, edit, wait, variant }: {
         />
       </ControlRow>
       {motion !== "still" && (
-        <ControlRow label={t("stage.format.strength")}>
+        <ControlRow label={t("stage.format.strength")} twoLine>
           <SliderNumber
             label={t("stage.format.strength")}
             value={numberOr(state[motion], motion === "shake" ? DEFAULT_SHAKE : DEFAULT_WAVE)}
@@ -131,7 +131,7 @@ export function FormatControls({ state, edit, wait, variant }: {
           />
         </ControlRow>
       )}
-      <ControlRow label={t("stage.format.speed")}>
+      <ControlRow label={t("stage.format.speed")} twoLine>
         <SliderNumber
           label={t("stage.format.speed")}
           value={numberOr(state.speed, 1)}
@@ -143,7 +143,7 @@ export function FormatControls({ state, edit, wait, variant }: {
         />
       </ControlRow>
       {wait !== null && (
-        <ControlRow label={t("stage.format.pause")}>
+        <ControlRow label={t("stage.format.pause")} twoLine>
           <SliderNumber
             label={t("stage.format.pause")}
             value={wait}
@@ -160,7 +160,7 @@ export function FormatControls({ state, edit, wait, variant }: {
   if (variant === "panel") {
     return (
       <div className="stage-format panel" data-testid="stage-format-panel">
-        <ControlRow label={t("stage.format.bar")}>{flags}</ControlRow>
+        {flags}
         <ControlRow label={t("stage.format.color")}>{color}</ControlRow>
         <ControlRow label={t("stage.format.size")}>{size}</ControlRow>
         <ControlRow label={t("stage.format.font")}>{font}</ControlRow>

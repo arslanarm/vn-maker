@@ -108,6 +108,15 @@ test("bold a word on the stage and see it in the player", async ({ page }) => {
   await expect(page.locator(".stage-text-field")).toHaveText("One two three");
   const line = page.locator(".stage-text-field");
   await expect(line.locator("span").first()).toHaveCSS("text-shadow", /px/);
+  // The bar and its "More" never cover the line being typed.
+  await bar.getByRole("button", { name: "More" }).click();
+  const field = (await line.boundingBox())!;
+  for (const part of [bar, page.getByTestId("stage-format-more")]) {
+    const box = (await part.boundingBox())!;
+    const apart = box.y + box.height <= field.y || box.y >= field.y + field.height || box.x + box.width <= field.x || box.x >= field.x + field.width;
+    expect(apart).toBe(true);
+  }
+  await bar.getByRole("button", { name: "More" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("stage-text")).toHaveCount(0);
   const bold = frame(page).locator("#still-line .rich-run").first();
