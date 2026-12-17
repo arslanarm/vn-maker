@@ -91,6 +91,53 @@ fn default_theme_patch() -> Value {
     Value::Object(Map::new())
 }
 
+/// Legacy (marker-era) v4 files carry `menus.slider.settings_art` without
+/// metadata `theme_version`; keep that only as a fallback for absent metadata.
+fn style_patch_has_v4_marker(patch: &Value) -> bool {
+    patch
+        .get("menus")
+        .and_then(|menus| menus.get("slider"))
+        .and_then(Value::as_object)
+        .is_some_and(|slider| slider.contains_key("settings_art"))
+}
+
+fn effective_style_theme_version(metadata: Option<u32>, patch: &Value) -> Result<u32> {
+    if let Some(version) = metadata {
+        if version > THEME_VERSION {
+            return Err(parse_error(format!(
+                "theme_version {version} is newer than this editor supports (v{THEME_VERSION})"
+            )));
+        }
+        return Ok(version);
+    }
+    if style_patch_has_v4_marker(patch) {
+        return Ok(4);
+    }
+    Ok(3)
+}
+
+/// Apply project theme migrations to a style look patch (`theme::migrate` is
+/// the single source of the v3→v4 and future rules).
+pub fn migrate_style_patch(patch: Value, from: u32) -> Result<Value> {
+    if !patch.is_object() || from >= THEME_VERSION {
+        return Ok(patch);
+    }
+    let mut migrated = crate::theme::migrate(patch, from)?;
+    if let Some(object) = migrated.as_object_mut() {
+        object.remove("theme_version");
+    }
+    Ok(migrated)
+}
+
+fn reject_style_theme_version(patch: &Value) -> Result<()> {
+    if patch.get("theme_version").is_some() {
+        return Err(FormatError::StyleForbiddenKey {
+            key: "theme_version".into(),
+        });
+    }
+    Ok(())
+}
+
 fn parse_error(message: impl Into<String>) -> FormatError {
     FormatError::Parse {
         path: STYLE_FILE.into(),
@@ -113,6 +160,10 @@ fn serialize_error(message: impl Into<String>) -> FormatError {
 pub struct StylePreset {
     #[serde(default = "default_style_version")]
     pub style_version: u32,
+    /// Theme version the look patch was exported against. Absent in pre-v4
+    /// files: those are migrated from v3, unless the v4 marker is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_version: Option<u32>,
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -147,8 +198,12 @@ impl StylePreset {
         if !value.is_object() {
             return Err(parse_error("style file must be a JSON object"));
         }
-        let preset: StylePreset =
+        let mut preset: StylePreset =
             serde_json::from_value(value).map_err(|error| parse_error(error.to_string()))?;
+        reject_style_theme_version(&preset.theme)?;
+        let from = effective_style_theme_version(preset.theme_version, &preset.theme)?;
+        preset.theme = migrate_style_patch(preset.theme, from)?;
+        preset.theme_version = Some(THEME_VERSION);
         preset.validate_schema()?;
         Ok(preset)
     }
@@ -156,7 +211,11 @@ impl StylePreset {
     /// Canonical pretty JSON with sorted keys, trailing newline.
     pub fn to_json(&self) -> Result<String> {
         self.validate_schema()?;
-        let mut text = serde_json::to_string_pretty(self)
+        let mut preset = self.clone();
+        if preset.theme_version.is_none() {
+            preset.theme_version = Some(THEME_VERSION);
+        }
+        let mut text = serde_json::to_string_pretty(&preset)
             .map_err(|error| serialize_error(error.to_string()))?;
         text.push('\n');
         Ok(text)
@@ -206,8 +265,11 @@ impl StylePreset {
                 STYLE_LICENSES.join(", ")
             )));
         }
-        validate_look_patch(&self.theme)?;
-        validate_patch_shape(&self.theme)?;
+        reject_style_theme_version(&self.theme)?;
+        let from = effective_style_theme_version(self.theme_version, &self.theme)?;
+        let patch = migrate_style_patch(self.theme.clone(), from)?;
+        validate_look_patch(&patch)?;
+        validate_patch_shape(&patch)?;
         Ok(())
     }
 
@@ -222,6 +284,7 @@ impl StylePreset {
     ) -> Result<StylePreset> {
         let preset = StylePreset {
             style_version: STYLE_VERSION,
+            theme_version: Some(THEME_VERSION),
             id: id.to_string(),
             name: name.to_string(),
             description: description.map(str::to_string),
@@ -339,18 +402,29 @@ fn merge_json(base: &mut Value, patch: Value) {
 /// Deterministically merge a look patch over a theme. Objects merge leaf-wise;
 /// arrays (e.g. decorations) are replaced as a whole. The patch itself is
 /// validated for allowed look keys and partial theme shape.
-pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
-    validate_look_patch(patch)?;
-    validate_patch_shape(patch)?;
+fn merge_theme_patch_inner(
+    base: &Theme,
+    patch: &Value,
+    metadata_version: Option<u32>,
+) -> Result<Theme> {
+    reject_style_theme_version(patch)?;
+    let from = effective_style_theme_version(metadata_version, patch)?;
+    let patch = migrate_style_patch(patch.clone(), from)?;
+    validate_look_patch(&patch)?;
+    validate_patch_shape(&patch)?;
     let mut value =
         serde_json::to_value(base).map_err(|error| serialize_error(error.to_string()))?;
-    merge_json(&mut value, patch.clone());
+    merge_json(&mut value, patch);
     serde_json::from_value(value).map_err(|error| {
         parse_error(format!(
             "merged theme: {}",
             error.to_string().trim_start_matches("theme.json: ")
         ))
     })
+}
+
+pub fn merge_theme_patch(base: &Theme, patch: &Value) -> Result<Theme> {
+    merge_theme_patch_inner(base, patch, None)
 }
 
 /// Merge a preset over `base` and validate the result with `theme::validate`.
@@ -361,7 +435,7 @@ pub fn apply_style_preset(
     assets: &AssetIndex,
 ) -> Result<StyleApplication> {
     preset.validate_schema()?;
-    let theme = merge_theme_patch(base, &preset.theme)?;
+    let theme = merge_theme_patch_inner(base, &preset.theme, preset.theme_version)?;
     let issues = crate::theme::validate(&theme, assets);
     Ok(StyleApplication { theme, issues })
 }
@@ -689,6 +763,7 @@ mod tests {
     fn sample_preset() -> StylePreset {
         StylePreset {
             style_version: 1,
+            theme_version: Some(THEME_VERSION),
             id: "my_night".into(),
             name: "My Night".into(),
             description: Some("A sample style".into()),
@@ -769,8 +844,6 @@ mod tests {
             json!({ "quick_bar": { "buttons": [{ "action": "backlog", "show": true }] } }),
             json!({ "options": { "groups": [{ "id": "g", "tab": "toggle", "title_key": "x", "column": 0, "items": [] }] } }),
             json!({ "options": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
-            json!({ "help": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
-            json!({ "extras": { "tabs": { "items": [{ "id": "t", "label_key": "tab" }] } } }),
             json!({ "extras": { "achievements": { "locked_text": "?" } } }),
             json!({ "hotspots": { "progress": { "format": "{done}/{total}" } } }),
             json!({ "bogus": {} }),
@@ -1097,6 +1170,161 @@ mod tests {
             let preset = StylePreset::from_json(text).unwrap();
             assert_eq!(preset.id, id);
             assert!(ids.insert(preset.id));
+        }
+    }
+    #[test]
+    fn legacy_v3_style_drops_dead_fields_resets_hidden_values_and_keeps_slider_art() {
+        let text = r##"{
+          "style_version": 1, "id": "old_look", "name": "Old look", "license": "CC0-1.0",
+          "theme": {
+            "hotspots": {
+              "outline": { "color": "#ffffff", "width": 4, "opacity": 0.2 },
+              "nav_arrows": { "left": { "hover_style": { "fill": "#ff0000" } } },
+              "tooltip": { "max_width": 500, "style": { "font": "name", "line_spacing": 7 } },
+              "progress": { "background": "#112233", "opacity": 0.3, "style": { "font": "name" } }
+            },
+            "extras": {
+              "tabs": { "items": [{ "id": "t", "label_key": "x" }] },
+              "achievements": { "grid": { "align": "right" }, "card": { "thumb": { "frame_image": "assets/images/theme_panel.png", "frame_slice": { "left": 2 } } } },
+              "credits": { "heading_style": { "line_spacing": 9 }, "body_style": { "line_spacing": 8 } }
+            },
+            "help": { "tabs": { "items": [{ "id": "t", "label_key": "x" }] } },
+            "save_slots": { "grid": { "align": "center" } },
+            "captions": { "styles": { "default": { "outline": { "color": "#ff0000", "width": 4 }, "shadow": { "color": "#00ff00" }, "letter_spacing": 5, "line_spacing": 6, "align": "left" } } },
+            "menus": {
+              "checkbox": { "knob_on_image": "assets/images/theme_panel.png", "knob_off_image": "assets/images/theme_panel.png", "knob_hover_image": "assets/images/theme_panel.png" },
+              "slider": { "fill_image": "assets/images/theme_panel.png", "knob_hover_image": "assets/images/theme_panel.png", "knob_active_image": "assets/images/theme_panel.png" }
+            },
+            "dialogue": { "box": { "color": "#112233" } }
+          }
+        }"##;
+        let preset = StylePreset::from_json(text).unwrap();
+        let patch = preset.theme.to_string();
+        for dead in [
+            "hover_style",
+            "items",
+            "frame_image",
+            "frame_slice",
+            "knob_on_image",
+            "knob_off_image",
+        ] {
+            assert!(
+                !patch.contains(&format!("\"{dead}\"")),
+                "dead key {dead}: {patch}"
+            );
+        }
+        assert_eq!(
+            preset.theme["menus"]["checkbox"].get("knob_hover_image"),
+            None
+        );
+        assert_eq!(
+            preset.theme["menus"]["slider"]["settings_art"],
+            json!(false)
+        );
+        assert_eq!(
+            preset.theme["menus"]["slider"]["fill_image"],
+            json!("assets/images/theme_panel.png")
+        );
+        assert_eq!(preset.theme["dialogue"]["box"]["color"], json!("#112233"));
+
+        let applied = preset.apply(&Theme::default(), &demo_assets()).unwrap();
+        let theme = applied.theme;
+        assert_eq!(theme.captions.styles["default"].outline, None);
+        assert_eq!(theme.captions.styles["default"].shadow, None);
+        assert_eq!(
+            theme.captions.styles["default"].align,
+            crate::theme::Align::Center
+        );
+        assert_eq!(theme.hotspots.outline.opacity, 1.0);
+        assert_eq!(theme.hotspots.tooltip.max_width, 320.0);
+        assert!(theme.hotspots.progress.background.is_none());
+        assert_eq!(theme.extras.credits.heading_style.line_spacing, 0.0);
+        assert!(!theme.menus.slider.settings_art);
+        assert!(theme.menus.slider.fill_image.is_some());
+        assert_eq!(theme.dialogue.r#box.color, "#112233");
+        assert!(applied
+            .issues
+            .iter()
+            .all(|issue| issue.severity != crate::validate::Severity::Error));
+    }
+
+    #[test]
+    fn legacy_style_with_captions_does_not_resurrect_outline_or_shadow() {
+        let text = r##"{"style_version":1,"id":"old_caps","name":"Old captions","license":"MIT","theme":{"captions":{"styles":{"default":{"outline":{"color":"#ffffff","width":6},"shadow":{"color":"#ff0000","offset_x":4}}}}}}"##;
+        let preset = StylePreset::from_json(text).unwrap();
+        assert!(!preset.theme.to_string().contains("outline"));
+        assert!(!preset.theme.to_string().contains("shadow"));
+        assert!(!preset.theme.to_string().contains("settings_art"));
+        let applied = preset.apply(&Theme::default(), &demo_assets()).unwrap();
+        assert_eq!(applied.theme.captions.styles["default"].outline, None);
+        assert_eq!(applied.theme.captions.styles["default"].shadow, None);
+        assert!(applied.theme.menus.slider.settings_art);
+    }
+
+    #[test]
+    fn new_v4_style_keeps_captions_with_metadata_version_and_omits_default_marker() {
+        let mut theme = Theme::default();
+        theme.captions.styles.insert(
+            "default".into(),
+            crate::theme::CaptionStyle {
+                outline: Some(crate::theme::TextOutline {
+                    color: "#ffffff".into(),
+                    width: 6.0,
+                }),
+                ..Default::default()
+            },
+        );
+        let preset =
+            StylePreset::from_theme(&theme, "new_caps", "New captions", None, None, "MIT").unwrap();
+        assert_eq!(preset.theme_version, Some(THEME_VERSION));
+        assert!(preset.theme["menus"].get("slider").is_none());
+        let text = preset.to_json().unwrap();
+        assert!(text.contains("\"theme_version\": 4"));
+        let parsed = StylePreset::from_json(&text).unwrap();
+        assert_eq!(parsed.theme_version, Some(THEME_VERSION));
+        assert_eq!(
+            parsed.theme["captions"]["styles"]["default"]["outline"],
+            json!({"color":"#ffffff","width":6.0})
+        );
+        let applied = parsed.apply(&Theme::default(), &demo_assets()).unwrap();
+        assert!(applied.theme.captions.styles["default"].outline.is_some());
+    }
+
+    #[test]
+    fn marker_era_v4_file_without_metadata_is_not_migrated() {
+        let text = r##"{"style_version":1,"id":"marker_caps","name":"Marker caps","license":"MIT","theme":{"menus":{"slider":{"settings_art":true}},"captions":{"styles":{"default":{"outline":{"color":"#ffffff","width":5}}}}}}"##;
+        let preset = StylePreset::from_json(text).unwrap();
+        assert_eq!(preset.theme_version, Some(THEME_VERSION));
+        assert_eq!(
+            preset.theme["captions"]["styles"]["default"]["outline"],
+            json!({"color":"#ffffff","width":5})
+        );
+        let applied = preset.apply(&Theme::default(), &demo_assets()).unwrap();
+        assert!(applied.theme.captions.styles["default"].outline.is_some());
+    }
+
+    #[test]
+    fn newer_metadata_theme_version_is_refused_with_plain_message() {
+        let newer = format!(
+            r#"{{"style_version":1,"theme_version":{},"id":"future","name":"Future","license":"MIT","theme":{{}}}}"#,
+            THEME_VERSION + 1
+        );
+        let error = StylePreset::from_json(&newer).unwrap_err().to_string();
+        assert!(error.contains("newer than this editor supports"), "{error}");
+        assert!(
+            error.contains(&format!("theme_version {}", THEME_VERSION + 1)),
+            "{error}"
+        );
+        assert!(error.contains(&format!("v{}", THEME_VERSION)), "{error}");
+    }
+
+    #[test]
+    fn bundled_presets_are_unchanged_by_style_migration() {
+        for (id, text) in BUNDLED_PRESETS {
+            let raw: Value = serde_json::from_str(text).unwrap();
+            let preset = StylePreset::from_json(text).unwrap();
+            assert_eq!(preset.theme, raw["theme"], "bundled preset {id} changed");
+            assert!(!preset.theme.to_string().contains("settings_art"));
         }
     }
 }

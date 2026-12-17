@@ -1,4 +1,4 @@
-import init, { merge_style, style_patch } from "../wasm/vn_core_wasm.js";
+import init, { current_theme_version, merge_style, style_patch } from "../wasm/vn_core_wasm.js";
 import type { StylePreset, Theme } from "../api/types";
 import type { Issue } from "../gen/Issue";
 import { styleMissingAssets } from "../api/style";
@@ -91,6 +91,7 @@ export async function buildStylePresetFromTheme(
   const author = meta.author.trim();
   return {
     style_version: 1,
+    theme_version: current_theme_version(),
     id: id ?? styleIdFromName(name),
     name,
     ...(description ? { description } : {}),

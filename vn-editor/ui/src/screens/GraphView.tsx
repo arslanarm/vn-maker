@@ -18,6 +18,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { keepMeasured } from "../graph/measured";
 import { buildGraph } from "../graph/model";
 import { arrangeNodes, isBackEdge, isUnplaced, layoutPositions } from "../graph/layout";
 import { connectScenes, stepKindKey, updateScene } from "../scene/model";
@@ -645,7 +646,7 @@ function GraphCanvas({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
 
   useEffect(() => {
-    setNodes(initialNodes);
+    setNodes((current) => keepMeasured(initialNodes, current));
     setEdges(initialEdges);
   }, [initialNodes, initialEdges, setNodes, setEdges]);
 
@@ -838,6 +839,12 @@ function GraphCanvas({
             const source = moved[0];
             const target = overlapTarget(source, nodes);
             if (target) {
+              // A drop on another scene asks for a connection, it never moves the card: put it back
+              // whether the scenes get connected or the connection is refused.
+              const home = new Map(initialNodes.map((item) => [item.id, item.position]));
+              setNodes((current) =>
+                current.map((item) => ({ ...item, position: home.get(item.id) ?? item.position })),
+              );
               const point = "clientX" in event ? { x: event.clientX, y: event.clientY } : undefined;
               applyConnection(source.id, target.id, undefined, point);
               return;

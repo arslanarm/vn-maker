@@ -95,6 +95,20 @@ test("A requested theme field that is not a main inspector row opens All setting
   ).toBe("title.buttons");
 });
 
+test("A requested screens field with an element opens its inspector and highlights the row", async ({ page }) => {
+  await openScreensDesign(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => any } }).__VN_EDITOR_STORE__;
+    store.getState().focusIssue({ kind: "screens_invalid", field: "splash[0].text", severity: "warning", message: "probe" });
+  });
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "splash.text.studio");
+  await expect(inspector.locator('[data-setting-path="splash[].text"].issue-focus')).toHaveCount(1);
+  await expect(page.locator(".screens-content")).toHaveCount(0);
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
+  await expect(page.getByTestId("strip-card-splash")).toHaveClass(/active/);
+});
+
 test("The duplicate Title screen picker is gone from the old forms and Project", async ({ page }) => {
   await openScreensDesign(page);
   await page.getByTestId("open-legacy-fields").click();

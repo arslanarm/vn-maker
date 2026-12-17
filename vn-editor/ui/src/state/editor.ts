@@ -112,7 +112,7 @@ export interface EditorState {
   sceneView: SceneView;
   sceneId: string | null;
   /// Incremented when the graph must centre the selected node (scene editor →
-  /// "Show on graph"); the view consumes it once.
+  /// "Show on map"); the view consumes it once.
   graphFocus: { sceneId: string; seq: number } | null;
   requestedStep: { sceneId: string; step: number } | null;
   requestedField: string | null;

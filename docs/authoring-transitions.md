@@ -139,7 +139,7 @@ current visual state and replaces the old target.
   back through; a non-skippable one refuses rollback until it ends.
 - Still previews (`Play transition`, preview still) render the settled frame.
 
-## Editor and graph
+## Editor and Map
 
 - **Scene properties → Transitions** has the scene's enter and exit
   transition pickers. Leaving a field empty shows the inherited theme value;
@@ -148,11 +148,11 @@ current visual state and replaces the old target.
   (full-frame fade only), scale from/to (zoom/fade_zoom only), **Skippable** and
   **Wait** (elements only), a tiny animated thumbnail (respects Reduce motion),
   and inline validation.
-- The **Branching graph** shows the resolved scene transition as a badge on
+- The **Map** shows the resolved scene transition as a badge on
   edges leaving/entering a scene (kind, direction, duration, and a lock icon for
   `skippable:false`). Jump and choice-option overrides show on their own edges
   when different from the scene default; scene property changes update the
-  graph immediately.
+  Map immediately.
 - **Play transition** in the step preview plays the previous settled state into
   the current step, using the real player; the still preview shows the settled
   result.

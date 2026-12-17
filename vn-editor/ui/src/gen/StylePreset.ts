@@ -3,4 +3,9 @@
 /**
  * One `.vnstyle.json` v1 style preset.
  */
-export type StylePreset = { style_version: number, id: string, name: string, description?: string | null, author?: string | null, license: string, theme: Record<string, unknown>, };
+export type StylePreset = { style_version: number, 
+/**
+ * Theme version the look patch was exported against. Absent in pre-v4
+ * files: those are migrated from v3, unless the v4 marker is present.
+ */
+theme_version?: number | null, id: string, name: string, description?: string | null, author?: string | null, license: string, theme: Record<string, unknown>, };

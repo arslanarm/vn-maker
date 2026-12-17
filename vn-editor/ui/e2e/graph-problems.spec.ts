@@ -157,8 +157,8 @@ test("graph and scene editor navigate to each other, keeping the selection", asy
   await expect(page.locator(".rail").getByRole("button", { name: "Scenes", exact: true })).toHaveClass(/active/);
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 
-  // "Show on graph" switches back, centres and selects the same node.
-  await page.getByRole("button", { name: "Show on graph" }).click();
+  // "Show on map" switches back, centres and selects the same node.
+  await page.getByRole("button", { name: "Show on map" }).click();
   await expect(page.locator(".rail").getByRole("button", { name: "Map", exact: true })).toHaveClass(/active/);
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
   await expect(page.getByTestId("scene-node-talk")).toHaveClass(/selected/);

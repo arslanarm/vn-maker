@@ -1,0 +1,20 @@
+{
+  "style_version": 1,
+  "id": "old_slider_art",
+  "name": "Old slider art",
+  "license": "MIT",
+  "theme": {
+    "menus": {
+      "checkbox": {
+        "knob_on_image": "assets/images/theme_panel.png",
+        "knob_off_image": "assets/images/theme_panel.png",
+        "knob_hover_image": "assets/images/theme_panel.png"
+      },
+      "slider": {
+        "fill_image": "assets/images/theme_panel.png",
+        "knob_hover_image": "assets/images/theme_panel.png",
+        "knob_active_image": "assets/images/theme_panel.png"
+      }
+    }
+  }
+}

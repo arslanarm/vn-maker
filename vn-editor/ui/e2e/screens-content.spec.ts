@@ -104,17 +104,15 @@ test("screens content: edit help, add achievement with condition and jukebox tra
     });
   });
   await page.getByRole("button", { name: /Problems/ }).click();
-  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".v2-repair");
+  const issue = page.locator(".issue-row", { hasText: "used by Screens is missing" });
   await expect(issue).toBeVisible();
   await issue.click();
-  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  const focused = page.locator('[data-screens-field="jukebox.tracks[2]"]');
-  await expect(focused).toHaveClass(/focused/);
-  await expect(focused).toContainText("missing_e2e.ogg");
-  await expect(focused.locator(".screens-issue")).toContainText("used by Screens is missing");
-  const fold = focused.locator('[data-testid="details-fold"]');
-  await expect(fold).toBeVisible();
-  await expect(fold).not.toHaveAttribute("open", "");
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toBeVisible();
+  const assetRow = inspector.locator('[data-setting-path="jukebox.tracks[].asset"].issue-focus');
+  await expect(assetRow).toHaveCount(1);
+  await expect(assetRow).toContainText("missing_e2e.ogg");
+  await expect(page.locator(".screens-content")).toHaveCount(0);
 });
 
 test("deleting a referenced achievement clears the jukebox requires_achievement", async ({ page }) => {
@@ -150,7 +148,7 @@ test("deleting a referenced achievement clears the jukebox requires_achievement"
     )
     .toBe(0);
   await page.getByRole("button", { name: /Problems/ }).click();
-  await expect(page.getByTestId("problems-empty")).toBeVisible();
+  await expect(page.locator(".problems-tabs").getByRole("button", { name: /^Screens/ })).toContainText("0");
 });
 
 test("emptying every screens collection and saving removes screens.json", async ({ page }) => {

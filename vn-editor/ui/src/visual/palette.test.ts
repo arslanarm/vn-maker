@@ -117,7 +117,7 @@ describe("palette kinds per preview screen", () => {
     } as unknown as Theme;
     expect(defaultPaletteAction("title_button", theme)).toBe("continue");
     expect(defaultPaletteAction("quick_button", theme)).toBe("backlog");
-    expect(paletteFocusField("achievement", "achievements[2]")).toBe("achievements[2].condition");
+    expect(paletteFocusField("achievement", "achievements[2]")).toBe("achievements[2]");
     expect(paletteFocusField("splash", "splash[1]")).toBe("splash[1]");
   });
 
@@ -268,7 +268,7 @@ describe("palette insert -> select -> form", () => {
     expect(state.visualEditMode).toBe(true);
     expect(state.visualSelectedId).toBe("extras.achievement.new_achievement");
     expect(state.tab).toBe("theme");
-    expect(state.requestedScreensField).toBe("achievements[0].condition");
+    expect(state.requestedScreensField).toBe("achievements[0]");
     expect(state.requestedThemeField).toBeNull();
     expect(state.notice).toBe("Element added — Ctrl+Z undoes it");
     expect(state.dirty).toBe(true);

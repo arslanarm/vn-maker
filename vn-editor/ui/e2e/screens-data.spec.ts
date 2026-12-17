@@ -99,12 +99,13 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
   }, originalTheme);
   await expect(themeIssue).toHaveCount(0);
 
-  // Clicking a screens issue opens the Content form at that jukebox track.
+  // Clicking a screens issue opens its element inspector and highlights the field.
   await issue.click();
-  await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();
-  const focusedTrack = page.locator('[data-screens-field="jukebox.tracks[0]"]');
-  await expect(focusedTrack).toHaveClass(/focused/);
-  await expect(focusedTrack).toContainText("missing.ogg");
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toBeVisible();
+  await expect(inspector.locator('[data-setting-path="jukebox.tracks[].asset"].issue-focus')).toHaveCount(1);
+  await expect(inspector.locator('[data-setting-path="jukebox.tracks[].asset"]')).toContainText("missing.ogg");
+  await expect(page.locator(".screens-content")).toHaveCount(0);
   await page.getByRole("button", { name: /Problems/ }).click();
 
   await page.evaluate((asset) => {
