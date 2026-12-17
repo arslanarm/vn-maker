@@ -59,9 +59,9 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
 
   await page.getByRole("button", { name: /Problems/ }).click();
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
-  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".issue-row");
+  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".v2-repair");
   await expect(issue).toBeVisible();
-  await expect(issue.locator(".issue-source")).toHaveText("Screens");
+  await expect(issue.locator("xpath=..").locator(".issue-source")).toHaveText("Screens");
   await expectProblemRowGeometry(issue);
 
   const originalTheme = await page.evaluate(() => {
@@ -85,9 +85,9 @@ test("screens.json loads in the mock, validation reports broken jukebox asset an
     });
     return theme;
   });
-  const themeIssue = page.locator(".v2-problem-card", { hasText: "theme image or sound is missing" }).locator(".issue-row");
+  const themeIssue = page.locator(".v2-problem-card", { hasText: "theme image or sound is missing" }).locator(".v2-repair");
   await expect(themeIssue).toBeVisible();
-  await expect(themeIssue.locator(".issue-source")).toHaveText("Theme");
+  await expect(themeIssue.locator("xpath=..").locator(".issue-source")).toHaveText("Theme");
   await expectProblemRowGeometry(themeIssue);
   await page.evaluate((theme) => {
     const store = (window as unknown as {

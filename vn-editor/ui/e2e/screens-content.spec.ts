@@ -104,7 +104,7 @@ test("screens content: edit help, add achievement with condition and jukebox tra
     });
   });
   await page.getByRole("button", { name: /Problems/ }).click();
-  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".issue-row");
+  const issue = page.locator(".v2-problem-card", { hasText: "used by Screens is missing" }).locator(".v2-repair");
   await expect(issue).toBeVisible();
   await issue.click();
   await expect(page.getByRole("heading", { name: "Screens content" })).toBeVisible();

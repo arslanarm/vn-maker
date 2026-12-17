@@ -24,12 +24,12 @@ const ADD_GROUPS: { title: string; types: AddType[] }[] = [
   { title: "strip.feelingLogic", types: ["music", "sound", "camera", "scene_effect", "camera_shake", "set", "jump"] },
 ];
 
-export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, warnStep, mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
+export function MomentStrip({ scene, project, selectedStep, selectedMoment: selectedMomentProp, marks = [], mode, onSelectStep, onSelectMoment, onSelectScene, onInsert, onMode }: {
   scene: Scene;
   project: Project;
   selectedStep: number;
   selectedMoment?: number;
-  warnStep?: number | null;
+  marks?: { moment: number; severity: "error" | "warning" }[];
   mode: StripMode;
   onSelectStep: (index: number) => void;
   onSelectMoment?: (index: number) => void;
@@ -148,9 +148,9 @@ export function MomentStrip({ scene, project, selectedStep, selectedMoment: sele
                 const fallback = thumb.background ? cleanAssetName(thumb.background) : thumb.waiting === "choice" ? t("strip.add.choice") : t(stepKindKey((thumb.waiting ?? "line") as any));
                 return (
                   <div className="v2-moment-col" key={moment.stepIds.join("|") || `exit-${index}`}>
-                    <button type="button" data-testid={`moment-${index}`} className={`v2-moment-card${index === selectedMoment ? " active" : ""}${warnStep != null && warnStep >= moment.start && warnStep <= moment.end ? " warning" : ""}`} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
+                    <button type="button" data-testid={`moment-${index}`} className={`v2-moment-card${index === selectedMoment ? " active" : ""}${marks.some((m) => m.moment === index) ? ` mark-${marks.find((m) => m.moment === index)?.severity ?? "warning"}` : ""}`} onClick={() => onSelectMoment ? onSelectMoment(index) : onSelectStep(stepForMoment(moments, index))}>
                       <span className="v2-moment-n">{index + 1}</span>
-                      {warnStep != null && warnStep >= moment.start && warnStep <= moment.end && <span className="v2-moment-warn" data-testid={`moment-warning-${index}`}>!</span>}
+                      {marks.some((m) => m.moment === index) && <span className={`v2-moment-warn ${marks.find((m) => m.moment === index)?.severity ?? "warning"}`} data-testid={`moment-warning-${index}`}>!</span>}
                       <span className="v2-moment-pic" data-bg={thumb.background ?? ""} data-wait={thumb.waiting ?? ""}>
                         {picUrl ? <img src={picUrl} alt="" /> : fallback}
                       </span>

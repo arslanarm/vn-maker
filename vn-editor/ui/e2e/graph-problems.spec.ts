@@ -26,7 +26,7 @@ test("problems: filter tabs and jump-to-scene", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
   await expect(page.getByTestId("problems-panel").getByText("Worth a look").or(page.getByText("Errors"))).toBeVisible();
 
-  const unreachable = page.locator(".v2-problem-card", { hasText: /be reached from the start/i }).locator(".issue-row").first();
+  const unreachable = page.locator(".v2-problem-card", { hasText: /be reached from the start/i }).locator(".v2-repair").first();
   await expect(unreachable).toBeVisible();
   await unreachable.click();
 
@@ -110,11 +110,11 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
   });
 
   await page.getByRole("button", { name: /Problems/ }).click();
-  await expect(page.locator(".v2-problem-card", { hasText: "got stuck in scene" }).locator(".issue-row")).toBeVisible();
-  await expect(page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".issue-row")).toBeVisible();
+  await expect(page.locator(".v2-problem-card", { hasText: "got stuck in scene" }).locator(".v2-repair")).toBeVisible();
+  await expect(page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".v2-repair")).toBeVisible();
 
   // Jump to the step's text field.
-  await page.locator(".v2-problem-card", { hasText: "condition uses variable" }).locator(".issue-row").click();
+  await page.locator(".v2-problem-card", { hasText: "condition uses variable" }).locator(".v2-repair").click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Rooftop");
   await expect
     .poll(() =>
@@ -126,12 +126,12 @@ test("problems: jump to a step field and to the Theme tab, plus runtime issues",
 
   // Theme issue opens the Theme tab.
   await page.getByRole("button", { name: /Problems/ }).click();
-  await page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".issue-row").click();
+  await page.locator(".v2-problem-card", { hasText: "colour “red” isn’t valid" }).locator(".v2-repair").click();
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
 
   // Runtime issue is listed in the same panel and jumps to its scene.
   await page.getByRole("button", { name: /Problems/ }).click();
-  await page.locator(".v2-problem-card", { hasText: "got stuck in scene" }).locator(".issue-row").click();
+  await page.locator(".v2-problem-card", { hasText: "got stuck in scene" }).locator(".v2-repair").click();
   await expect(page.getByLabel("Scene title")).toHaveValue("Talking with Anna");
 });
 
@@ -334,8 +334,8 @@ test("jump and choice target errors focus their target selects", async ({ page }
   await page.getByRole("button", { name: /Problems/ }).click();
   const jumpIssue = page
     .locator(".v2-problem-card", { hasText: /missing scene “missing”/ })
-    .filter({ has: page.locator('.issue-row[title$="· to"]') })
-    .locator(".issue-row")
+    .filter({ has: page.locator('.v2-repair[title$="· to"]') })
+    .locator(".v2-repair")
     .first();
   await expect(jumpIssue).toBeVisible();
   await jumpIssue.click();
@@ -344,8 +344,8 @@ test("jump and choice target errors focus their target selects", async ({ page }
   await page.getByRole("button", { name: /Problems/ }).click();
   const choiceIssue = page
     .locator(".v2-problem-card", { hasText: /missing scene “missing”/ })
-    .filter({ has: page.locator('.issue-row[title$="· options[0].then.goto"]') })
-    .locator(".issue-row")
+    .filter({ has: page.locator('.v2-repair[title$="· options[0].then.goto"]') })
+    .locator(".v2-repair")
     .first();
   await expect(choiceIssue).toBeVisible();
   await choiceIssue.click();

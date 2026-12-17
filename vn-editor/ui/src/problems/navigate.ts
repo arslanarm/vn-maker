@@ -21,32 +21,36 @@ export function navigateToTarget(target: FixTarget, opts: { keepTab?: boolean } 
       set({ sceneId: target.sceneId });
       return true;
     case "theme_field":
-      state.setTab("theme");
+      if (!opts.keepTab) state.setTab("theme");
       set({ requestedThemeField: target.path, requestedScreensField: null });
       return true;
     case "theme_reset":
-      state.setTab("theme");
+      if (!opts.keepTab) state.setTab("theme");
       set({ requestedThemeField: null, requestedScreensField: null });
       window.dispatchEvent(new CustomEvent("vn-focus-theme-reset"));
       return true;
     case "screens_field":
-      state.setTab("theme");
+      if (!opts.keepTab) state.setTab("theme");
       set({ requestedScreensField: target.path, requestedThemeField: null, ...(target.elementId ? { visualSelectedId: target.elementId } : {}) });
       return true;
     case "screens_element":
-      state.setTab("theme");
+      if (!opts.keepTab) state.setTab("theme");
       set({ visualSelectedId: target.elementId });
       return true;
     case "asset":
-      window.dispatchEvent(new CustomEvent("vn-open-asset", { detail: { path: target.assetPath } }));
+      if (!opts.keepTab) window.dispatchEvent(new CustomEvent("vn-open-asset", { detail: { path: target.assetPath } }));
       return true;
     case "project_field":
-      state.setTab("project");
-      window.dispatchEvent(new CustomEvent("vn-focus-project-field", { detail: { field: target.field } }));
+      if (!opts.keepTab) {
+        state.setTab("project");
+        window.dispatchEvent(new CustomEvent("vn-focus-project-field", { detail: { field: target.field } }));
+      }
       return true;
     case "export_target":
-      state.setTab("export");
-      window.dispatchEvent(new CustomEvent("vn-export-target", { detail: { target: target.target, action: target.action } }));
+      if (!opts.keepTab) {
+        state.setTab("export");
+        window.dispatchEvent(new CustomEvent("vn-export-target", { detail: { target: target.target, action: target.action } }));
+      }
       return true;
     case "project_folder":
       window.dispatchEvent(new CustomEvent("vn-open-project-folder"));
