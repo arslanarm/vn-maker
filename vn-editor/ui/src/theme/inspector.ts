@@ -347,21 +347,37 @@ function anchorSchemaFields(): { path: string; variants: string[] }[] {
   }
 }
 
-/** Allowed stored anchor values for a setting, read from the exported core schema (catalog options as fallback). */
-export function anchorVariantsForSetting(setting: Setting): string[] {
-  const pattern = setting.path;
+/** Schema enum variants for an anchor setting path (exact pattern or one wildcard `*`). */
+export function schemaAnchorVariantsForPath(pattern: string): string[] {
   const fields = anchorSchemaFields();
   const exact = fields.find((field) => field.path === pattern);
   if (exact) return exact.variants;
+  if (!pattern.includes("*")) return [];
+  const parts = pattern.replace(/\[\]/g, "[]").split("*");
   const matched = fields.find((field) => {
-    const normalized = field.path.replace(/\[\]/g, "[]");
-    if (pattern.includes("*")) return pattern.split("*").every((part, index, all) => index === 0 ? normalized.startsWith(part) : index === all.length - 1 ? normalized.endsWith(part) : normalized.includes(part));
-    return false;
+    let index = 0;
+    for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
+      const part = parts[partIndex];
+      if (partIndex === 0) {
+        if (!field.path.startsWith(part)) return false;
+        index = part.length;
+      } else if (partIndex === parts.length - 1) {
+        return field.path.endsWith(part) && field.path.length >= index + part.length;
+      } else {
+        const at = field.path.indexOf(part, index);
+        if (at < 0) return false;
+        index = at + part.length;
+      }
+    }
+    return true;
   });
-  if (matched) return matched.variants;
-  const leaf = pattern.split(".").pop() ?? "";
-  const byLeaf = fields.find((field) => (field.path.split(".").pop() ?? "") === leaf);
-  if (byLeaf) return byLeaf.variants;
+  return matched?.variants ?? [];
+}
+
+/** Allowed stored anchor values for a setting, read from the exported core schema (catalog options as fallback). */
+export function anchorVariantsForSetting(setting: Setting): string[] {
+  const fromSchema = schemaAnchorVariantsForPath(setting.path);
+  if (fromSchema.length > 0) return fromSchema;
   return setting.options ? Object.keys(setting.options) : [];
 }
 

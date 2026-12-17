@@ -11,6 +11,7 @@ import {
   searchSettings,
   settingChanged,
   anchorVariantsForSetting,
+  schemaAnchorVariantsForPath,
   padAnchorFromStored,
   storedAnchorFromPad,
   shownSettingValue,
@@ -106,8 +107,10 @@ describe("settings inspector", () => {
     const pads = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
     const expected = ["top_left", "top_center", "top_right", "center_left", "center", "center_right", "bottom_left", "bottom_center", "bottom_right"];
     for (const setting of settings) {
+      const schemaVariants = schemaAnchorVariantsForPath(setting.path);
+      expect(schemaVariants.length, `schema match for ${setting.path}`).toBeGreaterThan(0);
       const variants = anchorVariantsForSetting(setting);
-      expect(variants.length, setting.path).toBeGreaterThan(0);
+      expect(variants, setting.path).toEqual(schemaVariants);
       for (const variant of variants) expect(Object.keys(setting.options ?? {}), setting.path).toContain(variant);
       for (let index = 0; index < pads.length; index += 1) {
         const stored = storedAnchorFromPad(pads[index], variants);

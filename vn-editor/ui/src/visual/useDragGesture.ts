@@ -116,14 +116,28 @@ export function useDragGesture(options: DragGestureOptions) {
   }
 
   function swallowNextClick() {
+    let timer: number | undefined;
+    const cleanup = () => {
+      window.removeEventListener("click", swallow, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
     const swallow = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      window.removeEventListener("click", swallow, true);
+      cleanup();
+    };
+    const onPointerUp = () => {
+      // The click event follows pointerup in the same task; remove the guard
+      // on the next task so an Escape-cancel before mouseup still swallows it.
+      window.removeEventListener("pointerup", onPointerUp, true);
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(cleanup, 0);
     };
     window.addEventListener("click", swallow, true);
-    window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+    window.addEventListener("pointerup", onPointerUp, true);
+    timer = window.setTimeout(cleanup, 1000);
   }
 
   function finish(event: ReactPointerEvent) {

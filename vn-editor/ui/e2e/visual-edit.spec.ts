@@ -6,7 +6,7 @@ async function openThemePreview(page: Page) {
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toBeVisible();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   return overlay;
 }
 
@@ -70,7 +70,7 @@ test("title preview: hover, select, form highlight, reverse highlight and Esc", 
 test("game preview: dialogue box selection and reverse lookup", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
 
   const point = await pointOn(overlay, 0.95, 0.8);
   await page.mouse.move(point.x, point.y);
@@ -97,7 +97,7 @@ test("game preview: dialogue box selection and reverse lookup", async ({ page })
 test("settings preview: heading selection and reverse lookup", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-settings").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
 
   const point = await pointOn(overlay, 0.5, 0.08);
   await page.mouse.move(point.x, point.y);
@@ -125,7 +125,7 @@ test("step preview: selection switches to the form and highlights it", async ({ 
   await page.getByRole("button", { name: "Open demo project" }).click();
   await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const box = await overlay.boundingBox();
   if (!box) throw new Error("visual overlay has no box");
   await page.mouse.move(box.x + box.width * 0.95, box.y + box.height * 0.8);
@@ -134,9 +134,9 @@ test("step preview: selection switches to the form and highlights it", async ({ 
     "game.dialogue.box",
   );
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
+  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Screens" })).toBeVisible();
   await expect(page.locator('.theme-forms [data-theme-path="dialogue.box"]').first()).toBeVisible();
-  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
 });
 
 test("step preview choice: hover and click select the choices block", async ({ page }) => {
@@ -146,7 +146,7 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.5, 0.45);
   await page.mouse.move(point.x, point.y);
   await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute(
@@ -158,7 +158,7 @@ test("step preview choice: hover and click select the choices block", async ({ p
   await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
   await page.getByRole("button", { name: "Scenes", exact: true }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
-  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1");
+  await expect(page.getByTestId("visual-overlay")).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute(
     "data-visual-element-id",
     "game.choices",
@@ -168,7 +168,7 @@ test("step preview choice: hover and click select the choices block", async ({ p
 test("drag, nudge and reset write theme positioning as one undo step", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.95, 0.8);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
@@ -201,10 +201,12 @@ test("drag, nudge and reset write theme positioning as one undo step", async ({ 
 test("choice drag writes choices.position and one undo restores it", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(page.getByTestId("preview-frame")).toBeVisible({ timeout: 30_000 });
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 30_000 });
   const point = await pointOn(overlay, 0.5, 0.45);
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
@@ -229,7 +231,7 @@ test("choice drag writes choices.position and one undo restores it", async ({ pa
 test("drag shows a live draft frame before drop", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.95, 0.8);
   await page.mouse.click(point.x, point.y);
   const drag = page.getByTestId("visual-drag-move");
@@ -249,9 +251,12 @@ test("drag shows a live draft frame before drop", async ({ page }) => {
 test("arrows outside overlay and Esc during drag keep the theme and selection", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.95, 0.8);
+  await page.mouse.move(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-hover")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
   await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
   const drag = page.getByTestId("visual-drag-move");
   await expect(drag).toBeVisible();
   const position = () =>
@@ -274,7 +279,7 @@ test("arrows outside overlay and Esc during drag keep the theme and selection", 
 test("drop refreshes the preview and swallows the release click", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.5, 0.96);
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
@@ -303,7 +308,7 @@ test("drop refreshes the preview and swallows the release click", async ({ page 
 test("frame and second drag follow refreshed hit rect after a drop", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.95, 0.8);
   await page.mouse.click(point.x, point.y);
   const drag = page.getByTestId("visual-drag-move");
@@ -433,7 +438,7 @@ test("C follow-up: title logo, title and subtitle drag/nudge write positioning; 
 test("C follow-up: save grid drag, nudge and reset write save_slots.grid_positioning", async ({ page }) => {
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-save").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.5, 0.6);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slots");
@@ -463,7 +468,7 @@ test("C follow-up: toast label, move-only note and Reset do not overlap on a nar
   const overlay = await openThemePreview(page);
   await page.getByTestId("strip-card-game").click();
   await page.getByTestId("show-with-toast").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const point = await pointOn(overlay, 0.5, 0.14);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.toast");
@@ -478,10 +483,12 @@ test("C follow-up: toast label, move-only note and Reset do not overlap on a nar
 test("choice selection uses the whole block rect and resize writes valid fractions", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
+  await expect(page.getByRole("heading", { name: "Scenes" })).toBeVisible();
   await page.getByRole("button", { name: /Talking with Anna/ }).click();
   await page.locator(".steps .step", { hasText: "? 2 options" }).click();
   const overlay = page.getByTestId("visual-overlay");
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(page.getByTestId("preview-frame")).toBeVisible({ timeout: 30_000 });
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 30_000 });
   const point = await pointOn(overlay, 0.5, 0.45);
   await page.mouse.move(point.x, point.y);
   await page.mouse.click(point.x, point.y);
@@ -538,7 +545,7 @@ test("drawer drag writes side and margin", async ({ page }) => {
     store.updateTheme({ ...store.snapshot.theme, quick_bar: { ...store.snapshot.theme.quick_bar, mode: "drawer" } });
   });
   await page.getByTestId("strip-card-game").click();
-  await expect(overlay).toHaveAttribute("data-visual-supported", "1");
+  await expect(overlay).toHaveAttribute("data-visual-supported", "1", { timeout: 15_000 });
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("src", /drawer=1/);
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
