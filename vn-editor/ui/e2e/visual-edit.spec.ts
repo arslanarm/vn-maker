@@ -84,8 +84,8 @@ test("game preview: dialogue box selection and reverse lookup", async ({ page })
     "data-visual-element-id",
     "game.dialogue.box",
   );
-  await expect(page.locator('.theme-forms [data-theme-path="dialogue.box"]').first()).toBeVisible();
   await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await expect(page.locator('.theme-forms [data-theme-path="dialogue.box"]').first()).toBeVisible();
 
   await page.locator('[data-theme-path="dialogue.box"] input').first().focus();
   await expect(page.getByTestId("visual-outline-reverse")).toHaveAttribute(
@@ -110,8 +110,8 @@ test("settings preview: heading selection and reverse lookup", async ({ page }) 
     "data-visual-element-id",
     "menus.heading",
   );
-  await expect(page.locator('.theme-forms [data-theme-path="menus.heading.color"]')).toBeVisible();
   await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
+  await expect(page.locator('.theme-forms [data-theme-path="menus.heading.color"]')).toBeVisible();
 
   await page.locator('[data-theme-path="menus.heading.color"] input').first().focus();
   await expect(page.getByTestId("visual-outline-reverse")).toHaveAttribute(

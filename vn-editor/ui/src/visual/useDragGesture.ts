@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { swallowNextClick } from "./clickGuard";
 import type { Rect, ResizeHandle, VisualLayout } from "./geometry";
 import type { SnapGuide } from "./snap";
 import { RESIZE_HANDLES } from "./geometry";
@@ -115,30 +116,6 @@ export function useDragGesture(options: DragGestureOptions) {
     if (patches) onDraft?.(patches);
   }
 
-  function swallowNextClick() {
-    let timer: number | undefined;
-    const cleanup = () => {
-      window.removeEventListener("click", swallow, true);
-      window.removeEventListener("pointerup", onPointerUp, true);
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-    const swallow = (event: MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      cleanup();
-    };
-    const onPointerUp = () => {
-      // The click event follows pointerup in the same task; remove the guard
-      // on the next task so an Escape-cancel before mouseup still swallows it.
-      window.removeEventListener("pointerup", onPointerUp, true);
-      if (timer !== undefined) window.clearTimeout(timer);
-      timer = window.setTimeout(cleanup, 0);
-    };
-    window.addEventListener("click", swallow, true);
-    window.addEventListener("pointerup", onPointerUp, true);
-    timer = window.setTimeout(cleanup, 1000);
-  }
 
   function finish(event: ReactPointerEvent) {
     const current = gesture.current;
@@ -161,7 +138,7 @@ export function useDragGesture(options: DragGestureOptions) {
 
   function cancel() {
     const current = gesture.current;
-    if (current) swallowNextClick();
+    if (current) swallowNextClick({ waitForPointerUp: true });
     if (current?.capture) {
       try {
         current.capture.releasePointerCapture(current.pointerId);

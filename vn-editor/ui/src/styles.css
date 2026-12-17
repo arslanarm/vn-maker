@@ -1122,7 +1122,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell .v2-music-lane { display: grid; gap: 4px; flex: 1 1 100%; min-width: 0; }
 .v2-shell .v2-music-lane span { height: 18px; border-radius: 3px; background: #34343a; color: var(--v2-mute); font-size: 11px; line-height: 18px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-shell .v2-next { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; flex: 1 1 100%; font-size: 11.5px; color: var(--v2-mute); }
-.v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; }
+.v2-shell .v2-next button { height: 24px; padding: 0 8px; border: 1px solid var(--v2-line); border-radius: 5px; background: var(--v2-raise); color: var(--v2-ink); font: 500 11.5px var(--v2-font); cursor: pointer; } .v2-shell .v2-next button { flex: none; }
 .v2-add-menu { position: fixed; z-index: 120; width: 560px; max-width: calc(100vw - 16px); background: #262629; border: 1px solid #4a4a4f; border-radius: 8px; box-shadow: 0 10px 34px #000b; padding: 8px; color: var(--v2-ink); font: 12px var(--v2-font); }
 .v2-add-menu-title { font-size: 11.5px; color: var(--v2-mute); padding: 2px 8px 6px; }
 .v2-add-menu-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 6px; }
@@ -1168,7 +1168,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
   .v2-shell .v2-moments-track { flex-direction: row; align-items: center; gap: 8px; }
   .v2-shell .v2-moment-row { flex: none; align-items: center; }
   .v2-shell .v2-music-lane { display: none; }
-  .v2-shell .v2-next { flex: none; flex-wrap: nowrap; white-space: nowrap; position: static; }
+  .v2-shell .v2-next { flex: 0 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; white-space: normal; position: static; }
   .v2-shell .v2-moment-card { width: 116px; height: 58px; min-height: 0; padding: 3px; gap: 0; }
   .v2-shell .v2-moment-pic { height: 100%; }
   .v2-shell .v2-moment-tx, .v2-shell .v2-moment-chips { display: none; }
@@ -1187,4 +1187,7 @@ label.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0
 .v2-shell:has(.v2-stage [data-testid="preview-error"], .v2-stage [data-testid="screen-preview-error"]) .v2-banners { top: 104px; }
 @media (max-width: 1360px) {
   .v2-shell:has(.v2-stage [data-testid="preview-error"], .v2-stage [data-testid="screen-preview-error"]) .v2-banners { top: 100px; }
+}
+@media (max-width: 1360px), (max-height: 780px) {
+  .v2-shell .v2-moments-track { width: 100%; max-width: 100%; min-width: 0; }
 }

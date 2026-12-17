@@ -173,6 +173,8 @@ export function VisualEditOverlay({
     setReverse(null);
     setSupported(null);
     let cancelled = false;
+    let connected = false;
+    let retry: number | undefined;
     let seq = 0;
     let revision = -1;
     const pending = new Map<
@@ -204,6 +206,11 @@ export function VisualEditOverlay({
         if (cancelled || !result || result.op !== "elements") return;
         if (result.revision < revision) return;
         revision = result.revision;
+        connected = true;
+        if (retry !== undefined) {
+          window.clearInterval(retry);
+          retry = undefined;
+        }
         setSupported(true);
         if (result.layout) setLayout(result.layout);
         if (result.elements) setRects(result.elements);
@@ -244,10 +251,19 @@ export function VisualEditOverlay({
     };
 
     window.addEventListener("message", onMessage);
-    win.postMessage({ type: "preview_capabilities_request" }, "*");
+    const requestCapabilities = () => {
+      if (cancelled || connected) return;
+      iframeRef.current?.contentWindow?.postMessage({ type: "preview_capabilities_request" }, "*");
+    };
+    requestCapabilities();
     requestElements();
+    // A preview iframe can still be navigating when the first request is sent
+    // (or can reload while keeping the same window). Retry the handshake on
+    // state until the first elements response arrives; no fixed timeout.
+    retry = window.setInterval(requestCapabilities, 250);
     return () => {
       cancelled = true;
+      if (retry !== undefined) window.clearInterval(retry);
       window.removeEventListener("message", onMessage);
       for (const entry of pending.values()) {
         window.clearTimeout(entry.timer);
