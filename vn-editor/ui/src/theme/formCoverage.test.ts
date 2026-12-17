@@ -154,11 +154,20 @@ describe("Design form coverage", () => {
     container.remove();
   });
 
-  it("renders an image picker or colour control for every core asset/colour path", async () => {
-    const theme = probeTheme();
+  async function renderLegacy() {
     await act(async () => {
       root.render(createElement(ThemeScreen));
     });
+    const button = container.querySelector<HTMLButtonElement>('[data-testid="open-legacy-fields"]');
+    if (!button) throw new Error("legacy fields view button missing");
+    await act(async () => {
+      button.click();
+    });
+  }
+
+  it("renders an image picker or colour control for every core asset/colour path", async () => {
+    const theme = probeTheme();
+    await renderLegacy();
     const byPath = new Map<string, HTMLElement[]>();
     for (const node of container.querySelectorAll<HTMLElement>("[data-theme-path]")) {
       const key = node.dataset.themePath;
@@ -209,9 +218,7 @@ describe("Design form coverage", () => {
     useEditor.setState({
       snapshot: { project: project as never, theme: null, screens: null, assets: [], issues: [] },
     });
-    await act(async () => {
-      root.render(createElement(ThemeScreen));
-    });
+    await renderLegacy();
     const byPath = new Map<string, HTMLElement[]>();
     for (const node of container.querySelectorAll<HTMLElement>("[data-theme-path]")) {
       const key = node.dataset.themePath;
@@ -332,9 +339,7 @@ describe("Design form coverage", () => {
   });
 
   it("resolves every registry theme focus path to a form node or nearest section", async () => {
-    await act(async () => {
-      root.render(createElement(ThemeScreen));
-    });
+    await renderLegacy();
     const available = Array.from(container.querySelectorAll<HTMLElement>("[data-theme-path]"))
       .map((node) => node.dataset.themePath ?? "")
       .filter(Boolean);

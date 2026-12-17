@@ -40,6 +40,7 @@ async function openScreens(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.getByTestId("add-element-palette")).toBeVisible();
 }
 
@@ -178,21 +179,14 @@ function requestedScreensField(page: Page): Promise<string | null> {
   });
 }
 
-test("already-visible title and quick buttons are marked and choosing one shows the already-shown notice", async ({ page }) => {
+test("already-shown title and quick buttons are not offered", async ({ page }) => {
   await openScreens(page);
-
   const titleSelect = page.getByTestId("palette-action-title_button");
-  const newGame = titleSelect.locator('option[value="new_game"]');
-  await expect(newGame).toBeDisabled();
-  await expect(newGame).toContainText("already shown");
-  await expect(newGame).toHaveAttribute("title", /already shown/);
-
-  const beforeTitle = await snapshotJson(page);
-  await page.getByTestId("palette-add-title_button").click();
-  await expect.poll(() => selectedId(page)).toBe("title.button.new_game");
-  await expect(page.getByRole("status")).toContainText("This button is already shown");
-  expect(await snapshotJson(page)).toBe(beforeTitle);
-  await page.getByRole("status").getByRole("button", { name: "Dismiss" }).click();
+  await expect(titleSelect.locator('option[value="new_game"]')).toHaveCount(0);
+  await expect(titleSelect).not.toContainText("already shown");
+  await expect(titleSelect).toBeDisabled();
+  await expect(titleSelect).toContainText("All added");
+  await expect(page.getByTestId("palette-add-title_button")).toBeDisabled();
 
   await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => PaletteState } })
@@ -206,36 +200,18 @@ test("already-visible title and quick buttons are marked and choosing one shows 
       quick_bar: {
         ...(theme.quick_bar ?? {}),
         buttons: [
-          "back",
-          "backlog",
-          "skip",
-          "auto",
-          "save",
-          "load",
-          "quicksave",
-          "quickload",
-          "settings",
-          "show_hotspots",
-          "hint",
+          "back", "backlog", "skip", "auto", "save", "load", "quicksave", "quickload",
+          "settings", "show_hotspots", "hint",
         ].map((action) => ({ action, label: null, show: true })),
       },
     });
   });
   await chooseScreen(page, "game");
   const quickSelect = page.getByTestId("palette-action-quick_button");
-  const backOption = quickSelect.locator('option[value="back"]');
-  const backlogOption = quickSelect.locator('option[value="backlog"]');
-  await expect(backOption).toBeDisabled();
-  await expect(backOption).toContainText("already shown");
-  await expect(backOption).toHaveAttribute("title", /already shown/);
-  await expect(backlogOption).toBeDisabled();
-  await expect(backlogOption).toContainText("already shown");
-
-  const beforeQuick = await snapshotJson(page);
-  await page.getByTestId("palette-add-quick_button").click();
-  await expect.poll(() => selectedId(page)).toBe("game.quick.button.back");
-  await expect(page.getByRole("status")).toContainText("This button is already shown");
-  expect(await snapshotJson(page)).toBe(beforeQuick);
+  await expect(quickSelect).toBeDisabled();
+  await expect(quickSelect).not.toContainText("already shown");
+  await expect(page.getByTestId("palette-add-quick_button")).toBeDisabled();
+  await expect(quickSelect).toContainText("All added");
 });
 
 test("help rows and credit blocks go into the focused form section or the preview-selected section", async ({ page }) => {
@@ -329,8 +305,8 @@ test("F1: Content workspace -> clicking Help in the preview keeps Help screen/pa
   await expect.poll(() => selectedId(page)).toBe("help.rows");
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "help.rows");
 
-  // The Design form opens, but the preview and palette must stay on Help.
-  await expect(page.locator(".theme-forms")).toBeVisible();
+  // The preview and palette stay on Help; no old form opens over the workspace.
+  await expect(page.locator(".theme-forms")).toHaveCount(0);
   await expect(page.getByLabel("Screen", { exact: true })).toHaveValue("help");
   await expect(page.getByTestId("palette-add-help_section")).toBeVisible();
   await expect(page.getByTestId("palette-add-help_row")).toBeVisible();

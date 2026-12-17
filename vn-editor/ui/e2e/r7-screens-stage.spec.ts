@@ -6,12 +6,17 @@ async function openGame(page: Page) {
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const box = await overlay.boundingBox();
   if (!box) throw new Error("overlay has no box");
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
-  await expect(page.getByTestId("visual-popover")).toBeVisible();
+  await expect(page.getByTestId("v2-inspector")).toBeVisible();
+  await page.waitForTimeout(450);
+  if (await page.getByTestId("visual-popover-close").count()) {
+    await page.getByTestId("visual-popover-close").click();
+    await expect(page.getByTestId("visual-popover")).toHaveCount(0);
+  }
   return overlay;
 }
 
@@ -49,9 +54,9 @@ test("all settings opens beside the stage with every listed setting and search",
   expect(box?.width ?? 0).toBeGreaterThan(320);
   const search = page.getByTestId("all-settings-search");
   await search.fill("margin");
-  const margin = page.getByTestId("all-setting-dialogue.box.padding.left");
+  const margin = panel.locator('[data-setting-path="dialogue.box.padding"]').first();
   await expect(margin).toBeVisible();
-  await expect(margin.locator(".v2-all-owner")).toContainText("Dialogue window");
+  await expect(margin.locator("xpath=ancestor::*[contains(@class,'v2-all-row')]//span[contains(@class,'v2-all-owner')]")).toContainText("Dialogue box");
   await search.fill("see-through");
   await expect(panel.locator(".v2-setting-row").first()).toBeVisible();
   await search.fill("zzzz-no-such-setting");
@@ -105,7 +110,7 @@ test("ru: inspector, All settings and search at 1280×720 have no clipped labels
   await page.getByTestId("language-switch").selectOption("ru");
   const inspector = page.getByTestId("v2-inspector");
   await expect(inspector).toContainText("Окно диалога");
-  await expect(inspector).toContainText("Меняет все сцены");
+  await expect(inspector).toContainText("Каждая сцена игры");
   const width = inspector.getByTestId("inspector-setting-dialogue.box.layout.width");
   await expect(width).toBeVisible();
   await expectNotClipped(inspector.locator(".v2-row-label > span, .v2-panel-head h3, .v2-scope-note"));
@@ -121,9 +126,9 @@ test("ru: inspector, All settings and search at 1280×720 have no clipped labels
   await search.fill("отступ");
   await expect(panel.locator(".v2-setting-row").first()).toBeVisible();
   await search.fill("поля");
-  const margin = page.getByTestId("all-setting-dialogue.box.padding.left");
+  const margin = panel.locator('[data-setting-path="dialogue.box.padding"]').first();
   await expect(margin).toBeVisible();
-  await expect(margin.locator(".v2-all-owner")).toContainText("Окно диалога");
+  await expect(margin.locator("xpath=ancestor::*[contains(@class,'v2-all-row')]//span[contains(@class,'v2-all-owner')]")).toContainText("Окно диалога");
   await search.fill("прозрачность");
   await expect(panel.locator(".v2-setting-row").first()).toBeVisible();
   await expectNotClipped(panel.locator(".v2-row-label > span, .v2-setting-hint, .v2-all-owner, .v2-panel-head h3, .v2-scope-note"));
@@ -194,7 +199,7 @@ test("All settings hover lights the matching element on the stage", async ({ pag
   await expect(page.getByTestId("visual-outline-reverse")).toHaveCount(0);
 });
 
-test("Try on a style previews stage and strip, Use this style is one undo and keeps positions", async ({ page }) => {
+test("Try on a style previews the stage, Use this style is one undo and keeps positions", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
@@ -209,20 +214,16 @@ test("Try on a style previews stage and strip, Use this style is one undo and ke
   await page.getByRole("button", { name: "Styles", exact: true }).click();
   const frame = page.locator('iframe[title="player-preview"]');
   await expect(frame).toHaveAttribute("data-preview-ready", "1");
-  const stripCard = page.getByTestId("strip-card-game");
-  await expect(stripCard).toBeVisible();
-  const stripBefore = await stripCard.evaluate((el) => getComputedStyle(el).backgroundColor);
   const beforeSrc = await frame.getAttribute("src");
   await page.getByTestId("style-card-paper").locator("button.style-card-main").hover();
   await expect.poll(() => frame.getAttribute("src")).not.toBe(beforeSrc);
-  await expect.poll(() => stripCard.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(stripBefore);
-  await expect(stripCard).toHaveAttribute("data-style-preview", "1");
   await expect.poll(async () => await page.evaluate(() => {
     const store = (window as unknown as { __VN_EDITOR_STORE__: { getState: () => { dirty: boolean } } }).__VN_EDITOR_STORE__;
     return store.getState().dirty;
   })).toBe(false);
   await page.mouse.move(5, 5);
   await page.getByTestId("style-card-paper").locator("button.style-card-main").click();
+  await expect(page.getByTestId("style-tryon-bar")).toBeVisible();
   await expect(page.getByTestId("style-apply")).toBeEnabled();
   await page.getByTestId("style-apply").click();
   await expect(page.getByTestId("style-status")).toContainText("Style applied");
@@ -233,7 +234,68 @@ test("Try on a style previews stage and strip, Use this style is one undo and ke
   const undone = await theme(page);
   expect(undone.dialogue?.box?.color).toBe(initialTheme.dialogue?.box?.color);
   expect(positionsOf(undone)).toBe(positionsBefore);
-  await expect(stripCard).toHaveAttribute("data-style-preview", "0");
+});
+
+test("A1: scalar inset/place settings in All settings write numbers, not strings", async ({ page }) => {
+  await openGame(page);
+  await page.getByTestId("open-all-settings").click();
+  const search = page.getByTestId("all-settings-search");
+  await search.fill("title.button_position");
+  const placeRow = page.locator('[data-testid="all-setting-title.button_position.x"]');
+  await expect(placeRow).toBeVisible();
+  const xs = placeRow.locator('input[type="number"]');
+  await xs.nth(0).fill("60");
+  await xs.nth(0).press("Tab");
+  await expect.poll(async () => {
+    const ps = await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().snapshot.theme.title.button_position);
+    return [ps?.x, ps?.y];
+  }).toEqual([0.6, 0.62]);
+  await search.fill("choices.position.x");
+  const posRow = page.locator('[data-testid="all-setting-choices.position.x"]');
+  await expect(posRow).toBeVisible();
+  const input = posRow.locator('input').first();
+  await input.fill("60");
+  await input.press("Tab");
+  await expect.poll(async () => (await theme(page)).choices?.position?.x).toBe(0.6);
+  await search.fill("Space inside, left");
+  const padRow = page.getByTestId("all-setting-dialogue.box.padding.left");
+  await expect(padRow).toBeVisible();
+  const padInput = padRow.locator('input[type="number"]').first();
+  await padInput.fill("44");
+  await padInput.press("Tab");
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.padding?.left).toBe(44);
+  const errors = await page.evaluate(() => {
+    const store = (window as any).__VN_EDITOR_STORE__.getState();
+    return store.issues?.filter((issue: any) => issue.severity === "error").length ?? 0;
+  });
+  expect(errors).toBe(0);
+});
+
+test("A2/A3: joined place keeps its other axis; one slider drag is one undo step", async ({ page }) => {
+  await openGame(page);
+  const inspector = page.getByTestId("v2-inspector");
+  const height = inspector.getByTestId("inspector-setting-dialogue.box.layout.height");
+  const slider = height.locator('input[type="range"]').first();
+  const effectiveHeight = async () => (await theme(page)).dialogue?.box?.layout?.height ?? 250;
+  const before = await effectiveHeight();
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("no slider box");
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+  await page.mouse.down();
+  for (const value of [700, 1100, 1510]) {
+    await slider.evaluate((el, next) => {
+      const input = el as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, String(next));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    await page.waitForTimeout(40);
+  }
+  await page.mouse.up();
+  await expect.poll(effectiveHeight).toBe(1510);
+  await page.getByTestId("history-undo").click();
+  await expect.poll(effectiveHeight).toBe(before);
 });
 
 test("R3 QA leftovers: add element not cut, labels do not split, Name colour wide, neutral overlay chrome", async ({ page }) => {
@@ -274,17 +336,19 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
   await page.getByRole("button", { name: "Screens", exact: true }).click();
   const overlay = page.getByTestId("visual-overlay");
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const box = await overlay.boundingBox();
   if (!box) throw new Error("overlay has no box");
   await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.8);
   await expect(page.getByTestId("visual-outline-selected")).toBeVisible();
+  await page.waitForTimeout(400);
+  if (await page.getByTestId("visual-popover-close").count()) await page.getByTestId("visual-popover-close").click();
   const tagColors = await page.getByTestId("visual-outline-selected-label").evaluate((el) => {
     const style = getComputedStyle(el);
     return { bg: style.backgroundColor, fg: style.color };
   });
-  expect(tagColors.bg).toBe("rgb(23, 23, 24)");
+  expect(tagColors.bg).toBe("rgb(36, 24, 46)");
   const reset = page.getByTestId("visual-reset-position");
   await expect(reset).toBeVisible();
   const resetColors = await reset.evaluate((el) => {
@@ -293,4 +357,49 @@ test("R3 QA leftovers: add element not cut, labels do not split, Name colour wid
   });
   expect(resetColors.bg).toBe("rgb(23, 23, 24)");
   expect(resetColors.fg).toBe("rgb(255, 255, 255)");
+});
+
+
+test("designer round 1: labels, Auto, font popup, search owner and padding hover", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open demo project" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.evaluate(() => (window as any).__VN_EDITOR_STORE__.getState().setVisualSelectedId("title.buttons"));
+  const inspector = page.getByTestId("v2-inspector");
+  await expect(inspector).toHaveAttribute("data-owner", "title.buttons");
+  await expect(inspector.locator(".v2-panel-head h3")).toHaveText("Title buttons");
+  await expect(inspector).toContainText("Colour when pointed at");
+  await expect(inspector.getByTestId("inspector-setting-title.button.normal.border")).toContainText("Border");
+
+  await openGame(page);
+  const widthRow = page.getByTestId("inspector-setting-dialogue.box.layout.width");
+  await expect(widthRow.locator('input[type="number"]')).toHaveAttribute("placeholder", "Auto");
+  await page.getByTestId("inspector-setting-dialogue.text.font").getByTestId("font-picker-button").click();
+  const fontMenu = page.getByTestId("font-picker");
+  await expect(fontMenu).toBeVisible();
+  const menuBox = await fontMenu.boundingBox();
+  const panelBox = await page.getByTestId("v2-panel").boundingBox();
+  expect((menuBox?.x ?? 0) + (menuBox?.width ?? 0)).toBeLessThanOrEqual((panelBox?.x ?? 0) + 1);
+  await expect(fontMenu.locator('[data-font-option="dialogue"]')).toBeVisible();
+  await expect(fontMenu.locator('[data-font-option="name"]')).toBeVisible();
+  await expect(fontMenu.locator('[data-font-option="name"] .v2-font-check')).toHaveText("All letters available");
+  const sampleFonts = await fontMenu.locator(".v2-font-sample").evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).fontFamily));
+  expect(new Set(sampleFonts).size).toBeGreaterThan(1);
+  await fontMenu.locator('[data-font-option="name"]').click();
+  await expect(fontMenu).toHaveCount(0);
+  await expect.poll(async () => (await theme(page)).dialogue?.text?.font).toBe("name");
+
+  await page.getByTestId("open-all-settings").click();
+  const panel = page.getByTestId("v2-all-settings");
+  const paddingRow = panel.locator('[data-setting-path="dialogue.box.padding"]').first();
+  await expect(paddingRow).toBeVisible();
+  await paddingRow.hover();
+  await expect(page.getByTestId("visual-outline-reverse")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
+  const search = page.getByTestId("all-settings-search");
+  await search.fill("Space inside");
+  await expect(panel.locator(".v2-scope-note")).toHaveCount(0);
+  await expect(panel.locator(".v2-all-owner").first()).toContainText("Dialogue box");
+  await search.fill("margin");
+  await expect(panel.locator(".v2-all-owner").first()).toContainText("Dialogue box");
 });

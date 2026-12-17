@@ -33,7 +33,7 @@ async function pointOn(overlay: ReturnType<Page["getByTestId"]>, fx: number, fy:
 
 test("dialogue box popover: live colour, undo, reset, all settings and validation", async ({ page }) => {
   const overlay = await openPreview(page);
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const box = await pointOn(overlay, 0.95, 0.8);
   await page.mouse.click(box.x, box.y);
@@ -86,11 +86,11 @@ test("dialogue box popover: live colour, undo, reset, all settings and validatio
   await page.getByTestId("visual-reset").click();
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBeUndefined();
 
-  // All settings closes the popover and scrolls/highlights the full form.
+  // All settings closes the popover and opens the catalog beside the stage.
   await page.getByTestId("visual-all-settings").click();
   await expect(popover).toHaveCount(0);
-  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
-  await expect(page.locator('.theme-forms [data-theme-path="dialogue.box"]').first()).toBeVisible();
+  await expect(page.getByTestId("v2-all-settings")).toBeVisible();
+  await expect(page.getByTestId("all-setting-dialogue.box.color")).toBeVisible();
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "game.dialogue.box");
 });
 
@@ -101,8 +101,8 @@ async function pollTheme(page: Page, path: string): Promise<unknown> {
 
 test("choice popover shows the shared-style note; Esc closes and returns focus", async ({ page }) => {
   const overlay = await openPreview(page);
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
-  await page.getByLabel("In-game state", { exact: true }).selectOption("choice");
+  await page.getByTestId("strip-card-game").click();
+  await page.getByTestId("show-with-choice").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const point = await pointOn(overlay, 0.5, 0.38);
   await page.mouse.click(point.x, point.y);
@@ -137,7 +137,7 @@ test("choice popover shows the shared-style note; Esc closes and returns focus",
 
 test("Esc in popover releases the history group so a later form edit undoes separately", async ({ page }) => {
   const overlay = await openPreview(page);
-  await page.getByLabel("Screen", { exact: true }).selectOption("game");
+  await page.getByTestId("strip-card-game").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const point = await pointOn(overlay, 0.95, 0.8);
   await page.mouse.click(point.x, point.y);
@@ -153,31 +153,35 @@ test("Esc in popover releases the history group so a later form edit undoes sepa
   await expect(popover).toHaveCount(0);
   await expect(overlay).toBeFocused();
 
-  const formHex = page.locator('.theme-forms [data-theme-path="dialogue.box"] input.hex').first();
-  await formHex.fill("#22aa44");
-  await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#22aa44");
-
+  const height = page.getByTestId("inspector-setting-dialogue.box.layout.height").locator('input[type="number"]').first();
+  const beforeHeight = (await theme(page)).dialogue?.box?.layout?.height ?? 250;
+  await height.fill("600");
+  await height.press("Tab");
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.layout?.height).toBe(600);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe("#aa1122");
+  await expect.poll(async () => (await theme(page)).dialogue?.box?.layout?.height ?? 250).toBe(beforeHeight);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(async () => (await theme(page)).dialogue?.box?.color).toBe(originalColor);
 });
 
 test("form focus finds Options tabs and a save card without missing anchors", async ({ page }) => {
   const overlay = await openPreview(page);
-  await page.getByLabel("Screen", { exact: true }).selectOption("settings");
+  await page.getByTestId("strip-card-settings").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const tabsPoint = await pointOn(overlay, 0.5, 0.19);
   await page.mouse.click(tabsPoint.x, tabsPoint.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "options.tabs");
-  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
-  await expect(page.locator('.theme-forms [data-theme-path="options.tabs.orientation"]')).toBeVisible();
+  await expect(page.getByTestId("v2-inspector")).toHaveAttribute("data-owner", "options.tabs");
+  await expect(page.getByTestId("inspector-setting-options.tabs.orientation")).toBeVisible();
 
-  await page.getByLabel("Screen", { exact: true }).selectOption("save");
+  await page.getByTestId("strip-card-save").click();
   await expect(overlay).toHaveAttribute("data-visual-supported", "1");
   const cardPoint = await pointOn(overlay, 0.25, 0.3);
   await page.mouse.click(cardPoint.x, cardPoint.y);
   await expect(page.getByTestId("visual-outline-selected")).toHaveAttribute("data-visual-element-id", "save.slot.0");
-  await expect(page.locator(".theme-forms .issue-focus")).toHaveCount(1);
-  await expect(page.locator('.theme-forms [data-theme-path="save_slots.card.background"]')).toBeVisible();
+  await expect(page.getByTestId("v2-inspector")).toBeVisible();
+  await page.getByTestId("open-all-settings").click();
+  await page.getByTestId("all-settings-search").fill("background");
+  await expect(page.getByTestId("all-setting-save_slots.card.background")).toBeVisible();
 });

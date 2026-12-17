@@ -77,14 +77,18 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
   }
 
   const kinds = paletteKindsForScreen(screen);
-  const titleValue =
-    titleAction && (TITLE_BUTTON_ACTIONS as readonly string[]).includes(titleAction)
-      ? titleAction
-      : defaultPaletteAction("title_button", theme);
-  const quickValue =
-    quickAction && (QUICK_BUTTON_ACTIONS as readonly string[]).includes(quickAction)
-      ? quickAction
-      : defaultPaletteAction("quick_button", theme);
+  const titleOptions = actionsForKind("title_button").filter((action) => !isPaletteActionShown("title_button", action, theme));
+  const quickOptions = actionsForKind("quick_button").filter((action) => !isPaletteActionShown("quick_button", action, theme));
+  const titleValue = titleOptions.includes(titleAction)
+    ? titleAction
+    : titleOptions.includes(defaultPaletteAction("title_button", theme))
+      ? defaultPaletteAction("title_button", theme)
+      : titleOptions[0] ?? "";
+  const quickValue = quickOptions.includes(quickAction)
+    ? quickAction
+    : quickOptions.includes(defaultPaletteAction("quick_button", theme))
+      ? defaultPaletteAction("quick_button", theme)
+      : quickOptions[0] ?? "";
 
   async function add(kind: PaletteSupportedKind, extra: { action?: string; asset?: string } = {}) {
     if (busy) return;
@@ -143,38 +147,32 @@ export function AddElementPalette({ screen }: { screen: PreviewScreenId }) {
           if (kind === "title_button" || kind === "quick_button") {
             const value = kind === "title_button" ? titleValue : quickValue;
             const setValue = kind === "title_button" ? setTitleAction : setQuickAction;
-            const actions = actionsForKind(kind);
+            const actions = kind === "title_button" ? titleOptions : quickOptions;
+            const hasActions = actions.length > 0;
             return (
               <div className="palette-entry palette-action-row" key={kind}>
                 <label className="palette-action">
                   <span>{labelFor(kind)}</span>
                   <select
                     data-testid={`palette-action-${kind}`}
-                    value={value}
-                    disabled={busy}
+                    value={hasActions ? value : ""}
+                    disabled={busy || !hasActions}
                     onChange={(event) => setValue(event.target.value)}
                   >
-                    {actions.map((action) => {
-                      const shown = isPaletteActionShown(kind, action, theme);
-                      return (
-                        <option
-                          key={action}
-                          value={action}
-                          disabled={shown}
-                          title={shown ? t("visual.alreadyShownTitle") : undefined}
-                        >
-                          {themeWord(action)}
-                          {shown ? ` — ${t("visual.alreadyShown")}` : ""}
-                        </option>
-                      );
-                    })}
+                    {hasActions ? actions.map((action) => (
+                      <option key={action} value={action}>
+                        {themeWord(action)}
+                      </option>
+                    )) : (
+                      <option value="">{t("visual.allButtonsAdded")}</option>
+                    )}
                   </select>
                 </label>
                 <button
                   type="button"
                   className="small"
                   data-testid={`palette-add-${kind}`}
-                  disabled={busy}
+                  disabled={busy || !hasActions}
                   onClick={() => void add(kind, { action: value })}
                 >
                   {t("visual.addButton")}

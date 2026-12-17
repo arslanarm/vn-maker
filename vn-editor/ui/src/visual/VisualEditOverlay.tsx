@@ -66,13 +66,11 @@ function FaceOutline({
   label,
   className,
   testId,
-  fixedLabel = false,
 }: {
   hit: VisualElementHit;
   label: string;
   className: string;
   testId: string;
-  fixedLabel?: boolean;
 }) {
   return (
     <>
@@ -83,8 +81,8 @@ function FaceOutline({
         data-visual-element-id={hit.id}
       />
       <div
-        className="visual-tag"
-        style={fixedLabel ? { left: 4, top: 4 } : labelStyle(hit)}
+        className={`visual-tag ${className}`}
+        style={labelStyle(hit)}
         data-testid={`${testId}-label`}
       >
         {label}
@@ -99,12 +97,14 @@ export function VisualEditOverlay({
   frameVersion,
   screen,
   state,
+  suppressReveal = false,
 }: {
   active: boolean;
   iframeRef: RefObject<HTMLIFrameElement>;
   frameVersion: string;
   screen: string;
   state: string;
+  suppressReveal?: boolean;
 }) {
   useI18n();
   const snapshot = useEditor((store) => store.snapshot);
@@ -338,7 +338,7 @@ export function VisualEditOverlay({
     setSelected(resolved);
     setVisualSelectedId(resolved?.hit.id ?? null);
     setPopoverOpen(Boolean(resolved));
-    if (resolved) revealForm(resolved.element);
+    if (resolved && !suppressReveal) revealForm(resolved.element);
   }
 
   function closePopover() {
@@ -347,8 +347,8 @@ export function VisualEditOverlay({
   }
 
   function allSettings(element: VisualElementInfo) {
-    revealForm(element);
-    closePopover();
+    setPopoverOpen(false);
+    window.dispatchEvent(new CustomEvent("vn-open-all-settings", { detail: { owner: element.id, path: element.theme_paths[0] ?? element.screens_paths[0] ?? null } }));
   }
 
   function pointFromEvent(event: { clientX: number; clientY: number }) {
@@ -464,7 +464,6 @@ export function VisualEditOverlay({
           label={visualElementLabel(selected.element)}
           className="selected"
           testId="visual-outline-selected"
-          fixedLabel
         />
       )}
       {selected && (

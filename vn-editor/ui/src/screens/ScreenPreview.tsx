@@ -26,12 +26,14 @@ export function ScreenPreview({
   gameState,
   onScreen,
   onGameState,
+  hidePickers = false,
 }: {
   theme: Theme;
   screen: PreviewScreenId;
   gameState: PreviewGameState;
   onScreen: (screen: PreviewScreenId) => void;
   onGameState: (state: PreviewGameState) => void;
+  hidePickers?: boolean;
 }) {
   const snapshot = useEditor((state) => state.snapshot);
   const api = useEditor((state) => state.api);
@@ -95,20 +97,22 @@ export function ScreenPreview({
   const height = size === "1280x720" ? 720 : 1080;
   return (
     <section className="panel theme-preview" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-        <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
-          {PREVIEW_SCREENS.map((id) => (
-            <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>
-          ))}
-        </select>
-        {screen === "game" && (
-          <select aria-label={t("preview.state")} value={gameState} onChange={(e) => onGameState(e.target.value as PreviewGameState)}>
-            {(SUPPORTED_GAME_STATES.length ? SUPPORTED_GAME_STATES : PREVIEW_GAME_STATES).map((id) => (
-              <option key={id} value={id}>{t(("preview.state." + id) as Parameters<typeof t>[0])}</option>
+      {!hidePickers && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+          <select aria-label={t("preview.screen")} value={screen} onChange={(e) => onScreen(e.target.value as PreviewScreenId)}>
+            {PREVIEW_SCREENS.map((id) => (
+              <option key={id} value={id}>{t(("preview.screen." + id) as Parameters<typeof t>[0])}</option>
             ))}
           </select>
-        )}
-      </div>
+          {screen === "game" && (
+            <select aria-label={t("preview.state")} value={gameState} onChange={(e) => onGameState(e.target.value as PreviewGameState)}>
+              {(SUPPORTED_GAME_STATES.length ? SUPPORTED_GAME_STATES : PREVIEW_GAME_STATES).map((id) => (
+                <option key={id} value={id}>{t(("preview.state." + id) as Parameters<typeof t>[0])}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
       <div className="row" style={{ gap: 6 }}>
         <button className={size === "1280x720" ? "small active" : "small"} onClick={() => setSize("1280x720")}>1280×720</button>
         <button className={size === "1920x1080" ? "small active" : "small"} onClick={() => setSize("1920x1080")}>1920×1080</button>
@@ -139,6 +143,7 @@ export function ScreenPreview({
           frameVersion={`${screen}:${gameState}:${url}`}
           screen={screen}
           state={screen === "game" ? gameState : screen}
+          suppressReveal
         />
       </div>
       <div className="muted" style={{ fontSize: 11 }}>{width}×{height}</div>

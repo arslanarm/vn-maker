@@ -17,6 +17,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
   await page.goto("/");
   await page.getByRole("button", { name: "Open demo project" }).click();
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   const frame = page.locator('iframe[title="player-preview"]');
 
   // Button variant + explicit disabled state via the state switcher.
@@ -93,6 +94,7 @@ test("Screens Design blocks: ADV + drawer, disabled button art, decoration, save
     await store.getState().openPath("demo");
   });
   await page.getByRole("button", { name: "Screens", exact: true }).click();
+  await page.getByTestId("open-legacy-fields").click();
   await expect(page.locator('[data-design-block="button-style"][data-theme-path="title.button"]')).toBeVisible();
   await expect(page.locator('[data-theme-path="dialogue.mode"] select')).toHaveValue("adv");
   await expect(page.locator('[data-theme-path="quick_bar.mode"] select')).toHaveValue("drawer");

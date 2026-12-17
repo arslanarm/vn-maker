@@ -126,9 +126,9 @@ test("A-45: VN-Maker on Russian style cards is not broken across lines", async (
   await openDemo(page, "ru");
   await page.getByRole("button", { name: "Экраны", exact: true }).click();
   await page.getByRole("button", { name: "Стили", exact: true }).click();
-  const author = page.locator(".style-card-author").first();
-  await expect(author).toHaveText("VN-Maker");
-  await expect(author).toHaveCSS("white-space", "nowrap");
+  await expect(page.getByTestId("style-card-paper").locator(".style-card-thumb")).toBeVisible();
+  await expect(page.getByTestId("style-card-paper").locator(".style-thumb-window")).toContainText("The day begins");
+  await expect(page.getByTestId("style-card-paper").locator(".style-card-meta")).toHaveCount(0);
 });
 
 test("ru: asset rename block and expression usage texts are translated", async ({ page }) => {

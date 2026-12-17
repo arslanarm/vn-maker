@@ -89,11 +89,25 @@ export function ThemeScreen() {
   const [previewTheme, setPreviewTheme] = useState<Theme>(theme);
   const [search, setSearch] = useState("");
   const [previewMode, setPreviewMode] = useState<ThemeGroupId | "dialogue">("dialogue");
-  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles">("design");
+  const [workspaceMode, setWorkspaceMode] = useState<"design" | "content" | "styles" | "fields">("design");
   const [showAllSettings, setShowAllSettings] = useState(false);
   const [stylePreviewTheme, setStylePreviewTheme] = useThemeStylePreview<Theme | null>();
   const [previewScreen, setPreviewScreen] = useThemeScreen<PreviewScreenId>();
   const selectedOwner = visualSelectedId ?? defaultOwnerForScreen(previewScreen);
+  const hasSelection = Boolean(visualSelectedId);
+  useEffect(() => {
+    if (!visualSelectedId) return;
+    setShowAllSettings(false);
+    const content = document.querySelector<HTMLElement>(".v2-panel .content");
+    content?.scrollTo({ top: 0 });
+    const scroller = document.querySelector<HTMLElement>(".v2-inspector-scroll");
+    scroller?.scrollTo({ top: 0 });
+  }, [visualSelectedId]);
+  useEffect(() => {
+    const openAll = () => setShowAllSettings(true);
+    window.addEventListener("vn-open-all-settings", openAll);
+    return () => window.removeEventListener("vn-open-all-settings", openAll);
+  }, []);
   const [gameState, setGameState] = useThemeGameState<PreviewGameState>();
   const requestedScreensField = useEditor((state) => state.requestedScreensField);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
@@ -120,9 +134,9 @@ export function ThemeScreen() {
 
   useEffect(() => {
     if (requestedThemeField == null) return;
-    if (workspaceMode !== "design") {
+    if (workspaceMode !== "fields") {
       setStylePreviewTheme(null);
-      setWorkspaceMode("design");
+      setWorkspaceMode("fields");
       return;
     }
     const group = groupForPath(requestedThemeField);
@@ -265,64 +279,7 @@ export function ThemeScreen() {
     updateTheme(merged);
   }
 
-  if (workspaceMode === "content") {
-    return (
-      <div className="theme-layout">
-        <div className="theme-content-column">
-          <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-          </div>
-          <AddElementPalette screen={previewScreen} />
-          <ScreensContentScreen />
-        </div>
-        <StagePortal><div className="theme-preview-column">
-          <ScreenPreview
-            theme={previewTheme}
-            screen={previewScreen}
-            gameState={gameState}
-            onScreen={setPreviewScreen}
-            onGameState={setGameState}
-          />
-        </div></StagePortal>
-      </div>
-    );
-  }
-
-  if (workspaceMode === "styles") {
-    return (
-      <div className="theme-layout">
-        <section className="panel theme-forms style-panel">
-          <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
-            <div className="view-toggle" style={{ marginBottom: 0 }}>
-              <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
-              <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
-              <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
-            </div>
-            <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
-          </div>
-          <AddElementPalette screen={previewScreen} />
-          <StyleGallery
-            theme={theme}
-            assets={assets}
-            onPreview={setStylePreviewTheme}
-            onApply={applyStyle}
-          />
-        </section>
-        <StagePortal><div className="theme-preview-column">
-          <ScreenPreview
-            theme={stylePreviewTheme ?? theme}
-            screen={previewScreen}
-            gameState={gameState}
-            onScreen={setPreviewScreen}
-            onGameState={setGameState}
-          />
-        </div></StagePortal>
-      </div>
-    );
-  }
-
+  if (workspaceMode === "fields") {
   return (
     <div className="theme-layout">
       <section
@@ -342,19 +299,11 @@ export function ThemeScreen() {
       >
         <div className="row spread">
           <div className="view-toggle" style={{ marginBottom: 8 }}>
-            <button className={workspaceMode === "design" ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button className={workspaceMode === ("design" as string) ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
             <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
             <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
           </div>
           <h2>{t("shell.tab.theme")}</h2>
-          <button
-            type="button"
-            className={showAllSettings ? "small active" : "small"}
-            data-testid="open-all-settings"
-            onClick={() => setShowAllSettings((open) => !open)}
-          >
-            {t("visual.allSettings")}
-          </button>
           <h3 style={{ marginTop: 0 }}>{t("theme.title")}</h3>
           <button
             className="small"
@@ -369,27 +318,6 @@ export function ThemeScreen() {
           </button>
         </div>
         <AddElementPalette screen={previewScreen} />
-        {showAllSettings ? (
-          <AllSettingsPanel
-            theme={theme}
-            screens={screens}
-            assets={assets}
-            project={snapshot?.project ?? null}
-            owner={selectedOwner}
-            onTheme={replaceTheme}
-            onScreens={(next) => setScreens(next)}
-          />
-        ) : (
-          <InspectorPanel
-            theme={theme}
-            screens={screens}
-            assets={assets}
-            project={snapshot?.project ?? null}
-            owner={selectedOwner}
-            onTheme={replaceTheme}
-            onScreens={(next) => setScreens(next)}
-          />
-        )}
         <input
           className="theme-search"
           type="search"
@@ -702,6 +630,141 @@ export function ThemeScreen() {
           gameState={gameState}
           onScreen={setPreviewScreen}
           onGameState={setGameState}
+        />
+      </div></StagePortal>
+    </div>
+  );
+  }
+
+  if (workspaceMode === "content") {
+    return (
+      <div className="theme-layout">
+        <div className="theme-content-column">
+          <div className="view-toggle" style={{ marginBottom: 8 }}>
+            <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button className="active" onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+          </div>
+          <AddElementPalette screen={previewScreen} />
+          <ScreensContentScreen />
+        </div>
+        <StagePortal><div className="theme-preview-column">
+          <ScreenPreview
+            theme={previewTheme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+          />
+        </div></StagePortal>
+      </div>
+    );
+  }
+
+  if (workspaceMode === "styles") {
+    return (
+      <div className="theme-layout">
+        <section className="panel theme-forms style-panel">
+          <div className="row spread" style={{ flexWrap: "wrap", gap: 8 }}>
+            <div className="view-toggle" style={{ marginBottom: 0 }}>
+              <button onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+              <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+              <button className="active" onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+            </div>
+            <h2 style={{ margin: 0 }}>{t("shell.tab.theme")}</h2>
+          </div>
+          <AddElementPalette screen={previewScreen} />
+          <StyleGallery
+            theme={theme}
+            assets={assets}
+            onPreview={setStylePreviewTheme}
+            onApply={applyStyle}
+          />
+        </section>
+        <StagePortal><div className="theme-preview-column">
+          <ScreenPreview
+            theme={stylePreviewTheme ?? theme}
+            screen={previewScreen}
+            gameState={gameState}
+            onScreen={setPreviewScreen}
+            onGameState={setGameState}
+            hidePickers
+          />
+        </div></StagePortal>
+      </div>
+    );
+  }
+
+  return (
+    <div className="theme-layout v2-design-layout">
+      <section className="panel v2-design-panel" data-testid="v2-design-panel">
+        <div className="v2-design-top">
+          <div className="view-toggle" role="tablist" aria-label={t("shell.tab.theme")}>
+            <button className={workspaceMode === ("design" as string) ? "active" : ""} onClick={() => switchWorkspace("design")}>{t("preview.mode.design")}</button>
+            <button onClick={() => switchWorkspace("content")}>{t("preview.mode.content")}</button>
+            <button onClick={() => switchWorkspace("styles")}>{t("visual.styles")}</button>
+          </div>
+          <button
+            type="button"
+            className="small"
+            aria-label={t("common.resetAll")}
+            title={t("common.resetAll")}
+            onClick={() => {
+              const defaults = themeForEditing(null);
+              themeRef.current = defaults;
+              setTheme(defaults);
+              updateTheme(defaults);
+            }}
+          >
+            ↺
+          </button>
+        </div>
+        {showAllSettings ? (
+          <AllSettingsPanel
+            theme={theme}
+            screens={screens}
+            assets={assets}
+            project={snapshot?.project ?? null}
+            owner={selectedOwner}
+            onTheme={replaceTheme}
+            onScreens={(next) => setScreens(next)}
+            onClose={() => setShowAllSettings(false)}
+          />
+        ) : hasSelection ? (
+          <InspectorPanel
+            theme={theme}
+            screens={screens}
+            assets={assets}
+            project={snapshot?.project ?? null}
+            owner={selectedOwner}
+            onTheme={replaceTheme}
+            onScreens={(next) => setScreens(next)}
+            onOpenAllSettings={() => setShowAllSettings(true)}
+          />
+        ) : (
+          <div className="v2-empty-design" data-testid="v2-empty-design">
+            <AddElementPalette screen={previewScreen} />
+            <div className="v2-empty-hint">
+              <b>{t("visual.editMode")}</b>
+              <p className="muted">{t("visual.editModeTitle")}</p>
+              <button type="button" className="small" data-testid="open-all-settings" onClick={() => setShowAllSettings(true)}>
+                {t("visual.allSettings")}
+              </button>
+              <button type="button" className="small" data-testid="open-legacy-fields" onClick={() => setWorkspaceMode("fields")}>
+                {t("visual.legacyFields")}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+      <StagePortal><div className="theme-preview-column">
+        <ScreenPreview
+          theme={previewTheme}
+          screen={previewScreen}
+          gameState={gameState}
+          onScreen={setPreviewScreen}
+          onGameState={setGameState}
+          hidePickers
         />
       </div></StagePortal>
     </div>

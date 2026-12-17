@@ -62,4 +62,32 @@ describe("settings inspector", () => {
     const theme = themeForEditing(null) as Theme;
     expect(materializePath("fonts.player_choices[].id", theme)).toBe("fonts.player_choices[0].id");
   });
+
+  it("writes the selected decoration or caption style, not always the first one", () => {
+    const theme = {
+      title: { decorations: [{ image: "a.png", opacity: 1 }, { image: "b.png", opacity: 1 }] },
+      captions: { styles: { one: { size: 20, font: null }, two: { size: 40, font: null } } },
+    } as unknown as Theme;
+    expect(materializePath("title.decorations[].image", theme, "title.decoration.1")).toBe("title.decorations[1].image");
+    const deco = settingFor("title.decorations[].image")!;
+    const changedDeco = updateSettingDocument(theme, deco, "second.png", false, "title.decoration.1") as any;
+    expect(changedDeco.title.decorations[1].image).toBe("second.png");
+    expect(changedDeco.title.decorations[0].image).toBe("a.png");
+
+    expect(materializePath("captions.styles.*.size", theme, "game.caption.two")).toBe("captions.styles.two.size");
+    const cap = settingFor("captions.styles.*.size")!;
+    const changedCap = updateSettingDocument(theme, cap, 55, false, "game.caption.two") as any;
+    expect(changedCap.captions.styles.two.size).toBe(55);
+    expect(changedCap.captions.styles.one.size).toBe(20);
+  });
+
+  it("dialogue box inspector combines box, text and name letters into 5–12 rows", () => {
+    const rows = inspectorRows("game.dialogue.box");
+    expect(rows.length).toBe(12);
+    const keys = rows.map((row) => row.key);
+    expect(keys).toContain("dialogue.text.font");
+    expect(keys).toContain("dialogue.text.size");
+    expect(keys).toContain("dialogue.text.color");
+    expect(keys).toContain("dialogue.name.text.color");
+  });
 });

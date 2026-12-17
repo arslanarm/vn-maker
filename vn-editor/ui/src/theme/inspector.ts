@@ -12,6 +12,8 @@ import {
 } from "./settingsCatalog";
 import { editScreensPath, editThemePath, getValueAtPath } from "./themeEdit";
 import type { PreviewScreenId } from "../screens/preview-intent";
+import { visualElementLabel } from "../visual/elementLabel";
+import type { VisualElementInfo } from "../visual/types";
 
 export interface InspectorRow {
   key: string;
@@ -19,10 +21,67 @@ export interface InspectorRow {
 }
 
 /** Main settings for an owner, with joined controls kept in one row, no inactive rows, max 12. */
+export function ownerPatternMatches(pattern: string | null, owner: string): boolean {
+  if (!pattern) return false;
+  if (pattern === owner) return true;
+  const star = pattern.indexOf("*");
+  if (star < 0) return false;
+  const prefix = pattern.slice(0, star);
+  const suffix = pattern.slice(star + 1);
+  return owner.startsWith(prefix) && owner.endsWith(suffix) && owner.length >= prefix.length + suffix.length + 1;
+}
+
+function normalizeOwner(owner: string): string {
+  if (/^save\.slot\./.test(owner)) return "save.slots";
+  if (/^title\.button\./.test(owner)) return "title.buttons";
+  if (/^menus\.button\./.test(owner)) return "menus.buttons";
+  if (/^game\.quick\.button\./.test(owner)) return "game.quick.inline";
+  if (/^game\.choice\./.test(owner)) return "game.choices";
+  if (/^help\.section\./.test(owner)) return "help.rows";
+  if (/^extras\.jukebox\.track\./.test(owner)) return "extras.jukebox";
+  if (/^extras\.achievement\./.test(owner)) return "extras.achievements";
+  if (/^extras\.credits\./.test(owner)) return "extras.credits";
+  if (/^menus\.chrome\.decoration\./.test(owner)) return "menus.chrome.decoration.*";
+  if (/^title\.decoration\./.test(owner)) return "title.decoration.*";
+  return owner;
+}
+
+/** Frame 25: the dialogue box inspector combines its own 8 main rows with text/name letters (12 rows). */
+const DIALOGUE_BOX_KEYS = [
+  "dialogue.box.color",
+  "dialogue.box.opacity",
+  "dialogue.box.border",
+  "dialogue.box.image",
+  "dialogue.text.font",
+  "dialogue.text.size",
+  "dialogue.text.color",
+  "dialogue.name.text.color",
+  "dialogue.box.layout.anchor",
+  "dialogue.box.layout.width",
+  "dialogue.box.layout.height",
+  "dialogue.box.padding",
+];
+
+/** Main settings for an owner, with joined controls kept in one row, no inactive rows, max 12. */
 export function inspectorRows(owner: string): InspectorRow[] {
   const rows: InspectorRow[] = [];
+  if (owner === "game.dialogue.box") {
+    const byKey = new Map(SETTINGS.map((setting) => [setting.join ?? setting.path, setting]));
+    for (const key of DIALOGUE_BOX_KEYS) {
+      const candidates = SETTINGS.filter((setting) => (setting.join ?? setting.path) === key);
+      const active = candidates.filter((setting) => !setting.inactive);
+      if (active.length === 0) continue;
+      const first = byKey.get(key) ?? active[0];
+      rows.push({ key, settings: active.length ? active : [first] });
+    }
+    return rows.slice(0, 12);
+  }
   const byKey = new Map<string, InspectorRow>();
-  for (const setting of mainSettings(owner)) {
+  const matchOwner = normalizeOwner(owner);
+  const matched = SETTINGS.filter(
+    (setting) => setting.top !== undefined && ownerPatternMatches(setting.owner, matchOwner),
+  ).sort((a, b) => (a.top ?? 999) - (b.top ?? 999));
+  for (const setting of matched) {
     if (setting.inactive) continue;
     const key = setting.join ?? setting.path;
     let row = byKey.get(key);
@@ -42,7 +101,14 @@ export function inspectorSettings(owner: string): Setting[] {
 }
 
 export function allSettingsForOwner(owner: string): Setting[] {
-  return SETTINGS.filter((setting) => setting.owner === owner);
+  if (owner === "game.dialogue.box") {
+    return SETTINGS.filter((setting) => {
+      if (!["game.dialogue.box", "game.dialogue.text", "game.dialogue.name"].some((pattern) => ownerPatternMatches(pattern, setting.owner ?? ""))) return false;
+      return ["dialogue.box", "dialogue.mode", "dialogue.text", "dialogue.name"].some((root) => setting.path.startsWith(root));
+    });
+  }
+  const matchOwner = normalizeOwner(owner);
+  return SETTINGS.filter((setting) => ownerPatternMatches(setting.owner, matchOwner));
 }
 
 export function defaultOwnerForScreen(screen: PreviewScreenId): string {
@@ -65,9 +131,16 @@ export function defaultOwnerForScreen(screen: PreviewScreenId): string {
   }
 }
 
-/** Replace catalog wildcards (`[]`, `*`) with a concrete path from the document. */
-export function materializePath(pattern: string, document: unknown): string {
-  let path = pattern.replace(/\[\]/g, "[0]");
+/** Replace catalog wildcards (`[]`, `*`) with the concrete path for the selected owner/document. */
+export function materializePath(pattern: string, document: unknown, owner?: string | null): string {
+  let path = pattern;
+  if (owner) {
+    const caption = owner.match(/^game\.(?:caption|insert)\.(.+)$/);
+    if (caption) path = path.replace(/\*/g, caption[1]);
+    const decoration = owner.match(/^title\.decoration\.(\d+)$/);
+    if (decoration) path = path.replace(/\[\]/g, `[${decoration[1]}]`);
+  }
+  path = path.replace(/\[\]/g, "[0]");
   while (path.includes("*")) {
     const before = path.slice(0, path.indexOf("*")).replace(/\.$/, "");
     const collection = getValueAtPath(document, before);
@@ -80,14 +153,14 @@ export function materializePath(pattern: string, document: unknown): string {
   return path;
 }
 
-export function storedSettingValue(document: unknown, setting: Setting): unknown {
-  const path = materializePath(setting.path, document);
+export function storedSettingValue(document: unknown, setting: Setting, owner?: string | null): unknown {
+  const path = materializePath(setting.path, document, owner);
   const value = getValueAtPath(document, path);
   return value === undefined || value === null ? defaultAt(path) : value;
 }
 
-export function shownSettingValue(document: unknown, setting: Setting): unknown {
-  const value = storedSettingValue(document, setting);
+export function shownSettingValue(document: unknown, setting: Setting, owner?: string | null): unknown {
+  const value = storedSettingValue(document, setting, owner);
   if (typeof value === "number") return shownValue(setting.show, value);
   if (setting.control === "place" && value && typeof value === "object" && setting.show === "percent") {
     const point = value as { x?: number; y?: number };
@@ -105,8 +178,9 @@ export function updateSettingDocument<T extends Theme | Screens>(
   setting: Setting,
   shown: unknown,
   isScreens: boolean,
+  owner?: string | null,
 ): T {
-  const path = materializePath(setting.path, document);
+  const path = materializePath(setting.path, document, owner);
   let stored = shown;
   if (typeof shown === "number") {
     stored = storedValue(setting.show, shown);
@@ -123,13 +197,38 @@ export function updateSettingDocument<T extends Theme | Screens>(
   return next as T;
 }
 
-export function settingChanged(document: unknown, setting: Setting): boolean {
-  const path = materializePath(setting.path, document);
-  const value = storedSettingValue(document, setting);
+export function settingChanged(document: unknown, setting: Setting, owner?: string | null): boolean {
+  const path = materializePath(setting.path, document, owner);
+  const value = storedSettingValue(document, setting, owner);
   return JSON.stringify(value) !== JSON.stringify(defaultAt(path));
 }
 
+export function areaLabel(area: string | undefined, ru: boolean): string {
+  const labels: Record<string, [string, string]> = {
+    window: ["Window", "Окно"],
+    fonts: ["Fonts", "Шрифты"],
+    transitions: ["Transitions", "Переходы"],
+    words: ["Words", "Слова"],
+    content: ["Content", "Содержимое"],
+  };
+  if (area && labels[area]) return ru ? labels[area][1] : labels[area][0];
+  return area ?? "";
+}
+
 export function inspectorOwnerLabel(owner: string, ru: boolean): string {
+  if (!owner) return ru ? "Экран" : "Screen";
+  if (owner === "game.dialogue.box") return ru ? "Окно диалога" : "Dialogue box";
+  if (owner === "game.dialogue.text") return ru ? "Текст диалога" : "Dialogue text";
+  if (owner === "game.dialogue.name") return ru ? "Имя говорящего" : "Name plate";
+  if (owner.startsWith("game.caption.")) return ru ? "Надпись" : "Caption";
+  if (owner.startsWith("game.insert.")) return ru ? "Вставка" : "Insert";
+  if (owner.startsWith("title.decoration.")) return ru ? "Декорация" : "Decoration";
+  try {
+    const label = visualElementLabel({ id: owner.replace(/\*$/, "") } as VisualElementInfo);
+    if (label && label !== "Element" && label !== "Элемент") return label;
+  } catch {
+    // fall through
+  }
   const base = owner.replace(/^game\./, "").split(".")[0];
   const labels: Record<string, [string, string]> = {
     title: ["Title screen", "Титульный экран"],
@@ -148,13 +247,19 @@ export function inspectorOwnerLabel(owner: string, ru: boolean): string {
     transitions: ["Transitions", "Переходы"],
   };
   if (labels[base]) return ru ? labels[base][1] : labels[base][0];
-  const setting = SETTINGS.find((entry) => entry.owner === owner);
-  if (setting?.part) return ru ? setting.part.ru : setting.part.en;
   const words = owner.replace(/^game\./, "").replace(/[._]/g, " ").trim();
   return words || (ru ? "Экран" : "Screen");
 }
 
-export function searchSettings(query: string, ru: boolean): Setting[] {
+/** Owner and section for a search result, e.g. "Dialogue box › Place". */
+export function settingOwnerText(setting: Setting, ru: boolean): string {
+  const owner = setting.owner ? inspectorOwnerLabel(setting.owner, ru) : areaLabel(setting.area, ru);
+  const part = setting.part ? (ru ? setting.part.ru : setting.part.en) : "";
+  if (part && part.toLowerCase() !== owner.toLowerCase()) return `${owner} › ${part}`;
+  return owner;
+}
+
+export function searchSettings(query: string, ru: boolean, currentOwner?: string | null): Setting[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return [];
   const tokens = normalized.split(/\s+/).filter(Boolean);
@@ -176,11 +281,12 @@ export function searchSettings(query: string, ru: boolean): Setting[] {
     const text = haystack(setting);
     if (!tokens.every((token) => text.includes(token))) return null;
     const label = (ru ? setting.label.ru : setting.label.en).toLowerCase();
-    const score = label === normalized ? 0 : label.startsWith(normalized) ? 1 : label.includes(normalized) ? 2 : 3;
+    let score = label === normalized ? 0 : label.startsWith(normalized) ? 1 : label.includes(normalized) ? 2 : 3;
+    if (currentOwner && ownerPatternMatches(setting.owner, normalizeOwner(currentOwner))) score -= 100;
     return { setting, score };
   }).filter((entry): entry is { setting: Setting; score: number } => entry !== null);
   scored.sort((a, b) => a.score - b.score || (a.setting.top ?? 999) - (b.setting.top ?? 999) || a.setting.path.localeCompare(b.setting.path));
-  return scored.slice(0, 60).map((entry) => entry.setting);
+  return scored.slice(0, 80).map((entry) => entry.setting);
 }
 
 export function settingHintRange(setting: Setting, ru: boolean): string | undefined {
